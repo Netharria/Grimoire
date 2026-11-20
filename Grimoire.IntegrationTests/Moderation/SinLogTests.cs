@@ -269,10 +269,10 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         var userId = new UserId(user.Id);
         var sin = (type switch
         {
-            SinType.Warn => Sin.ForWarn(actor, userId, this.GuildId, sinOn),
-            SinType.Mute => Sin.ForMute(actor, userId, this.GuildId, sinOn),
-            SinType.Ban => Sin.ForBan(actor, userId, this.GuildId, sinOn),
-            _ => Sin.ForKick(actor, userId, this.GuildId, sinOn)
+            SinType.Warn => SinRows.Warn(actor, userId, this.GuildId, sinOn),
+            SinType.Mute => SinRows.Mute(actor, userId, this.GuildId, sinOn),
+            SinType.Ban => SinRows.Ban(actor, userId, this.GuildId, sinOn),
+            _ => SinRows.Kick(actor, userId, this.GuildId, sinOn)
         });
         sin = sin with
         {

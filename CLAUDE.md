@@ -111,14 +111,19 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
 - **Data access (section 1.3)**: ported code reads and writes through `Db<RT>` with `Sql.Read`/`Sql.Write` values
   built by pure functions in the feature's SQL module. Only reads are retried; a transaction's body is `IO`, so no
   Discord call runs inside it. Never catch a constraint exception: write the race into the statement (`ON CONFLICT`).
-  Ids are sent as `bigint`; enums are passed as `ToString()`. See `docs/architecture.md` section 5.
+  Ids are sent as `bigint`; enums are passed as `ToString()`, except `Sins."SinType"`, an `integer`. A write that
+  returns a row (`INSERT … RETURNING`) runs through `Db<RT>.WriteReturning`, never `QuerySingle`. A sin is recorded
+  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2). See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
   never throwing to DSharpPlus. Commands call `CommandRunner.Run(ctx, input, act)` (privacy from `[PrivateReply]`, or
   a privacy function); event handlers call `EventRunner.Run(name, guild, () => effect)`; workers derive from
   `EffectBackgroundService` and run items through `Items.Item(key, work)`. New code doesn't call `TryDeferAsync` or
   the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported
   command is gated on its module with `[ModuleGate(Module.X)]` (method or class), which the runner enforces before
-  validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1).
+  validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1). `/Warn`
+  (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command: shell, core with `Validate` and
+  `Run<RT>`, pure embeds, SQL module. A string parameter that takes the rest of a text command needs
+  `[RemainingText]`, or text keeps only the first word.
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25). Guild logs are

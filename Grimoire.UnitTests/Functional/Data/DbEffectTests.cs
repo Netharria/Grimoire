@@ -150,6 +150,49 @@ public sealed class DbEffectTests
 
         (await this._env.Run(Db<CommandRuntime>.QuerySingle<long>(Read))).ShouldSucceed().ShouldBe(7L);
     }
+
+    // WriteReturning (spec 3.2, section 3.7)
+
+    [Fact]
+    public async Task WriteReturning_RunsTheWriteOnce_AndReturnsItsRow()
+    {
+        this._env.Database.Returns(Returning.Name, 42L);
+
+        (await this._env.Run(Db<GrimoireRuntime>.WriteReturning<long>(Returning))).ShouldSucceed().ShouldBe(42L);
+
+        this._env.Journal.Entries.ShouldBe(["db Test.Insert"]);
+    }
+
+    [Fact]
+    public async Task WriteReturning_IsNeverRetried()
+    {
+        this._env.Database.Returns(Returning.Name, 42L).Fails(Returning.Name, Transient(Returning), times: 1);
+
+        (await this._env.Run(Db<GrimoireRuntime>.WriteReturning<long>(Returning))).ShouldFail()
+            .ShouldBeOfType<Unavailable>();
+
+        this._env.Database.Calls.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WriteReturning_GivenARead_IsADefect_AndNeverReachesTheDatabase()
+    {
+        this._env.Database.Returns(Read.Name, 7L);
+
+        var error = await this._env.Run(Db<GrimoireRuntime>.WriteReturning<long>(Read)).ShouldFail();
+
+        error.Exception.ShouldBeSome().ShouldBeOfType<InvariantViolationException>().Message.ShouldContain("Test.Count");
+        this._env.Database.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WriteReturning_WithNoRow_IsADefect()
+    {
+        this._env.Database.Returns<long>(Returning.Name);
+
+        (await this._env.Run(Db<GrimoireRuntime>.WriteReturning<long>(Returning))).ShouldFail()
+            .ShouldNotBeOfType<Unavailable>();
+    }
 }
 
 public sealed class DatabaseRetryTests

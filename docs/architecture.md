@@ -97,9 +97,28 @@ DSharpPlus (plan C2): `CommandHandler` and `IClientErrorHandler` only see failur
 
 ```csharp
 [Command("Warn")]
-public Task WarnAsync(CommandContext ctx, DiscordUser user, string reason)
-    => runner.Run(ctx, invocation => WarnRequest.Validate(…), WarnUser<CommandRuntime>.Run);
+public Task WarnAsync(CommandContext ctx, DiscordUser user, [RemainingText] string reason)
+    => runner.Run(ctx,
+        invocation => WarnRequest.Validate(invocation,
+            new WarnInput(UserSnapshot.From(user), ctx.RequiredGuild.Name, reason)),
+        WarnUser<CommandRuntime>.Run);
 ```
+
+**The command template** (spec 3.2). `/Warn` (`Grimoire/Features/Moderation/Warn`) is the shape the other moderation
+commands follow as they're ported:
+
+- **Files:** the shell (`Warn.cs`: the attributes, and a method that copies what the core needs into an input record
+  and calls the runner), the core (`WarnUser.cs`: the request with its pure, applicative `Validate`, and `Run<RT>`),
+  the embeds (`WarnEmbeds.cs`, pure), and the SQL module the core uses (`Moderation/Sins/SinSql.cs`).
+- **Lookups before writes.** `/Warn` looks the member up before it records the sin, so an outage refuses it with
+  nothing recorded. Once something is recorded, nothing after it may fail the command except the reply itself.
+- **One time from the invocation.** `Invocation.CreatedAt` is the sin's time, the embed's and the log's, so tests fix
+  it without a clock.
+- **The DM never fails the action.** `ModerationDirectMessages<RT>.Send` (shared) returns a `DirectMessageOutcome`
+  (`Sent`, `NotInServer`, `Bot`, `Refused`, `Failed`), and the embed says how it went in a "Notified" field, which the
+  mod log gets too. Closed DMs log only a debug line; an outage a warning; a defect an error and a Warning alert.
+- **A free-text parameter that ends the command takes `[RemainingText]`**, or a text command keeps only its first
+  word.
 
 1. **Privacy** (TD-11): `[PrivateReply]` on the method, `[PrivateReply(DirectMessageOnText = true)]`, or a privacy
    function passed to the runner when it depends on data.
@@ -159,10 +178,12 @@ uses the two runtime EF contexts, which share the one `NpgsqlDataSource` with Da
 there is one connection pool.
 
 - **A statement is a value.** `Sql.Read(name, text, parameters)` or `Sql.Write(…)`, built by pure functions in the
-  feature's SQL module (`WarnSql`, `NicknameSql`). The name ("Warn.InsertSin") is what the fake database answers by,
+  feature's SQL module (`SinSql`, `SettingsSql`). The name ("Sins.Insert") is what the fake database answers by,
   what error logs show, and (from 1.6) the span name. Quote identifiers as EF created them (`"Sins"."GuildId"`).
-- **`Db<RT>`** has `Query`, `QueryOptional`, `QuerySingle`, `Execute`, `Transaction` and `Fold`. Bind an absent row
-  through `Effect.Require(…, new NotFound(…))`; `QuerySingle` on zero rows is a defect.
+- **`Db<RT>`** has `Query`, `QueryOptional`, `QuerySingle`, `Execute`, `WriteReturning`, `Transaction` and `Fold`.
+  Bind an absent row through `Effect.Require(…, new NotFound(…))`; `QuerySingle` on zero rows is a defect. A write
+  that returns a row (`INSERT … RETURNING`) runs through `WriteReturning` (spec 3.2), which says so at the call site,
+  is never retried, and refuses a `Sql.Read` as a defect.
 - **Only reads are retried**: three times, under a second, and only while the failure is transient. A write,
   including an `INSERT … RETURNING` run through `Query`, is never retried (Q25), nor is anything in a transaction.
 - **A transaction's body is `IO`, not `Eff`**: only SQL (through the session) and pure code run inside, so nothing
@@ -182,7 +203,11 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   and the latest is the reason shown. `/Pardon` is one statement (a CTE that inserts the pardon only if it is missing,
   then the reason), so two at once leave one pardon and two reasons.
 - **Discriminators are readable strings** (Q9): `XpHistory."Type"` (`Earned`, `Awarded`, `Reclaimed`, `Migrated`) and
-  `MessageHistory."Discriminator"` (`Created`, `Edited`, `Deleted`, `DeletedByModerator`).
+  `MessageHistory."Discriminator"` (`Created`, `Edited`, `Deleted`, `DeletedByModerator`). **`Sins."SinType"` is the
+  exception**, an `integer`, so `SinSql` sends `(int)SinType`.
+- **Sins** (DD-4, spec 3.2): new code records a `NewSin` (no id) through `SinSql.Insert`, one statement that inserts the
+  sin and its first reason and returns the id the database assigned. Only the database makes a `Sin`. The
+  `[Obsolete]` `Sin.For…` factories stay for the unported EF callers until 3.3, 3.4 and 3.7.
 - **`ServerDisplayNameHistory`** (TD-9; was `NicknameHistory`) holds a member's name on a server over time. Until 3.11
   it records nicknames, and `null` means the nickname was cleared.
 - **`leaderboard_view`** is a materialized view refreshed every 15 minutes (Q12). It ranks members with more than 0 XP
@@ -388,8 +413,10 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
 - **Metrics** (meter `Grimoire`, seconds): `grimoire.command.duration` (recorded by `CommandHandler` for every
   command, ported or not, from Discord's timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
   `grimoire.call.duration` (by dependency, operation and outcome), and counters for retries, worker items, guild log
-  posts and skips, guild issues, alerts, PluralKit's full queue and settings reads served by fail-safe
-  (`grimoire.settings.stale`, by document and `error.type`); gauges for the guild log queue, the PluralKit
+  posts and skips, guild issues, alerts, PluralKit's full queue, settings reads served by fail-safe
+  (`grimoire.settings.stale`, by document and `error.type`) and moderation actions (`grimoire.moderation.actions`, by
+  `grimoire.moderation.action` and `grimoire.moderation.dm`, spec 3.2, which also tags the command's root span with the
+  DM's outcome); gauges for the guild log queue, the PluralKit
   queue and the gateway. Built in: `System.Runtime`, `Npgsql` (pool named `grimoire`), `System.Net.Http`,
   FusionCache.
 - **Logs** carry the trace id (Serilog reads `Activity.Current`), on the console and over OTLP.

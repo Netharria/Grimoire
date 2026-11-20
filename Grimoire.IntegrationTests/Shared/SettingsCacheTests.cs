@@ -120,7 +120,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await using (var seed = database.CreateDbContext())
         {
-            seed.Sins.Add(Sin.ForWarn(new ModerationActor.Moderator(new ModeratorId(this.Guild.Moderator.Id)),
+            seed.Sins.Add(SinRows.Warn(new ModerationActor.Moderator(new ModeratorId(this.Guild.Moderator.Id)),
                 new UserId(this.Guild.User1.Id), this.GuildId, DateTimeOffset.UtcNow.AddDays(-3)));
             await seed.SaveChangesAsync(Token);
         }

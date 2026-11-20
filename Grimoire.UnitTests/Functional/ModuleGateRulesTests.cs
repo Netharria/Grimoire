@@ -32,8 +32,10 @@ public sealed class ModuleGateRulesTests
             yield return type;
     }
 
+    // IsDefined, not GetCustomAttribute: DSharpPlus's RequirePermissions derives from RequireGuild, so /Warn carries
+    // two RequireGuild attributes, which GetCustomAttribute refuses as ambiguous.
     private static bool Has<TAttribute>(MethodInfo method) where TAttribute : Attribute
-        => Scopes(method).Any(scope => scope.GetCustomAttribute<TAttribute>() is not null);
+        => Scopes(method).Any(scope => scope.IsDefined(typeof(TAttribute)));
 
     [Fact]
     public void NoCommand_HasBothGates()

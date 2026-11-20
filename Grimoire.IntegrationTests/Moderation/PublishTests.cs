@@ -243,9 +243,9 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         var userId = new UserId(target.Id);
         var sin = (type switch
         {
-            SinType.Ban => Sin.ForBan(actor, userId, this.GuildId, at),
-            SinType.Kick => Sin.ForKick(actor, userId, this.GuildId, at),
-            _ => Sin.ForWarn(actor, userId, this.GuildId, at)
+            SinType.Ban => SinRows.Ban(actor, userId, this.GuildId, at),
+            SinType.Kick => SinRows.Kick(actor, userId, this.GuildId, at),
+            _ => SinRows.Warn(actor, userId, this.GuildId, at)
         }) with
         {
             ReasonHistory = [new SinReasonHistory { SinId = default, Reason = ModerationReason.Create(reason).ShouldSucceed(), Actor = actor, SetAt = at }]

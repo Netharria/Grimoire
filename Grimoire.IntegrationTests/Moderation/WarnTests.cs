@@ -12,14 +12,14 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     End-to-end <c>/Warn</c>, case MOD-57 in <c>docs/testing/02-moderation-actions.md</c>: a moderator warns a
-///     member and the bot replies, records the sin, posts to the mod log and DMs the member.
+///     <c>/Warn</c> through the real host (spec 3.2, section 8): the smoke test (C7), the registration, DSharpPlus's
+///     permission check, and the text command. The rules (self, blank reason, bots, non-members, closed DMs, the
+///     embeds) are unit tests in <c>Grimoire.UnitTests/Features/Moderation/Warn</c>; the module gate is covered for
+///     every command by <c>CommandMatrixTests</c> and <c>ModuleGateTests</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingElseWindow = TimeSpan.FromSeconds(2);
-
     private GrimoireTestBot _bot = null!;
 
     public async ValueTask InitializeAsync()
@@ -33,8 +33,14 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     private FakeGuild Guild => this._bot.Guild;
 
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    ///     MOD-57, end to end: the defer, the DM before the reply (Q3b), the reply, the sin, and the same embed in the
+    ///     mod log with the DM's outcome.
+    /// </summary>
     [Fact]
-    public async Task Warn_DefersThenRepliesWithWarnEmbedAndRecordsTheSin()
+    public async Task Warn_DefersThenDmsThenReplies_RecordsTheSin_AndPostsToTheModLog()
     {
         var interaction = this._bot.RunSlashCommand("Warn", this.Guild.Moderator,
             SlashOption.User("user", this.Guild.User1),
@@ -47,13 +53,24 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         var embed = reply.Json!["embeds"]![0]!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
         Field(embed, "User").ShouldBe(this.Guild.User1.Mention);
-        Field(embed, "Moderator").ShouldBe(this.Guild.Moderator.MemberMention);
+        Field(embed, "Moderator").ShouldBe(this.Guild.Moderator.Mention);
         Field(embed, "Reason").ShouldBe("be nice");
+        Field(embed, "Notified").ShouldBe("By DM");
+
+        var requests = this._bot.Rest.Requests.ToList();
+        var dmChannel = requests.FindIndex(request =>
+            request.Method == HttpMethod.Post && request.Path == "users/@me/channels");
+        dmChannel.ShouldBeGreaterThanOrEqualTo(0, "the member is DMed");
+        requests[dmChannel].Json!["recipient_id"]!.ToString().ShouldBe(FakeUser.Snowflake(this.Guild.User1.Id));
+        var dm = requests.FindIndex(dmChannel, request => request.Method == HttpMethod.Post
+                                                          && request.Path.StartsWith("channels/", StringComparison.Ordinal)
+                                                          && !this._bot.IsModLogPost(request));
+        requests[dm].Json!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldBe($"You have been warned in **{this.Guild.Name}** by {this.Guild.Moderator.Mention} for be nice");
+        dm.ShouldBeLessThan(requests.FindIndex(interaction.IsOriginalResponseEdit), "the DM goes before the reply (Q3b)");
 
         await using var dbContext = database.CreateDbContext();
-        var sin = await dbContext.Sins
-            .Include(s => s.ReasonHistory)
-            .SingleAsync(TestContext.Current.CancellationToken);
+        var sin = await dbContext.Sins.Include(s => s.ReasonHistory).SingleAsync(Token);
         sin.SinType.ShouldBe(SinType.Warn);
         sin.UserId.ShouldBe(new UserId(this.Guild.User1.Id));
         sin.GuildId.ShouldBe(new GuildId(this.Guild.Id));
@@ -61,23 +78,13 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         sin.ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("be nice");
         Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
 
+        var logged = await this._bot.WaitForModLogEmbedAsync(posted =>
+            posted["author"]?["name"]?.GetValue<string>() == "Warn");
+        Field(logged, "Notified").ShouldBe("By DM");
+        Field(logged, "Sin Id").ShouldBe(Field(embed, "Sin Id"));
+
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Warn_RefusesToWarnTheModeratorThemselves()
-    {
-        var interaction = this._bot.RunSlashCommand("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.Moderator),
-            SlashOption.String("reason", "testing"));
-
-        var reply = await FakeReply.WaitForAsync(this._bot.Rest, interaction);
-        reply.Description.ShouldBe("You cannot warn yourself.");
-        reply.IsEphemeral.ShouldBeTrue();
-
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -95,93 +102,6 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(["user", "reason"]);
     }
 
-    [Fact]
-    public async Task Warn_PostsTheWarnEmbedToTheModLog()
-    {
-        this._bot.RunSlashCommand("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1),
-            SlashOption.String("reason", "be nice"));
-
-        var modLogPost = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.ModLog.Id}/messages");
-
-        var embed = modLogPost.Json!["embeds"]![0]!;
-        embed["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
-        Field(embed, "Reason").ShouldBe("be nice");
-    }
-
-    [Fact]
-    public async Task Warn_DirectMessagesTheWarnedMember()
-    {
-        var interaction = this._bot.RunSlashCommand("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1),
-            SlashOption.String("reason", "be nice"));
-        await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
-
-        var dmChannel = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == "users/@me/channels");
-        dmChannel.Json!["recipient_id"]!.ToString().ShouldBe(FakeUser.Snowflake(this.Guild.User1.Id));
-
-        var dm = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                                              && request.Path != $"channels/{this.Guild.ModLog.Id}/messages");
-        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldBe($"You have been warned by {this.Guild.Moderator.MemberMention} for be nice");
-
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request =>
-                request.Path == $"channels/{this.Guild.ModLog.Id}/messages"
-                && request.Json?["embeds"]?[0]?["description"]?.ToString().StartsWith("Was not able", StringComparison.Ordinal) == true,
-            NothingElseWindow))
-            .ShouldBeFalse("the DM succeeded, so no failure notice belongs in the mod log");
-    }
-
-    /// <summary>MOD-58: when the DM fails, the mod log gets a red line as well as the warn embed.</summary>
-    [Fact]
-    public async Task Warn_WhenTheMemberHasDmsClosed_TellsTheModLog()
-    {
-        this._bot.Rest.On(HttpMethod.Post, @"channels/\d+/messages", request =>
-            request.Path == $"channels/{this.Guild.ModLog.Id}/messages"
-                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-                {
-                    Content = new StringContent(new JsonObject
-                    {
-                        ["id"] = "1",
-                        ["channel_id"] = FakeUser.Snowflake(this.Guild.ModLog.Id),
-                        ["content"] = "",
-                        ["author"] = this.Guild.Bot.ToJson(),
-                        ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
-                        ["embeds"] = new JsonArray(),
-                        ["attachments"] = new JsonArray(),
-                        ["mentions"] = new JsonArray(),
-                        ["mention_roles"] = new JsonArray(),
-                        ["type"] = 0
-                    }.ToJsonString())
-                }
-                : FakeDiscordRest.Error(System.Net.HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
-
-        this._bot.RunSlashCommand("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "x"));
-
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-            == $"Was not able to send a direct message with the warn details to {this.Guild.User1.MemberMention}");
-    }
-
-    /// <summary>MOD-59: a user who isn't in the server is still warned, with no DM attempted.</summary>
-    [Fact]
-    public async Task Warn_ForAUserNotInTheServer_RecordsTheSinWithoutADm()
-    {
-        var stranger = new FakeUser(1_100_000_000_000_000_097, "stranger");
-
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
-            SlashOption.User("user", stranger), SlashOption.String("reason", "x"));
-
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Warn");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken)).UserId.ShouldBe(new UserId(stranger.Id));
-        this._bot.Rest.Requests.Count(request => request.Path == "users/@me/channels").ShouldBe(0);
-    }
-
     /// <summary>MOD-61 and MOD-62: Discord's client enforces the reason's length and presence.</summary>
     [Fact]
     public void Warn_ReasonIsRegisteredAsRequired_AndAtMostOneThousandCharacters()
@@ -193,97 +113,46 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         reason["max_length"]!.GetValue<int>().ShouldBe(1000);
     }
 
-    /// <summary>MOD-65 and MOD-66: anyone Discord lets through can warn anyone, with no hierarchy or bot checks.</summary>
+    /// <summary>
+    ///     MOD-65: DSharpPlus's permission check lets the owner and an administrator through without the role. The other
+    ///     pairs (a moderator warning an admin or a bot, MOD-66) are a unit theory, since only self is refused.
+    /// </summary>
     [Theory]
-    [InlineData("owner", "user1")]
-    [InlineData("admin", "user1")]
-    [InlineData("mod", "admin")]
-    [InlineData("mod", "bot")]
-    public async Task Warn_HasNoHierarchyOrBotChecks(string moderatorName, string targetName)
+    [InlineData("owner")]
+    [InlineData("admin")]
+    public async Task Warn_ByTheOwnerOrAnAdmin_IsAllowed(string moderatorName)
     {
-        var moderator = this.UserNamed(moderatorName);
-        var target = this.UserNamed(targetName);
+        var moderator = moderatorName == "owner" ? this.Guild.Owner : this.Guild.Admin;
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", moderator,
-            SlashOption.User("user", target), SlashOption.String("reason", "x"));
+            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "x"));
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
         await using var dbContext = database.CreateDbContext();
-        var sin = await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken);
-        sin.UserId.ShouldBe(new UserId(target.Id));
-        sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
+        (await dbContext.Sins.SingleAsync(Token)).Actor
+            .ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
     }
 
-    /// <summary>MOD-67.</summary>
+    /// <summary>C11 and UX 3: a text warn replies publicly, and the reason is the whole rest of the message.</summary>
     [Fact]
-    public async Task Warn_WithModerationDisabled_IsRefused_AndRecordsNothing()
+    public async Task Warn_AsText_RepliesPublicly_WithTheWholeReason()
     {
-        await this._bot.SetModuleAsync(Grimoire.Settings.Enums.Module.Moderation, false);
+        this._bot.SendMessageMentioning(this.Guild.Moderator, this.Guild.General,
+            $"!warn {this.Guild.User1.Mention} be nice to everyone", this.Guild.User1);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "x"));
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
+                                              && request.Json?["embeds"]?[0]?["author"]?["name"] is not null);
+        var embed = post.Json!["embeds"]![0]!;
+        embed["author"]!["name"]!.GetValue<string>().ShouldBe("Warn", post.Body);
+        Field(embed, "Reason").ShouldBe("be nice to everyone");
 
-        reply.Description.ShouldBe("This module is disabled in this server.");
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-    }
-
-    /// <summary>MOD-68: the reason is stored and shown verbatim, and only in the embed, which never pings.</summary>
-    [Fact]
-    public async Task Warn_KeepsMarkupInTheReason_AndPingsNobody()
-    {
-        const string reason = "@everyone **hi** `code`";
-
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", reason));
-
-        Field(reply.Embed!, "Reason").ShouldBe(reason);
-        reply.Message["content"]?.GetValue<string>().ShouldBeNullOrEmpty();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.Include(sin => sin.ReasonHistory).SingleAsync(TestContext.Current.CancellationToken))
-            .ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe(reason);
-    }
-
-    private FakeUser UserNamed(string name) => name switch
-    {
-        "owner" => this.Guild.Owner,
-        "admin" => this.Guild.Admin,
-        "mod" => this.Guild.Moderator,
-        "user1" => this.Guild.User1,
-        "bot" => this.Guild.Bot,
-        _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)
-    };
-
-    /// <summary>M-1: warning a bot logs the warning, with no failed-DM notice, since a bot can't be sent one.</summary>
-    [Fact]
-    public async Task Warn_OfABot_IsLogged_WithoutADmNotice()
-    {
-        await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
-            [SlashOption.User("user", this.Guild.OtherBot), SlashOption.String("reason", "stop spamming")]);
-
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Warn");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                                   && request.Body?.Contains("Was not able to send a direct message", StringComparison.Ordinal) == true,
-            TimeSpan.FromSeconds(1))).ShouldBeFalse();
-        this._bot.Logs.Errors.ShouldBeEmpty();
+        (await dbContext.Sins.Include(s => s.ReasonHistory).SingleAsync(Token)).ReasonHistory
+            .ShouldHaveSingleItem().Reason.Value.ShouldBe("be nice to everyone");
     }
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray()
             .Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
-
-    /// <summary>
-    ///     M-7: a blank reason is refused before anything is saved. It used to save the sin, then throw, leaving no
-    ///     reply and no log.
-    /// </summary>
-    [Fact]
-    public async Task Warn_WithABlankReason_IsRefused_AndRecordsNothing()
-    {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "   "));
-
-        reply.Description.ShouldBe("The reason can't be empty.");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-    }
 }

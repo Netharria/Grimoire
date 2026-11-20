@@ -1,0 +1,49 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+using Grimoire.Data.Dapper;
+using Grimoire.Functional.Data;
+
+namespace Grimoire.Features.Moderation.Sins;
+
+/// <summary>
+///     The sin statements (spec 3.2, section 6). Pure: each builds a <see cref="Sql" /> value. Shared by every
+///     moderation action that records a sin (3.2 Warn; 3.3, 3.4 and 3.7 as they're ported).
+/// </summary>
+public static class SinSql
+{
+    public const string InsertName = "Sins.Insert";
+
+    /// <summary>
+    ///     Records the sin, and its first reason when it has one, in one statement, so a failure leaves neither. Returns
+    ///     the id the database assigned (DD-4). Run it with <c>Db.WriteReturning</c>: it is a write, never retried.
+    /// </summary>
+    /// <remarks>
+    ///     <c>"SinType"</c> is an <c>integer</c> column (Q9's string discriminators covered only <c>XpHistory</c> and
+    ///     <c>MessageHistory</c>), so the type goes as its number, not as <c>ToString()</c>.
+    /// </remarks>
+    public static Sql Insert(NewSin sin) =>
+        Sql.Write(InsertName, """
+            WITH sin AS (
+                INSERT INTO "Sins" ("UserId", "GuildId", "ModeratorId", "SinType", "SinOn")
+                VALUES (@User, @Guild, @Actor, @Type, @At)
+                RETURNING "Id"
+            ), reason AS (
+                INSERT INTO "SinReasonHistory" ("SinId", "SetAt", "ModeratorId", "Reason")
+                SELECT "Id", @At, @Actor, @Reason FROM sin
+                WHERE @Reason::text IS NOT NULL
+            )
+            SELECT "Id" FROM sin
+            """, new
+        {
+            sin.User,
+            sin.Guild,
+            Actor = DatabaseColumns.ActorColumn(sin.Actor),
+            Type = (int)sin.Type,
+            sin.At,
+            Reason = sin.Reason.Map(reason => reason.Value).OrNull()
+        });
+}

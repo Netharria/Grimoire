@@ -170,7 +170,10 @@ public enum Counter
     GuildIssues,
 
     /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe (spec 3.1).</summary>
-    SettingsStale
+    SettingsStale,
+
+    /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome (spec 3.2).</summary>
+    ModerationActions
 }
 
 /// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
@@ -215,6 +218,8 @@ public static class TelemetryNames
     public const string SettingsCache = "grimoire.settings.cache";
     public const string SettingsWrite = "grimoire.settings.write";
     public const string SettingsAttempts = "grimoire.settings.attempts";
+    public const string ModerationAction = "grimoire.moderation.action";
+    public const string ModerationDm = "grimoire.moderation.dm";
 
     // Span events.
     public const string RetryEvent = "retry";
@@ -239,6 +244,7 @@ public static class TelemetryNames
     public const string Alerts = "grimoire.alerts";
     public const string GatewayDisconnected = "grimoire.gateway.disconnected";
     public const string SettingsStale = "grimoire.settings.stale";
+    public const string ModerationActions = "grimoire.moderation.actions";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

@@ -7,6 +7,11 @@
 
 namespace Grimoire.UnitTests.Domain;
 
+/// <summary>
+///     The [Obsolete] <c>Sin.For…</c> bridge, kept until 3.3, 3.4 and 3.7 port its last callers (spec 3.2). New code
+///     records a <see cref="NewSin" />: see <see cref="NewSinTests" />.
+/// </summary>
+#pragma warning disable CS0618 // the bridge is what's under test
 public sealed class SinTests
 {
     private static readonly UserId _userId = new(100UL);
@@ -16,15 +21,8 @@ public sealed class SinTests
     private static readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
 
     [Fact]
-    public void ForWarn_BySystem_RecordsTheSystemAsTheActor()
-        => Sin.ForWarn(_system, _userId, _guildId, _now).Actor.ShouldBe(_system);
-
-    // ── Sin type assignment ───────────────────────────────────────────────────
-
-    [Fact]
-    public void ForWarn_ValidArgs_CreatesSinWithWarnType()
-        => Sin.ForWarn(_moderator, _userId, _guildId, _now)
-            .SinType.ShouldBe(SinType.Warn);
+    public void ForMute_BySystem_RecordsTheSystemAsTheActor()
+        => Sin.ForMute(_system, _userId, _guildId, _now).Actor.ShouldBe(_system);
 
     [Fact]
     public void ForMute_ValidArgs_CreatesSinWithMuteType()
@@ -41,12 +39,10 @@ public sealed class SinTests
         => Sin.ForKick(_moderator, _userId, _guildId, _now)
             .SinType.ShouldBe(SinType.Kick);
 
-    // ── Property assignment ───────────────────────────────────────────────────
-
     [Fact]
-    public void ForWarn_ValidArgs_SetsPropertiesCorrectly()
+    public void ForKick_ValidArgs_SetsPropertiesCorrectly()
     {
-        var sin = Sin.ForWarn(_moderator, _userId, _guildId, _now);
+        var sin = Sin.ForKick(_moderator, _userId, _guildId, _now);
         sin.UserId.ShouldBe(_userId);
         sin.GuildId.ShouldBe(_guildId);
         sin.Actor.ShouldBe(_moderator);
@@ -54,15 +50,13 @@ public sealed class SinTests
     }
 
     [Fact]
-    public void ForWarn_ValidArgs_CollectionsInitializedEmpty()
+    public void ForKick_WithoutAReason_HasEmptyCollections()
     {
-        var sin = Sin.ForWarn(_moderator, _userId, _guildId, _now);
+        var sin = Sin.ForKick(_moderator, _userId, _guildId, _now);
         sin.Pardon.ShouldBeNull();
         sin.PublishMessages.ShouldBeEmpty();
         sin.ReasonHistory.ShouldBeEmpty();
     }
-
-    // ── Reason (D-2) ──────────────────────────────────────────────────────────
 
     /// <summary>D-2: a sin given a reason starts its history with it, set by the same actor at the same time.</summary>
     [Fact]

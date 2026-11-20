@@ -253,9 +253,21 @@ public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IT
 
     public static Eff<RT, int> Execute(Sql sql) => Retrying(sql, db => db.Execute(sql));
 
+    /// <summary>
+    ///     A write that returns exactly one row, such as <c>INSERT … RETURNING</c> (spec 3.2, section 3.7). Never
+    ///     retried (Q25): a retry after a commit whose reply was lost would write twice. A read here is a defect, so a
+    ///     read can't be sent down the write path by mistake. Zero or several rows are a defect, as for
+    ///     <see cref="QuerySingle{A}" />.
+    /// </summary>
+    public static Eff<RT, A> WriteReturning<A>(Sql sql) =>
+        sql.IsRead
+            ? Eff<RT, A>.Fail(Error.New(new InvariantViolationException(
+                $"{sql.Name} is a read; run it with Db.QuerySingle.")))
+            : Retrying(sql, db => db.QuerySingle<A>(sql));
+
     /// <summary>See <see cref="IDatabaseIO.Transaction{A}" />: the body runs only SQL and pure code.</summary>
     public static Eff<RT, A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-        IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
+        IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
         from db in Trait
         from telemetry in TelemetryTrait
         from result in Observed.Call(telemetry, Operation.DatabaseTransaction(isolation), db.Transaction(body, isolation))

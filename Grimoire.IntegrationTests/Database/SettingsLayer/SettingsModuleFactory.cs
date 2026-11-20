@@ -78,7 +78,7 @@ internal static class SettingsModuleFactory
         public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => this.Guard(() => live.Fold(sql, seed, step));
 
         public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-            IsolationLevel isolation = IsolationLevel.ReadCommitted) => this.Guard(() => live.Transaction(body, isolation));
+            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull => this.Guard(() => live.Transaction(body, isolation));
 
         private IO<A> Guard<A>(Func<IO<A>> call) =>
             IO.lift(() => isDown?.Invoke() == true).Bind(down => down ? IO.fail<A>(Down) : call());

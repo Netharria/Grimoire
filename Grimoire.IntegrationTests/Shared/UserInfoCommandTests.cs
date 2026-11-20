@@ -275,10 +275,10 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         foreach (var (type, at) in sins)
             seed.Sins.Add((type switch
             {
-                SinType.Warn => Sin.ForWarn(actor, userId, this.GuildId, at),
-                SinType.Mute => Sin.ForMute(actor, userId, this.GuildId, at),
-                SinType.Ban => Sin.ForBan(actor, userId, this.GuildId, at),
-                _ => Sin.ForKick(actor, userId, this.GuildId, at)
+                SinType.Warn => SinRows.Warn(actor, userId, this.GuildId, at),
+                SinType.Mute => SinRows.Mute(actor, userId, this.GuildId, at),
+                SinType.Ban => SinRows.Ban(actor, userId, this.GuildId, at),
+                _ => SinRows.Kick(actor, userId, this.GuildId, at)
             }));
         await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
     }

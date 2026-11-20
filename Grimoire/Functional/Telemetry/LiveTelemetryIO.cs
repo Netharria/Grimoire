@@ -108,6 +108,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Histogram<double> _pluralKitQueueWait;
     private readonly Counter<long> _retries;
     private readonly Counter<long> _settingsStale;
+    private readonly Counter<long> _moderationActions;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -140,6 +141,8 @@ public sealed class GrimoireMetrics : IDisposable
         this._alerts = this.Meter.CreateCounter<long>(TelemetryNames.Alerts, "{alert}", "An alert raised");
         this._settingsStale = this.Meter.CreateCounter<long>(TelemetryNames.SettingsStale, "{read}",
             "A settings read answered from fail-safe because the load failed");
+        this._moderationActions = this.Meter.CreateCounter<long>(TelemetryNames.ModerationActions, "{action}",
+            "A moderation action taken, tagged with what happened to its DM");
     }
 
     public Meter Meter { get; }
@@ -184,6 +187,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.GuildLogSkipped => this._guildLogSkipped,
             Counter.GuildIssues => this._guildIssues,
             Counter.SettingsStale => this._settingsStale,
+            Counter.ModerationActions => this._moderationActions,
             _ => null
         };
         instrument?.Add(1, pairs);

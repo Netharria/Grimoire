@@ -141,9 +141,9 @@ durations and allow about 10 s after expiry before asserting.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-57 | `user1` has DMs open | `mod` runs `/Warn user:user1 reason:"be nice"` | Yellow embed "Warn" with User, Sin Id, Moderator, Reason. `user1` gets a DM "You have been warned by @mod for be nice" (author "Warning Id n"). Embed is sent **before** the DM | `Sins` row type Warn + reason. `#modlog` gets the embed |
-| MOD-58 | `user1` has DMs closed | `/Warn user:user1 reason:"x"` | Embed shown; no DM | `#modlog` gets a red line "Was not able to send a direct message with the warn details to @user1" **and** the warn embed |
-| MOD-59 | User is not in the guild | `/Warn user:<non-member> reason:"x"` | Embed shown, no DM attempted | Sin row; mod-log embed |
+| MOD-57 | `user1` has DMs open | `mod` runs `/Warn user:user1 reason:"be nice"` | Yellow embed "Warn" with User, Sin Id, Moderator, Reason and "Notified: By DM". `user1` gets a DM "You have been warned in **{server}** by @mod for be nice" (author "Warning Id n"). The DM is sent **before** the reply (Q3b, spec 3.2) | `Sins` row type Warn + reason. `#modlog` gets the same embed |
+| MOD-58 | `user1` has DMs closed | `/Warn user:user1 reason:"x"` | Embed shown with "Notified: No: their DMs are closed"; no DM | `#modlog` gets the warn embed with the same field, and no separate red line (spec 3.2, OQ-2) |
+| MOD-59 | User is not in the guild | `/Warn user:<non-member> reason:"x"` | Embed shown with "Notified: No: they aren't in the server", no DM attempted | Sin row; mod-log embed |
 | MOD-60 | none | `mod` warns themself | Error "You cannot warn yourself." | No Sin |
 | MOD-61 | none | `/Warn` with a 1001-character reason | Client rejects | none |
 | MOD-62 | none | `/Warn` with reason omitted | Client requires it | none |
@@ -151,8 +151,9 @@ durations and allow about 10 s after expiry before asserting.
 | MOD-64 | `user1` has ManageMessages only | `/Warn user:user2 reason:"x"` | Allowed | Sin row. **[auto]** `ChannelPermissionTests.Warn_ByAMemberWithOnlyManageMessages_IsAllowed` |
 | MOD-65 | `owner` (no role) and `admin` | Each warns `user1` | Allowed (`RequirePermissions` honours owner/Administrator) | Sin row each |
 | MOD-66 | none | `mod` warns `admin`, `higher`, and the bot | Allowed: warn has no hierarchy or bot checks. Confirm intent | Sin rows |
-| MOD-67 | Moderation disabled | `/Warn` | "This module is disabled in this server." | No Sin |
-| MOD-68 | Use bold, backticks and `@everyone` in the reason | `/Warn ... reason:"@everyone **hi**"` | Embed field renders text; **no** mass ping (embed content does not ping) | Reason stored verbatim |
+| MOD-67 | Moderation disabled | `/Warn` | "This module is disabled in this server.", red (spec 3.1, OQ-6) | No Sin |
+| MOD-68 | Use bold, backticks and `@everyone` in the reason | `/Warn ... reason:"@everyone **hi**"` | Embed field renders text; **no** mass ping (embed content does not ping). The DM shows the reason too, in an embed | Reason stored verbatim |
+| MOD-197 | none | `mod` sends `!warn @user1 be nice to everyone` | Public reply with the warn embed, reason "be nice to everyone" (C11; `[RemainingText]`, spec 3.2: before it, text kept only "be") | Sin row with the whole reason |
 
 ---
 
@@ -423,9 +424,11 @@ Record failures here as `ID - observed - expected - severity`.
 
 Integration tests in `Grimoire.IntegrationTests/Moderation/` now cover these cases. They no longer need a manual run.
 
-- `WarnTests`: MOD-57 (the reply, sin record and mod-log post), 59 to 63 (61 to 63 through registration), and 65 to 68.
-  MOD-64 is enforced by Discord from the registered permission. The DM parts of MOD-57 and MOD-58 are skipped
-  tests, because the DM is never attempted (KI-19).
+- `/Warn` (ported in spec 3.2): `WarnTests` covers MOD-57 end to end (the defer, the DM before the reply, the sin,
+  the mod-log post), 61 and 62 through registration, MOD-65 (owner, admin) and the text command, MOD-197. The rules
+  are unit tests in `Grimoire.UnitTests/Features/Moderation/Warn`: MOD-58 and 59 (`WarnUserTests`), 60 and the blank
+  reason (`WarnRequestTests`), 66 (a theory) and 68 (`WarnEmbedsTests`). MOD-67 is covered for every command by
+  `CommandMatrixTests` and `ModuleGateTests`. MOD-64 is enforced by Discord from the registered permission.
 - `BanTests`: MOD-01 to MOD-10, 12 to 17, 22, 24, 27 to 42 (MOD-03 to 06 through the deletion window sent to Discord;
   MOD-07 and 08 through registration). Skipped: MOD-18 to 20 and 23 (KI-19 and KI-03), MOD-21 (KI-01) and MOD-26
   (KI-03). The DMs in MOD-01 and MOD-11 are never sent (KI-19). MOD-25 is in A-35.

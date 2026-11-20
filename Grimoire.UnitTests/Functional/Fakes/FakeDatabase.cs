@@ -63,7 +63,7 @@ public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSessio
     public IO<int> Execute(Sql sql) => this.Call(sql).Map(answer => Cast<int>(sql, answer));
 
     public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-        IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
+        IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
         IO.lift(() => journal.Add("begin"))
             .Bind(_ => body(this))
             .Map(result =>

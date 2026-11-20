@@ -81,7 +81,7 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
         public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => this.For(sql).Fold(sql, seed, step);
 
         public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-            IsolationLevel isolation = IsolationLevel.ReadCommitted) => readWrite.Transaction(body, isolation);
+            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull => readWrite.Transaction(body, isolation);
 
         private IDatabaseIO For(Sql sql) => sql.IsRead ? readOnly : readWrite;
     }

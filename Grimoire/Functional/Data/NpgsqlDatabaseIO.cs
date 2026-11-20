@@ -39,7 +39,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
         this.WithConnection(sql, (connection, token) => Statements.Execute(connection, null, sql, token));
 
     public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-        IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
+        IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
         this.Attempt(Begin, true, async token =>
             {
                 var connection = await dataSource.OpenConnectionAsync(token);
