@@ -5,7 +5,7 @@ needed and in any case appreciated.
 
 ## Overview
 
-Grimoire is written in [.NET 10] with the [DSharpPlus] commands framework. For dependency management we
+Grimoire is written in [.NET 11] with the [DSharpPlus] commands framework. For dependency management we
 use [nuget]. 
 
 ## Getting Started: Coding
@@ -28,7 +28,7 @@ A `.editorconfig` has been set up and it is expected that all its rules have bee
 
 
 [DSharpPlus]: https://github.com/DSharpPlus/DSharpPlus/
-[.NET 10]: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
+[.NET 11]: https://dotnet.microsoft.com/en-us/download/dotnet/11.0
 [nuget]: https://www.nuget.org/
 
 ## Tests and project guidance

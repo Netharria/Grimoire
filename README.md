@@ -29,7 +29,7 @@ A: You sure can. The requirements to run are listed in the [Requirements Section
 
 # Requirements
 
-Grimoire runs using [.NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and
+Grimoire runs using [.NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and
 a [PostgreSQL database](https://www.postgresql.org/download/). Optionally you can run Grimoire in
 a [docker container](https://www.docker.com/get-started/).
 
@@ -88,7 +88,7 @@ enter server location `host.docker.internal:5432` and use the credentials in the
 
 ## Manually
 
-* Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+* Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 * Clone this repository: `git clone https://github.com/Netharria/Grimoire`
 * Set the [configuration](#configuration) in the `appsettings.json`
 * Change directory to Grimoire

@@ -10,7 +10,7 @@ follows [`docs/langext-migration/plan.md`](docs/langext-migration/plan.md): each
 
 ## Project Overview
 
-Grimoire is a Discord bot written in C# (.NET 10) using the DSharpPlus library. It provides moderation, logging, leveling, custom commands, and community management features for Discord servers.
+Grimoire is a Discord bot written in C# 15 (.NET 11) using the DSharpPlus library. It provides moderation, logging, leveling, custom commands, and community management features for Discord servers.
 
 ## Commands
 
@@ -181,6 +181,8 @@ requirements:
 - `this.` qualifier required for instance members. Primary-constructor parameters are used directly: no `this.` and
   no copying them into `readonly` fields
 - LF line endings (`.editorconfig` and `.gitattributes`), 4-space indentation
+- C# 15 (`net11.0`, SDK pinned in `global.json`), **but no `closed` yet**: Stryker (5.0.0, and 5.1.0) can't compile
+  it, so sum types stay `abstract record` with a private constructor and a `_ =>` arm until spec 4.1's Part B
 - Class initializers and collection/object initializers preferred over imperative assignment
 - `using LanguageExt;` is global in `Grimoire.Domain` and `Grimoire.Settings` only. Elsewhere add it per file: a global
   import makes `HashSet<T>`, `Queryable.Distinct` and `Duration` ambiguous. `LanguageExt.Common` and
