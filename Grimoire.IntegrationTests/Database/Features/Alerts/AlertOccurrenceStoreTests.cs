@@ -14,7 +14,8 @@ public sealed class AlertOccurrenceStoreTests(GrimoireCoreFactory factory) : IAs
 {
     private static readonly DateTimeOffset _t0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
+    public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     private static PendingWarning Pending(string key = "key", int count = 1, DateTimeOffset? first = null,

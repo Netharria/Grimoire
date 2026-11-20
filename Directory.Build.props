@@ -1,0 +1,7 @@
+<Project>
+  <!-- Spec 4.1, Part A2: runtime async. The compiler marks async methods for the runtime to suspend and resume,
+       instead of generating state machines. Off by default in .NET 11; set here so every project matches. -->
+  <PropertyGroup>
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+</Project>

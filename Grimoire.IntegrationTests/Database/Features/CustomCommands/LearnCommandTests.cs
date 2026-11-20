@@ -19,7 +19,8 @@ public sealed class LearnCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     private static readonly CustomCommandContent _content =
         CustomCommandContent.Create("Hello %Mention! %Message").ShouldSucceed();
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
+    public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     [Fact]

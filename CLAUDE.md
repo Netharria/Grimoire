@@ -181,8 +181,10 @@ requirements:
 - `this.` qualifier required for instance members. Primary-constructor parameters are used directly: no `this.` and
   no copying them into `readonly` fields
 - LF line endings (`.editorconfig` and `.gitattributes`), 4-space indentation
-- C# 15 (`net11.0`, SDK pinned in `global.json`), **but no `closed` yet**: Stryker (5.0.0, and 5.1.0) can't compile
-  it, so sum types stay `abstract record` with a private constructor and a `_ =>` arm until spec 4.1's Part B
+- C# 15 (`net11.0`, SDK pinned in `global.json`), **but no `closed` yet**: Stryker (5.1.0, the latest) can't
+  compile it, so sum types stay `abstract record` with a private constructor and a `_ =>` arm until spec 4.1's Part B
+- Runtime async is on for every project (`Directory.Build.props`, spec 4.1 Part A2): async methods compile to
+  runtime-suspended methods, not state machines. Nothing in the code may depend on state-machine types or frames
 - Class initializers and collection/object initializers preferred over imperative assignment
 - `using LanguageExt;` is global in `Grimoire.Domain` and `Grimoire.Settings` only. Elsewhere add it per file: a global
   import makes `HashSet<T>`, `Queryable.Distinct` and `Duration` ambiguous. `LanguageExt.Common` and

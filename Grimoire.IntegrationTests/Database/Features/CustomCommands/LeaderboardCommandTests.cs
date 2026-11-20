@@ -19,7 +19,8 @@ public sealed class LeaderboardCommandTests(GrimoireCoreFactory factory) : IAsyn
     private static readonly CustomCommandName _greet = CustomCommandName.Create("greet").ShouldSucceed();
     private static readonly CustomCommandName _bye = CustomCommandName.Create("bye").ShouldSucceed();
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
+    public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     /// <summary>Mirrors <c>CustomCommandSettings.GetOverallLeaderboardAsync</c>.</summary>

@@ -16,7 +16,8 @@ public sealed class HistoryCommandTests(GrimoireCoreFactory factory) : IAsyncLif
     private static readonly CustomCommandName _name =
         CustomCommandName.Create("history").ShouldSucceed();
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
+    public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     /// <summary>

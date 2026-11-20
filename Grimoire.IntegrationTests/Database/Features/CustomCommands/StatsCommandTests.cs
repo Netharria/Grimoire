@@ -18,7 +18,8 @@ public sealed class StatsCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     private static readonly CustomCommandName _name =
         CustomCommandName.Create("stats").ShouldSucceed();
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
+    public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     /// <summary>
