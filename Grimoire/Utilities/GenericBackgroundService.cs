@@ -119,7 +119,8 @@ public abstract partial class GenericBackgroundService(
             return;
         }
 
-        using var envIO = EnvIO.New(token: cancellationToken);
+        using var linkedEnvIO = LinkedEnvIO.To(cancellationToken);
+        var envIO = linkedEnvIO.Env;
         await telemetry.Span(operation, IO.liftAsync(async () =>
             {
                 await work();

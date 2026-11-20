@@ -52,7 +52,8 @@ public abstract class EffectBackgroundService : BackgroundService
     /// <summary>Runs one supervised tick now, as the schedule would. The integration tests drive workers this way.</summary>
     internal async Task RunTickAsync(CancellationToken cancellationToken)
     {
-        using var envIO = EnvIO.New(token: cancellationToken);
+        using var linkedEnvIO = LinkedEnvIO.To(cancellationToken);
+        var envIO = linkedEnvIO.Env;
         await this.Supervised().RunAsync(new GrimoireRuntime(this._env), envIO);
     }
 
@@ -60,7 +61,8 @@ public abstract class EffectBackgroundService : BackgroundService
     {
         // Spreads the workers' first ticks out, so they don't all hit the database at once.
         var delay = TimeSpan.FromTicks(Random.Shared.NextInt64(0, this._interval.Ticks));
-        using var envIO = EnvIO.New(token: stoppingToken);
+        using var linkedEnvIO = LinkedEnvIO.To(stoppingToken);
+        var envIO = linkedEnvIO.Env;
         var runtime = new GrimoireRuntime(this._env);
         await Log<GrimoireRuntime>.Information(this.Category,
                 "Starting Background task {TaskName} with delay {TimeSpan}", this.TaskName, delay)

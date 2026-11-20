@@ -16,13 +16,13 @@ public sealed class WriteTests
         => new Write<int>.Saved(2).Map(x => x * 10).ShouldBe(new Write<int>.Saved(20));
 
     [Fact]
-    public void Map_keeps_an_unchanged_write_and_its_message()
-        => new Write<int>.Unchanged("already set").Map(x => x * 10).ShouldBe(new Write<int>.Unchanged("already set"));
+    public void Map_keeps_an_unchanged_write_unchanged()
+        => new Write<int>.Unchanged().Map(x => x * 10).ShouldBe(new Write<int>.Unchanged());
 
     [Fact]
     public void Match_picks_the_branch_for_the_case()
     {
-        new Write<int>.Saved(3).Match(saved: x => $"saved {x}", unchanged: m => m).ShouldBe("saved 3");
-        new Write<int>.Unchanged("same").Match(saved: x => $"saved {x}", unchanged: m => m).ShouldBe("same");
+        new Write<int>.Saved(3).Match(saved: x => $"saved {x}", unchanged: () => "unchanged").ShouldBe("saved 3");
+        new Write<int>.Unchanged().Match(saved: x => $"saved {x}", unchanged: () => "unchanged").ShouldBe("unchanged");
     }
 }

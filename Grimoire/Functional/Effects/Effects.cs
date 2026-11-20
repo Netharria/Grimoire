@@ -17,7 +17,10 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Features.Shared.PluralKit;
 using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Settings.Domain;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
+using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using Microsoft.Extensions.Logging;
@@ -268,10 +271,69 @@ public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IT
     private static Eff<RT, A> Retrying<A>(Sql sql, Func<IDatabaseIO, IO<A>> run) =>
         from db in Trait
         from telemetry in TelemetryTrait
-        from result in sql.IsRead
-            ? Observed.Retried(telemetry, Operation.Database(sql), run(db), db.ReadRetry, DatabaseRetry.IsTransient)
-            : Observed.Call(telemetry, Operation.Database(sql), run(db))
+        from result in DbCalls.Run(db, telemetry, sql, run)
         select result;
+}
+
+/// <summary>
+///     One statement in its span, retried only when it reads (spec 1.3, Q25). Shared by <see cref="Db{RT}" /> and the
+///     capabilities that run their own statements (<c>LiveSettingsIO</c>, spec 3.1), so the retry rule is in one place.
+/// </summary>
+internal static class DbCalls
+{
+    public static IO<A> Run<A>(IDatabaseIO db, ITelemetryIO telemetry, Sql sql, Func<IDatabaseIO, IO<A>> run) =>
+        sql.IsRead
+            ? Observed.Retried(telemetry, Operation.Database(sql), run(db), db.ReadRetry, DatabaseRetry.IsTransient)
+            : Observed.Call(telemetry, Operation.Database(sql), run(db));
+}
+
+/// <summary>
+///     Guild settings (spec 3.1). Each call is a <c>settings {Kind}.{Action}</c> span; on a miss, its database read
+///     nests under it. A module's own documents are read with <see cref="WhenEnabled{T}" /> in events and workers; a
+///     command is gated by <c>[ModuleGate]</c> before it runs, so its body uses <see cref="Read{T}" />.
+/// </summary>
+public static class Settings<RT>
+    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+{
+    private static Eff<RT, ISettingsIO> Trait => Has<Eff<RT>, RT, ISettingsIO>.ask.As();
+
+    /// <summary>The latest version, or <c>T.Empty</c> when the guild has none. Usually a cache hit.</summary>
+    public static Eff<RT, T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
+        Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.Read, guild),
+            Trait.Bind(settings => settings.Read<T>(guild)));
+
+    /// <summary>Module states are one document (C13). General is on without a read.</summary>
+    public static Eff<RT, bool> IsEnabled(GuildId guild, Module module) =>
+        module is Module.General
+            ? Eff<RT, bool>.Pure(true)
+            : Read<ModuleStates>(guild).Map(modules => modules.IsEnabled(module));
+
+    /// <summary>The module's document when its module is on; None, without reading it, when it is off (C13).</summary>
+    public static Eff<RT, Option<T>> WhenEnabled<T>(GuildId guild) where T : class, IModuleDocument<T> =>
+        IsEnabled(guild, T.Module).Bind(enabled => enabled
+            ? Read<T>(guild).Map(Optional)
+            : Eff<RT, Option<T>>.Pure(None));
+
+    /// <summary>
+    ///     Applies a pure change to the latest version and stores the result as the next one, by
+    ///     <paramref name="by" /> now. <c>Unchanged</c> when the change leaves the document equal.
+    /// </summary>
+    public static Eff<RT, Write<R>> Update<T, R>(GuildId guild, ModeratorId by,
+        Func<T, Fin<(T Document, R Result)>> change)
+        where T : class, ISettingsDocument<T> =>
+        Clock<RT>.UtcNow.Bind(now => Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.Write, guild),
+            Trait.Bind(settings => settings.Update(guild, by, now, change))));
+
+    /// <summary>The common case: the change's result is the new document.</summary>
+    public static Eff<RT, Write<T>> Update<T>(GuildId guild, ModeratorId by, Func<T, Fin<T>> change)
+        where T : class, ISettingsDocument<T> =>
+        Update<T, T>(guild, by, current => change(current).Map(updated => (updated, updated)));
+
+    /// <summary>The newest <paramref name="limit" /> versions, newest first, and the total. Not cached.</summary>
+    public static Eff<RT, SettingsHistory<T>> History<T>(GuildId guild, int limit)
+        where T : class, ISettingsDocument<T> =>
+        Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.History, guild),
+            Trait.Bind(settings => settings.History<T>(guild, limit)));
 }
 
 /// <summary>Small combinators the language-ext prelude doesn't have in this shape.</summary>

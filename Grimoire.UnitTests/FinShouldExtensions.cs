@@ -74,8 +74,8 @@ public static class FinShouldExtensions
 
         public T ShouldBeSaved() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Saved>().Value;
 
-        /// <summary>The write found the value already set. Returns its message.</summary>
-        public string ShouldBeUnchanged() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Unchanged>().Message;
+        /// <summary>The write found the value already set, so nothing was stored. It carries no wording (DD-10).</summary>
+        public void ShouldBeUnchanged() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Unchanged>();
     }
 
     extension<T>(Task<Fin<Write<T>>> task)
@@ -84,6 +84,6 @@ public static class FinShouldExtensions
 
         public async Task<T> ShouldBeSaved() => (await task).ShouldBeSaved();
 
-        public async Task<string> ShouldBeUnchanged() => (await task).ShouldBeUnchanged();
+        public async Task ShouldBeUnchanged() => (await task).ShouldBeUnchanged();
     }
 }

@@ -45,7 +45,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         { "kick", null }, { "leaderboard", Everyone }, { "level", Everyone }, { "level_settings", Everyone }, { "lock", ManageMessages },
         { "log", Everyone }, { "mod_settings", Everyone }, { "modules", Everyone }, { "mute", null }, { "mutes", null },
         { "pardon", Everyone }, { "publish", Everyone }, { "purge", ManageMessages }, { "reason", Everyone },
-        { "reclaim", Everyone }, { "rewards", Everyone }, { "sin_log", Everyone }, { "spam_filter", Everyone },
+        { "reclaim", Everyone }, { "rewards", Everyone }, { "settings", Everyone }, { "sin_log", Everyone }, { "spam_filter", Everyone },
         { "unban", null }, { "unlock", ManageMessages }, { "unmute", null }, { "user_info", Everyone },
         { "warn", ManageMessages }
     };

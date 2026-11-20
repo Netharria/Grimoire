@@ -36,7 +36,7 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => UpdateDocument<MessageLogOverrides, Option<MessageLogOverrideOption>>(guildId, setBy,
             overrides => (overrides.With(channelId, option), option),
-            "The channel is already set to this log option.", cancellationToken,
+            cancellationToken,
             "Could not set channel log override.");
 
     /// <summary>Every channel with an override. A failure is returned, not an empty map (spec 2.5, OQ-4).</summary>

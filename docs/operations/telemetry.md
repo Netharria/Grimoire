@@ -102,10 +102,18 @@ failed, with its status, Postgres code or Discord code. The logs for the same tr
 | Queues | `grimoire_guildlog_queue_depth`, `grimoire_pluralkit_queue_depth` |
 | Gateway | `grimoire_gateway_disconnected_seconds` |
 | Database pool | Npgsql's `db_client_connection_count` by state, pool `grimoire` |
-| Cache hit rate | FusionCache's hit and miss counters |
+| Settings cache hit rate | FusionCache's hit and miss counters, for the cache named `Settings` (spec 3.1) |
+| Settings served from fail-safe | `sum by (grimoire_settings_document, error_type) (rate(grimoire_settings_stale_total[5m]))`: anything above 0 means the database is failing and guilds are running on their last good settings |
 
 The exact metric names depend on how Mimir translates OTLP names (dots become underscores, units and `_total` are
 added). Check them in Explore first.
 
 **Alerts worth setting in Grafana:** no `grimoire_command_duration_seconds_count` increase for 30 minutes (the bot or
-the export is down); `grimoire_gateway_disconnected_seconds > 120`; any `Defect` outcome.
+the export is down); `grimoire_gateway_disconnected_seconds > 120`; any `Defect` outcome; any
+`grimoire_settings_stale_total` increase for 10 minutes (settings are being served stale: the database is down, or a
+stored document doesn't parse, which the bot logs at Error).
+
+**Settings in a trace.** Each settings read is a `settings {Kind}.Read` span tagged `grimoire.settings.cache` =
+`hit`, `miss` or `stale`; on a miss its `db Settings.LatestDocument` span is underneath. A stale read has a
+`fail-safe` event with the load's `error.type`, so the outage shows in the trace even though the user saw nothing.
+A write is `settings {Kind}.Write`, with a `conflict` event for each lost race.

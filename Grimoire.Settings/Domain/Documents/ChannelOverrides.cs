@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Settings.Enums;
+
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>A channel's message log override. No override means the channel follows its parent (spec 2.5).</summary>
@@ -22,12 +24,13 @@ public enum SpamFilterOverrideOption
 }
 
 /// <summary>The channels whose messages are always or never logged (C14, spec 2.5).</summary>
-public sealed record MessageLogOverrides : ISettingsDocument<MessageLogOverrides>
+public sealed record MessageLogOverrides : IModuleDocument<MessageLogOverrides>
 {
     public Map<ChannelId, MessageLogOverrideOption> Channels { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.MessageLogOverrides;
     public static MessageLogOverrides Empty { get; } = new();
+    public static Module Module => Module.MessageLog;
 
     public Option<MessageLogOverrideOption> For(ChannelId channel) => this.Channels.Find(channel);
 
@@ -45,12 +48,13 @@ public sealed record MessageLogOverrides : ISettingsDocument<MessageLogOverrides
 }
 
 /// <summary>The channels whose messages are always or never checked for spam (C14, spec 2.5).</summary>
-public sealed record SpamFilterOverrides : ISettingsDocument<SpamFilterOverrides>
+public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
 {
     public Map<ChannelId, SpamFilterOverrideOption> Channels { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.SpamFilterOverrides;
     public static SpamFilterOverrides Empty { get; } = new();
+    public static Module Module => Module.AntiSpam;
 
     public Option<SpamFilterOverrideOption> For(ChannelId channel) => this.Channels.Find(channel);
 

@@ -27,10 +27,10 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => targets.Count == 0
             ? Task.FromResult<Fin<Write<IReadOnlyList<DiagnosticsTarget>>>>(
-                new Write<IReadOnlyList<DiagnosticsTarget>>.Unchanged("No roles or members were provided to ignore."))
+                new Write<IReadOnlyList<DiagnosticsTarget>>.Unchanged())
             : UpdateDocument<DiagnosticsIgnoreList, IReadOnlyList<DiagnosticsTarget>>(guildId, setBy,
                 ignores => ignores.Add(targets),
-                "Those roles and members are already ignored.", cancellationToken,
+                cancellationToken,
                 "Could not save the diagnostics ignore list.");
 
     /// <summary>
@@ -44,11 +44,11 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => (await UpdateDocument<DiagnosticsIgnoreList, IReadOnlyList<DiagnosticsTarget>>(guildId, setBy,
                 ignores => ignores.Remove(targets),
-                "None of those roles or members are ignored.", cancellationToken,
+                cancellationToken,
                 "Could not update the diagnostics ignore list."))
             .Bind(write => write.Match<Fin<IReadOnlyList<DiagnosticsTarget>>>(
                 saved: removed => Fin.Succ(removed),
-                unchanged: message => new NotFound(message)));
+                unchanged: () => new NotFound("None of those roles or members are ignored.")));
 
     /// <summary>
     ///     Removes a role from the ignore list, for when Discord deletes it: a deleted role can't be picked in

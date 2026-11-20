@@ -16,26 +16,6 @@ namespace Grimoire.Settings.Services;
 
 public sealed partial class SettingsModule
 {
-    public Task<Fin<bool>> IsChannelLocked(ChannelId channelId, GuildId guildId,
-        CancellationToken cancellationToken = default)
-        => ExecuteSafelyAsync(async ct =>
-        {
-            var locks = await this._cache.GetOrCreateAsync(CacheKey.ChannelLocks(guildId),
-                (guildId, this._dbContextFactory),
-                static async (state, innerCt) =>
-                {
-                    await using var dbContext = await state._dbContextFactory.CreateDbContextAsync(innerCt);
-                    return (await dbContext.ChannelLocks
-                            .AsNoTracking()
-                            .Where(row => row.GuildId == state.guildId)
-                            .Where(InForce<ChannelLockRow>())
-                            .Select(row => row.ChannelId)
-                            .ToListAsync(innerCt))
-                        .ToFrozenSet();
-                }, this._cacheEntryOptions, cancellationToken: ct);
-            return Fin.Succ<bool>(locks.Contains(channelId));
-        }, "Failed to retrieve channel lock state.", cancellationToken);
-
     /// <summary>The lock in force on the channel, without changing anything.</summary>
     public Task<Fin<ChannelLock>> GetActiveChannelLockAsync(
         ChannelId channelId,
@@ -82,7 +62,6 @@ public sealed partial class SettingsModule
                 await dbContext.SaveChangesAsync(innerCt);
                 return row;
             }, ct);
-            await this._cache.RemoveAsync(CacheKey.ChannelLocks(channelLock.GuildId), ct);
             return Fin.Succ<ChannelLock>(added.ToLock());
         }, "Could not save the channel lock.", cancellationToken);
 
@@ -113,7 +92,6 @@ public sealed partial class SettingsModule
                     await EndInForce(ChannelLocksOf(dbContext, channelLock.ChannelId, channelLock.GuildId).Where(row => row.SetAt == channelLock.SetAt), ended, ct) == 1
                         ? Fin.Succ<ChannelLock>(channelLock with { State = ended })
                         : new NotFound("The channel is not currently locked."));
-            await this._cache.RemoveAsync(CacheKey.ChannelLocks(guildId), ct);
             return result;
         }, failure, cancellationToken);
 
@@ -160,19 +138,19 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => ExecuteSafelyAsync(async ct =>
         {
-            var locks = await this._cache.GetOrCreateAsync(CacheKey.ThreadLocks(guildId),
-                (guildId, this._dbContextFactory),
-                static async (state, innerCt) =>
+            // The settings cache's defaults (spec 3.1): an hour, and the last good set during an outage.
+            var locks = await this._cache.GetOrSetAsync<FrozenSet<ChannelId>>(SettingsCache.ThreadLocks(guildId),
+                async (_, innerCt) =>
                 {
-                    await using var dbContext = await state._dbContextFactory.CreateDbContextAsync(innerCt);
+                    await using var dbContext = await this._dbContextFactory.CreateDbContextAsync(innerCt);
                     return (await dbContext.ThreadLocks
                             .AsNoTracking()
-                            .Where(row => row.GuildId == state.guildId)
+                            .Where(row => row.GuildId == guildId)
                             .Where(InForce<ThreadLockRow>())
                             .Select(row => row.ChannelId)
                             .ToListAsync(innerCt))
                         .ToFrozenSet();
-                }, this._cacheEntryOptions, cancellationToken: ct);
+                }, token: ct);
             return Fin.Succ<bool>(locks.Contains(channelId));
         }, "Failed to retrieve thread lock state.", cancellationToken);
 
@@ -202,7 +180,7 @@ public sealed partial class SettingsModule
                 await dbContext.SaveChangesAsync(innerCt);
                 return row;
             }, ct);
-            await this._cache.RemoveAsync(CacheKey.ThreadLocks(threadLock.GuildId), ct);
+            await this._cache.RemoveAsync(SettingsCache.ThreadLocks(threadLock.GuildId), token: ct);
             return Fin.Succ<ThreadLock>(added.ToLock());
         }, "Could not save the thread lock.", cancellationToken);
 
@@ -233,7 +211,7 @@ public sealed partial class SettingsModule
                     await EndInForce(ThreadLocksOf(dbContext, threadLock.ChannelId, threadLock.GuildId).Where(row => row.SetAt == threadLock.SetAt), ended, ct) == 1
                         ? Fin.Succ<ThreadLock>(threadLock with { State = ended })
                         : new NotFound("The thread is not currently locked."));
-            await this._cache.RemoveAsync(CacheKey.ThreadLocks(guildId), ct);
+            await this._cache.RemoveAsync(SettingsCache.ThreadLocks(guildId), token: ct);
             return result;
         }, failure, cancellationToken);
 

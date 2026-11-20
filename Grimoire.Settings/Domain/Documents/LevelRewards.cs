@@ -9,15 +9,18 @@ using System.Collections.Frozen;
 using System.Text.Json.Serialization;
 using Grimoire.Settings.Domain.Values;
 
+using Grimoire.Settings.Enums;
+
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>A guild's level rewards, at most one per role (C14, spec 2.5). History is the document's versions.</summary>
-public sealed record LevelRewards : ISettingsDocument<LevelRewards>
+public sealed record LevelRewards : IModuleDocument<LevelRewards>
 {
     public Map<RoleId, Reward> Roles { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.Rewards;
     public static LevelRewards Empty { get; } = new();
+    public static Module Module => Module.Leveling;
 
     [JsonIgnore]
     public IReadOnlySet<RewardEntry> Entries

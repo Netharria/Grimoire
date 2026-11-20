@@ -57,9 +57,11 @@ public sealed partial class CommandRunner(
             // Lifted, so a throw while building the privacy effect is a defect, not an exception to DSharpPlus.
             Eff<CommandRuntime, Unit>.Pure(unit).Bind(_ => privacy(invocation)),
             input,
-            act);
+            act,
+            ModuleGateAttribute.Of(ctx.Command));
 
-        using var envIO = EnvIO.New(token: lifetime.ApplicationStopping);
+        using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
+        var envIO = linkedEnvIO.Env;
         var result = await effect.RunAsync(new CommandRuntime(env, new LiveCommandIO(ctx)), envIO);
 
         // The boundary only fails when the run was cancelled before it could report, or a logging call failed.

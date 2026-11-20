@@ -67,8 +67,9 @@ public sealed class DiagnosticsCommands(SettingsModule settingsModule)
                 .MatchAsync(
                     write => write.Match(
                         saved: added => this.ReportAsync(ctx, guild, added, "now ignored by the diagnostics", skipped),
-                        // Nothing new to ignore: a warning, as when it was a failure.
-                        unchanged: message => ctx.SendWarningResponseAsync(message).AsTask()),
+                        // Nothing new to ignore: a warning, as when it was a failure. The command words it (DD-10).
+                        unchanged: () => ctx.SendWarningResponseAsync("Those roles and members are already ignored.")
+                            .AsTask()),
                     error => ctx.SendWarningResponseAsync(error.Message).AsTask());
         }
 

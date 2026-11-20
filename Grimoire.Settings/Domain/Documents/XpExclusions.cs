@@ -8,6 +8,8 @@
 using System.Collections.Frozen;
 using System.Text.Json.Serialization;
 
+using Grimoire.Settings.Enums;
+
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>Something that can be left out of XP gain (DD-8): a channel, a member or a role.</summary>
@@ -26,7 +28,7 @@ public abstract record XpTarget
 ///     The channels, members and roles a guild leaves out of XP gain (C14, spec 2.5). Ignoring a channel also covers
 ///     its threads (X-12).
 /// </summary>
-public sealed record XpExclusions : ISettingsDocument<XpExclusions>
+public sealed record XpExclusions : IModuleDocument<XpExclusions>
 {
     public Set<ChannelId> Channels { get; init; }
     public Set<UserId> Members { get; init; }
@@ -34,6 +36,7 @@ public sealed record XpExclusions : ISettingsDocument<XpExclusions>
 
     public static SettingsDocument Kind => SettingsDocument.XpExclusions;
     public static XpExclusions Empty { get; } = new();
+    public static Module Module => Module.Leveling;
 
     /// <remarks>
     ///     <c>Enumerable.Select</c>, not <c>Set.Select</c>, which would build another sorted set of targets, and

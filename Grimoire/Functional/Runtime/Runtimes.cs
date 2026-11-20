@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Functional.Capabilities;
+using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -13,7 +14,7 @@ namespace Grimoire.Functional.Runtime;
 
 /// <summary>
 ///     The capabilities every runtime shares. Production builds it once from DI; a unit test builds one from fakes.
-///     Sections 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6 (telemetry, renamed from trace) and 3.1 (settings) each add a field here and a <c>Has</c> per
+///     Sections 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6 (telemetry, renamed from trace) and 3.1 (settings) each added a field here and a <c>Has</c> per
 ///     runtime.
 /// </summary>
 public sealed record GrimoireEnv(
@@ -25,7 +26,8 @@ public sealed record GrimoireEnv(
     IDatabaseIO Database,
     IDiscordIO Discord,
     IGuildIssueIO GuildIssues,
-    IPluralKitIO PluralKit);
+    IPluralKitIO PluralKit,
+    ISettingsIO Settings);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -40,7 +42,8 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IDatabaseIO>,
     Has<Eff<GrimoireRuntime>, IDiscordIO>,
     Has<Eff<GrimoireRuntime>, IGuildIssueIO>,
-    Has<Eff<GrimoireRuntime>, IPluralKitIO>
+    Has<Eff<GrimoireRuntime>, IPluralKitIO>,
+    Has<Eff<GrimoireRuntime>, ISettingsIO>
 {
     static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
     static K<Eff<GrimoireRuntime>, ILogIO> Has<Eff<GrimoireRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
@@ -63,6 +66,9 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, IPluralKitIO> Has<Eff<GrimoireRuntime>, IPluralKitIO>.Ask =>
         Get(rt => rt.Env.PluralKit);
 
+    static K<Eff<GrimoireRuntime>, ISettingsIO> Has<Eff<GrimoireRuntime>, ISettingsIO>.Ask =>
+        Get(rt => rt.Env.Settings);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -81,6 +87,7 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IDiscordIO>,
     Has<Eff<CommandRuntime>, IGuildIssueIO>,
     Has<Eff<CommandRuntime>, IPluralKitIO>,
+    Has<Eff<CommandRuntime>, ISettingsIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
@@ -97,6 +104,9 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, IPluralKitIO> Has<Eff<CommandRuntime>, IPluralKitIO>.Ask =>
         Get(rt => rt.Env.PluralKit);
+
+    static K<Eff<CommandRuntime>, ISettingsIO> Has<Eff<CommandRuntime>, ISettingsIO>.Ask =>
+        Get(rt => rt.Env.Settings);
     static K<Eff<CommandRuntime>, ICommandIO> Has<Eff<CommandRuntime>, ICommandIO>.Ask => Get(rt => rt.Command);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);

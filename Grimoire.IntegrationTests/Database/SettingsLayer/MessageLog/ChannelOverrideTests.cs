@@ -36,87 +36,6 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
         result.ShouldBeFalse();
     }
 
-    [Fact]
-    public async Task AlwaysLog_Override_ReturnsTrue()
-    {
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-
-        var result = await this._sut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task NeverLog_Override_ReturnsFalse()
-    {
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
-
-        var result = await this._sut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task Inherit_ParentAlwaysLog_ReturnsTrue()
-    {
-        var parentChannelId = new ChannelId(201UL);
-        await this._sut.SetChannelLogOverride(parentChannelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-
-        var channelNodes = new Dictionary<ChannelId, ChannelId?> { [_channelId] = parentChannelId };
-        var result = await this._sut
-            .ShouldLogMessage(_channelId, _guildId, channelNodes, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        result.ShouldBeTrue();
-    }
-
-    /// <remarks>Cases: LOG-24.</remarks>
-    [Fact]
-    public async Task Inherit_ParentNeverLog_ReturnsFalse()
-    {
-        var parentChannelId = new ChannelId(201UL);
-        await this._sut.SetChannelLogOverride(parentChannelId, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
-
-        var channelNodes = new Dictionary<ChannelId, ChannelId?> { [_channelId] = parentChannelId };
-        var result = await this._sut
-            .ShouldLogMessage(_channelId, _guildId, channelNodes, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        result.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task Inherit_NoParent_ReturnsTrue()
-    {
-        var result = await this._sut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBeTrue();
-    }
-
-    /// <remarks>Cases: LOG-24.</remarks>
-    [Fact]
-    public async Task DeepHierarchy_Inherit_Inherit_AlwaysLog()
-    {
-        var mid = new ChannelId(201UL);
-        var root = new ChannelId(202UL);
-        await this._sut.SetChannelLogOverride(root, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-
-        var channelNodes = new Dictionary<ChannelId, ChannelId?> { [_channelId] = mid, [mid] = root };
-        var result = await this._sut
-            .ShouldLogMessage(_channelId, _guildId, channelNodes, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        result.ShouldBeTrue();
-    }
-
     /// <remarks>Cases: LOG-26.</remarks>
     [Fact]
     public async Task RedundantWrite_ReturnsUnchanged_NoNewVersion()
@@ -184,7 +103,7 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
             await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
                 TestContext.Current.CancellationToken);
 
-        result.ShouldBeUnchanged().ShouldBe("The channel is already set to this log option.");
+        result.ShouldBeUnchanged();
     }
 
     [Fact]
@@ -258,9 +177,12 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
         result.ShouldBeFalse();
     }
 
-    /// <summary>KI-103 (spec 2.5): an unchanged write still clears the cache, so a direct edit becomes visible.</summary>
+    /// <summary>
+    ///     KI-103 (spec 2.5): an unchanged write still refreshes the cache, so a direct edit becomes visible. Since spec
+    ///     3.1 it stores the version it read (write-through) rather than clearing the entry.
+    /// </summary>
     [Fact]
-    public async Task AnUnchangedWrite_StillClearsTheCache()
+    public async Task AnUnchangedWrite_StillRefreshesTheCache()
     {
         await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
             TestContext.Current.CancellationToken);

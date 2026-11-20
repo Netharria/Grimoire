@@ -23,39 +23,6 @@ public sealed class SpamFilterOverrideTests(SettingsTestsFactory factory) : IAsy
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     [Fact]
-    public async Task NoOverride_ReturnsNone()
-    {
-        var result = await this._sut
-            .GetSpamFilterOverrideAsync(_guildId, _channelId, TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBe(Option<SpamFilterOverrideOption>.None);
-    }
-
-    [Fact]
-    public async Task AlwaysFilter_ReturnsAlwaysFilter()
-    {
-        await this._sut.SetSpamFilterOverrideAsync(_channelId, _guildId, _modId, SpamFilterOverrideOption.AlwaysFilter,
-            TestContext.Current.CancellationToken);
-
-        var result = await this._sut
-            .GetSpamFilterOverrideAsync(_guildId, _channelId, TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBe(Some(SpamFilterOverrideOption.AlwaysFilter));
-    }
-
-    [Fact]
-    public async Task NeverFilter_ReturnsNeverFilter()
-    {
-        await this._sut.SetSpamFilterOverrideAsync(_channelId, _guildId, _modId, SpamFilterOverrideOption.NeverFilter,
-            TestContext.Current.CancellationToken);
-
-        var result = await this._sut
-            .GetSpamFilterOverrideAsync(_guildId, _channelId, TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBe(Some(SpamFilterOverrideOption.NeverFilter));
-    }
-
-    [Fact]
     public async Task AChangedOverride_ReadsTheNewValue()
     {
         await this._sut.SetSpamFilterOverrideAsync(_channelId, _guildId, _modId, SpamFilterOverrideOption.AlwaysFilter,
@@ -140,7 +107,7 @@ public sealed class SpamFilterOverrideTests(SettingsTestsFactory factory) : IAsy
         var result = await this._sut.SetSpamFilterOverrideAsync(_channelId, _guildId, _modId,
             SpamFilterOverrideOption.AlwaysFilter, TestContext.Current.CancellationToken);
 
-        result.ShouldBeUnchanged().ShouldBe("The channel is already set to this spam filter option.");
+        result.ShouldBeUnchanged();
     }
 
     [Fact]

@@ -25,7 +25,8 @@ public sealed class PluralkitService(GrimoireEnv env, IHostApplicationLifetime l
 {
     public async ValueTask<ProxyLookup> Lookup(MessageId deleted, DateTimeOffset createdAt)
     {
-        using var envIO = EnvIO.New(token: lifetime.ApplicationStopping);
+        using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
+        var envIO = linkedEnvIO.Env;
         var result = await DeletedMessageLookup<GrimoireRuntime>.Run(deleted, createdAt)
             .RunAsync(new GrimoireRuntime(env), envIO);
         // Only cancellation gets through, at shutdown; the delete is then handled as an ordinary one.

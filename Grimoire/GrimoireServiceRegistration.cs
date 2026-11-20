@@ -161,6 +161,7 @@ internal static class GrimoireServiceRegistration
                 {
                     //Shared
                     extension.AddCommands<ModuleCommands>();
+                    extension.AddCommands<SettingsCommands>();
                     extension.AddCommands<GeneralSettingsCommands>();
                     extension.AddCommands<PurgeCommands>();
                     extension.AddCommands<UserInfoCommands>();

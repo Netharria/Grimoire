@@ -30,7 +30,7 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => UpdateDocument<LevelRewards, RewardChange>(guildId, setBy,
             rewards => rewards.Set(reward),
-            "That reward is already set.", cancellationToken,
+            cancellationToken,
             "Could not set reward");
 
     /// <summary>Removes the rewards of these roles. Saved holds the roles that had one; Unchanged when none did.</summary>
@@ -41,6 +41,6 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => UpdateDocument<LevelRewards, Set<RoleId>>(guildId, setBy,
             rewards => rewards.Remove(roles),
-            "None of those roles are rewards.", cancellationToken,
+            cancellationToken,
             "Could not set reward");
 }

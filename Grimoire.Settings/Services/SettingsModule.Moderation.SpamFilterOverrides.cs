@@ -37,6 +37,6 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => UpdateDocument<SpamFilterOverrides, Option<SpamFilterOverrideOption>>(guildId, setBy,
             overrides => (overrides.With(channelId, option), option),
-            "The channel is already set to this spam filter option.", cancellationToken,
+            cancellationToken,
             "Could not save the spam filter override.");
 }

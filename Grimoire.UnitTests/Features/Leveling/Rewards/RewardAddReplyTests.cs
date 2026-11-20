@@ -45,7 +45,7 @@ public sealed class RewardAddReplyTests
         var expected = new RewardCommandGroup.AddReply(GrimoireColor.Yellow,
             "@role is already a reward at level 5.", null);
 
-        Describe(new Write<RewardChange>.Unchanged("That reward is already set.")).ShouldBe(expected);
+        Describe(new Write<RewardChange>.Unchanged()).ShouldBe(expected);
         Describe(new Write<RewardChange>.Saved(new RewardChange.Unchanged())).ShouldBe(expected);
     }
 }

@@ -68,8 +68,10 @@ Seven projects in the solution:
   per-guild settings, in the `Settings` schema (ids `bigint`). Guild settings are versioned JSON documents, one per
   module plus `Modules` for the on/off flags (`Domain/Documents`, C13), and the settings collections (rewards, XP
   exclusions, the two channel override lists, the diagnostics ignores) are documents too (C14, spec 2.5); mutes and locks are one state row each
-  (`ItemState`, TD-1), mapped from internal rows in `Rows/` (spec 2.2). Its service layer (`SettingsModule`) caches reads through
-  `HybridCache`, backed by FusionCache.
+  (`ItemState`, TD-1), mapped from internal rows in `Rows/` (spec 2.2). The documents are read and written through
+  `ISettingsIO` (`Services/ISettingsIO.cs`; live implementation `LiveSettingsIO` in `Grimoire/Functional/Settings`,
+  over Dapper), cached in the named FusionCache `Settings` (spec 3.1). `SettingsModule` is the bridge for unported
+  callers: its document methods are one-liners over `ISettingsIO`, and its mutes and locks stay on EF until 3.4/3.5.
 - **Grimoire.Migrations** — Migrations only (spec 2.0): `GrimoireMigrationsDbContext`, whose model is both runtime
   models together, holds the one ordered chain for both schemas and the one snapshot. Startup applies it through
   `MigrationRunner`. Never queried; the runtime contexts have no migrations of their own (a unit test checks).
@@ -114,7 +116,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   never throwing to DSharpPlus. Commands call `CommandRunner.Run(ctx, input, act)` (privacy from `[PrivateReply]`, or
   a privacy function); event handlers call `EventRunner.Run(name, guild, () => effect)`; workers derive from
   `EffectBackgroundService` and run items through `Items.Item(key, work)`. New code doesn't call `TryDeferAsync` or
-  the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5.
+  the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported
+  command is gated on its module with `[ModuleGate(Module.X)]` (method or class), which the runner enforces before
+  validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1).
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25). Guild logs are
@@ -123,7 +127,11 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   `docs/upstream/dsharpplus.md` as a `DSP-` entry, for the owner to report or fix. See `docs/architecture.md`
   section 6.
 - **Strongly-typed IDs**: Domain entities use custom value types for IDs (e.g., `UserId`, `GuildId`) to prevent accidental ID misuse.
-- **Hybrid caching in Settings**: guild settings are read through `HybridCache` to avoid a DB lookup on every event.
+- **Settings (section 3.1)**: ported code reads guild settings through `Settings<RT>`: `Read<T>`, `IsEnabled`,
+  `WhenEnabled<T>` (a module's documents, in events and workers; it never loads a disabled module's document),
+  `Update<T>` (a pure change; `Write<T>.Unchanged` carries no wording, the command words it, DD-10) and `History<T>`.
+  Never `SettingsModule`. Each document is cached for an hour in the `Settings` FusionCache, with fail-safe for a day
+  during an outage; a write stores what it wrote (write-through). See `docs/architecture.md` section 5.
 - **Telemetry (section 1.6)**: OpenTelemetry through `ITelemetryIO`/`Telemetry<RT>`. The boundaries open root
   spans; every `Db`, `Discord` and `PluralKit` call is a child span, with retries as events, so features get spans
   for free and add only counters with bounded tags. Span tags come from typed error fields, never messages, content,
@@ -205,7 +213,9 @@ Effects are unit-tested against the fake runtime in `Grimoire.UnitTests/Function
 runtime records built from recording fakes, each of which can be told to fail. `FakeDatabase` answers by statement
 name (`Returns`, `Affects`, `Fails`). `FakeDiscord` is a small in-memory guild (`Has(snapshot)`; anything it doesn't
 hold is `NotFound`; `Fails(operation, error)`, with `FakeDiscord.Outage()` and `FakeDiscord.MissingPermission(…)`),
-and `FakeGuildIssues` records guild issue reports. `FakeTelemetry` records spans (with their parents), events and
+and `FakeGuildIssues` records guild issue reports. `FakeSettings` holds settings documents as records with versions
+(`Has(guild, document)`, `Fails<T>(error)`, `Versions<T>(guild)`), and `BridgeModules.Create()` builds a
+`SettingsModule` over it for the bridge's rule tests. `FakeTelemetry` records spans (with their parents), events and
 counters in its own lists, not the `Journal`. `FakePluralKitIO` answers for the messages it `Knows` and can
 `Fail`; the integration tests' `FakePluralKit` stands behind the real HttpClient. Integration tests drive an `EffectBackgroundService` with
 `GrimoireTestBot.RunEffectTickAsync<T>()`. Telemetry tests export the host's spans to an in-memory exporter and pick

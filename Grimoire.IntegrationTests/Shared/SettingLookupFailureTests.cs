@@ -12,8 +12,8 @@ using Grimoire.Settings.Helpers;
 using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -31,6 +31,9 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     private GuildId GuildId => new(this.Guild.Id);
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
+    private IFusionCache SettingsCache =>
+        this._bot.Services.GetRequiredService<IFusionCacheProvider>().GetCache(Grimoire.Settings.Helpers.SettingsCache.Name);
+
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
@@ -47,13 +50,47 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     public async Task ModulesView_WhenTheModulesCannotBeRead_SaysSoPrivately()
     {
         // The set-up read the Modules document, and a warm cache answers through an outage (spec 2.2), so start cold.
-        await this._bot.Services.GetRequiredService<HybridCache>()
-            .RemoveAsync(CacheKey.Document(SettingsDocument.Modules, this.GuildId), TestContext.Current.CancellationToken);
+        await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules, this.GuildId),
+            token: TestContext.Current.CancellationToken);
         var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
             this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load the module states. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
+        this.ShouldNotHaveCrashed();
+    }
+
+    /// <summary>
+    ///     KI-105: an unported command's gate, with the module states never loaded and the table unreadable, says the
+    ///     settings couldn't be loaded. It used to say the module was disabled.
+    /// </summary>
+    [Fact]
+    public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_SaysSo_NotThatTheModuleIsOff()
+    {
+        await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
+            this.GuildId), token: TestContext.Current.CancellationToken);
+        var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
+            this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand("view")));
+
+        reply.Description.ShouldBe("Could not load this server's settings. Please try again later.");
+        reply.IsEphemeral.ShouldBeTrue();
+        this.ShouldNotHaveCrashed();
+    }
+
+    /// <summary>
+    ///     SET-10: with the module states loaded once and since expired, an outage serves the last good value, so the
+    ///     gate passes. The command then fails on the rewards, which were never loaded, which shows the gate let it
+    ///     through.
+    /// </summary>
+    [Fact]
+    public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
+    {
+        await this.SettingsCache.ExpireAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
+            this.GuildId), token: TestContext.Current.CancellationToken);
+        var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
+            this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand("view")));
+
+        reply.Description.ShouldBe("Could not load the rewards. Please try again later.");
         this.ShouldNotHaveCrashed();
     }
 
@@ -153,8 +190,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             await settings.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await this._bot.Services.GetRequiredService<HybridCache>()
-            .RemoveAsync(CacheKey.Document(SettingsDocument.Rewards, this.GuildId), TestContext.Current.CancellationToken);
+        await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Rewards, this.GuildId),
+            token: TestContext.Current.CancellationToken);
         return await action();
     }
 }

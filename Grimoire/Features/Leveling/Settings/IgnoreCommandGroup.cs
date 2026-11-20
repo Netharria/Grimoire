@@ -53,7 +53,7 @@ public sealed partial class IgnoreCommandGroup(SettingsModule settingsModule, Gu
         await (await write(guild.GetGuildId(), ctx.GetModeratorId(), tracked)).Match(
             write => write.Match(
                 saved: changed => ReportChangedAsync(changed),
-                unchanged: _ => ctx.ReplyAsync(GrimoireColor.Yellow,
+                unchanged: () => ctx.ReplyAsync(GrimoireColor.Yellow,
                     $"{BuildIgnoreList(tracked)} {unchangedOutcome}").AsTask()),
             error => ctx.SendErrorResponseAsync(error).AsTask());
 

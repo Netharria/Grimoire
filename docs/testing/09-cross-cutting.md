@@ -26,8 +26,12 @@ Test classes are in `Grimoire.IntegrationTests/` unless the name starts with `Se
 - `RequirePermissions(bot, user)` (DSharpPlus) checks the bot's and the user's permissions **in the channel**. A
   non-empty user list also sets the command's `default_member_permissions`, so Discord hides it from members without
   that permission. The one-argument form `RequirePermissions(p)` applies `p` to both.
-- `RequireModuleEnabled(m)` (Grimoire) reads the module flag through the settings cache. A lookup failure reads as
-  disabled.
+- `RequireModuleEnabled(m)` (Grimoire, unported commands) reads the module flag through the settings cache. A failed
+  lookup says "Could not load this server's settings. Please try again later." (KI-105, spec 3.1). Ported commands
+  use `[ModuleGate(m)]`, which the runner enforces: off is a red ephemeral refusal, a failed lookup the generic reply
+  and an Urgent alert.
+- The settings cache keeps each document for an hour and, when the database is down, keeps serving the last good
+  value for up to a day (fail-safe, SET-10). Only a guild not loaded since startup, or for a day, sees an outage.
 - Attributes on a command class apply to every subcommand in it. Nested group classes (`/Log Message`, `/Log User`,
   `/Diagnostics Ignore`) add their own.
 - When checks fail, `CommandHandler` replies with an ephemeral yellow embed that joins every distinct failure message,
@@ -296,7 +300,7 @@ lookup that fails is not cached.
 | XC-103 | Diagnostics ignore list read once | `/Diagnostics Ignore Add`, then `/Diagnostics Check` | Ignored item left out | **[auto]** `Settings.Tests DiagnosticsIgnoresTests` |
 | XC-104 | Value cached | Edit the setting in SQL; check without restart, then restart | Stale until restart (or one day) | See GEN-171. **[auto]** `SettingsCacheTests.ADirectDatabaseEdit_IsStaleUntilARestart` |
 | XC-105 | As XC-104: cache says A, SQL changed the row to B | Set the same value B through the command | **Expected:** the next read sees B. **Actual (from code):** the write is "not modified", so the cache is never cleared and A stays until restart (observation 4) | No new row. **[auto]** `SettingsCacheTests.SettingTheValueTheDatabaseHolds_ClearsAStaleCache` (skipped, KI-103) |
-| XC-106 | Settings DB paused (`docker pause`) | `user1` sends a message; `admin` runs `/Level` | XP not awarded; `/Level` says "This module is disabled in this server." (observation 7). After `docker unpause` both work at once | Not cached. **[auto]** `Settings.Tests LevelingSettingsTests.ALookupDuringAnOutage_Fails_AndIsNotCached` |
+| XC-106 | Settings DB paused (`docker pause`) | `user1` sends a message; `admin` runs `/Level` | If the guild's settings were loaded in the last day, both keep working on the last good values (fail-safe, spec 3.1). If not: XP not awarded, and `/Level` says "Could not load this server's settings. Please try again later." (KI-105, fixed). After `docker unpause` both work within 30 s | Failures aren't cached. **[auto]** `Settings.Tests LevelingSettingsTests.ALookupDuringAnOutage_Fails_AndIsNotCached`, `SettingLookupFailureTests` (KI-105 and fail-safe) |
 | XC-107 | Change a setting in Test-A | Read it in Test-B | Unchanged in B | **[auto]** `MultiGuildTests.ModuleSettings_AreSeparate`, `Settings.Tests ChannelLockTests.CacheKey_TwoGuilds_NoCacheInterference` |
 
 ## G. Restart persistence

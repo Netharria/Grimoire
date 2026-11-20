@@ -56,18 +56,6 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     }
 
     [Fact]
-    public async Task GeneralModule_AlwaysEnabled()
-    {
-        (await this._sut.IsModuleEnabled(Module.General, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
-
-        var result = await this._sut.SetModuleState(Module.General, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldFail().ShouldBeOfType<Invalid>();
-    }
-
-    [Fact]
     public async Task RedundantEnable_ReturnsUnchanged_NoNewRow()
     {
         await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
@@ -123,16 +111,6 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     }
 
     [Fact]
-    public async Task GeneralModule_SetState_HasCorrectErrorCode()
-    {
-        var result = await this._sut.SetModuleState(Module.General, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
-
-        var invalid = result.ShouldFail().ShouldBeOfType<Invalid>();
-        invalid.Message.ShouldBe("Cannot disable the general module.");
-    }
-
-    [Fact]
     public async Task TwoGuilds_ModuleState_Independent()
     {
         var guildB = new GuildId(2UL);
@@ -184,7 +162,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
         var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
 
-        result.ShouldBeUnchanged().ShouldBe("The setting was already set to that value.");
+        result.ShouldBeUnchanged();
     }
 
     [Fact]

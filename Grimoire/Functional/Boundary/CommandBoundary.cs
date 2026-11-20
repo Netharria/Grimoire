@@ -9,6 +9,8 @@ using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Enums;
+using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -16,7 +18,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>
-///     The command boundary (spec 1.2, section 2.1): privacy, then validate, then defer, then act, then render. Every
+///     The command boundary (spec 1.2, section 2.1): privacy, then the module gate (spec 3.1), then validate, then
+///     defer, then act, then render. Every
 ///     failure ends here as a reply, a log line and, for outages and defects, an alert. The effect never fails with a
 ///     Grimoire case; only a cancelled run can make it fail, which the runner handles.
 /// </summary>
@@ -27,26 +30,32 @@ public static class CommandBoundary<RT>
     Has<Eff<RT>, IGuildLogIO>,
     Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, IGuildIssueIO>,
-    Has<Eff<RT>, ITimeIO>
+    Has<Eff<RT>, ITimeIO>,
+    Has<Eff<RT>, ISettingsIO>
 {
     private const string Category = "Grimoire.Commands";
 
+    /// <summary>What a ported command whose module is off is refused with (spec 3.1, OQ-6). No guild issue.</summary>
+    public static readonly Forbidden ModuleDisabled = new("This module is disabled in this server.");
+
     /// <summary>
     ///     The whole run inside the command's root span (spec 1.6), so every call it makes nests under it and the
-    ///     generic reply's id is its trace id.
+    ///     generic reply's id is its trace id. <paramref name="gate" /> is the command's <c>[ModuleGate]</c>.
     /// </summary>
     public static Eff<RT, CommandOutcome> Run<TIn>(
         Invocation invocation,
         Eff<RT, Privacy> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
-        Func<TIn, Eff<RT, Reply>> act) =>
+        Func<TIn, Eff<RT, Reply>> act,
+        Option<Module> gate = default) =>
         Clock<RT>.UtcNow.Bind(now => Telemetry<RT>.Root(
             Operation.Command(invocation, now - invocation.CreatedAt),
-            Untraced(invocation, privacy, input, act)));
+            Untraced(invocation, privacy, gate, input, act)));
 
     private static Eff<RT, CommandOutcome> Untraced<TIn>(
         Invocation invocation,
         Eff<RT, Privacy> privacy,
+        Option<Module> gate,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act) =>
         Boundary<RT>.Attempt(privacy).Bind(read => read.Match(
@@ -54,7 +63,30 @@ public static class CommandBoundary<RT>
             Fail: error => Failed(invocation, Delivery.Public, error),
             Succ: chosen => DeliveryRules.For(chosen, invocation.Kind).Match(
                 None: () => PrivateOnText(invocation),
-                Some: delivery => Validate(invocation, delivery, input, act))));
+                Some: delivery => Gate(invocation, delivery, gate, input, act))));
+
+    /// <summary>
+    ///     The module gate (spec 3.1, section 2.4): before validation, so a disabled module's command says so whatever
+    ///     its input, and before the defer, so the refusal is the initial response. A failed lookup is a failure like
+    ///     any other: the generic reply and an alert.
+    /// </summary>
+    private static Eff<RT, CommandOutcome> Gate<TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        Option<Module> gate,
+        Func<Invocation, Validation<Error, TIn>> input,
+        Func<TIn, Eff<RT, Reply>> act) =>
+        gate.Match(
+            None: () => Validate(invocation, delivery, input, act),
+            Some: module => invocation.Guild.Match(
+                // [ModuleGate] requires [RequireGuild] (a unit test checks), so only a misconfigured command gets here.
+                None: () => Failed(invocation, delivery,
+                    Error.New(new InvariantViolationException($"{invocation.Command} is gated on a module outside a guild."))),
+                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(read => read.Match(
+                    Fail: error => Failed(invocation, delivery, error),
+                    Succ: enabled => enabled
+                        ? Validate(invocation, delivery, input, act)
+                        : Failed(invocation, delivery, ModuleDisabled)))));
 
     private static Eff<RT, CommandOutcome> PrivateOnText(Invocation invocation) =>
         from _ in Log<RT>.Debug(Category, "Command {Command} is private; reacted to its text use in guild {GuildId}",

@@ -40,6 +40,16 @@ public interface ISettingsDocument<TSelf> where TSelf : class, ISettingsDocument
     static abstract TSelf Empty { get; }
 }
 
+/// <summary>
+///     A document that belongs to a module (spec 3.1, section 3.2), so <c>Settings&lt;RT&gt;.WhenEnabled</c> reads it
+///     only while that module is on, and the module is never passed separately and got wrong. <c>ModuleStates</c> and
+///     <c>GeneralConfig</c> belong to no module.
+/// </summary>
+public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf> where TSelf : class, IModuleDocument<TSelf>
+{
+    static abstract Module Module { get; }
+}
+
 /// <summary>A document that holds the channels of some guild logs. A null channel means the log is off.</summary>
 public interface ILogChannelDocument<TSelf> : ISettingsDocument<TSelf>
     where TSelf : class, ILogChannelDocument<TSelf>

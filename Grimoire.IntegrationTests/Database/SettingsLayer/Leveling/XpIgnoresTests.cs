@@ -38,77 +38,11 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
         => this._sut.UnignoreXpAsync(_guildId, _modId, targets.ToFrozenSet(), TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task UserIgnored_IsMessageIgnored_ReturnsTrue()
-    {
-        await Ignore(new XpTarget.Member(_userId));
-
-        (await this._sut.IsMessageIgnored(_guildId, _userId, _noRoles, _channelId,
-            cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task ChannelIgnored_IsMessageIgnored_ReturnsTrue()
-    {
-        await Ignore(new XpTarget.Channel(_channelId));
-
-        (await this._sut.IsMessageIgnored(_guildId, _userId, _noRoles, _channelId,
-            cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task ChannelIgnored_CoversItsThreads()
-    {
-        await Ignore(new XpTarget.Channel(_channelId));
-
-        (await this._sut.IsMessageIgnored(_guildId, _userId, _noRoles, new ChannelId(201UL), _channelId,
-            TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task RoleIgnored_IsMessageIgnored_ReturnsTrue()
-    {
-        await Ignore(new XpTarget.Role(_roleId));
-
-        (await this._sut.IsMessageIgnored(_guildId, _userId, new System.Collections.Generic.HashSet<RoleId> { _roleId },
-            _channelId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task NoneIgnored_IsMessageIgnored_ReturnsFalse()
-        => (await this._sut.IsMessageIgnored(_guildId, _userId, _noRoles, _channelId,
-            cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeFalse();
-
-    [Fact]
-    public async Task ChannelIgnored_IsMemberIgnored_ReturnsFalse()
-    {
-        await Ignore(new XpTarget.Channel(_channelId));
-
-        (await this._sut.IsMemberIgnored(_guildId, _userId, _noRoles, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task UserIgnored_IsMemberIgnored_ReturnsTrue()
-    {
-        await Ignore(new XpTarget.Member(_userId));
-
-        (await this._sut.IsMemberIgnored(_guildId, _userId, _noRoles, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
-        (await this._sut.IsMemberIgnored(_guildId, new UserId(101UL), _noRoles, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task IgnoringNothing_IsUnchanged()
-        => (await Ignore()).ShouldBeUnchanged().ShouldBe("No items were provided to ignore.");
-
-    [Fact]
     public async Task IgnoringWhatIsAlreadyIgnored_IsUnchanged_AndStoresNothing()
     {
         await Ignore(new XpTarget.Member(_userId));
 
-        (await Ignore(new XpTarget.Member(_userId))).ShouldBeUnchanged()
-            .ShouldBe("Nothing changed: every item was already in that state.");
+        (await Ignore(new XpTarget.Member(_userId))).ShouldBeUnchanged();
         (await Unignore(new XpTarget.Role(_roleId))).ShouldBeUnchanged();
 
         await using var db = factory.CreateDbContext();

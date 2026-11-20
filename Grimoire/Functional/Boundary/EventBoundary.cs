@@ -89,7 +89,8 @@ public sealed partial class EventRunner(GrimoireEnv env, IHostApplicationLifetim
         var boundary = EventBoundary<GrimoireRuntime>.Run(handler, guild,
             Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => effect()));
 
-        using var envIO = EnvIO.New(token: lifetime.ApplicationStopping);
+        using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
+        var envIO = linkedEnvIO.Env;
         var result = await boundary.RunAsync(new GrimoireRuntime(env), envIO);
         if (result is Fin<CommandOutcome>.Fail(var error))
             LogBoundaryFailed(logger, Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(), handler, error.Message);

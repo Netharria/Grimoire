@@ -8,58 +8,43 @@
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Helpers;
-using Grimoire.Settings.Rows;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire.Settings.Services;
 
+/// <summary>
+///     The settings API for code that hasn't been ported yet (spec 3.1, section 2.5). The document methods are bridges
+///     over <see cref="ISettingsIO" />, so they share its cache with ported code, and a write through either is seen
+///     by both. Mutes and locks stay on EF until 3.4 and 3.5. Phase 5 deletes the bridge.
+/// </summary>
 public sealed partial class SettingsModule(
+    ISettingsIO settings,
     IDbContextFactory<SettingsDbContext> dbContextFactory,
-    HybridCache cache,
+    IFusionCacheProvider caches,
     ILogger<SettingsModule> logger)
 {
-    /// <summary>How many times a document write re-reads and re-applies after losing a race (spec 2.2, section 2.3).</summary>
-    private const int DocumentWriteAttempts = 3;
-
-    private readonly HybridCache _cache = cache;
-
-    private readonly HybridCacheEntryOptions _cacheEntryOptions = new() { Expiration = TimeSpan.FromDays(1) };
+    private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
 
     private readonly IDbContextFactory<SettingsDbContext> _dbContextFactory = dbContextFactory;
     private readonly ILogger<SettingsModule> _logger = logger;
 
-    /// <summary>
-    ///     A guild's document, cached under its own key (C13). A missing document is <c>Empty</c>, which means every
-    ///     setting in it is the default. One that doesn't parse fails rather than reading as defaults.
-    /// </summary>
+    /// <summary>A guild's document. A missing document is <c>Empty</c>: every setting in it is the default.</summary>
     private Task<Fin<T>> GetDocument<T>(GuildId guildId, CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
-        => ExecuteSafelyAsync(async ct => Fin.Succ<T>(
-                await this._cache.GetOrCreateAsync(
-                    CacheKey.Document(T.Kind, guildId),
-                    (guildId, this._dbContextFactory),
-                    static async (state, innerCt) =>
-                    {
-                        await using var dbContext = await state._dbContextFactory.CreateDbContextAsync(innerCt);
-                        return ParseOrEmpty<T>(await LatestDocument(dbContext, state.guildId, T.Kind, innerCt));
-                    },
-                    this._cacheEntryOptions,
-                    cancellationToken: ct)),
-            $"Failed when retrieving the {T.Kind} settings for guild {guildId}",
-            cancellationToken);
+        => this.Bridge(settings.Read<T>(guildId),
+            $"Failed when retrieving the {T.Kind} settings for guild {guildId}", cancellationToken);
 
-    /// <summary>A guild's document, cached, with <paramref name="read" /> applied to it (spec 2.5).</summary>
+    /// <summary>A guild's document with <paramref name="read" /> applied to it (spec 2.5).</summary>
     private async Task<Fin<TOut>> ReadDocument<T, TOut>(GuildId guildId, Func<T, TOut> read,
         CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
-        => (await GetDocument<T>(guildId, cancellationToken)).Map(read);
+        => (await this.GetDocument<T>(guildId, cancellationToken)).Map(read);
 
     /// <summary>
     ///     Applies <paramref name="change" /> to the latest version of a document and stores the result as the next
-    ///     version (TD-6). A change that leaves the document as it was stores nothing. A write that loses a race with
-    ///     another one re-reads and re-applies, so neither is lost. The cache key is cleared on every path (KI-103).
+    ///     version (TD-6). A change that leaves the document as it was stores nothing. See <see cref="ISettingsIO.Update" />.
     /// </summary>
     private Task<Fin<Write<T>>> UpdateDocument<T>(
         GuildId guildId,
@@ -68,90 +53,64 @@ public sealed partial class SettingsModule(
         CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
         => this.UpdateDocument<T, T>(guildId, setBy,
-            current => change(current).Map(updated => (updated, updated)),
-            "The setting was already set to that value.", cancellationToken);
+            current => change(current).Map(updated => (updated, updated)), cancellationToken);
 
     /// <summary>
     ///     <see cref="UpdateDocument{T}" />, where the change also says what it changed (spec 2.5). That result is
     ///     worked out against the version the write replaces, so it is right even after a lost race.
-    ///     <paramref name="failureMessage" /> is the <see cref="Unavailable" /> message when the database fails, which
-    ///     some commands show.
+    ///     <paramref name="failureMessage" /> is the <see cref="Unavailable" /> message for a defect.
     /// </summary>
     private Task<Fin<Write<TResult>>> UpdateDocument<T, TResult>(
         GuildId guildId,
         ModeratorId setBy,
         Func<T, Fin<(T Document, TResult Result)>> change,
-        string unchangedMessage,
         CancellationToken cancellationToken,
         string failureMessage = "Was not able to save the setting to the database.")
         where T : class, ISettingsDocument<T>
-        => ExecuteSafelyAsync<Write<TResult>>(async ct =>
-        {
-            await using var dbContext = await this._dbContextFactory.CreateDbContextAsync(ct);
-            for (var attempt = 0; attempt < DocumentWriteAttempts; attempt++)
-            {
-                var latest = await LatestDocument(dbContext, guildId, T.Kind, ct);
-                var current = ParseOrEmpty<T>(latest);
-                var changed = change(current);
-                if (changed is Fin<(T, TResult)>.Fail(var error))
-                    return error;
-                var (updated, result) = ((T, TResult))changed;
-                // Value equality: on a generic T, == would compare references and see every write as a change.
-                if (EqualityComparer<T>.Default.Equals(updated, current))
-                {
-                    await this._cache.RemoveAsync(CacheKey.Document(T.Kind, guildId), ct);
-                    return new Write<TResult>.Unchanged(unchangedMessage);
-                }
-
-                if (await InsertNextVersion(dbContext, guildId, T.Kind, latest?.Version ?? 0,
-                        SettingsJson.Serialize(updated), setBy, ct))
-                {
-                    await this._cache.RemoveAsync(CacheKey.Document(T.Kind, guildId), ct);
-                    return new Write<TResult>.Saved(result);
-                }
-            }
-
-            return new Unavailable($"The {T.Kind} settings kept changing while they were being saved.");
-        }, failureMessage, cancellationToken);
-
-    private static T ParseOrEmpty<T>(GuildSettingRow? row) where T : class, ISettingsDocument<T>
-        => row is null ? T.Empty : SettingsJson.Parse<T>(row.Value);
-
-    private static Task<GuildSettingRow?> LatestDocument(SettingsDbContext dbContext, GuildId guildId,
-        SettingsDocument document, CancellationToken cancellationToken)
-        => dbContext.GuildSettings
-            .AsNoTracking()
-            .Where(row => row.GuildId == guildId && row.Document == document)
-            .OrderByDescending(row => row.Version)
-            .FirstOrDefaultAsync(cancellationToken);
-
-    /// <summary>
-    ///     Inserts version <paramref name="expected" /> + 1, only if <paramref name="expected" /> is still the latest.
-    ///     False means another write got there first. The race is in the statement, not in a caught exception: two
-    ///     inserts that both pass the check meet the primary key, and <c>ON CONFLICT DO NOTHING</c> drops the second.
-    /// </summary>
-    private static async Task<bool> InsertNextVersion(SettingsDbContext dbContext, GuildId guildId,
-        SettingsDocument document, int expected, string value, ModeratorId setBy, CancellationToken cancellationToken)
-    {
-        var guild = unchecked((long)guildId.Value);
-        var name = document.ToString();
-        var moderator = unchecked((long)setBy.Value);
-        var setAt = DateTimeOffset.UtcNow;
-        return await dbContext.Database.ExecuteSqlAsync($"""
-            INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-            SELECT {guild}, {name}, {expected} + 1, CAST({value} AS jsonb), {moderator}, {setAt}
-            WHERE COALESCE((SELECT max("Version") FROM "Settings"."GuildSettings"
-                            WHERE "GuildId" = {guild} AND "Document" = {name}), 0) = {expected}
-            ON CONFLICT DO NOTHING
-            """, cancellationToken) == 1;
-    }
+        => this.Bridge(settings.Update(guildId, setBy, DateTimeOffset.UtcNow, change), failureMessage,
+            cancellationToken);
 
     [LoggerMessage(LogLevel.Error, "Settings module operation failed: {message}")]
     private static partial void LogOperationFailure(ILogger logger, string message, Exception? ex);
 
     /// <summary>
-    ///     The IO edge for settings (Q1): a thrown exception becomes <see cref="Unavailable" />, with the exception kept
-    ///     for the log. <paramref name="failureMessage" /> is for the logs, not the user.
+    ///     Runs a settings effect for an unported caller. An expected case passes through. A defect is logged and
+    ///     becomes <see cref="Unavailable" />, as before 3.1: the old reply helpers show an error's message, and a
+    ///     defect's is an exception's (spec 3.1, section 2.5). Ported code reads through <c>Settings&lt;RT&gt;</c> and
+    ///     sees the defect.
+    /// </summary>
+    private async Task<Fin<T>> Bridge<T>(IO<T> operation, string failureMessage, CancellationToken cancellationToken)
+    {
+        using var linkedEnvIO = LinkedEnvIO.To(cancellationToken);
+        var envIO = linkedEnvIO.Env;
+        Error error;
+        try
+        {
+            return await operation.RunAsync(envIO);
+        }
+        catch (ErrorException ex)
+        {
+            error = ex.ToError();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Errors.Cancelled;
+        }
+        catch (Exception ex)
+        {
+            error = Error.New(ex);
+        }
+
+        if (!error.IsExceptional)
+            return error;
+        var exception = error.ToException();
+        LogOperationFailure(this._logger, exception.Message, exception);
+        return Unavailable.From(failureMessage, exception);
+    }
+
+    /// <summary>
+    ///     The IO edge for the EF code that remains (mutes and locks, until 3.4 and 3.5): a thrown exception becomes
+    ///     <see cref="Unavailable" />, with the exception kept for the log (Q1).
     /// </summary>
     private async Task<Fin<T>> ExecuteSafelyAsync<T>(
         Func<CancellationToken, Task<Fin<T>>> operation,

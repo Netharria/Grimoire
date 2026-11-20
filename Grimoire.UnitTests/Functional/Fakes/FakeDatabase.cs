@@ -40,6 +40,9 @@ public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSessio
     /// <summary>The affected-row count an <c>Execute</c> returns.</summary>
     public FakeDatabase Affects(string name, int rows) => this.Answer(name, _ => rows);
 
+    /// <summary>The affected-row count, worked out per call: a write that loses a race, then wins.</summary>
+    public FakeDatabase Affects(string name, Func<Sql, int> rows) => this.Answer(name, sql => rows(sql));
+
     /// <summary>Fails the statement with <paramref name="error" />, the first <paramref name="times" /> times it runs.</summary>
     public FakeDatabase Fails(string name, Error error, int times = int.MaxValue)
     {

@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
+using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 
 namespace Grimoire.Functional.Telemetry;
@@ -135,8 +136,22 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     public static Operation PluralKit() => new(OperationKind.PluralKit, "PluralKit.GetMessage", Tags.Empty);
 
+    /// <summary>"settings Modules.Read" (spec 3.1, section 7). The kind and action are bounded; the guild is a tag.</summary>
+    public static Operation Settings(SettingsDocument document, SettingsAction action, GuildId guild) =>
+        new(OperationKind.Settings, $"{document}.{action}", Tags.Of(
+            (TelemetryNames.GuildId, guild.Value.ToString()),
+            (TelemetryNames.SettingsDocument, document.ToString())));
+
     /// <summary>Ids as text: an exporter would otherwise send a ulong past long's range as a double.</summary>
     private static string? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value.ToString()).OrNull();
+}
+
+/// <summary>What a settings span does to its document.</summary>
+public enum SettingsAction
+{
+    Read,
+    Write,
+    History
 }
 
 /// <summary>
@@ -152,7 +167,10 @@ public enum Counter
     GuildLogSkipped,
 
     /// <summary><c>grimoire.guild_issues</c>: a guild issue reported for a refusal.</summary>
-    GuildIssues
+    GuildIssues,
+
+    /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe (spec 3.1).</summary>
+    SettingsStale
 }
 
 /// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
@@ -193,10 +211,16 @@ public static class TelemetryNames
     public const string AlertSeverity = "grimoire.alert.severity";
     public const string AlertType = "grimoire.alert.type";
     public const string AlertDropped = "grimoire.alert.dropped";
+    public const string SettingsDocument = "grimoire.settings.document";
+    public const string SettingsCache = "grimoire.settings.cache";
+    public const string SettingsWrite = "grimoire.settings.write";
+    public const string SettingsAttempts = "grimoire.settings.attempts";
 
     // Span events.
     public const string RetryEvent = "retry";
     public const string GuildIssueEvent = "guild-issue";
+    public const string ConflictEvent = "conflict";
+    public const string FailSafeEvent = "fail-safe";
 
     // Instruments.
     public const string CommandDuration = "grimoire.command.duration";
@@ -214,6 +238,7 @@ public static class TelemetryNames
     public const string PluralKitQueueFull = "grimoire.pluralkit.queue.full";
     public const string Alerts = "grimoire.alerts";
     public const string GatewayDisconnected = "grimoire.gateway.disconnected";
+    public const string SettingsStale = "grimoire.settings.stale";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

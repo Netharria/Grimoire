@@ -272,6 +272,7 @@ public sealed class TestEnv
         this.Discord = new FakeDiscord(this.Journal);
         this.GuildIssues = new FakeGuildIssues(this.Journal);
         this.PluralKit = new FakePluralKitIO(this.Journal);
+        this.Settings = new FakeSettings(this.Journal);
     }
 
     public Journal Journal { get; } = new();
@@ -284,9 +285,10 @@ public sealed class TestEnv
     public FakeDiscord Discord { get; }
     public FakeGuildIssues GuildIssues { get; }
     public FakePluralKitIO PluralKit { get; }
+    public FakeSettings Settings { get; }
 
     public GrimoireEnv Env => new(this.Clock, this.Log, this.Alerts, this.GuildLog, this.Telemetry, this.Database,
-        this.Discord, this.GuildIssues, this.PluralKit);
+        this.Discord, this.GuildIssues, this.PluralKit, this.Settings);
     public GrimoireRuntime Runtime => new(this.Env);
     public CommandRuntime CommandRuntime => new(this.Env, this.Command);
 

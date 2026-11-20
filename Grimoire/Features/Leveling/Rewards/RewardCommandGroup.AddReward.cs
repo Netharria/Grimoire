@@ -89,7 +89,7 @@ public sealed partial class RewardCommandGroup
                     $"{moderator} updated the message for the {role} reward (level {level})."),
                 _ => Unchanged()
             },
-            unchanged: _ => Unchanged());
+            unchanged: Unchanged);
 
         AddReply Unchanged() => new(GrimoireColor.Yellow, $"{role} is already a reward at level {level}.", null);
     }

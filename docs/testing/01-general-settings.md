@@ -23,6 +23,7 @@ so verify through `/GeneralSettings View` or `/Modules View` as well as SQL, for
 | `/GeneralSettings UserCommands option [channel]` | ManageGuild | none | public | yes |
 | `/Modules View` | ManageGuild | none | public | no |
 | `/Modules Set module enable` | ManageGuild | none | public | yes |
+| `/Settings History setting` | ManageGuild | none | ephemeral (text: public, C11) | no |
 | `/UserInfo user` | ManageGuild | none (sections gated per module) | public | no |
 | `/Purge All count` | ManageMessages (`RequirePermissions`) | none | ephemeral | no |
 | `/Purge User user count` | ManageMessages | none | ephemeral | no |
@@ -60,7 +61,9 @@ Use one command per gated module. Disable the module with `/Modules Set`, run, r
 | GEN-14 | UserLog disabled | `admin` runs `/Log User View` | Same disabled message | none |
 | GEN-15 | Module re-enabled after GEN-10..14 | Re-run each command | Commands work again immediately (no bot restart) | Settings DB shows enabled |
 | GEN-16 | Test-B: Moderation enabled, Test-A: disabled | Run `/Ban` in Test-B | Works in B, blocked in A (per-guild isolation) | Only Test-A row differs |
-| GEN-17 | Any module disabled | Run `/GeneralSettings View`, `/Modules View`, `/Modules Set`, `/UserInfo`, `/Purge All`, `/ModSettings View`, `/LevelSettings View` | Still work (these are not module gated) | none |
+| GEN-17 | Any module disabled | Run `/GeneralSettings View`, `/Modules View`, `/Modules Set`, `/UserInfo`, `/Purge All`, `/ModSettings View`, `/LevelSettings View`, `/Settings History` | Still work (these are not module gated) | none |
+| GEN-18 | Settings DB paused (`docker pause`) after a restart, before anyone in the guild used the bot | `admin` runs `/Rewards View` (a gated, unported command) | "Could not load this server's settings. Please try again later." (KI-105), not "disabled" **[auto]** `SettingLookupFailureTests.AGatedCommand_WhenTheModuleStatesCannotBeRead_SaysSo_NotThatTheModuleIsOff` | Warning "Could not check whether Leveling is on" |
+| GEN-19 | As GEN-18, but run `/Modules View` once before pausing, and wait an hour (or restart nothing and use a gated command after the entry expires) | `admin` runs `/Rewards View` | The gate passes on the last good module states (fail-safe, SET-10); the command itself then reports that the rewards could not be loaded **[auto]** `SettingLookupFailureTests.AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue` | `grimoire.settings.stale` counts one |
 
 ---
 
@@ -137,6 +140,16 @@ Repeat GEN-80..83 for each of the six choices (Leveling, UserLog, Moderation, Me
 | GEN-88 | Behavioural side effects | Disable Leveling, send messages as `user1`; disable UserLog, change nickname; disable MessageLog, send/edit/delete | No XP row, no nickname history, no message log rows while disabled. (Detail lives in areas 05/06; here just confirm the flag is honoured.) | No new rows in `XpHistory`, `NicknameHistory`, message log tables |
 | GEN-90 | AntiSpam enabled | `/Modules Set module:AntiSpam enable:False`, then trip the spam filter as `user1` | Reply "Disabled AntiSpam"; `/Modules View` shows Anti Spam False. **Spam handling should stop; see code observation 5, `SpamEvents` may not read this flag yet.** | AntiSpam setting false; check for a mute row |
 | GEN-89 | Mod log uses `ctx.User.Username`, other commands use mention | Compare the mod log line to GEN-30 | Cosmetic: username text, not a mention | none |
+
+### C3. `/Settings History` (spec 3.1)
+
+| ID | Precondition | Action | Expected Discord result | Expected DB / log |
+|----|--------------|--------|-------------------------|-------------------|
+| GEN-174 | Leveling on; `/LevelSettings Set` Amount 10, then 12 | `admin` runs `/Settings History setting:Leveling` | Ephemeral page "Leveling settings: N versions", newest first; v2 "XP per message: 10 → 12" by `admin` with a relative time **[auto]** `SettingsServiceTests.History_ShowsEachChange_ByWhoMadeIt_NewestFirst_Privately` | none |
+| GEN-175 | A guild that never set rewards | `/Settings History setting:Rewards` | "Nothing has been changed in the reward settings yet." **[auto]** `SettingsServiceTests.History_OfAnUntouchedDocument_SaysNothingChanged` | none |
+| GEN-176 | A guild copied from `main` (production restore) | `/Settings History setting:Modules` | v1 shows "carried over from the old settings", with no moderator | none |
+| GEN-177 | More than 10 versions of one document | View its history | The newest 10, then "Showing the latest 10 of N."; a version with more than 5 changes lists 5 and "and N more" | none |
+| GEN-178 | Run as text: `!settings history leveling` | — | Public reply (C11) | none |
 
 ---
 
@@ -229,9 +242,9 @@ Prepare `#spam`: helper to post N messages as `user1` and `user2` alternating; k
 | ID | Precondition | Action | Expected | Expected DB / log |
 |----|--------------|--------|----------|-------------------|
 | GEN-170 | Change a setting in Test-A | Restart the bot **[auto]** `GeneralLeftoverTests.GeneralSettingsAndModules_SurviveARestart` | Value persists (`/GeneralSettings View`, `/Modules View`) | Settings DB |
-| GEN-171 | Edit a setting directly in SQL | Do not restart, run View **[auto]** `GeneralLeftoverTests.AModuleStateEditedInTheDatabase_IsStaleUntilARestart` | Stale value (cache), then correct after restart (documents the cache behaviour from `00-environment.md`) | Settings DB |
+| GEN-171 | Edit a setting directly in SQL | Do not restart, run View **[auto]** `GeneralLeftoverTests.AModuleStateEditedInTheDatabase_IsStaleUntilARestart` | Stale value (cache), then correct after a restart, the next write to that document, or at most an hour (Q19) | Settings DB |
 | GEN-172 | Bot removed from Test-B then re-added | Run `/Modules View` in Test-B **[auto]** `GeneralLeftoverTests.AfterTheBotLeavesAndRejoins_ModulesViewStillWorks` (the previous state is kept) | Defaults or previous state; no exception (also see area 08 `GuildAdded`) | Settings DB |
-| GEN-173 | Two admins run `/Modules Set` on the same module at the same moment | Both complete **[auto]** `GeneralLeftoverTests.TwoModuleSetsAtOnce_BothComplete_AndTheNewestWriteWins` (each write that changes the `Modules` document adds a version; a write that loses the race re-reads and re-applies; a disable that finds the module off already replies "The setting was already set to that value.") | Final state equals the later write; no error | One `Modules` version per write that changed it |
+| GEN-173 | Two admins run `/Modules Set` on the same module at the same moment | Both complete **[auto]** `GeneralLeftoverTests.TwoModuleSetsAtOnce_BothComplete_AndTheNewestWriteWins` (each write that changes the `Modules` document adds a version; a write that loses the race re-reads and re-applies; a disable that finds the module off already stores nothing and replies as usual, "Disabled Leveling") | Final state equals the later write; no error | One `Modules` version per write that changed it |
 
 ---
 

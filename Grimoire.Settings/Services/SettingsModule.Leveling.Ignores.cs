@@ -52,10 +52,10 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => targets.Count == 0
             ? Task.FromResult<Fin<Write<IReadOnlySet<XpTarget>>>>(
-                new Write<IReadOnlySet<XpTarget>>.Unchanged("No items were provided to ignore."))
+                new Write<IReadOnlySet<XpTarget>>.Unchanged())
             : UpdateDocument<XpExclusions, IReadOnlySet<XpTarget>>(guildId, setBy,
                 exclusions => exclusions.Add(targets),
-                "Nothing changed: every item was already in that state.", cancellationToken,
+                cancellationToken,
                 "Could not save the ignored items.");
 
     /// <summary>Lets the targets earn XP again. Saved holds only the ones that were left out; Unchanged when none.</summary>
@@ -66,9 +66,9 @@ public sealed partial class SettingsModule
         CancellationToken cancellationToken = default)
         => targets.Count == 0
             ? Task.FromResult<Fin<Write<IReadOnlySet<XpTarget>>>>(
-                new Write<IReadOnlySet<XpTarget>>.Unchanged("No items were provided to ignore."))
+                new Write<IReadOnlySet<XpTarget>>.Unchanged())
             : UpdateDocument<XpExclusions, IReadOnlySet<XpTarget>>(guildId, setBy,
                 exclusions => exclusions.Remove(targets),
-                "Nothing changed: every item was already in that state.", cancellationToken,
+                cancellationToken,
                 "Could not save the ignored items.");
 }

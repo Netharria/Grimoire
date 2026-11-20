@@ -107,6 +107,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _pluralKitQueueFull;
     private readonly Histogram<double> _pluralKitQueueWait;
     private readonly Counter<long> _retries;
+    private readonly Counter<long> _settingsStale;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -137,6 +138,8 @@ public sealed class GrimoireMetrics : IDisposable
         this._pluralKitQueueFull = this.Meter.CreateCounter<long>(TelemetryNames.PluralKitQueueFull, "{lookup}",
             "A PluralKit lookup refused because the rate limiter's queue was full");
         this._alerts = this.Meter.CreateCounter<long>(TelemetryNames.Alerts, "{alert}", "An alert raised");
+        this._settingsStale = this.Meter.CreateCounter<long>(TelemetryNames.SettingsStale, "{read}",
+            "A settings read answered from fail-safe because the load failed");
     }
 
     public Meter Meter { get; }
@@ -180,6 +183,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.Retries => this._retries,
             Counter.GuildLogSkipped => this._guildLogSkipped,
             Counter.GuildIssues => this._guildIssues,
+            Counter.SettingsStale => this._settingsStale,
             _ => null
         };
         instrument?.Add(1, pairs);

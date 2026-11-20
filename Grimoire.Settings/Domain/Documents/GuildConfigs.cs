@@ -75,7 +75,7 @@ public sealed record GeneralConfig : ILogChannelDocument<GeneralConfig>
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 }
 
-public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>
+public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>, IModuleDocument<LevelingConfig>
 {
     public XpGainAmount? XpGainAmount { get; init; }
     public LevelScalingBase? LevelScalingBase { get; init; }
@@ -88,6 +88,7 @@ public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>
 
     public static SettingsDocument Kind => SettingsDocument.Leveling;
     public static LevelingConfig Empty { get; } = new();
+    public static Module Module => Module.Leveling;
 
     /// <summary>The settings with each missing one filled in with its default.</summary>
     public LevelingSettingEntry Resolve()
@@ -106,7 +107,7 @@ public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 }
 
-public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>
+public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>, IModuleDocument<MessageLogConfig>
 {
     public ChannelId? DeleteLogChannel { get; init; }
     public ChannelId? BulkDeleteLogChannel { get; init; }
@@ -114,6 +115,7 @@ public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>
 
     public static SettingsDocument Kind => SettingsDocument.MessageLog;
     public static MessageLogConfig Empty { get; } = new();
+    public static Module Module => Module.MessageLog;
 
     public ChannelId? LogChannel(GuildLogType type)
         => type switch
@@ -134,7 +136,7 @@ public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>
         };
 }
 
-public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>
+public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>, IModuleDocument<ModerationConfig>
 {
     public ChannelId? PublicModerationLogChannel { get; init; }
 
@@ -145,6 +147,7 @@ public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>
 
     public static SettingsDocument Kind => SettingsDocument.Moderation;
     public static ModerationConfig Empty { get; } = new();
+    public static Module Module => Module.Moderation;
 
     public ChannelId? LogChannel(GuildLogType type)
         => type is GuildLogType.PublicModeration
@@ -157,7 +160,7 @@ public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 }
 
-public sealed record UserLogConfig : ILogChannelDocument<UserLogConfig>
+public sealed record UserLogConfig : ILogChannelDocument<UserLogConfig>, IModuleDocument<UserLogConfig>
 {
     public ChannelId? JoinLogChannel { get; init; }
     public ChannelId? LeaveLogChannel { get; init; }
@@ -167,6 +170,7 @@ public sealed record UserLogConfig : ILogChannelDocument<UserLogConfig>
 
     public static SettingsDocument Kind => SettingsDocument.UserLog;
     public static UserLogConfig Empty { get; } = new();
+    public static Module Module => Module.UserLog;
 
     public ChannelId? LogChannel(GuildLogType type)
         => type switch

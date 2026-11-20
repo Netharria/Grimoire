@@ -11,6 +11,8 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Settings;
+using Grimoire.Settings.Services;
 using Grimoire.Functional.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -28,11 +30,13 @@ internal static class FunctionalServiceRegistration
         ///     capability uses the <see cref="NpgsqlDataSource" /> registered by <c>AddGrimoire</c>, which the EF
         ///     contexts share (spec 1.3, OQ-1). <see cref="ITelemetryIO" /> takes the <c>ActivitySource</c> and
         ///     <see cref="GrimoireMetrics" /> that <c>AddTelemetry</c> registers (spec 1.6). <see cref="IPluralKitIO" /> comes from <c>AddPluralKit</c>, which reads its
-        ///     settings (spec 1.5).
+        ///     settings (spec 1.5). <see cref="ISettingsIO" /> uses the <c>Settings</c> cache that
+        ///     <c>AddSettingsServices</c> registers (spec 3.1).
         /// </summary>
         public IServiceCollection AddEffectRuntime()
         {
             DapperTypeHandlers.Register();
+            SettingsSql.RegisterDocuments();
             return services
                 .AddSingleton<ITimeIO, LiveTimeIO>()
                 .AddSingleton<ILogIO, LiveLogIO>()
@@ -42,6 +46,7 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IDatabaseIO, NpgsqlDatabaseIO>()
                 .AddSingleton<IDiscordIO, LiveDiscordIO>()
                 .AddSingleton<IGuildIssueIO, LiveGuildIssueIO>()
+                .AddSingleton<ISettingsIO, LiveSettingsIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -51,7 +56,8 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IDatabaseIO>(),
                     provider.GetRequiredService<IDiscordIO>(),
                     provider.GetRequiredService<IGuildIssueIO>(),
-                    provider.GetRequiredService<IPluralKitIO>()))
+                    provider.GetRequiredService<IPluralKitIO>(),
+                    provider.GetRequiredService<ISettingsIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

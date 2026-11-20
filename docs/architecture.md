@@ -49,12 +49,16 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 | `IDiscordIO` | `Discord<RT>` | Discord lookups and actions: ids in, snapshots out, the error cases on failure | 1.4 |
 | `IGuildIssueIO` | `GuildIssues<RT>` | Setup problems shown to a guild's moderators, through `GuildIssueReporter` | 1.4 |
 | `IPluralKitIO` | `PluralKit<RT>` | PluralKit's message lookup, rate limited, with the error cases on failure | 1.5 |
-| `ISettingsIO` | `Settings<RT>` | Typed guild configuration | 3.1 |
+| `ISettingsIO` | `Settings<RT>` | Guild settings documents, cached: read, write (a pure change), history | 3.1 |
 
 Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and workers. **`CommandRuntime`** adds
 `ICommandIO`, so only a command can reply: an event handler that tries doesn't compile. Each runtime implements
 `Has<Eff<RT>, Capability>` once per capability, and a function's `where RT : Has<…>` clause lists exactly the effects
 it can have. Both are built from one `GrimoireEnv`; `CommandRuntime` is built per invocation.
+
+`ISettingsIO` is the one capability whose interface lives outside `Grimoire/Functional/Capabilities`: it is in
+`Grimoire.Settings/Services`, because `SettingsModule`, the bridge for unported callers, depends on it and that project
+can't reference `Grimoire` (spec 3.1). Its live implementation, `LiveSettingsIO`, is in `Grimoire/Functional/Settings`.
 
 Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect) and `Require`, which turns an
 absent `Option` into an error case. Never bind an `Option` directly in an `Eff` query: language-ext fails it with
@@ -100,10 +104,16 @@ public Task WarnAsync(CommandContext ctx, DiscordUser user, string reason)
 1. **Privacy** (TD-11): `[PrivateReply]` on the method, `[PrivateReply(DirectMessageOnText = true)]`, or a privacy
    function passed to the runner when it depends on data.
 2. **Delivery**: slash public, slash ephemeral, or for text: public, DM, or a 🔒 reaction and nothing else (C11).
-3. **Validate**: pure. A failure is refused at once, with no defer.
-4. **Defer** with the delivery.
-5. **Act**: the command's `Eff`, returning a `Reply` (an embed, follow-up pages, and an optional guild log post).
-6. **Render**: the reply, then the log post; or the refusal; or, for an outage or a defect, a log line and an
+3. **Gate** (spec 3.1): `[ModuleGate(Module.X)]` on the method or its class. The runner reads
+   `Settings<RT>.IsEnabled` inside the root span. Off: refused as `Forbidden` ("This module is disabled in this
+   server."), red, before the defer. A failed lookup: the outage path below. Unported commands still use
+   `[RequireModuleEnabled]`, DSharpPlus's check, which says "Could not load this server's settings" for a failed
+   lookup (KI-105); a command never has both, and `[ModuleGate]` needs `[RequireGuild]` (unit tests check both).
+4. **Validate**: pure. A failure is refused at once, with no defer.
+5. **Defer** with the delivery.
+6. **Act**: the command's `Eff`, returning a `Reply` (an embed, follow-up pages, and an optional guild log post).
+   The gate has passed, so it reads its module's documents with `Settings<RT>.Read`.
+7. **Render**: the reply, then the log post; or the refusal; or, for an outage or a defect, a log line and an
    Urgent alert first, then the generic "[ID …]" reply.
 
 | Outcome | Slash | Text |
@@ -113,6 +123,7 @@ public Task WarnAsync(CommandContext ctx, DiscordUser user, string reason)
 | Refusal after the defer | deferred response deleted, ephemeral follow-up (KI-21) | public reply, or DM |
 | Outage or defect | Urgent alert, then the generic reply, ephemeral | the same, public or DM |
 | Private command run as text | — | 🔒 reaction, nothing runs |
+| Module off (`[ModuleGate]`) | ephemeral initial response, red | public reply, or DM |
 | DM-only command, DMs closed | — | 🔒 reaction |
 
 Text custom commands aren't commands to DSharpPlus. Their handler reacts ❓ for both "not found" and "not allowed",
@@ -187,10 +198,22 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   module's settings. The latest version is in force. A missing document or field is the default, and the
   default isn't written. The records and their encoding are in `Grimoire.Settings/Domain/Documents`
   (`SettingsJson`): snowflakes are strings, durations whole seconds. A write applies a pure change to the latest
-  version and inserts the next one only if that is still the latest. A writer that loses the race re-reads and
-  re-applies, up to three times. A change that leaves the document equal stores nothing (`Write.Unchanged`). Each
-  document is cached under its own key, so the module gate reads only `Modules`, and a disabled module's document is
-  never loaded.
+  version (`DocumentWrite.Plan`, pure) and inserts the next one only if that is still the latest
+  (`SettingsSql.InsertNextVersion`, never retried). A writer that loses the race re-reads and re-applies, up to three
+  times. A change that leaves the document equal stores nothing (`Write.Unchanged`, which carries no wording: each
+  command words it, DD-10). A write reads the latest version from the database, never the cache.
+- **The settings cache** (spec 3.1): one named FusionCache, `Settings` (`SettingsCache`), one entry per guild and
+  document, 11 kinds, each the parsed record. Entries last an hour (Q19), so a fill that overlaps a write is stale
+  for an hour at most (SET-9). Fail-safe (SET-10) serves the last good value for up to a day when a load fails, and
+  when a load takes over 2 s; the database is tried again every 30 s. Only a guild not loaded since startup, or for a
+  day, fails during an outage. A write stores what it wrote in the cache (write-through, OQ-1), and an unchanged
+  write stores what it read, so a direct SQL edit is picked up (KI-103). The module gate reads only `Modules`; ported
+  events and workers read a module's documents with `Settings<RT>.WhenEnabled<T>`, which never loads a disabled
+  module's document (C13). The thread lock set (until 3.5) uses the same cache. The unnamed `HybridCache` is left to
+  the spam tracker and the audit log parser until 3.7 and 3.10.
+- **Unported callers** use `SettingsModule`, whose document methods are one-line bridges over `ISettingsIO`, so old
+  and new code share the cache. The bridge turns a defect (a document that doesn't parse) into `Unavailable` after
+  logging it, because the old reply helpers show an error's message; ported code sees the defect.
 - **Settings collections are documents too** (C14, spec 2.5): `Rewards`, `XpExclusions`, `MessageLogOverrides`,
   `SpamFilterOverrides` and `DiagnosticsIgnores` are five more kinds in `GuildSettings`, written the same way. Each
   collection is keyed in the JSON, a LanguageExt `Map` or `Set` keyed by snowflake, so a key can appear only once and
@@ -344,7 +367,9 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   (`event {handler}`), each worker tick (`worker {task}`, in both worker bases) and each guild log post
   (`guildlog post`, linked to the span that queued it). Children: every `Db<RT>` call (`db {Sql.Name}`,
   `db transaction`), every `Discord<RT>` call (`discord Discord.{Method}`), `PluralKit<RT>.Lookup` when it asks
-  (`pluralkit PluralKit.GetMessage`) and each worker item (`worker.item`). Features get these for free; a feature adds
+  (`pluralkit PluralKit.GetMessage`), every `Settings<RT>` call (`settings {Kind}.Read`, `.Write`, `.History`, with
+  `grimoire.settings.cache` = `hit`, `miss` or `stale` on a read, and the write's outcome and attempts; a lost write
+  race is a `conflict` event, a fail-safe read a `fail-safe` event) and each worker item (`worker.item`). Features get these for free; a feature adds
   only counters of its own events, with bounded tags.
 - **Retries** are `retry` events on the call's one span, one per retry, and `grimoire.call.retries`.
 - **Outcome and status** (`SpanResult`, pure): `grimoire.outcome` is the `CommandOutcome` name (or a value's own
@@ -363,7 +388,8 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
 - **Metrics** (meter `Grimoire`, seconds): `grimoire.command.duration` (recorded by `CommandHandler` for every
   command, ported or not, from Discord's timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
   `grimoire.call.duration` (by dependency, operation and outcome), and counters for retries, worker items, guild log
-  posts and skips, guild issues, alerts and PluralKit's full queue; gauges for the guild log queue, the PluralKit
+  posts and skips, guild issues, alerts, PluralKit's full queue and settings reads served by fail-safe
+  (`grimoire.settings.stale`, by document and `error.type`); gauges for the guild log queue, the PluralKit
   queue and the gateway. Built in: `System.Runtime`, `Npgsql` (pool named `grimoire`), `System.Net.Http`,
   FusionCache.
 - **Logs** carry the trace id (Serilog reads `Activity.Current`), on the console and over OTLP.
@@ -384,6 +410,7 @@ metrics to in-memory exporters and pick their spans by trace id, since other hos
 | `Grimoire.IntegrationTests` | SQL against Postgres, migrations, DSharpPlus wiring, event dispatch, PluralKit/HTTP, and one end-to-end smoke test per command and handler (C7) | Docker, the fake Discord harness |
 
 The fake runtime is the production `GrimoireRuntime` and `CommandRuntime` built from recording fakes (`TestEnv`),
-`FakeTelemetry` among them.
+`FakeTelemetry` among them. `FakeSettings` holds guild settings as records, with versions and who/when, so a feature
+test seeds settings with `Has(guild, document)` instead of SQL rows; `LiveSettingsIOTests` cover what the cache does.
 Each fake can be told to fail with a given error, and a shared `Journal` records the order of calls across them.
 Stryker runs against the unit tests only.

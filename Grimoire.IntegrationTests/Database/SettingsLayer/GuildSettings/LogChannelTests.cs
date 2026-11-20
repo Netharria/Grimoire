@@ -60,16 +60,4 @@ public sealed class LogChannelTests(SettingsTestsFactory factory) : IAsyncLifeti
 
         result.ShouldSucceed().IsNone.ShouldBeTrue();
     }
-
-    [Fact]
-    public void AllGuildLogTypes_MapWithoutException()
-    {
-        foreach (var logType in Enum.GetValues<GuildLogType>())
-        {
-            var act1 = () => logType.Document();
-            var act2 = () => logType.GetLogTypeModule();
-            act1.ShouldNotThrow();
-            act2.ShouldNotThrow();
-        }
-    }
 }

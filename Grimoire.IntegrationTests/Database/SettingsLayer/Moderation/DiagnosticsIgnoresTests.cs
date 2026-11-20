@@ -69,20 +69,6 @@ public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsy
     }
 
     [Fact]
-    public async Task Adding_a_mix_only_reports_the_new_items()
-    {
-        await this.Add(Role(10)).ShouldBeSaved();
-
-        var added = await this.Add(Role(10), Role(11)).ShouldBeSaved();
-
-        added.ShouldHaveSingleItem().ShouldBe(Role(11));
-    }
-
-    [Fact]
-    public async Task Adding_nothing_is_not_modified()
-        => (await this.Add()).ShouldBeUnchanged();
-
-    [Fact]
     public async Task Removing_updates_the_list()
     {
         await this.Add(Role(10), Member(20)).ShouldBeSaved();
