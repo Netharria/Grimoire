@@ -120,7 +120,7 @@ through `Settings<RT>` (spec 3.1); a ported event handler or worker reads a modu
 | § | Section | Decisions | KIs |
 |---|---------|-----------|-----|
 | 3.1 | Settings service **(done 2026-11-20, 23fdc9a, spec `specs/3.1-settings-service.md`)** | SET-1/2/3 typed cache (one entry per settings document since C13, spec 2.2, and the C14 documents), Q19 1-hour expiry, SET-10 fail-safe, DD-10 (KI-103 fixed by 2.2 and 2.5); also `[ModuleGate]`, the runner's module gate (spec OQ-5), SET-7, and `/settings history` | 105 |
-| 3.2 | `/Warn` (the template command) **(spec `specs/3.2-warn.md`, approved 2026-11-20)** | Q3b, C10 (reason required), T-1 shape, DD-4 | — |
+| 3.2 | `/Warn` (the template command) **(done 2026-11-20, e8407c2, spec `specs/3.2-warn.md`)** | Q3b, C10 (reason required), T-1 shape, DD-4 | — |
 | 3.3 | Ban, Unban, Kick | MOD-1/2/3/4, Q30, Q32, KI-03 handoff, MOD-11 leak (defect 8), Q33 publish | 117 (`/Kick`) |
 | 3.4 | Mute processor | TD-1/3/4 (adds the outbox's retry columns by editing Settings `Initial`, spec 2.2), Q31, KI-55 order, MOD-6, `UserJoinedWhileMuted` replaced | 53, 117 (`/Mute`) |
 | 3.5 | Lock processor (channels, threads, voice) | TD-1/2/3 (the same retry columns; an expiry records why it ended, which 2.2 dropped), permission capture, Q15 locked-thread handoff | 102, 112, 117 (`/Lock`) |
