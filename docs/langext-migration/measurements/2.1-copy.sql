@@ -7,6 +7,8 @@
 
 -- Migration spec 2.1: the copy run's C-2 and C-3. WRITES. Never run this against production.
 --
+-- Superseded for rehearsals by 2.4-rehearse.sh (spec 2.4), which runs the final chain; this file is 2.1's record.
+--
 -- NOT FOR PGADMIN. This is a psql script (it uses \timing and \gexec), run by Claude against the throwaway clone. The
 -- script for pgAdmin is 2.1-production.sql. The first statement below stops the script on any database not named
 -- grimoire_21.

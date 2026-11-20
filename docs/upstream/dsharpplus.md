@@ -29,6 +29,7 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 | DSP-6 | suspected | REST | A resilience context and a `CancellationTokenSource` leak on every failed request | — |
 | DSP-7 | not a bug | REST errors | 401 and 403 throw the same exception, but the status code is kept on it | spec 1.4, section 3.5 |
 | DSP-8 | fixed upstream | Audit log | A message-delete entry's `Target` was the moderator | KI-39 |
+| DSP-9 | suspected, reproduced | Shutdown | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139) | spec 2.4 |
 
 ## Entries
 
@@ -133,3 +134,23 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 - **Seen (nightly-02611):** the entry's `Target` was built from the responsible user's id, so "Deleted By" never
   matched. It regressed in PR #1612, which closed #1569.
 - **Fixed** upstream in nightly-02614, which Grimoire uses (KI-39).
+
+### DSP-9 Disposing a client whose connect failed throws, and the process dies · suspected, reproduced
+
+- **Seen (spec 2.4's rehearsal, 2026-11-20):** started with an invalid token, the bot applies its migrations, then
+  `DiscordClient.ConnectAsync` fails as expected (`UnauthorizedException` from `BaseDiscordClient.InitializeAsync`,
+  `GET /users/@me`). While the host disposes its services, DSharpPlus throws twice:
+  - `NullReferenceException` in `GatewayClient.TerminateCurrentFrameAsync`, from `GatewayClient.DisconnectAsync` ←
+    `SingleShardOrchestrator.StopAsync` ← `DiscordClient.DisconnectAsync` ← `DiscordClient.Dispose`;
+  - `NullReferenceException` in `TransportService.Dispose`.
+
+  The two come out of the host's `DisposeAsync` as an `AggregateException`, unhandled in `Program.Main`, and the
+  container exits with **139**. The same happens on .NET 10 (the image from 4f936fa) and on .NET 11 with and without
+  runtime async, so it isn't the platform.
+- **Where (from the stack, not yet read in the source):** both look like disposal paths that assume the gateway
+  connected: a current frame and a transport socket that a failed `ConnectAsync` never created.
+- **Reproduce:** run the bot's image with `token=<anything invalid>` against a migrated database. Every run, so far.
+- **Grimoire side:** none needed now. A bad token on App Platform crash-loops either way, and the first deploy's
+  runbook watches for the migration log line before the connect. The rehearsal relies on the connect failing after
+  the migrations (spec 2.4, section 2.3.2), which this doesn't change.
+

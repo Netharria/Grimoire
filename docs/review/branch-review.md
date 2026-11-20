@@ -1021,7 +1021,8 @@ The fake accepted what real Discord wouldn't, which is why these got through. Th
 
 **Production queries.** Run the blocks in sections 2, 3 and 7. The last two in section 2 abort a migration if they aren't zero. Those
 sizing P-1, P-2 and S-1 inform the decisions above, the S-3 one sizes that fix, and section 7's checks the `leaderboard_view` refresh
-against the 30-second timeout.
+against the 30-second timeout. *Done: run on production in 2.1 ([`2.1-results.md`](../langext-migration/measurements/2.1-results.md)),
+and again with the final chain in 2.4's pre-flight and rehearsal ([`2.4-results.md`](../langext-migration/measurements/2.4-results.md)).*
 
 **Real Discord.** Each of these was left open by a section:
 
