@@ -36,25 +36,6 @@ public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsy
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     MOD-11: a member with closed DMs is still banned and the reply shown. The failed DM is told to the mod log,
-    ///     whatever Discord's error (the area doc predates this and expects only a debug log).
-    /// </summary>
-    [Fact]
-    public async Task Ban_OfAMemberWithClosedDms_StillBans_AndTellsTheModLog()
-    {
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.User1.Id + 1_000}/messages",
-            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
-
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("ban", this.Guild.Admin, SlashOption.User("user", this.Guild.User1));
-
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Banned");
-        this._bot.Rest.Banned.ShouldContain(this.Guild.User1.Id);
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-            == $"Was not able to send a direct message with the ban details to {this.Guild.User1.MemberMention}");
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>
     ///     MOD-87: a role that allows Send Messages in a channel would let muted members talk there, and the report
     ///     that follows /Mutes Refresh flags that channel.
     /// </summary>

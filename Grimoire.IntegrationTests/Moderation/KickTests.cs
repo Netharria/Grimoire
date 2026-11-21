@@ -8,13 +8,14 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Kick</c>, cases MOD-43 to MOD-56 in <c>docs/testing/02-moderation-actions.md</c>. Kick takes a
+///     <c>/Kick</c> through the real host, cases MOD-43 to MOD-56 in <c>docs/testing/02-moderation-actions.md</c>. Since
+///     spec 3.3 these are the C7 smoke test, the registration and DSharpPlus checks; the rules are unit tests
+///     (<c>KickMemberTests</c>, <c>ModerationRankTests</c>). Kick takes a
 ///     <c>DiscordMember</c>, which DSharpPlus resolves from the interaction, so KI-19 doesn't apply. The fake refuses
 ///     kicks of anyone ranked at or above the bot, as Discord does. MOD-56 (rejoining) is Discord's behaviour.
 /// </summary>
@@ -47,7 +48,10 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>MOD-43: the kick, the sin, the reply, the same embed in the mod log, and a DM sent before the kick.</summary>
+    /// <summary>
+    ///     The C7 smoke test for <c>/Kick</c> (MOD-43): the kick, the sin, the reply, the same embed in the mod log, and
+    ///     a DM sent before the kick.
+    /// </summary>
     [Fact]
     public async Task Kick_KicksRecordsTheSinRepliesAndLogs()
     {
@@ -55,9 +59,10 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         var embed = reply.Embed!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Kick");
-        Field(embed, "User").ShouldBe(this.Guild.User1.MemberMention);
-        Field(embed, "Moderator").ShouldBe(this.Guild.Admin.MemberMention);
+        Field(embed, "User").ShouldBe(this.Guild.User1.Mention);
+        Field(embed, "Moderator").ShouldBe(this.Guild.Admin.Mention);
         Field(embed, "Reason").ShouldBe("rude");
+        Field(embed, "Notified").ShouldBe("By DM");
 
         var remove = this._bot.Rest.Requests.Single(this.IsKickOf(this.Guild.User1));
         remove.AuditLogReason.ShouldBe("rude");
@@ -75,16 +80,6 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         requests.FindIndex(request => request.Path == "users/@me/channels").ShouldBeLessThan(requests.FindIndex(this.IsKickOf(this.Guild.User1).Invoke));
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>MOD-44.</summary>
-    [Fact]
-    public async Task Kick_WithoutAReason_HasNoReasonField_AndStoresNoReason()
-    {
-        var reply = await this.KickAsync(this.Guild.Admin, this.Guild.User1);
-
-        reply.Embed!["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>()).ShouldNotContain("Reason");
-        (await this.SingleSinAsync()).ReasonHistory.ShouldBeEmpty();
     }
 
     /// <summary>MOD-45: Discord's client enforces the reason length.</summary>
@@ -126,46 +121,34 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.SingleSinAsync()).Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
     }
 
-    /// <summary>MOD-50.</summary>
-    [Fact]
-    public async Task Kick_OfYourself_IsRefused()
-    {
-        (await this.KickAsync(this.Guild.Admin, this.Guild.Admin)).Description.ShouldBe("You can't kick yourself.");
-
-        await this.ShouldHaveNoSinsOrKicksAsync();
-    }
-
     /// <summary>
-    ///     MOD-51 and MOD-52: there's no hierarchy pre-check, so Discord refuses and the error handler blames a missing
-    ///     permission (misleading, since it's the role order). Because the kick comes first, no sin is left.
+    ///     MOD-51: the live snapshot carries the role positions the rank check compares; the other rank cases are unit
+    ///     tests (<c>ModerationRankTests</c>). The refusal is private (Q3) and leaves no sin.
     /// </summary>
-    [Theory]
-    [InlineData("higher")]
-    [InlineData("owner")]
-    [InlineData("bot")]
-    public async Task Kick_OfSomeoneTheBotCantOutrank_SaysSo_AndLeavesNoSin(string who)
+    [Fact]
+    public async Task Kick_OfSomeoneAboveTheBot_IsRefusedPrivately_AndLeavesNoSin()
     {
-        var target = who switch
-        {
-            "owner" => this.Guild.Owner,
-            "bot" => this.Guild.Bot,
-            _ => this.Guild.Higher
-        };
+        var reply = await this.KickAsync(this.Guild.Admin, this.Guild.Higher);
 
-        (await this.KickAsync(this.Guild.Admin, target)).Description.ShouldBe("I do not have permissions to kick that user.");
-
+        reply.Description.ShouldBe("I do not have permissions to kick that user.");
+        reply.IsEphemeral.ShouldBeTrue();
         await this.ShouldHaveNoSinsOrKicksAsync();
     }
 
-    /// <summary>MOD-53: nothing checks that the moderator outranks the target.</summary>
+    /// <summary>C11 and KI-117: a text kick replies publicly and keeps the whole reason.</summary>
     [Fact]
-    public async Task Kick_OfSomeoneRankedAboveTheModerator_IsRefused()
+    public async Task Kick_AsText_RepliesPublicly_WithTheWholeReason()
     {
-        this.Guild.SetRoles(this.Guild.Moderator, this.Guild.ModeratorRoleId, this.Guild.KickerRoleId);
+        this._bot.SendMessageMentioning(this.Guild.Admin, this.Guild.General,
+            $"!kick {this.Guild.User1.Mention} spamming links", this.Guild.User1);
 
-        await this.KickAsync(this.Guild.Moderator, this.Guild.Admin);
-
-        await this.ShouldHaveNoSinsOrKicksAsync();
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
+                                              && request.Json?["embeds"]?[0]?["author"]?["name"] is not null);
+        var embed = post.Json!["embeds"]![0]!;
+        embed["author"]!["name"]!.GetValue<string>().ShouldBe("Kick", post.Body);
+        Field(embed, "Reason").ShouldBe("spamming links");
+        (await this.SingleSinAsync()).ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("spamming links");
     }
 
     /// <summary>MOD-54.</summary>
@@ -181,28 +164,6 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe("The bot did not have the needed permissions to execute this command.");
 
         await this.ShouldHaveNoSinsOrKicksAsync();
-    }
-
-    /// <summary>MOD-55.</summary>
-    [Fact]
-    public async Task Kick_WithModerationDisabled_IsRefused()
-    {
-        await this._bot.SetModuleAsync(Module.Moderation, false);
-
-        (await this.KickAsync(this.Guild.Admin, this.Guild.User1)).Description.ShouldBe("This module is disabled in this server.");
-
-        await this.ShouldHaveNoSinsOrKicksAsync();
-    }
-
-    /// <summary>M-1: a bot can't be sent a DM, so the kick goes ahead without one and nothing errors.</summary>
-    [Fact]
-    public async Task Kick_OfABot_KicksIt_WithoutADm()
-    {
-        var reply = await this.KickAsync(this.Guild.Admin, this.Guild.OtherBot, "raid bot");
-
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Kick");
-        this._bot.Rest.Requests.Count(this.IsKickOf(this.Guild.OtherBot)).ShouldBe(1);
-        this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     private Task<FakeReply> KickAsync(FakeUser moderator, FakeUser target, string? reason = null)

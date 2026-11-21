@@ -8,7 +8,7 @@
 namespace Grimoire.UnitTests.Domain;
 
 /// <summary>
-///     The [Obsolete] <c>Sin.For…</c> bridge, kept until 3.3, 3.4 and 3.7 port its last callers (spec 3.2). New code
+///     The [Obsolete] <c>Sin.For…</c> bridge, kept until 3.4 and 3.7 port its last callers (spec 3.2; 3.3 removed ForBan and ForKick). New code
 ///     records a <see cref="NewSin" />: see <see cref="NewSinTests" />.
 /// </summary>
 #pragma warning disable CS0618 // the bridge is what's under test
@@ -30,19 +30,9 @@ public sealed class SinTests
             .SinType.ShouldBe(SinType.Mute);
 
     [Fact]
-    public void ForBan_ValidArgs_CreatesSinWithBanType()
-        => Sin.ForBan(_moderator, _userId, _guildId, _now)
-            .SinType.ShouldBe(SinType.Ban);
-
-    [Fact]
-    public void ForKick_ValidArgs_CreatesSinWithKickType()
-        => Sin.ForKick(_moderator, _userId, _guildId, _now)
-            .SinType.ShouldBe(SinType.Kick);
-
-    [Fact]
-    public void ForKick_ValidArgs_SetsPropertiesCorrectly()
+    public void ForMute_ValidArgs_SetsPropertiesCorrectly()
     {
-        var sin = Sin.ForKick(_moderator, _userId, _guildId, _now);
+        var sin = Sin.ForMute(_moderator, _userId, _guildId, _now);
         sin.UserId.ShouldBe(_userId);
         sin.GuildId.ShouldBe(_guildId);
         sin.Actor.ShouldBe(_moderator);
@@ -50,9 +40,9 @@ public sealed class SinTests
     }
 
     [Fact]
-    public void ForKick_WithoutAReason_HasEmptyCollections()
+    public void ForMute_WithoutAReason_HasEmptyCollections()
     {
-        var sin = Sin.ForKick(_moderator, _userId, _guildId, _now);
+        var sin = Sin.ForMute(_moderator, _userId, _guildId, _now);
         sin.Pardon.ShouldBeNull();
         sin.PublishMessages.ShouldBeEmpty();
         sin.ReasonHistory.ShouldBeEmpty();
@@ -60,11 +50,11 @@ public sealed class SinTests
 
     /// <summary>D-2: a sin given a reason starts its history with it, set by the same actor at the same time.</summary>
     [Fact]
-    public void ForBan_WithAReason_StartsTheHistoryWithIt()
+    public void ForMute_WithAReason_StartsTheHistoryWithIt()
     {
         var reason = ModerationReason.Create("spam").ShouldSucceed();
 
-        var history = Sin.ForBan(_moderator, _userId, _guildId, _now, reason).ReasonHistory.ShouldHaveSingleItem();
+        var history = Sin.ForMute(_moderator, _userId, _guildId, _now, reason).ReasonHistory.ShouldHaveSingleItem();
 
         (history.Reason, history.Actor, history.SetAt).ShouldBe((reason, (ModerationActor)_moderator, _now));
     }

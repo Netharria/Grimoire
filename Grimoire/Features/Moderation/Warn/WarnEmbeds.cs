@@ -9,18 +9,11 @@ namespace Grimoire.Features.Moderation.Warn;
 /// <summary>The warn's embeds (spec 3.2, section 3.5). Pure.</summary>
 public static class WarnEmbeds
 {
-    /// <summary>The reply, and the mod log post. The embed never pings, so the reason is shown verbatim (MOD-68).</summary>
+    /// <summary>The reply, and the mod log post: the shared action embed (MOD-3), always with a reason (C10).</summary>
     [Pure]
     public static DiscordEmbed Warned(WarnRequest request, SinId sin, DirectMessageOutcome dm) =>
-        new DiscordEmbedBuilder()
-            .WithAuthor("Warn")
-            .AddField("User", Mention(request.Target.Id), true)
-            .AddField("Sin Id", $"**{sin}**", true)
-            .AddField("Moderator", Mention(request.Moderator), true)
-            .AddField("Reason", request.Reason.Value)
-            .AddField("Notified", Notified(dm))
-            .WithColor(GrimoireColor.Yellow)
-            .WithTimestamp(request.At)
+        ModerationEmbeds.Action("Warn", request.Target.Id, sin, new ModerationActor.Moderator(request.Moderator),
+                request.Reason, dm, GrimoireColor.Yellow, request.At)
             .Build();
 
     /// <summary>What the warned member is sent. It names the server, since they may share several with the bot.</summary>
@@ -33,19 +26,9 @@ public static class WarnEmbeds
             .WithColor(GrimoireColor.Yellow)
             .Build();
 
-    /// <summary>Whether the member was told (Q3b, OQ-2).</summary>
+    /// <summary>Whether the member was told (Q3b, OQ-2). The wording is shared: <see cref="ModerationEmbeds.Notified" />.</summary>
     [Pure]
-    public static string Notified(DirectMessageOutcome dm) => dm switch
-    {
-        DirectMessageOutcome.Sent => "By DM",
-        DirectMessageOutcome.NotInServer => "No: they aren't in the server",
-        DirectMessageOutcome.Bot => "No: bots can't receive DMs",
-        DirectMessageOutcome.Refused => "No: their DMs are closed",
-        DirectMessageOutcome.Failed => "No: the DM couldn't be sent",
-        // C# 15 can't prove this switch complete without closed (spec 4.1 Part B).
-        _ => throw new UnreachableException($"Unhandled DM outcome {dm}.")
-    };
+    public static string Notified(DirectMessageOutcome dm) => ModerationEmbeds.Notified(dm);
 
-    private static string Mention(UserId user) => $"<@{user.Value}>";
-    private static string Mention(ModeratorId moderator) => $"<@{moderator.Value}>";
+    private static string Mention(ModeratorId moderator) => ModerationEmbeds.Mention(moderator);
 }

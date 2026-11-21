@@ -54,17 +54,18 @@ durations and allow about 10 s after expiry before asserting.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-01 | `user2` in guild, has DMs open | `admin` runs `/Ban user:user2 reason:"spam"` | `user2` receives DM "You have been banned from Test-A for spam" with author "Ban ID n". Public embed "Banned" with User, Sin Id, Moderator, Reason. `user2` appears in Server Settings > Bans with audit-log reason "spam" | `Sins`: one row, type Ban, actor = admin. `SinReasonHistory`: one row "spam". `#modlog` gets a "Banned" embed **once** (from `BanAddedEvent`, which reuses the command's sin because it is under 30 s old) with Mod field = admin |
-| MOD-02 | Re-invite and unban `user2` first (MOD-33) | `/Ban user:user2` with no reason | Embed Reason "None"; DM has no "for ..." text | `Sins` row, **no** `SinReasonHistory` row. Mod-log Reason "None" |
-| MOD-03 | `user2` has sent messages in `#general` in the last hour | `/Ban user:user2 delete_messages:true` (delete_days omitted) | Banned; `user2`'s messages from the last 7 days are removed from all channels | Sin row |
-| MOD-04 | as MOD-03 | `/Ban ... delete_messages:true delete_days:1`; seed one message older than 1 day if possible **[auto]** `BanTests.Ban_AsksDiscordToDeleteTheRightDaysOfMessages` (the window sent to Discord) | Only the last day removed | Sin row |
-| MOD-05 | as MOD-03 | `/Ban ... delete_messages:false delete_days:7` **[auto]** `BanTests.Ban_AsksDiscordToDeleteTheRightDaysOfMessages` (the window sent to Discord) | **No** messages removed (delete_days ignored while the flag is false) | Sin row |
-| MOD-06 | as MOD-03 | `/Ban ... delete_messages:true delete_days:0` | Banned; no messages removed | Sin row |
-| MOD-07 | none | `/Ban ... delete_days:8` and `-1` | Discord client rejects (0-7 range) | none |
+| MOD-01 | `user2` in guild, has DMs open | `admin` runs `/Ban user:user2 reason:"spam"` **[auto]** `BanTests.Ban_BansRecordsTheSinRepliesAndLogsOnce` | `user2` receives the DM "You have been banned from **Test-A** for spam" (author "Banned") **before** the ban. Public red embed "Banned" with User, Sin Id, Moderator, Reason "spam" and Notified "By DM" (spec 3.3) | One `Sins` row (type Ban, actor admin) written by the ban event; the mod log gets the same embed once |
+| MOD-02 | Re-invite and unban `user2` first (MOD-33) | `/Ban user:user2` with no reason, or a blank one (Q30) | The embed has **no** Reason field (spec 3.3, OQ-3); the DM has no "for ..." text | `Sins` row, **no** `SinReasonHistory` row. Mod log: no Reason field either |
+| MOD-03 | — | **Retired (spec 3.3, owner 2026-11-20):** `/Ban` no longer has `delete_messages` or `delete_days`. A ban deletes none of the user's messages, which was the default | — |
+| MOD-04 | — | Retired with MOD-03 | — |
+| MOD-05 | — | Retired with MOD-03 | — |
+| MOD-06 | — | Retired with MOD-03 | — |
+| MOD-07 | none | Look at `/Ban`'s options in the client **[auto]** `BanTests.Ban_IsRegisteredWithOnlyTheUserAndTheReason` | Only `user` and `reason` | none |
 | MOD-08 | none | `/Ban ... reason:` with 1001 characters | Discord client rejects (max 1000) | none |
 | MOD-09 | Ban a user who is **not** in the guild (pick from the user picker, e.g. a user who left) | `/Ban user:<non-member>` | Banned, no DM attempted, embed shown | Sin row; mod-log entry |
-| MOD-10 | User already banned | `/Ban` the same user again | Discord treats it as success; embed shown | A **second** Sin row (no duplicate check). Mod-log entry: the 30 s window applies, so `BanAddedEvent` may not fire at all for an already-banned user (no gateway event). Record which happens |
-| MOD-11 | `user2` has DMs closed / has blocked the bot | `/Ban user:user2` **[auto]** `ModerationLeftoverTests.Ban_OfAMemberWithClosedDms_StillBans_AndTellsTheModLog`. Now any failed DM is posted to the mod log as a red line, not only a debug log | Ban still succeeds and the embed is shown | Debug log "Was not able to send a direct message" only when the failure is **not** `UnauthorizedException` (403 is swallowed silently) |
+| MOD-10 | User already banned | `/Ban` the same user again **[auto]** `BanTests.Ban_OfSomeoneAlreadyBanned_RecordsOneSin_AndLogsOnce` | Discord treats it as success and sends no event, so after about 5 s the reply's Sin Id says "Not recorded yet: it will appear in the mod log." (UX 3) | No second Sin row; no second mod-log entry |
+| MOD-11 | `user2` has DMs closed / has blocked the bot | `/Ban user:user2` **[auto]** `BanUserTests` (unit) | Banned; the reply and the mod log say "Notified: No: their DMs are closed". No separate red line (spec 3.2, OQ-2) | Sin row |
+| MOD-198 | none | `admin` types `!ban @user2 spamming links` **[auto]** `BanTests.Ban_AsText_RepliesPublicly_WithTheWholeReason` | Public "Banned" reply (C11) with Reason "spamming links" (KI-117; before spec 3.3 nobody was banned: "Failed to parse delete_messages.") | Sin row with the whole reason |
 
 ### A2. Permission and target checks
 
@@ -75,25 +76,25 @@ durations and allow about 10 s after expiry before asserting.
 | MOD-14 | Give `user1` **only** ManageMessages (no BanMembers) | `user1` runs `/Ban user:user2` | Allowed (legacy ManageMessages gate, intentional) | Sin row |
 | MOD-15 | `mod` has Ban + ManageMessages | `mod` runs `/Ban user:user2` | Allowed | Sin actor = mod |
 | MOD-16 | `owner` and `admin` | Each runs `/Ban` on `user2` (re-invite between) | Both allowed via bypass | Sin row each |
-| MOD-17 | none | `admin` runs `/Ban user:admin` (self) | Yellow "I do not have permissions to ban that user." (the hierarchy check runs first and fails for equal or higher rank, so the self-ban message is unreachable for anyone the bot cannot outrank). Repeat as `user1`-level user with ManageMessages to reach "You can't ban yourself." | No Sin |
-| MOD-18 | none | `admin` bans `higher` | "I do not have permissions to ban that user." | No Sin; not banned |
-| MOD-19 | none | `admin` bans `owner` | Same message (owner hierarchy is highest) | No Sin |
-| MOD-20 | none | `admin` bans the bot itself | Same message | No Sin |
-| MOD-21 | `mod` sits **below** `admin`, bot above both | `mod` runs `/Ban user:admin` | Bot can act, so it **bans admin**. There is no check that the invoker outranks the target. **Confirm intent** | Sin row, actor = mod |
+| MOD-17 | none | `admin` runs `/Ban user:admin` (self) | Red, private "You can't ban yourself." before anything happens (Q32) | No Sin |
+| MOD-18 | none | `admin` bans `higher` (above the bot) **[auto]** `BanTests.Ban_OfSomeoneAboveTheBot_IsRefusedPrivately_WithNoSin` | Red, private "I do not have permissions to ban that user." (`Forbidden`, spec 3.3 OQ-4) | No Sin; not banned |
+| MOD-19 | none | `admin` bans `owner` | Same message, red and private | No Sin |
+| MOD-20 | none | `admin` bans the bot itself | Same message, red and private | No Sin |
+| MOD-21 | `mod` sits **below** `admin`, bot above both | `mod` runs `/Ban user:admin` | Red, private "You can't ban someone ranked at or above you." (KI-01). The mute role doesn't count towards the target's rank | No Sin |
 | MOD-22 | Remove BanMembers from the bot role | `admin` runs `/Ban user:user2` | Check fails with the bot-permission message; nobody banned | No Sin |
 | MOD-23 | Bot has BanMembers but bot role is **below** `user2`'s top role | Move `user2` above the bot, run `/Ban user:user2` | "I do not have permissions..." (same as MOD-18) | No Sin |
-| MOD-24 | Moderation disabled | `admin` runs `/Ban` | "This module is disabled in this server." | No Sin |
+| MOD-24 | Moderation disabled | `admin` runs `/Ban` | Red, private "This module is disabled in this server." (spec 3.1) | No Sin |
 | MOD-25 | none | Ban `user2` in Test-A; run `/UserInfo` / check Test-B | `user2` is **not** banned in Test-B (guild isolation) | Sin row has Test-A guild id only |
-| MOD-26 | Bot has BanMembers, Discord returns an error mid-way (hard to force; e.g. ban a user id just deleted) | Run `/Ban` | Generic error embed with an error id | **A Sin row remains even though the ban failed** (the sin is saved before the Discord call; `/Kick` deliberately does the reverse). Record whether the row exists |
+| MOD-26 | Bot has BanMembers, Discord returns an error (hard to force) | Run `/Ban` | Generic error embed with an error id (the trace id); for a 403, the missing-permission message and a guild issue | **No** Sin row: the event never comes, and the command's claim is cancelled (MOD-11). The DM has already gone |
 
 ### A3. `BanAddedEvent` (bans not made through the bot)
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-27 | Bot has View Audit Log | Ban `user2` from the **Discord client** (member context menu, reason "manual") | `#modlog` "Banned" embed with Mod = the acting moderator and Reason "manual" | New Sin row: type Ban, actor = that moderator, reason "manual" |
-| MOD-28 | Bot has View Audit Log | Ban from the client with no reason | Embed Reason "None" | Sin row, no reason history |
-| MOD-29 | Remove View Audit Log from the bot | Ban from the client | `#modlog` gets an alert-style guild issue (`CannotReadAuditLog`) via the issue reporter (check `#alerts` / mod log); **no** "Banned" embed, because nothing was recorded (`lastBan` is null) | No new Sin (unless an older ban of the same user exists, in which case the embed reuses **that** old sin's id and reason: see observation 8) |
-| MOD-30 | Two bans of the same user inside 30 s (bot ban, unban, client re-ban) | Do it quickly | The client re-ban reuses the sin from the first ban, so the mod-log embed shows the first ban's actor | No new Sin. Confirms the 30 s de-dup window |
+| MOD-27 | Bot has View Audit Log | Ban `user2` from the **Discord client** (member context menu, reason "manual") **[auto]** `BanTests.ClientBan_IsRecordedFromTheAuditLog` | `#modlog` "Banned" embed with Moderator = the acting moderator and Reason "manual", no Notified field | New Sin row with that moderator and reason |
+| MOD-28 | Bot has View Audit Log | Ban from the client with no reason | No Reason field | Sin row, no reason history |
+| MOD-29 | Remove View Audit Log from the bot | Ban from the client **[auto]** `BanTests.ClientBan_WithoutViewAuditLog_ReportsAnIssue_AndRecordsItAsSystem` | `#modlog` gets the `CannotReadAuditLog` guild issue, then a "Banned" embed with no Moderator field and the ban's own reason | Sin row, actor System |
+| MOD-30 | Bot ban, unban, then a client re-ban of the same user | Do it quickly **[auto]** `BanTests.ClientBan_SoonAfterTheLastBan_GetsItsOwnSin` | Two "Banned" embeds; the second names the client's moderator | Two Sin rows |
 | MOD-31 | Moderation disabled | Ban from the client | No mod-log entry | No Sin |
 | MOD-32 | Bot ban of a user with a very recent Sin from `/Ban` | `/Ban` (MOD-01) | Only **one** mod-log embed, not two | One Sin row |
 
@@ -103,14 +104,14 @@ durations and allow about 10 s after expiry before asserting.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-33 | `user2` banned via `/Ban` | `admin` runs `/Unban user:user2` | Green embed "Unbanned" with User and Moderator. `user2` removed from the ban list | No new Sin. `#modlog` "Unbanned" embed from `BanRemovedEvent` with the original Sin id and `Mod` = **the original banner** (not the person who unbanned: observation 9) |
+| MOD-33 | `user2` banned via `/Ban` | `mod` runs `/Unban user:user2` **[auto]** `BanTests.Unban_LiftsTheBan_AndLogsTheBansSin` | Green embed "Unbanned" with User and Moderator. `user2` removed from the ban list | No new Sin. `#modlog` "Unbanned" embed with the ban's Sin Id, "Banned by" admin and "Unbanned by" mod |
 | MOD-34 | `user2` banned from the client only (Sin created by MOD-27) | Unban from the client | `#modlog` "Unbanned" embed with the Sin id from MOD-27 | none |
 | MOD-35 | `user2` banned before the bot existed (delete their Sin rows first) | Unban | No mod-log embed (no ban sin to attach) | none |
-| MOD-36 | `user2` **not** banned | `/Unban user:user2` | Yellow "Error: user2 was not unbanned because user is not banned." | none |
+| MOD-36 | `user2` **not** banned | `/Unban user:user2` **[auto]** `BanTests.Unban_OfSomeoneNotBanned_SaysSoPrivately` | Yellow, **private** "user2 was not unbanned because user is not banned." (public before spec 3.3) | none; nothing is credited to the moderator later (MOD-11) |
 | MOD-37 | none | `user1` (no perms) runs `/Unban` | Permission error | none |
 | MOD-38 | `user1` has only ManageMessages | `/Unban user:user2` | Allowed (legacy ManageMessages gate, as MOD-14) | none |
 | MOD-39 | Bot lacks BanMembers | `/Unban` | Bot-permission check message | none |
-| MOD-40 | Moderation disabled | `/Unban` | "This module is disabled in this server." | none |
+| MOD-40 | Moderation disabled | `/Unban` | Red, private "This module is disabled in this server." | none |
 | MOD-41 | Moderation disabled | Unban from the client | No mod-log entry | none |
 | MOD-42 | `user2` banned, unbanned, banned again (two Ban sins) | Unban | Embed uses the **newest** Ban sin id | none |
 
@@ -120,19 +121,20 @@ durations and allow about 10 s after expiry before asserting.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-43 | `user2` in guild | `admin` runs `/Kick member:user2 reason:"rude"` | `user2` removed from the guild (Audit Log: kick, reason "rude"). Yellow embed "Kick" with User, Sin Id, Moderator, Reason. **No DM is sent** | `Sins` row type Kick + reason. `#modlog` gets the same embed |
+| MOD-43 | `user2` in guild | `admin` runs `/Kick member:user2 reason:"rude"` **[auto]** `KickTests.Kick_KicksRecordsTheSinRepliesAndLogs` | `user2` gets the DM "You have been kicked from **Test-A** for rude" first, then is removed (audit log reason "rude"). Yellow embed "Kick" with User, Sin Id, Moderator, Reason and Notified "By DM" | Sin row; the same embed in `#modlog` |
 | MOD-44 | `user2` re-invited | `/Kick member:user2` without reason | Embed has no Reason field | Sin row, no reason history |
 | MOD-45 | none | `/Kick` with 1001-character reason | Client rejects | none |
 | MOD-46 | none | `user1` (no perms) runs `/Kick` | Permission error | No Sin; still in guild |
 | MOD-47 | `user1` has only ManageMessages | `/Kick member:user2` | Denied (gate is KickMembers) | none |
 | MOD-48 | `user1` has only KickMembers | `/Kick member:user2` | Allowed | Sin row |
 | MOD-49 | `mod` has KickMembers | `mod` kicks `user2` | Allowed | Sin actor = mod |
-| MOD-50 | none | `admin` runs `/Kick member:admin` | Yellow "You can't kick yourself." | No Sin |
-| MOD-51 | none | `admin` kicks `higher` | **No pre-check.** Discord refuses (403), the command errors. Expect the "bot is missing permissions" embed with the suggested fix (which is misleading: this is hierarchy, not a permission). Record the exact text | **No Sin row** (kick happens before save) |
+| MOD-50 | none | `admin` runs `/Kick member:admin` | Red, private "You can't kick yourself." (Q32) | No Sin |
+| MOD-51 | none | `admin` kicks `higher` (above the bot) **[auto]** `KickTests.Kick_OfSomeoneAboveTheBot_IsRefusedPrivately_AndLeavesNoSin` | Red, private "I do not have permissions to kick that user." (KI-02) | No Sin; still in guild |
 | MOD-52 | none | `admin` kicks `owner` and the bot | Same as MOD-51 | No Sin |
-| MOD-53 | `mod` below `admin` | `mod` kicks `admin` | Allowed (no invoker-hierarchy check). **Confirm intent** | Sin row |
+| MOD-53 | `mod` below `admin` | `mod` kicks `admin` | Red, private "You can't kick someone ranked at or above you." (KI-01) | No Sin |
 | MOD-54 | Remove KickMembers from the bot | `/Kick member:user2` | Bot-permission check message | No Sin |
-| MOD-55 | Moderation disabled | `/Kick` | "This module is disabled in this server." | none |
+| MOD-55 | Moderation disabled | `/Kick` | Red, private "This module is disabled in this server." | none |
+| MOD-199 | none | `admin` types `!kick @user2 spamming links` **[auto]** `KickTests.Kick_AsText_RepliesPublicly_WithTheWholeReason` | Public "Kick" reply (C11) with Reason "spamming links" (KI-117) | Sin row with the whole reason |
 | MOD-56 | `user2` kicked | `user2` rejoins via invite | Rejoins normally (no ban) | none |
 
 ---
@@ -429,11 +431,16 @@ Integration tests in `Grimoire.IntegrationTests/Moderation/` now cover these cas
   are unit tests in `Grimoire.UnitTests/Features/Moderation/Warn`: MOD-58 and 59 (`WarnUserTests`), 60 and the blank
   reason (`WarnRequestTests`), 66 (a theory) and 68 (`WarnEmbedsTests`). MOD-67 is covered for every command by
   `CommandMatrixTests` and `ModuleGateTests`. MOD-64 is enforced by Discord from the registered permission.
-- `BanTests`: MOD-01 to MOD-10, 12 to 17, 22, 24, 27 to 42 (MOD-03 to 06 through the deletion window sent to Discord;
-  MOD-07 and 08 through registration). Skipped: MOD-18 to 20 and 23 (KI-19 and KI-03), MOD-21 (KI-01) and MOD-26
-  (KI-03). The DMs in MOD-01 and MOD-11 are never sent (KI-19). MOD-25 is in A-35.
-- `KickTests`: MOD-43 to MOD-52, 54 and 55, against a test bot that registers `/Kick` itself, because production never
-  does (KI-25). MOD-53 is skipped (KI-01). MOD-56 (rejoining) is Discord's behaviour.
+- `/Ban`, `/Unban` and `/Kick` (ported in spec 3.3): `BanTests` keeps the C7 smoke tests (MOD-01 and 32 for `/Ban`
+  and its event, MOD-27 for a client ban, MOD-33 for `/Unban`, MOD-34 and 42 for a client unban), registration
+  (MOD-07, 08), DSharpPlus's checks (MOD-12 to 16, 22, 37 to 39), MOD-10, 18 (one rank case, for the live role
+  positions), 29, 30, 36, the text command MOD-198, and KI-08's unattributed ban. `KickTests` keeps MOD-43 (smoke), 45
+  to 49, 51 (one rank case), 54 and the text command MOD-199. The rules are unit tests in
+  `Grimoire.UnitTests/Features/Moderation`: the rank (MOD-17 to 21, 23, 50 to 53, `ModerationRankTests`), the inputs
+  (`BanRequestTests`), the effects (`BanUserTests`, `UnbanUserTests`, `KickMemberTests`, MOD-02, 09, 11, 26, 44), the
+  events (`BanEventsTests`: MOD-28, 31, 35, 41) and the embeds (`ModerationEmbedsTests`). MOD-24, 40 and 55 are
+  covered for every command by `CommandMatrixTests` and `ModuleGateTests`. MOD-03 to 06 are retired. MOD-25 is in
+  A-35; MOD-56 (rejoining) is Discord's behaviour.
 - `MuteTests`: MOD-90 to 92, 94 to 97, 100 to 107, 109, 110, 112, 113 and 115 to 122. Skipped: MOD-92's DM text
   (KI-05), MOD-93 (zero-length mutes are never recorded, KI-07), MOD-106 and 107's phantom records (KI-04), MOD-109
   (KI-01) and MOD-114 (KI-11). MOD-99 and 123 are in A-11, MOD-111 in A-35, and MOD-108 stays manual.

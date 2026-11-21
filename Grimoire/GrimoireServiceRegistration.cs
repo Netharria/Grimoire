@@ -24,8 +24,6 @@ using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.Settings;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Ban;
-using Grimoire.Features.Moderation.Ban.Commands;
-using Grimoire.Features.Moderation.Ban.Events;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Kick;
@@ -107,7 +105,6 @@ internal static class GrimoireServiceRegistration
                 .AddScoped<IDiscordAuditLogParserService, DiscordAuditLogParserService>()
                 .AddSingleton<IPluralkitService, PluralkitService>()
                 .AddSingleton<SpamTrackerModule>()
-                .AddSingleton<BanHandoff>()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<AlertChannels>()
                 .AddSingleton<WarningBuffer>()
@@ -138,8 +135,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<UpdatedNicknameEvent>()
                         .AddEventHandlers<UpdatedUsernameEvent>()
                         //Moderation Log
-                        .AddEventHandlers<BanAddedEvent>()
-                        .AddEventHandlers<BanRemovedEvent>()
+                        .AddEventHandlers<BanEventHandlers>()
                         .AddEventHandlers<UserJoinedWhileMuted>()
                         .AddEventHandlers<LockedThreadEvents>()
                         .AddEventHandlers<SpamEvents>()
@@ -180,14 +176,14 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<LogSettingsCommands>();
 
                     // Moderation
-                    extension.AddCommands<AddBanCommand>();
-                    extension.AddCommands<RemoveBanCommand>();
+                    extension.AddCommands<Features.Moderation.Ban.Ban>();
+                    extension.AddCommands<Unban>();
                     extension.AddCommands<LockChannel>();
                     extension.AddCommands<UnlockChannel>();
                     extension.AddCommands<MuteAdminCommands>();
                     extension.AddCommands<MuteUser>();
                     extension.AddCommands<UnmuteUser>();
-                    extension.AddCommands<KickUser>();
+                    extension.AddCommands<Features.Moderation.Kick.Kick>();
                     extension.AddCommands<PublishCommands>();
                     extension.AddCommands<ForgetSin>();
                     extension.AddCommands<ModSettings>();

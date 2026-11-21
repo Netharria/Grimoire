@@ -42,16 +42,6 @@ public sealed record Sin
         ModerationActor actor, UserId userId, GuildId guildId, DateTimeOffset occurredAt, ModerationReason? reason = null)
         => Create(SinType.Mute, actor, userId, guildId, occurredAt, reason);
 
-    [Obsolete("Bridge for the unported EF callers; record a NewSin through SinSql.Insert instead (spec 3.2).")]
-    public static Sin ForBan(
-        ModerationActor actor, UserId userId, GuildId guildId, DateTimeOffset occurredAt, ModerationReason? reason = null)
-        => Create(SinType.Ban, actor, userId, guildId, occurredAt, reason);
-
-    [Obsolete("Bridge for the unported EF callers; record a NewSin through SinSql.Insert instead (spec 3.2).")]
-    public static Sin ForKick(
-        ModerationActor actor, UserId userId, GuildId guildId, DateTimeOffset occurredAt, ModerationReason? reason = null)
-        => Create(SinType.Kick, actor, userId, guildId, occurredAt, reason);
-
     /// <param name="reason">The reason it starts with, if any, recorded as given by <paramref name="actor" />.</param>
     private static Sin Create(
         SinType type, ModerationActor actor, UserId userId, GuildId guildId, DateTimeOffset occurredAt,

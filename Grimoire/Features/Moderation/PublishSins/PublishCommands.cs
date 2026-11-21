@@ -75,7 +75,17 @@ public sealed partial class PublishCommands(
         UserId userId, string reason, MessageId? publishedMessageId, DateTimeOffset actionDate)
     {
         var guild = ctx.RequiredGuild;
-        var publicMessage = await this.SendPublicLogMessage(ctx, userId,
+        // Q33 (spec 3.3, OQ-1): "not set" and "no access" get their own messages.
+        var banLogChannelId =
+            await this._settingsModule.GetLogChannelSetting(GuildLogType.PublicModeration, guild.GetGuildId())
+                .OrNullDuringMigration();
+        if (banLogChannelId is null)
+        {
+            await ctx.ReplyAsync(GrimoireColor.Yellow, NoBanLogMessage);
+            return;
+        }
+
+        var publicMessage = await this.SendPublicLogMessage(ctx, banLogChannelId.Value, userId,
             await dbContext.UsernameHistory.GetDisplayNameAsync(userId), reason, publishedMessageId, actionDate, publish);
 
         if (publicMessage is null)
@@ -99,7 +109,11 @@ public sealed partial class PublishCommands(
 
     private static string Noun(PublishType publish) => publish.ToString().ToLowerInvariant();
 
+    /// <summary>What <c>/Publish</c> says when the guild has no public ban log (Q33).</summary>
+    public const string NoBanLogMessage = "No public ban log is set. Use `/ModSettings PublicBanLog` to set one.";
+
     private async Task<DiscordMessage?> SendPublicLogMessage(CommandContext ctx,
+        ChannelId banLogChannelId,
         UserId userId,
         string shownName,
         string reason,
@@ -107,14 +121,7 @@ public sealed partial class PublishCommands(
         DateTimeOffset actionDate,
         PublishType publish)
     {
-        var guild = ctx.RequiredGuild;
-        var banLogChannelId =
-            await this._settingsModule.GetLogChannelSetting(GuildLogType.PublicModeration, guild.GetGuildId())
-                .OrNullDuringMigration();
-
-        if (banLogChannelId is null)
-            return null;
-        var banLogChannel = await ctx.Client.GetChannelOrDefaultAsync(banLogChannelId.Value);
+        var banLogChannel = await ctx.Client.GetChannelOrDefaultAsync(banLogChannelId);
 
         if (banLogChannel is null)
             return null;

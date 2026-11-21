@@ -104,15 +104,15 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.PublishAsync("ban", sin.Id)).Description.ShouldBe("Could not find a ban with that Sin Id.");
     }
 
-    /// <summary>SIN-74: with no ban log configured, the reply blames channel access.</summary>
+    /// <summary>SIN-74, Q33 (spec 3.3, OQ-1): with no ban log configured, the reply says so and names the setting.</summary>
     [Fact]
-    public async Task PublishBan_WithNoBanLog_SaysItFailed()
+    public async Task PublishBan_WithNoBanLog_SaysNoneIsSet()
     {
         await this.ConfigureAsync(banLog: null);
         var sin = await this.SeedSinAsync(SinType.Ban, "spam");
 
         (await this.PublishAsync("ban", sin.Id)).Description.ShouldBe(
-            $"Failed to publish ban reason. Verify {this.Guild.Bot.MemberMention} has access to send messages in the public ban log channel.");
+            "No public ban log is set. Use `/ModSettings PublicBanLog` to set one.");
     }
 
     /// <summary>SIN-75: a ban log the bot can't send in is refused by Discord, and the error handler explains it.</summary>

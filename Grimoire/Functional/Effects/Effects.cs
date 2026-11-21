@@ -113,6 +113,10 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, MemberSnapshot> GetMember(GuildId guild, UserId user) =>
         Retried(Operation.Discord("Discord.GetMember", guild), discord => discord.GetMember(guild, user));
 
+    /// <summary>The member, or None when they aren't in the server: <see cref="GetMember" /> through <c>Effect.OrNone</c>.</summary>
+    public static Eff<RT, Option<MemberSnapshot>> FindMember(GuildId guild, UserId user) =>
+        Effect.OrNone(GetMember(guild, user));
+
     public static Eff<RT, RoleSnapshot> GetRole(GuildId guild, RoleId role) =>
         Retried(Operation.Discord("Discord.GetRole", guild), discord => discord.GetRole(guild, role));
 
@@ -130,6 +134,29 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>Retried: a retry after a delete that went through finds the message gone, which counts as done.</summary>
     public static Eff<RT, Unit> DeleteMessage(ChannelId channel, MessageId message, string reason) =>
         Retried(Operation.Discord("Discord.DeleteMessage"), discord => discord.DeleteMessage(channel, message, reason));
+
+    /// <summary>
+    ///     Never retried, though Discord treats it as idempotent: a retry after a lost answer would mislead the moderator
+    ///     (spec 3.3, section 3.4).
+    /// </summary>
+    public static Eff<RT, Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
+        Once(Operation.Discord("Discord.Ban", guild), discord => discord.Ban(guild, user, reason));
+
+    /// <summary>Never retried: a retry after an unban that went through gets a 404, "not banned" (spec 3.3).</summary>
+    public static Eff<RT, Unit> Unban(GuildId guild, UserId user) =>
+        Once(Operation.Discord("Discord.Unban", guild), discord => discord.Unban(guild, user));
+
+    /// <summary>Never retried: a retry after a kick that went through gets "Unknown Member" (spec 3.3).</summary>
+    public static Eff<RT, Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
+        Once(Operation.Discord("Discord.Kick", guild), discord => discord.Kick(guild, user, reason));
+
+    public static Eff<RT, BanSnapshot> GetBan(GuildId guild, UserId user) =>
+        Retried(Operation.Discord("Discord.GetBan", guild), discord => discord.GetBan(guild, user));
+
+    public static Eff<RT, Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action,
+        UserId target) =>
+        Retried(Operation.Discord("Discord.FindAuditLogEntry", guild),
+            discord => discord.FindAuditLogEntry(guild, action, target));
 
     private static Eff<RT, A> Retried<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
         from discord in Trait
@@ -361,6 +388,15 @@ public static class Effect
     /// <summary>Lifts a validation into an effect: valid continues, invalid fails with every collected error.</summary>
     public static Eff<RT, A> Validated<RT, A>(Validation<Error, A> validation) =>
         validation.Match(Succ: Eff<RT, A>.Pure, Fail: Eff<RT, A>.Fail);
+
+    /// <summary>
+    ///     A lookup whose <c>NotFound</c> means "isn't there": None instead of a failure. Every other failure, an outage
+    ///     included, still fails, so it can't pass for an absence (TD-12: only <c>NotFound</c> means gone).
+    /// </summary>
+    public static Eff<RT, Option<A>> OrNone<RT, A>(Eff<RT, A> lookup) =>
+        lookup.Match(Succ: value => Fin.Succ(Some(value)),
+                Fail: error => error is NotFound ? Fin.Succ(Option<A>.None) : Fin.Fail<Option<A>>(error))
+            .Bind(result => result.Match(Succ: Eff<RT, Option<A>>.Pure, Fail: Eff<RT, Option<A>>.Fail));
 
     /// <summary>
     ///     Turns an absent value into an error case. Bind an <c>Option</c> through this, never directly in a

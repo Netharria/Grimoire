@@ -98,6 +98,27 @@ public interface IDiscordIO
     /// <summary>Idempotent, so it's retried. A message that's already gone counts as deleted.</summary>
     IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason);
 
+    /// <summary>
+    ///     Bans the user, deleting none of their messages (owner, 2026-11-20: the delete options went). Never retried
+    ///     (spec 3.3): a moderation action the moderator sees. Works for a user who isn't a member.
+    /// </summary>
+    IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason);
+
+    /// <summary>Lifts a ban. <c>NotFound</c> when the user isn't banned. Never retried (spec 3.3).</summary>
+    IO<Unit> Unban(GuildId guild, UserId user);
+
+    /// <summary>Removes the member from the server. Never retried (spec 3.3).</summary>
+    IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason);
+
+    /// <summary>The user's ban, with its reason. <c>NotFound</c> when they aren't banned.</summary>
+    IO<BanSnapshot> GetBan(GuildId guild, UserId user);
+
+    /// <summary>
+    ///     The newest audit log entry of <paramref name="action" /> from the last 1.5 seconds, when it's about
+    ///     <paramref name="target" />; None otherwise.
+    /// </summary>
+    IO<Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action, UserId target);
+
     /// <summary>The schedule <c>Discord&lt;RT&gt;</c> retries on. Live: <c>DiscordRetry.Reads</c>. Fake: no delay.</summary>
     Schedule ReadRetry { get; }
 }

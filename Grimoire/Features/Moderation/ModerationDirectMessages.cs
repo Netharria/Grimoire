@@ -105,6 +105,13 @@ public static class ModerationTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
         var tags = Tags.Of((TelemetryNames.ModerationAction, action), (TelemetryNames.ModerationDm, ModerationTags.Of(dm)));
         return Telemetry<RT>.Tag(tags).Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
     }
+
+    /// <summary>An action that sends no DM, such as an unban: the <c>dm</c> tag is <c>none</c> (spec 3.3).</summary>
+    public static Eff<RT, Unit> Acted(string action)
+    {
+        var tags = Tags.Of((TelemetryNames.ModerationAction, action), (TelemetryNames.ModerationDm, "none"));
+        return Telemetry<RT>.Tag(tags).Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
+    }
 }
 
 public static class ModerationTags

@@ -576,7 +576,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     {
         var guild = this.GuildOf(channel);
         var number = Interlocked.Increment(ref this._interactionCount);
-        var interaction = new FakeInteraction(1_400_000_000_000_000_000UL + (ulong)number, $"fake-interaction-token-{number}");
+        var interaction = new FakeInteraction(this.NextSnowflake(), $"fake-interaction-token-{number}");
         var member = guild.GetMember(invoker);
         var memberJson = FakeGuild.MemberJson(member);
         // Discord resolves both permission fields for the channel the command was run in (H-13).
@@ -676,7 +676,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                       ?? this.Guild.General;
         var guild = this.GuildOf(channel);
         var number = Interlocked.Increment(ref this._interactionCount);
-        var interaction = new FakeInteraction(1_400_000_000_000_000_000UL + (ulong)number, $"fake-interaction-token-{number}");
+        var interaction = new FakeInteraction(this.NextSnowflake(), $"fake-interaction-token-{number}");
         this.Rest.RememberComponentTarget(interaction.Token, ulong.Parse(message["id"]!.ToString(), CultureInfo.InvariantCulture),
             channel.Id);
         var memberJson = FakeGuild.MemberJson(guild.GetMember(user));

@@ -123,10 +123,16 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1). `/Warn`
   (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command: shell, core with `Validate` and
   `Run<RT>`, pure embeds, SQL module. A string parameter that takes the rest of a text command needs
-  `[RemainingText]`, or text keeps only the first word.
+  `[RemainingText]`, or text keeps only the first word. The moderation commands share `ModerationChecks`,
+  `ActingMembers`, the pure `ModerationRank.Check` and `ModerationEmbeds.Action` (spec 3.3). `/Ban` and `/Unban` hand
+  who asked to their gateway events through `BanHandoff<RT>` (`IBanHandoffIO`, in memory); the events are the only
+  writers of ban sins and post the mod log.
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
-  lookups and idempotent calls are retried; anything that creates a message is never retried (Q25). Guild logs are
+  lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a
+  moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3). For "is this
+  user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
+  failure still fails). Guild logs are
   posted through `GuildLogs<RT>.Post(guild, type, build)`, which builds only when the log is on, as one
   `GuildLogMessage` record stamped with the event's time. A suspected DSharpPlus bug goes in
   `docs/upstream/dsharpplus.md` as a `DSP-` entry, for the owner to report or fix. See `docs/architecture.md`
@@ -194,8 +200,10 @@ requirements:
 - `this.` qualifier required for instance members. Primary-constructor parameters are used directly: no `this.` and
   no copying them into `readonly` fields
 - LF line endings (`.editorconfig` and `.gitattributes`), 4-space indentation
-- C# 15 (`net11.0`, SDK pinned in `global.json`), **but no `closed` yet**: Stryker (5.1.0, the latest) can't
-  compile it, so sum types stay `abstract record` with a private constructor and a `_ =>` arm until spec 4.1's Part B
+- C# 15 (`net11.0`, SDK pinned in `global.json`). New sum types stay `abstract record` with a private constructor and
+  a `_ =>` arm until spec 4.1's Part B. Stryker 5.1.0 can compile `closed`, but its bundled Roslyn treats it as
+  preview, so code with `closed` needs `<LangVersion>preview</LangVersion>` in the projects for Stryker to run (its own
+  `language-version` option is ignored); how to set it is open (spec 3.3, OQ-5)
 - Runtime async is on for every project (`Directory.Build.props`, spec 4.1 Part A2): async methods compile to
   runtime-suspended methods, not state machines. Nothing in the code may depend on state-machine types or frames
 - Class initializers and collection/object initializers preferred over imperative assignment

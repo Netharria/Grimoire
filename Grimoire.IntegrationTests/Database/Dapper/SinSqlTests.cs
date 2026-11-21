@@ -134,4 +134,65 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         Boundary<GrimoireRuntime>.ExceptionOf(error).Case.ShouldBeOfType<DatabaseException>().Message
             .ShouldContain("25006 read_only_sql_transaction");
     }
+
+    // ── Sins.LatestBan (spec 3.3, section 6) ─────────────────────────────────
+
+    private Task<Fin<Option<LatestBan>>> LatestBan(GuildId guild, UserId user) =>
+        this._env.Run(Db<DatabaseRuntime>.QueryOptional<SinSql.LatestBanRow>(SinSql.LatestBan(guild, user))
+            .Map(row => row.Map(found => found.ToLatestBan())), Token);
+
+    private Task<Fin<SinId>> Ban(ModerationActor actor, DateTimeOffset at, UserId? user = null, GuildId? guild = null) =>
+        this.Insert(NewSin.Ban(actor, user ?? User, guild ?? Guild, at, None));
+
+    /// <summary>MOD-42: the newer ban, not a later warn. Runs on the read-only connection, since it's a read.</summary>
+    [Fact]
+    public async Task LatestBan_IsTheNewerBan_WithWhoBanned()
+    {
+        await this.Ban(new ModerationActor.System(), At.AddDays(-2)).ShouldSucceed();
+        var newer = await this.Ban(new ModerationActor.Moderator(Moderator), At.AddDays(-1)).ShouldSucceed();
+        await this.Insert(NewSin.Warn(new ModerationActor.Moderator(Moderator), User, Guild, At, Reason("later")))
+            .ShouldSucceed();
+
+        (await this.LatestBan(Guild, User)).ShouldSucceed().ShouldBe(
+            Some(new LatestBan(newer, new ModerationActor.Moderator(Moderator))));
+    }
+
+    [Fact]
+    public async Task LatestBan_ByTheSystem_IsTheSystem()
+    {
+        await this.Ban(new ModerationActor.System(), At).ShouldSucceed();
+
+        (await this.LatestBan(Guild, User)).ShouldSucceed().ShouldBeSome().BannedBy
+            .ShouldBeOfType<ModerationActor.System>();
+    }
+
+    [Fact]
+    public async Task LatestBan_IgnoresOtherGuildsAndUsers()
+    {
+        await this.Ban(new ModerationActor.System(), At, user: new UserId(101)).ShouldSucceed();
+        await this.Ban(new ModerationActor.System(), At, guild: new GuildId(2)).ShouldSucceed();
+
+        (await this.LatestBan(Guild, User)).ShouldSucceed().IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task LatestBan_OfTwoAtOnce_IsTheHigherId()
+    {
+        await this.Ban(new ModerationActor.System(), At).ShouldSucceed();
+        var second = await this.Ban(new ModerationActor.System(), At).ShouldSucceed();
+
+        (await this.LatestBan(Guild, User)).ShouldSucceed().ShouldBeSome().Sin.ShouldBe(second);
+    }
+
+    /// <summary>The EF readers (/SinLog, /Publish) see a kick inserted here as a kick.</summary>
+    [Fact]
+    public async Task AKick_ReadsBackThroughEf_AsAKick()
+    {
+        await this.Insert(NewSin.Kick(new ModerationActor.Moderator(Moderator), User, Guild, At, Reason("rude")))
+            .ShouldSucceed();
+
+        await using var dbContext = factory.CreateDbContext();
+        var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
+        (stored.SinType, stored.ReasonHistory.Single().Reason.Value).ShouldBe((SinType.Kick, "rude"));
+    }
 }

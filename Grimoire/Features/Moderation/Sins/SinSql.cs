@@ -16,6 +16,7 @@ namespace Grimoire.Features.Moderation.Sins;
 public static class SinSql
 {
     public const string InsertName = "Sins.Insert";
+    public const string LatestBanName = "Sins.LatestBan";
 
     /// <summary>
     ///     Records the sin, and its first reason when it has one, in one statement, so a failure leaves neither. Returns
@@ -46,4 +47,26 @@ public static class SinSql
             sin.At,
             Reason = sin.Reason.Map(reason => reason.Value).OrNull()
         });
+
+    /// <summary>
+    ///     The newest ban of a user in a guild, for the unban log (spec 3.3, MOD-42). A read, so it's retried. The id
+    ///     breaks a tie between two bans at the same time.
+    /// </summary>
+    public static Sql LatestBan(GuildId guild, UserId user) =>
+        Sql.Read(LatestBanName, """
+            SELECT "Id", "ModeratorId"
+            FROM "Sins"
+            WHERE "GuildId" = @Guild AND "UserId" = @User AND "SinType" = @Type
+            ORDER BY "SinOn" DESC, "Id" DESC
+            LIMIT 1
+            """, new { Guild = guild, User = user, Type = (int)SinType.Ban });
+
+    /// <summary>A row of <see cref="LatestBan" />, as Dapper reads it.</summary>
+    public sealed record LatestBanRow(long Id, long? ModeratorId)
+    {
+        public LatestBan ToLatestBan() => new(new SinId(this.Id), DatabaseColumns.Actor(this.ModeratorId));
+    }
 }
+
+/// <summary>The newest ban sin of a user: its id and who banned them.</summary>
+public sealed record LatestBan(SinId Sin, ModerationActor BannedBy);

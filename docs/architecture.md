@@ -50,6 +50,7 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 | `IGuildIssueIO` | `GuildIssues<RT>` | Setup problems shown to a guild's moderators, through `GuildIssueReporter` | 1.4 |
 | `IPluralKitIO` | `PluralKit<RT>` | PluralKit's message lookup, rate limited, with the error cases on failure | 1.5 |
 | `ISettingsIO` | `Settings<RT>` | Guild settings documents, cached: read, write (a pure change), history | 3.1 |
+| `IBanHandoffIO` | `BanHandoff<RT>` | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it | 3.3 |
 
 Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and workers. **`CommandRuntime`** adds
 `ICommandIO`, so only a command can reply: an event handler that tries doesn't compile. Each runtime implements
@@ -59,9 +60,13 @@ it can have. Both are built from one `GrimoireEnv`; `CommandRuntime` is built pe
 `ISettingsIO` is the one capability whose interface lives outside `Grimoire/Functional/Capabilities`: it is in
 `Grimoire.Settings/Services`, because `SettingsModule`, the bridge for unported callers, depends on it and that project
 can't reference `Grimoire` (spec 3.1). Its live implementation, `LiveSettingsIO`, is in `Grimoire/Functional/Settings`.
+`IBanHandoffIO` and `LiveBanHandoffIO` live with the feature that owns them, in `Features/Moderation/Ban/BanHandoff.cs`
+(spec 3.3).
 
-Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect) and `Require`, which turns an
-absent `Option` into an error case. Never bind an `Option` directly in an `Eff` query: language-ext fails it with
+Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect), `Require`, which turns an
+absent `Option` into an error case, and `OrNone`, the reverse for a lookup: its `NotFound` becomes `None`, and every
+other failure, an outage included, still fails (TD-12). `Discord<RT>.FindMember` is `GetMember` through it, for "is
+this user in the server?" (spec 3.3). Never bind an `Option` directly in an `Eff` query: language-ext fails it with
 `Errors.None`, which the boundary treats as a defect.
 
 ## 3. Error model
@@ -119,6 +124,15 @@ commands follow as they're ported:
   mod log gets too. Closed DMs log only a debug line; an outage a warning; a defect an error and a Warning alert.
 - **A free-text parameter that ends the command takes `[RemainingText]`**, or a text command keeps only its first
   word.
+- **Shared moderation pieces** (spec 3.3): `ModerationChecks` (in the guild, not self, an optional reason where blank
+  means none), `ActingMembers.From(ctx)` (the invoker, the bot and the owner, copied by the shell), the pure
+  `ModerationRank.Check` (run in the act step, after reading the mute role; its refusals are `Forbidden` without a
+  `BotRefusal`), and `ModerationEmbeds.Action`, the one action embed (User, Sin Id, Moderator, Reason, Notified; a part
+  with no value is left out).
+- **An action the gateway reports back** (`/Ban`, `/Unban`): the event is the only writer, since it also sees actions
+  made from Discord's client. The command leaves a claim in `BanHandoff<RT>` just before the Discord call, cancels it
+  on any failure of that call, and waits up to 5 s for the event to record the sin. The event takes the claim, or asks
+  the audit log when there is none, and posts the mod log; the command's reply isn't logged.
 
 1. **Privacy** (TD-11): `[PrivateReply]` on the method, `[PrivateReply(DirectMessageOnText = true)]`, or a privacy
    function passed to the runner when it depends on data.
@@ -302,7 +316,9 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   Discord entities.
 - **Only lookups and idempotent calls are retried** (Q25): three times, under 4 s, while the failure is transient.
   New messages, follow-ups, DMs, log posts and initial interaction responses are never retried, because a 502 may
-  come after Discord already did it. A delete that finds the message gone counts as done. `Discord<RT>` makes the
+  come after Discord already did it. Nor are the moderation actions (ban, unban, kick), though Discord treats them as
+  idempotent: a retry after a lost answer misleads the moderator, since a repeated unban gets a 404, "not banned"
+  (spec 3.3). The ban events' lookups (`GetBan`, `FindAuditLogEntry`) are reads and are retried. A delete that finds the message gone counts as done. `Discord<RT>` makes the
   choice per call. Unported code uses `DiscordRetryPolicy.RetryDiscordRead` for reads and edits only.
 - **Adding an operation:** a method on `IDiscordIO` taking ids; in `LiveDiscordIO`, a `DiscordOperation` (name,
   action, target, guild, channel, the permission it needs) and the call through `Call`/`Attempt`, with no

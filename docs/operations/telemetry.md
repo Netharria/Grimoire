@@ -105,6 +105,7 @@ failed, with its status, Postgres code or Discord code. The logs for the same tr
 | Settings cache hit rate | FusionCache's hit and miss counters, for the cache named `Settings` (spec 3.1) |
 | Settings served from fail-safe | `sum by (grimoire_settings_document, error_type) (rate(grimoire_settings_stale_total[5m]))`: anything above 0 means the database is failing and guilds are running on their last good settings |
 | Moderation DMs not delivered | `sum by (grimoire_moderation_action, grimoire_moderation_dm) (increase(grimoire_moderation_actions_total[1d]))` (spec 3.2): the share of each action whose DM was `refused` (closed DMs), `failed` (an outage or a bug), `not_in_server` or `bot`, against `sent`. A rise in `failed` is worth a look; `refused` is members' own settings |
+| Bans the bot couldn't attribute | `sum by (grimoire_ban_source) (increase(grimoire_moderation_bans_recorded_total[1d]))` (spec 3.3): `command`, `audit_log` or `unattributed`. `unattributed` bans are recorded as System, usually because a guild denied View Audit Log. A `/Ban` whose event came too late shows `grimoire.handoff.result=timed_out` on its command span; its event's trace is separate (the gateway event has no link to the command) |
 
 The exact metric names depend on how Mimir translates OTLP names (dots become underscores, units and `_total` are
 added). Check them in Explore first.

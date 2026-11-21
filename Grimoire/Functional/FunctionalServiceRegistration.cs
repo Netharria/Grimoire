@@ -17,6 +17,8 @@ using Grimoire.Functional.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
+using Grimoire.Features.Moderation.Ban;
+
 namespace Grimoire.Functional;
 
 internal static class FunctionalServiceRegistration
@@ -47,6 +49,8 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IDiscordIO, LiveDiscordIO>()
                 .AddSingleton<IGuildIssueIO, LiveGuildIssueIO>()
                 .AddSingleton<ISettingsIO, LiveSettingsIO>()
+                .AddSingleton<IBanHandoffIO>(provider =>
+                    new LiveBanHandoffIO(provider.GetRequiredService<TimeProvider>()))
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -57,7 +61,8 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IDiscordIO>(),
                     provider.GetRequiredService<IGuildIssueIO>(),
                     provider.GetRequiredService<IPluralKitIO>(),
-                    provider.GetRequiredService<ISettingsIO>()))
+                    provider.GetRequiredService<ISettingsIO>(),
+                    provider.GetRequiredService<IBanHandoffIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

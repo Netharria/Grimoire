@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Entities.AuditLogs;
 using Grimoire.Functional.Capabilities;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,6 +83,64 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                         return unit;
                     })
                 .Bind(deleted => deleted.Match(Succ: IO.pure, Fail: AlreadyGoneIsDone))));
+
+    public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
+        from found in this.Guild(guild)
+        from _ in Call(new DiscordOperation("Discord.Ban", "ban that user", "that user", guild,
+                BotPermission: "Ban Members", AboutRoleOrder: true),
+            async _ =>
+            {
+                await found.BanMemberAsync(user.Value, TimeSpan.Zero, Reason(reason));
+                return unit;
+            })
+        select unit;
+
+    public IO<Unit> Unban(GuildId guild, UserId user) =>
+        from found in this.Guild(guild)
+        from _ in Call(new DiscordOperation("Discord.Unban", "unban that user", "that ban", guild,
+                BotPermission: "Ban Members"),
+            async _ =>
+            {
+                await found.UnbanMemberAsync(user.Value);
+                return unit;
+            })
+        select unit;
+
+    public IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
+        from found in this.Guild(guild)
+        from _ in Call(new DiscordOperation("Discord.Kick", "kick that member", "that member", guild,
+                BotPermission: "Kick Members", AboutRoleOrder: true),
+            async _ =>
+            {
+                await found.RemoveMemberAsync(user.Value, Reason(reason));
+                return unit;
+            })
+        select unit;
+
+    public IO<BanSnapshot> GetBan(GuildId guild, UserId user) =>
+        from found in this.Guild(guild)
+        from ban in Call(new DiscordOperation("Discord.GetBan", "look up that ban", "that ban", guild,
+                BotPermission: "Ban Members"),
+            _ => found.GetBanAsync(user.Value))
+        select new BanSnapshot(user, Optional(ban.Reason).Filter(text => text.Length > 0));
+
+    public IO<Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action, UserId target) =>
+        from found in this.Guild(guild)
+        from entry in Call(new DiscordOperation("Discord.FindAuditLogEntry", "read the audit log", "that entry", guild,
+                BotPermission: "View Audit Log"),
+            async _ => await found.GetRecentAuditLogAsync<DiscordAuditLogBanEntry>(action switch
+            {
+                AuditLogAction.Ban => DiscordAuditLogActionType.Ban,
+                _ => DiscordAuditLogActionType.Unban
+            }, 1500))
+        select Optional(entry)
+            .Filter(value => value.Target.Id == target.Value)
+            .Map(value => new AuditLogSnapshot(target,
+                Optional(value.UserResponsible).Map(user => new UserId(user.Id)),
+                Optional(value.Reason).Filter(text => text.Length > 0)));
+
+    // DSharpPlus sends no audit-log reason header for null.
+    private static string Reason(Option<string> reason) => reason.Match(text => text, () => null!);
 
     private IO<DiscordGuild> Guild(GuildId guild) =>
         Call(new DiscordOperation("Discord.GetGuild", "reach that server", "that server", guild, IsGuildLookup: true),

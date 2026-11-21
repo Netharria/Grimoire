@@ -40,6 +40,14 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<Seq<(ChannelId Channel, DiscordMessageBuilder Message)>> _sent =
         Atom(Seq<(ChannelId, DiscordMessageBuilder)>());
 
+    private readonly Atom<HashMap<(GuildId, UserId), BanSnapshot>> _bans =
+        Atom(HashMap<(GuildId, UserId), BanSnapshot>());
+
+    private readonly Atom<HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>> _auditLog =
+        Atom(HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>());
+
+    private readonly Atom<Seq<FakeModerationAction>> _actions = Atom(Seq<FakeModerationAction>());
+
     private readonly Atom<HashMap<UserId, UserSnapshot>> _users = Atom(HashMap<UserId, UserSnapshot>());
     private readonly Atom<Seq<(ChannelId Channel, MessageId Message)>> _deleted = Atom(Seq<(ChannelId, MessageId)>());
     private readonly Atom<ulong> _nextMessageId = Atom(9_000UL);
@@ -87,6 +95,57 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             this._deleted.Swap(deleted => deleted.Add((channel, message)));
             return Some(unit);
         }, "That message");
+
+    /// <summary>Like Discord: anyone can be banned, member or not; a banned member leaves the guild.</summary>
+    public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
+        this.Call("Discord.Ban", () =>
+        {
+            this._bans.Swap(bans => bans.AddOrUpdate((guild, user), new BanSnapshot(user, reason)));
+            this._members.Swap(members => members.Remove((guild, user)));
+            this._actions.Swap(actions => actions.Add(new FakeModerationAction("ban", guild, user, reason)));
+            return Some(unit);
+        }, "That user");
+
+    /// <summary><c>NotFound</c> for someone who isn't banned, as Discord's 404.</summary>
+    public IO<Unit> Unban(GuildId guild, UserId user) =>
+        this.Call("Discord.Unban", () => this._bans.Value.Find((guild, user)).Map(_ =>
+        {
+            this._bans.Swap(bans => bans.Remove((guild, user)));
+            this._actions.Swap(actions => actions.Add(new FakeModerationAction("unban", guild, user, None)));
+            return unit;
+        }), "That ban");
+
+    public IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
+        this.Call("Discord.Kick", () => this._members.Value.Find((guild, user)).Map(_ =>
+        {
+            this._members.Swap(members => members.Remove((guild, user)));
+            this._actions.Swap(actions => actions.Add(new FakeModerationAction("kick", guild, user, reason)));
+            return unit;
+        }), "That member");
+
+    public IO<BanSnapshot> GetBan(GuildId guild, UserId user) =>
+        this.Call("Discord.GetBan", () => this._bans.Value.Find((guild, user)), "That ban");
+
+    public IO<Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action, UserId target) =>
+        this.Call("Discord.FindAuditLogEntry",
+            () => Some(this._auditLog.Value.Find((guild, action)).Filter(entry => entry.Target == target)),
+            "That entry");
+
+    /// <summary>The bans, unbans and kicks the code asked for, in order.</summary>
+    public Seq<FakeModerationAction> Actions => this._actions.Value;
+
+    public FakeDiscord Has(BanSnapshot ban, GuildId guild)
+    {
+        this._bans.Swap(bans => bans.AddOrUpdate((guild, ban.User), ban));
+        return this;
+    }
+
+    /// <summary>The newest audit log entry of <paramref name="action" /> in the guild.</summary>
+    public FakeDiscord HasAuditLog(GuildId guild, AuditLogAction action, AuditLogSnapshot entry)
+    {
+        this._auditLog.Swap(log => log.AddOrUpdate((guild, action), entry));
+        return this;
+    }
 
     public FakeDiscord Has(ChannelSnapshot channel)
     {
@@ -156,3 +215,10 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         return error;
     }
 }
+
+/// <summary>A ban, unban or kick the fake was asked for.</summary>
+public sealed record FakeModerationAction(
+    string Kind,
+    GuildId Guild,
+    UserId User,
+    Option<string> Reason);

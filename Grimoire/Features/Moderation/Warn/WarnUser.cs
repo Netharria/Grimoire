@@ -98,10 +98,5 @@ public static class WarnUser<RT>
     private static Eff<RT, Option<MemberSnapshot>> Membership(WarnRequest request) =>
         request.Target.IsBot
             ? Eff<RT, Option<MemberSnapshot>>.Pure(None)
-            : Boundary<RT>.Attempt(Discord<RT>.GetMember(request.Guild, request.Target.Id))
-                .Bind(found => found.Match(
-                    Succ: member => Eff<RT, Option<MemberSnapshot>>.Pure(Some(member)),
-                    Fail: error => error is NotFound
-                        ? Eff<RT, Option<MemberSnapshot>>.Pure(None)
-                        : Eff<RT, Option<MemberSnapshot>>.Fail(error)));
+            : Discord<RT>.FindMember(request.Guild, request.Target.Id);
 }

@@ -59,6 +59,20 @@ public sealed record MemberSnapshot(
     DateTimeOffset JoinedAt,
     Option<DateTimeOffset> TimedOutUntil)
 {
+    /// <summary>
+    ///     Each role's position, for the rank check (spec 3.3). An init property, not a parameter, so a test that doesn't
+    ///     rank anyone needn't build it; empty means "no roles that rank".
+    /// </summary>
+    public HashMap<RoleId, int> RolePositions { get; init; }
+
+    /// <summary>The highest position among the member's roles other than <paramref name="ignoring" />; 0 with none.</summary>
+    [Pure]
+    public int Rank(Option<RoleId> ignoring) =>
+        this.RolePositions
+            .Filter((role, _) => !ignoring.Exists(ignored => ignored == role))
+            .Values
+            .Fold(0, Math.Max);
+
     /// <summary>Server nickname, else global display name, else username: TD-9's display name.</summary>
     public string DisplayName =>
         this.Nickname.Filter(name => name.Length > 0)
@@ -74,7 +88,10 @@ public sealed record MemberSnapshot(
             member.Hierarchy,
             member.Permissions,
             member.JoinedAt,
-            Optional(member.CommunicationDisabledUntil));
+            Optional(member.CommunicationDisabledUntil))
+        {
+            RolePositions = toHashMap(member.Roles.Select(role => (new RoleId(role.Id), role.Position)))
+        };
 }
 
 public sealed record RoleSnapshot(
@@ -111,4 +128,18 @@ public sealed record MessageSnapshot(
             Optional(message.EditedTimestamp),
             toSeq(message.Attachments.Select(attachment => attachment.Url ?? string.Empty)
                 .Where(url => url.Length > 0)));
+}
+
+/// <summary>A ban as Discord holds it (spec 3.3): the reason given when it was made, if any.</summary>
+public sealed record BanSnapshot(UserId User, Option<string> Reason);
+
+/// <summary>The newest audit log entry of one kind, when it's about the asked-for target (spec 3.3).</summary>
+/// <param name="Responsible">None when Discord doesn't say who did it.</param>
+public sealed record AuditLogSnapshot(UserId Target, Option<UserId> Responsible, Option<string> Reason);
+
+/// <summary>The audit log entries the ban events look up (spec 3.3).</summary>
+public enum AuditLogAction
+{
+    Ban,
+    Unban
 }

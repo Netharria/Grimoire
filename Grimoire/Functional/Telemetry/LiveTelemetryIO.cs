@@ -109,6 +109,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _retries;
     private readonly Counter<long> _settingsStale;
     private readonly Counter<long> _moderationActions;
+    private readonly Counter<long> _bansRecorded;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -143,6 +144,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A settings read answered from fail-safe because the load failed");
         this._moderationActions = this.Meter.CreateCounter<long>(TelemetryNames.ModerationActions, "{action}",
             "A moderation action taken, tagged with what happened to its DM");
+        this._bansRecorded = this.Meter.CreateCounter<long>(TelemetryNames.BansRecorded, "{ban}",
+            "A ban recorded as a sin, by where its attribution came from");
     }
 
     public Meter Meter { get; }
@@ -188,6 +191,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.GuildIssues => this._guildIssues,
             Counter.SettingsStale => this._settingsStale,
             Counter.ModerationActions => this._moderationActions,
+            Counter.BansRecorded => this._bansRecorded,
             _ => null
         };
         instrument?.Add(1, pairs);

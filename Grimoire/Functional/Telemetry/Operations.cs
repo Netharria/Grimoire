@@ -173,7 +173,10 @@ public enum Counter
     SettingsStale,
 
     /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome (spec 3.2).</summary>
-    ModerationActions
+    ModerationActions,
+
+    /// <summary><c>grimoire.moderation.bans.recorded</c>: a ban sin recorded, by where its attribution came from (spec 3.3).</summary>
+    BansRecorded
 }
 
 /// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
@@ -220,12 +223,15 @@ public static class TelemetryNames
     public const string SettingsAttempts = "grimoire.settings.attempts";
     public const string ModerationAction = "grimoire.moderation.action";
     public const string ModerationDm = "grimoire.moderation.dm";
+    public const string BanSource = "grimoire.ban.source";
+    public const string HandoffResult = "grimoire.handoff.result";
 
     // Span events.
     public const string RetryEvent = "retry";
     public const string GuildIssueEvent = "guild-issue";
     public const string ConflictEvent = "conflict";
     public const string FailSafeEvent = "fail-safe";
+    public const string BanClaimedEvent = "grimoire.ban.claimed";
 
     // Instruments.
     public const string CommandDuration = "grimoire.command.duration";
@@ -245,6 +251,7 @@ public static class TelemetryNames
     public const string GatewayDisconnected = "grimoire.gateway.disconnected";
     public const string SettingsStale = "grimoire.settings.stale";
     public const string ModerationActions = "grimoire.moderation.actions";
+    public const string BansRecorded = "grimoire.moderation.bans.recorded";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

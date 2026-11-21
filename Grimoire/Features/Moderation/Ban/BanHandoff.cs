@@ -5,64 +5,172 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Ban;
 
-/// <summary>A ban <c>/Ban</c> asked Discord for, waiting for its gateway event to record it.</summary>
-public sealed record PendingBan(ModeratorId Moderator, string Reason)
+/// <summary>
+///     What <c>/Ban</c> knew that Discord's ban event doesn't: who asked, why, when, and whether the DM arrived (spec 3.3,
+///     section 3.5). The event takes it and records the sin with it, so the log matches the reply.
+/// </summary>
+public sealed record BanClaim(
+    ModeratorId Moderator,
+    Option<ModerationReason> Reason,
+    DateTimeOffset At,
+    DirectMessageOutcome Dm);
+
+/// <summary>A claim the command is waiting on. Only the handoff makes one.</summary>
+public sealed class PendingBan
 {
-    private static readonly TimeSpan _recordTimeout = TimeSpan.FromSeconds(5);
     private readonly TaskCompletionSource<SinId> _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public void MarkRecorded(SinId sinId) => this._recorded.TrySetResult(sinId);
+    internal PendingBan(BanClaim claim) => this.Claim = claim;
 
-    /// <returns>The sin's id, or null if the event didn't arrive in time.</returns>
-    public async Task<SinId?> WaitUntilRecordedAsync()
+    public BanClaim Claim { get; }
+
+    internal void MarkRecorded(SinId sin) => this._recorded.TrySetResult(sin);
+
+    internal async Task<Option<SinId>> WaitAsync(TimeSpan timeout, CancellationToken token)
     {
         try
         {
-            return await this._recorded.Task.WaitAsync(_recordTimeout);
+            return await this._recorded.Task.WaitAsync(timeout, token);
         }
         catch (TimeoutException)
         {
-            return null;
+            return None;
         }
     }
 }
 
 /// <summary>
-///     Discord's ban events only name the guild and the user, and every ban the bot makes looks like the bot's own in the
-///     audit log. So <c>/Ban</c> and <c>/Unban</c> leave who asked here, and the events collect it. The events are the only
-///     writers of ban sins, so a ban can't be recorded twice however the two race.
+///     Discord's ban events name only the guild and the user, and every ban the bot makes looks like the bot's own in
+///     the audit log. So <c>/Ban</c> and <c>/Unban</c> leave who asked here, and the events take it (KI-03, KI-09). The
+///     events are the only writers of ban sins, so a ban can't be recorded twice however the two race. In memory: one
+///     instance holds every event of a guild (sharding puts a guild on one instance).
 /// </summary>
-public sealed class BanHandoff(TimeProvider timeProvider)
+public interface IBanHandoffIO
 {
-    /// <summary>An entry older than this lost its event, so it must not be pinned on a later ban.</summary>
+    IO<PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim);
+
+    /// <summary>The claim, removed; None when there's none or it's over 2 minutes old.</summary>
+    IO<Option<PendingBan>> TakeBan(GuildId guild, UserId user);
+
+    IO<Unit> CancelBan(GuildId guild, UserId user);
+
+    /// <summary>Wakes the command waiting on <paramref name="pending" />.</summary>
+    IO<Unit> Recorded(PendingBan pending, SinId sin);
+
+    /// <summary>The sin's id once the event records it, or None after <paramref name="timeout" />.</summary>
+    IO<Option<SinId>> AwaitRecorded(PendingBan pending, TimeSpan timeout);
+
+    IO<Unit> ExpectUnban(GuildId guild, UserId user, ModeratorId moderator);
+
+    IO<Option<ModeratorId>> TakeUnban(GuildId guild, UserId user);
+
+    IO<Unit> CancelUnban(GuildId guild, UserId user);
+}
+
+/// <summary>The live handoff: one table per direction (MOD-12), over <c>AtomHashMap</c> (C6).</summary>
+public sealed class LiveBanHandoffIO(TimeProvider time) : IBanHandoffIO
+{
+    private readonly HandoffTable<PendingBan> _bans = new(time);
+    private readonly HandoffTable<ModeratorId> _unbans = new(time);
+
+    public IO<PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim) =>
+        IO.lift(() =>
+        {
+            var pending = new PendingBan(claim);
+            this._bans.Expect(guild, user, pending);
+            return pending;
+        });
+
+    public IO<Option<PendingBan>> TakeBan(GuildId guild, UserId user) => IO.lift(() => this._bans.Take(guild, user));
+
+    public IO<Unit> CancelBan(GuildId guild, UserId user) => IO.lift(() => this._bans.Cancel(guild, user));
+
+    public IO<Unit> Recorded(PendingBan pending, SinId sin) =>
+        IO.lift(() =>
+        {
+            pending.MarkRecorded(sin);
+            return unit;
+        });
+
+    public IO<Option<SinId>> AwaitRecorded(PendingBan pending, TimeSpan timeout) =>
+        IO.liftAsync(env => pending.WaitAsync(timeout, env.Token));
+
+    public IO<Unit> ExpectUnban(GuildId guild, UserId user, ModeratorId moderator) =>
+        IO.lift(() =>
+        {
+            this._unbans.Expect(guild, user, moderator);
+            return unit;
+        });
+
+    public IO<Option<ModeratorId>> TakeUnban(GuildId guild, UserId user) =>
+        IO.lift(() => this._unbans.Take(guild, user));
+
+    public IO<Unit> CancelUnban(GuildId guild, UserId user) => IO.lift(() => this._unbans.Cancel(guild, user));
+}
+
+/// <summary>Who asked, per guild and user, until the event takes it. An entry older than 2 minutes lost its event.</summary>
+internal sealed class HandoffTable<T>(TimeProvider time)
+{
+    /// <summary>An entry older than this lost its event, so it must not be pinned on a later one.</summary>
     private static readonly TimeSpan _maxAge = TimeSpan.FromMinutes(2);
 
-    private readonly ConcurrentDictionary<(GuildId, UserId), (PendingBan Ban, DateTimeOffset At)> _bans = new();
-    private readonly ConcurrentDictionary<(GuildId, UserId), (ModeratorId Moderator, DateTimeOffset At)> _unbans = new();
+    private readonly AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)> _entries =
+        AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)>();
 
-    public PendingBan ExpectBan(GuildId guildId, UserId userId, ModeratorId moderator, string reason)
+    public void Expect(GuildId guild, UserId user, T value) =>
+        this._entries.AddOrUpdate((guild, user), (value, time.GetUtcNow()));
+
+    /// <summary>Removes and returns the entry in one atomic swap, so two events can't both take it.</summary>
+    public Option<T> Take(GuildId guild, UserId user)
     {
-        var pending = new PendingBan(moderator, reason);
-        this._bans[(guildId, userId)] = (pending, timeProvider.GetUtcNow());
-        return pending;
+        Option<(T Value, DateTimeOffset At)> taken = None;
+        this._entries.SwapKey((guild, user), current =>
+        {
+            taken = current;
+            return None;
+        });
+        return taken.Filter(entry => time.GetUtcNow() - entry.At < _maxAge).Map(entry => entry.Value);
     }
 
-    public PendingBan? TakeBan(GuildId guildId, UserId userId)
-        => this._bans.TryRemove((guildId, userId), out var entry) && this.IsFresh(entry.At) ? entry.Ban : null;
+    public Unit Cancel(GuildId guild, UserId user)
+    {
+        this._entries.Remove((guild, user));
+        return unit;
+    }
+}
 
-    public void CancelBan(GuildId guildId, UserId userId) => this._bans.TryRemove((guildId, userId), out _);
+/// <summary>The handoff as effects, for any runtime that has it (spec 3.3, section 3.5).</summary>
+public static class BanHandoff<RT> where RT : Has<Eff<RT>, IBanHandoffIO>
+{
+    private static Eff<RT, IBanHandoffIO> Trait => Has<Eff<RT>, RT, IBanHandoffIO>.ask.As();
 
-    public void ExpectUnban(GuildId guildId, UserId userId, ModeratorId moderator)
-        => this._unbans[(guildId, userId)] = (moderator, timeProvider.GetUtcNow());
+    public static Eff<RT, PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim) =>
+        Trait.Bind(handoff => handoff.ExpectBan(guild, user, claim));
 
-    public ModeratorId? TakeUnban(GuildId guildId, UserId userId)
-        => this._unbans.TryRemove((guildId, userId), out var entry) && this.IsFresh(entry.At) ? entry.Moderator : null;
+    public static Eff<RT, Option<PendingBan>> TakeBan(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.TakeBan(guild, user));
 
-    public void CancelUnban(GuildId guildId, UserId userId) => this._unbans.TryRemove((guildId, userId), out _);
+    public static Eff<RT, Unit> CancelBan(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.CancelBan(guild, user));
 
-    private bool IsFresh(DateTimeOffset at) => timeProvider.GetUtcNow() - at < _maxAge;
+    public static Eff<RT, Unit> Recorded(PendingBan pending, SinId sin) =>
+        Trait.Bind(handoff => handoff.Recorded(pending, sin));
+
+    public static Eff<RT, Option<SinId>> AwaitRecorded(PendingBan pending, TimeSpan timeout) =>
+        Trait.Bind(handoff => handoff.AwaitRecorded(pending, timeout));
+
+    public static Eff<RT, Unit> ExpectUnban(GuildId guild, UserId user, ModeratorId moderator) =>
+        Trait.Bind(handoff => handoff.ExpectUnban(guild, user, moderator));
+
+    public static Eff<RT, Option<ModeratorId>> TakeUnban(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.TakeUnban(guild, user));
+
+    public static Eff<RT, Unit> CancelUnban(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.CancelUnban(guild, user));
 }
