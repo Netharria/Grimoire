@@ -135,7 +135,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
             .ShouldBe(new ChannelId(LargeChannel));
     }
 
-    /// <summary>OQ-2: every legacy mute is Active, in force or overdue, with its sin's moderator and time.</summary>
+    /// <summary>
+    ///     OQ-2: every legacy mute is Active, in force or overdue, with its sin's moderator and time. Spec 3.4: the
+    ///     outbox's retry columns start empty.
+    /// </summary>
     [Fact]
     public async Task EveryLegacyMute_IsActive_WithItsSinsModeratorAndTime_AndTheMuteRole()
     {
@@ -153,17 +156,21 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         await this.FinishTheChainAsync();
         var settings = SettingsModuleFactory.Create(this.ConnectionString);
 
-        var inForce = await settings.GetActiveMute(new UserId(100), new GuildId(Configured), Token).ShouldSucceed();
+        var copied = await settings.GetAllMutes(new GuildId(Configured), Token).ToListAsync(Token);
+        var inForce = copied.Single(mute => mute.UserId == new UserId(100));
         inForce.State.ShouldBe(new ItemState.Active(_sinOn));
         inForce.ModeratorId.ShouldBe(new ModeratorId(Moderator));
         inForce.SetAt.ShouldBe(_sinOn);
         inForce.MuteRoleId.ShouldBe(new RoleId(MuteRole));
+        inForce.Retry.ShouldBe(OutboxRetry.None);
 
-        var overdue = await settings.GetAllExpiredMutes(Token).ToListAsync(Token);
-        overdue.ShouldHaveSingleItem().UserId.ShouldBe(new UserId(101));
+        // The overdue one is Active too; the processor expires it on its first tick.
+        var overdue = copied.Single(mute => mute.UserId == new UserId(101));
+        overdue.State.ShouldBeOfType<ItemState.Active>();
+        overdue.EndTime.ShouldBeLessThan(DateTimeOffset.UtcNow);
 
         // A mute whose sin is missing gets the sentinels, and a guild with no mute role none.
-        var orphan = await settings.GetActiveMute(new UserId(103), new GuildId(Untouched), Token).ShouldSucceed();
+        var orphan = (await settings.GetAllMutes(new GuildId(Untouched), Token).ToListAsync(Token)).ShouldHaveSingleItem();
         orphan.ModeratorId.ShouldBe(new ModeratorId(0));
         orphan.SetAt.ShouldBe(DateTimeOffset.MinValue);
         orphan.MuteRoleId.ShouldBeNull();

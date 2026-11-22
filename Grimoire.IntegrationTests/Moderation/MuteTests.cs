@@ -9,7 +9,6 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
@@ -19,10 +18,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Mute</c> and <c>/Unmute</c>, cases MOD-90 to MOD-123 in <c>docs/testing/02-moderation-actions.md</c>. Both
-///     take a <c>DiscordMember</c>, so DMs are sent. Expiry, restarts and rejoining (MOD-99, MOD-123) are in A-11, and
-///     MOD-111 (two guilds) in A-35. MOD-108 depends on whether Discord checks the target's rank for role grants, so it
-///     stays manual.
+///     <c>/Mute</c> and <c>/Unmute</c> against the real host (spec 3.4, section 8): the C7 smoke tests, registration,
+///     DSharpPlus's checks, and what only the live edge shows (Discord's 403s, a user outside the server, text). The
+///     rules are unit-tested in <c>MuteMemberTests</c> and <c>UnmuteMemberTests</c>. Expiry and rejoining are in
+///     <c>MuteExpiryTests</c>, two guilds in <c>MultiGuildTests</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -48,136 +47,160 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     // ── /Mute ─────────────────────────────────────────────────────────────────
 
-    /// <summary>MOD-90: the reply, the role, the DM after the reply, the records and the mod log.</summary>
+    /// <summary>MOD-90, the C7 smoke test: the DM before the reply (Q3b), the role, the records and the mod log.</summary>
     [Fact]
-    public async Task Mute_GrantsTheRole_RecordsIt_RepliesDmsAndLogs()
+    public async Task Mute_GrantsTheRole_RecordsIt_DmsRepliesAndLogs()
     {
         var before = DateTimeOffset.UtcNow;
 
-        var reply = await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2, "cooldown");
+        var reply = await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "2m", "cooldown");
 
         var embed = reply.Embed!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Mute");
-        Field(embed, "User").ShouldBe(this.Guild.User1.MemberMention);
-        Field(embed, "Moderator").ShouldBe(this.Guild.Moderator.MemberMention);
+        Field(embed, "User").ShouldBe(this.Guild.User1.Mention);
+        Field(embed, "Moderator").ShouldBe(this.Guild.Moderator.Mention);
         Field(embed, "Length").ShouldBe("2 Minutes");
         Field(embed, "Reason").ShouldBe("cooldown");
+        Field(embed, "Notified").ShouldBe("By DM");
+        FieldNames(embed).ShouldNotContain("Status");
 
         this._bot.Rest.Requests.Single(this.IsRoleChange(HttpMethod.Put, this.Guild.User1)).AuditLogReason.ShouldBe("cooldown");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this._muteRoleId);
 
         var dm = await this.WaitForDmAsync(this.Guild.User1);
-        var sin = await this.SingleSinAsync();
-        dm["author"]!["name"]!.GetValue<string>().ShouldBe($"Mute Id {sin.Id.Value.ToString(CultureInfo.InvariantCulture)}");
-        dm["description"]!.GetValue<string>().ShouldBe($"You have been muted for 2 Minutes by {this.Guild.Moderator.MemberMention} for cooldown");
+        dm["author"]!["name"]!.GetValue<string>().ShouldBe("Muted");
+        dm["description"]!.GetValue<string>()
+            .ShouldBe($"You have been muted in **{this.Guild.Name}** for 2 Minutes by {this.Guild.Moderator.Mention} for cooldown");
         this.IndexOf(request => request.Path == $"channels/{this.DmChannelOf(this.Guild.User1)}/messages")
-            .ShouldBeGreaterThan(this.IndexOf(request => request.Method == HttpMethod.Patch), "the embed is sent before the DM");
+            .ShouldBeLessThan(this.IndexOf(request => request.Method == HttpMethod.Patch), "the DM goes before the reply (Q3b)");
 
+        var sin = await this.SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Mute);
         sin.ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("cooldown");
-        var mute = (await this.Settings.GetActiveMute(new UserId(this.Guild.User1.Id), this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed();
+        Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
+        var mute = (await this._bot.MuteInForceAsync(this.GuildId, new UserId(this.Guild.User1.Id))).ShouldBeSome();
+        mute.State.ShouldBeOfType<ItemState.Active>();
         mute.SinId.ShouldBe(sin.Id);
         mute.MuteRoleId.ShouldBe(new RoleId(this._muteRoleId));
-        mute.EndTime.ShouldBeInRange(before.AddMinutes(2), DateTimeOffset.UtcNow.AddMinutes(2));
+        // The set time is truncated to the microsecond, so the end can be a fraction before `before + 2 min`.
+        mute.EndTime.ShouldBeInRange(before.AddMinutes(2).AddMilliseconds(-1), DateTimeOffset.UtcNow.AddMinutes(2));
+        mute.Retry.NextAttempt.IsNone.ShouldBeTrue("activating clears the lease");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-91.</summary>
-    [Theory]
-    [InlineData(DurationType.Hours, 1, "1 Hours", 60)]
-    [InlineData(DurationType.Days, 1, "1 Days", 1440)]
-    public async Task Mute_SetsTheEndTimeForEachDurationType(DurationType type, int amount, string length, int minutes)
+    /// <summary>TD-4, OQ-4: a user who isn't in the server is muted for when they return.</summary>
+    [Fact]
+    public async Task Mute_OfAUserWhoLeft_WaitsForThemToRejoin()
     {
-        var before = DateTimeOffset.UtcNow;
+        this._bot.MemberLeaves(this.Guild.User1);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
 
-        Field((await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, type, amount)).Embed!, "Length").ShouldBe(length);
+        var reply = await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "1h");
 
-        (await this.Settings.GetActiveMute(new UserId(this.Guild.User1.Id), this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .EndTime.ShouldBeInRange(before.AddMinutes(minutes), DateTimeOffset.UtcNow.AddMinutes(minutes));
+        Field(reply.Embed!, "Status").ShouldBe("Applies if they rejoin before it ends.");
+        Field(reply.Embed!, "Notified").ShouldBe("No: they aren't in the server");
+        (await this._bot.MuteInForceAsync(this.GuildId, new UserId(this.Guild.User1.Id))).ShouldBeSome()
+            .State.ShouldBeOfType<ItemState.Pending>();
+
+        this._bot.MemberJoins(this.Guild.User1);
+
+        (await this._bot.Rest.WaitForRequestAsync(this.IsRoleChange(HttpMethod.Put, this.Guild.User1))).AuditLogReason
+            .ShouldBe("Rejoined while muted");
+        (await GrimoireTestBot.EventuallyAsync(
+                () => this._bot.MuteInForceAsync(this.GuildId, new UserId(this.Guild.User1.Id)),
+                mute => mute.Exists(found => found.State is ItemState.Active)))
+            .ShouldBeSome().State.ShouldBeOfType<ItemState.Active>();
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            == $"Mute on {this.Guild.User1.Mention} is now in force.");
     }
 
-    /// <summary>MOD-93: a mute that can't be recorded must not stay in place, because nothing would ever lift it.</summary>
-    [Fact]
-    public async Task Mute_ThatCannotBeRecorded_IsUndone()
+    /// <summary>
+    ///     C11, KI-117 and the owner's text form (2026-11-21): <c>!mute @user 5 minutes reason</c> or
+    ///     <c>!mute @user 5m reason</c> replies publicly and keeps the whole reason.
+    /// </summary>
+    [Theory]
+    [InlineData("5 minutes", "5 Minutes")]
+    [InlineData("5m", "5 Minutes")]
+    [InlineData("2h", "2 Hours")]
+    [InlineData("1 day", "1 Day")]
+    public async Task Mute_AsText_ReadsTheLength_AndKeepsTheWholeReason(string length, string shown)
     {
-        await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
-            (await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2)).Description
-                .ShouldBe("The mute could not be recorded, so it has been undone.");
+        var embed = await this.TextMuteAsync($"{length} spamming links");
 
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        embed["author"]!["name"]!.GetValue<string>().ShouldBe("Mute", embed.ToJsonString());
+        Field(embed, "Reason").ShouldBe("spamming links");
+        Field(embed, "Length").ShouldBe(shown);
+        (await this.SingleSinAsync()).ReasonHistory.Single().Reason.Value.ShouldBe("spamming links");
+    }
+
+    [Fact]
+    public async Task Mute_AsText_WithoutAReason_Works()
+        => Field(await this.TextMuteAsync("2h"), "Length").ShouldBe("2 Hours");
+
+    /// <summary>A bare number isn't a length, and the next word stays the reason's: nothing is recorded.</summary>
+    [Fact]
+    public async Task Mute_AsText_WithoutAUnit_SaysHowToWriteIt()
+    {
+        var embed = await this.TextMuteAsync("5 spamming links");
+
+        embed["description"]!.GetValue<string>().ShouldBe(ModerationDuration.FormatMessage);
         await this.ShouldHaveNoRecordsAsync();
     }
 
-    /// <summary>The mute role can sit above a moderator's, which shouldn't shield the member from them.</summary>
+    /// <summary>Slash takes the same one option.</summary>
     [Fact]
-    public async Task Mute_OfSomeoneAlreadyMuted_IgnoresTheMuteRoleInTheRankCheck()
-    {
-        this._muteRoleId = await this.ConfigureMuteRoleAsync("Muted high", FakeGuild.RoleAboveTheBot - 2);
-        this.Guild.GrantRole(this.Guild.User1, this._muteRoleId);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+    public async Task Mute_AsSlash_AcceptsTheShorthand()
+        => Field((await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "90m")).Embed!, "Length")
+            .ShouldBe("90 Minutes");
 
-        (await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2)).Embed!["author"]!["name"]!
-            .GetValue<string>().ShouldBe("Mute");
+    /// <summary>The slash duration box suggests lengths as the moderator types (owner, 2026-11-21).</summary>
+    [Fact]
+    public async Task TheDurationBox_SuggestsLengths()
+    {
+        var choices = await this._bot.RunAutocompleteAndWaitAsync("mute", this.Guild.Moderator, "duration",
+            SlashOption.User("user", this.Guild.User1), SlashOption.String("duration", "5"));
+
+        choices.ShouldBe([new FakeChoice("5 Minutes", "5m"), new FakeChoice("5 Hours", "5h"), new FakeChoice("5 Days", "5d")]);
     }
 
-    /// <summary>MOD-92: without a reason there is no Reason field and nothing stored.</summary>
-    [Fact]
-    public async Task Mute_WithoutAReason_HasNoReasonField()
+    private async Task<JsonNode> TextMuteAsync(string rest)
     {
-        var reply = await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2);
-
-        FieldNames(reply.Embed!).ShouldNotContain("Reason");
-        (await this.SingleSinAsync()).ReasonHistory.ShouldBeEmpty();
+        this._bot.SendMessageMentioning(this.Guild.Moderator, this.Guild.General,
+            $"!mute {this.Guild.User1.Mention} {rest}", this.Guild.User1);
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
+                                              && request.Json?["embeds"]?[0] is not null);
+        return post.Json!["embeds"]![0]!;
     }
 
-    /// <summary>MOD-92, observation 5.</summary>
-    [Fact]
-    public async Task Mute_WithoutAReason_DmsWithoutADanglingFor()
-    {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2);
-
-        (await this.WaitForDmAsync(this.Guild.User1))["description"]!.GetValue<string>()
-            .ShouldBe($"You have been muted for 2 Minutes by {this.Guild.Moderator.MemberMention}");
-    }
-
-    /// <summary>MOD-94 and MOD-97: Discord's client enforces these limits.</summary>
+    /// <summary>MOD-97: Discord's client enforces the reason's limit; the length is one option before it (owner, 2026-11-21).</summary>
     [Fact]
     public void Mute_IsRegisteredWithTheDurationAndReasonLimits()
     {
         var options = this._bot.Rest.RegisteredCommands["mute"]["options"]!.AsArray();
-        options.Single(o => o!["name"]!.GetValue<string>() == "duration_amount")!["min_value"]!.GetValue<int>().ShouldBe(1);
+        options.Select(o => o!["name"]!.GetValue<string>()).ShouldBe(["user", "duration", "reason"]);
+        options.Single(o => o!["name"]!.GetValue<string>() == "duration")!["type"]!.GetValue<int>().ShouldBe(3, "a string");
         options.Single(o => o!["name"]!.GetValue<string>() == "reason")!["max_length"]!.GetValue<int>().ShouldBe(1000);
-    }
-
-    /// <summary>MOD-95.</summary>
-    [Fact]
-    public async Task Mute_WhenTheMemberHasDmsClosed_TellsTheModLog()
-    {
-        this.CloseDms(this.Guild.User1);
-
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2);
-
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Was not able to send a direct message with the mute details to {this.Guild.User1.MemberMention}");
-        await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
     }
 
     /// <summary>MOD-96: muting again records a second sin and mute, and the newer mute is the active one.</summary>
     [Fact]
     public async Task Mute_Again_RecordsASecondMute_ThatTakesOver()
     {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2);
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Days, 1);
+        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "2m");
+        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "1d");
 
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.Mutes.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
-        (await this.Settings.GetActiveMute(new UserId(this.Guild.User1.Id), this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+        (await this._bot.MuteInForceAsync(this.GuildId, new UserId(this.Guild.User1.Id))).ShouldBeSome()
             .EndTime.ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddHours(23));
+        (await settingsContext.Mutes.CountAsync(mute => mute.State == "Removed", TestContext.Current.CancellationToken))
+            .ShouldBe(1, "the first mute is replaced");
     }
 
     /// <summary>MOD-100 to MOD-102: the gate is Manage Messages, with owner and Administrator bypasses.</summary>
@@ -191,33 +214,21 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         var moderator = who switch { "owner" => this.Guild.Owner, "admin" => this.Guild.Admin, _ => this.Guild.User1 };
         if (who == "manage messages")
             this.Guild.SetRoles(this.Guild.User1, this.Guild.ModeratorRoleId);
+        // Through the gateway, so DSharpPlus's cached member (which the rank check reads) sees it.
         if (allowed)
-            this.Guild.SetRoles(this.Guild.Moderator);
+            this._bot.SetRolesByHand(this.Guild.Moderator, []);
 
         var reply = await this.MuteAsync(moderator, this.Guild.Moderator == moderator ? this.Guild.User1 : this.Guild.Moderator,
-            DurationType.Minutes, 2);
+            "2m");
 
         (reply.Description == PermissionError).ShouldBe(!allowed);
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBe(allowed);
+        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBe(allowed,
+            reply.Description ?? reply.Embed?.ToJsonString());
     }
 
-    /// <summary>MOD-103.</summary>
-    [Fact]
-    public async Task Mute_WithNoMuteRoleConfigured_IsRefused_AndRecordsNothing()
-    {
-        (await this.Settings.DisableMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
-
-        (await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2)).Description
-            .ShouldBe("The mute role is not configured. Please configure it before using this command.");
-
-        await this.ShouldHaveNoRecordsAsync();
-    }
-
-    /// <summary>MOD-104, MOD-105, MOD-121 and MOD-122.</summary>
+    /// <summary>MOD-105 and MOD-121: DSharpPlus's check of the bot's Manage Roles. The module gate is CommandMatrixTests'.</summary>
     [Theory]
-    [InlineData("mute", "module")]
-    [InlineData("unmute", "module")]
     [InlineData("mute", "bot")]
     [InlineData("unmute", "bot")]
     public async Task MuteAndUnmute_AreRefusedWithoutTheModuleOrManageRoles(string command, string missing)
@@ -233,7 +244,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             await this._bot.SetModuleAsync(Module.Moderation, false);
 
         SlashOption[] options = command == "mute"
-            ? [SlashOption.User("user", this.Guild.User1), SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 2)]
+            ? [SlashOption.User("user", this.Guild.User1), SlashOption.String("duration", "2m")]
             : [SlashOption.User("user", this.Guild.User1)];
         var reply = await this._bot.RunSlashCommandAndWaitAsync(command, this.Guild.Moderator, options);
 
@@ -243,69 +254,39 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoRecordsAsync();
     }
 
-    /// <summary>MOD-106: the configured role was deleted in Discord.</summary>
+    /// <summary>MOD-107: a mute role at or above the bot's is refused before anything is recorded.</summary>
     [Fact]
-    public async Task Mute_WithTheConfiguredRoleDeleted_SaysSo()
-    {
-        this._bot.Rest.DeleteRole(this._muteRoleId);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-
-        (await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2)).Description
-            .ShouldBe("The configured mute role does not exist. Please configure it again before using this command.");
-    }
-
-    /// <summary>MOD-106 and MOD-107: a refused or impossible mute should leave no sin or mute behind.</summary>
-    [Theory]
-    [InlineData("deleted")]
-    [InlineData("above the bot")]
-    public async Task Mute_ThatCannotGrantTheRole_LeavesNoRecords(string problem)
-    {
-        if (problem == "deleted")
-            this._bot.Rest.DeleteRole(this._muteRoleId);
-        else
-            this._muteRoleId = await this.ConfigureMuteRoleAsync("Muted above", FakeGuild.RoleAboveTheBot);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2);
-
-        await this.ShouldHaveNoRecordsAsync();
-    }
-
-    /// <summary>MOD-107: a mute role above the bot's is refused by Discord, and the error handler explains it.</summary>
-    [Fact]
-    public async Task Mute_WithTheRoleAboveTheBot_ShowsTheMissingPermissionsHelp()
+    public async Task Mute_WithTheRoleAboveTheBot_IsRefused_AndRecordsNothing()
     {
         this._muteRoleId = await this.ConfigureMuteRoleAsync("Muted above", FakeGuild.RoleAboveTheBot);
-        var issue = GuildIssueCatalog.BotMissingPermissions(this.GuildId, "Mute");
 
-        (await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 2)).Description
-            .ShouldBe($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}");
+        (await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "2m")).Description
+            .ShouldNotBeNull().ShouldStartWith("I can't give the mute role: it's at or above my highest role.");
+
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-    }
-
-    /// <summary>MOD-109: nothing checks that the moderator outranks the target.</summary>
-    [Fact]
-    public async Task Mute_OfSomeoneRankedAboveTheModerator_IsRefused()
-    {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.Admin, DurationType.Minutes, 2);
-
         await this.ShouldHaveNoRecordsAsync();
     }
 
-    /// <summary>MOD-110: a mute can't be recorded against the moderator who gave it, so it's refused up front.</summary>
+    /// <summary>
+    ///     The live GrantRole's 403 (spec 3.4, section 8): after the pre-checks pass, a refused grant leaves the mute
+    ///     recorded as Pending for the processor, and the reply says it's queued.
+    /// </summary>
     [Fact]
-    public async Task Mute_OfYourself_IsRefused()
+    public async Task Mute_ThatDiscordRefusesToGive_IsQueued()
     {
-        (await this.MuteAsync(this.Guild.Moderator, this.Guild.Moderator, DurationType.Minutes, 2)).Description
-            .ShouldBe("You can't mute yourself.");
+        this._bot.Rest.On(HttpMethod.Put, $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}",
+            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
 
-        this.Guild.GetMember(this.Guild.Moderator).RoleIds.ShouldNotContain(this._muteRoleId);
-        await this.ShouldHaveNoRecordsAsync();
+        var reply = await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "2m");
+
+        Field(reply.Embed!, "Status")
+            .ShouldBe("Queued: I'm not allowed to change the mute role. I'll keep trying until the mute ends.");
+        (await this._bot.MuteInForceAsync(this.GuildId, new UserId(this.Guild.User1.Id))).ShouldBeSome()
+            .State.ShouldBeOfType<ItemState.Pending>();
     }
 
     /// <summary>M-10: a duration past 100 years overflowed the end time. Discord's client now enforces the limit.</summary>
     [Theory]
-    [InlineData("mute")]
     [InlineData("lock")]
     public void TheDuration_IsCappedAt36500(string command)
         => this._bot.Rest.RegisteredCommands[command]["options"]!.AsArray()
@@ -314,108 +295,27 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     // ── /Unmute ───────────────────────────────────────────────────────────────
 
-    /// <summary>MOD-112: the role comes off, a MuteRemoved row is added, and the member hears about it.</summary>
+    /// <summary>MOD-112, the C7 smoke test: the role comes off, the mute is Removed, and the member hears about it.</summary>
     [Fact]
     public async Task Unmute_RemovesTheRole_RecordsIt_RepliesDmsAndLogs()
     {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 10);
+        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "10m");
 
         var reply = await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Unmute");
-        Field(reply.Embed!, "User").ShouldBe(this.Guild.User1.MemberMention);
-        Field(reply.Embed!, "Moderator").ShouldBe(this.Guild.Moderator.MemberMention);
+        Field(reply.Embed!, "User").ShouldBe(this.Guild.User1.Mention);
+        Field(reply.Embed!, "Moderator").ShouldBe(this.Guild.Moderator.Mention);
         this._bot.Rest.Requests.Single(this.IsRoleChange(HttpMethod.Delete, this.Guild.User1)).AuditLogReason
             .ShouldBe("Unmuted by mod", "the audit log shows a mention as raw <@id>");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
 
         (await GrimoireTestBot.EventuallyAsync(() => this.DmsTo(this.Guild.User1), dms => dms.Count >= 2))[^1]["description"]!
-            .GetValue<string>().ShouldBe($"You have been unmuted by {this.Guild.Moderator.MemberMention}");
+            .GetValue<string>().ShouldBe($"You have been unmuted in **{this.Guild.Name}** by {this.Guild.Moderator.Mention}");
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.Mutes.Where(mute => mute.State == "Removed").CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
         (await settingsContext.Mutes.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Unmute");
-    }
-
-    /// <summary>MOD-113.</summary>
-    [Fact]
-    public async Task Unmute_WhenTheMemberHasDmsClosed_TellsTheModLog()
-    {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 10);
-        this.CloseDms(this.Guild.User1);
-
-        await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
-
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Was not able to send a direct message with the unmute details to {this.Guild.User1.MemberMention}");
-    }
-
-    /// <summary>MOD-114.</summary>
-    [Fact]
-    public async Task Unmute_OfSomeoneNotMuted_SaysSo()
-        => (await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1)).Embed?["author"]?["name"]?.GetValue<string>()
-            .ShouldNotBe("Unmute");
-
-    /// <summary>MOD-115: a hand-added mute role with no record falls back to the configured role.</summary>
-    [Fact]
-    public async Task Unmute_WithNoRecord_RemovesTheConfiguredRole()
-    {
-        this.Guild.GrantRole(this.Guild.User1, this._muteRoleId);
-
-        await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
-
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-    }
-
-    /// <summary>MOD-116: the role the member was muted with is removed, even after the setting changed.</summary>
-    [Fact]
-    public async Task Unmute_RemovesTheRecordedRole_NotTheNewlyConfiguredOne()
-    {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 10);
-        var newRole = await this.ConfigureMuteRoleAsync("Muted B");
-
-        await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
-
-        this._bot.Rest.Requests.Single(this.IsRoleChange(HttpMethod.Delete, this.Guild.User1)).Path
-            .ShouldEndWith($"/roles/{this._muteRoleId}");
-        newRole.ShouldNotBe(this._muteRoleId);
-    }
-
-    /// <summary>MOD-117: when the recorded role is gone, the configured role is used instead.</summary>
-    [Fact]
-    public async Task Unmute_WithTheRecordedRoleDeleted_FallsBackToTheConfiguredRole()
-    {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 10);
-        var recorded = this._muteRoleId;
-        var configured = await this.ConfigureMuteRoleAsync("Muted B");
-        this._bot.Rest.DeleteRole(recorded);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-
-        (await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1)).Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Unmute");
-
-        this._bot.Rest.Requests.Single(this.IsRoleChange(HttpMethod.Delete, this.Guild.User1)).Path
-            .ShouldEndWith($"/roles/{configured}");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.Where(mute => mute.State == "Removed").CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
-    }
-
-    /// <summary>MOD-118: with no role left to remove, the record is cleared and the moderator is told.</summary>
-    [Fact]
-    public async Task Unmute_WithNoRoleLeft_ClearsTheMuteAndExplains()
-    {
-        await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, DurationType.Minutes, 10);
-        this._bot.Rest.DeleteRole(this._muteRoleId);
-        (await this.Settings.DisableMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-        var modLogPostsBefore = this._bot.Rest.Requests.Count(this._bot.IsModLogPost);
-
-        var reply = await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
-
-        reply.Description.ShouldNotBeNull().ShouldStartWith("The role this member was muted with no longer exists");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.Where(mute => mute.State == "Removed").CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
-        this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(modLogPostsBefore);
     }
 
     /// <summary>MOD-119: when Discord refuses the revoke, the mute stays recorded so it can be retried.</summary>
@@ -423,12 +323,13 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Unmute_ThatDiscordRefuses_KeepsTheMuteRecorded()
     {
         this._muteRoleId = await this.ConfigureMuteRoleAsync("Muted above", FakeGuild.RoleAboveTheBot);
-        this.Guild.GrantRole(this.Guild.User1, this._muteRoleId);
+        this._bot.SetRolesByHand(this.Guild.User1, [.. this.Guild.GetMember(this.Guild.User1).RoleIds, this._muteRoleId]);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         (await this.Settings.AddMute(new UserId(this.Guild.User1.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id), new SinId(1), DateTimeOffset.UtcNow.AddHours(1), new RoleId(this._muteRoleId), TestContext.Current.CancellationToken)).ShouldSucceed();
-        var issue = GuildIssueCatalog.BotMissingPermissions(this.GuildId, "Unmute");
 
-        (await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1)).Description
-            .ShouldBe($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}");
+        var refused = await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
+        refused.Description.ShouldBe("I don't have permission to take the role off that member. I need **Manage Roles**, and my role "
+                      + "must be above theirs.", refused.Embed?.ToJsonString());
 
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.Mutes.Where(mute => mute.State == "Removed").AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
@@ -446,10 +347,10 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         return roleId;
     }
 
-    private Task<FakeReply> MuteAsync(FakeUser moderator, FakeUser target, DurationType type, int amount, string? reason = null)
+    private Task<FakeReply> MuteAsync(FakeUser moderator, FakeUser target, string duration, string? reason = null)
         => this._bot.RunSlashCommandAndWaitAsync("mute", moderator,
         [
-            SlashOption.User("user", target), SlashOption.Enum("duration_type", type), SlashOption.Integer("duration_amount", amount),
+            SlashOption.User("user", target), SlashOption.String("duration", duration),
             .. reason is null ? System.Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
         ]);
 

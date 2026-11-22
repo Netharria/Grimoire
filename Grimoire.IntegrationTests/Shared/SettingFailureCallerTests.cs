@@ -73,21 +73,25 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
     }
 
+    /// <summary>
+    ///     Spec 3.4: the role comes off first; a record that can't then be cleared is an outage, so the generic reply and
+    ///     an alert, and no log. The mute ends at its end time, as before.
+    /// </summary>
     [Fact]
-    public async Task Unmute_WhenTheMuteCannotBeCleared_SaysSo()
+    public async Task Unmute_WhenTheMuteCannotBeCleared_TakesTheRoleOff_AndGivesTheGenericReply()
     {
         (await this.Settings.AddMute(new UserId(this.Guild.User1.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id),
             new SinId(1L), DateTimeOffset.UtcNow.AddHours(1), new RoleId(this._muteRoleId), Token)).ShouldSucceed();
         this._bot.SetRolesByHand(this.Guild.User1, this._muteRoleId);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
 
         FakeReply reply;
         await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
             reply = await this._bot.RunSlashCommandAndWaitAsync("unmute", this.Guild.Moderator,
                 SlashOption.User("user", this.Guild.User1));
 
-        reply.Description.ShouldBe($"Took the mute role off {this.Guild.User1.MemberMention}, but couldn't clear their mute. "
-                                   + "It's cleared when it expires; until then a rejoin brings the role back.");
-        reply.IsEphemeral.ShouldBeTrue();
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Unmute`.");
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
     }
 

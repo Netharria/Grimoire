@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using Grimoire.Features.Moderation.Kick;
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -114,7 +113,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
 
     private Task<FakeReply> MuteAsync()
         => this._bot.RunSlashCommandAndWaitAsync("mute", this.Guild.Admin, SlashOption.User("user", this.Guild.User1),
-            SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 5));
+            SlashOption.String("duration", "5m"));
 
     private static string SinIdField(FakeReply reply)
         => reply.Embed!["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Sin Id")!["value"]!.GetValue<string>();

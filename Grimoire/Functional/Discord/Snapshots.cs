@@ -94,6 +94,13 @@ public sealed record MemberSnapshot(
         };
 }
 
+/// <summary>A guild's name and owner (spec 3.4: the mute expiry's DM names the server).</summary>
+public sealed record GuildSnapshot(GuildId Id, string Name, UserId Owner)
+{
+    [Pure]
+    public static GuildSnapshot From(DiscordGuild guild) => new(new GuildId(guild.Id), guild.Name, new UserId(guild.OwnerId));
+}
+
 public sealed record RoleSnapshot(
     RoleId Id,
     GuildId Guild,

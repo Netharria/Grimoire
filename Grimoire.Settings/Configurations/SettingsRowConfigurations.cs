@@ -88,6 +88,16 @@ internal sealed class MuteRowConfiguration : IEntityTypeConfiguration<MuteRow>
         builder.Property(row => row.MuteRoleId);
         builder.ConfigureItem("Mutes");
 
+        // The outbox's retry columns (TD-4, spec 3.4 section 6.1). The default covers the legacy copy's rows.
+        builder.Property(row => row.Attempts).HasDefaultValue(0);
+        builder.Property(row => row.LastFailure).HasMaxLength(16);
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint("CK_Mutes_Attempts", "\"Attempts\" >= 0");
+            table.HasCheckConstraint("CK_Mutes_LastFailure",
+                "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')");
+        });
+
         // A member has at most one mute in force.
         builder.HasIndex(row => new { row.GuildId, row.UserId })
             .HasDatabaseName("IX_Mutes_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);

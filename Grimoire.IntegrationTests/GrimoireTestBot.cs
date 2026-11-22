@@ -32,6 +32,7 @@ using Serilog;
 using Serilog.Events;
 
 using Grimoire.Functional.Workers;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests;
 
@@ -59,7 +60,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         typeof(DailyWarningReportService),
         typeof(CleanupLogsBackgroundTask),
         typeof(LockBackgroundTasks),
-        typeof(MuteBackgroundTasks),
+        typeof(MuteProcessor),
         typeof(LeaderboardRefreshBackgroundTask)
     ];
 
@@ -275,14 +276,35 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     Starts a background service that the test host leaves out, on its real timer. Its first tick comes after
     ///     a random delay of up to one period plus one period, so allow about twice its interval. It stops with the bot.
     /// </summary>
-    public async Task StartBackgroundServiceAsync<T>() where T : GenericBackgroundService
+    public async Task StartBackgroundServiceAsync<T>() where T : Microsoft.Extensions.Hosting.BackgroundService
     {
         var service = this.BackgroundService<T>();
         await service.StartAsync(CancellationToken.None);
         this._startedServices.Add(service);
     }
 
-    private T BackgroundService<T>() where T : GenericBackgroundService
+    /// <summary>The member's mute in force, read with the production statement (spec 3.4).</summary>
+    public async Task<Option<Grimoire.Settings.Domain.Mute>> MuteInForceAsync(GuildId guild, UserId user)
+        => (await this.RunEffectAsync(Grimoire.Functional.Effects.Db<Grimoire.Functional.Runtime.GrimoireRuntime>
+                .QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(guild, user))))
+            .Map(row => row.ToMute());
+
+    /// <summary>Ends the member's mute in force as <c>/Unmute</c> would, without touching the role.</summary>
+    public Task EndMuteAsync(GuildId guild, UserId user, ModeratorId by)
+        => this.RunEffectAsync(Grimoire.Functional.Effects.Db<Grimoire.Functional.Runtime.GrimoireRuntime>
+            .Execute(MuteSql.Remove(guild, user, by, DateTimeOffset.UtcNow)));
+
+    /// <summary>Runs an effect against the host's live runtime.</summary>
+    public async Task<A> RunEffectAsync<A>(Eff<Grimoire.Functional.Runtime.GrimoireRuntime, A> effect)
+    {
+        using var linked = LinkedEnvIO.To(CancellationToken.None);
+        return (await effect.RunAsync(
+                new Grimoire.Functional.Runtime.GrimoireRuntime(
+                    this.Services.GetRequiredService<Grimoire.Functional.Runtime.GrimoireEnv>()), linked.Env))
+            .ShouldSucceed();
+    }
+
+    private T BackgroundService<T>() where T : Microsoft.Extensions.Hosting.BackgroundService
         => (T)(this._backgroundServices.TryGetValue(typeof(T), out var existing)
             ? existing
             : this._backgroundServices[typeof(T)] = ActivatorUtilities.CreateInstance<T>(this.Services));

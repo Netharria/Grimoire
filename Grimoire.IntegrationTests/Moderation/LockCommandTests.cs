@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;

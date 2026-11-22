@@ -182,6 +182,26 @@ logged, alerted (except `Forbidden`) and backed off, and the next item still run
 without using up the item's backoff (Q38). Three failed ticks in a row are Urgent, unless the cause is `NotFound`. A
 summary line is logged every five minutes. All the state is one immutable `WorkerState` in an `Atom` (C6).
 
+### 4.4 Outbox items (spec 3.4)
+
+Mutes (and, from 3.5, locks) are outbox items: a row whose state moves one way (`Pending` → `Active` →
+`Expired` or `Removed`, TD-1) and whose Discord work a worker retries. The rules, from `/Mute`:
+
+- **Record first, then act** (KI-55's order). The command writes the sin and a `Pending` row in one transaction, then
+  makes the first attempt itself, through the same act step the worker uses (`MuteActions<RT>`). A role is never on
+  a member without a record, and a record never claims a mute that isn't on.
+- **A lease, not a handshake.** The new row's `NextAttemptAt` is 30 seconds on, so the worker leaves the first try to
+  the command; if the command dies, the worker picks the row up then. Both acting at once does no harm: the Discord
+  call is idempotent and every transition is `UPDATE … WHERE "State" = <from>`.
+- **Retries live on the row** (`Attempts`, `NextAttemptAt`, `LastFailure`), so a restart keeps them, and the due query
+  skips a row until its time. The schedule is pure (`OutboxSchedule`): 1, 5 and 15 minutes, then give up for a
+  lift (TD-4) or hourly for an apply.
+- **Expected failures are stored, not raised.** A refusal or a vanished member or role is written to the row as an
+  `ItemFailure` and reported to the guild, and the item succeeds. Only an outage (no try used, the tick fails) and a
+  defect (stored, then alerted) reach the worker boundary.
+- **Leaving doesn't end a mute.** The member-joined handler gives the role back, and a check after each guild
+  download gives it back to members who rejoined while the bot couldn't see the join (`MuteRestore`).
+
 ## 5. Data access
 
 From spec 1.3. Runtime code reads and writes Postgres through Dapper; EF Core stays for migrations and the model
@@ -342,6 +362,11 @@ the exception once (the status, which DSharpPlus keeps on `UnauthorizedException
 | Anything else | defect |
 
 Each `Unavailable` keeps a `DiscordCallException` naming the operation and the status, for the log and the alert.
+
+**What's retried** (Q25): reads, `DeleteMessage`, and since spec 3.4 `GrantRole` and `RevokeRole`, which are
+idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
+ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply. `JoinedGuilds` reads
+DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
 
 **Guild logs.** A post is one `GuildLogMessage` record (Q26): guild, type, `At` (when the event happened, never when
 it's posted) and the message, built by `Text`, `Embed` or `Of`, which stamp any embed without a timestamp with `At`.

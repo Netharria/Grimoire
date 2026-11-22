@@ -7,13 +7,7 @@
 
 namespace Grimoire.Features.Shared.SharedDtos;
 
-public enum DurationType
-{
-    Minutes,
-    Hours,
-    Days
-}
-
+/// <summary>The lock commands' end time, until spec 3.5 moves them onto <see cref="ModerationDuration" />.</summary>
 public static class DurationTypeExtensions
 {
     extension(DurationType durationType)

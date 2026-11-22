@@ -81,11 +81,16 @@ namespace Grimoire.Settings.Migrations
                     ActivatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     EndedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     RemovedBy = table.Column<long>(type: "bigint", nullable: true),
-                    RemoveReason = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)
+                    RemoveReason = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                    Attempts = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
+                    NextAttemptAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    LastFailure = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Mutes", x => x.SinId);
+                    table.CheckConstraint("CK_Mutes_Attempts", "\"Attempts\" >= 0");
+                    table.CheckConstraint("CK_Mutes_LastFailure", "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')");
                     table.CheckConstraint("CK_Mutes_State", "(\"State\" = 'Pending' AND \"ActivatedAt\" IS NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Active' AND \"ActivatedAt\" IS NOT NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Expired' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Removed' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NOT NULL)");
                 });
 

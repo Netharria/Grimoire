@@ -136,7 +136,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<UpdatedUsernameEvent>()
                         //Moderation Log
                         .AddEventHandlers<BanEventHandlers>()
-                        .AddEventHandlers<UserJoinedWhileMuted>()
+                        .AddEventHandlers<MuteEventHandlers>()
                         .AddEventHandlers<LockedThreadEvents>()
                         .AddEventHandlers<SpamEvents>()
                         .AddEventHandlers<DiagnosticsIgnoredRoleDeleted>()
@@ -181,8 +181,8 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<LockChannel>();
                     extension.AddCommands<UnlockChannel>();
                     extension.AddCommands<MuteAdminCommands>();
-                    extension.AddCommands<MuteUser>();
-                    extension.AddCommands<UnmuteUser>();
+                    extension.AddCommands<MuteCommand>();
+                    extension.AddCommands<UnmuteCommand>();
                     extension.AddCommands<Features.Moderation.Kick.Kick>();
                     extension.AddCommands<PublishCommands>();
                     extension.AddCommands<ForgetSin>();
@@ -226,7 +226,8 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<DiscordStartService>()
                 .AddHostedService<CleanupLogsBackgroundTask>()
                 .AddHostedService<LockBackgroundTasks>()
-                .AddHostedService<MuteBackgroundTasks>()
+                .AddSingleton<OutboxBacklog>()
+                .AddHostedService<MuteProcessor>()
                 .AddHostedService<LeaderboardRefreshBackgroundTask>()
                 .AddHttpClient("Default")
                 .AddStandardResilienceHandler();

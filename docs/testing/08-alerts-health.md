@@ -49,7 +49,7 @@ Alert channels are bot-wide. An alert raised in Test-B is posted to `#alerts` in
 ## Ways to raise alerts by hand
 
 - **Urgent:** stop the database (`docker compose stop db`) for about 30 s. The 5 s background tasks
-  (`LockBackgroundTasks`, `MuteBackgroundTasks`) fail three times in a row and raise an urgent `BackgroundTaskFailure`.
+  (`LockBackgroundTasks`, `MuteProcessor`) fail three times in a row and raise an urgent `BackgroundTaskFailure`.
   A slash command that needs the database, such as `/SinLog`, raises an urgent `UnhandledException`. Start the
   database again afterwards.
 - **Warning:** any setup problem sends a `GuildIssue` warning. The easiest is ALRT-40: remove View Audit Log from the
@@ -71,7 +71,7 @@ The queue holds 256 alerts and drops new ones when full.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| ALRT-01 | Setup done | Stop the database for 30 s | `#alerts` gets `**[URGENT]** BackgroundTaskFailure` `` `MuteBackgroundTasks` `` (or `LockBackgroundTasks`), then "MuteBackgroundTasks failed 3 time(s) in a row: ..." and a code block. No `(guild ...)` part | Error log "Exception was thrown when running background task MuteBackgroundTasks (consecutive failures: N)" each tick. The first two failures are warnings, not posted |
+| ALRT-01 | Setup done | Stop the database for 30 s | `#alerts` gets `**[URGENT]** BackgroundTaskFailure` `` `MuteProcessor` `` (or `LockBackgroundTasks`), then "MuteProcessor failed 3 time(s) in a row: ..." and a code block. No `(guild ...)` part | Error log "Exception was thrown when running background task MuteProcessor (consecutive failures: N)" each tick. The first two failures are warnings, not posted |
 | ALRT-02 | Database stopped | `admin` runs `/SinLog type:All` in Test-A **[auto]** `AlertGapTests.ACommandThatFails_RaisesAnUrgentAlert_WithTheCommandAndGuild` | `#alerts` gets `**[URGENT]** UnhandledException` with the command name as discriminator, `(guild <Test-A id>)`, and "Encountered exception while executing ..." (with `[Id ...]` when the command has an error id) | Error log for the command |
 | ALRT-03 | ALRT-01 just posted, database still down | Wait 2 more minutes | No second post for the same task, though it keeps failing every 5 s | Error log every tick |
 | ALRT-04 | As ALRT-03 | Keep the database down until 5 min after ALRT-01 | One more post, with "— repeated N more times since the last alert" in the header | none |
@@ -156,8 +156,9 @@ The codes, and where they come from:
 | `channel.cannot-send:<id>` | "I could not post in <#id>." | `GuildLogPublisher`, `TextCustomCommandProcessor` | here, 07 |
 | `log.channel-missing:<type>` | "The <type> log is set to <#id>, which no longer exists, so those logs are lost." | `GuildLogPublisher` | here |
 | `lock.cannot-unlock:<id>` | "I could not unlock <#id>. It is still locked, and I will keep retrying." | `LockBackgroundTasks` | 02 |
-| `mute.cannot-unmute:<id>` | "I could not remove the mute role from <@id>. They are still muted, and I will keep retrying." | `MuteBackgroundTasks` | 02 |
-| `mute.role-missing` | "A mute expired but the configured mute role no longer exists, so I could not remove it from the member." | `MuteBackgroundTasks` | 02 |
+| `mute.cannot-unmute:<id>` | "I could not remove the mute role from <@id> when their mute ended. I will try again for about 15 minutes, then leave it for you to remove by hand." | `MuteProcessor` | 02 |
+| `mute.cannot-mute:<id>` | "I could not give the mute role to <@id>. Their mute is recorded, and I will keep trying until it ends." | `MuteProcessor`, the rejoin handler | 02 |
+| `mute.role-missing` | "The configured mute role no longer exists, so I could not give it to, or take it from, a muted member." | `MuteProcessor`, the rejoin handler, the startup check | 02 |
 | `audit-log.forbidden` | "I cannot read the audit log, so I cannot tell who deleted messages or banned members outside my commands." | `InviteEvents`, `BanAddedEvent`, `DiscordAuditLogParserService` | here, 02, 05 |
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |

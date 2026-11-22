@@ -8,7 +8,6 @@
 using Grimoire.Enums;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SinAdmin.Commands;
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
@@ -196,7 +195,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
 
     private async Task MuteAsync(FakeUser target)
         => (await this._bot.RunSlashCommandAndWaitAsync("mute", this.Guild.Admin, SlashOption.User("user", target),
-                SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1)))
+                SlashOption.String("duration", "1h")))
             .IsEphemeral.ShouldBeFalse();
 
     private Task<FakeReply> SetDeleteLogAsync(FakeChannel channel)

@@ -176,7 +176,13 @@ public enum Counter
     ModerationActions,
 
     /// <summary><c>grimoire.moderation.bans.recorded</c>: a ban sin recorded, by where its attribution came from (spec 3.3).</summary>
-    BansRecorded
+    BansRecorded,
+
+    /// <summary><c>grimoire.moderation.mute.transitions</c>: a mute changing state, and what moved it (spec 3.4).</summary>
+    MuteTransitions,
+
+    /// <summary><c>grimoire.moderation.mute.restored</c>: a role given back to a member who left during a mute (spec 3.4).</summary>
+    MutesRestored
 }
 
 /// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
@@ -225,6 +231,14 @@ public static class TelemetryNames
     public const string ModerationDm = "grimoire.moderation.dm";
     public const string BanSource = "grimoire.ban.source";
     public const string HandoffResult = "grimoire.handoff.result";
+    public const string MuteApplication = "grimoire.mute.application";
+    public const string MuteTransition = "grimoire.mute.transition";
+    public const string MuteVia = "grimoire.mute.via";
+    public const string MutesChecked = "grimoire.mute.checked";
+    public const string MutesRestoredCount = "grimoire.mute.restored";
+    public const string OutboxKind = "grimoire.outbox.kind";
+    public const string OutboxPhase = "grimoire.outbox.phase";
+    public const string OutboxFailure = "grimoire.outbox.failure";
 
     // Span events.
     public const string RetryEvent = "retry";
@@ -232,6 +246,7 @@ public static class TelemetryNames
     public const string ConflictEvent = "conflict";
     public const string FailSafeEvent = "fail-safe";
     public const string BanClaimedEvent = "grimoire.ban.claimed";
+    public const string OutboxFailedEvent = "outbox.failed";
 
     // Instruments.
     public const string CommandDuration = "grimoire.command.duration";
@@ -252,6 +267,9 @@ public static class TelemetryNames
     public const string SettingsStale = "grimoire.settings.stale";
     public const string ModerationActions = "grimoire.moderation.actions";
     public const string BansRecorded = "grimoire.moderation.bans.recorded";
+    public const string MuteTransitions = "grimoire.moderation.mute.transitions";
+    public const string MutesRestored = "grimoire.moderation.mute.restored";
+    public const string OutboxDue = "grimoire.outbox.due";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

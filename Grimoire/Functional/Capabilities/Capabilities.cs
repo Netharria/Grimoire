@@ -80,6 +80,7 @@ public interface IGuildIssueIO
 /// </summary>
 public interface IDiscordIO
 {
+    IO<GuildSnapshot> GetGuild(GuildId guild);
     IO<ChannelSnapshot> GetChannel(ChannelId channel);
     IO<UserSnapshot> GetUser(UserId user);
     IO<MemberSnapshot> GetMember(GuildId guild, UserId user);
@@ -97,6 +98,15 @@ public interface IDiscordIO
 
     /// <summary>Idempotent, so it's retried. A message that's already gone counts as deleted.</summary>
     IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason);
+
+    /// <summary>Gives a member a role (spec 3.4). Idempotent: giving a role they hold changes nothing, so it's retried.</summary>
+    IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason);
+
+    /// <summary>Takes a role off a member (spec 3.4). Idempotent, so it's retried.</summary>
+    IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason);
+
+    /// <summary>The guilds in DSharpPlus's cache: none until the guild download (spec 3.4, MOD-6). No request.</summary>
+    IO<Seq<GuildId>> JoinedGuilds { get; }
 
     /// <summary>
     ///     Bans the user, deleting none of their messages (owner, 2026-11-20: the delete options went). Never retried

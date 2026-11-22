@@ -62,9 +62,21 @@ internal sealed class MuteRow : ItemRow
     public required SinId SinId { get; init; }
     public RoleId? MuteRoleId { get; init; }
 
+    /// <summary>The outbox's retry columns (TD-4, spec 3.4 section 6.1).</summary>
+    public int Attempts { get; init; }
+
+    public DateTimeOffset? NextAttemptAt { get; init; }
+
+    /// <summary>An <see cref="ItemFailure" />'s name, or null.</summary>
+    public string? LastFailure { get; init; }
+
     public Mute ToMute()
         => new(this.GuildId, this.UserId, this.SinId, this.MuteRoleId, this.ModeratorId, this.SetAt,
-            this.EndTime, this.ToState());
+            this.EndTime, this.ToState())
+        {
+            Retry = new OutboxRetry(this.Attempts, Optional(this.NextAttemptAt),
+                Optional(this.LastFailure).Map(failure => Enum.Parse<ItemFailure>(failure)))
+        };
 }
 
 internal sealed class ChannelLockRow : ItemRow

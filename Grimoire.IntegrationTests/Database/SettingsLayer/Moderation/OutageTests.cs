@@ -34,14 +34,6 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
             new RoleId(300UL), Token)).ShouldFail().ShouldBeOfType<Unavailable>();
 
     [Fact]
-    public async Task RemoveMute_Fails()
-        => (await this._down.RemoveMute(_userId, _guildId, _modId, Token)).ShouldFail().ShouldBeOfType<Unavailable>();
-
-    [Fact]
-    public async Task GetActiveMute_Fails()
-        => (await this._down.GetActiveMute(_userId, _guildId, Token)).ShouldFail().ShouldBeOfType<Unavailable>();
-
-    [Fact]
     public async Task GetAllIgnoredItems_Fails()
         => (await this._down.GetAllIgnoredItems(_guildId, Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();

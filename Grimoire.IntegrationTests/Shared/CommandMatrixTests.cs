@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
@@ -104,7 +103,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         {
             "warn" => [user, SlashOption.String("reason", "x")],
             "ban" or "unban" or "unmute" => [user],
-            "mute" => [user, SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1)],
+            "mute" => [user, SlashOption.String("duration", "1h")],
             "lock" => [SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1)],
             "command" => [SlashOption.String("command_name", "hello")],
             "publish ban" => [SlashOption.Subcommand("ban", sinId)],

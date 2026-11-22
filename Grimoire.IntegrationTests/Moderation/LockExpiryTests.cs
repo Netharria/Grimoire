@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;

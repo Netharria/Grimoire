@@ -47,14 +47,4 @@ public static class ModerationRank
             ? new Forbidden($"You can't {action} someone ranked at or above you.")
             : unit;
     }
-
-    /// <summary>The unported commands' form of <see cref="Check" />: the message, or null when allowed.</summary>
-    [Obsolete("Bridge for /Mute until spec 3.4 ports it. Use ModerationRank.Check.")]
-    public static async Task<string?> GetRefusalReasonAsync(SettingsModule settingsModule, CommandContext ctx,
-        DiscordMember target, string action)
-    {
-        var muteRole = await settingsModule.GetEffectiveMuteRole(ctx.RequiredGuild.GetGuildId()).OrNullDuringMigration();
-        return Check(ActingMembers.From(ctx), MemberSnapshot.From(target), Optional(muteRole), action)
-            .Match(Succ: _ => null, Fail: error => (string?)error.Message);
-    }
 }

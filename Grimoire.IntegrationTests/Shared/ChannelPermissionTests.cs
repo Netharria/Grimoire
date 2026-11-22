@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -139,7 +138,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         var user = SlashOption.User("user", this.Guild.Moderator);
         SlashOption[] options = command switch
         {
-            "mute" => [user, SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1)],
+            "mute" => [user, SlashOption.String("duration", "1h")],
             "pardon" => [SlashOption.Integer("sin_id", 1), SlashOption.String("reason", "x")],
             "award" => [user, SlashOption.Integer("xp", 5)],
             "publish" => [SlashOption.Subcommand("ban", SlashOption.Integer("sin_id", 1))],

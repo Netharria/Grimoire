@@ -1,7 +1,7 @@
 # 02 - Moderation Actions
 
 Scope: `/Ban`, `/Unban`, `/Kick`, `/Warn`, `/Mute`, `/Unmute`, `/Lock`, `/Unlock`; `/Mutes` (Create, Set, View,
-Refresh); the ban added/removed events; `UserJoinedWhileMuted`; `MuteBackgroundTasks` and `LockBackgroundTasks`
+Refresh); the ban added/removed events; the mute rejoin handler and startup check (`MuteEvents`); `MuteProcessor` and `LockBackgroundTasks`
 expiry; `LockedThreadEvents`.
 
 Source: `Grimoire/Features/Moderation/{Ban,Kick,Warn,Mute,Lock}/`, `Grimoire/Utilities/ExpiredItemTriage.cs`,
@@ -29,7 +29,7 @@ Do the standard preflight from `00-environment.md` first. Also:
 | `/Unban user` | **ManageMessages** | BanMembers | nothing | public embed | via `BanRemovedEvent` |
 | `/Kick member [reason]` | KickMembers | KickMembers | Sin (Kick) + reason | public embed | yes (same embed) |
 | `/Warn user reason` | ManageMessages (`RequirePermissions`) | none | Sin (Warn) + reason | public embed, then DM | yes |
-| `/Mute user duration_type duration_amount [reason]` | ManageMessages | ManageRoles | Sin (Mute) + `Mutes` row | public embed, then DM | yes |
+| `/Mute user duration [reason]` (duration: `5m`, `2h`, `7d`, `5 minutes`) | ManageMessages | ManageRoles | Sin (Mute) + `Mutes` row | DM, then the public embed | yes |
 | `/Unmute user` | ManageMessages | ManageRoles | mute row moves to `Removed` | public embed, then DM | yes |
 | `/Lock duration_type duration_amount [channel] [reason]` | ManageMessages (`RequirePermissions`) | ManageChannels | `ChannelLocks` / `ThreadLocks` row | public text | yes |
 | `/Unlock [channel]` | ManageMessages | ManageChannels | unlock row | public text | yes |
@@ -42,9 +42,11 @@ All of these are `RequireGuild` and `RequireModuleEnabled(Moderation)`. `Duratio
 `duration_amount` has a minimum of 0, not 1. Ban, Kick, Warn and Mute all `DeferResponseAsync` first, so a check
 failure shows as the yellow embed rather than an interaction error.
 
-Background tasks: `MuteBackgroundTasks` and `LockBackgroundTasks` tick every 5 s (plus a random start-up delay of up
-to 5 s). A failed item is retried with backoff: 30 s, then doubling up to 15 min (`RetryBackoff`). Use 1-minute
-durations and allow about 10 s after expiry before asserting.
+Background tasks: `MuteProcessor` and `LockBackgroundTasks` tick every 5 s (plus a random start-up delay of up
+to 5 s). `LockBackgroundTasks` retries a failed item with backoff: 30 s, then doubling up to 15 min. `MuteProcessor`
+keeps its retries on the mute's row (spec 3.4): an expiry is retried at about 1, 5 and 15 minutes and then given up,
+a mute that couldn't be applied at 1, 5 and 15 minutes and then hourly until its end. Use 1-minute durations and allow
+about 10 s after expiry before asserting.
 
 ---
 
@@ -199,13 +201,13 @@ Precondition unless stated: mute role configured (MOD-73 or MOD-79), `user2` in 
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-90 | `user2` DMs open | `mod` runs `/Mute user:user2 duration_type:Minutes duration_amount:2 reason:"cooldown"` | Red embed "Mute": User, Sin Id, Moderator, Length "2 Minutes", Reason. `user2` receives the `@Muted` role (Audit Log reason "cooldown"). DM: "You have been muted for 2 Minutes by @mod for cooldown". `user2` cannot send in `#general`, cannot react, cannot speak in voice | `Sins` row type Mute + reason. `Mutes`: an `Active` row with `MuteRoleId` = the configured role and `EndTime` about now+2 min. `#modlog` embed |
-| MOD-91 | none | Mute with `Hours:1` and `Days:1` | Length shown correctly; `EndTime` matches | `Mutes.EndTime` = now + 1 h / 1 d |
-| MOD-92 | none | Mute without a reason | Embed has no Reason field. The role grant passes a null audit reason; DM says "...by @mod for " with an empty tail. Record exactly what is sent (observation 5) | Sin row, no reason history |
-| MOD-93 | none | `duration_amount:0` | Accepted (min is 0). Role granted; mute expires on the next tick (about 5 s) | `Mutes` `EndTime` about now. See MOD-124 for the expiry behaviour |
-| MOD-94 | none | `duration_amount:-1` | Client rejects | none |
-| MOD-95 | `user2` DMs closed | `/Mute user:user2 ...` | Mute still works; embed shown | `#modlog` red line "Was not able to send a direct message with the mute details to @user2." **and** the mute embed |
-| MOD-96 | `user2` already muted (MOD-90 active) | Mute again with a different duration | Role is already present; second embed shown | The first mute row moves to `Removed` (by `mod`, at the new mute's time) and a new `Active` row holds the **new** end time, which expiry follows. Two Sin rows |
+| MOD-90 | `user2` DMs open | `mod` runs `/Mute user:user2 duration:2m reason:"cooldown"` | DM first (Q3b): "You have been muted in **Server** for 2 Minutes by @mod for cooldown". Then the red "Mute" embed: User, Sin Id and Moderator on one row, Length "2 Minutes" and Notified "By DM" on the next, then Reason. `user2` receives `@Muted` (audit reason "cooldown"); cannot send, react or speak **[auto]** `MuteTests.Mute_GrantsTheRole_RecordsIt_DmsRepliesAndLogs` | `Sins` row type Mute + reason. `Mutes`: recorded `Pending`, then `Active` once the role is on, `MuteRoleId` the configured role, `EndTime` = the command's time + 2 min. `#modlog` the same embed |
+| MOD-91 | none | Mute with `duration:1h`, `1d`, `1m`, `90 minutes`, `2 hrs` | Length "1 Hour", "1 Day", "1 Minute", "90 Minutes", "2 Hours" (singular for one, spec 3.4 UX 3) | `Mutes.EndTime` = set time + the duration (Q31) |
+| MOD-92 | none | Mute without a reason | No Reason field; no audit reason; the DM has no "for" | Sin row, no reason history |
+| MOD-93 | none | `/Mute duration:0m`, `duration:5` (no unit), `duration:5 weeks`, `duration:36501d` | Refused before anything, red: "Give the length as a number and a unit, such as 10m, 2h or 7d." or, for 0 and 36501, "A mute or lock lasts from 1 to 36500 minutes, hours or days." | none |
+| MOD-94 | none | `duration:-1m` | Refused: "Give the length as a number and a unit…" (slash has no client-side minimum since the option became text) | none |
+| MOD-95 | `user2` DMs closed | `/Mute user:user2 ...` | Mute works; the embed's Notified says "No: their DMs are closed" (no separate red line since spec 3.2) | rows as MOD-90 |
+| MOD-96 | `user2` already muted (MOD-90 active) | Mute again with a different duration | Role is already present; second embed shown | In one transaction the first mute row moves to `Removed` (by `mod`, at the new mute's time) and the new one is recorded with the **new** end time, which expiry follows. Two Sin rows |
 | MOD-97 | 1001-character reason | Run `/Mute` | Client rejects | none |
 | MOD-99 | Moderation enabled, bot restarted during an active mute | Restart the bot, then wait for expiry | Mute expires on schedule after restart (persisted) | The mute row moves to `Expired` |
 
@@ -216,15 +218,21 @@ Precondition unless stated: mute role configured (MOD-73 or MOD-79), `user2` in 
 | MOD-100 | none | `user1` (no perms) runs `/Mute user:user2 ...` | Permission error | No Sin, no Mutes row, no role |
 | MOD-101 | `user1` has ManageMessages only | `/Mute user:user2 ...` | Allowed (gate is ManageMessages) | Sin + Mutes rows |
 | MOD-102 | none | `owner`, `admin` | Allowed | rows |
-| MOD-103 | No mute role configured | `/Mute user:user2 ...` | Yellow "The mute role is not configured. Please configure it before using this command." | No Sin, no Mutes row |
+| MOD-103 | No mute role configured | `/Mute user:user2 ...` | Yellow, ephemeral: "The mute role is not configured. Please configure it before using this command." | No Sin, no Mutes row |
 | MOD-104 | Moderation disabled | `/Mute` | "This module is disabled in this server." | none |
 | MOD-105 | Bot lacks ManageRoles | `/Mute` | Bot-permission check message | none |
-| MOD-106 | Configured role id exists in settings but the role was deleted in Discord | `/Mute user:user2 ...` | Yellow "The configured mute role does not exist. Please configure it again..." | **A Sin row and an `Active` mute row are already saved** even though no role was granted (observation 4). `/Mutes View` may list `user2` |
-| MOD-107 | Mute role above the bot role | `/Mute user:user2 ...` | Discord refuses (403). Bot-missing-permissions embed with suggested fix | A Sin row and an `Active` mute row exist but no role was granted (same phantom-record issue as MOD-106); `#alerts`/mod log gets the guild issue |
-| MOD-108 | none | `mod` mutes `higher` | Discord 403; same handling as MOD-107 | phantom rows |
-| MOD-109 | none | `mod` mutes `admin` (below bot, above `mod`) | Allowed (no invoker-hierarchy check). Confirm intent | rows |
-| MOD-110 | none | `mod` mutes themself and the bot | Self-mute works (no self check); bot mute is refused with 403 or accepted depending on hierarchy. Record | rows |
+| MOD-106 | Configured role id exists in settings but the role was deleted in Discord | `/Mute user:user2 ...` | Yellow, ephemeral: "The configured mute role does not exist. Please configure it again before using this command." | **Nothing recorded** (checked before the record, spec 3.4) |
+| MOD-107 | Mute role at or above the bot role | `/Mute user:user2 ...` **[auto]** `MuteTests.Mute_WithTheRoleAboveTheBot_IsRefused_AndRecordsNothing` | Red: "I can't give the mute role: it's at or above my highest role…"; a guild issue | Nothing recorded |
+| MOD-108 | none | `mod` mutes `higher` | "You can't mute someone ranked at or above you.", red, ephemeral (MOD-2) | none |
+| MOD-109 | none | `mod` mutes `admin` (below bot, above `mod`) | Refused: "You can't mute someone ranked at or above you." | none |
+| MOD-110 | none | `mod` mutes themself, then the bot | "You can't mute yourself." before anything (Q32); the bot: "I do not have permissions to mute that user." | none |
 | MOD-111 | Test-B has no mute role | Mute in Test-B | "mute role is not configured" (Test-A's role does not leak) | none |
+| MOD-200 | none | `mod` types `!mute @user2 5 minutes spamming links`, then `!mute @user2 5m spamming links`, `!mute @user2 2h` **[auto]** `MuteTests.Mute_AsText_ReadsTheLength_AndKeepsTheWholeReason` | Public "Mute" reply (C11), Length "5 Minutes" / "2 Hours", Reason "spamming links" (KI-117). `!mute @user2 5 spamming links` is refused with the length message, and the reason isn't eaten | Sin row with the whole reason |
+| MOD-201 | `user2` has left the server | `/Mute user:user2 duration:1h` (paste the id), then `user2` rejoins **[auto]** `MuteTests.Mute_OfAUserWhoLeft_WaitsForThemToRejoin` | Reply Status "Applies if they rejoin before it ends.", Notified "No: they aren't in the server". On rejoin: the role, and `#modlog` "Mute on @user2 is now in force." (TD-4) | `Pending`, then `Active` on rejoin |
+| MOD-202 | `user2` muted 1 h | Stop the bot; `user2` leaves and rejoins; start the bot **[auto]** `MuteExpiryTests.TheStartupCheck_GivesTheRoleBack_AfterARestart` | After the guild download: the role is back (audit reason "Mute restored: rejoined while I was offline"), `#modlog` "@user2 rejoined while I was offline; the mute role is back on." | The row stays `Active` |
+| MOD-203 | `user2` muted 1 h; a moderator takes the role off by hand (no `/Unmute`) | Restart the bot | The startup check gives the role back and logs it: the mute is in force until `/Unmute` or its end | none |
+| MOD-204 | Bot lacks Manage Roles at the moment of the grant (remove it right after `/Mute` passes its checks, or block the PUT) | `/Mute user:user2 ...` **[auto]** `MuteTests.Mute_ThatDiscordRefusesToGive_IsQueued` | Reply Status "Queued: I'm not allowed to change the mute role. I'll keep trying until the mute ends."; guild issue `mute.cannot-mute` on the processor's retries | `Pending` with `Attempts` counting up; applied once the permission is back |
+| MOD-205 | none | Type `/mute`, pick `user2`, then type into `duration`: nothing, `5`, `5h` **[auto]** `MuteTests.TheDurationBox_SuggestsLengths` | Empty: 10 Minutes, 30 Minutes, 1 Hour, 6 Hours, 1 Day, 7 Days. `5`: 5 Minutes, 5 Hours, 5 Days. `5h`: 5 Hours. Picking one fills a length the bot accepts; anything else can still be typed | none |
 
 ---
 
@@ -232,14 +240,14 @@ Precondition unless stated: mute role configured (MOD-73 or MOD-79), `user2` in 
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-112 | `user2` muted by MOD-90 | `mod` runs `/Unmute user:user2` | Green embed "Unmute": User, Moderator. Role removed (audit reason "Unmuted by mod", the username). DM "You have been unmuted by @mod". `user2` can speak again | The mute row moves to `Removed`, with `RemovedBy` = `mod` and `EndedAt` set. `#modlog` embed |
-| MOD-113 | `user2` DMs closed | Unmute | Works; embed shown | `#modlog` red line "Was not able to send a direct message with the unmute details to @user2" plus the embed |
-| MOD-114 | `user2` **not** muted, no role | `/Unmute user:user2` | Configured role is resolved and "revoked" (no-op); the "Unmute" embed and DM are still sent. No "not muted" message. **Misleading**: report it | `RemoveMute` finds nothing; no rows written |
+| MOD-112 | `user2` muted by MOD-90 | `mod` runs `/Unmute user:user2` **[auto]** `MuteTests.Unmute_RemovesTheRole_RecordsIt_RepliesDmsAndLogs` | DM "You have been unmuted in **Server** by @mod", then the green "Unmute" embed: User, Moderator, Notified. Role removed (audit reason "Unmuted by mod", the username) | The mute row moves to `Removed`, with `RemovedBy` = `mod` and `EndedAt` set. `#modlog` embed |
+| MOD-113 | `user2` DMs closed | Unmute | Works; Notified "No: their DMs are closed" | as MOD-112 |
+| MOD-114 | `user2` **not** muted, no role | `/Unmute user:user2` | Yellow, ephemeral: "@user2 is not muted." (KI-11) | none |
 | MOD-115 | `user2` has the Muted role added by hand, no DB record | `/Unmute user:user2` | Role is removed (fallback to configured role) | none |
 | MOD-116 | `user2` muted; then run `/Mutes Set` to point at a different role B; the recorded role is still A | `/Unmute user:user2` | Role **A** (recorded) is removed, not B | Mute row `Removed` |
 | MOD-117 | `user2` muted with role A, then A deleted in Discord; configured role B exists | `/Unmute` | Falls back to B; B removal is a no-op; embed shown | Mute row `Removed` |
-| MOD-118 | Muted with role A; A deleted; **no** configured role (delete the setting row, restart the bot) | `/Unmute` | Yellow message: "The role this member was muted with no longer exists and no mute role is set... Their mute is cleared" | Mute row `Removed`; no embed/DM/mod-log |
-| MOD-119 | Bot role below the mute role | `/Unmute user:user2` | Discord 403 -> bot-missing-permissions embed | The mute row stays `Active` (mute stays recorded, per code comment). Fix the hierarchy and retry succeeds |
+| MOD-118 | Muted with role A; A deleted; **no** configured role | `/Unmute` | Yellow embed: "The role this member was muted with no longer exists and no mute role is set… Their mute is cleared" | Mute row `Removed`; the embed is logged |
+| MOD-119 | Bot role below the mute role | `/Unmute user:user2` **[auto]** `MuteTests.Unmute_ThatDiscordRefuses_KeepsTheMuteRecorded` | Red: "I don't have permission to take the role off that member. I need **Manage Roles**, and my role must be above theirs." | The mute row stays `Active`. Fix the hierarchy and run it again |
 | MOD-120 | none | `user1` (no perms) | Permission error | none |
 | MOD-121 | Bot lacks ManageRoles | `/Unmute` | Bot-permission check message | none |
 | MOD-122 | Moderation disabled | `/Unmute` | "This module is disabled in this server." | none |
@@ -247,30 +255,30 @@ Precondition unless stated: mute role configured (MOD-73 or MOD-79), `user2` in 
 
 ---
 
-## H. Mute expiry (`MuteBackgroundTasks`) and rejoin (`UserJoinedWhileMuted`)
+## H. Mute expiry (`MuteProcessor`), rejoin (`MuteRejoined`) and the startup check (`MuteRestore`)
 
 Use 1-minute mutes. Console at Debug for `Grimoire.Features.Moderation.Mute`.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-124 | `user2` muted 1 min, DMs open | Wait for expiry plus about 10 s | Role removed (audit reason "Mute expired"). DM embed "Mute on @user2 has expired." `#modlog` "Mute on @user2 has expired." | The mute row moves to `Expired` |
+| MOD-124 | `user2` muted 1 min, DMs open | Wait for expiry plus about 10 s **[auto]** `MuteExpiryTests.ExpiredMute_RemovesTheRole_TellsEveryone_AndRecordsIt` | Role removed (audit reason "Mute expired"). DM "Your mute in **Server** has ended." `#modlog` "Mute on @user2 has expired." | The mute row moves to `Expired` |
 | MOD-125 | `user2` muted 1 min, DMs closed | Wait | Role removed; DM failure ignored; mod-log line still posted | Mute row `Expired` |
 | MOD-126 | Muted 1 min; remove the role by hand before expiry | Wait | No role revoke attempted; DM and mod-log still sent | Mute row `Expired` |
-| MOD-127 | Muted 1 min; `user2` **leaves** the guild before expiry | Wait | Nothing sent, nothing to remove | Mute row `Expired` (Resolve path). `user2` rejoining after this is **not** muted |
-| MOD-128 | Muted 5 min; `user2` leaves then rejoins **before** expiry | Rejoin | `user2` receives the mute role again (audit reason "Rejoined while muted") | none; the mute record is unchanged |
+| MOD-127 | Muted 1 min; `user2` **leaves** and is still gone at the end | Wait | Nothing sent, nothing to remove | Mute row `Expired`, `LastFailure` `TargetGone` (OQ-2). Rejoining after this gives nothing |
+| MOD-128 | Muted 5 min; `user2` leaves then rejoins **before** expiry | Rejoin **[auto]** `MuteExpiryTests.LeavingAndRejoining_DuringAMute_GivesTheRoleBack` | `user2` receives the mute role again (audit reason "Rejoined while muted"); `#modlog` "@user2 rejoined while muted; the mute role is back on." Leaving never ends a mute early (owner, 2026-11-21) | The row stays `Active` throughout |
 | MOD-129 | Same as MOD-128 but rejoin **after** the `EndTime` and after the task ran | Rejoin | No role given | none |
-| MOD-130 | Same as MOD-128 but rejoin after `EndTime` **while** the task has not run (stop the bot, wait, rejoin, start the bot) | Rejoin then start | On rejoin: no role (end time passed). On start: expiry task finds the member with no role, records the removal, sends the DM and log | Mute row `Expired` |
+| MOD-130 | Same as MOD-128 but rejoin after `EndTime` **while** the bot is down (stop the bot, wait, rejoin, start the bot) | Rejoin then start | On start: the processor finds the mute past its end, takes the role off if they hold it, records it, sends the DM and log | Mute row `Expired` |
 | MOD-131 | `user2` was muted then unmuted (MOD-112) | Leave and rejoin | No role given (the mute row is `Removed`) | none |
 | MOD-132 | Muted with role A, A deleted, configured role B is set; `user2` leaves and rejoins before expiry | Rejoin | Role **B** is granted (fallback) | none |
 | MOD-133 | Moderation disabled while the member is muted and leaves/rejoins | Rejoin | No role granted | none |
-| MOD-134 | Bot role dropped **below** the mute role before expiry | Wait for expiry | Revoke fails; a `CannotUnmuteMember` guild issue is raised (mod log / `#alerts`). Role stays on `user2`. No mod-log "expired" line | The mute row stays `Active`. Console error at the next attempt |
-| MOD-135 | Continue MOD-134 and restore the hierarchy | Wait up to the backoff (first retry 30 s, then 60 s...) | Role removed, DM and log sent on the next allowed attempt | Mute row `Expired` |
-| MOD-136 | Muted 1 min; delete the mute role in Discord; the configured setting still points to it | Wait | `MuteRoleMissing` issue is reported; nothing to remove | Mute row `Expired` (removed so it is not retried forever) |
+| MOD-134 | Bot role dropped **below** the mute role before expiry | Wait for expiry **[auto]** `MuteExpiryTests.ARefusedRevoke_IsRecordedOnTheRow_AndWaitsItsTurn` | Revoke fails; a `CannotUnmuteMember` guild issue. Retried at about 1, 5 and 15 minutes; then the mute closes and `#modlog` says in red that the role couldn't be taken off and must be removed by hand (TD-4) | `Attempts`, `NextAttemptAt`, `LastFailure` `Refused` on the row; finally `Expired` with `LastFailure` `Refused` |
+| MOD-135 | Continue MOD-134 and restore the hierarchy within 15 minutes | Wait for the next try (1, 5 or 15 min) | Role removed, DM and log sent | Mute row `Expired` |
+| MOD-136 | Muted 1 min; delete the mute role in Discord; the configured setting still points to it | Wait | `MuteRoleMissing` issue is reported; nothing to remove | Mute row `Expired`, `LastFailure` `RoleGone` |
 | MOD-137 | Muted 1 min; delete the mute role and clear the setting | Wait | No issue reported (nothing configured to complain about) | Mute row `Expired` |
 | MOD-138 | Muted with role A; set configured role to B via `/Mutes Set` | Wait for expiry | Role A (recorded) is removed | Mute row `Expired` |
-| MOD-139 | Test a mute row for a guild the bot is no longer in (insert manually or leave Test-B with an expired mute) | Wait | Nothing happens; the record is kept (`KeepForLater`) and no repeated Discord calls in the log | The row stays `Active` |
-| MOD-140 | Two users muted with expiries within the same tick | Wait | Both handled independently. A failure on one (MOD-134) does not block the other | each row moves to `Expired`; the failed one stays `Active` |
-| MOD-141 | `/Mutes View` while a mute has expired but the task has not yet run | View | The member is still listed (expired mutes are not filtered) | none |
+| MOD-139 | A mute row for a guild the bot is no longer in | Wait **[auto]** `MuteExpiryTests.ExpiredMute_InAGuildTheBotLeft_IsKept` | Nothing happens: the processor only reads the bot's guilds (MOD-6) | The row stays `Active` |
+| MOD-140 | Two users muted with expiries within the same tick | Wait | Each is its own item; a refusal on one (MOD-134) waits for its next try while the other expires | the refused one stays `Active` with its try counted |
+| MOD-141 | `/Mutes View` while a mute has expired but the processor has not yet run, or a mute is waiting for a rejoin | View | Both are listed: every mute in force, `Pending` or `Active` | none |
 | MOD-142 | Muted user leaves | `/Mutes View` | Leaver is **not** listed even though the mute is active | none |
 | MOD-143 | 30+ muted members | `/Mutes View` | The list is paged: every muted member is listed, with Page N of M in the footer and buttons for the invoker | none. **[auto]** `PaginationTests.MutesView_EphemeralList_PagesForTheInvoker`, `Buttons_WorkForTheInvokerOnly` |
 
@@ -459,18 +467,14 @@ Integration tests in `Grimoire.IntegrationTests/Moderation/` now cover these cas
 
 ### Candidates
 
-- `MuteRoleResolver.Resolve`: recorded role exists / recorded missing with configured present / both missing /
-  both null (MOD-116..118, 132, 138).
+- Done in spec 3.4, as unit tests: `MuteRolesTests`, `UnmuteCaseTests`, `MuteProcessorTests`, `MuteRejoinedTests`
+  and `MuteRestoreTests` (MOD-90 to MOD-140, MOD-200 to MOD-204), `MuteSqlTests` for the statements.
 - `ExpiredItemTriage.For`: all four (in-guild, target-exists) combinations (MOD-127, 136, 139, 182).
-- `SettingsModule` mute state: latest row wins across add / add / remove; `GetAllExpiredMutes` returns only the
-  latest row per user and only when expired; `GetActiveMute` after an unmute (`Removed`) is NotFound (MOD-96, 112, 123, 131).
 - `SettingsModule` lock state: re-lock keeps the **original** previous allowed/denied (MOD-151, 152); unlock of an
   unlocked channel returns NotFound (MOD-150, 164); expired-lock queries return only the newest row.
 - `PermissionsExtensions` lock helpers (`RevokeLockPermissions`, `SetLockPermissions`, `RevertLockPermissions`,
   voice variants): overwrite math incl. preserving unrelated bits and previously-set lock bits (MOD-147, 148, 153).
 - `ChannelLockReverter.RevertAsync` with a substituted channel: no `@everyone` overwrite, existing overwrite (MOD-186).
-- `UserJoinedWhileMuted`: active, expired, removed and no-record cases, module disabled, role fallback
-  (MOD-128..133).
 - `DurationTypeExtensions`: minutes / hours / days offsets.
 - `BanAddedEvent` sin-reuse vs new-sin decision at the 30 s boundary, and audit-log failure paths (MOD-29, 30).
 - Command level with NSubstitute for `AddBanCommand`, `KickUser`, `Warn`, `MuteUser`, `UnmuteUser`: order of DB write

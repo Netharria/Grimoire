@@ -103,6 +103,9 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     private static Eff<RT, IDiscordIO> Trait => Has<Eff<RT>, RT, IDiscordIO>.ask.As();
     private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
 
+    public static Eff<RT, GuildSnapshot> GetGuild(GuildId guild) =>
+        Retried(Operation.Discord("Discord.GetGuild", guild), discord => discord.GetGuild(guild));
+
     public static Eff<RT, ChannelSnapshot> GetChannel(ChannelId channel) =>
         Retried(Operation.Discord("Discord.GetChannel"), discord => discord.GetChannel(channel));
 
@@ -149,6 +152,18 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>Never retried: a retry after a kick that went through gets "Unknown Member" (spec 3.3).</summary>
     public static Eff<RT, Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
         Once(Operation.Discord("Discord.Kick", guild), discord => discord.Kick(guild, user, reason));
+
+    /// <summary>Retried: giving a role twice is a no-op, and changes nothing the moderator sees (Q25, spec 3.4).</summary>
+    public static Eff<RT, Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
+        Retried(Operation.Discord("Discord.GrantRole", guild), discord => discord.GrantRole(guild, user, role, reason));
+
+    /// <summary>Retried, as <see cref="GrantRole" />.</summary>
+    public static Eff<RT, Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
+        Retried(Operation.Discord("Discord.RevokeRole", guild),
+            discord => discord.RevokeRole(guild, user, role, reason));
+
+    /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
+    public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
 
     public static Eff<RT, BanSnapshot> GetBan(GuildId guild, UserId user) =>
         Retried(Operation.Discord("Discord.GetBan", guild), discord => discord.GetBan(guild, user));

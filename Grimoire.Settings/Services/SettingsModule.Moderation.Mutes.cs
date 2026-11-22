@@ -51,9 +51,11 @@ public sealed partial class SettingsModule
             .MapFin(write => write.Map(_ => muteRoleId));
 
     /// <summary>
-    ///     Records a mute that has been applied, as Active. A mute of a muted member replaces the one in force, which
-    ///     is Removed by this mute's moderator, in the same transaction. 3.4's processor records Pending instead.
+    ///     The spam filter's bridge until 3.7: records a mute it has already applied, as Active. A mute of a muted member
+    ///     replaces the one in force, which is Removed by this mute's moderator, in the same transaction. Ported code
+    ///     records a Pending mute through <c>MuteActions</c> instead (spec 3.4).
     /// </summary>
+    [Obsolete("Bridge for the spam filter until spec 3.7. Ported code records mutes through MuteActions.")]
     public Task<Fin<Mute>> AddMute(
         UserId userId,
         GuildId guildId,
@@ -62,106 +64,36 @@ public sealed partial class SettingsModule
         DateTimeOffset endTime,
         RoleId? muteRoleId,
         CancellationToken cancellationToken = default)
-        => NewMute.Create(userId, guildId, moderatorId, sinId, DateTimeOffset.UtcNow, endTime, muteRoleId) switch
-        {
-            Validation<Error, NewMute>.Success(var mute) => ExecuteSafelyAsync(async ct =>
-            {
-                await using var dbContext = await this._dbContextFactory.CreateDbContextAsync(ct);
-                var row = await InTransaction(dbContext, async innerCt =>
-                {
-                    await EndInForce(MemberMutes(dbContext, userId, guildId),
-                        new ItemState.Removed(mute.SetAt, moderatorId, null), innerCt);
-                    var added = new MuteRow
-                    {
-                        GuildId = mute.GuildId,
-                        UserId = mute.UserId,
-                        SinId = mute.SinId,
-                        MuteRoleId = mute.MuteRoleId,
-                        ModeratorId = mute.ModeratorId,
-                        SetAt = mute.SetAt,
-                        EndTime = mute.EndTime,
-                        State = nameof(ItemState.Active),
-                        ActivatedAt = mute.SetAt
-                    };
-                    dbContext.Mutes.Add(added);
-                    await dbContext.SaveChangesAsync(innerCt);
-                    return added;
-                }, ct);
-                return Fin.Succ<Mute>(row.ToMute());
-            }, "Could not save the mute.", cancellationToken),
-            _ => Task.FromResult(Fin.Fail<Mute>(new Invalid("Mute parameters are invalid.")))
-        };
-
-    /// <summary>The member's mute in force, past its end or not, without changing anything.</summary>
-    public Task<Fin<Mute>> GetActiveMute(
-        UserId userId,
-        GuildId guildId,
-        CancellationToken cancellationToken = default)
-        => ExecuteSafelyAsync(async ct =>
-        {
-            await using var dbContext = await this._dbContextFactory.CreateDbContextAsync(ct);
-            return await FindInForceMute(dbContext, userId, guildId, ct);
-        }, "Could not look up the member's mute.", cancellationToken);
-
-    /// <summary>A moderator ends the member's mute: it becomes Removed. NotFound when nothing is in force.</summary>
-    public Task<Fin<Mute>> RemoveMute(
-        UserId userId,
-        GuildId guildId,
-        ModeratorId moderatorId,
-        CancellationToken cancellationToken = default)
-        => EndMute(userId, guildId, new ItemState.Removed(DateTimeOffset.UtcNow, moderatorId, null),
-            "Could not remove the mute.", cancellationToken);
-
-    /// <summary>The mute ran out: it becomes Expired. NotFound when it already ended (a race with an unmute).</summary>
-    public Task<Fin<Mute>> ExpireMute(
-        Mute mute,
-        CancellationToken cancellationToken = default)
-        => EndMute(mute.UserId, mute.GuildId, new ItemState.Expired(DateTimeOffset.UtcNow),
-            "Could not record the expired mute.", cancellationToken);
-
-    private Task<Fin<Mute>> EndMute(UserId userId, GuildId guildId, ItemState ended, string failure,
-        CancellationToken cancellationToken)
-        => ExecuteSafelyAsync(async ct =>
-        {
-            await using var dbContext = await this._dbContextFactory.CreateDbContextAsync(ct);
-            return await FindInForceMute(dbContext, userId, guildId, ct)
-                .BindAsync(async mute =>
-                    await EndInForce(dbContext.Mutes.Where(row => row.SinId == mute.SinId), ended, ct) == 1
-                        ? Fin.Succ<Mute>(mute with { State = ended })
-                        : new NotFound("No active mute found for this user."));
-        }, failure, cancellationToken);
-
-    private static async Task<Fin<Mute>> FindInForceMute(SettingsDbContext dbContext, UserId userId,
-        GuildId guildId, CancellationToken cancellationToken)
-        => await MemberMutes(dbContext, userId, guildId)
-                .Where(InForce<MuteRow>())
-                .AsNoTracking()
-                .FirstOrDefaultAsync(cancellationToken) switch
-            {
-                { } row => Fin.Succ<Mute>(row.ToMute()),
-                null => new NotFound("No active mute found for this user.")
-            };
-
-    private static IQueryable<MuteRow> MemberMutes(SettingsDbContext dbContext, UserId userId, GuildId guildId)
-        => dbContext.Mutes.Where(row => row.UserId == userId && row.GuildId == guildId);
-
-    /// <summary>Applied mutes past their end, for the expiry poll (IX_Mutes_EndTime).</summary>
-    public async IAsyncEnumerable<Mute> GetAllExpiredMutes(
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // Read everything up front so no database connection is held open while the caller talks to Discord.
-        List<MuteRow> expiredMutes;
-        await using (var dbContext = await this._dbContextFactory.CreateDbContextAsync(cancellationToken))
-        {
-            var now = DateTimeOffset.UtcNow;
-            expiredMutes = await dbContext.Mutes
-                .AsNoTracking()
-                .Where(row => row.State == nameof(ItemState.Active) && row.EndTime <= now)
-                .ToListAsync(cancellationToken);
-        }
+        var setAt = ItemState.Stored(DateTimeOffset.UtcNow);
+        if (endTime <= setAt || moderatorId.Value == userId.Value || sinId.Value <= 0)
+            return Task.FromResult(Fin.Fail<Mute>(new Invalid("Mute parameters are invalid.")));
 
-        foreach (var expiredMute in expiredMutes)
-            yield return expiredMute.ToMute();
+        return ExecuteSafelyAsync(async ct =>
+        {
+            await using var dbContext = await this._dbContextFactory.CreateDbContextAsync(ct);
+            var row = await InTransaction(dbContext, async innerCt =>
+            {
+                await EndInForce(dbContext.Mutes.Where(row => row.UserId == userId && row.GuildId == guildId),
+                    new ItemState.Removed(setAt, moderatorId, null), innerCt);
+                var added = new MuteRow
+                {
+                    GuildId = guildId,
+                    UserId = userId,
+                    SinId = sinId,
+                    MuteRoleId = muteRoleId,
+                    ModeratorId = moderatorId,
+                    SetAt = setAt,
+                    EndTime = endTime,
+                    State = nameof(ItemState.Active),
+                    ActivatedAt = setAt
+                };
+                dbContext.Mutes.Add(added);
+                await dbContext.SaveChangesAsync(innerCt);
+                return added;
+            }, ct);
+            return Fin.Succ<Mute>(row.ToMute());
+        }, "Could not save the mute.", cancellationToken);
     }
 
     /// <summary>The guild's mutes in force.</summary>

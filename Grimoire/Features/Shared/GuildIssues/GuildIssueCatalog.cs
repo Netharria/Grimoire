@@ -101,13 +101,18 @@ public static class GuildIssueCatalog
 
     public static GuildIssue CannotUnmuteMember(GuildId guildId, UserId userId)
         => new(guildId, $"mute.cannot-unmute:{userId}",
-            $"I could not remove the mute role from <@{userId}>. They are still muted, and I will keep retrying.",
-            "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles. "
-            + "If you remove the role by hand, I will stop retrying.");
+            $"I could not remove the mute role from <@{userId}> when their mute ended. I will try again for about "
+            + "15 minutes, then leave it for you to remove by hand.",
+            "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.");
+
+    public static GuildIssue CannotMuteMember(GuildId guildId, UserId userId)
+        => new(guildId, $"mute.cannot-mute:{userId}",
+            $"I could not give the mute role to <@{userId}>. Their mute is recorded, and I will keep trying until it ends.",
+            "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.");
 
     public static GuildIssue MuteRoleMissing(GuildId guildId)
         => new(guildId, "mute.role-missing",
-            "A mute expired but the configured mute role no longer exists, so I could not remove it from the member.",
+            "The configured mute role no longer exists, so I could not give it to, or take it from, a muted member.",
             "Run `/Mutes Create` to make a new mute role, or `/Mutes Set` to choose an existing one, then remove the old role from the member by hand.");
 
     public static GuildIssue CannotGiveSpamMuteRole(GuildId guildId, RoleId roleId)

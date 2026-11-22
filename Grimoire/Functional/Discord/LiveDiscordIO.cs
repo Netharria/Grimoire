@@ -28,6 +28,8 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
 
     public Schedule ReadRetry => DiscordRetry.Reads;
 
+    public IO<GuildSnapshot> GetGuild(GuildId guild) => this.Guild(guild).Map(GuildSnapshot.From);
+
     public IO<ChannelSnapshot> GetChannel(ChannelId channel) =>
         this.Channel(channel).Map(ChannelSnapshot.From);
 
@@ -115,6 +117,32 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 await found.RemoveMemberAsync(user.Value, Reason(reason));
                 return unit;
             })
+        select unit;
+
+    public IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
+        this.ChangeRole(new DiscordOperation("Discord.GrantRole", "give that member the role", "that member", guild,
+                BotPermission: "Manage Roles", AboutRoleOrder: true), guild, user, role,
+            (member, found) => member.GrantRoleAsync(found, Reason(reason)));
+
+    public IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
+        this.ChangeRole(new DiscordOperation("Discord.RevokeRole", "take the role off that member", "that member",
+                guild, BotPermission: "Manage Roles", AboutRoleOrder: true), guild, user, role,
+            (member, found) => member.RevokeRoleAsync(found, Reason(reason)));
+
+    public IO<Seq<GuildId>> JoinedGuilds =>
+        IO.lift(() => toSeq(this.Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));
+
+    /// <summary>The member and the role from DSharpPlus's cache when it has them, else REST; then the change.</summary>
+    private IO<Unit> ChangeRole(DiscordOperation operation, GuildId guild, UserId user, RoleId role,
+        Func<DiscordMember, DiscordRole, Task> change) =>
+        from found in this.Guild(guild)
+        from _ in Call(operation, async _ =>
+        {
+            var member = await found.GetMemberAsync(user.Value);
+            var target = await found.GetRoleAsync(role.Value);
+            await change(member, target);
+            return unit;
+        })
         select unit;
 
     public IO<BanSnapshot> GetBan(GuildId guild, UserId user) =>

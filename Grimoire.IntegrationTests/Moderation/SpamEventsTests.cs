@@ -470,14 +470,14 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private async Task<Mute> ActiveMuteAsync(FakeUser user)
         => await GrimoireTestBot.EventuallyAsync(
-            async () => (await this.Settings.GetActiveMute(new UserId(user.Id), this.GuildId)).Match(mute => mute, _ => null!),
+            async () => (await this._bot.MuteInForceAsync(this.GuildId, new UserId(user.Id))).Match(mute => mute, () => null!),
             mute => mute is not null) ?? throw new ShouldAssertException($"{user.Username} has no active mute");
 
     /// <summary>Ends the mute as the expiry task would: the mute is recorded as removed and the role comes off.</summary>
     private async Task LiftMuteAsync(FakeUser user)
     {
         await this.ActiveMuteAsync(user);
-        (await this.Settings.RemoveMute(new UserId(user.Id), this.GuildId, new ModeratorId(this.Guild.Bot.Id))).ShouldSucceed();
+        await this._bot.EndMuteAsync(this.GuildId, new UserId(user.Id), new ModeratorId(this.Guild.Bot.Id));
         this._bot.SetRolesByHand(user, [.. this.Guild.GetMember(user).RoleIds.Where(role => role != this._muteRoleId)]);
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
     }

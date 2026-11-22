@@ -113,7 +113,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   Discord call runs inside it. Never catch a constraint exception: write the race into the statement (`ON CONFLICT`).
   Ids are sent as `bigint`; enums are passed as `ToString()`, except `Sins."SinType"`, an `integer`. A write that
   returns a row (`INSERT … RETURNING`) runs through `Db<RT>.WriteReturning`, never `QuerySingle`. A sin is recorded
-  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2). See `docs/architecture.md` section 5.
+  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2). An outbox item's retries (mutes since spec 3.4: `Attempts`,
+  `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
   never throwing to DSharpPlus. Commands call `CommandRunner.Run(ctx, input, act)` (privacy from `[PrivateReply]`, or
   a privacy function); event handlers call `EventRunner.Run(name, guild, () => effect)`; workers derive from
@@ -126,11 +127,15 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   `[RemainingText]`, or text keeps only the first word. The moderation commands share `ModerationChecks`,
   `ActingMembers`, the pure `ModerationRank.Check` and `ModerationEmbeds.Action` (spec 3.3). `/Ban` and `/Unban` hand
   who asked to their gateway events through `BanHandoff<RT>` (`IBanHandoffIO`, in memory); the events are the only
-  writers of ban sins and post the mod log.
+  writers of ban sins and post the mod log. A mute is recorded, given and taken only through `MuteActions<RT>`
+  (`Record` writes the sin and a `Pending` mute in one transaction; `Apply`/`Give` and `Lift`), used by `/Mute`, the
+  `MuteProcessor` worker, the rejoin handler and the startup check (spec 3.4, `docs/architecture.md` section 4.4).
+  Leaving the server never ends a mute early.
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a
-  moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3). For "is this
+  moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3).
+  `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4). For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
   failure still fails). Guild logs are
   posted through `GuildLogs<RT>.Post(guild, type, build)`, which builds only when the log is on, as one

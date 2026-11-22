@@ -86,7 +86,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this.Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId), cancellationToken: TestContext.Current.CancellationToken);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("I cannot read the audit log", StringComparison.Ordinal) == true);
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("A mute expired", StringComparison.Ordinal) == true);
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("The configured mute role no longer exists", StringComparison.Ordinal) == true);
     }
 
     // ── Gateway ───────────────────────────────────────────────────────────────

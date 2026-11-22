@@ -160,13 +160,13 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         await this.SeedExpiredChannelLockAsync(this.Guild.General);
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
         await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
 
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(muteRoleId);
         this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, 0UL));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Mute on {this.Guild.User1.MemberMention} has expired.");
+            == $"Mute on {this.Guild.User1.Mention} has expired.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"Lock on {this.Guild.General.Mention} has expired.");
         await using var settingsContext = database.CreateSettingsDbContext();

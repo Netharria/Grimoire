@@ -110,7 +110,9 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
                                                                         && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRoleId}");
-        grant.AuditLogReason.ShouldBe("Rejoined while muted");
+        // The startup check (spec 3.4) may give it back first, if the role exists by the time the guild downloads.
+        grant.AuditLogReason.ShouldBeOneOf("Rejoined while muted",
+            Grimoire.Features.Moderation.Mute.MuteRestore<Grimoire.Functional.Runtime.GrimoireRuntime>.AuditReason);
     }
 
     /// <summary>XC-117: the XP timeout is read from <c>XpHistory</c>, so a restart doesn't hand out XP early.</summary>
@@ -140,7 +142,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         await this.SpamAsync();
         Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("1 minute(s)");
         await Task.Delay(NothingHappensWindow, Token);
-        (await this.Settings.RemoveMute(new UserId(this.Guild.User1.Id), this.GuildId, this.Owner, Token)).ShouldSucceed();
+        await this._bot.EndMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), this.Owner);
 
         await this.RestartAsync();
         this._bot.Rest.CreateRole("Muted").ShouldBe(muteRoleId);

@@ -13,7 +13,7 @@ namespace Grimoire.Settings.Domain;
 /// </summary>
 /// <param name="MuteRoleId">
 ///     The role given to the member, so it is the one taken off again even if the server's mute role has changed since.
-///     Empty when it wasn't known: the expiry then uses the server's current role.
+///     Empty when it wasn't known (a legacy mute): the expiry then uses the server's current role.
 /// </param>
 public sealed record Mute(
     GuildId GuildId,
@@ -25,6 +25,9 @@ public sealed record Mute(
     DateTimeOffset EndTime,
     ItemState State)
 {
+    /// <summary>The outbox's progress on it (TD-4, spec 3.4). None for a mute nothing has had to retry.</summary>
+    public OutboxRetry Retry { get; init; } = OutboxRetry.None;
+
     public bool InForce => this.State.InForce;
 
     public Fin<Mute> Activate(DateTimeOffset at) => this.State.Activate(at).Map(state => this with { State = state });
@@ -35,45 +38,52 @@ public sealed record Mute(
         => this.State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
-/// <summary>A mute to record: checked, with no id yet.</summary>
+/// <summary>
+///     What a mute is about to be: everything but its sin, which the insert gives it (DD-4, spec 3.4 section 3.3).
+///     The set time is held as Postgres stores it, to the microsecond, so the code's value equals the stored one.
+/// </summary>
+public sealed record MuteOrder
+{
+    public MuteOrder(GuildId guild, UserId user, ModeratorId setBy, DateTimeOffset setAt, ModerationDuration duration,
+        RoleId muteRole)
+    {
+        this.Guild = guild;
+        this.User = user;
+        this.SetBy = setBy;
+        this.SetAt = ItemState.Stored(setAt);
+        this.Duration = duration;
+        this.MuteRole = muteRole;
+    }
+
+    public GuildId Guild { get; }
+    public UserId User { get; }
+    public ModeratorId SetBy { get; }
+    public DateTimeOffset SetAt { get; }
+    public ModerationDuration Duration { get; }
+    public RoleId MuteRole { get; }
+
+    /// <summary>The set time plus the duration (Q31), so it can't come before the set time.</summary>
+    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
+}
+
+/// <summary>A mute to record: an order with the sin the same transaction just inserted.</summary>
 public sealed record NewMute
 {
-    private NewMute(UserId userId, GuildId guildId, ModeratorId moderatorId, SinId sinId, DateTimeOffset setAt,
-        DateTimeOffset endTime, RoleId? muteRoleId)
+    private NewMute(MuteOrder order, SinId sin)
     {
-        this.UserId = userId;
-        this.GuildId = guildId;
-        this.ModeratorId = moderatorId;
-        this.SinId = sinId;
-        this.SetAt = setAt;
-        this.EndTime = endTime;
-        this.MuteRoleId = muteRoleId;
+        this.Order = order;
+        this.SinId = sin;
     }
 
-    public UserId UserId { get; }
-    public GuildId GuildId { get; }
-    public ModeratorId ModeratorId { get; }
+    public MuteOrder Order { get; }
     public SinId SinId { get; }
-    public DateTimeOffset SetAt { get; }
-    public DateTimeOffset EndTime { get; }
-    public RoleId? MuteRoleId { get; }
 
-    public static Validation<Error, NewMute> Create(
-        UserId userId,
-        GuildId guildId,
-        ModeratorId moderatorId,
-        SinId sinId,
-        DateTimeOffset setAt,
-        DateTimeOffset endTime,
-        RoleId? muteRoleId = null)
-    {
-        if (endTime <= setAt)
-            return new Invalid("End time must be after the mute's set time.");
-        if (moderatorId.Value == userId.Value)
-            return new Invalid("A moderator cannot mute themselves.");
-        if (sinId.Value <= 0)
-            return new Invalid("Sin Id must be a positive number.");
-        return Success<Error, NewMute>(
-            new NewMute(userId, guildId, moderatorId, sinId, ItemState.Stored(setAt), endTime, muteRoleId));
-    }
+    /// <summary>
+    ///     Fails only for a self-mute, which every command's validation refuses first (Q32). A Validation because it can
+    ///     fail (TD-5).
+    /// </summary>
+    public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin)
+        => order.SetBy.Value == order.User.Value
+            ? new Invalid("A moderator cannot mute themselves.")
+            : Success<Error, NewMute>(new NewMute(order, sin));
 }

@@ -122,14 +122,14 @@ through `Settings<RT>` (spec 3.1); a ported event handler or worker reads a modu
 | 3.1 | Settings service **(done 2026-11-20, 23fdc9a, spec `specs/3.1-settings-service.md`)** | SET-1/2/3 typed cache (one entry per settings document since C13, spec 2.2, and the C14 documents), Q19 1-hour expiry, SET-10 fail-safe, DD-10 (KI-103 fixed by 2.2 and 2.5); also `[ModuleGate]`, the runner's module gate (spec OQ-5), SET-7, and `/settings history` | 105 |
 | 3.2 | `/Warn` (the template command) **(done 2026-11-20, e8407c2, spec `specs/3.2-warn.md`)** | Q3b, C10 (reason required), T-1 shape, DD-4 | — |
 | 3.3 | Ban, Unban, Kick **(done 2026-11-21, 03c122c, spec `specs/3.3-ban-unban-kick.md`)** | MOD-1/2/3/4, Q30, Q32, KI-03 handoff, MOD-11 leak (defect 8), Q33 publish (in the unported `/Publish`, OQ-1). `/Ban` lost `delete_messages` and `delete_days` (owner, OQ-2b) | 117 (`/Kick`, `/Ban`) |
-| 3.4 | Mute processor **(spec `specs/3.4-mute-processor.md`, approved 2026-11-21)** | TD-1/3/4 (adds the outbox's retry columns by editing Settings `Initial`, spec 2.2), Q31, KI-55 order, MOD-6, `UserJoinedWhileMuted` replaced | 53, 117 (`/Mute`) |
-| 3.5 | Lock processor (channels, threads, voice) | TD-1/2/3 (the same retry columns; an expiry records why it ended, which 2.2 dropped), permission capture, Q15 locked-thread handoff | 102, 112, 117 (`/Lock`) |
+| 3.4 | Mute processor **(done 2026-11-21, not committed yet, spec `specs/3.4-mute-processor.md`)** | TD-1/3/4 (adds the outbox's retry columns by editing Settings `Initial`, spec 2.2), Q31, KI-55 order, MOD-6, `UserJoinedWhileMuted` replaced | 53, 117 (`/Mute`) |
+| 3.5 | Lock processor (channels, threads, voice) | TD-1/2/3 (the same retry columns; an expiry records why it ended, which 2.2 dropped), permission capture, Q15 locked-thread handoff. Reuses 3.4's `OutboxRetry`, `ItemFailure`, `OutboxSchedule` and `ModerationDuration` (Q31), and its outbox pattern: record first, the first try inline under a lease (spec 3.4 OQ-1) | 102, 112, 117 (`/Lock`) |
 | 3.6 | Sins | SIN-1..6 (SIN-4's two messages done in 3.3), Q8/8b, Q34/34b, Q36 as amended by C11 (text `/SinLog` DMs a non-moderator), DD-1 | 117 (`/Pardon`, `/Reason`) |
-| 3.7 | Spam filter | Q20, Q14b, Q35/SIN-12 through the mute processor | 63, 107 |
+| 3.7 | Spam filter | Q20, Q14b, Q35/SIN-12 through the mute processor: `MuteActions<RT>.Record` and `Give` with the `System` actor (spec 3.4), replacing `SettingsModule.AddMute` and `Sin.ForMute` | 63, 107 |
 | 3.8 | Diagnostics | SIN-14/15, the parts of D-23 that are already decided, DD-8 (2.5 added `DiagnosticsTarget` and the `DiagnosticsIgnoreList` document; what is left is the callers) | — |
 | 3.9 | `MessageCreated` pipeline | Q14, HOT-3/4, Q15 | — |
 | 3.10 | Message logging (edit, delete, bulk delete) | LOG-5 (Q39), defect 9, defects 12/13, DD-3 (message state) | 64, 69, 70, 104 |
-| 3.11 | User logging and last-known cache | LOG-1 `Diff`, Q17/17b/17d, TD-7, TD-8, TD-9 | 67, 68, 97 |
+| 3.11 | User logging and last-known cache | LOG-1 `Diff`, Q17/17b/17d, TD-7, TD-8, TD-9 | 67, 68, 97, 118 |
 | 3.12 | Reactions | Q16 single upsert, DD-3 (reaction state), DD-9 (`EmojiName`) | 72 (re-check) |
 | 3.13 | Log cleanup worker | Q38/LOG-6, streaming, DD-3 (retry state) | — |
 | 3.14 | XP gain and rewards | Q18 cooldown, Q41 (Q41b's minimum level done in 2.5), LVL-5 `PlanRewards`, P-16 ledger compaction (2.1: three members over 50,000 rows) into a new `EarnedCompacted` entry, not `MigratedXp`, which means XP carried over from the previous bot, Anubis (owner, 2026-11-19), DD-5, DD-7 | 74, 75, 76, 109, 117 (`/Rewards Add`) |
@@ -145,7 +145,7 @@ through `Settings<RT>` (spec 3.1); a ported event handler or worker reads a modu
 | § | Section | Contents |
 |---|---------|----------|
 | 4.1 | .NET 11 and C# 15 **(spec `specs/4.1-dotnet-11.md`, approved 2026-11-19)** | **Part A, platform (done 2026-11-19):** every project on `net11.0` (C# 15), `global.json` pinned to SDK 11.0.100 with `latestFeature`, Docker images on 11.0. Packages unchanged. **Part A2, runtime async (owner, 2026-11-19, spec section 12):** `runtime-async=on` for every project through `Directory.Build.props`. **Part B, language (held, OQ-5):** `closed` on the 14 existing sum types, the closed `GrimoireError` base under `Expected` (C1), the `_ =>` arms removed (T-3, D-23), `CS8509` as an error. The EF `closed` spike is done (no model change). Held because Stryker 5.0.0 and 5.1.0 can't compile `closed` (`CS8652`); each Phase 3 spec checks for a Stryker release that can, and adds its own new sum types to Part B's list. |
-| 4.2 | Packages to 11 | EF Core, Npgsql, `Microsoft.Extensions.*`, Serilog, all together, once the Npgsql EF provider (rc.3 on 2026-11-19) and `EntityFrameworkCore.Exceptions.PostgreSQL` (none) have stable 11 releases. Reruns 2.0's SQL check, since a new EF could generate different migration SQL. |
+| 4.2 | Packages to 11 | EF Core, Npgsql, `Microsoft.Extensions.*`, Serilog, all together, once the Npgsql EF provider (rc.3 on 2026-11-19) and `EntityFrameworkCore.Exceptions.PostgreSQL` (none) have stable 11 releases. Reruns 2.0's SQL check, since a new EF could generate different migration SQL. Checks that `ModerationActorConverter`'s `convertsNulls` (EF internal API, warning EF1001) still reads a `NULL` moderator as System, through the KI-31 tests (`BanTests.ClientBan_TheAuditLogCannotAttribute_IsRecordedAsSystem`, `SinLogTests`), while unported EF readers of sins remain. |
 | 4.3 | DSharpPlus nightly-02621 **(owner, 2026-11-20: a separate change, after Phase 3)** | Move DSharpPlus, DSharpPlus.Commands and DSharpPlus.Interactivity from nightly-02614 to nightly-02621 together, the first nightly built for `net11.0`. Checked against the diff (8 commits, `6d4bff4…935176f`): **no open DSP entry is fixed.** #2466 makes the gateway fall back from resume to a full reconnect with backoff during Discord outages (5xx, missing HELLO or READY), but still raises no disconnect, zombie or resume events, so KI-48 stays open. **Breaking for us:** #2482 makes `DiscordChannel.PermissionsFor(member)` internal, which Grimoire calls six times (`LockChannel`, `LockTargetPermissions`, `DiagnosticsSnapshotBuilder`, `ChannelSettingCommand`, `LockedThreadEvents` twice); each becomes `GetPermissionsForMemberAsync(member)`, keeping the cached calculation (`skipCache: false`) on `LockedThreadEvents`' per-message path. `ITransportService` gained `CancellationToken` parameters, which the harness's `FakeGatewayTransport` must match. **Re-check on 02621 and record in `docs/upstream/dsharpplus.md`:** DSP-2 (the two skipped KI-48 tests), DSP-9 (spec 2.4's bad-token repro: `TerminateCurrentFrameAsync` now throws its own `GatewayConnectionException` when not connected), DSP-4 (KI-54's startup window). The spec decides whether to set the new `GatewayClientOptions` (`HelloEventTimeout`, `ZombiedThreshold`, `HeartbeatsBeforeReadyThreshold`, the write retry) or keep the defaults. |
 
 ### Phase 5: cleanup
@@ -159,14 +159,15 @@ through `Settings<RT>` (spec 3.1); a ported event handler or worker reads a modu
   name with a `public` one (none once P-7 drops the legacy tables). The domain's `InternalsVisibleTo("Grimoire.Data")`
   for the `FromDatabase` factories points at `Grimoire.Migrations` instead. `Grimoire.Data` keeps only the Dapper type
   handlers, and may merge into `Grimoire`. The runtime projects drop their EF packages. The spec checks that the moved
-  model produces no pending changes against the snapshot.
+  model produces no pending changes against the snapshot. `ModerationActorConverter` drops `convertsNulls` when it
+  moves (only the column type matters to migrations), which ends warning EF1001.
 - Remove `SettingsModule`'s document bridge, `[RequireModuleEnabled]` and its check (spec 3.1), and move
   `ISettingsIO` from `Grimoire.Settings/Services` to `Grimoire/Functional/Capabilities` once nothing in
   `Grimoire.Settings` depends on it.
 - Remove `GenericBackgroundService`, the bridges and the old command helpers (`TryDeferAsync`). Also
   `ModerationDirectMessage`, the `[Obsolete]` `Sin.ForMute` (spec 3.2; 3.3 removed `ForBan` and `ForKick`) and the
-  `[Obsolete]` `ModerationRank.GetRefusalReasonAsync` (spec 3.3), unless 3.4 and 3.7 have already removed them with
-  their last callers. (`IPluralkitService`,
+  `[Obsolete]` `SettingsModule.AddMute` (spec 3.4), unless 3.7 has already removed them with their last caller. (3.4
+  removed `ModerationRank.GetRefusalReasonAsync`.) (`IPluralkitService`,
   the 1.5 bridge, goes earlier, in 3.10.)
 - Remove the old Discord lookups (`Get…OrDefaultAsync`, `GetUserAvatar`), `DiscordRetryPolicy`, and the old guild
   log classes (`GuildLogMessageBase`, `GuildLogTextMessage`, `GuildLogMessageCustomEmbed`,

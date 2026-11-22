@@ -1053,6 +1053,11 @@ namespace Grimoire.Settings.Migrations
                     b.Property<DateTimeOffset?>("ActivatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTimeOffset>("EndTime")
                         .HasColumnType("timestamp with time zone");
 
@@ -1062,11 +1067,18 @@ namespace Grimoire.Settings.Migrations
                     b.Property<long>("GuildId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("LastFailure")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<long>("ModeratorId")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("MuteRoleId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("RemoveReason")
                         .HasMaxLength(1000)
@@ -1100,6 +1112,10 @@ namespace Grimoire.Settings.Migrations
 
                     b.ToTable("Mutes", "Settings", t =>
                         {
+                            t.HasCheckConstraint("CK_Mutes_Attempts", "\"Attempts\" >= 0");
+
+                            t.HasCheckConstraint("CK_Mutes_LastFailure", "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')");
+
                             t.HasCheckConstraint("CK_Mutes_State", "(\"State\" = 'Pending' AND \"ActivatedAt\" IS NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Active' AND \"ActivatedAt\" IS NOT NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Expired' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Removed' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NOT NULL)");
                         });
                 });

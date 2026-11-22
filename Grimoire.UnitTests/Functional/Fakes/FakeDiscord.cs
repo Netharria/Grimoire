@@ -48,6 +48,10 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     private readonly Atom<Seq<FakeModerationAction>> _actions = Atom(Seq<FakeModerationAction>());
 
+    private readonly Atom<HashMap<GuildId, GuildSnapshot>> _guilds = Atom(HashMap<GuildId, GuildSnapshot>());
+
+    private readonly Atom<Seq<FakeRoleChange>> _roleChanges = Atom(Seq<FakeRoleChange>());
+
     private readonly Atom<HashMap<UserId, UserSnapshot>> _users = Atom(HashMap<UserId, UserSnapshot>());
     private readonly Atom<Seq<(ChannelId Channel, MessageId Message)>> _deleted = Atom(Seq<(ChannelId, MessageId)>());
     private readonly Atom<ulong> _nextMessageId = Atom(9_000UL);
@@ -57,6 +61,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public Seq<(ChannelId Channel, MessageId Message)> Deleted => this._deleted.Value;
 
     public Schedule ReadRetry => Schedule.recurs(3);
+
+    public IO<GuildSnapshot> GetGuild(GuildId guild) =>
+        this.Call("Discord.GetGuild", () => this._guilds.Value.Find(guild), "That server");
 
     public IO<ChannelSnapshot> GetChannel(ChannelId channel) =>
         this.Call("Discord.GetChannel", () => this._channels.Value.Find(channel), "That channel");
@@ -123,6 +130,46 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             return unit;
         }), "That member");
 
+    /// <summary>Like Discord: <c>NotFound</c> for a member or role it doesn't hold; giving a held role is a no-op.</summary>
+    public IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
+        this.Call("Discord.GrantRole", () => this.ChangeRole(guild, user, role, reason, "grant",
+            roles => roles.Exists(held => held == role) ? roles : roles.Add(role)), "That member or role");
+
+    public IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
+        this.Call("Discord.RevokeRole", () => this.ChangeRole(guild, user, role, reason, "revoke",
+            roles => roles.Filter(held => held != role)), "That member or role");
+
+    /// <summary>The guilds the bot is in. Every guild a test gave it a member, role or channel in, unless set.</summary>
+    public IO<Seq<GuildId>> JoinedGuilds => IO.lift(() => this.Guilds.IfNone(() =>
+        toSeq(this._members.Value.Keys.Select(key => key.Item1)
+            .Concat(this._roles.Value.Keys.Select(key => key.Item1))
+            .Distinct())));
+
+    /// <summary>Sets the guilds <see cref="JoinedGuilds" /> returns: an empty list is "before the guild download".</summary>
+    public Option<Seq<GuildId>> Guilds { get; set; }
+
+    /// <summary>The role grants and revokes the code asked for, in order.</summary>
+    public Seq<FakeRoleChange> RoleChanges => this._roleChanges.Value;
+
+    private Option<Unit> ChangeRole(GuildId guild, UserId user, RoleId role, Option<string> reason, string kind,
+        Func<Seq<RoleId>, Seq<RoleId>> change)
+    {
+        if (this._members.Value.Find((guild, user)).Case is not MemberSnapshot member
+            || this._roles.Value.Find((guild, role)).IsNone)
+            return None;
+
+        var roles = change(member.Roles);
+        this._members.Swap(members => members.SetItem((guild, user), member with
+        {
+            Roles = roles,
+            RolePositions = kind == "grant"
+                ? member.RolePositions.AddOrUpdate(role, this._roles.Value[(guild, role)].Position)
+                : member.RolePositions.Remove(role)
+        }));
+        this._roleChanges.Swap(changes => changes.Add(new FakeRoleChange(kind, guild, user, role, reason)));
+        return Some(unit);
+    }
+
     public IO<BanSnapshot> GetBan(GuildId guild, UserId user) =>
         this.Call("Discord.GetBan", () => this._bans.Value.Find((guild, user)), "That ban");
 
@@ -144,6 +191,12 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public FakeDiscord HasAuditLog(GuildId guild, AuditLogAction action, AuditLogSnapshot entry)
     {
         this._auditLog.Swap(log => log.AddOrUpdate((guild, action), entry));
+        return this;
+    }
+
+    public FakeDiscord Has(GuildSnapshot guild)
+    {
+        this._guilds.Swap(guilds => guilds.AddOrUpdate(guild.Id, guild));
         return this;
     }
 
@@ -221,4 +274,12 @@ public sealed record FakeModerationAction(
     string Kind,
     GuildId Guild,
     UserId User,
+    Option<string> Reason);
+
+/// <summary>A role grant or revoke the fake was asked for.</summary>
+public sealed record FakeRoleChange(
+    string Kind,
+    GuildId Guild,
+    UserId User,
+    RoleId Role,
     Option<string> Reason);

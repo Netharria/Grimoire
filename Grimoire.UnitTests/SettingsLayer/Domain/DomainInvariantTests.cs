@@ -21,11 +21,6 @@ public sealed class DomainInvariantTests
     private static readonly PreviouslyAllowedPermissions _prevAllowed = new(0L);
     private static readonly PreviouslyDeniedPermissions _prevDenied = new(0L);
 
-    // ── NewMute ───────────────────────────────────────────────────────────────
-
-    private static readonly UserId _userId = new(100UL);
-    private static readonly SinId _sinId = new(1L);
-
     // ── RewardEntry ───────────────────────────────────────────────────────────
 
     private static readonly RoleId _roleId = new(300UL);
@@ -83,42 +78,7 @@ public sealed class DomainInvariantTests
             .ShouldBeOfType<Validation<Error, NewThreadLock>.Success>();
     }
 
-    [Fact]
-    public void NewMute_EndTimeEqualsSetAt_IsInvalidWithMessage()
-    {
-        var result = NewMute.Create(_userId, _guildId, _modId, _sinId, _now, _now);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("End time must be after the mute's set time.");
-    }
-
-    [Fact]
-    public void NewMute_EndTimeBeforeSetAt_IsInvalid()
-        => NewMute.Create(_userId, _guildId, _modId, _sinId, _now, _past)
-            .ShouldFail().ShouldBeOfType<Invalid>();
-
-    [Fact]
-    public void NewMute_SelfMute_IsInvalidWithMessage()
-    {
-        var selfId = new UserId(999UL);
-        var result = NewMute.Create(selfId, _guildId, new ModeratorId(999UL), _sinId, _past, _future);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("A moderator cannot mute themselves.");
-    }
-
-    [Fact]
-    public void NewMute_SinIdZero_IsInvalidWithMessage()
-    {
-        var result = NewMute.Create(_userId, _guildId, _modId, new SinId(0L), _past, _future);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Sin Id must be a positive number.");
-    }
-
-    [Fact]
-    public void NewMute_SinIdNegative_IsInvalid()
-        => NewMute.Create(_userId, _guildId, _modId, new SinId(-1L), _past, _future)
-            .ShouldFail().ShouldBeOfType<Invalid>();
-
-    [Fact]
-    public void NewMute_AllValid_IsValid()
-        => NewMute.Create(_userId, _guildId, _modId, _sinId, _past, _future)
-            .ShouldBeOfType<Validation<Error, NewMute>.Success>();
+    // NewMute's cases moved to NewMuteTests with Q31's factory (spec 3.4).
 
     // ── NewChannelLock / NewThreadLock error messages ───────────────────────────
 
@@ -173,12 +133,6 @@ public sealed class DomainInvariantTests
     public void TheNewItems_HoldWhatTheyWereGiven()
     {
         var reason = ModerationReason.FromDatabase("raid");
-        var role = new RoleId(7UL);
-
-        var mute = NewMute.Create(_userId, _guildId, _modId, _sinId, _past, _future, role).ShouldSucceed();
-        (mute.UserId, mute.GuildId, mute.ModeratorId, mute.SinId, mute.EndTime, mute.MuteRoleId)
-            .ShouldBe((_userId, _guildId, _modId, _sinId, _future, (RoleId?)role));
-        mute.SetAt.ShouldBe(ItemState.Stored(_past));
 
         var channelLock = NewChannelLock.Create(_modId, reason, _channelId, _guildId, _past,
             new PreviouslyAllowedPermissions(1), new PreviouslyDeniedPermissions(2), _future).ShouldSucceed();

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.SharedDtos;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -89,15 +88,14 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this.Settings.SetMuteRole(new GuildId(this.B.Id), new ModeratorId(this.B.Owner.Id), new RoleId(this.B.KickerRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
 
         await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "mute", this.B.Moderator, SlashOption.User("user", this.B.User1),
-            SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1));
+            SlashOption.String("duration", "1h"));
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
                                                            && request.Path == $"guilds/{this.B.Id}/members/{this.B.User1.Id}/roles/{this.B.KickerRoleId}");
         this.B.GetMember(this.B.User1).RoleIds.ShouldContain(this.B.KickerRoleId);
         this.A.GetMember(this.A.User1).RoleIds.ShouldBeEmpty();
-        (await this.Settings.GetActiveMute(new UserId(this.B.User1.Id), new GuildId(this.B.Id), Token)).ShouldSucceed();
-        (await this.Settings.GetActiveMute(new UserId(this.A.User1.Id), new GuildId(this.A.Id), Token))
-            .ShouldNotBeOfType<Fin<Grimoire.Settings.Domain.Mute>.Succ>();
+        (await this._bot.MuteInForceAsync(new GuildId(this.B.Id), new UserId(this.B.User1.Id))).IsSome.ShouldBeTrue();
+        (await this._bot.MuteInForceAsync(new GuildId(this.A.Id), new UserId(this.A.User1.Id))).IsNone.ShouldBeTrue();
     }
 
     /// <summary>Sins from A don't show in B's sin log.</summary>
@@ -170,7 +168,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this.Settings.SetMuteRole(new GuildId(this.A.Id), new ModeratorId(this.A.Owner.Id), new RoleId(this.A.KickerRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
 
         (await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "mute", this.B.Moderator, SlashOption.User("user", this.B.User1),
-                SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1)))
+                SlashOption.String("duration", "1h")))
             .Description.ShouldBe("The mute role is not configured. Please configure it before using this command.");
     }
 

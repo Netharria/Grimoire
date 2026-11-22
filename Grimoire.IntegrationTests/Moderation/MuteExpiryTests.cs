@@ -5,10 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Net;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,23 +16,21 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     Mute expiry (<c>MuteBackgroundTasks</c>) and rejoining while muted (<c>UserJoinedWhileMuted</c>), cases
-///     MOD-124 to MOD-140 in <c>docs/testing/02-moderation-actions.md</c>. Tests run one expiry tick on demand. One
-///     test starts the real timer. MOD-130 (the bot stopped while a member rejoined) is covered by the expiry and rejoin
-///     tests separately, MOD-135 (a retry after 30 seconds of backoff) stays manual, and MOD-141 to MOD-143 depend on
-///     <c>/Mutes View</c> listing members at all (KI-26).
+///     The mute processor, the rejoin handler and the startup check against the real host (spec 3.4, section 8). The
+///     rules are unit-tested (<c>MuteProcessorTests</c>, <c>MuteRejoinedTests</c>, <c>MuteRestoreTests</c>); these
+///     keep the C7 smoke tests and what only the live edge can show: the persisted retry state, the guild filter,
+///     Discord's own retry of a timed-out call, the real timer, and the gateway's join and guild download.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
-
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(this.Guild.Id);
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
@@ -47,183 +43,76 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Expiry ────────────────────────────────────────────────────────────────
+    // ── The processor ─────────────────────────────────────────────────────────
 
-    /// <summary>MOD-124: the role comes off, the member and mod log are told, and the bot records the removal.</summary>
+    /// <summary>MOD-124, the C7 smoke test: the role comes off, the member and the mod log are told, it's Expired.</summary>
     /// <remarks>Cases: XC-112 (a seeded mute stands in for one made before a restart).</remarks>
     [Fact]
     public async Task ExpiredMute_RemovesTheRole_TellsEveryone_AndRecordsIt()
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: true);
 
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
 
         this._bot.Rest.Requests.Single(this.IsRoleRevoke(this.Guild.User1)).AuditLogReason.ShouldBe("Mute expired");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         var dm = await this._bot.Rest.WaitForRequestAsync(this.IsDmTo(this.Guild.User1));
-        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe($"Mute on {this.Guild.User1.MemberMention} has expired.");
+        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldBe($"Your mute in **{this.Guild.Name}** has ended.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Mute on {this.Guild.User1.MemberMention} has expired.");
-        (await this.RemovalByAsync()).ShouldBe("Expired");
+            == $"Mute on {this.Guild.User1.Mention} has expired.");
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Expired");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-125: closed DMs don't stop the expiry or the log.</summary>
+    /// <summary>MOD-134, TD-4: the try is counted on the row, and a second tick before its time doesn't try again.</summary>
     [Fact]
-    public async Task ExpiredMute_WithDmsClosed_StillExpiresAndLogs()
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: true);
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.User1.Id + 1_000}/messages",
-            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith("has expired.", StringComparison.Ordinal) == true);
-        (await this.RemovalByAsync()).ShouldNotBeNull();
-    }
-
-    /// <summary>MOD-126: when a moderator already took the role off, nothing is revoked but everyone is still told.</summary>
-    [Fact]
-    public async Task ExpiredMute_WhoseRoleWasRemovedByHand_SkipsTheRevoke()
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: true, giveRole: false);
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        this._bot.Rest.Requests.Count(this.IsRoleRevoke(this.Guild.User1)).ShouldBe(0);
-        await this._bot.Rest.WaitForRequestAsync(this.IsDmTo(this.Guild.User1));
-        (await this.RemovalByAsync()).ShouldNotBeNull();
-    }
-
-    /// <summary>MOD-127: a member who left gets nothing, but the mute is closed.</summary>
-    [Fact]
-    public async Task ExpiredMute_OfAMemberWhoLeft_IsClosedQuietly()
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: true);
-        this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        (await this.RemovalByAsync()).ShouldNotBeNull();
-        this._bot.Rest.Requests.Count(this.IsDmTo(this.Guild.User1)).ShouldBe(0);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
-    }
-
-    /// <summary>MOD-134: when Discord refuses the revoke, an issue is raised, the mute stays, and it isn't retried at once.</summary>
-    [Fact]
-    public async Task ExpiredMute_ThatCannotBeRevoked_ReportsAnIssue_AndBacksOff()
+    public async Task ARefusedRevoke_IsRecordedOnTheRow_AndWaitsItsTurn()
     {
         var aboveTheBot = this._bot.Rest.CreateRole("Muted above", 0, FakeGuild.RoleAboveTheBot);
         await this.MuteByHandAsync(this.Guild.User1, expired: true, roleId: aboveTheBot);
 
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.Contains(this.Guild.User1.Mention, StringComparison.Ordinal) == true);
-        (await this.RemovalByAsync()).ShouldBeNull();
+        var row = await this.StateAsync(this.Guild.User1);
+        (row.State, row.Attempts, row.LastFailure).ShouldBe(("Active", 1, "Refused"));
+        row.NextAttemptAt.ShouldNotBeNull().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddSeconds(30));
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(aboveTheBot);
-        this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Delete
-                                                 && request.Path.StartsWith($"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/", StringComparison.Ordinal))
-            .ShouldBe(1, "the second tick is inside the backoff window");
+        this._bot.Rest.Requests.Count(this.IsRoleRevoke(this.Guild.User1)).ShouldBe(1, "the second tick is before its next try");
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            ?.Contains(this.Guild.User1.Mention, StringComparison.Ordinal) == true);
     }
 
-    /// <summary>MOD-136 and MOD-137: with no role left, the mute is closed; an issue is raised only if one is configured.</summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ExpiredMute_WithItsRoleDeleted_IsClosed(bool settingStillPointsAtIt)
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: true, giveRole: false);
-        this._bot.Rest.DeleteRole(this._muteRoleId);
-        if (!settingStillPointsAtIt)
-            (await this.Settings.DisableMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        (await this.RemovalByAsync()).ShouldNotBeNull();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request =>
-                this._bot.IsModLogPost(request) && request.Json?["embeds"]?[0]?["description"]?.ToString().Contains("mute role", StringComparison.OrdinalIgnoreCase) == true,
-            NothingHappensWindow))
-            .ShouldBe(settingStillPointsAtIt);
-    }
-
-    /// <summary>MOD-138: the role the member was muted with comes off, not the newly configured one.</summary>
-    [Fact]
-    public async Task ExpiredMute_RemovesTheRecordedRole()
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: true);
-        var newRole = this._bot.Rest.CreateRole("Muted B");
-        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(newRole), TestContext.Current.CancellationToken)).ShouldBeSaved();
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        this._bot.Rest.Requests.Single(this.IsRoleRevoke(this.Guild.User1)).Path.ShouldEndWith($"/roles/{this._muteRoleId}");
-    }
-
-    /// <summary>MOD-139: a mute in a guild the bot isn't in is kept and left alone.</summary>
+    /// <summary>MOD-139, MOD-6 step 2: a mute in a guild the bot isn't in is never selected, and stays as it is.</summary>
     [Fact]
     public async Task ExpiredMute_InAGuildTheBotLeft_IsKept()
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: true, guildId: new GuildId(1_100_000_000_000_000_999), giveRole: false);
         var requestsBefore = this._bot.Rest.Requests.Count;
 
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
 
-        (await this.RemovalByAsync()).ShouldBeNull();
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Active");
         this._bot.Rest.Requests.Count.ShouldBe(requestsBefore);
     }
 
-    /// <summary>MOD-140: a failure on one mute doesn't block the others in the same tick.</summary>
+    /// <summary>I-1: a timed-out revoke is retried (Q25: it's idempotent), and both mutes end in the same tick.</summary>
     [Fact]
-    public async Task ExpiredMutes_AreHandledIndependently()
-    {
-        var aboveTheBot = this._bot.Rest.CreateRole("Muted above", 0, FakeGuild.RoleAboveTheBot);
-        await this.MuteByHandAsync(this.Guild.User1, expired: true, roleId: aboveTheBot);
-        await this.MuteByHandAsync(this.Guild.Admin, expired: true);
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        this.Guild.GetMember(this.Guild.Admin).RoleIds.ShouldNotContain(this._muteRoleId);
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(aboveTheBot);
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.Where(mute => mute.State != "Active").Select(mute => mute.UserId).ToListAsync(TestContext.Current.CancellationToken))
-            .ShouldBe([new UserId(this.Guild.Admin.Id)]);
-    }
-
-    /// <summary>
-    ///     I-1: a timed-out request is an ordinary item failure, not a shutdown. It must not escape the tick, which on
-    ///     the real loop would stop the whole bot, and the other mutes are still handled.
-    /// </summary>
-    [Fact]
-    public async Task ExpiredMutes_WhenARequestTimesOut_TheOthersAreStillHandled()
+    public async Task ATimedOutRevoke_IsRetried_AndTheOthersAreStillHandled()
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: true);
         await this.MuteByHandAsync(this.Guild.Admin, expired: true);
-        _ = this._bot.Rest.TimeOutOnce(HttpMethod.Delete, $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}");
+        var timedOut = this._bot.Rest.TimeOutOnce(HttpMethod.Delete,
+            $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}");
 
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
 
+        timedOut.IsCompleted.ShouldBeTrue();
         this.Guild.GetMember(this.Guild.Admin).RoleIds.ShouldNotContain(this._muteRoleId);
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this._muteRoleId);
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.Where(mute => mute.State != "Active").Select(mute => mute.UserId).ToListAsync(TestContext.Current.CancellationToken))
-            .ShouldBe([new UserId(this.Guild.Admin.Id)]);
-    }
-
-    /// <summary>M-1: a bot's mute expires and is logged, with no DM attempt and no alert.</summary>
-    [Fact]
-    public async Task ExpiredMute_OfABot_IsLiftedAndLogged_WithoutADm()
-    {
-        await this.MuteByHandAsync(this.Guild.OtherBot, expired: true);
-
-        await this._bot.RunBackgroundTickAsync<MuteBackgroundTasks>();
-
-        this.Guild.GetMember(this.Guild.OtherBot).RoleIds.ShouldNotContain(this._muteRoleId);
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Mute on {this.Guild.OtherBot.MemberMention} has expired.");
-        this._bot.Logs.Errors.ShouldBeEmpty();
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Expired");
+        (await this.StateAsync(this.Guild.Admin)).State.ShouldBe("Expired");
     }
 
     /// <summary>The real timer picks up an expired mute without being ticked by hand.</summary>
@@ -232,96 +121,88 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: true);
 
-        await this._bot.StartBackgroundServiceAsync<MuteBackgroundTasks>();
+        await this._bot.StartBackgroundServiceAsync<MuteProcessor>();
 
-        (await GrimoireTestBot.EventuallyAsync(this.RemovalByAsync, ended => ended is not null, TimeSpan.FromSeconds(15)))
+        (await GrimoireTestBot.EventuallyAsync(async () => (await this.StateAsync(this.Guild.User1)).State,
+                state => state == "Expired", TimeSpan.FromSeconds(15)))
             .ShouldBe("Expired");
     }
 
     // ── Rejoining ─────────────────────────────────────────────────────────────
 
-    /// <summary>MOD-128: a member who rejoins during a mute gets the role back.</summary>
+    /// <summary>
+    ///     MOD-128, the C7 smoke test for the rejoin: leaving and rejoining doesn't escape a mute (owner, 2026-11-21).
+    ///     The mute stays Active while they're gone, and the role comes back when they return.
+    /// </summary>
     [Fact]
-    public async Task RejoiningWhileMuted_GivesTheRoleBack()
+    public async Task LeavingAndRejoining_DuringAMute_GivesTheRoleBack()
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: false);
-        await this.LeaveAndRejoinAsync(this.Guild.User1);
+        this._bot.MemberLeaves(this.Guild.User1);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+
+        await this._bot.RunEffectTickAsync<MuteProcessor>();
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Active", "leaving doesn't end a mute");
+
+        this._bot.MemberJoins(this.Guild.User1);
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                                        && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}");
+            && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}");
         grant.AuditLogReason.ShouldBe("Rejoined while muted");
-    }
-
-    /// <summary>MOD-129, MOD-131 and MOD-133: no role after the mute ended, after an unmute, or with moderation off.</summary>
-    /// <remarks>Cases: XC-80 (moderation off).</remarks>
-    [Theory]
-    [InlineData("expired")]
-    [InlineData("unmuted")]
-    [InlineData("moderation off")]
-    public async Task Rejoining_WithoutAnActiveMute_GivesNoRole(string situation)
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: situation == "expired");
-        if (situation == "unmuted")
-            (await this.Settings.RemoveMute(new UserId(this.Guild.User1.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id), TestContext.Current.CancellationToken)).ShouldSucceed();
-        if (situation == "moderation off")
-            await this._bot.SetModuleAsync(Module.Moderation, false);
-
-        await this.LeaveAndRejoinAsync(this.Guild.User1);
-
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Put
-                                                                    && request.Path.Contains("/roles/", StringComparison.Ordinal), NothingHappensWindow))
-            .ShouldBeFalse();
-    }
-
-    /// <summary>MOD-132: when the recorded role is gone, the configured role is given instead.</summary>
-    [Fact]
-    public async Task RejoiningWhileMuted_WithTheRecordedRoleDeleted_GivesTheConfiguredRole()
-    {
-        await this.MuteByHandAsync(this.Guild.User1, expired: false);
-        var configured = this._bot.Rest.CreateRole("Muted B");
-        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(configured), TestContext.Current.CancellationToken)).ShouldBeSaved();
-        this._bot.Rest.DeleteRole(this._muteRoleId);
-
-        await this.LeaveAndRejoinAsync(this.Guild.User1);
-
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{configured}");
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            == $"{this.Guild.User1.Mention} rejoined while muted; the mute role is back on.");
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Active");
     }
 
     /// <summary>
-    ///     Records a mute the way <c>/Mute</c> would, without the command. An expired one is written straight to the
-    ///     database, since the settings module refuses an end time in the past.
+    ///     The C7 smoke test for the startup check (spec 3.4, section 2.5): a member whose mute is in force but who lacks
+    ///     the role, because they rejoined while the bot was offline, gets it back at the next guild download.
     /// </summary>
-    private async Task MuteByHandAsync(FakeUser user, bool expired, ulong? roleId = null, GuildId? guildId = null, bool giveRole = true)
+    [Fact]
+    public async Task TheStartupCheck_GivesTheRoleBack_AfterARestart()
+    {
+        // A role the fake guild always has, so it exists the moment the restarted bot downloads the guild.
+        var muteRole = this.Guild.KickerRoleId;
+        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(muteRole), Token))
+            .ShouldBeSaved();
+        await this.MuteByHandAsync(this.Guild.User1, expired: false, roleId: muteRole, giveRole: false);
+
+        await this._bot.DisposeAsync();
+        this._bot = await GrimoireTestBot.StartAsync(database);
+
+        var grant = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
+            && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRole}");
+        grant.AuditLogReason.ShouldBe(MuteRestore<Grimoire.Functional.Runtime.GrimoireRuntime>.AuditReason);
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            == $"{this.Guild.User1.Mention} rejoined while I was offline; the mute role is back on.");
+    }
+
+    /// <summary>Records an applied mute the way <c>/Mute</c> leaves one, straight in the database.</summary>
+    private async Task MuteByHandAsync(FakeUser user, bool expired, ulong? roleId = null, GuildId? guildId = null,
+        bool giveRole = true)
     {
         var role = roleId ?? this._muteRoleId;
         var now = DateTimeOffset.UtcNow;
-        var mute = SettingsRows.Mute(new UserId(user.Id), guildId ?? this.GuildId, new ModeratorId(this.Guild.Moderator.Id), new SinId((long)user.Id),
-            now.AddMinutes(-10), expired ? now.AddMinutes(-1) : now.AddMinutes(10), new RoleId(role));
+        var mute = SettingsRows.Mute(new UserId(user.Id), guildId ?? this.GuildId, new ModeratorId(this.Guild.Moderator.Id),
+            new SinId((long)user.Id), now.AddMinutes(-10), expired ? now.AddMinutes(-1) : now.AddMinutes(10), new RoleId(role));
         await using (var settingsContext = database.CreateSettingsDbContext())
         {
             settingsContext.Mutes.Add(mute);
-            await settingsContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await settingsContext.SaveChangesAsync(Token);
         }
 
         if (giveRole)
             this._bot.SetRolesByHand(user, [.. this.Guild.GetMember(user).RoleIds, role]);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
     }
 
-    private async Task LeaveAndRejoinAsync(FakeUser user)
-    {
-        this._bot.MemberLeaves(user);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-        this._bot.MemberJoins(user);
-    }
-
-    /// <summary>How the mute ended (Expired, or Removed by a moderator), or null while it is in force (spec 2.2).</summary>
-    private async Task<string?> RemovalByAsync()
+    /// <summary>The member's mute row, with its retry columns.</summary>
+    private async Task<(string State, int Attempts, string? LastFailure, DateTimeOffset? NextAttemptAt)> StateAsync(
+        FakeUser user)
     {
         await using var settingsContext = database.CreateSettingsDbContext();
-        return (await settingsContext.Mutes.Where(mute => mute.State != "Active")
-            .FirstOrDefaultAsync(mute => mute.UserId == new UserId(this.Guild.User1.Id)))?.State;
+        var row = await settingsContext.Mutes.AsNoTracking().SingleAsync(mute => mute.UserId == new UserId(user.Id), Token);
+        return (row.State, row.Attempts, row.LastFailure, row.NextAttemptAt);
     }
 
     private Func<RecordedRequest, bool> IsRoleRevoke(FakeUser user)

@@ -6,7 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Reflection;
+using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Functional.Capabilities;
@@ -147,6 +149,11 @@ internal sealed partial class TelemetryGauges(
         metrics.Meter.CreateObservableGauge(TelemetryNames.PluralKitQueueDepth,
             () => (services.GetService<IPluralKitIO>() as LivePluralKitIO)?.Statistics?.CurrentQueuedCount ?? 0,
             "{lookup}", "PluralKit lookups waiting for the rate limiter");
+        metrics.Meter.CreateObservableGauge(TelemetryNames.OutboxDue,
+            () => (services.GetService<OutboxBacklog>()?.Due ?? []).Select(due => new Measurement<int>(due.Count,
+                new KeyValuePair<string, object?>(TelemetryNames.OutboxKind, due.Kind),
+                new KeyValuePair<string, object?>(TelemetryNames.OutboxPhase, due.Phase))),
+            "{item}", "Due outbox items the last tick of each worker found, by phase");
         metrics.Meter.CreateObservableGauge(TelemetryNames.GatewayDisconnected,
             () => services.GetService<GatewayHealth>()?.DisconnectedFor()?.TotalSeconds ?? 0, "s",
             "How long the Discord gateway has been down; 0 while connected");

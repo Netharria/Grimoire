@@ -155,21 +155,6 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
             """))).SqlState.ShouldBe(UniqueViolation);
     }
 
-    /// <summary>TD-1: an ended mute can't end again. The UPDATE matches no row, which is NotFound, not an exception.</summary>
-    [Fact]
-    public async Task AnEndedMute_CannotBeExpiredOrRemovedAgain()
-    {
-        var settings = SettingsModuleFactory.Create(factory.ConnectionString);
-        var mute = await settings.AddMute(new UserId(2), _guildId, _modId, new SinId(7),
-            DateTimeOffset.UtcNow.AddHours(1), null, Token).ShouldSucceed();
-        (await settings.RemoveMute(mute.UserId, _guildId, _modId, Token)).ShouldSucceed();
-
-        (await settings.ExpireMute(mute, Token)).ShouldFail().ShouldBeOfType<NotFound>();
-        (await settings.RemoveMute(mute.UserId, _guildId, _modId, Token)).ShouldFail().ShouldBeOfType<NotFound>();
-        await using var db = factory.CreateDbContext();
-        (await db.Mutes.SingleAsync(Token)).State.ShouldBe("Removed");
-    }
-
     [Fact]
     public async Task AnExpiredLock_IsExpired_AndNoLongerLocks()
     {
