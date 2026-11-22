@@ -189,7 +189,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ALockInA_LeavesBAlone()
     {
         await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "lock", this.A.Moderator,
-            SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1));
+            SlashOption.String("duration", "1h"));
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
                                                            && request.Path.StartsWith($"channels/{this.A.General.Id}/permissions/", StringComparison.Ordinal));

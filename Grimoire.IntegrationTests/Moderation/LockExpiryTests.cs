@@ -7,21 +7,18 @@
 
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Settings.Domain;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
-
 using Grimoire.IntegrationTests.Database.SettingsLayer;
-
 using Grimoire.Settings.Rows;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     Lock expiry (<c>LockBackgroundTasks</c>), cases MOD-178 to MOD-189 in
-///     <c>docs/testing/02-moderation-actions.md</c>. Tests run one expiry tick on demand. Expired locks are made with
-///     a zero-length <c>/Lock</c> or seeded straight into the settings database, which also stands in for MOD-187 (the
-///     bot starting after a lock's end). MOD-185 (a retry after 30 seconds of backoff) stays manual.
+///     Lock expiry through <c>LockProcessor</c> (spec 3.5, section 2.4), cases MOD-178 to MOD-189 in
+///     <c>docs/testing/02-moderation-actions.md</c>: the C7 smoke test, the thread announcement, a deleted channel, a
+///     refusal's persisted retry, and the left-guild filter. The other cases are <c>LockProcessorTests</c>' (unit).
+///     Tests run one tick on demand; expired locks are made with <c>/Lock</c> and an end moved into the past, or seeded
+///     straight into the settings database, which also stands in for MOD-187 (the bot starting after a lock's end).
 /// </summary>
 [Collection("Test collection")]
 public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -33,7 +30,6 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -45,15 +41,15 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>MOD-178 and MOD-189: an expired lock is reverted, announced in the channel and mod log, and closed.</summary>
-    /// <remarks>Cases: XC-114 (a seeded lock stands in for one made before a restart).</remarks>
+    /// <summary>MOD-178 and MOD-189, the C7 smoke test: reverted, announced in the channel and the mod log, Expired.</summary>
+    /// <remarks>Cases: XC-114 (a lock made before a restart).</remarks>
     [Fact]
     public async Task ExpiredChannelLock_IsReverted_Announced_AndClosed()
     {
         await this.LockThenExpireAsync(this.Guild.General);
         this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
 
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
 
         this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, 0UL));
         var expired = $"Lock on {this.Guild.General.Mention} has expired.";
@@ -67,16 +63,15 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-179: an expired thread lock is lifted and announced.</summary>
+    /// <summary>MOD-179: an expired thread lock is lifted and announced in the thread and the mod log.</summary>
     [Fact]
     public async Task ExpiredThreadLock_IsLifted_AndAnnounced()
     {
         var thread = this.Guild.PublicThread;
         await this.SeedExpiredThreadLockAsync(thread);
 
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
 
-        (await this.Settings.IsThreadLocked(new ChannelId(thread.Id), this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeFalse();
         var expired = $"Lock on {thread.Mention} has expired.";
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>() == expired);
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
@@ -84,40 +79,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this.SingleThreadUnlockAsync()).State.ShouldBe("Expired");
     }
 
-    /// <summary>MOD-180: a lock already unlocked by hand is left alone at its end time.</summary>
-    [Fact]
-    public async Task UnlockedBeforeExpiry_NothingMoreHappens()
-    {
-        await this.LockThenExpireAsync(this.Guild.General);
-        await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "unlock", this.Guild.Moderator);
-        await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>()?.Contains("unlocked", StringComparison.Ordinal) == true);
-
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
-
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request =>
-                request.Json?["embeds"]?[0]?["description"]?.ToString().EndsWith("has expired.", StringComparison.Ordinal) == true,
-            NothingHappensWindow)).ShouldBeFalse();
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.CountAsync(row => row.State == "Removed", TestContext.Current.CancellationToken)).ShouldBe(1);
-    }
-
-    /// <summary>MOD-181: when a newer lock ends later, the channel stays locked past the first end time.</summary>
-    [Fact]
-    public async Task LockedAgainForLonger_StaysLocked()
-    {
-        await this.LockThenExpireAsync(this.Guild.General);
-        await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "lock", this.Guild.Moderator,
-            SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1));
-
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
-
-        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.AnyAsync(row => row.State == "Expired", TestContext.Current.CancellationToken)).ShouldBeFalse();
-    }
-
-    /// <summary>MOD-182 and MOD-183: a deleted channel or thread is closed with no messages.</summary>
+    /// <summary>MOD-182 and MOD-183: a deleted channel or thread is Expired with TargetGone, and nothing is posted.</summary>
     [Theory]
     [InlineData("channel")]
     [InlineData("thread")]
@@ -136,54 +98,19 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
 
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
 
-        if (kind == "channel")
-            (await this.SingleChannelUnlockAsync()).State.ShouldBe("Expired");
-        else
-            (await this.SingleThreadUnlockAsync()).State.ShouldBe("Expired");
+        ItemRow ended = kind == "channel" ? await this.SingleChannelUnlockAsync() : await this.SingleThreadUnlockAsync();
+        (ended.State, ended.LastFailure).ShouldBe(("Expired", "TargetGone"));
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>
-    ///     M-9: categories and forums can't hold messages, so the expiry notice goes only to the mod log. Sending it to
-    ///     the channel threw, and raised a warning on every expiry.
-    /// </summary>
-    [Theory]
-    [InlineData("category")]
-    [InlineData("forum")]
-    public async Task ExpiredLock_OnACategoryOrForum_IsAnnouncedInTheModLogOnly(string kind)
-    {
-        var channel = kind == "category" ? this.Guild.Category : this.Guild.Forum;
-        await this.SeedExpiredChannelLockAsync(channel);
-
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
-
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>() == $"Lock on {channel.Mention} has expired.");
-        (await this.SingleChannelUnlockAsync()).State.ShouldBe("Expired");
-        this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.Exception is ArgumentException);
-    }
-
-    /// <summary>
-    ///     S-3: a thread locked before thread locks had their own table was migrated as a channel lock. Threads have no
-    ///     overwrites, so expiry must not try to revert one, or it would be refused and retried forever.
+    ///     MOD-184: without Manage Roles the restore is refused: a guild issue, and the try recorded on the row, so a
+    ///     second tick before its next try sends nothing (TD-4). The give-up after the third try is unit-tested.
     /// </summary>
     [Fact]
-    public async Task ExpiredChannelLock_OnAThread_IsClosedWithoutTouchingPermissions()
-    {
-        await this.SeedExpiredChannelLockAsync(this.Guild.PublicThread, setOverwrite: false);
-
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
-
-        (await this.SingleChannelUnlockAsync()).State.ShouldBe("Expired");
-        this._bot.Rest.Requests.ShouldNotContain(request =>
-            request.Path.StartsWith($"channels/{this.Guild.PublicThread.Id}/permissions/", StringComparison.Ordinal));
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>MOD-184: without Manage Roles the revert is refused, an issue is raised, and the lock stays.</summary>
-    [Fact]
-    public async Task ExpiredLock_ThatCannotBeReverted_ReportsAnIssue_AndStaysLocked()
+    public async Task ExpiredLock_ThatCannotBeReverted_ReportsAnIssue_AndBacksOffOnTheRow()
     {
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database, guild =>
@@ -195,26 +122,18 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.ConfigureModerationAsync();
         await this.SeedExpiredChannelLockAsync(this.Guild.General, setOverwrite: false);
 
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()?.Contains(this.Guild.General.Mention, StringComparison.Ordinal) == true);
         this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.AnyAsync(row => row.State != "Active", TestContext.Current.CancellationToken)).ShouldBeFalse();
-    }
+        var row = await this.SingleChannelUnlockAsync();
+        (row.State, row.Attempts, row.LastFailure).ShouldBe(("Active", 1, "Refused"));
+        row.NextAttemptAt.ShouldNotBeNull().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddSeconds(30));
 
-    /// <summary>MOD-186: with the @everyone overwrite deleted by hand, expiry puts back the recorded state.</summary>
-    [Fact]
-    public async Task ExpiredLock_WhoseOverwriteWasDeleted_RestoresTheRecordedState()
-    {
-        await this.SeedExpiredChannelLockAsync(this.Guild.General, previouslyAllowed: SendMessages, setOverwrite: false);
-
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
-
-        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((SendMessages, 0UL));
-        (await this.SingleChannelUnlockAsync()).ShouldNotBeNull();
-        this._bot.Logs.Errors.ShouldBeEmpty();
+        var puts = this.OverwritePuts();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
+        this.OverwritePuts().ShouldBe(puts);
     }
 
     /// <summary>MOD-188: a lock in a guild the bot isn't in is kept, and Discord isn't asked about it.</summary>
@@ -224,18 +143,22 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.SeedExpiredChannelLockAsync(this.Guild.General, guildId: new GuildId(1_100_000_000_000_000_999), setOverwrite: false);
         var requestsBefore = this._bot.Rest.Requests.Count;
 
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
 
         this._bot.Rest.Requests.Count.ShouldBe(requestsBefore);
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.ChannelLocks.AnyAsync(row => row.State != "Active", TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
+    private int OverwritePuts() =>
+        this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Put
+                                                 && request.Path.Contains("/permissions/", StringComparison.Ordinal));
+
     /// <summary>Locks through the command, then moves the end time into the past so the next tick lifts it.</summary>
     private async Task<FakeReply> LockThenExpireAsync(FakeChannel channel)
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(channel, "lock", this.Guild.Moderator,
-            SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 1));
+            SlashOption.String("duration", "1m"));
         var past = DateTimeOffset.UtcNow.AddSeconds(-1);
         var token = TestContext.Current.CancellationToken;
         await using var settingsContext = database.CreateSettingsDbContext();
@@ -280,17 +203,16 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>The one lock row, which the expiry has ended (spec 2.2: Expired, where it was an unlock event).</summary>
+    /// <summary>The one channel lock row, in whatever state.</summary>
     private async Task<ChannelLockRow> SingleChannelUnlockAsync()
     {
         await using var settingsContext = database.CreateSettingsDbContext();
-        return await settingsContext.ChannelLocks.Where(row => row.State != "Active")
-            .SingleAsync(TestContext.Current.CancellationToken);
+        return await settingsContext.ChannelLocks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<ThreadLockRow> SingleThreadUnlockAsync()
     {
         await using var settingsContext = database.CreateSettingsDbContext();
-        return await settingsContext.ThreadLocks.Where(row => row.State != "Active")
-            .SingleAsync(TestContext.Current.CancellationToken);
+        return await settingsContext.ThreadLocks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
     }
 }

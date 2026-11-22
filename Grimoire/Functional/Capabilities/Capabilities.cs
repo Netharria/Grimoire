@@ -105,6 +105,25 @@ public interface IDiscordIO
     /// <summary>Takes a role off a member (spec 3.4). Idempotent, so it's retried.</summary>
     IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason);
 
+    /// <summary>
+    ///     What <paramref name="user" /> may do in the channel, overwrites included (spec 3.5). A thread answers for its
+    ///     parent, as Discord does. The one place Grimoire asks for a channel's permissions, so DSharpPlus 02621's
+    ///     change (plan 4.3) is made here only.
+    /// </summary>
+    IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user);
+
+    /// <summary>The channel's permission overwrites, as DSharpPlus holds them (spec 3.5). None for a thread.</summary>
+    IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel);
+
+    /// <summary>
+    ///     Sets @everyone's overwrite on the channel to exactly <paramref name="overwrite" /> (spec 3.5). Idempotent:
+    ///     the value is computed before the call, so a retry sends the same one.
+    /// </summary>
+    IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason);
+
+    /// <summary>Removes one user's reaction (spec 3.5). Idempotent: an already removed reaction counts as removed.</summary>
+    IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user, string reason);
+
     /// <summary>The guilds in DSharpPlus's cache: none until the guild download (spec 3.4, MOD-6). No request.</summary>
     IO<Seq<GuildId>> JoinedGuilds { get; }
 

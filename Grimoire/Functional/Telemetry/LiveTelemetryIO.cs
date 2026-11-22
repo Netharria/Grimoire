@@ -112,6 +112,8 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _bansRecorded;
     private readonly Counter<long> _muteTransitions;
     private readonly Counter<long> _mutesRestored;
+    private readonly Counter<long> _lockTransitions;
+    private readonly Counter<long> _threadLockEnforced;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -152,6 +154,10 @@ public sealed class GrimoireMetrics : IDisposable
             "A mute changing state, tagged with the transition and what moved it");
         this._mutesRestored = this.Meter.CreateCounter<long>(TelemetryNames.MutesRestored, "{mute}",
             "A mute role given back to a member who left during the mute");
+        this._lockTransitions = this.Meter.CreateCounter<long>(TelemetryNames.LockTransitions, "{lock}",
+            "A channel or thread lock changing state, tagged with the transition, its kind and what moved it");
+        this._threadLockEnforced = this.Meter.CreateCounter<long>(TelemetryNames.ThreadLockEnforced, "{item}",
+            "A message or reaction removed from a locked thread, tagged with what and whose");
     }
 
     public Meter Meter { get; }
@@ -200,6 +206,8 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.BansRecorded => this._bansRecorded,
             Counter.MuteTransitions => this._muteTransitions,
             Counter.MutesRestored => this._mutesRestored,
+            Counter.LockTransitions => this._lockTransitions,
+            Counter.ThreadLockEnforced => this._threadLockEnforced,
             _ => null
         };
         instrument?.Add(1, pairs);

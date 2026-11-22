@@ -18,6 +18,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 using Grimoire.Features.Moderation.Ban;
+using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared;
 
 namespace Grimoire.Functional;
 
@@ -51,6 +53,9 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<ISettingsIO, LiveSettingsIO>()
                 .AddSingleton<IBanHandoffIO>(provider =>
                     new LiveBanHandoffIO(provider.GetRequiredService<TimeProvider>()))
+                .AddSingleton<IThreadLockIO, LiveThreadLockIO>()
+                .AddSingleton<IBotDeletionIO>(provider =>
+                    new LiveBotDeletionIO(provider.GetRequiredService<TimeProvider>()))
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -62,7 +67,9 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IGuildIssueIO>(),
                     provider.GetRequiredService<IPluralKitIO>(),
                     provider.GetRequiredService<ISettingsIO>(),
-                    provider.GetRequiredService<IBanHandoffIO>()))
+                    provider.GetRequiredService<IBanHandoffIO>(),
+                    provider.GetRequiredService<IThreadLockIO>(),
+                    provider.GetRequiredService<IBotDeletionIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

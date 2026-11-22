@@ -17,16 +17,13 @@ namespace Grimoire.Settings.Services;
 /// <summary>
 ///     The settings API for code that hasn't been ported yet (spec 3.1, section 2.5). The document methods are bridges
 ///     over <see cref="ISettingsIO" />, so they share its cache with ported code, and a write through either is seen
-///     by both. Mutes and locks stay on EF until 3.4 and 3.5. Phase 5 deletes the bridge.
+///     by both. The mute methods the unported callers still need stay on EF (spec 3.4); locks went with 3.5. Phase 5 deletes the bridge.
 /// </summary>
 public sealed partial class SettingsModule(
     ISettingsIO settings,
     IDbContextFactory<SettingsDbContext> dbContextFactory,
-    IFusionCacheProvider caches,
     ILogger<SettingsModule> logger)
 {
-    private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
-
     private readonly IDbContextFactory<SettingsDbContext> _dbContextFactory = dbContextFactory;
     private readonly ILogger<SettingsModule> _logger = logger;
 

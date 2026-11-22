@@ -264,7 +264,7 @@ public sealed class MuteRolesTests
     {
         MuteRoles.Status(MuteApplication.Queued.Of(error)).ShouldBeSome()
             .ShouldBe($"Queued: {why}. I'll keep trying until the mute ends.");
-        MuteRoles.FailureOf(error).ShouldBe(stored);
+        ItemFailures.Of(error).ShouldBe(stored);
     }
 
     public static TheoryData<Error, string, Option<ItemFailure>> Errors => new()

@@ -155,20 +155,7 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
             """))).SqlState.ShouldBe(UniqueViolation);
     }
 
-    [Fact]
-    public async Task AnExpiredLock_IsExpired_AndNoLongerLocks()
-    {
-        var settings = SettingsModuleFactory.Create(factory.ConnectionString);
-        var channelLock = await settings.AddChannelLock(NewChannelLock.Create(_modId, null, new ChannelId(2), _guildId,
-            DateTimeOffset.UtcNow, new PreviouslyAllowedPermissions(0), new PreviouslyDeniedPermissions(0),
-            DateTimeOffset.UtcNow.AddHours(1)).ShouldSucceed(), Token).ShouldSucceed();
-
-        var expired = await settings.ExpireChannelLock(channelLock, Token).ShouldSucceed();
-
-        expired.State.ShouldBeOfType<ItemState.Expired>();
-        (await settings.IsChannelLocked(new ChannelId(2), _guildId, Token)).ShouldSucceed().ShouldBeFalse();
-        (await settings.ExpireChannelLock(channelLock, Token)).ShouldFail().ShouldBeOfType<NotFound>();
-    }
+    // A lock's transitions are LockSqlTests' since spec 3.5, with the statements production runs.
 
     private async Task ExecuteAsync(string sql)
     {

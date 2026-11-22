@@ -50,7 +50,9 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
         let mutes = rows.Map(row => row.ToMute())
         from _ in Eff<GrimoireRuntime, Unit>.Lift(() =>
         {
-            backlog.Record(OutboxBacklog.MuteKind, mutes.Map(mute => MuteWork.Decide(mute, now)));
+            var work = mutes.Map(mute => MuteWork.Decide(mute, now));
+            backlog.Record(OutboxBacklog.MuteKind, work.Count(item => item is MuteWork.Apply),
+                work.Count(item => item is MuteWork.Lift));
             return unit;
         })
         from __ in mutes.Fold(Effect.Done<GrimoireRuntime>(), (done, mute) => done.Bind(_ =>
@@ -65,16 +67,19 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
 internal sealed class OutboxBacklog
 {
     public const string MuteKind = "mute";
+    public const string ChannelLockKind = "channel_lock";
+    public const string ThreadLockKind = "thread_lock";
 
     private readonly Atom<HashMap<(string Kind, string Phase), int>> _due = Atom(HashMap<(string, string), int>());
 
     public IEnumerable<(string Kind, string Phase, int Count)> Due =>
         this._due.Value.AsIterable().Select(entry => (entry.Key.Kind, entry.Key.Phase, entry.Value));
 
-    public void Record(string kind, Seq<MuteWork> work) =>
+    /// <summary>The due items the last tick of <paramref name="kind" />'s worker found, by phase (specs 3.4, 3.5).</summary>
+    public void Record(string kind, int apply, int lift) =>
         this._due.Swap(due => due
-            .AddOrUpdate((kind, "apply"), work.Count(item => item is MuteWork.Apply))
-            .AddOrUpdate((kind, "lift"), work.Count(item => item is MuteWork.Lift)));
+            .AddOrUpdate((kind, "apply"), apply)
+            .AddOrUpdate((kind, "lift"), lift));
 }
 
 /// <summary>
@@ -147,7 +152,7 @@ public static class MuteProcessing<RT>
                 from expired in Expire(mute, now, Some(why))
                 from _ in expired ? NothingLifted(mute, configured, why, now) : Effect.Done<RT>()
                 select unit,
-            LiftOutcome.Failed(var error) => MuteRoles.FailureOf(error).Match(
+            LiftOutcome.Failed(var error) => ItemFailures.Of(error).Match(
                 None: () => Eff<RT, Unit>.Fail(error),
                 Some: failure => LiftFailed(mute, failure, error, now)),
             _ => throw new UnreachableException($"Unhandled lift outcome {outcome}.")

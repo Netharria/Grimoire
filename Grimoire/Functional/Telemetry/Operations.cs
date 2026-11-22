@@ -182,7 +182,13 @@ public enum Counter
     MuteTransitions,
 
     /// <summary><c>grimoire.moderation.mute.restored</c>: a role given back to a member who left during a mute (spec 3.4).</summary>
-    MutesRestored
+    MutesRestored,
+
+    /// <summary><c>grimoire.moderation.lock.transitions</c>: a channel or thread lock changing state (spec 3.5).</summary>
+    LockTransitions,
+
+    /// <summary><c>grimoire.moderation.thread_lock.enforced</c>: a message or reaction removed from a locked thread (spec 3.5).</summary>
+    ThreadLockEnforced
 }
 
 /// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
@@ -236,6 +242,12 @@ public static class TelemetryNames
     public const string MuteVia = "grimoire.mute.via";
     public const string MutesChecked = "grimoire.mute.checked";
     public const string MutesRestoredCount = "grimoire.mute.restored";
+    public const string LockApplication = "grimoire.lock.application";
+    public const string LockKind = "grimoire.lock.kind";
+    public const string LockTransition = "grimoire.lock.transition";
+    public const string LockVia = "grimoire.lock.via";
+    public const string ThreadLockWhat = "grimoire.thread_lock.what";
+    public const string ThreadLockAuthor = "grimoire.thread_lock.author";
     public const string OutboxKind = "grimoire.outbox.kind";
     public const string OutboxPhase = "grimoire.outbox.phase";
     public const string OutboxFailure = "grimoire.outbox.failure";
@@ -269,6 +281,8 @@ public static class TelemetryNames
     public const string BansRecorded = "grimoire.moderation.bans.recorded";
     public const string MuteTransitions = "grimoire.moderation.mute.transitions";
     public const string MutesRestored = "grimoire.moderation.mute.restored";
+    public const string LockTransitions = "grimoire.moderation.lock.transitions";
+    public const string ThreadLockEnforced = "grimoire.moderation.thread_lock.enforced";
     public const string OutboxDue = "grimoire.outbox.due";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>

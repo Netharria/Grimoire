@@ -95,19 +95,21 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     }
 
     /// <summary>
-    ///     XC-100: when a thread lock expires, the expiry task removes it through <c>RemoveThreadLock</c>, which clears
-    ///     the cache, so the next post stays.
+    ///     XC-100: when a thread lock expires, the processor takes it out of the index (spec 3.5, section 3.6), so the
+    ///     next post stays.
     /// </summary>
     [Fact]
     public async Task AnExpiredThreadLock_StopsDeletingPostsAtOnce()
     {
         var thread = this.Guild.PublicThread;
-        await this._bot.LockThreadAsync(thread, TimeSpan.FromSeconds(1));
+        await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(1));
         var first = this._bot.SendMessage(this.Guild.User1, thread, "deleted");
         await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, first));
-        await Task.Delay(TimeSpan.FromSeconds(1.5), Token);
+        await using (var settingsContext = database.CreateSettingsDbContext())
+            await settingsContext.ThreadLocks.ExecuteUpdateAsync(update =>
+                update.SetProperty(row => row.EndTime, DateTimeOffset.UtcNow.AddSeconds(-1)), Token);
 
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
         var second = this._bot.SendMessage(this.Guild.User1, thread, "stays");
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsMessageDelete(thread, second), NothingHappensWindow)).ShouldBeFalse();

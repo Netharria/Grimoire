@@ -150,3 +150,32 @@ public enum AuditLogAction
     Ban,
     Unban
 }
+
+/// <summary>Whom a channel permission overwrite is for (spec 3.5).</summary>
+public abstract record OverwriteTarget
+{
+    private OverwriteTarget()
+    {
+    }
+
+    public sealed record Role(RoleId Id) : OverwriteTarget;
+
+    public sealed record Member(UserId Id) : OverwriteTarget;
+}
+
+/// <summary>An overwrite's allows and denies, without whom it's for. None/None when a channel has none.</summary>
+public readonly record struct Overwrite(DiscordPermissions Allowed, DiscordPermissions Denied)
+{
+    public static Overwrite None => new(DiscordPermissions.None, DiscordPermissions.None);
+}
+
+/// <summary>One of a channel's permission overwrites (spec 3.5).</summary>
+public sealed record OverwriteSnapshot(OverwriteTarget Target, Overwrite Value)
+{
+    [Pure]
+    public static OverwriteSnapshot From(DiscordOverwrite overwrite) =>
+        new(overwrite.Type is DiscordOverwriteType.Member
+                ? new OverwriteTarget.Member(new UserId(overwrite.Id))
+                : new OverwriteTarget.Role(new RoleId(overwrite.Id)),
+            new Overwrite(overwrite.Allowed, overwrite.Denied));
+}

@@ -38,7 +38,7 @@ public abstract record MuteApplication
     /// </summary>
     public sealed record Queued(Error Error, Option<ItemFailure> Failure) : MuteApplication
     {
-        public static Queued Of(Error error) => new(error, MuteRoles.FailureOf(error));
+        public static Queued Of(Error error) => new(error, ItemFailures.Of(error));
     }
 }
 
@@ -117,16 +117,6 @@ public static class MuteRoles
         Forbidden => "I'm not allowed to change the mute role",
         NotFound => "the member or the mute role couldn't be found",
         _ => "something went wrong"
-    };
-
-    /// <summary>The stored failure for an error that uses up a try. None for an outage, which doesn't (TD-4).</summary>
-    [Pure]
-    public static Option<ItemFailure> FailureOf(Error error) => error switch
-    {
-        Unavailable => None,
-        Forbidden => ItemFailure.Refused,
-        NotFound => ItemFailure.TargetGone,
-        _ => ItemFailure.Defect
     };
 }
 
@@ -237,15 +227,9 @@ public static class MuteActions<RT>
     private static Eff<RT, MuteApplication> Settled(Eff<RT, MuteApplication> apply) =>
         Settled(apply, error => MuteApplication.Queued.Of(error));
 
-    /// <summary>Turns any failure into <paramref name="settle" />'s value, except shutdown, which still stops the work.</summary>
     private static Eff<RT, A> Settled<A>(Eff<RT, A> work, Func<Error, A> settle) =>
-        Boundary<RT>.Attempt(work).Bind(result => result.Match(
-            Succ: Eff<RT, A>.Pure,
-            Fail: error => Rethrow<A>(error).Map(_ => settle(error))));
+        OutboxSteps<RT>.Settled(work, settle);
 
     /// <summary>Fails with <paramref name="error" /> at shutdown, so a stopping bot doesn't record a false failure.</summary>
-    private static Eff<RT, Unit> Rethrow<A>(Error error) =>
-        Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
-            ? Eff<RT, Unit>.Fail(error)
-            : Effect.Done<RT>());
+    private static Eff<RT, Unit> Rethrow<A>(Error error) => OutboxSteps<RT>.RethrowAtShutdown(error);
 }

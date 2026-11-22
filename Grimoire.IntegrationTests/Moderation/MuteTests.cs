@@ -285,14 +285,6 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             .State.ShouldBeOfType<ItemState.Pending>();
     }
 
-    /// <summary>M-10: a duration past 100 years overflowed the end time. Discord's client now enforces the limit.</summary>
-    [Theory]
-    [InlineData("lock")]
-    public void TheDuration_IsCappedAt36500(string command)
-        => this._bot.Rest.RegisteredCommands[command]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "duration_amount")!["max_value"]!.GetValue<int>()
-            .ShouldBe(36_500);
-
     // ── /Unmute ───────────────────────────────────────────────────────────────
 
     /// <summary>MOD-112, the C7 smoke test: the role comes off, the mute is Removed, and the member hears about it.</summary>

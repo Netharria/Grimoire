@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Entities.AuditLogs;
 using EntityFramework.Exceptions.Common;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.PluralKit;
 using Grimoire.Settings.Enums;
@@ -22,6 +22,7 @@ public sealed partial class DeleteMessageEvent(
     IPluralkitService pluralKitService,
     SettingsModule settingsModule,
     GuildLog guildLog,
+    IBotDeletionIO botDeletions,
     ILogger<DeleteMessageEvent> logger) : IEventHandler<MessageDeletedEventArgs>
 {
     private readonly ILogger<DeleteMessageEvent> _logger = logger;
@@ -66,6 +67,16 @@ public sealed partial class DeleteMessageEvent(
         if (message is null || message.UserId.Value == args.Guild.CurrentMember.Id)
             return;
 
+        // The bot deleted it itself, and said so first (Q15, spec 3.5 section 2.6): no PluralKit call and no audit-log
+        // read, and the bot is recorded as the deleter.
+        if (botDeletions.Take(args.Message.GetMessageId()).Run().Case is BotDeletionReason reason)
+        {
+            await this.RecordAndLogAsync(sender, args, dbContext, message,
+                new ModeratorId(args.Guild.CurrentMember.Id),
+                $"{args.Guild.CurrentMember.Mention} ({BotDeletionWording(reason)})");
+            return;
+        }
+
         // PluralKit deletes each original it proxies. That isn't a member's delete, so it's linked or skipped, not
         // logged (spec 1.5, section 2.2). A failed lookup comes back as NotProxied: the delete is logged as usual.
         var lookup = await pluralKitService.Lookup(args.Message.GetMessageId(), args.Message.CreationTimestamp);
@@ -99,12 +110,26 @@ public sealed partial class DeleteMessageEvent(
         var auditLogEntry = await logParserService.ParseAuditLogForDeletedMessageAsync(args.Guild.GetGuildId(),
             args.Channel.GetChannelId(), message.UserId);
 
+        await this.RecordAndLogAsync(sender, args, dbContext, message,
+            auditLogEntry?.UserResponsible?.Id is { } modId ? new ModeratorId(modId) : null,
+            auditLogEntry?.UserResponsible?.Mention);
+    }
+
+    private static string BotDeletionWording(BotDeletionReason reason) => reason switch
+    {
+        BotDeletionReason.ThreadLocked => "thread locked",
+        _ => "deleted by the bot"
+    };
+
+    private async Task RecordAndLogAsync(DiscordClient sender, MessageDeletedEventArgs args,
+        GrimoireDbContext dbContext, Response message, ModeratorId? deleter, string? deletedBy)
+    {
         await dbContext.MessageHistory.AddAsync(
-            auditLogEntry?.UserResponsible?.Id is { } modId
+            deleter is { } moderator
                 ? new MessageDeletedByModeratorEntry
                 {
                     MessageId = args.Message.GetMessageId(),
-                    ModeratorId = new ModeratorId(modId),
+                    ModeratorId = moderator,
                     Timestamp = DateTimeOffset.UtcNow
                 }
                 : new MessageDeletedEntry
@@ -121,7 +146,7 @@ public sealed partial class DeleteMessageEvent(
             {
                 GuildId = args.Guild.GetGuildId(),
                 GuildLogType = GuildLogType.MessageDeleted,
-                Message = await this.BuildLogMessage(sender, args, message, auditLogEntry)
+                Message = await this.BuildLogMessage(sender, args, message, deletedBy)
             });
     }
 
@@ -129,7 +154,7 @@ public sealed partial class DeleteMessageEvent(
         DiscordClient sender,
         MessageDeletedEventArgs args,
         Response response,
-        DiscordAuditLogMessageEntry? auditLogEntry)
+        string? deletedBy)
     {
         var embed = new DiscordEmbedBuilder()
             .WithAuthor($"Message deleted in #{args.Channel.Name}")
@@ -146,8 +171,8 @@ public sealed partial class DeleteMessageEvent(
 
         embed.AddMessageAuthorFields(response.UserId, response.Proxy);
 
-        if (auditLogEntry?.UserResponsible is not null)
-            embed.AddField("Deleted By", auditLogEntry.UserResponsible.Mention, true);
+        if (deletedBy is not null)
+            embed.AddField("Deleted By", deletedBy, true);
 
         if (response.ReferencedMessage is not null)
             embed.WithDescription(

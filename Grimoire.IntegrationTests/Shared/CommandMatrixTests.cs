@@ -104,7 +104,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "warn" => [user, SlashOption.String("reason", "x")],
             "ban" or "unban" or "unmute" => [user],
             "mute" => [user, SlashOption.String("duration", "1h")],
-            "lock" => [SlashOption.Enum("duration_type", DurationType.Hours), SlashOption.Integer("duration_amount", 1)],
+            "lock" => [SlashOption.String("duration", "1h")],
             "command" => [SlashOption.String("command_name", "hello")],
             "publish ban" => [SlashOption.Subcommand("ban", sinId)],
             "forget" => [sinId],

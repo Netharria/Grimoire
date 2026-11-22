@@ -27,7 +27,6 @@ using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Kick;
-using Grimoire.Features.Moderation.Lock.Commands;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.Mute.Commands;
 using Grimoire.Features.Moderation.PublishSins;
@@ -137,7 +136,7 @@ internal static class GrimoireServiceRegistration
                         //Moderation Log
                         .AddEventHandlers<BanEventHandlers>()
                         .AddEventHandlers<MuteEventHandlers>()
-                        .AddEventHandlers<LockedThreadEvents>()
+                        .AddEventHandlers<ThreadLockEvents>()
                         .AddEventHandlers<SpamEvents>()
                         .AddEventHandlers<DiagnosticsIgnoredRoleDeleted>()
                         //General Events
@@ -178,8 +177,8 @@ internal static class GrimoireServiceRegistration
                     // Moderation
                     extension.AddCommands<Features.Moderation.Ban.Ban>();
                     extension.AddCommands<Unban>();
-                    extension.AddCommands<LockChannel>();
-                    extension.AddCommands<UnlockChannel>();
+                    extension.AddCommands<LockCommand>();
+                    extension.AddCommands<UnlockCommand>();
                     extension.AddCommands<MuteAdminCommands>();
                     extension.AddCommands<MuteCommand>();
                     extension.AddCommands<UnmuteCommand>();
@@ -225,9 +224,9 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<DailyWarningReportService>()
                 .AddHostedService<DiscordStartService>()
                 .AddHostedService<CleanupLogsBackgroundTask>()
-                .AddHostedService<LockBackgroundTasks>()
                 .AddSingleton<OutboxBacklog>()
                 .AddHostedService<MuteProcessor>()
+                .AddHostedService<LockProcessor>()
                 .AddHostedService<LeaderboardRefreshBackgroundTask>()
                 .AddHttpClient("Default")
                 .AddStandardResilienceHandler();

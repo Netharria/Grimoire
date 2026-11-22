@@ -5,6 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation.Lock;
+using Grimoire.Functional.Effects;
+using Grimoire.IntegrationTests.Database.Dapper;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
@@ -186,11 +189,13 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
                 (30, {Configured}, NULL, '', now() + interval '1 hour', 2048, 64);
             """);
         await this.FinishTheChainAsync();
-        var settings = SettingsModuleFactory.Create(this.ConnectionString);
+        await using var env = new DatabaseTestEnv(this.ConnectionString);
 
-        var channelLock = await settings.GetActiveChannelLockAsync(new ChannelId(30), new GuildId(Configured), Token)
-            .ShouldSucceed();
+        var channelLock = (await env.Run(Db<DatabaseRuntime>.QueryOptional<LockSql.ChannelLockRecord>(
+                LockSql.ChannelInForce(new GuildId(Configured), new ChannelId(30))), Token))
+            .ShouldSucceed().ShouldBeSome().ToLock();
         channelLock.InForce.ShouldBeTrue();
+        channelLock.Retry.ShouldBe(OutboxRetry.None);
         channelLock.Reason.ShouldBeNull();
         channelLock.ModeratorId.ShouldBe(new ModeratorId(0));
         channelLock.PreviouslyAllowed.Permissions.ShouldBe(2048);

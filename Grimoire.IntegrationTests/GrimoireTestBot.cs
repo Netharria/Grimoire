@@ -59,7 +59,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         typeof(WarningFlushService),
         typeof(DailyWarningReportService),
         typeof(CleanupLogsBackgroundTask),
-        typeof(LockBackgroundTasks),
+        typeof(LockProcessor),
         typeof(MuteProcessor),
         typeof(LeaderboardRefreshBackgroundTask)
     ];
@@ -403,21 +403,24 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// <summary>A moderator lifts a ban from Discord's own client.</summary>
     public void UnbanFromClient(FakeUser moderator, FakeUser target) => this.Rest.ApplyUnban(moderator, target.Id);
 
-    /// <summary>Records a thread lock the way <c>/Lock</c> does, without going through the command.</summary>
-    public async Task LockThreadAsync(FakeChannel thread, TimeSpan duration)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var threadLock = NewThreadLock.Create(new ModeratorId(this.Guild.Moderator.Id), null,
-            new ChannelId(thread.Id), new GuildId(this.Guild.Id), now, now + duration).ShouldSucceed();
-        (await this.Services.GetRequiredService<SettingsModule>().AddThreadLock(threadLock)).ShouldSucceed();
-    }
+    /// <summary>
+    ///     Records a thread lock the way <c>/Lock</c> does (spec 3.5): the production record, which puts it in the
+    ///     index, without going through the command. The duration is in whole minutes.
+    /// </summary>
+    public Task LockThreadAsync(FakeChannel thread, TimeSpan duration)
+        => this.RunEffectAsync(LockActions<Grimoire.Functional.Runtime.GrimoireRuntime>.Record(new NewThreadLock(
+            new LockOrder(new GuildId(this.Guild.Id), new ChannelId(thread.Id),
+                new ModeratorId(this.Guild.Moderator.Id), DateTimeOffset.UtcNow,
+                ModerationDuration.From(DurationType.Minutes, (int)duration.TotalMinutes).ShouldSucceed(),
+                Option<ModerationReason>.None))));
 
-    /// <summary>Records an unlock, as <c>/Unlock</c> or the lock background task does when the timer runs out.</summary>
-    public async Task UnlockThreadAsync(FakeChannel thread)
-    {
-        (await this.Services.GetRequiredService<SettingsModule>().RemoveThreadLock(new ChannelId(thread.Id),
-            new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Moderator.Id))).ShouldSucceed();
-    }
+    /// <summary>Ends the thread's lock as <c>/Unlock</c> does: Removed, and out of the index.</summary>
+    public Task UnlockThreadAsync(FakeChannel thread)
+        => this.RunEffectAsync(Grimoire.Functional.Effects.Db<Grimoire.Functional.Runtime.GrimoireRuntime>
+            .Execute(LockSql.RemoveThread(new GuildId(this.Guild.Id), new ChannelId(thread.Id),
+                new ModeratorId(this.Guild.Moderator.Id), Option<ModerationReason>.None, DateTimeOffset.UtcNow))
+            .Bind(_ => ThreadLocks<Grimoire.Functional.Runtime.GrimoireRuntime>.Remove(new GuildId(this.Guild.Id),
+                new ChannelId(thread.Id))));
 
     public async Task SetModuleAsync(Module module, bool enabled, FakeGuild? guild = null)
         => (await this.Services.GetRequiredService<SettingsModule>().SetModuleState(module,

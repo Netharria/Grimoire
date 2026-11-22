@@ -114,11 +114,11 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     public async Task LockAndUnlock_WithManageMessagesOnlyInTheChannel_Work()
     {
         (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "lock", this.Guild.User1,
-                SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 2)))
-            .Description.ShouldBe($"{this.Guild.General.Mention} has been locked for 2 Minutes");
+                SlashOption.String("duration", "2m")))
+            .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Lock");
 
         (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "unlock", this.Guild.User1))
-            .Description.ShouldBe($"{this.Guild.General.Mention} has been unlocked");
+            .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Unlock");
     }
 
     /// <summary>
@@ -161,8 +161,8 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
                 SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "x")))
             .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Warn");
         (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.ModLog, "lock", this.Guild.Owner,
-                SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 2)))
-            .Description.ShouldBe($"{this.Guild.ModLog.Mention} has been locked for 2 Minutes");
+                SlashOption.String("duration", "2m")))
+            .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Lock");
         var purge = await this.PurgeAllAsync(this.Guild.Announcements, this.Guild.Owner);
         purge.Description.ShouldNotBe(PermissionError);
         purge.Description.ShouldNotBe(BotPermissionError);
@@ -201,15 +201,15 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     XC-61: <c>/Unlock</c> should need Manage Roles as <c>/Lock</c> does. Today its gate passes without it, Discord
-    ///     refuses the overwrite, and the member gets the missing-permissions help instead of the gate's refusal.
+    ///     XC-61 and KI-102 (fixed in spec 3.5): <c>/Unlock</c> needs Manage Roles as <c>/Lock</c> does, so the gate
+    ///     refuses it before Discord is asked.
     /// </summary>
-    [Fact(Skip = "Fails: /Unlock declares only Manage Channels for the bot, so the gate passes without Manage Roles. KI-102")]
+    [Fact]
     public async Task Unlock_WithoutManageRoles_IsRefusedByTheGate()
     {
         (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "lock", this.Guild.Moderator,
-                SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 5)))
-            .Description.ShouldBe($"{this.Guild.General.Mention} has been locked for 5 Minutes");
+                SlashOption.String("duration", "5m")))
+            .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Lock");
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission

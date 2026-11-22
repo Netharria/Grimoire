@@ -51,6 +51,8 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 | `IPluralKitIO` | `PluralKit<RT>` | PluralKit's message lookup, rate limited, with the error cases on failure | 1.5 |
 | `ISettingsIO` | `Settings<RT>` | Guild settings documents, cached: read, write (a pure change), history | 3.1 |
 | `IBanHandoffIO` | `BanHandoff<RT>` | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it | 3.3 |
+| `IThreadLockIO` | `ThreadLocks<RT>` | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer | 3.5 |
+| `IBotDeletionIO` | `BotDeletions<RT>` | In memory: a message the bot is about to delete and why, so the delete log records the bot as the deleter without PluralKit or the audit log (Q15) | 3.5 |
 
 Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and workers. **`CommandRuntime`** adds
 `ICommandIO`, so only a command can reply: an event handler that tries doesn't compile. Each runtime implements
@@ -61,7 +63,8 @@ it can have. Both are built from one `GrimoireEnv`; `CommandRuntime` is built pe
 `Grimoire.Settings/Services`, because `SettingsModule`, the bridge for unported callers, depends on it and that project
 can't reference `Grimoire` (spec 3.1). Its live implementation, `LiveSettingsIO`, is in `Grimoire/Functional/Settings`.
 `IBanHandoffIO` and `LiveBanHandoffIO` live with the feature that owns them, in `Features/Moderation/Ban/BanHandoff.cs`
-(spec 3.3).
+(spec 3.3), as `IThreadLockIO` does in `Features/Moderation/Lock/ThreadLockIndex.cs` and `IBotDeletionIO` in
+`Features/Shared/BotDeletions.cs` (spec 3.5).
 
 Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect), `Require`, which turns an
 absent `Option` into an error case, and `OrNone`, the reverse for a lookup: its `NotFound` becomes `None`, and every
@@ -184,12 +187,16 @@ summary line is logged every five minutes. All the state is one immutable `Worke
 
 ### 4.4 Outbox items (spec 3.4)
 
-Mutes (and, from 3.5, locks) are outbox items: a row whose state moves one way (`Pending` → `Active` →
-`Expired` or `Removed`, TD-1) and whose Discord work a worker retries. The rules, from `/Mute`:
+Mutes and channel locks (spec 3.5) are outbox items: a row whose state moves one way (`Pending` → `Active` →
+`Expired` or `Removed`, TD-1) and whose Discord work a worker retries (`MuteProcessor`, `LockProcessor`). A thread lock
+changes nothing in Discord, so it's recorded `Active` and the worker only expires it. The rules, from `/Mute` and
+`/Lock`:
 
 - **Record first, then act** (KI-55's order). The command writes the sin and a `Pending` row in one transaction, then
-  makes the first attempt itself, through the same act step the worker uses (`MuteActions<RT>`). A role is never on
-  a member without a record, and a record never claims a mute that isn't on.
+  makes the first attempt itself, through the same act step the worker uses (`MuteActions<RT>`, `LockActions<RT>`). A
+  role or an overwrite is never changed without a record, and a record never claims a change that isn't made. The
+  predictable refusals (the rank, the role order, the bot's permissions in the channel) are checked before anything is
+  recorded.
 - **A lease, not a handshake.** The new row's `NextAttemptAt` is 30 seconds on, so the worker leaves the first try to
   the command; if the command dies, the worker picks the row up then. Both acting at once does no harm: the Discord
   call is idempotent and every transition is `UPDATE … WHERE "State" = <from>`.
@@ -199,6 +206,10 @@ Mutes (and, from 3.5, locks) are outbox items: a row whose state moves one way (
 - **Expected failures are stored, not raised.** A refusal or a vanished member or role is written to the row as an
   `ItemFailure` and reported to the guild, and the item succeeds. Only an outage (no try used, the tick fails) and a
   defect (stored, then alerted) reach the worker boundary.
+- **Nothing to do is no request.** A lock that's already set, or a channel already as it was, sends nothing
+  (`LockPermissions.IsLocked`, `IsRestored`), so a retry after a lost update costs one read.
+- **A lost race is repaired after the fact.** When an expiry's update finds the item already ended (a newer mute or
+  lock replaced it), the worker applies the newer one again.
 - **Leaving doesn't end a mute.** The member-joined handler gives the role back, and a check after each guild
   download gives it back to members who rejoined while the bot couldn't see the join (`MuteRestore`).
 
@@ -363,10 +374,17 @@ the exception once (the status, which DSharpPlus keeps on `UnauthorizedException
 
 Each `Unavailable` keeps a `DiscordCallException` naming the operation and the status, for the log and the alert.
 
-**What's retried** (Q25): reads, `DeleteMessage`, and since spec 3.4 `GrantRole` and `RevokeRole`, which are
-idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
+**What's retried** (Q25): reads, `DeleteMessage`, since spec 3.4 `GrantRole` and `RevokeRole`, and since spec 3.5
+`SetEveryoneOverwrite` (the value is computed before the call, so a retry sends the same one) and `DeleteReaction`,
+which are idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
 ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply. `JoinedGuilds` reads
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
+
+**Permissions in a channel** come from `PermissionsIn(guild, channel, user)` (spec 3.5), never DSharpPlus's
+`PermissionsFor`, which 02621 makes internal: the change in plan 4.3 is then made in `LiveDiscordIO` only.
+`GetOverwrites` gives a channel's overwrites as `OverwriteSnapshot`s. Discord lets a bot allow or deny only what it
+holds in the server (or the parent channel), unless it has a Manage Roles overwrite in the channel; `/Mutes Refresh`
+gives the bot one on every channel (spec 3.5, section 2.7), and `/Diagnostics` doesn't count it as escaping a mute.
 
 **Guild logs.** A post is one `GuildLogMessage` record (Q26): guild, type, `At` (when the event happened, never when
 it's posted) and the message, built by `Text`, `Embed` or `Of`, which stamp any embed without a timestamp with `At`.

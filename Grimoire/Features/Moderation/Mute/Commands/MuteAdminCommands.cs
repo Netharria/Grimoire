@@ -8,7 +8,9 @@
 using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Exceptions;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using JetBrains.Annotations;
@@ -47,6 +49,10 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
     [LoggerMessage(LogLevel.Warning, "Could not publish moderation diagnostics for guild {GuildId}")]
     private static partial void LogDiagnosticsFailed(ILogger logger, Exception exception, ulong guildId);
 
+    /// <summary>
+    ///     On each channel: the bot's own overwrite first (spec 3.5, section 2.7), so the mute role's can deny what the
+    ///     bot itself lacks, then the mute role's. A channel where either failed is reported.
+    /// </summary>
     private static async IAsyncEnumerable<OverwriteChannelResult> SetMuteRolePermissionsAsync(DiscordGuild guild,
         DiscordRole role)
     {
@@ -58,12 +64,39 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
                     or DiscordChannelType.Category
                     or DiscordChannelType.GuildForum
                     or DiscordChannelType.GuildMedia:
-                    yield return await OverwriteChannelAsync(channel, role, PermissionValues.LockPermissions);
+                    yield return Both(channel, await OverwriteBotAsync(channel, guild.CurrentMember),
+                        await OverwriteChannelAsync(channel, role, PermissionValues.LockPermissions));
                     break;
                 case DiscordChannelType.Voice or DiscordChannelType.Stage:
-                    yield return await OverwriteChannelAsync(channel, role, PermissionValues.VoiceLockPermissions);
+                    yield return Both(channel, await OverwriteBotAsync(channel, guild.CurrentMember),
+                        await OverwriteChannelAsync(channel, role, PermissionValues.VoiceLockPermissions));
                     break;
             }
+    }
+
+    private static OverwriteChannelResult Both(DiscordChannel channel, OverwriteChannelResult bot,
+        OverwriteChannelResult muteRole) =>
+        new() { WasSuccessful = bot.WasSuccessful && muteRole.WasSuccessful, Channel = channel };
+
+    /// <summary>
+    ///     The bot's member overwrite allows what locks and mutes need (<see cref="BotOverwrite" />, spec 3.5 OQ-10),
+    ///     keeping whatever else it says. Already set: no request.
+    /// </summary>
+    private static async Task<OverwriteChannelResult> OverwriteBotAsync(DiscordChannel channel, DiscordMember bot)
+    {
+        var existing = channel.PermissionOverwrites.FirstOrDefault(x => x.Id == bot.Id);
+        var current = new Overwrite(existing?.Allowed ?? DiscordPermissions.None,
+            existing?.Denied ?? DiscordPermissions.None);
+        if (BotOverwrite.IsSet(current))
+            return new OverwriteChannelResult { WasSuccessful = true, Channel = channel };
+
+        var merged = BotOverwrite.Merge(current);
+        return await DiscordRetryPolicy.RetryDiscordRead(async _ =>
+        {
+            await channel.AddOverwriteAsync(bot, merged.Allowed, merged.Denied,
+                "So locks and mutes work in this channel");
+            return new OverwriteChannelResult { WasSuccessful = true, Channel = channel };
+        }, new OverwriteChannelResult { WasSuccessful = false, Channel = channel });
     }
 
     /// <summary>Denies <paramref name="mutedPermissions" /> to the role, keeping whatever else its overwrite says.</summary>

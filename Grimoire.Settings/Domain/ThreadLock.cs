@@ -20,6 +20,11 @@ public sealed record ThreadLock(
     DateTimeOffset EndTime,
     ItemState State)
 {
+    /// <summary>
+    ///     Never retried; an Expired lock's failure says its thread was deleted (spec 3.5, OQ-8). None otherwise.
+    /// </summary>
+    public OutboxRetry Retry { get; init; } = OutboxRetry.None;
+
     public bool InForce => this.State.InForce;
 
     public Fin<ThreadLock> Activate(DateTimeOffset at)
@@ -32,36 +37,8 @@ public sealed record ThreadLock(
         => this.State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
-/// <summary>A thread lock to record: checked, with no id yet.</summary>
-public sealed record NewThreadLock
-{
-    private NewThreadLock(ModeratorId moderatorId, ModerationReason? reason, ChannelId channelId, GuildId guildId,
-        DateTimeOffset setAt, DateTimeOffset endTime)
-    {
-        this.ModeratorId = moderatorId;
-        this.Reason = reason;
-        this.ChannelId = channelId;
-        this.GuildId = guildId;
-        this.SetAt = setAt;
-        this.EndTime = endTime;
-    }
-
-    public ModeratorId ModeratorId { get; }
-    public ModerationReason? Reason { get; }
-    public ChannelId ChannelId { get; }
-    public GuildId GuildId { get; }
-    public DateTimeOffset SetAt { get; }
-    public DateTimeOffset EndTime { get; }
-
-    public static Validation<Error, NewThreadLock> Create(
-        ModeratorId moderatorId,
-        ModerationReason? reason,
-        ChannelId channelId,
-        GuildId guildId,
-        DateTimeOffset setAt,
-        DateTimeOffset endTime)
-        => endTime <= setAt
-            ? new Invalid("End time must be after the lock's set time.")
-            : Success<Error, NewThreadLock>(new NewThreadLock(moderatorId, reason, channelId, guildId,
-                ItemState.Stored(setAt), endTime));
-}
+/// <summary>
+///     A thread lock to record. It's recorded Active: nothing is sent to Discord, the bot enforces it from the commit
+///     (spec 3.5, OQ-1). Can't fail (TD-5).
+/// </summary>
+public sealed record NewThreadLock(LockOrder Order);

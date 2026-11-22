@@ -34,11 +34,20 @@ public sealed class DurationArgumentConverter
     public Task<Optional<DurationText>> ConvertAsync(ConverterContext context)
     {
         var word = context.Argument?.ToString() ?? string.Empty;
-        if (context is TextConverterContext text && word.Length > 0 && word.All(char.IsAsciiDigit)
-            && NextWord(text) is { } next && ModerationDuration.UnitOf(next).IsSome && text.NextArgument())
-            word = $"{word} {text.Argument}";
-        return Task.FromResult(FromValue(new DurationText(word)));
+        return Task.FromResult(FromValue(new DurationText(context is TextConverterContext text
+            ? ReadLength(text, word)
+            : word)));
     }
+
+    /// <summary>
+    ///     A length starting at <paramref name="word" />, the current word: a bare number takes the next word too when
+    ///     it's a unit. Shared with <c>/Lock</c>'s converter (spec 3.5, section 2.1.2).
+    /// </summary>
+    internal static string ReadLength(TextConverterContext text, string word) =>
+        word.Length > 0 && word.All(char.IsAsciiDigit)
+        && NextWord(text) is { } next && ModerationDuration.UnitOf(next).IsSome && text.NextArgument()
+            ? $"{word} {text.Argument}"
+            : word;
 
     /// <summary>The word after the current one, without moving to it. Null at the end.</summary>
     private static string? NextWord(TextConverterContext context)

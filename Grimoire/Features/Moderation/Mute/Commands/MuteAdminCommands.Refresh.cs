@@ -10,7 +10,7 @@ namespace Grimoire.Features.Moderation.Mute.Commands;
 public partial class MuteAdminCommands
 {
     [Command("Refresh")]
-    [Description("Refreshes the permissions of the currently configured mute role.")]
+    [Description("Refreshes the mute role's permissions, and mine, so mutes and locks work in every channel.")]
     public async Task RefreshMuteRoleAsync(CommandContext ctx)
     {
         await ctx.DeferResponseAsync();

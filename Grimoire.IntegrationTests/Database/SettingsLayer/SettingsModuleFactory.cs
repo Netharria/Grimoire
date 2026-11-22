@@ -35,8 +35,8 @@ internal static class SettingsModuleFactory
     }
 
     /// <summary>
-    ///     The module as production builds it: documents through the live capability (Dapper, the settings cache), mutes
-    ///     and locks through EF.
+    ///     The module as production builds it: documents through the live capability (Dapper, the settings cache), the
+    ///     remaining mute methods through EF.
     /// </summary>
     /// <param name="isDown">While it returns true, every database call fails, as in an outage.</param>
     internal static SettingsModule Create(string connectionString, Func<bool>? isDown = null)
@@ -55,7 +55,7 @@ internal static class SettingsModuleFactory
             new NpgsqlDatabaseIO(_sources.GetOrAdd(connectionString, NpgsqlDataSource.Create)), isDown);
         var settings = new LiveSettingsIO(database, DatabaseRuntime.Telemetry, caches,
             NullLogger<LiveSettingsIO>.Instance);
-        return new SettingsModule(settings, mockFactory, caches, NullLogger<SettingsModule>.Instance);
+        return new SettingsModule(settings, mockFactory, NullLogger<SettingsModule>.Instance);
     }
 
     private static SettingsDbContext CreateDbContext(string connectionString)

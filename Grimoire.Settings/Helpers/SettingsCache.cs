@@ -11,7 +11,7 @@ namespace Grimoire.Settings.Helpers;
 
 /// <summary>
 ///     The settings cache (spec 3.1, section 3.4): one named FusionCache, configured once in
-///     <c>AddSettingsServices</c>, shared by <c>ISettingsIO</c> and the bridge's thread lock set.
+///     <c>AddSettingsServices</c>, used by <c>ISettingsIO</c>. Thread locks keep their own in-memory index (spec 3.5).
 /// </summary>
 public static class SettingsCache
 {
@@ -31,6 +31,4 @@ public static class SettingsCache
 
     /// <summary>One entry per guild and document (C13, C14), so a disabled module's document is never cached.</summary>
     public static string Document(SettingsDocument document, GuildId guildId) => $"Settings_{document}_{guildId}";
-
-    public static string ThreadLocks(GuildId guildId) => $"ThreadLocks_{guildId}";
 }

@@ -129,6 +129,57 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 guild, BotPermission: "Manage Roles", AboutRoleOrder: true), guild, user, role,
             (member, found) => member.RevokeRoleAsync(found, Reason(reason)));
 
+    /// <summary>
+    ///     From DSharpPlus's cached channel and member (REST when it has neither). Today's <c>PermissionsFor</c>;
+    ///     DSharpPlus 02621 makes it internal, and plan 4.3 changes this one call to <c>GetPermissionsForMemberAsync</c>.
+    /// </summary>
+    public IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
+        from found in this.Guild(guild)
+        from target in this.Channel(channel)
+        from permissions in Call(new DiscordOperation("Discord.PermissionsIn", "look up that member", "that member",
+                guild, channel),
+            async _ => target.PermissionsFor(await found.GetMemberAsync(user.Value)))
+        select permissions;
+
+    public IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel) =>
+        this.Channel(channel).Map(found => toSeq(found.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
+
+    public IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason) =>
+        from found in this.Guild(guild)
+        from target in this.Channel(channel)
+        from _ in Call(Operation(target, "Discord.SetEveryoneOverwrite", $"change the permissions of <#{channel.Value}>",
+                $"<#{channel.Value}>", "Manage Roles"),
+            async _ =>
+            {
+                await target.AddOverwriteAsync(found.EveryoneRole, overwrite.Allowed, overwrite.Denied, reason);
+                return unit;
+            })
+        select unit;
+
+    /// <summary>A reaction, message or channel that's already gone counts as removed.</summary>
+    public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,
+        string reason) =>
+        Attempt(ChannelOperation(channel), _ => this.Client.GetChannelAsync(channel.Value)).Bind(found => found.Match(
+            Fail: AlreadyGoneIsDone,
+            Succ: value => Attempt(
+                    Operation(value, "Discord.DeleteReaction", "remove that reaction", "that reaction",
+                        "Manage Messages"),
+                    async _ =>
+                    {
+                        var target = await value.GetMessageAsync(message.Value);
+                        var reactor = await this.Client.GetUserAsync(user.Value);
+                        await (emoji switch
+                        {
+                            ReactionEmoji.Custom custom => target.DeleteReactionAsync(custom.Id.Value, reactor,
+                                reason),
+                            ReactionEmoji.Standard standard => target.DeleteReactionAsync(
+                                DiscordEmoji.FromUnicode(standard.Value), reactor, reason),
+                            _ => throw new UnreachableException($"Unhandled emoji {emoji}.")
+                        });
+                        return unit;
+                    })
+                .Bind(deleted => deleted.Match(Succ: IO.pure, Fail: AlreadyGoneIsDone))));
+
     public IO<Seq<GuildId>> JoinedGuilds =>
         IO.lift(() => toSeq(this.Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));
 

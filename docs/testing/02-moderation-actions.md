@@ -1,11 +1,11 @@
 # 02 - Moderation Actions
 
 Scope: `/Ban`, `/Unban`, `/Kick`, `/Warn`, `/Mute`, `/Unmute`, `/Lock`, `/Unlock`; `/Mutes` (Create, Set, View,
-Refresh); the ban added/removed events; the mute rejoin handler and startup check (`MuteEvents`); `MuteProcessor` and `LockBackgroundTasks`
-expiry; `LockedThreadEvents`.
+Refresh); the ban added/removed events; the mute rejoin handler and startup check (`MuteEvents`); `MuteProcessor` and `LockProcessor`
+expiry; `ThreadLockEvents`.
 
-Source: `Grimoire/Features/Moderation/{Ban,Kick,Warn,Mute,Lock}/`, `Grimoire/Utilities/ExpiredItemTriage.cs`,
-`Grimoire/Utilities/GenericBackgroundService.cs`, `Grimoire.Settings/Services/SettingsModule.Moderation.{Mutes,Locks}.cs`.
+Source: `Grimoire/Features/Moderation/{Ban,Kick,Warn,Mute,Lock}/`,
+`Grimoire/Utilities/GenericBackgroundService.cs`, `Grimoire.Settings/Services/SettingsModule.Moderation.Mutes.cs`.
 Sins admin (`/SinLog`, `/Pardon`, ...) is area 03; the `/Diagnostics` commands are area 04.
 
 Do the standard preflight from `00-environment.md` first. Also:
@@ -31,20 +31,19 @@ Do the standard preflight from `00-environment.md` first. Also:
 | `/Warn user reason` | ManageMessages (`RequirePermissions`) | none | Sin (Warn) + reason | public embed, then DM | yes |
 | `/Mute user duration [reason]` (duration: `5m`, `2h`, `7d`, `5 minutes`) | ManageMessages | ManageRoles | Sin (Mute) + `Mutes` row | DM, then the public embed | yes |
 | `/Unmute user` | ManageMessages | ManageRoles | mute row moves to `Removed` | public embed, then DM | yes |
-| `/Lock duration_type duration_amount [channel] [reason]` | ManageMessages (`RequirePermissions`) | ManageChannels | `ChannelLocks` / `ThreadLocks` row | public text | yes |
-| `/Unlock [channel]` | ManageMessages | ManageChannels | unlock row | public text | yes |
+| `/Lock duration [channel] [reason]` (text: `!lock [#channel] 2h [reason]`) | ManageMessages (`RequirePermissions`) | ManageChannels, ManageRoles | `ChannelLocks` / `ThreadLocks` row | public embed | yes (same embed) |
+| `/Unlock [channel] [reason]` | ManageMessages | ManageChannels, ManageRoles | the row moves to `Removed` | public embed | yes (same embed) |
 | `/Mutes Create` | ManageGuild | ManageRoles | mute role setting | several public messages + diagnostics follow-up | yes |
 | `/Mutes Set role` | ManageGuild | ManageRoles | mute role setting | public text | yes |
 | `/Mutes View` | ManageGuild | ManageRoles | none | ephemeral embed | no |
 | `/Mutes Refresh` | ManageGuild | ManageRoles | none | several messages + diagnostics follow-up | no |
 
-All of these are `RequireGuild` and `RequireModuleEnabled(Moderation)`. `DurationType` is Minutes / Hours / Days.
-`duration_amount` has a minimum of 0, not 1. Ban, Kick, Warn and Mute all `DeferResponseAsync` first, so a check
+All of these are `RequireGuild` and gated on Moderation. `/Mute` and `/Lock` take one `duration` option (`10m`, `2h`,
+`7d`), checked by validation from 1 to 36,500 of a unit. Ban, Kick, Warn and Mute all `DeferResponseAsync` first, so a check
 failure shows as the yellow embed rather than an interaction error.
 
-Background tasks: `MuteProcessor` and `LockBackgroundTasks` tick every 5 s (plus a random start-up delay of up
-to 5 s). `LockBackgroundTasks` retries a failed item with backoff: 30 s, then doubling up to 15 min. `MuteProcessor`
-keeps its retries on the mute's row (spec 3.4): an expiry is retried at about 1, 5 and 15 minutes and then given up,
+Background tasks: `MuteProcessor` and `LockProcessor` tick every 5 s (plus a random start-up delay of up
+to 5 s). Both keep their retries on the row (specs 3.4 and 3.5); for `MuteProcessor`: an expiry is retried at about 1, 5 and 15 minutes and then given up,
 a mute that couldn't be applied at 1, 5 and 15 minutes and then hourly until its end. Use 1-minute durations and allow
 about 10 s after expiry before asserting.
 
@@ -286,42 +285,46 @@ Use 1-minute mutes. Console at Debug for `Grimoire.Features.Moderation.Mute`.
 
 ## I. `/Lock` and `/Unlock`
 
-Use `#locktest` unless stated. Verify the lock by having `user1` try to send a message and add a reaction.
+Use `#locktest` unless stated. Verify the lock by having `user1` try to send a message and add a reaction. Since spec
+3.5 the replies are embeds ("Lock": Channel, Moderator, Length, then Reason and, when the lock isn't on yet, Status;
+"Unlock": Channel, Moderator, Reason), posted to the mod log too. Refusals are ephemeral. The length is one
+`duration` option (`10m`, `2h`, `7d`, `5 minutes`) with suggestions, as for `/Mute`. As text the target comes first:
+`!lock [#channel] 2h [reason]` and `!unlock [#channel] [reason]`; a channel is a mention, link or id, never a name.
 
 ### I1. Text channel locks
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-144 | `#locktest` has **no** `@everyone` overwrite | `mod` runs `/Lock duration_type:Minutes duration_amount:2` in `#locktest` (no channel option) | "#locktest has been locked for 2 Minutes". `@everyone` overwrite now denies Send Messages, Send in Threads, TTS, Add Reactions. `user1` cannot post or react. Admin/mod still can | `ChannelLocks`: an `Active` row, `EndTime` now+2 min, previous allowed/denied = 0. `#modlog` "#locktest has been locked for 2 Minutes by @mod" |
-| MOD-145 | Same, with `reason:"raid"` | Lock | Log line ends "for raid" | `ChannelLocks` row has the reason |
+| MOD-144 | `#locktest` has **no** `@everyone` overwrite | `mod` runs `/Lock duration:2m` in `#locktest` (no channel option) **[auto]** `LockCommandTests.Lock_DeniesTheLockPermissions_RecordsAndLogsIt` | "Lock" embed: Channel #locktest, Length 2 Minutes. `@everyone` overwrite now denies Send Messages, Send in Threads, TTS, Add Reactions. `user1` cannot post or react. Admin/mod still can | `ChannelLocks`: an `Active` row, `EndTime` its `SetAt` + 2 min, previous allowed/denied = 0. The same embed in `#modlog` |
+| MOD-145 | Same, with `reason:"raid"` | Lock | Reason field "raid"; the overwrite's audit-log reason "Locked by mod: raid" | `ChannelLocks` row has the reason |
 | MOD-146 | none | Lock with `channel:#locktest` while running in `#general` | Locks `#locktest` | row for `#locktest` |
 | MOD-147 | `#locktest` has an `@everyone` overwrite **allowing** Send Messages and denying Attach Files | Lock | Send Messages flips to deny; **Attach Files stays denied** | Previous allowed has Send Messages bit recorded |
 | MOD-148 | `#locktest` has `@everyone` deny Add Reactions already | Lock then Unlock | After unlock the deny on Add Reactions is still there (restored to previous state, not cleared) | Recorded previous denied contains the bit |
-| MOD-149 | Locked (MOD-144) | `/Unlock channel:#locktest` | "#locktest has been unlocked". Overwrite restored exactly to its pre-lock state (removed bits gone, previously allowed bits back). `user1` can post again | The lock row moves to `Removed`. `#modlog` "@mod unlocked #locktest" |
-| MOD-150 | `#locktest` not locked | `/Unlock` | "#locktest is not locked." | none |
-| MOD-151 | Locked; run `/Lock` again with a longer duration | Second lock | Reply "locked for N ...". Overwrite still locked. **Original previous permissions are preserved** (a later unlock restores the true pre-lock state, not the locked state) | The first lock row moves to `Removed`; a new `Active` row has the **first** row's previous allowed/denied values and the new `EndTime` |
+| MOD-149 | Locked (MOD-144) | `/Unlock channel:#locktest reason:all clear` **[auto]** `LockCommandTests.Unlock_RestoresThePreLockState_AndKeepsLaterUnrelatedChanges` | "Unlock" embed with the reason. Overwrite restored exactly to its pre-lock state. `user1` can post again | The lock row moves to `Removed` with the moderator and the reason. The same embed in `#modlog` |
+| MOD-150 | `#locktest` not locked | `/Unlock` | "#locktest is not locked.", yellow, ephemeral | none |
+| MOD-151 | Locked; run `/Lock` again with a longer duration **[auto]** `LockCommandTests.LockingTwice_KeepsTheOriginalState_ForTheUnlock` | Second lock | Reply with the new Length. Overwrite still locked, no overwrite request sent. **Original previous permissions are preserved** | The first lock row moves to `Removed`; a new row has the **first** row's previous allowed/denied values and the new `EndTime` |
 | MOD-152 | Continue MOD-151 | `/Unlock` | Overwrite equals the original pre-lock state | unlock row |
 | MOD-153 | Locked | Manually change the `@everyone` overwrite for an unrelated bit (e.g. deny Embed Links), then `/Unlock` | Embed Links deny stays; only lock bits revert | unlock row |
 | MOD-154 | none | `/Lock ... channel:` a **category** | Category overwrite denies the text lock set and the voice set (Connect, Speak, Send Messages, Send TTS Messages, Add Reactions); channels that sync with the category, text and voice alike, become locked; channels with their own `@everyone` overwrite do not. Note which | `ChannelLocks` row for the category |
 | MOD-155 | none | `/Lock ... channel:` a **forum** channel | Lock recorded; verify whether users can still create posts (lock permissions are SendMessages / SendThreadMessages / TTS / AddReactions, not Create Posts). Record | row |
-| MOD-156 | none | `/Lock` with a voice or stage channel **[auto]** `LockCommandTests.Lock_OfAVoiceOrStageChannel_DeniesTheVoiceSet` and `LockCommandTests.Unlock_OfAVoiceChannel_RestoresItsVoiceBits` | Locked: `@everyone` is denied Connect, Speak, Send Messages, Send TTS Messages and Add Reactions. `/Unlock` puts those bits back as they were | `ChannelLocks` row |
-| MOD-157 | none | `/Lock ... duration_amount:0` **[auto]** `LockCommandTests.LockAndUnlock_AreRegisteredWithTheirLimits`. Since KI-07 the minimum is 1, so Discord refuses 0 | Accepted; the channel is locked, then unlocked on the next tick. Check the "expired" messages (MOD-178) | row with `EndTime` about now |
-| MOD-158 | none | `/Lock` with `duration_amount:-1` | Client rejects | none |
+| MOD-156 | none | `/Lock` with a voice or stage channel **[auto]** `LockCommandTests.Lock_OfAVoiceChannel_DeniesTheVoiceSet` | Locked: `@everyone` is denied Connect, Speak, Send Messages, Send TTS Messages and Add Reactions. `/Unlock` puts those bits back as they were | `ChannelLocks` row |
+| MOD-157 | none | `/Lock duration:0m`, `duration:5` (no unit), `duration:36501d` **[auto]** `LockRequestTests.ABadLength_IsRefused` | Refused before anything, red: "Give the length as a number and a unit, such as 10m, 2h or 7d." or "A mute or lock lasts from 1 to 36500 minutes, hours or days." | none |
+| MOD-158 | none | `/Lock` on an announcement channel by id as text (`!lock <id> 2h`) | "I can't lock announcement channels.", red | none |
 
 ### I2. Thread locks
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-159 | A public thread in `#general` with `user1` and `mod` in it | `mod` runs `/Lock ... channel:<thread>` (2 min) | Reply "<thread> has been locked for 2 Minutes". Thread is **not** archived or locked in Discord; the bot enforces it: a message from `user1` is deleted right after posting (audit reason "Thread is locked.") | `ThreadLocks` row. Mod-log line |
+| MOD-159 | A public thread in `#general` with `user1` and `mod` in it | `mod` runs `/Lock ... channel:<thread>` (2 min) **[auto]** `LockCommandTests.ThreadLockAndUnlock_ReplyAndRecord` | "Lock" embed. Thread is **not** archived or locked in Discord; the bot enforces it: a message from `user1` is deleted right after posting (audit reason "Thread is locked.") | `ThreadLocks` row, `Active` at once (spec 3.5, OQ-1). Mod-log embed |
 | MOD-160 | as MOD-159 | `user1` adds a reaction in the locked thread | Reaction is removed | none |
 | MOD-161 | as MOD-159 | `mod` (ManageMessages) and `admin` post and react | Messages and reactions stay | none |
-| MOD-162 | as MOD-159 | Bot's own message in the thread (e.g. another command reply) | Check whether the bot's own messages are deleted (bot member without ManageMessages in the thread would be). Record | none |
-| MOD-163 | as MOD-159 | `/Unlock channel:<thread>` (or run inside the thread) | "<thread> has been unlocked". `user1` can post again | Thread lock row `Removed`. Mod-log line |
-| MOD-164 | Thread not locked | `/Unlock channel:<thread>` | "<thread> is not locked." | none |
+| MOD-162 | as MOD-159 | Bot's own message in the thread (e.g. another command reply, the expiry notice) | Stays: the bot is exempt. Another bot without Manage Messages is not (KI-12) | none |
+| MOD-163 | as MOD-159 | `/Unlock channel:<thread>` (or run inside the thread) | "Unlock" embed. `user1` can post again | Thread lock row `Removed`. Mod-log embed |
+| MOD-164 | Thread not locked | `/Unlock channel:<thread>` | "<thread> is not locked.", yellow, ephemeral | none |
 | MOD-165 | Private thread | Repeat MOD-159..163 | Same behaviour | rows |
 | MOD-166 | A thread in a forum channel | Lock and post as `user1` | Same behaviour | row |
-| MOD-167 | Thread locked twice | Lock again with a different duration | Second row created; the newest row wins | two `ThreadLocks` rows |
-| MOD-168 | Moderation disabled while a thread is locked | `user1` posts in the thread | The event never checks the module flag, so the message is still deleted. Record what happens (observation 12) | none |
+| MOD-167 | Thread locked twice | Lock again with a different duration | The first row `Removed`, the second `Active`; the later end applies | two `ThreadLocks` rows |
+| MOD-168 | Moderation disabled while a thread is locked | `user1` posts in the thread **[auto]** `ThreadLockTests.WithModerationDisabled_MessagesInALockedThreadStay` | The message stays (KI-12) | none |
 
 ### I3. Permission checks
 
@@ -331,28 +334,45 @@ Use `#locktest` unless stated. Verify the lock by having `user1` try to send a m
 | MOD-170 | `user1` has ManageMessages only | `/Lock ...` | Allowed (gate is ManageMessages) | row |
 | MOD-171 | none | `owner` / `admin` | Allowed | row |
 | MOD-172 | Bot lacks ManageChannels | `/Lock` and `/Unlock` | Bot-permission check message | No rows |
-| MOD-173 | Bot has ManageChannels but **not** ManageRoles (needed to change permission overwrites) | `/Lock` on `#locktest` | Discord may refuse (403): bot-missing-permissions embed. **A `ChannelLocks` row is saved before the overwrite is applied** (observation 6). Verify with SQL and fix the permission | Row exists; overwrite unchanged |
-| MOD-174 | Channel where the bot has no access (`#private`) | `/Lock channel:#private` | 403 as above | Row exists |
+| MOD-173 | Bot has ManageChannels but **not** ManageRoles | `/Lock` and `/Unlock` on `#locktest` **[auto]** `LockCommandTests.WithoutManageRoles_IsRefused` | Bot-permission check message, for both commands (KI-102) | No rows; overwrite unchanged |
+| MOD-174 | Channel where the bot has no access (`#private`) | `/Lock channel:#private` **[auto]** `LockCommandTests.Lock_OfAChannelTheBotCantSee_IsRefusedBeforeAnythingIsRecorded` | "I can't lock or unlock #private: I need **View Channel** there. `/Mutes Refresh` gives me what locks need on every channel.", red, ephemeral; a guild issue | **No** row, no overwrite request |
 | MOD-175 | Moderation disabled | `/Lock` and `/Unlock` | "This module is disabled in this server." | none |
 | MOD-176 | none | Lock in Test-A, check `#general` in Test-B | Test-B unaffected | Row has Test-A guild id |
-| MOD-177 | Restore the bot's permission after MOD-173, channel has a stale row from the failed lock | `/Unlock` | Overwrite is reverted (already at the pre-lock state), unlock row saved, "has been unlocked". Verify no permission corruption | unlock row |
+| MOD-177 | Bot lacks Manage Messages in a thread's channel | `/Lock channel:<thread>` **[auto]** `LockCommandTests.Lock_OfAThread_WithoutManageMessages_IsRefused` | "I can't lock or unlock <thread>: I need **Manage Messages** there. …", red, ephemeral | No row |
 
-### I4. Lock expiry (`LockBackgroundTasks`)
+### I4. Lock expiry (`LockProcessor`)
+
+`LockProcessor` ticks every 5 s. A refused restore is retried at about 1, 5 and 15 minutes, then given up; a lock that
+couldn't be applied at 1, 5 and 15 minutes, then hourly until its end. The tries are on the row (`Attempts`,
+`NextAttemptAt`, `LastFailure`), so a restart keeps them.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| MOD-178 | `#locktest` locked for 1 minute | Wait about 1 min 10 s | Overwrite restored to the pre-lock state. Embed "Lock on #locktest has expired." is posted **in `#locktest`** and in `#modlog` | The lock row moves to `Expired` (an expiry records no moderator or reason, spec 2.2) |
-| MOD-179 | Thread locked for 1 minute | Wait | "Lock on <thread> has expired." posted in the thread and mod log. `user1` can post again | The thread lock row moves to `Expired` |
-| MOD-180 | Locked; `mod` runs `/Unlock` before expiry | Wait past `EndTime` | No expiry message (record superseded) | no new rows |
-| MOD-181 | Locked twice (MOD-151), first end time passes, second later | Wait through the first `EndTime` | Channel stays locked (newest row wins). Unlocks at the second end | one unlock row after the second `EndTime` |
-| MOD-182 | Locked 1 min; delete `#locktest` in Discord | Wait | Nothing to unlock; the record is closed as `Expired` with no messages sent | Lock row `Expired` |
-| MOD-183 | Thread locked 1 min; delete the thread | Wait | Same, "Thread no longer exists." | Thread lock row `Expired` |
-| MOD-184 | Locked 1 min; remove the bot's ManageRoles or ManageChannels | Wait | Overwrite change refused; `CannotUnlockChannel` guild issue reported; channel stays locked | **No** unlock row; retried with backoff |
-| MOD-185 | Continue MOD-184, restore permission | Wait up to the retry window (30 s, 60 s, ...) | Overwrite reverted, messages sent | Lock row `Expired` |
-| MOD-186 | Locked channel where the `@everyone` overwrite was deleted by hand | Wait for expiry | Overwrite recreated as neutral or removed; no exception | unlock row |
-| MOD-187 | Bot stopped during lock and expiry | Start the bot after `EndTime` | Lock lifted on the first ticks | unlock row |
-| MOD-188 | Lock row for a guild the bot left | Wait | Untouched, no repeated Discord calls | row remains |
-| MOD-189 | `duration_amount:0` lock (MOD-157) | Wait | Lock lifted within about 10 s; "expired" messages posted | unlock row |
+| MOD-178 | `#locktest` locked for 1 minute | Wait about 1 min 10 s **[auto]** `LockExpiryTests.ExpiredChannelLock_IsReverted_Announced_AndClosed` | Overwrite restored to the pre-lock state. Embed "Lock on #locktest has expired." is posted **in `#locktest`** and in `#modlog` | The lock row moves to `Expired` |
+| MOD-179 | Thread locked for 1 minute | Wait **[auto]** `LockExpiryTests.ExpiredThreadLock_IsLifted_AndAnnounced` | "Lock on <thread> has expired." posted in the thread and mod log. `user1` can post again (already at the end time, before the tick) | The thread lock row moves to `Expired` |
+| MOD-180 | Locked; `mod` runs `/Unlock` before expiry | Wait past `EndTime` | No expiry message | no new rows |
+| MOD-181 | Locked twice (MOD-151), first end time passes, second later | Wait through the first `EndTime` | Channel stays locked (the first was `Removed` by the second). Unlocks at the second end | `Expired` after the second `EndTime` |
+| MOD-182 | Locked 1 min; delete `#locktest` in Discord | Wait **[auto]** `LockExpiryTests.ExpiredLockOnADeletedChannel_IsClosedQuietly` | Nothing to unlock; no messages sent | Lock row `Expired`, `LastFailure` `TargetGone` |
+| MOD-183 | Thread locked 1 min; delete the thread | Wait | Same | Thread lock row `Expired`, `TargetGone` |
+| MOD-184 | Locked 1 min; remove the bot's Manage Roles | Wait **[auto]** `LockExpiryTests.ExpiredLock_ThatCannotBeReverted_ReportsAnIssue_AndBacksOffOnTheRow` | Overwrite change refused; `lock.cannot-unlock` guild issue; channel stays locked. After about 15 minutes: the red "Lock ended … Run `/Unlock` on it once I have **Manage Roles** there." log | `Attempts` counting up, then `Expired` with `Refused` |
+| MOD-185 | Continue MOD-184, restore the permission before the give-up | Wait for the next try | Overwrite reverted, messages sent | Lock row `Expired` |
+| MOD-186 | Locked channel where the `@everyone` overwrite was deleted by hand | Wait for expiry | The captured bits come back on a new overwrite; no exception | `Expired` |
+| MOD-187 | Bot stopped during lock and expiry | Start the bot after `EndTime` | Lock lifted on the first ticks | `Expired` |
+| MOD-188 | Lock row for a guild the bot left **[auto]** `LockExpiryTests.ExpiredLock_InAGuildTheBotLeft_IsKept` | Wait | Untouched, no Discord calls | row remains |
+| MOD-189 | A lock queued (MOD-207) whose end passes before it could be applied | Wait | "Lock on #x ended before it could be applied." in the mod log; nothing in the channel | `Expired` |
+
+### I5. Added in spec 3.5
+
+| ID | Precondition | Action | Expected Discord result | Expected DB / log |
+|----|--------------|--------|-------------------------|-------------------|
+| MOD-206 | none | Text in `#locktest`: `!lock 2h raid in progress`, `!lock #general 2h raid`, `!lock 1h general bad behaviour` **[auto]** `LockCommandTests.Lock_AsText_ReadsTheTargetFirst_AndKeepsTheWholeReason` | Public replies. The first locks `#locktest` ("raid in progress"); the second `#general` ("raid"); the third `#locktest`, reason "general bad behaviour" (a name is never a target) | rows |
+| MOD-207 | Remove the bot's Manage Roles right after `/Lock` passes its checks, or block the PUT | `/Lock` **[auto]** `LockCommandTests.Lock_ThatDiscordRefusesAnyway_IsQueued` | Status "Queued: I'm not allowed to change this channel's permissions. I'll keep trying until the lock ends."; `lock.cannot-lock` on the processor's retries; applied once the permission is back ("Lock on #x is now in force.") | `Pending` with `Attempts` counting up, then `Active` |
+| MOD-208 | MOD-184 gave up (the row is `Expired` with `Refused`), the permission restored | `/Unlock channel:#locktest` **[auto]** `UnlockChannelTests.AGaveUpExpiry_IsRestored_WithoutARowChange` | "Unlock" embed; the overwrite is restored from the row (OQ-7) | no row changes |
+| MOD-209 | The bot has no Connect or Speak in the server, and no overwrite of its own in `voice` | `/Lock channel:voice` **[auto]** `LockCommandTests.Lock_OfAVoiceChannel_WithoutConnect_IsRefused_UntilMutesRefresh` | "I can't lock or unlock #voice: I need **Connect** there. …" (OQ-6) | none |
+| MOD-210 | Continue MOD-209 | `/Mutes Refresh`, then `/Lock channel:voice` | Refresh gives the bot its own overwrite on every channel (Manage Roles, View Channel, Send Messages, Embed Links, Add Reactions, Manage Messages; spec 3.5, section 2.7). The lock then works | the bot's member overwrite on each channel |
+| MOD-211 | `pk` proxies a message in a locked thread | Post as `pk` **[auto]** `PluralKitAcrossFeaturesTests.InALockedThread_TheProxyIsDeletedToo` | The original and the proxy are both deleted (KI-112) | none |
+| MOD-212 | Message Log on with a delete log | `user1` posts in a locked thread **[auto]** `ThreadLockTests.ADeleteByTheLock_IsLoggedWithTheBotAsTheDeleter` | The delete log shows "Deleted By @Grimoire (thread locked)" (Q15) | `MessageDeletedByModeratorEntry` with the bot; no audit-log read |
+| MOD-213 | none | Text `!lock 2h` run in the channel it locks, with the bot lacking its own overwrite there | Check that the reply posts; record the result (spec 3.5, section 2.1) | row |
 
 ---
 
@@ -469,7 +489,7 @@ Integration tests in `Grimoire.IntegrationTests/Moderation/` now cover these cas
 
 - Done in spec 3.4, as unit tests: `MuteRolesTests`, `UnmuteCaseTests`, `MuteProcessorTests`, `MuteRejoinedTests`
   and `MuteRestoreTests` (MOD-90 to MOD-140, MOD-200 to MOD-204), `MuteSqlTests` for the statements.
-- `ExpiredItemTriage.For`: all four (in-guild, target-exists) combinations (MOD-127, 136, 139, 182).
+- The processors' due queries take only the bot's guilds (MOD-139, MOD-188); a gone member or channel is stored as `TargetGone` (MOD-127, MOD-182).
 - `SettingsModule` lock state: re-lock keeps the **original** previous allowed/denied (MOD-151, 152); unlock of an
   unlocked channel returns NotFound (MOD-150, 164); expired-lock queries return only the newest row.
 - `PermissionsExtensions` lock helpers (`RevokeLockPermissions`, `SetLockPermissions`, `RevertLockPermissions`,

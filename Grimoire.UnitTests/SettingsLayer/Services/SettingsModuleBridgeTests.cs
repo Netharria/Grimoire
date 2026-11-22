@@ -9,26 +9,22 @@ using System.Text.Json;
 using Grimoire.Settings;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
-using Grimoire.Settings.Helpers;
 using Grimoire.Settings.Services;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
 /// <summary>The bridge for unported callers (spec 3.1, section 2.5), over <see cref="FakeSettings" />.</summary>
-public sealed class SettingsModuleBridgeTests : IDisposable
+public sealed class SettingsModuleBridgeTests
 {
     private static readonly GuildId Guild = new(10);
     private static readonly ModeratorId Moderator = new(30);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private readonly Journal _journal = new();
-    private readonly ServiceProvider _services;
     private readonly FakeSettings _settings;
     private readonly SettingsModule _module;
     private readonly RecordingLogger<SettingsModule> _logger = new();
@@ -36,14 +32,8 @@ public sealed class SettingsModuleBridgeTests : IDisposable
     public SettingsModuleBridgeTests()
     {
         this._settings = new FakeSettings(this._journal);
-        var services = new ServiceCollection();
-        services.AddFusionCache(SettingsCache.Name);
-        this._services = services.BuildServiceProvider();
-        this._module = new SettingsModule(this._settings, new NoDatabase(),
-            this._services.GetRequiredService<IFusionCacheProvider>(), this._logger);
+        this._module = new SettingsModule(this._settings, new NoDatabase(), this._logger);
     }
-
-    public void Dispose() => this._services.Dispose();
 
     [Fact]
     public async Task General_IsOn_WithoutARead()

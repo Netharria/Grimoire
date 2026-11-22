@@ -23,6 +23,9 @@ public sealed record ChannelLock(
     PreviouslyDeniedPermissions PreviouslyDenied,
     ItemState State)
 {
+    /// <summary>The outbox's progress on it (TD-4, spec 3.5). None for a lock nothing has had to retry.</summary>
+    public OutboxRetry Retry { get; init; } = OutboxRetry.None;
+
     public bool InForce => this.State.InForce;
 
     public Fin<ChannelLock> Activate(DateTimeOffset at)
@@ -35,47 +38,43 @@ public sealed record ChannelLock(
         => this.State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
-/// <summary>A channel lock to record: checked, with no id yet.</summary>
-public sealed record NewChannelLock
+/// <summary>
+///     What a channel or thread lock is about to be (Q31, spec 3.5 section 3.3). The set time is held as Postgres stores
+///     it, to the microsecond, because it's part of the lock's key.
+/// </summary>
+public sealed record LockOrder
 {
-    private NewChannelLock(ModeratorId moderatorId, ModerationReason? reason, ChannelId channelId, GuildId guildId,
-        DateTimeOffset setAt, PreviouslyAllowedPermissions previouslyAllowed,
-        PreviouslyDeniedPermissions previouslyDenied, DateTimeOffset endTime)
+    public LockOrder(GuildId guild, ChannelId channel, ModeratorId setBy, DateTimeOffset setAt,
+        ModerationDuration duration, Option<ModerationReason> reason)
     {
-        this.ModeratorId = moderatorId;
+        this.Guild = guild;
+        this.Channel = channel;
+        this.SetBy = setBy;
+        this.SetAt = ItemState.Stored(setAt);
+        this.Duration = duration;
         this.Reason = reason;
-        this.ChannelId = channelId;
-        this.GuildId = guildId;
-        this.SetAt = setAt;
-        this.PreviouslyAllowed = previouslyAllowed;
-        this.PreviouslyDenied = previouslyDenied;
-        this.EndTime = endTime;
     }
 
-    public ModeratorId ModeratorId { get; }
-    public ModerationReason? Reason { get; }
-    public ChannelId ChannelId { get; }
-    public GuildId GuildId { get; }
+    public GuildId Guild { get; }
+    public ChannelId Channel { get; }
+    public ModeratorId SetBy { get; }
     public DateTimeOffset SetAt { get; }
-    public PreviouslyAllowedPermissions PreviouslyAllowed { get; }
-    public PreviouslyDeniedPermissions PreviouslyDenied { get; }
-    public DateTimeOffset EndTime { get; }
+    public ModerationDuration Duration { get; }
+    public Option<ModerationReason> Reason { get; }
 
-    public static Validation<Error, NewChannelLock> Create(
-        ModeratorId moderatorId,
-        ModerationReason? reason,
-        ChannelId channelId,
-        GuildId guildId,
-        DateTimeOffset setAt,
-        PreviouslyAllowedPermissions previouslyAllowed,
-        PreviouslyDeniedPermissions previouslyDenied,
-        DateTimeOffset endTime)
-        => endTime <= setAt
-            ? new Invalid("End time must be after the lock's set time.")
-            : Success<Error, NewChannelLock>(new NewChannelLock(moderatorId, reason, channelId, guildId,
-                ItemState.Stored(setAt),
-                previouslyAllowed, previouslyDenied, endTime));
+    /// <summary>The set time plus the duration (Q31), so it can't come before the set time.</summary>
+    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
 }
+
+/// <summary>
+///     A channel lock to record: the order and the lock bits of @everyone's overwrite from before it. Can't fail
+///     (TD-5): Q31 removed its only rule. A lock on a locked channel keeps the first lock's bits instead (MOD-151),
+///     which the insert takes from the row it replaces.
+/// </summary>
+public sealed record NewChannelLock(
+    LockOrder Order,
+    PreviouslyAllowedPermissions PreviouslyAllowed,
+    PreviouslyDeniedPermissions PreviouslyDenied);
 
 public readonly record struct PreviouslyAllowedPermissions(long Permissions);
 

@@ -271,10 +271,10 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     }
 
     /// <summary>
-    ///     XC-46: the proxy should be deleted as well, as a bot's message would be, or a locked member can still post
-    ///     through PluralKit. The lock handler skips any author that isn't a member, so the webhook's proxy stays.
+    ///     XC-46 and KI-112: the proxy is deleted as well, or a locked member could still post through PluralKit. Every
+    ///     webhook message in a locked thread is (spec 3.5, OQ-3).
     /// </summary>
-    [Fact(Skip = "Fails: LockedThreadEvents returns for authors that aren't members, so PluralKit's webhook proxy stays in a locked thread. KI-112")]
+    [Fact]
     public async Task InALockedThread_TheProxyIsDeletedToo()
     {
         var thread = this.Guild.PublicThread;

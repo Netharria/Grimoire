@@ -14,89 +14,16 @@ public sealed class DomainInvariantTests
 {
     private static readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
     private static readonly DateTimeOffset _past = _now.AddHours(-1);
-    private static readonly DateTimeOffset _future = _now.AddHours(1);
     private static readonly ModeratorId _modId = new(999UL);
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ChannelId _channelId = new(200UL);
-    private static readonly PreviouslyAllowedPermissions _prevAllowed = new(0L);
-    private static readonly PreviouslyDeniedPermissions _prevDenied = new(0L);
 
     // ── RewardEntry ───────────────────────────────────────────────────────────
 
     private static readonly RoleId _roleId = new(300UL);
 
-    // ── NewChannelLock ────────────────────────────────────────────────────────
-
-    [Fact]
-    public void NewChannelLock_EndTimeEqualsSetAt_IsInvalidWithCorrectMessage()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        var result = NewChannelLock.Create(_modId, reason, _channelId, _guildId, _now, _prevAllowed, _prevDenied, _now);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("End time must be after the lock's set time.");
-    }
-
-    [Fact]
-    public void NewChannelLock_EndTimeBeforeSetAt_IsInvalid()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        var result = NewChannelLock.Create(_modId, reason, _channelId, _guildId, _now, _prevAllowed, _prevDenied, _past);
-        result.ShouldFail().ShouldBeOfType<Invalid>();
-    }
-
-    [Fact]
-    public void NewChannelLock_EndTimeAfterSetAt_IsValid()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        var result = NewChannelLock.Create(_modId, reason, _channelId, _guildId, _now, _prevAllowed, _prevDenied,
-            _future);
-        result.ShouldBeOfType<Validation<Error, NewChannelLock>.Success>();
-    }
-
-    // ── NewThreadLock ─────────────────────────────────────────────────────────
-
-    [Fact]
-    public void NewThreadLock_EndTimeEqualsSetAt_IsInvalidWithCorrectMessage()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        var result = NewThreadLock.Create(_modId, reason, _channelId, _guildId, _now, _now);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("End time must be after the lock's set time.");
-    }
-
-    [Fact]
-    public void NewThreadLock_EndTimeBeforeSetAt_IsInvalid()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        NewThreadLock.Create(_modId, reason, _channelId, _guildId, _now, _past)
-            .ShouldFail().ShouldBeOfType<Invalid>();
-    }
-
-    [Fact]
-    public void NewThreadLock_EndTimeAfterSetAt_IsValid()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        NewThreadLock.Create(_modId, reason, _channelId, _guildId, _now, _future)
-            .ShouldBeOfType<Validation<Error, NewThreadLock>.Success>();
-    }
-
-    // NewMute's cases moved to NewMuteTests with Q31's factory (spec 3.4).
-
-    // ── NewChannelLock / NewThreadLock error messages ───────────────────────────
-
-    [Fact]
-    public void NewChannelLock_InvalidEndTime_ErrorMessageIsNotEmpty()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        var result = NewChannelLock.Create(_modId, reason, _channelId, _guildId, _now, _prevAllowed, _prevDenied, _now);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("End time must be after the lock's set time.");
-    }
-
-    [Fact]
-    public void NewThreadLock_InvalidEndTime_ErrorMessageIsNotEmpty()
-    {
-        var reason = ModerationReason.FromDatabase("reason");
-        var result = NewThreadLock.Create(_modId, reason, _channelId, _guildId, _now, _now);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("End time must be after the lock's set time.");
-    }
+    // NewChannelLock and NewThreadLock lost their "end before start" rule with Q31 (spec 3.5): LockOrder computes the
+    // end from a ModerationDuration, so it can't come first. NewMute's cases moved to NewMuteTests (spec 3.4).
 
     // ── ModerationReason ──────────────────────────────────────────────────────
 
@@ -130,20 +57,22 @@ public sealed class DomainInvariantTests
     // ── What the factories hold ───────────────────────────────────────────────
 
     [Fact]
-    public void TheNewItems_HoldWhatTheyWereGiven()
+    public void ALockOrder_HoldsWhatItWasGiven_AndEndsADurationAfterItsSetTime()
     {
         var reason = ModerationReason.FromDatabase("raid");
+        var duration = ModerationDuration.From(DurationType.Hours, 2).ShouldSucceed();
+        var setAt = _past.AddTicks(7);
 
-        var channelLock = NewChannelLock.Create(_modId, reason, _channelId, _guildId, _past,
-            new PreviouslyAllowedPermissions(1), new PreviouslyDeniedPermissions(2), _future).ShouldSucceed();
-        (channelLock.ModeratorId, channelLock.Reason, channelLock.ChannelId, channelLock.GuildId, channelLock.EndTime)
-            .ShouldBe((_modId, (ModerationReason?)reason, _channelId, _guildId, _future));
+        var order = new LockOrder(_guildId, _channelId, _modId, setAt, duration, reason);
+
+        (order.Guild, order.Channel, order.SetBy, order.Reason).ShouldBe((_guildId, _channelId, _modId,
+            Some(reason)));
+        order.SetAt.ShouldBe(ItemState.Stored(setAt));
+        order.EndTime.ShouldBe(ItemState.Stored(setAt) + TimeSpan.FromHours(2));
+
+        var channelLock = new NewChannelLock(order, new PreviouslyAllowedPermissions(1),
+            new PreviouslyDeniedPermissions(2));
         (channelLock.PreviouslyAllowed.Permissions, channelLock.PreviouslyDenied.Permissions).ShouldBe((1L, 2L));
-        channelLock.SetAt.ShouldBe(ItemState.Stored(_past));
-
-        var threadLock = NewThreadLock.Create(_modId, reason, _channelId, _guildId, _past, _future).ShouldSucceed();
-        (threadLock.ModeratorId, threadLock.Reason, threadLock.ChannelId, threadLock.GuildId, threadLock.EndTime)
-            .ShouldBe((_modId, (ModerationReason?)reason, _channelId, _guildId, _future));
-        threadLock.SetAt.ShouldBe(ItemState.Stored(_past));
+        new NewThreadLock(order).Order.ShouldBe(order);
     }
 }

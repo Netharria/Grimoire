@@ -40,6 +40,18 @@ internal abstract class ItemRow
     public ModeratorId? RemovedBy { get; init; }
     public ModerationReason? RemoveReason { get; init; }
 
+    /// <summary>The outbox's retry columns (TD-4; spec 3.4 section 6.1, spec 3.5 section 6.1).</summary>
+    public int Attempts { get; init; }
+
+    public DateTimeOffset? NextAttemptAt { get; init; }
+
+    /// <summary>An <see cref="ItemFailure" />'s name, or null.</summary>
+    public string? LastFailure { get; init; }
+
+    public OutboxRetry ToRetry()
+        => new(this.Attempts, Optional(this.NextAttemptAt),
+            Optional(this.LastFailure).Map(failure => Enum.Parse<ItemFailure>(failure)));
+
     public ItemState ToState()
         => this.State switch
         {
@@ -62,20 +74,11 @@ internal sealed class MuteRow : ItemRow
     public required SinId SinId { get; init; }
     public RoleId? MuteRoleId { get; init; }
 
-    /// <summary>The outbox's retry columns (TD-4, spec 3.4 section 6.1).</summary>
-    public int Attempts { get; init; }
-
-    public DateTimeOffset? NextAttemptAt { get; init; }
-
-    /// <summary>An <see cref="ItemFailure" />'s name, or null.</summary>
-    public string? LastFailure { get; init; }
-
     public Mute ToMute()
         => new(this.GuildId, this.UserId, this.SinId, this.MuteRoleId, this.ModeratorId, this.SetAt,
             this.EndTime, this.ToState())
         {
-            Retry = new OutboxRetry(this.Attempts, Optional(this.NextAttemptAt),
-                Optional(this.LastFailure).Map(failure => Enum.Parse<ItemFailure>(failure)))
+            Retry = this.ToRetry()
         };
 }
 
@@ -88,7 +91,10 @@ internal sealed class ChannelLockRow : ItemRow
 
     public ChannelLock ToLock()
         => new(this.GuildId, this.ChannelId, this.Reason, this.ModeratorId, this.SetAt, this.EndTime,
-            this.PreviouslyAllowed, this.PreviouslyDenied, this.ToState());
+            this.PreviouslyAllowed, this.PreviouslyDenied, this.ToState())
+        {
+            Retry = this.ToRetry()
+        };
 }
 
 internal sealed class ThreadLockRow : ItemRow
@@ -98,5 +104,8 @@ internal sealed class ThreadLockRow : ItemRow
 
     public ThreadLock ToLock()
         => new(this.GuildId, this.ChannelId, this.Reason, this.ModeratorId, this.SetAt, this.EndTime,
-            this.ToState());
+            this.ToState())
+        {
+            Retry = this.ToRetry()
+        };
 }

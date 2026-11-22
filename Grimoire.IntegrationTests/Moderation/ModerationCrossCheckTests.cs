@@ -82,8 +82,8 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
         await this._bot.RunSlashCommandAndWaitAsync("kick", this.Guild.Admin, SlashOption.User("member", this.Guild.User1));
         await this._bot.RunSlashCommandAndWaitAsync("ban", this.Guild.Admin, SlashOption.User("user", this.Guild.User1));
         (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "lock", this.Guild.Admin,
-                SlashOption.Enum("duration_type", DurationType.Minutes), SlashOption.Integer("duration_amount", 2)))
-            .Description.ShouldBe($"{this.Guild.General.Mention} has been locked for 2 Minutes");
+                SlashOption.String("duration", "2m")))
+            .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Lock");
 
         await using var dbContext = this._database.CreateDbContext();
         (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(4);

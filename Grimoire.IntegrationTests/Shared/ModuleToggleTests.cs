@@ -161,7 +161,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
-        await this._bot.RunBackgroundTickAsync<LockBackgroundTasks>();
+        await this._bot.RunEffectTickAsync<LockProcessor>();
 
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(muteRoleId);
         this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, 0UL));

@@ -130,12 +130,19 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   writers of ban sins and post the mod log. A mute is recorded, given and taken only through `MuteActions<RT>`
   (`Record` writes the sin and a `Pending` mute in one transaction; `Apply`/`Give` and `Lift`), used by `/Mute`, the
   `MuteProcessor` worker, the rejoin handler and the startup check (spec 3.4, `docs/architecture.md` section 4.4).
-  Leaving the server never ends a mute early.
+  Leaving the server never ends a mute early. A lock is recorded, set and restored only through `LockActions<RT>`
+  (`/Lock`, `/Unlock`, `LockProcessor`, spec 3.5); a thread lock is `Active` from its record and enforced from the
+  in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
+  converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
+  is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
+  so the delete log records the bot as the deleter (Q15).
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a
   moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3).
-  `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4). For "is this
+  `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4), as are `SetEveryoneOverwrite` and
+  `DeleteReaction` (spec 3.5). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
+  `PermissionsFor`. For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
   failure still fails). Guild logs are
   posted through `GuildLogs<RT>.Post(guild, type, build)`, which builds only when the log is on, as one

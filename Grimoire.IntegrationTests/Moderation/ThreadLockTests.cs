@@ -6,6 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings.Enums;
+using Grimoire.Settings.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -54,12 +56,51 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
+    /// <summary>
+    ///     Q15 (spec 3.5, section 2.6): the lock tells the delete log first, so the delete is logged with the bot as the
+    ///     deleter, and costs no audit-log read. The fake REST doesn't send <c>MESSAGE_DELETE</c> by itself, so the test
+    ///     waits for the bot's delete and the saved row, then sends it.
+    /// </summary>
+    [Fact]
+    public async Task ADeleteByTheLock_IsLoggedWithTheBotAsTheDeleter()
+    {
+        await this._bot.ConfigureMessageLogAsync();
+        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageDeleted,
+            new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new ChannelId(this.Guild.ModLog.Id),
+            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        var thread = this.Guild.PublicThread;
+        await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
+
+        var messageId = this._bot.SendMessage(this.Guild.User1, thread, "posted in a locked thread");
+        await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, messageId));
+        (await GrimoireTestBot.EventuallyAsync(async () =>
+        {
+            await using var dbContext = database.CreateDbContext();
+            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
+                TestContext.Current.CancellationToken);
+        }, saved => saved)).ShouldBeTrue();
+        this._bot.DeleteMessage(messageId, thread);
+
+        var log = await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) == true);
+        log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
+                                                        && field["value"]!.GetValue<string>().EndsWith("(thread locked)", StringComparison.Ordinal));
+        await using (var dbContext = database.CreateDbContext())
+            (await dbContext.MessageHistory.OfType<MessageDeletedByModeratorEntry>()
+                    .SingleAsync(entry => entry.MessageId == new MessageId(messageId), TestContext.Current.CancellationToken))
+                .ModeratorId.ShouldBe(new ModeratorId(this.Guild.Bot.Id));
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
+    }
+
     /// <summary>MOD-160.</summary>
     [Fact]
     public async Task MemberReactionInALockedThread_IsRemoved()
     {
+        // A message the fake knows: the live removal looks the message up first, as DSharpPlus removes a reaction
+        // only through it (spec 3.5, section 11). A moderator's post stays in a locked thread.
+        var messageId = this._bot.SendMessage(this.Guild.Moderator, this.Guild.PublicThread, "the thread is locked");
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(2));
-        const ulong messageId = 1_100_000_000_000_007_001;
 
         this._bot.AddReaction(this.Guild.User1, this.Guild.PublicThread, messageId, ThumbsUp);
 
@@ -108,8 +149,8 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     MOD-163 and MOD-167: an unlock row lifts the lock, and the newest row wins when a thread is locked again.
-    ///     <c>/Unlock</c> writes that row, and so does the lock background task when the timer runs out.
+    ///     MOD-163 and MOD-167: an unlock lifts the lock, and locking again restores it, through the index every writer
+    ///     updates (spec 3.5, section 3.6).
     /// </summary>
     /// <remarks>Cases: XC-99.</remarks>
     [Fact]

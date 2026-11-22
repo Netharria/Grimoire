@@ -44,6 +44,9 @@ public static class DiagnosticsSnapshotBuilder
                 [
                     .. channel.PermissionOverwrites
                         .Where(o => o.Type is DiscordOverwriteType.Role or DiscordOverwriteType.Member)
+                        // The bot's own overwrite, which /Mutes Refresh sets so locks and mutes work (spec 3.5,
+                        // section 2.7), is meant to keep its permissions, so it isn't a member escaping the mute.
+                        .Where(o => !(o.Type is DiscordOverwriteType.Member && o.Id == bot.Id))
                         .Select(o => new OverwriteSnapshot(
                             o.Id,
                             o.Type is DiscordOverwriteType.Role ? OverwriteTarget.Role : OverwriteTarget.Member,

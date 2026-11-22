@@ -67,6 +67,24 @@ internal static class ItemRowConfiguration
         builder.ToTable(t => t.HasCheckConstraint($"CK_{table}_State", StateRule));
     }
 
+    /// <summary>
+    ///     The outbox's retry columns (TD-4; spec 3.4 section 6.1, spec 3.5 section 6.1), on every state table so the
+    ///     three read the same way. <paramref name="failures" /> is the <see cref="ItemFailure" /> names the table may
+    ///     hold. The default covers the legacy copy's rows.
+    /// </summary>
+    public static void ConfigureRetry<T>(this EntityTypeBuilder<T> builder, string table, params ItemFailure[] failures)
+        where T : ItemRow
+    {
+        builder.Property(row => row.Attempts).HasDefaultValue(0);
+        builder.Property(row => row.LastFailure).HasMaxLength(16);
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint($"CK_{table}_Attempts", "\"Attempts\" >= 0");
+            t.HasCheckConstraint($"CK_{table}_LastFailure",
+                $"\"LastFailure\" IN ({string.Join(", ", failures.Select(failure => $"'{failure}'"))})");
+        });
+    }
+
     public static PropertyBuilder<ModerationReason?> ConfigureReason<T>(this EntityTypeBuilder<T> builder)
         where T : class
         => builder.Property<ModerationReason?>("Reason")
@@ -88,15 +106,8 @@ internal sealed class MuteRowConfiguration : IEntityTypeConfiguration<MuteRow>
         builder.Property(row => row.MuteRoleId);
         builder.ConfigureItem("Mutes");
 
-        // The outbox's retry columns (TD-4, spec 3.4 section 6.1). The default covers the legacy copy's rows.
-        builder.Property(row => row.Attempts).HasDefaultValue(0);
-        builder.Property(row => row.LastFailure).HasMaxLength(16);
-        builder.ToTable(table =>
-        {
-            table.HasCheckConstraint("CK_Mutes_Attempts", "\"Attempts\" >= 0");
-            table.HasCheckConstraint("CK_Mutes_LastFailure",
-                "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')");
-        });
+        builder.ConfigureRetry("Mutes", ItemFailure.TargetGone, ItemFailure.RoleGone, ItemFailure.Refused,
+            ItemFailure.Defect);
 
         // A member has at most one mute in force.
         builder.HasIndex(row => new { row.GuildId, row.UserId })
@@ -118,6 +129,9 @@ internal sealed class ChannelLockRowConfiguration : IEntityTypeConfiguration<Cha
             .HasConversion(value => value.Permissions, value => new PreviouslyDeniedPermissions(value));
         builder.ConfigureItem("ChannelLocks");
 
+        // A lock has no role to lose (spec 3.5, section 6.1).
+        builder.ConfigureRetry("ChannelLocks", ItemFailure.TargetGone, ItemFailure.Refused, ItemFailure.Defect);
+
         // At most one lock in force per channel. The GuildId prefix also serves IsChannelLocked's per-guild set.
         builder.HasIndex(row => new { row.GuildId, row.ChannelId })
             .HasDatabaseName("IX_ChannelLocks_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);
@@ -133,6 +147,10 @@ internal sealed class ThreadLockRowConfiguration : IEntityTypeConfiguration<Thre
         builder.Property(row => row.ChannelId).ValueGeneratedNever();
         builder.ConfigureReason();
         builder.ConfigureItem("ThreadLocks");
+
+        // A thread lock never retries; the columns are there so the three tables read the same way, and an Expired
+        // lock can record that its thread was deleted (spec 3.5, OQ-8).
+        builder.ConfigureRetry("ThreadLocks", ItemFailure.TargetGone);
 
         builder.HasIndex(row => new { row.GuildId, row.ChannelId })
             .HasDatabaseName("IX_ThreadLocks_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);

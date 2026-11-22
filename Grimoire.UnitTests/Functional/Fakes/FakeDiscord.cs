@@ -56,6 +56,15 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<Seq<(ChannelId Channel, MessageId Message)>> _deleted = Atom(Seq<(ChannelId, MessageId)>());
     private readonly Atom<ulong> _nextMessageId = Atom(9_000UL);
 
+    private readonly Atom<HashMap<(ChannelId, UserId), DiscordPermissions>> _permissions =
+        Atom(HashMap<(ChannelId, UserId), DiscordPermissions>());
+
+    private readonly Atom<HashMap<ChannelId, Seq<OverwriteSnapshot>>> _overwrites =
+        Atom(HashMap<ChannelId, Seq<OverwriteSnapshot>>());
+
+    private readonly Atom<Seq<FakeOverwriteChange>> _overwriteChanges = Atom(Seq<FakeOverwriteChange>());
+    private readonly Atom<Seq<FakeReactionRemoval>> _reactionRemovals = Atom(Seq<FakeReactionRemoval>());
+
     public Seq<(ChannelId Channel, DiscordMessageBuilder Message)> Sent => this._sent.Value;
     public Seq<(UserId User, DiscordMessageBuilder Message)> DirectMessages => this._directMessages.Value;
     public Seq<(ChannelId Channel, MessageId Message)> Deleted => this._deleted.Value;
@@ -138,6 +147,68 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
         this.Call("Discord.RevokeRole", () => this.ChangeRole(guild, user, role, reason, "revoke",
             roles => roles.Filter(held => held != role)), "That member or role");
+
+    /// <summary>What a test gave the member in the channel; <c>NotFound</c> for a channel or member it doesn't hold.</summary>
+    public IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
+        this.Call("Discord.PermissionsIn", () =>
+            this._channels.Value.Find(channel).Bind(_ => this._members.Value.Find((guild, user)))
+                .Map(member => this._permissions.Value.Find((channel, user)).IfNone(member.Permissions)),
+            "That channel or member");
+
+    public IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel) =>
+        this.Call("Discord.GetOverwrites",
+            () => this._channels.Value.Find(channel).Map(_ => this.OverwritesOf(channel)), "That channel");
+
+    /// <summary>Replaces @everyone's overwrite (the role whose id is the guild's), as Discord's PUT does.</summary>
+    public IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason) =>
+        this.Call("Discord.SetEveryoneOverwrite", () => this._channels.Value.Find(channel).Map(_ =>
+        {
+            var everyone = new OverwriteTarget.Role(new RoleId(guild.Value));
+            this._overwrites.Swap(all => all.AddOrUpdate(channel,
+                this.OverwritesOf(channel).Filter(entry => entry.Target != everyone)
+                    .Add(new OverwriteSnapshot(everyone, overwrite))));
+            this._overwriteChanges.Swap(changes => changes.Add(new FakeOverwriteChange(channel, overwrite, reason)));
+            return unit;
+        }), "That channel");
+
+    /// <summary>Like the live one: a reaction that's already gone counts as removed.</summary>
+    public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,
+        string reason) =>
+        this.Call("Discord.DeleteReaction", () =>
+        {
+            this._reactionRemovals.Swap(removed =>
+                removed.Add(new FakeReactionRemoval(channel, message, emoji, user, reason)));
+            return Some(unit);
+        }, "That reaction");
+
+    /// <summary>The @everyone overwrites the code set, in order.</summary>
+    public Seq<FakeOverwriteChange> OverwriteChanges => this._overwriteChanges.Value;
+
+    /// <summary>The reactions the code removed, in order.</summary>
+    public Seq<FakeReactionRemoval> ReactionRemovals => this._reactionRemovals.Value;
+
+    /// <summary>The channel's overwrites as a test set them, then as the code changed them.</summary>
+    public Seq<OverwriteSnapshot> OverwritesOf(ChannelId channel) =>
+        this._overwrites.Value.Find(channel).IfNone(Seq<OverwriteSnapshot>());
+
+    /// <summary>@everyone's overwrite on the channel; None/None when it has none.</summary>
+    public Overwrite EveryoneOverwrite(GuildId guild, ChannelId channel) =>
+        this.OverwritesOf(channel).Find(entry => entry.Target == new OverwriteTarget.Role(new RoleId(guild.Value)))
+            .Map(entry => entry.Value).IfNone(Overwrite.None);
+
+    /// <summary>What <paramref name="user" /> may do in the channel. Without this, their member snapshot's permissions.</summary>
+    public FakeDiscord HasPermissions(ChannelId channel, UserId user, DiscordPermissions permissions)
+    {
+        this._permissions.Swap(all => all.AddOrUpdate((channel, user), permissions));
+        return this;
+    }
+
+    public FakeDiscord HasOverwrite(ChannelId channel, OverwriteSnapshot overwrite)
+    {
+        this._overwrites.Swap(all => all.AddOrUpdate(channel,
+            this.OverwritesOf(channel).Filter(entry => entry.Target != overwrite.Target).Add(overwrite)));
+        return this;
+    }
 
     /// <summary>The guilds the bot is in. Every guild a test gave it a member, role or channel in, unless set.</summary>
     public IO<Seq<GuildId>> JoinedGuilds => IO.lift(() => this.Guilds.IfNone(() =>
@@ -283,3 +354,14 @@ public sealed record FakeRoleChange(
     UserId User,
     RoleId Role,
     Option<string> Reason);
+
+/// <summary>An @everyone overwrite the fake was asked to set.</summary>
+public sealed record FakeOverwriteChange(ChannelId Channel, Overwrite Overwrite, string Reason);
+
+/// <summary>A reaction the fake was asked to remove.</summary>
+public sealed record FakeReactionRemoval(
+    ChannelId Channel,
+    MessageId Message,
+    ReactionEmoji Emoji,
+    UserId User,
+    string Reason);

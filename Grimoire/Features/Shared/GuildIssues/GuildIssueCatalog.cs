@@ -22,8 +22,9 @@ public static class GuildIssueCatalog
             ["Kick"] = "Kick Members",
             ["Ban"] = "Ban Members",
             ["Unban"] = "Ban Members",
-            ["Lock"] = "Manage Channels",
-            ["Unlock"] = "Manage Channels",
+            // Changing a channel's permission overwrites takes Manage Roles (KI-102).
+            ["Lock"] = "Manage Roles",
+            ["Unlock"] = "Manage Roles",
             ["Purge"] = "Manage Messages"
         };
 
@@ -96,8 +97,26 @@ public static class GuildIssueCatalog
 
     public static GuildIssue CannotUnlockChannel(GuildId guildId, ChannelId channelId)
         => new(guildId, $"lock.cannot-unlock:{channelId}",
-            $"I could not unlock <#{channelId}>. It is still locked, and I will keep retrying.",
-            "Give my role **Manage Channels** in that channel, and check that its permission overwrites do not deny it to my role.");
+            $"I could not restore the permissions of <#{channelId}> when its lock ended. I will try again for about "
+            + "15 minutes, then leave it for you: run `/Unlock` on it.",
+            ManageRolesFix);
+
+    /// <summary>A queued lock the processor couldn't apply (spec 3.5).</summary>
+    public static GuildIssue CannotLockChannel(GuildId guildId, ChannelId channelId)
+        => new(guildId, $"lock.cannot-lock:{channelId}",
+            $"I could not lock <#{channelId}>. The lock is recorded, and I will keep trying until it ends.",
+            ManageRolesFix);
+
+    /// <summary>The bot lost Manage Messages in a locked thread, so posts there stay (spec 3.5).</summary>
+    public static GuildIssue CannotEnforceThreadLock(GuildId guildId, ChannelId threadId)
+        => new(guildId, $"lock.cannot-enforce:{threadId}",
+            $"<#{threadId}> is locked, but I could not remove a post in it.",
+            "Give my role **Manage Messages** in that thread's channel. `/Mutes Refresh` gives me what locks need "
+            + "on every channel.");
+
+    private const string ManageRolesFix =
+        "Give my role **Manage Roles** in that channel (in the channel's settings it's called Manage Permissions). "
+        + "`/Mutes Refresh` gives me what locks need on every channel.";
 
     public static GuildIssue CannotUnmuteMember(GuildId guildId, UserId userId)
         => new(guildId, $"mute.cannot-unmute:{userId}",

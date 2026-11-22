@@ -162,6 +162,29 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Retried(Operation.Discord("Discord.RevokeRole", guild),
             discord => discord.RevokeRole(guild, user, role, reason));
 
+    /// <summary>A read, so retried (spec 3.5).</summary>
+    public static Eff<RT, DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
+        Retried(Operation.Discord("Discord.PermissionsIn", guild),
+            discord => discord.PermissionsIn(guild, channel, user));
+
+    public static Eff<RT, Seq<OverwriteSnapshot>> GetOverwrites(GuildId guild, ChannelId channel) =>
+        Retried(Operation.Discord("Discord.GetOverwrites", guild), discord => discord.GetOverwrites(channel));
+
+    /// <summary>
+    ///     Retried: the value is computed before the call, so a retry sends the same one and changes nothing the
+    ///     moderator sees (Q25, spec 3.5).
+    /// </summary>
+    public static Eff<RT, Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite,
+        string reason) =>
+        Retried(Operation.Discord("Discord.SetEveryoneOverwrite", guild),
+            discord => discord.SetEveryoneOverwrite(guild, channel, overwrite, reason));
+
+    /// <summary>Retried: removing a reaction twice changes nothing.</summary>
+    public static Eff<RT, Unit> DeleteReaction(GuildId guild, ChannelId channel, MessageId message,
+        ReactionEmoji emoji, UserId user, string reason) =>
+        Retried(Operation.Discord("Discord.DeleteReaction", guild),
+            discord => discord.DeleteReaction(channel, message, emoji, user, reason));
+
     /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
     public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
 

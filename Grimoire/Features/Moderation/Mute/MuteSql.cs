@@ -182,29 +182,11 @@ public static class MuteSql
             new(new GuildId(unchecked((ulong)this.GuildId)), new UserId(unchecked((ulong)this.UserId)),
                 new SinId(this.SinId),
                 this.MuteRoleId is { } role ? new RoleId(unchecked((ulong)role)) : null,
-                new ModeratorId(unchecked((ulong)this.ModeratorId)), this.SetAt, this.EndTime, this.ToState())
+                new ModeratorId(unchecked((ulong)this.ModeratorId)), this.SetAt, this.EndTime,
+                ItemRecords.State(this.State, this.ActivatedAt, this.EndedAt, this.RemovedBy, this.RemoveReason,
+                    "Mutes"))
             {
-                Retry = new OutboxRetry(this.Attempts, Optional(this.NextAttemptAt),
-                    Optional(this.LastFailure).Map(Enum.Parse<ItemFailure>))
+                Retry = ItemRecords.Retry(this.Attempts, this.NextAttemptAt, this.LastFailure)
             };
-
-        // The check constraint guarantees each state's fields.
-        private ItemState ToState() => this.State switch
-        {
-            nameof(ItemState.Pending) => new ItemState.Pending(),
-            nameof(ItemState.Active) => new ItemState.Active(Required(this.ActivatedAt)),
-            nameof(ItemState.Expired) => new ItemState.Expired(Required(this.EndedAt)),
-            nameof(ItemState.Removed) => new ItemState.Removed(Required(this.EndedAt),
-                new ModeratorId(unchecked((ulong)Required(this.RemovedBy))), this.Reason),
-            _ => throw new InvariantViolationException($"A stored mute has an unknown state, {this.State}.")
-        };
-
-        // Stored by a check that already passed, so a failure here can't happen; it reads as no reason.
-        private ModerationReason? Reason =>
-            ModerationReason.CreateIfNotBlank(this.RemoveReason).ToFin()
-                .Match(Succ: reason => reason.ToNullable(), Fail: _ => null);
-
-        private static T Required<T>(T? value) where T : struct =>
-            value ?? throw new InvariantViolationException("A stored mute is missing a field its state requires.");
     }
 }

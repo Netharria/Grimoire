@@ -37,6 +37,23 @@ public sealed record OutboxRetry(int Attempts, Option<DateTimeOffset> NextAttemp
     public static OutboxRetry None { get; } = new(0, Option<DateTimeOffset>.None, Option<ItemFailure>.None);
 }
 
+/// <summary>Which errors use up an outbox try, and as what (spec 3.4 section 3.4, spec 3.5 section 3.4). Pure.</summary>
+public static class ItemFailures
+{
+    /// <summary>
+    ///     The stored failure for an error that uses up a try. None for an outage, which doesn't (TD-4). A 404 is the
+    ///     target gone (a member who left, a deleted channel); a 403 a refusal; anything else a defect.
+    /// </summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static Option<ItemFailure> Of(Error error) => error switch
+    {
+        Unavailable => None,
+        Forbidden => ItemFailure.Refused,
+        NotFound => ItemFailure.TargetGone,
+        _ => ItemFailure.Defect
+    };
+}
+
 /// <summary>When the outbox tries an item again (TD-4, spec 3.4 section 3.4). Pure.</summary>
 public static class OutboxSchedule
 {
