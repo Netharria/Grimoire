@@ -13,7 +13,7 @@ using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
-using Mute = Mute;
+using Mute = Grimoire.Settings.Domain.Mute;
 
 /// <summary>
 ///     The mute statements (spec 3.4, section 6), as production builds them, against Postgres: the one-transaction
@@ -82,11 +82,11 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var stored = (await this.All()).ShouldHaveSingleItem();
         stored.ShouldBe(mute);
         (stored.State, stored.SetAt, stored.EndTime, stored.MuteRoleId)
-            .ShouldBe((new ItemState.Pending(), At: _at, _at.AddMinutes(10), (RoleId?)_role));
+            .ShouldBe((new ItemState.Pending(), _at, _at.AddMinutes(10), (RoleId?)_role));
         stored.Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddSeconds(30)), None));
         await using var db = factory.CreateDbContext();
         var sin = await db.Sins.SingleAsync(Token);
-        (sin.Id, sin.SinType, sin.SinOn).ShouldBe((mute.SinId, SinType.Mute, At: _at));
+        (sin.Id, sin.SinType, sin.SinOn).ShouldBe((mute.SinId, SinType.Mute, _at));
     }
 
     /// <summary>MOD-96: the new mute replaces the one in force, which is Removed by its moderator at its time.</summary>

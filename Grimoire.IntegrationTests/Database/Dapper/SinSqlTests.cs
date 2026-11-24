@@ -60,7 +60,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await using var dbContext = factory.CreateDbContext();
         var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
         (stored.Id, stored.SinType, stored.UserId, stored.GuildId, stored.Actor, stored.SinOn)
-            .ShouldBe((id, SinType.Warn, User: _user, Guild: _guild, (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At));
+            .ShouldBe((id, SinType.Warn, _user, _guild, (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At));
         var reason = stored.ReasonHistory.ShouldHaveSingleItem();
         (reason.Reason.Value, reason.Actor, reason.SetAt)
             .ShouldBe(("be nice", (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At));

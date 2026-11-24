@@ -109,7 +109,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var stored = (await this.AllChannelLocks()).ShouldHaveSingleItem();
         stored.ShouldBe(recorded);
         (stored.State, stored.SetAt, stored.EndTime, stored.Reason)
-            .ShouldBe((new ItemState.Pending(), At: _at, _at.AddMinutes(10), (ModerationReason?)ModerationReason.FromDatabase("raid")));
+            .ShouldBe((new ItemState.Pending(), _at, _at.AddMinutes(10), (ModerationReason?)ModerationReason.FromDatabase("raid")));
         (stored.PreviouslyAllowed.Permissions, stored.PreviouslyDenied.Permissions).ShouldBe((2048L, 64L));
         stored.Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddSeconds(30)), None));
     }

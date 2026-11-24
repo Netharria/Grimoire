@@ -28,7 +28,7 @@ public sealed class NewSinTests
         var sin = NewSin.Warn(_moderator, _user, _guild, _at, _reason);
 
         (sin.Type, sin.Actor, sin.User, sin.Guild, sin.Reason)
-            .ShouldBe((SinType.Warn, Moderator: _moderator, User: _user, Guild: _guild, Some(_reason)));
+            .ShouldBe((SinType.Warn, _moderator, User: _user, Guild: _guild, Some(_reason)));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class NewSinTests
 
         (withReason.Type, withReason.Reason).ShouldBe((type, Some(_reason)));
         (without.Type, without.Reason).ShouldBe((type, Option<ModerationReason>.None));
-        (without.Actor, without.User, without.Guild).ShouldBe((System: _system, User: _user, Guild: _guild));
+        (without.Actor, without.User, without.Guild).ShouldBe((_system, User: _user, Guild: _guild));
     }
 
     private static NewSin Make(string factory, Option<ModerationReason> reason) => factory switch
