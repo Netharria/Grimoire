@@ -6,17 +6,15 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
-using Grimoire.Features.Moderation.Sins;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.Extensions.Logging;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;
 

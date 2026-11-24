@@ -5,10 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Reflection;
-using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Functional.Capabilities;
@@ -18,7 +17,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using ILogger = Microsoft.Extensions.Logging.ILogger;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
@@ -26,7 +24,7 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 using Serilog.Sinks.OpenTelemetry;
-using ZiggyCreatures.Caching.Fusion.OpenTelemetry;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace Grimoire.Functional.Telemetry;
 

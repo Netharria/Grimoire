@@ -4,18 +4,42 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
-using Grimoire.Features.Moderation.Sins;
+using DSharpPlus.Commands.ArgumentModifiers;
+using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.Kick;
+
+/// <summary><c>/Kick</c>: the shell (spec 3.3). It copies what the core needs and hands it to the runner.</summary>
+[RequireGuild]
+[ModuleGate(Module.Moderation)]
+[RequireUserGuildPermissions(DiscordPermission.KickMembers)]
+[RequirePermissions([DiscordPermission.KickMembers], [])]
+internal sealed class Kick(CommandRunner runner)
+{
+    [UsedImplicitly]
+    [Command("Kick")]
+    [Description("Kick a member from the server.")]
+    public Task KickAsync(CommandContext ctx,
+        [Parameter("member")] [Description("The member to kick.")]
+        DiscordMember member,
+        [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the kick.")]
+        string? reason = null)
+        => runner.Run(ctx,
+            invocation => KickRequest.Validate(invocation,
+                new KickInput(ModeratorCallInput.From(ctx), MemberSnapshot.From(member), reason)),
+            KickMember<CommandRuntime>.Run);
+}
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record KickInput(ModeratorCallInput Call, MemberSnapshot Target, string? Reason);
@@ -67,22 +91,4 @@ public static class KickMember<RT>
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(KickEmbeds.Kicked(request, sin, dm))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
-}
-
-/// <summary>The kick's embeds (spec 3.3, section 3.6). Pure.</summary>
-public static class KickEmbeds
-{
-    /// <summary>The reply, and the mod log post.</summary>
-    [Pure]
-    public static DiscordEmbed Kicked(KickRequest request, SinId sin, DirectMessageOutcome dm) =>
-        ModerationEmbeds.Action("Kick", request.Target.User.Id, sin, request.Call.Acting.Actor,
-                request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
-            .Build();
-
-    /// <summary>What the kicked member is sent, before the kick.</summary>
-    [Pure]
-    public static DiscordEmbed DirectMessage(KickRequest request) =>
-        ModerationEmbeds.DirectMessage("Kicked",
-            $"You have been kicked from **{request.Call.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
-            GrimoireColor.Yellow);
 }

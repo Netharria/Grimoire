@@ -1,0 +1,52 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Telemetry;
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
+
+namespace Grimoire.Features.Moderation.Mute;
+/// <summary>The telemetry the mute effects add (spec 3.4, section 7). Every tag is bounded.</summary>
+public static class MuteTelemetry
+{
+    public const string ViaCommand = "command";
+    public const string ViaProcessor = "processor";
+    public const string ViaRejoin = "rejoin";
+    public const string ViaStartup = "startup";
+
+    [Pure]
+    public static string Of(MuteApplication application) => application switch
+    {
+        MuteApplication.Applied => "applied",
+        MuteApplication.AwaitingRejoin => "awaiting_rejoin",
+        MuteApplication.Queued => "queued",
+        _ => throw new UnreachableException($"Unhandled mute application {application}.")
+    };
+}
+
+public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>Tags the root span with how the role went, and counts an activation.</summary>
+    public static Eff<RT, Unit> Applied(MuteApplication application, string via) =>
+        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MuteApplication, MuteTelemetry.Of(application))))
+        from __ in application is MuteApplication.Applied { Activated: true }
+            ? Transition("activated", via)
+            : Effect.Done<RT>()
+        select unit;
+
+    /// <summary>A mute changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>
+    public static Eff<RT, Unit> Transition(string transition, string via) =>
+        Telemetry<RT>.Count(Counter.MuteTransitions,
+            Tags.Of((TelemetryNames.MuteTransition, transition), (TelemetryNames.MuteVia, via)));
+
+    /// <summary>A role given back to someone who left during their mute.</summary>
+    public static Eff<RT, Unit> Restored(string via) =>
+        Telemetry<RT>.Count(Counter.MutesRestored, Tags.Of((TelemetryNames.MuteVia, via)));
+}

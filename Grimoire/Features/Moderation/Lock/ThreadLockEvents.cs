@@ -20,6 +20,50 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
+/// <summary>The thread lock's event shells: they copy the ids and hand the effect to the runner (C5).</summary>
+[JetBrains.Annotations.UsedImplicitly]
+internal sealed class ThreadLockEvents(EventRunner runner)
+    : IEventHandler<MessageCreatedEventArgs>, IEventHandler<MessageReactionAddedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
+    {
+        // DSharpPlus hasn't finished its nullable notations.
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (args.Guild is null || !args.Channel.IsThread || args.Author.Id == sender.CurrentUser.Id)
+            return Task.CompletedTask;
+
+        ThreadPoster? poster = args.Message.WebhookId is not null
+            ? new ThreadPoster.Webhook()
+            : args.Author is DiscordMember member
+                ? new ThreadPoster.Member(member.GetUserId(), member.IsBot)
+                : null;
+        if (poster is null)
+            return Task.CompletedTask;
+
+        var guild = args.Guild.GetGuildId();
+        var thread = args.Channel.GetChannelId();
+        var message = args.Message.GetMessageId();
+        return runner.Run(ThreadLockEnforcement<GrimoireRuntime>.Handler, guild,
+            () => ThreadLockEnforcement<GrimoireRuntime>.Message(guild, thread, message, poster));
+    }
+
+    public Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args)
+    {
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (args.Guild is null || !args.Channel.IsThread || args.User.Id == sender.CurrentUser.Id
+            || args.User is not DiscordMember member
+            || args.Emoji.ToReactionEmoji().ToFin() is not Fin<ReactionEmoji>.Succ(var emoji))
+            return Task.CompletedTask;
+
+        var guild = args.Guild.GetGuildId();
+        var thread = args.Channel.GetChannelId();
+        var message = args.Message.GetMessageId();
+        var user = member.GetUserId();
+        return runner.Run(ThreadLockEnforcement<GrimoireRuntime>.Handler, guild,
+            () => ThreadLockEnforcement<GrimoireRuntime>.Reaction(guild, thread, message, emoji, user, member.IsBot));
+    }
+}
+
 /// <summary>Who posted or reacted in a thread, as the lock needs to know (spec 3.5, section 2.5).</summary>
 public abstract record ThreadPoster
 {
@@ -114,48 +158,4 @@ public static class ThreadLockEnforcement<RT>
                 ? Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotEnforceThreadLock(guild, thread)),
                     Category, "Could not report guild issue {Code}", "lock.cannot-enforce")
                 : Eff<RT, Unit>.Fail(error)));
-}
-
-/// <summary>The thread lock's event shells: they copy the ids and hand the effect to the runner (C5).</summary>
-[JetBrains.Annotations.UsedImplicitly]
-internal sealed class ThreadLockEvents(EventRunner runner)
-    : IEventHandler<MessageCreatedEventArgs>, IEventHandler<MessageReactionAddedEventArgs>
-{
-    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
-    {
-        // DSharpPlus hasn't finished its nullable notations.
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        if (args.Guild is null || !args.Channel.IsThread || args.Author.Id == sender.CurrentUser.Id)
-            return Task.CompletedTask;
-
-        ThreadPoster? poster = args.Message.WebhookId is not null
-            ? new ThreadPoster.Webhook()
-            : args.Author is DiscordMember member
-                ? new ThreadPoster.Member(member.GetUserId(), member.IsBot)
-                : null;
-        if (poster is null)
-            return Task.CompletedTask;
-
-        var guild = args.Guild.GetGuildId();
-        var thread = args.Channel.GetChannelId();
-        var message = args.Message.GetMessageId();
-        return runner.Run(ThreadLockEnforcement<GrimoireRuntime>.Handler, guild,
-            () => ThreadLockEnforcement<GrimoireRuntime>.Message(guild, thread, message, poster));
-    }
-
-    public Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args)
-    {
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        if (args.Guild is null || !args.Channel.IsThread || args.User.Id == sender.CurrentUser.Id
-            || args.User is not DiscordMember member
-            || args.Emoji.ToReactionEmoji().ToFin() is not Fin<ReactionEmoji>.Succ(var emoji))
-            return Task.CompletedTask;
-
-        var guild = args.Guild.GetGuildId();
-        var thread = args.Channel.GetChannelId();
-        var message = args.Message.GetMessageId();
-        var user = member.GetUserId();
-        return runner.Run(ThreadLockEnforcement<GrimoireRuntime>.Handler, guild,
-            () => ThreadLockEnforcement<GrimoireRuntime>.Reaction(guild, thread, message, emoji, user, member.IsBot));
-    }
 }

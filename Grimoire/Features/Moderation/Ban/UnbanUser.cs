@@ -4,15 +4,38 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.Settings.Enums;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Ban;
+
+/// <summary><c>/Unban</c>: the shell (spec 3.3).</summary>
+[RequireGuild]
+[ModuleGate(Module.Moderation)]
+[RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
+[RequirePermissions([DiscordPermission.BanMembers], [])]
+internal sealed class Unban(CommandRunner runner)
+{
+    [UsedImplicitly]
+    [Command("Unban")]
+    [Description("Unbans a user from the server.")]
+    public Task UnbanAsync(CommandContext ctx,
+        [Parameter("user")] [Description("The user to unban.")]
+        DiscordUser user)
+        => runner.Run(ctx,
+            invocation => UnbanRequest.Validate(invocation,
+                new UnbanInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user))),
+            UnbanUser<CommandRuntime>.Run);
+}
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record UnbanInput(ModeratorCallInput Call, UserSnapshot Target);

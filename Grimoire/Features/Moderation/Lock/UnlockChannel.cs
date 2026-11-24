@@ -5,17 +5,50 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.Channels.GuildLog;
+using DSharpPlus.Commands.ArgumentModifiers;
+using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Lock;
+
+/// <summary><c>/Unlock</c>: the shell (spec 3.5). Text reads <c>!unlock [#channel] [reason]</c>.</summary>
+[RequireGuild]
+[ModuleGate(Module.Moderation)]
+[RequirePermissions([DiscordPermission.ManageChannels, DiscordPermission.ManageRoles], [DiscordPermission.ManageMessages])]
+internal sealed class UnlockCommand(CommandRunner runner)
+{
+    [UsedImplicitly]
+    [Command("Unlock")]
+    [Description("Unlocks a channel. As text: !unlock [#channel] [reason]")]
+    public Task UnlockAsync(CommandContext ctx,
+        [ChannelTypes(DiscordChannelType.Text, DiscordChannelType.PublicThread, DiscordChannelType.PrivateThread,
+            DiscordChannelType.Category, DiscordChannelType.GuildForum, DiscordChannelType.Voice,
+            DiscordChannelType.Stage)]
+        [Parameter("channel")]
+        [Description("The channel to unlock. Current channel if not specified.")]
+        LeadingChannel? channel = null,
+        [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the unlock.")]
+        string? reason = null)
+        => runner.Run(ctx,
+            invocation =>
+            {
+                var (target, why) = LockArguments.Assemble(ChannelSnapshot.From(ctx.Channel), None,
+                    channel?.Value ?? default, reason);
+                return UnlockRequest.Validate(invocation,
+                    new UnlockInput(ModeratorCallInput.From(ctx), target, why));
+            },
+            UnlockChannel<CommandRuntime>.Run);
+}
 
 /// <summary>The command's arguments, as the shell copied them (spec 3.5, section 3.1). Unchecked.</summary>
 public sealed record UnlockInput(ModeratorCallInput Call, TargetInput Target, string? Reason);

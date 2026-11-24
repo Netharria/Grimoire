@@ -5,20 +5,42 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
+
+/// <summary><c>/Unmute</c>: the shell (spec 3.4). It takes any user, so a waiting mute can be cancelled (OQ-4).</summary>
+[RequireGuild]
+[ModuleGate(Module.Moderation)]
+[RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
+[RequirePermissions([DiscordPermission.ManageRoles], [])]
+internal sealed class UnmuteCommand(CommandRunner runner)
+{
+    [UsedImplicitly]
+    [Command("Unmute")]
+    [Description("Unmutes a user.")]
+    public Task UnmuteAsync(CommandContext ctx,
+        [Parameter("user")] [Description("The user to unmute.")]
+        DiscordUser user)
+        => runner.Run(ctx,
+            invocation => UnmuteRequest.Validate(invocation,
+                new UnmuteInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user))),
+            UnmuteMember<CommandRuntime>.Run);
+}
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record UnmuteInput(ModeratorCallInput Call, UserSnapshot Target);
@@ -128,26 +150,4 @@ public static class UnmuteMember<RT>
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(UnmuteEmbeds.Unmuted(request, dm, explanation))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
-}
-
-/// <summary>The unmute's embeds (spec 3.4, section 3.7). Pure.</summary>
-public static class UnmuteEmbeds
-{
-    /// <summary>The reply and the log: green, or yellow with the explanation when no role was left (MOD-118).</summary>
-    [Pure]
-    public static DiscordEmbed Unmuted(UnmuteRequest request, DirectMessageOutcome dm, Option<string> explanation)
-    {
-        var embed = ModerationEmbeds.Action("Unmute", request.Target.Id, None,
-            request.Call.Acting.Actor, None, dm,
-            explanation.IsSome ? GrimoireColor.Yellow : GrimoireColor.Green, request.Call.At);
-        explanation.IfSome(text => embed.WithDescription(text));
-        return embed.Build();
-    }
-
-    [Pure]
-    public static DiscordEmbed DirectMessage(UnmuteRequest request) =>
-        ModerationEmbeds.DirectMessage("Unmuted",
-            $"You have been unmuted in **{request.Call.GuildName}** by "
-            + ModerationEmbeds.Mention(request.Call.Acting.Moderator),
-            GrimoireColor.Green);
 }

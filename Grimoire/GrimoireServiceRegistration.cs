@@ -23,10 +23,10 @@ using Grimoire.Features.LogCleanup;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.Settings;
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Moderation.Kick;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.Mute.Commands;
 using Grimoire.Features.Moderation.PublishSins;
@@ -42,22 +42,19 @@ using Grimoire.Features.Shared.Events;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.PluralKit;
+using Grimoire.Functional;
+using Grimoire.Functional.PluralKit;
+using Grimoire.Functional.Telemetry;
+using Grimoire.Migrations;
 using Grimoire.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Http.Resilience;
-using Grimoire.Functional.PluralKit;
-using Grimoire.Functional.Telemetry;
 using Npgsql;
 using Serilog;
 using ZiggyCreatures.Caching.Fusion;
 using AddMessageEvent = Grimoire.Features.Logging.MessageLogging.AddMessageEvent;
 using DeleteMessageEvent = Grimoire.Features.Logging.MessageLogging.DeleteMessageEvent;
-
-using Grimoire.Functional;
-using Grimoire.Migrations;
 
 namespace Grimoire;
 

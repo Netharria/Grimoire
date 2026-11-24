@@ -7,7 +7,7 @@
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Data;
 
-namespace Grimoire.Features.Moderation.Sins;
+namespace Grimoire.Features.Moderation;
 
 /// <summary>
 ///     The sin statements (spec 3.2, section 6). Pure: each builds a <see cref="Sql" /> value. Shared by every

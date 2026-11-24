@@ -115,9 +115,17 @@ public Task WarnAsync(CommandContext ctx, DiscordUser user, [RemainingText] stri
 **The command template** (spec 3.2). `/Warn` (`Grimoire/Features/Moderation/Warn`) is the shape the other moderation
 commands follow as they're ported:
 
-- **Files:** the shell (`Warn.cs`: the attributes, and a method that copies what the core needs into an input record
-  and calls the runner), the core (`WarnUser.cs`: the request with its pure, applicative `Validate`, and `Run<RT>`),
-  the embeds (`WarnEmbeds.cs`, pure), and the SQL module the core uses (`Moderation/Sins/SinSql.cs`).
+- **Files (spec 3.5c): one file per action, read top to bottom in the order the code runs.** `WarnUser.cs` holds
+  the trigger (the shell: the attributes, and a method that copies what the core needs into an input record and calls
+  the runner; for an event, the handler class; for a worker, the service), then the bare input, then the request
+  with its pure, applicative `Validate` (and any pure decision type the action switches on, where it's first used),
+  then the action, `Run<RT>`. A feature's output is one file per kind, shared by its actions: `WarnEmbeds.cs`, and for
+  Lock also `LockSql.cs` and `LockTelemetry.cs`. Helpers live by how far they're shared: one feature's in its folder
+  (`Lock/LockActions.cs`, `Lock/LockChecks.cs`), one module's at its top level (`Moderation/SinSql.cs`,
+  `ModerationChecks.cs`, `OutboxBacklog.cs`), several modules' in `Features/Shared/`; a type `Functional/` needs lives
+  there (`Functional/Boundary/ModeratorCall.cs`). A helper one file uses stays in it, marked `file`. `/Lock`
+  (`Moderation/Lock`) shows every part: two commands, an event handler, a worker, feature helpers and all three output
+  files.
 - **Lookups before writes.** `/Warn` looks the member up before it records the sin, so an outage refuses it with
   nothing recorded. Once something is recorded, nothing after it may fail the command except the reply itself.
 - **Every moderator command starts from a `ModeratorCall`** (spec 3.5b, `Functional/Boundary/ModeratorCall.cs`): the

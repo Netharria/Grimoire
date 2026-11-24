@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
@@ -16,12 +15,33 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Ban;
+
+/// <summary>The two ban events' shells: they copy the ids and hand the effect to the runner (C5).</summary>
+[UsedImplicitly]
+internal sealed class BanEventHandlers(EventRunner runner)
+    : IEventHandler<GuildBanAddedEventArgs>, IEventHandler<GuildBanRemovedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, GuildBanAddedEventArgs args)
+    {
+        var guild = args.Guild.GetGuildId();
+        var user = args.Member.GetUserId();
+        return runner.Run(BanAdded<GrimoireRuntime>.Handler, guild, () => BanAdded<GrimoireRuntime>.Handle(guild, user));
+    }
+
+    public Task HandleEventAsync(DiscordClient sender, GuildBanRemovedEventArgs args)
+    {
+        var guild = args.Guild.GetGuildId();
+        var user = args.Member.GetUserId();
+        return runner.Run(BanRemoved<GrimoireRuntime>.Handler, guild,
+            () => BanRemoved<GrimoireRuntime>.Handle(guild, user));
+    }
+}
 
 /// <summary>Who banned, as far as the bot can tell (spec 3.3, section 3.5).</summary>
 public abstract record BanAttribution
@@ -180,25 +200,4 @@ public static class BanRemoved<RT>
             .Map(found => found.Match(
                 Succ: entry => entry.Bind(value => value.Responsible).Map(id => new ModeratorId(id.Value)),
                 Fail: _ => Option<ModeratorId>.None));
-}
-
-/// <summary>The two ban events' shells: they copy the ids and hand the effect to the runner (C5).</summary>
-[UsedImplicitly]
-internal sealed class BanEventHandlers(EventRunner runner)
-    : IEventHandler<GuildBanAddedEventArgs>, IEventHandler<GuildBanRemovedEventArgs>
-{
-    public Task HandleEventAsync(DiscordClient sender, GuildBanAddedEventArgs args)
-    {
-        var guild = args.Guild.GetGuildId();
-        var user = args.Member.GetUserId();
-        return runner.Run(BanAdded<GrimoireRuntime>.Handler, guild, () => BanAdded<GrimoireRuntime>.Handle(guild, user));
-    }
-
-    public Task HandleEventAsync(DiscordClient sender, GuildBanRemovedEventArgs args)
-    {
-        var guild = args.Guild.GetGuildId();
-        var user = args.Member.GetUserId();
-        return runner.Run(BanRemoved<GrimoireRuntime>.Handler, guild,
-            () => BanRemoved<GrimoireRuntime>.Handle(guild, user));
-    }
 }

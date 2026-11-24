@@ -122,8 +122,10 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported
   command is gated on its module with `[ModuleGate(Module.X)]` (method or class), which the runner enforces before
   validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1). `/Warn`
-  (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command: shell, core with `Validate` and
-  `Run<RT>`, pure embeds, SQL module. A string parameter that takes the rest of a text command needs
+  (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command, laid out by spec 3.5c: one file per
+  action, top to bottom trigger (shell, handler or worker), bare input, request with `Validate`, action `Run<RT>`; SQL,
+  embeds and telemetry one file per kind per feature; helpers in the feature folder, the module's top level or
+  `Features/Shared/` by how far they're shared (`docs/architecture.md` section 4.1). A string parameter that takes the rest of a text command needs
   `[RemainingText]`, or text keeps only the first word. Every moderator or admin command starts from a
   `ModeratorCall` (`Functional/Boundary`, spec 3.5b): the shell copies `ModeratorCallInput.From(ctx)`, the request
   holds a `Call` (guild, guild name, `ActingMembers`, time) from `ModeratorCall.Of` and only its own fields besides,

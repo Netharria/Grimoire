@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
-using Grimoire.Features.Moderation.Sins;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Settings.Domain;

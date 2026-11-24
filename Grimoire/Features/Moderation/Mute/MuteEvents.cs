@@ -9,7 +9,6 @@ using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -24,6 +23,26 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
+
+/// <summary>The two mute events' shells: they copy the ids and hand the effect to the runner (C5).</summary>
+[UsedImplicitly]
+internal sealed class MuteEventHandlers(EventRunner runner)
+    : IEventHandler<GuildMemberAddedEventArgs>, IEventHandler<GuildDownloadCompletedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, GuildMemberAddedEventArgs args)
+    {
+        var guild = args.Guild.GetGuildId();
+        var user = args.Member.GetUserId();
+        return runner.Run(MuteRejoined<GrimoireRuntime>.Handler, guild,
+            () => MuteRejoined<GrimoireRuntime>.Handle(guild, user));
+    }
+
+    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
+    {
+        var guilds = toSeq(args.Guilds.Keys.Select(id => new GuildId(id)).ToArray());
+        return runner.Run(MuteRestore<GrimoireRuntime>.Handler, None, () => MuteRestore<GrimoireRuntime>.Handle(guilds));
+    }
+}
 
 /// <summary>
 ///     A member joins (spec 3.4, section 2.4), replacing <c>UserJoinedWhileMuted</c>. Leaving and rejoining doesn't
@@ -152,24 +171,4 @@ public static class MuteRestore<RT>
                           select true)
                 select given)
         select restored;
-}
-
-/// <summary>The two mute events' shells: they copy the ids and hand the effect to the runner (C5).</summary>
-[UsedImplicitly]
-internal sealed class MuteEventHandlers(EventRunner runner)
-    : IEventHandler<GuildMemberAddedEventArgs>, IEventHandler<GuildDownloadCompletedEventArgs>
-{
-    public Task HandleEventAsync(DiscordClient sender, GuildMemberAddedEventArgs args)
-    {
-        var guild = args.Guild.GetGuildId();
-        var user = args.Member.GetUserId();
-        return runner.Run(MuteRejoined<GrimoireRuntime>.Handler, guild,
-            () => MuteRejoined<GrimoireRuntime>.Handle(guild, user));
-    }
-
-    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
-    {
-        var guilds = toSeq(args.Guilds.Keys.Select(id => new GuildId(id)).ToArray());
-        return runner.Run(MuteRestore<GrimoireRuntime>.Handler, None, () => MuteRestore<GrimoireRuntime>.Handle(guilds));
-    }
 }
