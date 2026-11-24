@@ -13,6 +13,7 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 

@@ -147,7 +147,7 @@ about 10 s after expiry before asserting.
 | MOD-57 | `user1` has DMs open | `mod` runs `/Warn user:user1 reason:"be nice"` | Yellow embed "Warn" with User, Sin Id, Moderator, Reason and "Notified: By DM". `user1` gets a DM "You have been warned in **{server}** by @mod for be nice" (author "Warning Id n"). The DM is sent **before** the reply (Q3b, spec 3.2) | `Sins` row type Warn + reason. `#modlog` gets the same embed |
 | MOD-58 | `user1` has DMs closed | `/Warn user:user1 reason:"x"` | Embed shown with "Notified: No: their DMs are closed"; no DM | `#modlog` gets the warn embed with the same field, and no separate red line (spec 3.2, OQ-2) |
 | MOD-59 | User is not in the guild | `/Warn user:<non-member> reason:"x"` | Embed shown with "Notified: No: they aren't in the server", no DM attempted | Sin row; mod-log embed |
-| MOD-60 | none | `mod` warns themself | Error "You cannot warn yourself." | No Sin |
+| MOD-60 | none | `mod` warns themself | Error "You can't warn yourself." (spec 3.5b, UX 1) | No Sin |
 | MOD-61 | none | `/Warn` with a 1001-character reason | Client rejects | none |
 | MOD-62 | none | `/Warn` with reason omitted | Client requires it | none |
 | MOD-63 | none | `user1` (no perms) runs `/Warn` | Permission error | No Sin |

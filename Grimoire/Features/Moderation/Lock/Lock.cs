@@ -48,7 +48,7 @@ internal sealed class LockCommand(CommandRunner runner)
                 var (target, why) = LockArguments.Assemble(ChannelSnapshot.From(ctx.Channel), duration.Target,
                     channel?.Value ?? default, reason);
                 return LockRequest.Validate(invocation,
-                    new LockInput(target, ActingMembers.From(ctx), ctx.User.Username, duration.Duration.Value, why));
+                    new LockInput(ModeratorCallInput.From(ctx), target, duration.Duration.Value, why));
             },
             LockChannel<CommandRuntime>.Run);
 }
@@ -77,7 +77,7 @@ internal sealed class UnlockCommand(CommandRunner runner)
                 var (target, why) = LockArguments.Assemble(ChannelSnapshot.From(ctx.Channel), None,
                     channel?.Value ?? default, reason);
                 return UnlockRequest.Validate(invocation,
-                    new UnlockInput(target, ActingMembers.From(ctx), ctx.User.Username, why));
+                    new UnlockInput(ModeratorCallInput.From(ctx), target, why));
             },
             UnlockChannel<CommandRuntime>.Run);
 }

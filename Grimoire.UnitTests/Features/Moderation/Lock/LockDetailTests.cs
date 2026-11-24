@@ -18,6 +18,7 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
@@ -66,7 +67,7 @@ public sealed class LockDetailTests
     public async Task ACommandsLock_TagsTheRootSpan_AndCountsTheActivation()
     {
         var request = LockRequest.Validate(Slash("lock"),
-            new LockInput(new TargetInput.Known(Text), ActingWith(AdminBot), "mod", "2h", null)).ShouldSucceed();
+            new LockInput(CallWith(AdminBot), new TargetInput.Known(Text), "2h", null)).ShouldSucceed();
 
         await this.Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
@@ -82,7 +83,7 @@ public sealed class LockDetailTests
     {
         this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.Outage());
         var request = LockRequest.Validate(Slash("lock"),
-            new LockInput(new TargetInput.Known(Text), ActingWith(AdminBot), "mod", "2h", null)).ShouldSucceed();
+            new LockInput(CallWith(AdminBot), new TargetInput.Known(Text), "2h", null)).ShouldSucceed();
 
         await this.Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
@@ -290,7 +291,7 @@ public sealed class LockDetailTests
         this._env.Database.Returns(LockSql.ChannelInForceName,
             RecordOf(AChannelLock(new ItemState.Active(At), End)));
         var request = UnlockRequest.Validate(Slash("unlock"),
-            new UnlockInput(new TargetInput.Known(Text), ActingWith(AdminBot), "mod", null)).ShouldSucceed();
+            new UnlockInput(CallWith(AdminBot), new TargetInput.Known(Text), null)).ShouldSucceed();
 
         await this._env.Run(UnlockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
@@ -357,7 +358,7 @@ public sealed class LockDetailTests
     public void TheLockEmbed_PutsChannelModeratorAndLengthOnOneRow()
     {
         var request = LockRequest.Validate(Slash("lock"),
-            new LockInput(new TargetInput.Known(Text), ActingWith(AdminBot), "mod", "2h", "raid")).ShouldSucceed();
+            new LockInput(CallWith(AdminBot), new TargetInput.Known(Text), "2h", "raid")).ShouldSucceed();
 
         var embed = LockEmbeds.Locked(request, LockTarget.Of(Text).ShouldSucceed(), new LockApplication.Applied(At));
 

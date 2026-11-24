@@ -21,34 +21,22 @@ namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>The command's arguments, as the shell copied them (spec 3.5, section 3.1). Unchecked.</summary>
 /// <param name="Duration">The length as typed: "2h", "5 minutes". Validation parses it.</param>
-/// <param name="ModeratorName">The moderator's username, for the audit-log reason.</param>
-public sealed record LockInput(
-    TargetInput Target,
-    ActingMembers Acting,
-    string ModeratorName,
-    string Duration,
-    string? Reason);
+public sealed record LockInput(ModeratorCallInput Call, TargetInput Target, string Duration, string? Reason);
 
 /// <summary>A lock that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record LockRequest
 {
-    private LockRequest(GuildId guild, ModeratorId moderator, string moderatorName, ActingMembers acting,
-        TargetInput target, ModerationDuration duration, Option<ModerationReason> reason, DateTimeOffset at)
+    private LockRequest(ModeratorCall call, TargetInput target, ModerationDuration duration,
+        Option<ModerationReason> reason)
     {
-        this.Guild = guild;
-        this.Moderator = moderator;
-        this.ModeratorName = moderatorName;
-        this.Acting = acting;
+        this.Call = call;
         this.Target = target;
         this.Duration = duration;
         this.Reason = reason;
-        this.At = ItemState.Stored(at);
     }
 
-    public GuildId Guild { get; }
-    public ModeratorId Moderator { get; }
-    public string ModeratorName { get; }
-    public ActingMembers Acting { get; }
+    /// <summary>The call's time, to the microsecond, is the lock's key, the reply's and the log's.</summary>
+    public ModeratorCall Call { get; }
 
     /// <summary>A known channel's kind is checked here; a text id's is checked once it's looked up.</summary>
     public TargetInput Target { get; }
@@ -56,21 +44,17 @@ public sealed record LockRequest
     public ModerationDuration Duration { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>The invocation's time, to the microsecond: the lock's key, the reply's and the log's.</summary>
-    public DateTimeOffset At { get; }
-
-    /// <summary>Pure and applicative (Q2a): the guild, the duration (Q31), the target's kind, the reason (Q30).</summary>
+    /// <summary>Pure and applicative (Q2a): the call, the duration (Q31), the target's kind, the reason.</summary>
     public static Validation<Error, LockRequest> Validate(Invocation invocation, LockInput input) =>
-        (ModerationChecks.InGuild(invocation),
+        (ModeratorCall.Of(invocation, input.Call),
             ModerationDuration.Parse(input.Duration),
             LockChecks.KindOf(input.Target),
             ModerationChecks.OptionalReason(input.Reason))
-        .Apply((guild, duration, _, reason) => new LockRequest(guild, new ModeratorId(invocation.User.Value),
-            input.ModeratorName, input.Acting, input.Target, duration, reason, invocation.CreatedAt))
+        .Apply((call, duration, _, reason) => new LockRequest(call, input.Target, duration, reason))
         .As();
 
     /// <summary>The audit log's reason for the overwrite: who asked, and why.</summary>
-    public string AuditReason => LockChecks.AuditReason("Locked", this.ModeratorName, this.Reason);
+    public string AuditReason => LockChecks.AuditReason("Locked", this.Call.Acting.ModeratorName, this.Reason);
 }
 
 /// <summary>The checks <c>/Lock</c> and <c>/Unlock</c> share (spec 3.5, sections 2.1 and 2.3).</summary>
@@ -158,9 +142,9 @@ public static class LockChannel<RT>
     public const string Action = "lock";
 
     public static Eff<RT, Reply> Run(LockRequest request) =>
-        from target in LockChecks<RT>.Resolve(request.Guild, request.Target)
-        from _ in LockChecks<RT>.Moderator(request.Guild, target, new UserId(request.Moderator.Value))
-        from overwrites in LockChecks<RT>.Bot(request.Guild, target, request.Acting.Bot)
+        from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
+        from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
+        from overwrites in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
         from application in target switch
         {
             LockTarget.Channel channel => LockTheChannel(request, channel, overwrites),
@@ -170,7 +154,7 @@ public static class LockChannel<RT>
         from __ in ModerationTelemetry<RT>.Acted(Action)
         from ___ in LockTelemetry<RT>.Applied(application, LockTelemetry.ViaCommand, LockTelemetry.KindOf(target))
         select Reply.Of(LockEmbeds.Locked(request, target, application))
-            .Logged(request.Guild, GuildLogType.Moderation, request.At);
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>
     ///     Captures @everyone's lock bits, records the lock, then sets the overwrite. A lock on a locked channel keeps
@@ -179,13 +163,13 @@ public static class LockChannel<RT>
     private static Eff<RT, LockApplication> LockTheChannel(LockRequest request, LockTarget.Channel target,
         Seq<OverwriteSnapshot> overwrites)
     {
-        var current = Overwrites.Everyone(overwrites, request.Guild);
+        var current = Overwrites.Everyone(overwrites, request.Call.Guild);
         var captured = LockPermissions.Capture(current, target.LockSet);
         return from channelLock in LockActions<RT>.Record(new NewChannelLock(Order(request, target),
                 captured.Allowed, captured.Denied))
             from application in LockActions<RT>.Set(channelLock, target.LockSet, current, request.AuditReason)
             from _ in application is LockApplication.ChannelGone
-                ? Db<RT>.Execute(LockSql.ExpireChannel(channelLock, request.At, Some(ItemFailure.TargetGone)))
+                ? Db<RT>.Execute(LockSql.ExpireChannel(channelLock, request.Call.At, Some(ItemFailure.TargetGone)))
                     .Map(_ => unit)
                 : Effect.Done<RT>()
             select application;
@@ -197,7 +181,8 @@ public static class LockChannel<RT>
             .Map(threadLock => (LockApplication)new LockApplication.Applied(threadLock.SetAt));
 
     private static LockOrder Order(LockRequest request, LockTarget target) =>
-        new(request.Guild, target.Snapshot.Id, request.Moderator, request.At, request.Duration, request.Reason);
+        new(request.Call.Guild, target.Snapshot.Id, request.Call.Acting.Moderator, request.Call.At, request.Duration,
+            request.Reason);
 }
 
 /// <summary>The telemetry the lock effects add (spec 3.5, section 7). Every tag is bounded.</summary>
@@ -249,10 +234,10 @@ public static class LockEmbeds
         var embed = new DiscordEmbedBuilder()
             .WithAuthor("Lock")
             .AddField("Channel", Mention(target.Snapshot.Id), true)
-            .AddField("Moderator", ModerationEmbeds.Mention(request.Moderator), true)
+            .AddField("Moderator", ModerationEmbeds.Mention(request.Call.Acting.Moderator), true)
             .AddField("Length", request.Duration.ToString(), true)
             .WithColor(GrimoireColor.Purple)
-            .WithTimestamp(request.At);
+            .WithTimestamp(request.Call.At);
         request.Reason.IfSome(reason => embed.AddField("Reason", reason.Value));
         LockWording.Status(application).IfSome(status => embed.AddField("Status", status));
         return embed.Build();

@@ -15,6 +15,7 @@ using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.Extensions.Logging;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;

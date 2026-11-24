@@ -9,6 +9,7 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Discord;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
@@ -231,15 +232,6 @@ public sealed class MuteRolesTests
 
     [Fact]
     public void WithNeither_ThereAreNone() => MuteRoles.Candidates(None, None).ShouldBeEmpty();
-
-    /// <summary>The bot is at 50 in the fixture.</summary>
-    [Theory]
-    [InlineData(49, true)]
-    [InlineData(50, false)]
-    [InlineData(51, false)]
-    public void TheBot_CanGiveOnlyARoleBelowItsOwn(int position, bool can) =>
-        MuteRoles.CanGive(TheBot, new RoleSnapshot(MuteRole, Guild, "Muted", position, DiscordPermissions.None, false))
-            .ShouldBe(can);
 
     [Fact]
     public void Holds_LooksAtTheMembersRoles()

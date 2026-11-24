@@ -11,28 +11,45 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared;
 
 public sealed class SettingsHistoryCommandTests
 {
-    private static readonly GuildId Guild = new(10);
-
     private static Invocation Slash { get; } = new("settings history", InvocationKind.Slash, Guild,
         new ChannelId(20), new UserId(30), DSharpPlus.Entities.DiscordPermissions.None, DateTimeOffset.UnixEpoch);
 
+    private static Validation<Error, SettingsHistoryRequest> Validate(SettingsHistoryChoice choice,
+        Invocation? invocation = null) =>
+        SettingsHistoryRequest.Validate(invocation ?? Slash, Call(), choice);
+
+    private static SettingsHistoryRequest Request(SettingsHistoryChoice choice) => Validate(choice).ShouldSucceed();
+
     [Fact]
     public void AChoice_InAGuild_IsValid()
-        => SettingsHistory.Validate(Slash, SettingsHistoryChoice.Rewards)
-            .ShouldBe(Success<Error, SettingsHistoryRequest>(new SettingsHistoryRequest(Guild, SettingsHistoryChoice.Rewards)));
+    {
+        var request = Request(SettingsHistoryChoice.Rewards);
+
+        (request.Call.Guild, request.Setting).ShouldBe((Guild, SettingsHistoryChoice.Rewards));
+    }
 
     [Fact]
     public void OutsideAGuild_IsRefused()
-        => SettingsHistory.Validate(Slash with { Guild = None }, SettingsHistoryChoice.Rewards).IsFail.ShouldBeTrue();
+        => Validate(SettingsHistoryChoice.Rewards, Slash with { Guild = None }).ShouldFail().ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(ModeratorCall.NotInAGuild);
 
     [Fact]
     public void AnUnknownChoice_IsRefused()
-        => SettingsHistory.Validate(Slash, (SettingsHistoryChoice)99).IsFail.ShouldBeTrue();
+        => Validate((SettingsHistoryChoice)99).ShouldFail().ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("Choose one of the listed settings.");
+
+    /// <summary>Q2a (spec 3.5b): both failures are reported, not only the guild's.</summary>
+    [Fact]
+    public void AnUnknownChoice_OutsideAGuild_GetsBothMessages()
+        => Validate((SettingsHistoryChoice)99, Slash with { Guild = None }).ShouldFail().AsIterable()
+            .Select(error => error.Message)
+            .ShouldBe([ModeratorCall.NotInAGuild, "Choose one of the listed settings."]);
 
     public static TheoryData<SettingsHistoryChoice, string> Choices => new()
     {
@@ -56,7 +73,7 @@ public sealed class SettingsHistoryCommandTests
         var env = new TestEnv();
 
         await env.Run(SettingsHistory.Run<Grimoire.Functional.Runtime.CommandRuntime>(
-            new SettingsHistoryRequest(Guild, choice)));
+            Request(choice)));
 
         env.Journal.Entries.ShouldBe([read]);
     }
@@ -69,7 +86,7 @@ public sealed class SettingsHistoryCommandTests
             env.Settings.Has(Guild, new ModuleStates { Leveling = i % 2 == 0 });
 
         var reply = (await env.Run(SettingsHistory.Run<Grimoire.Functional.Runtime.CommandRuntime>(
-            new SettingsHistoryRequest(Guild, SettingsHistoryChoice.Modules)))).ShouldSucceed();
+            Request(SettingsHistoryChoice.Modules)))).ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Module settings: 12 versions");
         reply.Embed.Description!.ShouldContain("**v3**");

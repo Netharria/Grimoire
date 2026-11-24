@@ -9,6 +9,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Functional.Discord;

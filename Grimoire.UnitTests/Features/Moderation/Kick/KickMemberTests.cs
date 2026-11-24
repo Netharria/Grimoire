@@ -12,6 +12,7 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Kick;
@@ -36,7 +37,7 @@ public sealed class KickMemberTests
     {
         this._env.Discord.Has(target);
         return this._env.Run(KickMember<CommandRuntime>.Run(KickRequest.Validate(Slash("Kick"),
-            new KickInput(target, Acting(), GuildName, reason)).ShouldSucceed()));
+            new KickInput(Call(), target, reason)).ShouldSucceed()));
     }
 
     [Fact]

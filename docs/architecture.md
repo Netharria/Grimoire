@@ -108,7 +108,7 @@ DSharpPlus (plan C2): `CommandHandler` and `IClientErrorHandler` only see failur
 public Task WarnAsync(CommandContext ctx, DiscordUser user, [RemainingText] string reason)
     => runner.Run(ctx,
         invocation => WarnRequest.Validate(invocation,
-            new WarnInput(UserSnapshot.From(user), ctx.RequiredGuild.Name, reason)),
+            new WarnInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), reason)),
         WarnUser<CommandRuntime>.Run);
 ```
 
@@ -120,17 +120,27 @@ commands follow as they're ported:
   the embeds (`WarnEmbeds.cs`, pure), and the SQL module the core uses (`Moderation/Sins/SinSql.cs`).
 - **Lookups before writes.** `/Warn` looks the member up before it records the sin, so an outage refuses it with
   nothing recorded. Once something is recorded, nothing after it may fail the command except the reply itself.
-- **One time from the invocation.** `Invocation.CreatedAt` is the sin's time, the embed's and the log's, so tests fix
-  it without a clock.
+- **Every moderator command starts from a `ModeratorCall`** (spec 3.5b, `Functional/Boundary/ModeratorCall.cs`): the
+  shell copies `ModeratorCallInput.From(ctx)` (the `ActingMembers` and the guild's name, from DSharpPlus's cache), and
+  the request's `Validate` applies `ModeratorCall.Of(invocation, input.Call)` with its own checks. The call holds the
+  guild, the guild's name, the acting members (the invoker, the bot and the owner; the moderator's `ModeratorId`,
+  `Actor` and username are worked out from the invoker) and the time. Moderation, leveling, custom commands and the
+  settings commands all start from it; a settings write passes it to `Settings<RT>.Update(call, change)`.
+  **It doesn't authorize:** the check attributes decide who may run a command. Only DSharpPlus's
+  `[RequirePermissions]` registers `default_member_permissions`, so Discord hides the command; Grimoire's
+  `[RequireUserGuildPermissions]` is checked by the bot alone (`docs/testing/09-cross-cutting.md`, part D).
+- **One time from the invocation.** `ModeratorCall.At`, the invocation's creation time to the microsecond, is the
+  row's time, the embed's and the log's, so tests fix it without a clock. Discord's times count milliseconds, so the
+  rounding only keeps a key equal to what Postgres stored.
 - **The DM never fails the action.** `ModerationDirectMessages<RT>.Send` (shared) returns a `DirectMessageOutcome`
   (`Sent`, `NotInServer`, `Bot`, `Refused`, `Failed`), and the embed says how it went in a "Notified" field, which the
   mod log gets too. Closed DMs log only a debug line; an outage a warning; a defect an error and a Warning alert.
 - **A free-text parameter that ends the command takes `[RemainingText]`**, or a text command keeps only its first
   word.
-- **Shared moderation pieces** (spec 3.3): `ModerationChecks` (in the guild, not self, an optional reason where blank
-  means none), `ActingMembers.From(ctx)` (the invoker, the bot and the owner, copied by the shell), the pure
-  `ModerationRank.Check` (run in the act step, after reading the mute role; its refusals are `Forbidden` without a
-  `BotRefusal`), and `ModerationEmbeds.Action`, the one action embed (User, Sin Id, Moderator, Reason, Notified; a part
+- **Shared moderation pieces** (spec 3.3): `ModerationChecks` (not self, an optional reason where blank means none;
+  the guild is the call's), the pure `ModerationRank.Check` over the call's `ActingMembers` (run in the act step,
+  after reading the mute role; its refusals are `Forbidden` without a `BotRefusal`), `BotRank.CanGive` (a role below
+  the bot's highest; spec 3.5b), and `ModerationEmbeds.Action`, the one action embed (User, Sin Id, Moderator, Reason, Notified; a part
   with no value is left out).
 - **An action the gateway reports back** (`/Ban`, `/Unban`): the event is the only writer, since it also sees actions
   made from Discord's client. The command leaves a claim in `BanHandoff<RT>` just before the Discord call, cancels it

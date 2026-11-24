@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Boundary;
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
@@ -14,6 +15,7 @@ using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
@@ -50,6 +52,8 @@ internal static class LockFixture
     public static MemberSnapshot AdminBot => TheBot with { Permissions = new DiscordPermissions(DiscordPermission.Administrator) };
 
     public static ActingMembers ActingWith(MemberSnapshot bot) => new(TheModerator, bot, Owner);
+
+    public static ModeratorCallInput CallWith(MemberSnapshot bot) => new(ActingWith(bot), GuildName);
 
     /// <summary>A test env with the channels, the members, Moderation on, and every lock statement answered.</summary>
     public static TestEnv Env()

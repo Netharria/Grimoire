@@ -37,7 +37,7 @@ internal sealed class Ban(CommandRunner runner)
         string? reason = null)
         => runner.Run(ctx,
             invocation => BanRequest.Validate(invocation,
-                new BanInput(UserSnapshot.From(user), ActingMembers.From(ctx), ctx.RequiredGuild.Name, reason)),
+                new BanInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), reason)),
             BanUser<CommandRuntime>.Run);
 }
 
@@ -55,6 +55,7 @@ internal sealed class Unban(CommandRunner runner)
         [Parameter("user")] [Description("The user to unban.")]
         DiscordUser user)
         => runner.Run(ctx,
-            invocation => UnbanRequest.Validate(invocation, new UnbanInput(UserSnapshot.From(user))),
+            invocation => UnbanRequest.Validate(invocation,
+                new UnbanInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user))),
             UnbanUser<CommandRuntime>.Run);
 }

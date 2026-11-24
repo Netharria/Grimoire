@@ -30,6 +30,7 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 | DSP-7 | not a bug | REST errors | 401 and 403 throw the same exception, but the status code is kept on it | spec 1.4, section 3.5 |
 | DSP-8 | fixed upstream | Audit log | A message-delete entry's `Target` was the moderator | KI-39 |
 | DSP-9 | suspected, reproduced | Shutdown | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139) | spec 2.4 |
+| DSP-10 | confirmed | Entities | `DiscordMember.Hierarchy` throws when none of the member's roles is in the guild cache | spec 3.5b |
 
 ## Entries
 
@@ -154,3 +155,20 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   runbook watches for the migration log line before the connect. The rehearsal relies on the connect failing after
   the migrations (spec 2.4, section 2.3.2), which this doesn't change.
 
+### DSP-10 `DiscordMember.Hierarchy` throws when none of the member's roles is cached · confirmed
+
+- **Seen (spec 3.5b, 2026-11-23):** `/Warn` by a member whose only role was missing from the bot's guild cache
+  failed as a defect, `InvalidOperationException: Sequence contains no elements`, from `DiscordMember.get_Hierarchy`
+  inside `MemberSnapshot.From`. The harness test `ChannelPermissionTests.Warn_ByAMemberWithOnlyManageMessages_IsAllowed`
+  hits it: `FakeGuild.AddRole` adds the role to the fake REST guild without a `GUILD_ROLE_CREATE`, so the cache never
+  has it. In production the same happens whenever a member holds a role the cache lacks (a role event lost or not yet
+  processed).
+- **Where:** `DSharpPlus/Entities/Guild/DiscordMember.cs`. `Hierarchy` is
+  `this.IsOwner ? int.MaxValue : this.RoleIds.Count == 0 ? 0 : this.Roles.Max(x => x.Position)`, and `Roles` drops
+  the ids `Guild.Roles` doesn't hold (`.Where(x => x != null)`). The guard checks `RoleIds`, but `Max` runs over
+  `Roles`, which can be empty when `RoleIds` isn't.
+- **Verified:** 2026-11-23, by reading the source at 6d4bff4d and the stack above.
+- **Grimoire side:** `MemberSnapshot.From` computes the position itself, with the same rule and `DefaultIfEmpty(0)`.
+  Unported code still reads `CurrentMember.Hierarchy` (`/Rewards Add`, `/Mutes Set`, the diagnostics snapshot); each
+  moves to the snapshot when ported (3.16, 3.18, 3.8).
+- **To report:** guard on `Roles` (or use `DefaultIfEmpty`) instead of `RoleIds.Count`.

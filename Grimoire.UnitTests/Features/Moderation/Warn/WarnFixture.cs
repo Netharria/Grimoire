@@ -9,6 +9,7 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Warn;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
+using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation.Warn;
@@ -16,12 +17,12 @@ namespace Grimoire.UnitTests.Features.Moderation.Warn;
 /// <summary>A guild, a moderator and a target for the /Warn tests (spec 3.2).</summary>
 internal static class WarnFixture
 {
-    public const string GuildName = "Test Server";
-    public static readonly GuildId Guild = new(10);
-    public static readonly UserId Moderator = new(30);
+    public const string GuildName = CallFixture.GuildName;
+    public static readonly GuildId Guild = CallFixture.Guild;
+    public static readonly UserId Moderator = CallFixture.Moderator;
     public static readonly UserId Target = new(40);
     public static readonly SinId SinNumber = new(7);
-    public static readonly DateTimeOffset At = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+    public static readonly DateTimeOffset At = CallFixture.At;
 
     public static Invocation Slash { get; } = new("Warn", InvocationKind.Slash, Guild, new ChannelId(20), Moderator,
         DiscordPermissions.None, At);
@@ -32,7 +33,7 @@ internal static class WarnFixture
     public static MemberSnapshot MemberOf(UserSnapshot user) =>
         new(Guild, user, None, user.AvatarUrl, [], 0, DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);
 
-    public static WarnInput Input(UserSnapshot target, string reason = "be nice") => new(target, GuildName, reason);
+    public static WarnInput Input(UserSnapshot target, string reason = "be nice") => new(CallFixture.Call(), target, reason);
 
     public static WarnRequest Request(UserSnapshot target, string reason = "be nice") =>
         WarnRequest.Validate(Slash, Input(target, reason)).ShouldSucceed();

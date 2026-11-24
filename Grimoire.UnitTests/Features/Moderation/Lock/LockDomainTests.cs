@@ -14,6 +14,7 @@ using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
@@ -325,14 +326,14 @@ public sealed class LockArgumentsTests
 public sealed class LockRequestTests
 {
     private static LockInput Input(string duration = "2h", string? reason = "raid", TargetInput? target = null) =>
-        new(target ?? new TargetInput.Known(Text), ActingWith(AdminBot), "mod", duration, reason);
+        new(CallWith(AdminBot), target ?? new TargetInput.Known(Text), duration, reason);
 
     [Fact]
     public void AValidRequest_HoldsWhatItWasGiven()
     {
         var request = LockRequest.Validate(Slash("lock"), Input()).ShouldSucceed();
 
-        (request.Guild, request.Moderator, request.Duration, request.At)
+        (request.Call.Guild, request.Call.Acting.Moderator, request.Duration, request.Call.At)
             .ShouldBe((Guild, new ModeratorId(Moderator.Value), TwoHours, At));
         request.Reason.ShouldBe(Some(ModerationReason.FromDatabase("raid")));
         request.AuditReason.ShouldBe("Locked by mod: raid");
@@ -380,7 +381,7 @@ public sealed class LockRequestTests
     public void AnUnlock_TakesAnOptionalReason()
     {
         var request = UnlockRequest.Validate(Slash("unlock"),
-            new UnlockInput(new TargetInput.Known(Text), ActingWith(AdminBot), "mod", "all clear")).ShouldSucceed();
+            new UnlockInput(CallWith(AdminBot), new TargetInput.Known(Text), "all clear")).ShouldSucceed();
 
         request.Reason.ShouldBe(Some(ModerationReason.FromDatabase("all clear")));
         request.AuditReason.ShouldBe("Unlocked by mod: all clear");

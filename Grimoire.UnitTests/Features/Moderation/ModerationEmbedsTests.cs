@@ -9,6 +9,7 @@ using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Structs;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation;

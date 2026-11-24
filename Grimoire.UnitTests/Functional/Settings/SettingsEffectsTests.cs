@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain;
@@ -75,6 +76,33 @@ public sealed class SettingsEffectsTests
 
         this._env.Settings.Versions<GeneralConfig>(Guild).ShouldHaveSingleItem().Provenance
             .ShouldBe(new Provenance.SetBy(Moderator, this._env.Clock.Now));
+    }
+
+    /// <summary>Spec 3.5b: a moderator command passes its call, and the version is the call's moderator's.</summary>
+    [Fact]
+    public async Task AnUpdate_WithACall_IsAVersionByTheCallsModerator()
+    {
+        var call = ModeratorCall.Of(CallFixture.Slash("settings"), CallFixture.Call()).ShouldSucceed();
+
+        (await this._env.Run(Settings<GrimoireRuntime>.Update<GeneralConfig>(call,
+                general => general with { UserCommandChannel = new ChannelId(7) })))
+            .ShouldBeSaved().UserCommandChannel.ShouldBe(new ChannelId(7));
+
+        this._env.Settings.Versions<GeneralConfig>(CallFixture.Guild).ShouldHaveSingleItem().Provenance
+            .ShouldBe(new Provenance.SetBy(new ModeratorId(CallFixture.Moderator.Value), this._env.Clock.Now));
+    }
+
+    [Fact]
+    public async Task AnUpdate_WithACallAndAResult_IsAVersionByTheCallsModerator()
+    {
+        var call = ModeratorCall.Of(CallFixture.Slash("settings"), CallFixture.Call()).ShouldSucceed();
+
+        (await this._env.Run(Settings<GrimoireRuntime>.Update<ModuleStates, bool>(call,
+                modules => modules.With(Module.Leveling, true).Map(updated => (updated, true)))))
+            .ShouldBeSaved().ShouldBeTrue();
+
+        this._env.Settings.Versions<ModuleStates>(CallFixture.Guild).ShouldHaveSingleItem().Provenance
+            .ShouldBe(new Provenance.SetBy(new ModeratorId(CallFixture.Moderator.Value), this._env.Clock.Now));
     }
 
     [Fact]

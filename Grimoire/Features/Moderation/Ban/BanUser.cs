@@ -20,44 +20,30 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Ban;
 
 /// <summary>The command's arguments, as the shell copied them from DSharpPlus. Unchecked.</summary>
-public sealed record BanInput(
-    UserSnapshot Target,
-    ActingMembers Acting,
-    string GuildName,
-    string? Reason);
+public sealed record BanInput(ModeratorCallInput Call, UserSnapshot Target, string? Reason);
 
 /// <summary>A ban that may go ahead (spec 3.3, section 3.1). Only <see cref="Validate" /> makes one.</summary>
 public sealed record BanRequest
 {
-    private BanRequest(GuildId guild, string guildName, ModeratorId moderator, ActingMembers acting,
-        UserSnapshot target, Option<ModerationReason> reason, DateTimeOffset at)
+    private BanRequest(ModeratorCall call, UserSnapshot target, Option<ModerationReason> reason)
     {
-        this.Guild = guild;
-        this.GuildName = guildName;
-        this.Moderator = moderator;
-        this.Acting = acting;
+        this.Call = call;
         this.Target = target;
         this.Reason = reason;
-        this.At = at;
     }
 
-    public GuildId Guild { get; }
-    public string GuildName { get; }
-    public ModeratorId Moderator { get; }
-    public ActingMembers Acting { get; }
+    /// <summary>The call's time is the sin's, through the claim, and the reply's.</summary>
+    public ModeratorCall Call { get; }
+
     public UserSnapshot Target { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>When Discord created the command: the sin's time, through the claim, and the reply's.</summary>
-    public DateTimeOffset At { get; }
-
-    /// <summary>Pure and applicative (Q2a): the guild, not self (Q32), the optional reason (Q30).</summary>
+    /// <summary>Pure and applicative (Q2a): the call, not self (Q32), the optional reason (Q30).</summary>
     public static Validation<Error, BanRequest> Validate(Invocation invocation, BanInput input) =>
-        (ModerationChecks.InGuild(invocation),
+        (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.Id, "ban"),
             ModerationChecks.OptionalReason(input.Reason))
-        .Apply((guild, _, reason) => new BanRequest(guild, input.GuildName,
-            new ModeratorId(invocation.User.Value), input.Acting, input.Target, reason, invocation.CreatedAt))
+        .Apply((call, _, reason) => new BanRequest(call, input.Target, reason))
         .As();
 }
 
@@ -78,12 +64,12 @@ public static class BanUser<RT>
     public static Eff<RT, Reply> Run(BanRequest request) =>
         // None for a user who isn't in the server: Discord can still ban them, and nobody's rank protects them. Bots
         // are looked up too, since a bot the bot can't outrank is refused (MOD-20).
-        from member in Discord<RT>.FindMember(request.Guild, request.Target.Id)
+        from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from _ in Effect.ForSome(member, found => Ranked(request, found))
-        from dm in ModerationDirectMessages<RT>.Send(Action, request.Guild, request.Target, member,
+        from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
             BanEmbeds.DirectMessage(request))
-        from pending in BanHandoff<RT>.ExpectBan(request.Guild, request.Target.Id,
-            new BanClaim(request.Moderator, request.Reason, request.At, dm))
+        from pending in BanHandoff<RT>.ExpectBan(request.Call.Guild, request.Target.Id,
+            new BanClaim(request.Call.Acting.Moderator, request.Reason, request.Call.At, dm))
         from __ in Banned(request)
         from sin in BanHandoff<RT>.AwaitRecorded(pending, RecordTimeout)
         from ___ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.HandoffResult, sin.IsSome ? "recorded" : "timed_out")))
@@ -91,17 +77,17 @@ public static class BanUser<RT>
         select Reply.Of(BanEmbeds.Banned(request, sin, dm));
 
     private static Eff<RT, Unit> Ranked(BanRequest request, MemberSnapshot member) =>
-        Settings<RT>.Read<ModerationConfig>(request.Guild).Bind(config =>
-            ModerationRank.Check(request.Acting, member, Optional(config.MuteRole), Action)
+        Settings<RT>.Read<ModerationConfig>(request.Call.Guild).Bind(config =>
+            ModerationRank.Check(request.Call.Acting, member, Optional(config.MuteRole), Action)
                 .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail));
 
     /// <summary>The ban, cancelling the claim on any failure, so it can't be pinned on a later outside ban (MOD-11).</summary>
     private static Eff<RT, Unit> Banned(BanRequest request) =>
-        Boundary<RT>.Attempt(Discord<RT>.Ban(request.Guild, request.Target.Id,
+        Boundary<RT>.Attempt(Discord<RT>.Ban(request.Call.Guild, request.Target.Id,
                 request.Reason.Map(reason => reason.Value)))
             .Bind(result => result.Match(
                 Succ: Eff<RT, Unit>.Pure,
-                Fail: error => BanHandoff<RT>.CancelBan(request.Guild, request.Target.Id)
+                Fail: error => BanHandoff<RT>.CancelBan(request.Call.Guild, request.Target.Id)
                     .Bind(_ => Eff<RT, Unit>.Fail(error))));
 }
 
@@ -111,15 +97,15 @@ public static class BanEmbeds
     /// <summary>The reply. The event's log for the same ban is the same embed with the recorded sin.</summary>
     [Pure]
     public static DiscordEmbed Banned(BanRequest request, Option<SinId> sin, DirectMessageOutcome dm) =>
-        ModerationEmbeds.Action("Banned", request.Target.Id, sin, new ModerationActor.Moderator(request.Moderator),
-                request.Reason, dm, GrimoireColor.Red, request.At, ModerationEmbeds.NotRecordedYet)
+        ModerationEmbeds.Action("Banned", request.Target.Id, sin, request.Call.Acting.Actor,
+                request.Reason, dm, GrimoireColor.Red, request.Call.At, ModerationEmbeds.NotRecordedYet)
             .Build();
 
     /// <summary>What the banned member is sent, before the ban, while the bot can still reach them.</summary>
     [Pure]
     public static DiscordEmbed DirectMessage(BanRequest request) =>
         ModerationEmbeds.DirectMessage("Banned",
-            $"You have been banned from **{request.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
+            $"You have been banned from **{request.Call.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
             GrimoireColor.Red);
 
     /// <summary>The ban's mod log post, from the event, however the ban was made.</summary>
@@ -141,8 +127,8 @@ public static class BanEmbeds
     /// <summary>The <c>/Unban</c> reply. The event posts the log, with the ban's sin.</summary>
     [Pure]
     public static DiscordEmbed Unbanned(UnbanRequest request) =>
-        ModerationEmbeds.Action("Unbanned", request.Target.Id, None, new ModerationActor.Moderator(request.Moderator),
-                None, None, GrimoireColor.Green, request.At)
+        ModerationEmbeds.Action("Unbanned", request.Target.Id, None, request.Call.Acting.Actor,
+                None, None, GrimoireColor.Green, request.Call.At)
             .Build();
 
     /// <summary>The unban's mod log post (KI-09): the ban's sin, who banned and who unbanned, each when known.</summary>

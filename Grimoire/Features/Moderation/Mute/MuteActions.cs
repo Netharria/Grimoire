@@ -92,10 +92,6 @@ public static class MuteRoles
     public static Seq<RoleId> Candidates(Option<RoleId> recorded, Option<RoleId> configured) =>
         (recorded.ToSeq() + configured.ToSeq()).Distinct();
 
-    /// <summary>Discord refuses a role at or above the bot's highest role.</summary>
-    [Pure]
-    public static bool CanGive(MemberSnapshot bot, RoleSnapshot role) => role.Position < bot.TopRolePosition;
-
     [Pure]
     public static bool Holds(MemberSnapshot member, RoleId role) => member.Roles.Exists(held => held == role);
 

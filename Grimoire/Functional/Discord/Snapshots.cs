@@ -78,6 +78,14 @@ public sealed record MemberSnapshot(
         this.Nickname.Filter(name => name.Length > 0)
             .IfNone(() => this.User.GlobalName.IfNone(this.User.Username.Value));
 
+    /// <summary>
+    ///     <c>DiscordMember.Hierarchy</c> without its throw (DSP-10): the owner is top, and a role the guild cache doesn't
+    ///     hold counts for nothing, so a member whose roles are all uncached is at 0, like a member with none.
+    /// </summary>
+    [Pure]
+    private static int TopPositionOf(DiscordMember member) =>
+        member.IsOwner ? int.MaxValue : member.Roles.Select(role => role.Position).DefaultIfEmpty(0).Max();
+
     [Pure]
     public static MemberSnapshot From(DiscordMember member) =>
         new(new GuildId(member.Guild.Id),
@@ -85,7 +93,7 @@ public sealed record MemberSnapshot(
             Optional(member.Nickname),
             member.GuildAvatarUrl ?? member.AvatarUrl,
             toSeq(member.Roles.Select(role => new RoleId(role.Id))),
-            member.Hierarchy,
+            TopPositionOf(member),
             member.Permissions,
             member.JoinedAt,
             Optional(member.CommunicationDisabledUntil))

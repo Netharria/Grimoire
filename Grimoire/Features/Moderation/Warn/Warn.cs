@@ -33,6 +33,6 @@ internal sealed class Warn(CommandRunner runner)
         string reason)
         => runner.Run(ctx,
             invocation => WarnRequest.Validate(invocation,
-                new WarnInput(UserSnapshot.From(user), ctx.RequiredGuild.Name, reason)),
+                new WarnInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), reason)),
             WarnUser<CommandRuntime>.Run);
 }

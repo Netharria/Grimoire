@@ -31,6 +31,6 @@ internal sealed class Kick(CommandRunner runner)
         string? reason = null)
         => runner.Run(ctx,
             invocation => KickRequest.Validate(invocation,
-                new KickInput(MemberSnapshot.From(member), ActingMembers.From(ctx), ctx.RequiredGuild.Name, reason)),
+                new KickInput(ModeratorCallInput.From(ctx), MemberSnapshot.From(member), reason)),
             KickMember<CommandRuntime>.Run);
 }

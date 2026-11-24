@@ -25,49 +25,34 @@ using Mute = Grimoire.Settings.Domain.Mute;
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 /// <param name="Duration">The length as typed: "5m", "2 hours" (owner, 2026-11-21). Validation parses it.</param>
-public sealed record MuteInput(
-    UserSnapshot Target,
-    ActingMembers Acting,
-    string GuildName,
-    string Duration,
-    string? Reason);
+public sealed record MuteInput(ModeratorCallInput Call, UserSnapshot Target, string Duration, string? Reason);
 
 /// <summary>A mute that may go ahead (spec 3.4, section 3.1). Only <see cref="Validate" /> makes one.</summary>
 public sealed record MuteRequest
 {
-    private MuteRequest(GuildId guild, string guildName, ModeratorId moderator, ActingMembers acting,
-        UserSnapshot target, ModerationDuration duration, Option<ModerationReason> reason, DateTimeOffset at)
+    private MuteRequest(ModeratorCall call, UserSnapshot target, ModerationDuration duration,
+        Option<ModerationReason> reason)
     {
-        this.Guild = guild;
-        this.GuildName = guildName;
-        this.Moderator = moderator;
-        this.Acting = acting;
+        this.Call = call;
         this.Target = target;
         this.Duration = duration;
         this.Reason = reason;
-        this.At = ItemState.Stored(at);
     }
 
-    public GuildId Guild { get; }
-    public string GuildName { get; }
-    public ModeratorId Moderator { get; }
-    public ActingMembers Acting { get; }
+    /// <summary>The call's time is the sin's, the mute's and the reply's.</summary>
+    public ModeratorCall Call { get; }
+
     public UserSnapshot Target { get; }
     public ModerationDuration Duration { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>The invocation's time, to the microsecond: the sin's, the mute's and the reply's.</summary>
-    public DateTimeOffset At { get; }
-
-    /// <summary>Pure and applicative (Q2a): the guild, not self (Q32), the duration (Q31), the reason (Q30).</summary>
+    /// <summary>Pure and applicative (Q2a): the call, not self (Q32), the duration (Q31), the reason (Q30).</summary>
     public static Validation<Error, MuteRequest> Validate(Invocation invocation, MuteInput input) =>
-        (ModerationChecks.InGuild(invocation),
+        (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.Id, "mute"),
             ModerationDuration.Parse(input.Duration),
             ModerationChecks.OptionalReason(input.Reason))
-        .Apply((guild, _, duration, reason) => new MuteRequest(guild, input.GuildName,
-            new ModeratorId(invocation.User.Value), input.Acting, input.Target, duration, reason,
-            invocation.CreatedAt))
+        .Apply((call, _, duration, reason) => new MuteRequest(call, input.Target, duration, reason))
         .As();
 }
 
@@ -89,32 +74,32 @@ public static class MuteMember<RT>
         "The configured mute role does not exist. Please configure it again before using this command.";
 
     public static Eff<RT, Reply> Run(MuteRequest request) =>
-        from config in Settings<RT>.Read<ModerationConfig>(request.Guild)
+        from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
         from muteRole in Effect.Require<RT, RoleId>(Optional(config.MuteRole), new NotFound(NotConfigured))
-        from member in Discord<RT>.FindMember(request.Guild, request.Target.Id)
+        from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from _ in Effect.ForSome(member, target =>
-            ModerationRank.Check(request.Acting, target, Some(muteRole), Action)
+            ModerationRank.Check(request.Call.Acting, target, Some(muteRole), Action)
                 .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail))
-        from role in Effect.OrNone(Discord<RT>.GetRole(request.Guild, muteRole))
+        from role in Effect.OrNone(Discord<RT>.GetRole(request.Call.Guild, muteRole))
         from found in Effect.Require<RT, RoleSnapshot>(role, new NotFound(RoleDeleted))
-        from __ in MuteRoles.CanGive(request.Acting.Bot, found)
+        from __ in BotRank.CanGive(request.Call.Acting, found)
             ? Effect.Done<RT>()
-            : Eff<RT, Unit>.Fail(RoleAboveTheBot(request.Guild))
+            : Eff<RT, Unit>.Fail(RoleAboveTheBot(request.Call.Guild))
         from mute in MuteActions<RT>.Record(
-            NewSin.Mute(new ModerationActor.Moderator(request.Moderator), request.Target.Id, request.Guild,
-                request.At, request.Reason),
-            new MuteOrder(request.Guild, request.Target.Id, request.Moderator, request.At, request.Duration,
-                muteRole))
+            NewSin.Mute(request.Call.Acting.Actor, request.Target.Id, request.Call.Guild, request.Call.At,
+                request.Reason),
+            new MuteOrder(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator, request.Call.At,
+                request.Duration, muteRole))
         from application in member.Match(
             Some: target => MuteActions<RT>.Give(mute, target, muteRole,
                 request.Reason.Map(reason => reason.Value).IfNone(string.Empty)),
             None: () => Eff<RT, MuteApplication>.Pure(new MuteApplication.AwaitingRejoin()))
-        from dm in ModerationDirectMessages<RT>.Send(Action, request.Guild, request.Target, member,
+        from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
             MuteEmbeds.DirectMessage(request))
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
         from ____ in MuteTelemetry<RT>.Applied(application, MuteTelemetry.ViaCommand)
         select Reply.Of(MuteEmbeds.Muted(request, mute.SinId, dm, application))
-            .Logged(request.Guild, GuildLogType.Moderation, request.At);
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>
     ///     The mute role at or above the bot's highest role (MOD-107): Discord would refuse every grant, so nothing is
@@ -176,7 +161,7 @@ public static class MuteEmbeds
         MuteApplication application)
     {
         var embed = ModerationEmbeds.Action("Mute", request.Target.Id, sin,
-                new ModerationActor.Moderator(request.Moderator), None, None, GrimoireColor.Red, request.At)
+                request.Call.Acting.Actor, None, None, GrimoireColor.Red, request.Call.At)
             .AddField("Length", request.Duration.ToString(), true)
             .AddField("Notified", ModerationEmbeds.Notified(dm), true);
         request.Reason.IfSome(reason => embed.AddField("Reason", reason.Value));
@@ -188,8 +173,8 @@ public static class MuteEmbeds
     [Pure]
     public static DiscordEmbed DirectMessage(MuteRequest request) =>
         ModerationEmbeds.DirectMessage("Muted",
-            $"You have been muted in **{request.GuildName}** for {request.Duration} by "
-            + $"{ModerationEmbeds.Mention(request.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
+            $"You have been muted in **{request.Call.GuildName}** for {request.Duration} by "
+            + $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
             GrimoireColor.Red);
 
     /// <summary>What the member is sent when the mute ends (UX 4).</summary>

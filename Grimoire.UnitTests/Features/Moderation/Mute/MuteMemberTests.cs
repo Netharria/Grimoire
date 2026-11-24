@@ -15,6 +15,7 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 
@@ -25,14 +26,14 @@ public sealed class MuteRequestTests
 {
     private static Validation<Error, MuteRequest> Mute(UserId target, int amount = 5, string? reason = null,
         string unit = "m") =>
-        MuteRequest.Validate(Slash("Mute"), new MuteInput(User(target), Acting(), GuildName, $"{amount}{unit}", reason));
+        MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), User(target), $"{amount}{unit}", reason));
 
     [Fact]
     public void AValidMute_KeepsEverything_AtTheInvocationsTime()
     {
         var request = Mute(Target, 5, "spam").ShouldSucceed();
 
-        (request.Guild, request.GuildName, request.Moderator, request.Target.Id, request.At)
+        (request.Call.Guild, request.Call.GuildName, request.Call.Acting.Moderator, request.Target.Id, request.Call.At)
             .ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), Target, At));
         request.Duration.ToString().ShouldBe("5 Minutes");
         request.Reason.ShouldBeSome().Value.ShouldBe("spam");
@@ -65,27 +66,27 @@ public sealed class MuteRequestTests
     [Fact]
     public void TheTime_IsTruncatedToTheMicrosecond() =>
         MuteRequest.Validate(Slash("Mute") with { CreatedAt = At.AddTicks(3) },
-                new MuteInput(User(Target), Acting(), GuildName, "1m", null))
-            .ShouldSucceed().At.ShouldBe(At);
+                new MuteInput(Call(), User(Target), "1m", null))
+            .ShouldSucceed().Call.At.ShouldBe(At);
 
     [Fact]
     public void OutsideAGuild_IsRefused() =>
         MuteRequest.Validate(Slash("Mute") with { Guild = None },
-                new MuteInput(User(Target), Acting(), GuildName, "1m", null))
+                new MuteInput(Call(), User(Target), "1m", null))
             .ShouldFail().Message.ShouldBe("This command can only be used in a server.");
 
     [Fact]
     public void AnUnmute_NeedsOnlyTheGuild()
     {
-        var request = UnmuteRequest.Validate(Slash("Unmute"), new UnmuteInput(User(Target), GuildName, "mod"))
+        var request = UnmuteRequest.Validate(Slash("Unmute"), new UnmuteInput(Call(), User(Target)))
             .ShouldSucceed();
-        (request.Guild, request.Moderator, request.ModeratorName, request.Target.Id, request.At)
+        (request.Call.Guild, request.Call.Acting.Moderator, request.Call.Acting.ModeratorName, request.Target.Id, request.Call.At)
             .ShouldBe((Guild, new ModeratorId(Moderator.Value), "mod", Target, At));
     }
 
     [Fact]
     public void AnUnmute_OutsideAGuild_IsRefused() =>
-        UnmuteRequest.Validate(Slash("Unmute") with { Guild = None }, new UnmuteInput(User(Target), GuildName, "mod"))
+        UnmuteRequest.Validate(Slash("Unmute") with { Guild = None }, new UnmuteInput(Call(), User(Target)))
             .ShouldFail();
 }
 
@@ -102,9 +103,8 @@ public sealed class MuteMemberTests
     private Task<Fin<Reply>> Mute(Option<MemberSnapshot> target, string? reason = "spam", UserId? user = null)
     {
         target.IfSome(member => this._env.Discord.Has(member));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(
-            target.Match(member => member.User, () => ModerationFixture.User(user ?? Target)), Acting(), GuildName,
-            "10m", reason)).ShouldSucceed();
+        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(),
+            target.Match(member => member.User, () => CallFixture.User(user ?? Target)), "10m", reason)).ShouldSucceed();
         return this._env.Run(MuteMember<CommandRuntime>.Run(request));
     }
 
@@ -299,8 +299,8 @@ public sealed class MuteMemberDetailTests
     private Task<Fin<Reply>> Mute(Option<MemberSnapshot> target)
     {
         target.IfSome(member => this._env.Discord.Has(member));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(ModerationFixture.User(Target), Acting(),
-            GuildName, "10m", null)).ShouldSucceed();
+        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), CallFixture.User(Target), "10m",
+            null)).ShouldSucceed();
         return this._env.Run(Telemetry<CommandRuntime>.Span(Operation.Event("probe", None),
             MuteMember<CommandRuntime>.Run(request)));
     }
@@ -334,8 +334,8 @@ public sealed class MuteMemberDetailTests
     public async Task LengthAndNotified_ShareARow_AboveTheReason()
     {
         this._env.Discord.Has(Muted(false));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(ModerationFixture.User(Target), Acting(),
-            GuildName, "10m", "spam")).ShouldSucceed();
+        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), CallFixture.User(Target), "10m",
+            "spam")).ShouldSucceed();
 
         var reply = await this._env.Run(MuteMember<CommandRuntime>.Run(request)).ShouldSucceed();
 

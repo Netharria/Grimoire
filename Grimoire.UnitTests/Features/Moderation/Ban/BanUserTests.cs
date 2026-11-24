@@ -15,6 +15,7 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CommandCall;
 
@@ -36,7 +37,7 @@ public sealed class BanUserTests
     public BanUserTests() => this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = MuteRole });
 
     private static BanRequest Request(UserSnapshot target, string? reason = "spam") =>
-        BanRequest.Validate(Slash("Ban"), new BanInput(target, Acting(), GuildName, reason)).ShouldSucceed();
+        BanRequest.Validate(Slash("Ban"), new BanInput(Call(), target, reason)).ShouldSucceed();
 
     private Task<Fin<Reply>> Ban(UserSnapshot target, string? reason = "spam") =>
         this._env.Run(BanUser<CommandRuntime>.Run(Request(target, reason)));
@@ -196,7 +197,7 @@ public sealed class BanUserTests
         this._env.Settings.Has(Guild, new ModuleStates { Moderation = true });
         return this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash("Ban"),
             Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            call => BanRequest.Validate(call, new BanInput(target, Acting(), GuildName, "spam")),
+            call => BanRequest.Validate(call, new BanInput(Call(), target, "spam")),
             BanUser<CommandRuntime>.Run, Module.Moderation));
     }
 
@@ -250,7 +251,7 @@ public sealed class UnbanUserTests
 
     private Task<Fin<Reply>> Unban() =>
         this._env.Run(UnbanUser<CommandRuntime>.Run(
-            UnbanRequest.Validate(Slash("Unban"), new UnbanInput(User(Target))).ShouldSucceed()));
+            UnbanRequest.Validate(Slash("Unban"), new UnbanInput(Call(), User(Target))).ShouldSucceed()));
 
     [Fact]
     public async Task ABannedUser_IsClaimed_ThenUnbanned()

@@ -13,6 +13,7 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 
@@ -73,7 +74,7 @@ public sealed class UnmuteMemberTests
         target.IfSome(member => this._env.Discord.Has(member));
         mute.IfSome(found => this._env.Database.Returns(MuteSql.InForceName, Row(found)));
         return this._env.Run(UnmuteMember<CommandRuntime>.Run(UnmuteRequest.Validate(Slash("Unmute"),
-            new UnmuteInput(User(Target), GuildName, "mod")).ShouldSucceed()));
+            new UnmuteInput(Call(), User(Target))).ShouldSucceed()));
     }
 
     private static Settings.Domain.Mute Active(RoleId? role = null) =>

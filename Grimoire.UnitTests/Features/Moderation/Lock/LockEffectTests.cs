@@ -17,6 +17,7 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
@@ -29,7 +30,7 @@ public sealed class LockChannelTests
     private Task<Fin<Reply>> Lock(TargetInput? target = null, MemberSnapshot? bot = null, string reason = "raid")
     {
         var request = LockRequest.Validate(Slash("lock"),
-            new LockInput(target ?? new TargetInput.Known(Text), ActingWith(bot ?? AdminBot), "mod", "2h", reason))
+            new LockInput(CallWith(bot ?? AdminBot), target ?? new TargetInput.Known(Text), "2h", reason))
             .ShouldSucceed();
         return this._env.Run(LockChannel<CommandRuntime>.Run(request));
     }
@@ -204,7 +205,7 @@ public sealed class UnlockChannelTests
     private Task<Fin<Reply>> Unlock(TargetInput? target = null, string? reason = null)
     {
         var request = UnlockRequest.Validate(Slash("unlock"),
-            new UnlockInput(target ?? new TargetInput.Known(Text), ActingWith(AdminBot), "mod", reason)).ShouldSucceed();
+            new UnlockInput(CallWith(AdminBot), target ?? new TargetInput.Known(Text), reason)).ShouldSucceed();
         return this._env.Run(UnlockChannel<CommandRuntime>.Run(request));
     }
 
@@ -299,7 +300,7 @@ public sealed class UnlockChannelTests
         this._env.Database.Returns(LockSql.ChannelInForceName,
             RecordOf(AChannelLock(new ItemState.Active(At), At.AddHours(1))));
         var request = UnlockRequest.Validate(Slash("unlock"),
-            new UnlockInput(new TargetInput.Known(Text), ActingWith(bot), "mod", null)).ShouldSucceed();
+            new UnlockInput(CallWith(bot), new TargetInput.Known(Text), null)).ShouldSucceed();
 
         var error = await this._env.Run(UnlockChannel<CommandRuntime>.Run(request)).ShouldFail();
 

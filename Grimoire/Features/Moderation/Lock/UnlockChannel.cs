@@ -18,43 +18,32 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>The command's arguments, as the shell copied them (spec 3.5, section 3.1). Unchecked.</summary>
-public sealed record UnlockInput(TargetInput Target, ActingMembers Acting, string ModeratorName, string? Reason);
+public sealed record UnlockInput(ModeratorCallInput Call, TargetInput Target, string? Reason);
 
 /// <summary>An unlock that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record UnlockRequest
 {
-    private UnlockRequest(GuildId guild, ModeratorId moderator, string moderatorName, ActingMembers acting,
-        TargetInput target, Option<ModerationReason> reason, DateTimeOffset at)
+    private UnlockRequest(ModeratorCall call, TargetInput target, Option<ModerationReason> reason)
     {
-        this.Guild = guild;
-        this.Moderator = moderator;
-        this.ModeratorName = moderatorName;
-        this.Acting = acting;
+        this.Call = call;
         this.Target = target;
         this.Reason = reason;
-        this.At = ItemState.Stored(at);
     }
 
-    public GuildId Guild { get; }
-    public ModeratorId Moderator { get; }
-    public string ModeratorName { get; }
-    public ActingMembers Acting { get; }
+    public ModeratorCall Call { get; }
     public TargetInput Target { get; }
 
     /// <summary>The optional reason (UX 4), stored in the row's <c>RemoveReason</c> (TD-2).</summary>
     public Option<ModerationReason> Reason { get; }
 
-    public DateTimeOffset At { get; }
+    public string AuditReason => LockChecks.AuditReason("Unlocked", this.Call.Acting.ModeratorName, this.Reason);
 
-    public string AuditReason => LockChecks.AuditReason("Unlocked", this.ModeratorName, this.Reason);
-
-    /// <summary>Pure and applicative (Q2a): the guild, the target's kind, the reason.</summary>
+    /// <summary>Pure and applicative (Q2a): the call, the target's kind, the reason.</summary>
     public static Validation<Error, UnlockRequest> Validate(Invocation invocation, UnlockInput input) =>
-        (ModerationChecks.InGuild(invocation),
+        (ModeratorCall.Of(invocation, input.Call),
             LockChecks.KindOf(input.Target),
             ModerationChecks.OptionalReason(input.Reason))
-        .Apply((guild, _, reason) => new UnlockRequest(guild, new ModeratorId(invocation.User.Value),
-            input.ModeratorName, input.Acting, input.Target, reason, invocation.CreatedAt))
+        .Apply((call, _, reason) => new UnlockRequest(call, input.Target, reason))
         .As();
 }
 
@@ -103,34 +92,35 @@ public static class UnlockChannel<RT>
     public const string Action = "unlock";
 
     public static Eff<RT, Reply> Run(UnlockRequest request) =>
-        from target in LockChecks<RT>.Resolve(request.Guild, request.Target)
-        from _ in LockChecks<RT>.Moderator(request.Guild, target, new UserId(request.Moderator.Value))
-        from found in Find(request.Guild, target)
+        from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
+        from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
+        from found in Find(request.Call.Guild, target)
         from __ in found switch
         {
             UnlockCase.NotLocked => Eff<RT, Unit>.Fail(new NotFound($"{LockEmbeds.Mention(target.Snapshot.Id)} is not locked.")),
             UnlockCase.Channel(var channelLock) =>
-                from checkedBot in LockChecks<RT>.Bot(request.Guild, target, request.Acting.Bot)
+                from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
                 from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
-                from removed in Db<RT>.Execute(LockSql.RemoveChannel(request.Guild, target.Snapshot.Id,
-                    request.Moderator, request.Reason, request.At))
+                from removed in Db<RT>.Execute(LockSql.RemoveChannel(request.Call.Guild, target.Snapshot.Id,
+                    request.Call.Acting.Moderator, request.Reason, request.Call.At))
                 from counted in Counted(removed, LockTelemetry.Channel)
                 select unit,
             UnlockCase.Thread =>
-                from removed in Db<RT>.Execute(LockSql.RemoveThread(request.Guild, target.Snapshot.Id,
-                    request.Moderator, request.Reason, request.At))
-                from unindexed in ThreadLocks<RT>.Remove(request.Guild, target.Snapshot.Id)
+                from removed in Db<RT>.Execute(LockSql.RemoveThread(request.Call.Guild, target.Snapshot.Id,
+                    request.Call.Acting.Moderator, request.Reason, request.Call.At))
+                from unindexed in ThreadLocks<RT>.Remove(request.Call.Guild, target.Snapshot.Id)
                 from counted in Counted(removed, LockTelemetry.Thread)
                 select unit,
             UnlockCase.GaveUp(var channelLock) =>
-                from checkedBot in LockChecks<RT>.Bot(request.Guild, target, request.Acting.Bot)
+                from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
                 from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
                 select unit,
             _ => throw new UnreachableException($"Unhandled unlock case {found}.")
         }
         from ___ in ModerationTelemetry<RT>.Acted(Action)
-        select Reply.Of(LockEmbeds.Unlocked(target.Snapshot.Id, request.Moderator, request.Reason, request.At))
-            .Logged(request.Guild, GuildLogType.Moderation, request.At);
+        select Reply.Of(LockEmbeds.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
+                request.Call.At))
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     private static Eff<RT, UnlockCase> Find(GuildId guild, LockTarget target) =>
         target is LockTarget.Thread

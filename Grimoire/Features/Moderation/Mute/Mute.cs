@@ -41,8 +41,7 @@ internal sealed class MuteCommand(CommandRunner runner)
         string? reason = null)
         => runner.Run(ctx,
             invocation => MuteRequest.Validate(invocation,
-                new MuteInput(UserSnapshot.From(user), ActingMembers.From(ctx), ctx.RequiredGuild.Name, duration.Value,
-                    reason)),
+                new MuteInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), duration.Value, reason)),
             MuteMember<CommandRuntime>.Run);
 }
 
@@ -61,6 +60,6 @@ internal sealed class UnmuteCommand(CommandRunner runner)
         DiscordUser user)
         => runner.Run(ctx,
             invocation => UnmuteRequest.Validate(invocation,
-                new UnmuteInput(UserSnapshot.From(user), ctx.RequiredGuild.Name, ctx.User.Username)),
+                new UnmuteInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user))),
             UnmuteMember<CommandRuntime>.Run);
 }

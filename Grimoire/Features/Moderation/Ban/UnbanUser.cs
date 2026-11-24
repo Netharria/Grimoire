@@ -15,29 +15,24 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Ban;
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
-public sealed record UnbanInput(UserSnapshot Target);
+public sealed record UnbanInput(ModeratorCallInput Call, UserSnapshot Target);
 
 /// <summary>An unban that may go ahead (spec 3.3, section 3.1). Only <see cref="Validate" /> makes one.</summary>
 public sealed record UnbanRequest
 {
-    private UnbanRequest(GuildId guild, ModeratorId moderator, UserSnapshot target, DateTimeOffset at)
+    private UnbanRequest(ModeratorCall call, UserSnapshot target)
     {
-        this.Guild = guild;
-        this.Moderator = moderator;
+        this.Call = call;
         this.Target = target;
-        this.At = at;
     }
 
-    public GuildId Guild { get; }
-    public ModeratorId Moderator { get; }
+    public ModeratorCall Call { get; }
     public UserSnapshot Target { get; }
-    public DateTimeOffset At { get; }
 
-    /// <summary>Only the guild: a banned user can't run the command, so self needs no check.</summary>
+    /// <summary>Only the call: a banned user can't run the command, so self needs no check.</summary>
     public static Validation<Error, UnbanRequest> Validate(Invocation invocation, UnbanInput input) =>
-        ModerationChecks.InGuild(invocation)
-            .Map(guild => new UnbanRequest(guild, new ModeratorId(invocation.User.Value), input.Target,
-                invocation.CreatedAt))
+        ModeratorCall.Of(invocation, input.Call)
+            .Map(call => new UnbanRequest(call, input.Target))
             .As();
 }
 
@@ -52,16 +47,16 @@ public static class UnbanUser<RT>
     public const string Action = "unban";
 
     public static Eff<RT, Reply> Run(UnbanRequest request) =>
-        from _ in BanHandoff<RT>.ExpectUnban(request.Guild, request.Target.Id, request.Moderator)
+        from _ in BanHandoff<RT>.ExpectUnban(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator)
         from __ in Unbanned(request)
         from ___ in ModerationTelemetry<RT>.Acted(Action)
         select Reply.Of(BanEmbeds.Unbanned(request));
 
     private static Eff<RT, Unit> Unbanned(UnbanRequest request) =>
-        Boundary<RT>.Attempt(Discord<RT>.Unban(request.Guild, request.Target.Id))
+        Boundary<RT>.Attempt(Discord<RT>.Unban(request.Call.Guild, request.Target.Id))
             .Bind(result => result.Match(
                 Succ: Eff<RT, Unit>.Pure,
-                Fail: error => BanHandoff<RT>.CancelUnban(request.Guild, request.Target.Id)
+                Fail: error => BanHandoff<RT>.CancelUnban(request.Call.Guild, request.Target.Id)
                     .Bind(_ => Eff<RT, Unit>.Fail(error is NotFound
                         ? new NotFound(
                             $"{request.Target.Username.Value} was not unbanned because user is not banned.")

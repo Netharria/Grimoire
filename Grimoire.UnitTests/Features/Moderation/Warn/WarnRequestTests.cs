@@ -23,14 +23,14 @@ public sealed class WarnRequestTests
 
         var request = WarnRequest.Validate(Slash, Input(target)).ShouldSucceed();
 
-        (request.Guild, request.GuildName, request.Moderator, request.Target, request.Reason.Value, request.At)
+        (request.Call.Guild, request.Call.GuildName, request.Call.Acting.Moderator, request.Target, request.Reason.Value, request.Call.At)
             .ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), target, "be nice", At));
     }
 
     [Fact]
     public void WarningYourself_IsRefused()
         => Messages(WarnRequest.Validate(Slash, Input(User(Moderator))).ShouldFail())
-            .ShouldBe(["You cannot warn yourself."]);
+            .ShouldBe(["You can't warn yourself."]);
 
     [Theory]
     [InlineData("")]
@@ -60,7 +60,7 @@ public sealed class WarnRequestTests
     [Fact]
     public void WarningYourself_WithABlankReason_ReportsBoth_InOrder()
         => Messages(WarnRequest.Validate(Slash, Input(User(Moderator), " ")).ShouldFail())
-            .ShouldBe(["You cannot warn yourself.", "The reason can't be empty."]);
+            .ShouldBe(["You can't warn yourself.", "The reason can't be empty."]);
 
     [Fact]
     public void OutsideAGuild_IsRefused()
@@ -70,7 +70,7 @@ public sealed class WarnRequestTests
     [Fact]
     public void TheTime_IsWhenDiscordCreatedTheCommand()
         => WarnRequest.Validate(Slash with { CreatedAt = At.AddSeconds(-3) }, Input(User(Target))).ShouldSucceed()
-            .At.ShouldBe(At.AddSeconds(-3));
+            .Call.At.ShouldBe(At.AddSeconds(-3));
 
     /// <summary>MOD-65 and MOD-66: no hierarchy or bot checks. Anyone but yourself can be warned, bots included.</summary>
     [Theory]

@@ -18,38 +18,28 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation.Kick;
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
-public sealed record KickInput(MemberSnapshot Target, ActingMembers Acting, string GuildName, string? Reason);
+public sealed record KickInput(ModeratorCallInput Call, MemberSnapshot Target, string? Reason);
 
 /// <summary>A kick that may go ahead (spec 3.3, section 3.1). Only <see cref="Validate" /> makes one.</summary>
 public sealed record KickRequest
 {
-    private KickRequest(GuildId guild, string guildName, ModeratorId moderator, ActingMembers acting,
-        MemberSnapshot target, Option<ModerationReason> reason, DateTimeOffset at)
+    private KickRequest(ModeratorCall call, MemberSnapshot target, Option<ModerationReason> reason)
     {
-        this.Guild = guild;
-        this.GuildName = guildName;
-        this.Moderator = moderator;
-        this.Acting = acting;
+        this.Call = call;
         this.Target = target;
         this.Reason = reason;
-        this.At = at;
     }
 
-    public GuildId Guild { get; }
-    public string GuildName { get; }
-    public ModeratorId Moderator { get; }
-    public ActingMembers Acting { get; }
+    public ModeratorCall Call { get; }
     public MemberSnapshot Target { get; }
     public Option<ModerationReason> Reason { get; }
-    public DateTimeOffset At { get; }
 
-    /// <summary>Pure and applicative (Q2a): the guild, not self (Q32), the optional reason (Q30).</summary>
+    /// <summary>Pure and applicative (Q2a): the call, not self (Q32), the optional reason (Q30).</summary>
     public static Validation<Error, KickRequest> Validate(Invocation invocation, KickInput input) =>
-        (ModerationChecks.InGuild(invocation),
+        (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.User.Id, "kick"),
             ModerationChecks.OptionalReason(input.Reason))
-        .Apply((guild, _, reason) => new KickRequest(guild, input.GuildName, new ModeratorId(invocation.User.Value),
-            input.Acting, input.Target, reason, invocation.CreatedAt))
+        .Apply((call, _, reason) => new KickRequest(call, input.Target, reason))
         .As();
 }
 
@@ -64,18 +54,19 @@ public static class KickMember<RT>
     public const string Action = "kick";
 
     public static Eff<RT, Reply> Run(KickRequest request) =>
-        from config in Settings<RT>.Read<ModerationConfig>(request.Guild)
-        from _ in ModerationRank.Check(request.Acting, request.Target, Optional(config.MuteRole), Action)
+        from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
+        from _ in ModerationRank.Check(request.Call.Acting, request.Target, Optional(config.MuteRole), Action)
             .Match(Succ: Eff<RT, LanguageExt.Unit>.Pure, Fail: Eff<RT, LanguageExt.Unit>.Fail)
-        from dm in ModerationDirectMessages<RT>.Send(Action, request.Guild, request.Target.User, Some(request.Target),
-            KickEmbeds.DirectMessage(request))
-        from __ in Discord<RT>.Kick(request.Guild, request.Target.User.Id, request.Reason.Map(reason => reason.Value))
+        from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target.User,
+            Some(request.Target), KickEmbeds.DirectMessage(request))
+        from __ in Discord<RT>.Kick(request.Call.Guild, request.Target.User.Id,
+            request.Reason.Map(reason => reason.Value))
         from sin in Db<RT>.WriteReturning<SinId>(SinSql.Insert(NewSin.Kick(
-            new ModerationActor.Moderator(request.Moderator), request.Target.User.Id, request.Guild, request.At,
+            request.Call.Acting.Actor, request.Target.User.Id, request.Call.Guild, request.Call.At,
             request.Reason)))
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(KickEmbeds.Kicked(request, sin, dm))
-            .Logged(request.Guild, GuildLogType.Moderation, request.At);
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 }
 
 /// <summary>The kick's embeds (spec 3.3, section 3.6). Pure.</summary>
@@ -84,14 +75,14 @@ public static class KickEmbeds
     /// <summary>The reply, and the mod log post.</summary>
     [Pure]
     public static DiscordEmbed Kicked(KickRequest request, SinId sin, DirectMessageOutcome dm) =>
-        ModerationEmbeds.Action("Kick", request.Target.User.Id, sin, new ModerationActor.Moderator(request.Moderator),
-                request.Reason, dm, GrimoireColor.Yellow, request.At)
+        ModerationEmbeds.Action("Kick", request.Target.User.Id, sin, request.Call.Acting.Actor,
+                request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
             .Build();
 
     /// <summary>What the kicked member is sent, before the kick.</summary>
     [Pure]
     public static DiscordEmbed DirectMessage(KickRequest request) =>
         ModerationEmbeds.DirectMessage("Kicked",
-            $"You have been kicked from **{request.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
+            $"You have been kicked from **{request.Call.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
             GrimoireColor.Yellow);
 }

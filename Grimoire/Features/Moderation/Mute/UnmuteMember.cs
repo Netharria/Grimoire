@@ -21,35 +21,26 @@ namespace Grimoire.Features.Moderation.Mute;
 using Mute = Grimoire.Settings.Domain.Mute;
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
-/// <param name="ModeratorName">The invoker's username, for the audit log, which shows a mention as a raw id.</param>
-public sealed record UnmuteInput(UserSnapshot Target, string GuildName, string ModeratorName);
+public sealed record UnmuteInput(ModeratorCallInput Call, UserSnapshot Target);
 
 /// <summary>An unmute that may go ahead (spec 3.4, section 3.1). Only <see cref="Validate" /> makes one.</summary>
 public sealed record UnmuteRequest
 {
-    private UnmuteRequest(GuildId guild, string guildName, ModeratorId moderator, string moderatorName,
-        UserSnapshot target, DateTimeOffset at)
+    private UnmuteRequest(ModeratorCall call, UserSnapshot target)
     {
-        this.ModeratorName = moderatorName;
-        this.Guild = guild;
-        this.GuildName = guildName;
-        this.Moderator = moderator;
+        this.Call = call;
         this.Target = target;
-        this.At = at;
     }
 
-    public GuildId Guild { get; }
-    public string GuildName { get; }
-    public ModeratorId Moderator { get; }
-    public string ModeratorName { get; }
-    public UserSnapshot Target { get; }
-    public DateTimeOffset At { get; }
+    /// <summary>The audit log's moderator name is the call's: <see cref="ActingMembers.ModeratorName" />.</summary>
+    public ModeratorCall Call { get; }
 
-    /// <summary>Only the guild: unmuting is never harmful, so there's no rank or self check (today's rule).</summary>
+    public UserSnapshot Target { get; }
+
+    /// <summary>Only the call: unmuting is never harmful, so there's no rank or self check (today's rule).</summary>
     public static Validation<Error, UnmuteRequest> Validate(Invocation invocation, UnmuteInput input) =>
-        ModerationChecks.InGuild(invocation)
-            .Map(guild => new UnmuteRequest(guild, input.GuildName, new ModeratorId(invocation.User.Value),
-                input.ModeratorName, input.Target, invocation.CreatedAt))
+        ModeratorCall.Of(invocation, input.Call)
+            .Map(call => new UnmuteRequest(call, input.Target))
             .As();
 }
 
@@ -101,19 +92,19 @@ public static class UnmuteMember<RT>
         + "Their mute is cleared; remove any mute role they still have by hand.";
 
     public static Eff<RT, Reply> Run(UnmuteRequest request) =>
-        from config in Settings<RT>.Read<ModerationConfig>(request.Guild)
-        from mute in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(request.Guild, request.Target.Id))
+        from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
+        from mute in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(request.Call.Guild, request.Target.Id))
             .Map(row => row.Map(record => record.ToMute()))
-        from member in Discord<RT>.FindMember(request.Guild, request.Target.Id)
-        from role in MuteActions<RT>.ResolveRole(request.Guild, mute.Bind(found => Optional(found.MuteRoleId)),
+        from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
+        from role in MuteActions<RT>.ResolveRole(request.Call.Guild, mute.Bind(found => Optional(found.MuteRoleId)),
             Optional(config.MuteRole))
         from reply in UnmuteCase.Of(mute, member, role) switch
         {
             UnmuteCase.NotMuted => Eff<RT, Reply>.Fail(
                 new NotFound($"{ModerationEmbeds.Mention(request.Target.Id)} is not muted.")),
             UnmuteCase.RoleToTakeOff(var present, var found, var inForce) =>
-                from _ in Discord<RT>.RevokeRole(request.Guild, request.Target.Id, found,
-                    Some($"Unmuted by {request.ModeratorName}"))
+                from _ in Discord<RT>.RevokeRole(request.Call.Guild, request.Target.Id, found,
+                    Some($"Unmuted by {request.Call.Acting.ModeratorName}"))
                 from __ in Effect.ForSome(inForce, _ => Ended(request))
                 from done in Unmuted(request, Some(present), None)
                 select done,
@@ -125,17 +116,18 @@ public static class UnmuteMember<RT>
 
     /// <summary>In force → Removed. No row updated means it ended meanwhile, which counts as done.</summary>
     private static Eff<RT, Unit> Ended(UnmuteRequest request) =>
-        from _ in Db<RT>.Execute(MuteSql.Remove(request.Guild, request.Target.Id, request.Moderator, request.At))
+        from _ in Db<RT>.Execute(MuteSql.Remove(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator,
+            request.Call.At))
         from __ in MuteTelemetry<RT>.Transition("removed", MuteTelemetry.ViaCommand)
         select unit;
 
     private static Eff<RT, Reply> Unmuted(UnmuteRequest request, Option<MemberSnapshot> member,
         Option<string> explanation) =>
-        from dm in ModerationDirectMessages<RT>.Send(Action, request.Guild, request.Target, member,
+        from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
             UnmuteEmbeds.DirectMessage(request))
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(UnmuteEmbeds.Unmuted(request, dm, explanation))
-            .Logged(request.Guild, GuildLogType.Moderation, request.At);
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 }
 
 /// <summary>The unmute's embeds (spec 3.4, section 3.7). Pure.</summary>
@@ -146,8 +138,8 @@ public static class UnmuteEmbeds
     public static DiscordEmbed Unmuted(UnmuteRequest request, DirectMessageOutcome dm, Option<string> explanation)
     {
         var embed = ModerationEmbeds.Action("Unmute", request.Target.Id, None,
-            new ModerationActor.Moderator(request.Moderator), None, dm,
-            explanation.IsSome ? GrimoireColor.Yellow : GrimoireColor.Green, request.At);
+            request.Call.Acting.Actor, None, dm,
+            explanation.IsSome ? GrimoireColor.Yellow : GrimoireColor.Green, request.Call.At);
         explanation.IfSome(text => embed.WithDescription(text));
         return embed.Build();
     }
@@ -155,6 +147,7 @@ public static class UnmuteEmbeds
     [Pure]
     public static DiscordEmbed DirectMessage(UnmuteRequest request) =>
         ModerationEmbeds.DirectMessage("Unmuted",
-            $"You have been unmuted in **{request.GuildName}** by {ModerationEmbeds.Mention(request.Moderator)}",
+            $"You have been unmuted in **{request.Call.GuildName}** by "
+            + ModerationEmbeds.Mention(request.Call.Acting.Moderator),
             GrimoireColor.Green);
 }

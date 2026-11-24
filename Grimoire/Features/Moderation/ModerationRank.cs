@@ -5,24 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation;
-
-/// <summary>
-///     Who is acting, as a command's shell copied it (spec 3.3, section 3.2): the invoker and the bot as members, and the
-///     guild's owner. All three are in DSharpPlus's cache, so copying them costs no request.
-/// </summary>
-public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, UserId Owner)
-{
-    public static ActingMembers From(CommandContext ctx) =>
-        new(MemberSnapshot.From(ctx.RequiredMember),
-            MemberSnapshot.From(ctx.RequiredGuild.CurrentMember),
-            new UserId(ctx.RequiredGuild.OwnerId));
-}
 
 public static class ModerationRank
 {

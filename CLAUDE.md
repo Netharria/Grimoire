@@ -124,10 +124,13 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1). `/Warn`
   (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command: shell, core with `Validate` and
   `Run<RT>`, pure embeds, SQL module. A string parameter that takes the rest of a text command needs
-  `[RemainingText]`, or text keeps only the first word. The moderation commands share `ModerationChecks`,
-  `ActingMembers`, the pure `ModerationRank.Check` and `ModerationEmbeds.Action` (spec 3.3). `/Ban` and `/Unban` hand
-  who asked to their gateway events through `BanHandoff<RT>` (`IBanHandoffIO`, in memory); the events are the only
-  writers of ban sins and post the mod log. A mute is recorded, given and taken only through `MuteActions<RT>`
+  `[RemainingText]`, or text keeps only the first word. Every moderator or admin command starts from a
+  `ModeratorCall` (`Functional/Boundary`, spec 3.5b): the shell copies `ModeratorCallInput.From(ctx)`, the request
+  holds a `Call` (guild, guild name, `ActingMembers`, time) from `ModeratorCall.Of` and only its own fields besides,
+  and a settings write passes the call to `Settings<RT>.Update`. The call doesn't authorize; the check attributes do.
+  The moderation commands also share `ModerationChecks`, the pure `ModerationRank.Check`, `BotRank.CanGive` and
+  `ModerationEmbeds.Action` (spec 3.3). `/Ban` and `/Unban` hand who asked to their gateway events through
+  `BanHandoff<RT>` (`IBanHandoffIO`, in memory); the events are the only writers of ban sins and post the mod log. A mute is recorded, given and taken only through `MuteActions<RT>`
   (`Record` writes the sin and a `Pending` mute in one transaction; `Apply`/`Give` and `Lift`), used by `/Mute`, the
   `MuteProcessor` worker, the rejoin handler and the startup check (spec 3.4, `docs/architecture.md` section 4.4).
   Leaving the server never ends a mute early. A lock is recorded, set and restored only through `LockActions<RT>`

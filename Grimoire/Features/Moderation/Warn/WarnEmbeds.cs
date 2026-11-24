@@ -12,8 +12,8 @@ public static class WarnEmbeds
     /// <summary>The reply, and the mod log post: the shared action embed (MOD-3), always with a reason (C10).</summary>
     [Pure]
     public static DiscordEmbed Warned(WarnRequest request, SinId sin, DirectMessageOutcome dm) =>
-        ModerationEmbeds.Action("Warn", request.Target.Id, sin, new ModerationActor.Moderator(request.Moderator),
-                request.Reason, dm, GrimoireColor.Yellow, request.At)
+        ModerationEmbeds.Action("Warn", request.Target.Id, sin, request.Call.Acting.Actor,
+                request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
             .Build();
 
     /// <summary>What the warned member is sent. It names the server, since they may share several with the bot.</summary>
@@ -22,7 +22,8 @@ public static class WarnEmbeds
         new DiscordEmbedBuilder()
             .WithAuthor($"Warning Id {sin}")
             .WithDescription(
-                $"You have been warned in **{request.GuildName}** by {Mention(request.Moderator)} for {request.Reason}")
+                $"You have been warned in **{request.Call.GuildName}** by {Mention(request.Call.Acting.Moderator)} "
+                + $"for {request.Reason}")
             .WithColor(GrimoireColor.Yellow)
             .Build();
 

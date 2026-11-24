@@ -406,6 +406,16 @@ public static class Settings<RT>
         where T : class, ISettingsDocument<T> =>
         Update<T, T>(guild, by, current => change(current).Map(updated => (updated, updated)));
 
+    /// <summary>A moderator command's write: the call's guild, by the call's moderator (spec 3.5b).</summary>
+    public static Eff<RT, Write<R>> Update<T, R>(ModeratorCall call, Func<T, Fin<(T Document, R Result)>> change)
+        where T : class, ISettingsDocument<T> =>
+        Update<T, R>(call.Guild, call.Acting.Moderator, change);
+
+    /// <summary>A moderator command's write whose result is the new document (spec 3.5b).</summary>
+    public static Eff<RT, Write<T>> Update<T>(ModeratorCall call, Func<T, Fin<T>> change)
+        where T : class, ISettingsDocument<T> =>
+        Update<T>(call.Guild, call.Acting.Moderator, change);
+
     /// <summary>The newest <paramref name="limit" /> versions, newest first, and the total. Not cached.</summary>
     public static Eff<RT, SettingsHistory<T>> History<T>(GuildId guild, int limit)
         where T : class, ISettingsDocument<T> =>

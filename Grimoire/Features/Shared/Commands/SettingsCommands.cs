@@ -34,7 +34,8 @@ internal sealed class SettingsCommands(CommandRunner runner)
     public Task HistoryAsync(CommandContext ctx,
         [Parameter("setting")] [Description("The group of settings to show.")]
         SettingsHistoryChoice setting)
-        => runner.Run(ctx, invocation => SettingsHistory.Validate(invocation, setting),
+        => runner.Run(ctx,
+            invocation => SettingsHistoryRequest.Validate(invocation, ModeratorCallInput.From(ctx), setting),
             SettingsHistory.Run<CommandRuntime>);
 }
 
@@ -54,7 +55,28 @@ public enum SettingsHistoryChoice
     [ChoiceDisplayName("User log")] UserLog
 }
 
-public sealed record SettingsHistoryRequest(GuildId Guild, SettingsHistoryChoice Setting);
+/// <summary>A history request that may go ahead. Only <see cref="Validate" /> makes one.</summary>
+public sealed record SettingsHistoryRequest
+{
+    private SettingsHistoryRequest(ModeratorCall call, SettingsHistoryChoice setting)
+    {
+        this.Call = call;
+        this.Setting = setting;
+    }
+
+    public ModeratorCall Call { get; }
+    public SettingsHistoryChoice Setting { get; }
+
+    /// <summary>Pure and applicative (Q2a): the call (spec 3.5b) and a listed setting.</summary>
+    public static Validation<Error, SettingsHistoryRequest> Validate(Invocation invocation, ModeratorCallInput call,
+        SettingsHistoryChoice setting) =>
+        (ModeratorCall.Of(invocation, call),
+            Enum.IsDefined(setting)
+                ? Success<Error, SettingsHistoryChoice>(setting)
+                : Fail<Error, SettingsHistoryChoice>(new Invalid("Choose one of the listed settings.")))
+        .Apply((valid, chosen) => new SettingsHistoryRequest(valid, chosen))
+        .As();
+}
 
 /// <summary>The history command's core: pure validation, then one read and a pure render.</summary>
 public static class SettingsHistory
@@ -62,39 +84,31 @@ public static class SettingsHistory
     /// <summary>The newest versions shown, plus one to describe the oldest shown against.</summary>
     internal const int Read = SettingsHistoryView.Shown + 1;
 
-    public static Validation<Error, SettingsHistoryRequest> Validate(Invocation invocation,
-        SettingsHistoryChoice setting) =>
-        invocation.Guild.Match(
-            Some: guild => Enum.IsDefined(setting)
-                ? Success<Error, SettingsHistoryRequest>(new SettingsHistoryRequest(guild, setting))
-                : Fail<Error, SettingsHistoryRequest>(new Invalid("Choose one of the listed settings.")),
-            None: () => Fail<Error, SettingsHistoryRequest>(new Invalid("This command can only be used in a server.")));
-
     public static Eff<RT, Reply> Run<RT>(SettingsHistoryRequest request)
         where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO> =>
         request.Setting switch
         {
-            SettingsHistoryChoice.Modules => Show<RT, ModuleStates>(request.Guild, "Module",
+            SettingsHistoryChoice.Modules => Show<RT, ModuleStates>(request.Call.Guild, "Module",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.General => Show<RT, GeneralConfig>(request.Guild, "General",
+            SettingsHistoryChoice.General => Show<RT, GeneralConfig>(request.Call.Guild, "General",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.Leveling => Show<RT, LevelingConfig>(request.Guild, "Leveling",
+            SettingsHistoryChoice.Leveling => Show<RT, LevelingConfig>(request.Call.Guild, "Leveling",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.Rewards => Show<RT, LevelRewards>(request.Guild, "Reward",
+            SettingsHistoryChoice.Rewards => Show<RT, LevelRewards>(request.Call.Guild, "Reward",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.XpIgnores => Show<RT, XpExclusions>(request.Guild, "XP ignore",
+            SettingsHistoryChoice.XpIgnores => Show<RT, XpExclusions>(request.Call.Guild, "XP ignore",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.MessageLog => Show<RT, MessageLogConfig>(request.Guild, "Message log",
+            SettingsHistoryChoice.MessageLog => Show<RT, MessageLogConfig>(request.Call.Guild, "Message log",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.MessageLogOverrides => Show<RT, MessageLogOverrides>(request.Guild,
+            SettingsHistoryChoice.MessageLogOverrides => Show<RT, MessageLogOverrides>(request.Call.Guild,
                 "Message log override", SettingsHistoryView.Changes),
-            SettingsHistoryChoice.Moderation => Show<RT, ModerationConfig>(request.Guild, "Moderation",
+            SettingsHistoryChoice.Moderation => Show<RT, ModerationConfig>(request.Call.Guild, "Moderation",
                 SettingsHistoryView.Changes),
-            SettingsHistoryChoice.SpamFilterOverrides => Show<RT, SpamFilterOverrides>(request.Guild,
+            SettingsHistoryChoice.SpamFilterOverrides => Show<RT, SpamFilterOverrides>(request.Call.Guild,
                 "Spam filter override", SettingsHistoryView.Changes),
-            SettingsHistoryChoice.DiagnosticsIgnores => Show<RT, DiagnosticsIgnoreList>(request.Guild,
+            SettingsHistoryChoice.DiagnosticsIgnores => Show<RT, DiagnosticsIgnoreList>(request.Call.Guild,
                 "Diagnostics ignore", SettingsHistoryView.Changes),
-            SettingsHistoryChoice.UserLog => Show<RT, UserLogConfig>(request.Guild, "User log",
+            SettingsHistoryChoice.UserLog => Show<RT, UserLogConfig>(request.Call.Guild, "User log",
                 SettingsHistoryView.Changes),
             _ => throw new InvariantViolationException()
         };
