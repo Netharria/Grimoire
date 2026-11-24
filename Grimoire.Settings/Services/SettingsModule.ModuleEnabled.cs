@@ -31,7 +31,7 @@ public sealed partial class SettingsModule
         GuildId guildId,
         CancellationToken cancellationToken = default)
         => moduleType == Module.General
-            ? Task.FromResult(Fin.Succ<bool>(true))
+            ? Task.FromResult(Fin.Succ(true))
             : GetDocument<ModuleStates>(guildId, cancellationToken)
                 .MapFin(modules => modules.IsEnabled(moduleType));
 

@@ -19,7 +19,7 @@ public sealed class ModerationRankTests
     private const string BotRefusal = "I do not have permissions to ban that user.";
     private const string RankRefusal = "You can't ban someone ranked at or above you.";
 
-    private static Fin<LanguageExt.Unit> Check(MemberSnapshot target, ActingMembers? acting = null) =>
+    private static Fin<Unit> Check(MemberSnapshot target, ActingMembers? acting = null) =>
         ModerationRank.Check(acting ?? Acting(), target, MuteRole, "ban");
 
     /// <summary>MOD-18 to MOD-20 and MOD-51, MOD-52: the bot's rule comes first, for every invoker.</summary>

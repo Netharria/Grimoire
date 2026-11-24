@@ -17,15 +17,11 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Gateway;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Utilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Npgsql;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -44,7 +40,7 @@ namespace Grimoire.IntegrationTests;
 /// </summary>
 public sealed class GrimoireTestBot : IAsyncDisposable
 {
-    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _startupTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     ///     Timer-driven background services. They are left out so a test only sees the work its own events cause.
@@ -53,7 +49,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// <summary>Added to the second guild's ids. Users are shared between the guilds.</summary>
     public const ulong SecondGuildIdOffset = 1_000_000;
 
-    private static readonly Type[] ScheduledServices =
+    private static readonly Type[] _scheduledServices =
     [
         typeof(GatewayWatchdogService),
         typeof(WarningFlushService),
@@ -169,7 +165,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
         foreach (var scheduled in builder.Services
                      .Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
-                                          && ScheduledServices.Contains(descriptor.ImplementationType))
+                                          && _scheduledServices.Contains(descriptor.ImplementationType))
                      .ToArray())
             builder.Services.Remove(scheduled);
 
@@ -182,7 +178,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
         try
         {
-            using var starting = new CancellationTokenSource(StartupTimeout);
+            using var starting = new CancellationTokenSource(_startupTimeout);
             await host.StartAsync(starting.Token);
             await bot.WaitUntilReadyAsync();
         }
@@ -202,10 +198,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     private async Task WaitUntilReadyAsync()
     {
         await this.Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text.Contains(
-            "top-level slash commands", StringComparison.Ordinal), StartupTimeout);
+            "top-level slash commands", StringComparison.Ordinal), _startupTimeout);
 
         var client = this.Services.GetRequiredService<DiscordClient>();
-        using var timeout = new CancellationTokenSource(StartupTimeout);
+        using var timeout = new CancellationTokenSource(_startupTimeout);
         while (!client.Guilds.ContainsKey(this.Guild.Id))
             await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
     }
@@ -276,7 +272,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     Starts a background service that the test host leaves out, on its real timer. Its first tick comes after
     ///     a random delay of up to one period plus one period, so allow about twice its interval. It stops with the bot.
     /// </summary>
-    public async Task StartBackgroundServiceAsync<T>() where T : Microsoft.Extensions.Hosting.BackgroundService
+    public async Task StartBackgroundServiceAsync<T>() where T : BackgroundService
     {
         var service = this.BackgroundService<T>();
         await service.StartAsync(CancellationToken.None);
@@ -284,27 +280,27 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     /// <summary>The member's mute in force, read with the production statement (spec 3.4).</summary>
-    public async Task<Option<Grimoire.Settings.Domain.Mute>> MuteInForceAsync(GuildId guild, UserId user)
-        => (await this.RunEffectAsync(Grimoire.Functional.Effects.Db<Grimoire.Functional.Runtime.GrimoireRuntime>
+    public async Task<Option<Mute>> MuteInForceAsync(GuildId guild, UserId user)
+        => (await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
                 .QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(guild, user))))
             .Map(row => row.ToMute());
 
     /// <summary>Ends the member's mute in force as <c>/Unmute</c> would, without touching the role.</summary>
     public Task EndMuteAsync(GuildId guild, UserId user, ModeratorId by)
-        => this.RunEffectAsync(Grimoire.Functional.Effects.Db<Grimoire.Functional.Runtime.GrimoireRuntime>
+        => this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
             .Execute(MuteSql.Remove(guild, user, by, DateTimeOffset.UtcNow)));
 
     /// <summary>Runs an effect against the host's live runtime.</summary>
-    public async Task<A> RunEffectAsync<A>(Eff<Grimoire.Functional.Runtime.GrimoireRuntime, A> effect)
+    public async Task<A> RunEffectAsync<A>(Eff<Functional.Runtime.GrimoireRuntime, A> effect)
     {
         using var linked = LinkedEnvIO.To(CancellationToken.None);
         return (await effect.RunAsync(
-                new Grimoire.Functional.Runtime.GrimoireRuntime(
-                    this.Services.GetRequiredService<Grimoire.Functional.Runtime.GrimoireEnv>()), linked.Env))
+                new Functional.Runtime.GrimoireRuntime(
+                    this.Services.GetRequiredService<Functional.Runtime.GrimoireEnv>()), linked.Env))
             .ShouldSucceed();
     }
 
-    private T BackgroundService<T>() where T : Microsoft.Extensions.Hosting.BackgroundService
+    private T BackgroundService<T>() where T : BackgroundService
         => (T)(this._backgroundServices.TryGetValue(typeof(T), out var existing)
             ? existing
             : this._backgroundServices[typeof(T)] = ActivatorUtilities.CreateInstance<T>(this.Services));
@@ -408,7 +404,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     index, without going through the command. The duration is in whole minutes.
     /// </summary>
     public Task LockThreadAsync(FakeChannel thread, TimeSpan duration)
-        => this.RunEffectAsync(LockActions<Grimoire.Functional.Runtime.GrimoireRuntime>.Record(new NewThreadLock(
+        => this.RunEffectAsync(LockActions<Functional.Runtime.GrimoireRuntime>.Record(new NewThreadLock(
             new LockOrder(new GuildId(this.Guild.Id), new ChannelId(thread.Id),
                 new ModeratorId(this.Guild.Moderator.Id), DateTimeOffset.UtcNow,
                 ModerationDuration.From(DurationType.Minutes, (int)duration.TotalMinutes).ShouldSucceed(),
@@ -416,10 +412,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     /// <summary>Ends the thread's lock as <c>/Unlock</c> does: Removed, and out of the index.</summary>
     public Task UnlockThreadAsync(FakeChannel thread)
-        => this.RunEffectAsync(Grimoire.Functional.Effects.Db<Grimoire.Functional.Runtime.GrimoireRuntime>
+        => this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
             .Execute(LockSql.RemoveThread(new GuildId(this.Guild.Id), new ChannelId(thread.Id),
                 new ModeratorId(this.Guild.Moderator.Id), Option<ModerationReason>.None, DateTimeOffset.UtcNow))
-            .Bind(_ => ThreadLocks<Grimoire.Functional.Runtime.GrimoireRuntime>.Remove(new GuildId(this.Guild.Id),
+            .Bind(_ => ThreadLocks<Functional.Runtime.GrimoireRuntime>.Remove(new GuildId(this.Guild.Id),
                 new ChannelId(thread.Id))));
 
     public async Task SetModuleAsync(Module module, bool enabled, FakeGuild? guild = null)
@@ -829,17 +825,17 @@ public sealed record SlashOption(
 
     /// <summary>Users anywhere in this option tree, which Discord lists in the interaction's resolved data.</summary>
     public IEnumerable<FakeUser> ResolvedUsers()
-        => (this.ResolvedUser is { } user ? [user] : System.Array.Empty<FakeUser>())
+        => (this.ResolvedUser is { } user ? [user] : Array.Empty<FakeUser>())
             .Concat((this.Options ?? []).SelectMany(option => option.ResolvedUsers()));
 
     /// <summary>Roles anywhere in this option tree, which Discord lists in the interaction's resolved data.</summary>
     public IEnumerable<ulong> ResolvedRoles()
-        => (this.ResolvedRoleId is { } roleId ? [roleId] : System.Array.Empty<ulong>())
+        => (this.ResolvedRoleId is { } roleId ? [roleId] : Array.Empty<ulong>())
             .Concat((this.Options ?? []).SelectMany(option => option.ResolvedRoles()));
 
     /// <summary>Channels anywhere in this option tree, which Discord lists in the interaction's resolved data.</summary>
     public IEnumerable<FakeChannel> ResolvedChannels()
-        => (this.ResolvedChannel is { } channel ? [channel] : System.Array.Empty<FakeChannel>())
+        => (this.ResolvedChannel is { } channel ? [channel] : Array.Empty<FakeChannel>())
             .Concat((this.Options ?? []).SelectMany(option => option.ResolvedChannels()));
 
     public JsonObject ToJson()

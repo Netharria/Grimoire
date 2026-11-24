@@ -8,9 +8,6 @@
 using Grimoire.Enums;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SinAdmin.Commands;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
@@ -31,7 +28,7 @@ namespace Grimoire.IntegrationTests.Shared;
 public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string ModuleDisabledError = "This module is disabled in this server.";
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -112,7 +109,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.RunEffectTickAsync<LockProcessor>();
         var second = this._bot.SendMessage(this.Guild.User1, thread, "stays");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsMessageDelete(thread, second), NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsMessageDelete(thread, second), _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>XC-101: a shorter auto-pardon window applies to the next /SinLog.</summary>

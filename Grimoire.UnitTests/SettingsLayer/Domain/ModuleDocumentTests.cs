@@ -9,9 +9,7 @@ using System.Reflection;
 using Grimoire.Functional.Settings;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using Grimoire.Settings.Enums;
 using Module = Grimoire.Settings.Enums.Module;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
@@ -47,7 +45,7 @@ public sealed class ModuleDocumentTests
 
     [Fact]
     public void EveryDocument_IsRegisteredWithDapper()
-        => SettingsSql.DocumentTypes.ShouldBe(_allDocuments, ignoreOrder: true);
+        => SettingsSql._documentTypes.ShouldBe(_allDocuments, ignoreOrder: true);
 
     [Fact]
     public void EveryKind_HasOneDocumentType()

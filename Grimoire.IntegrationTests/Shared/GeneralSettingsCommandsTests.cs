@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +21,7 @@ namespace Grimoire.IntegrationTests.Shared;
 public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string SelectChannelError = "Select a channel when using the Select Channel option.";
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -118,7 +116,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages");
         announcement.Json!["embeds"]![0]!["description"]!.GetValue<string>()
             .ShouldBe($"{this.Guild.Admin.MemberMention} updated the moderation log to {this.Guild.General.Mention}.");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>GEN-32, GEN-34 and GEN-38: Off clears the setting even with a channel given, and posts no log.</summary>
@@ -133,7 +131,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.ModLogSettingAsync()).ShouldBeNull();
         (await this._bot.Rest.ReceivesRequestWithinAsync(
             request => request.Method == HttpMethod.Post && request.Path.EndsWith("/messages", StringComparison.Ordinal),
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>GEN-35: the bot must be able to send in the channel. Administrator would ignore the overwrite.</summary>
@@ -249,7 +247,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.UserCommandsAsync(ChannelOption.SelectChannel, this.Guild.General)).Description
             .ShouldBe($"Updated the User Command Channel to {this.Guild.General.Mention}");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 

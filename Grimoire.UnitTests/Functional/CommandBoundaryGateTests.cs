@@ -11,7 +11,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -22,15 +21,15 @@ namespace Grimoire.UnitTests.Functional;
 /// <summary>The runner's module gate, <c>[ModuleGate]</c> (spec 3.1, section 2.4).</summary>
 public sealed class CommandBoundaryGateTests
 {
-    private static readonly GuildId Guild = new(10);
+    private static readonly GuildId _guild = new(10);
 
-    private static readonly Reply Done = Reply.Of(GrimoireColor.Purple, "done");
+    private static readonly Reply _done = Reply.Of(GrimoireColor.Purple, "done");
 
     private readonly TestEnv _env = new();
     private bool _acted;
     private bool _validated;
 
-    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, Guild, new ChannelId(20),
+    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
         new UserId(30), DiscordPermissions.None, DateTimeOffset.UnixEpoch);
 
     private Task<Fin<CommandOutcome>> Run(Invocation invocation, Option<Module> gate,
@@ -45,14 +44,14 @@ public sealed class CommandBoundaryGateTests
             _ => Eff<CommandRuntime, Reply>.Lift(() =>
             {
                 this._acted = true;
-                return Done;
+                return _done;
             }),
             gate));
 
     [Fact]
     public async Task AModuleThatIsOn_LetsTheCommandRun()
     {
-        this._env.Settings.Has(Guild, new ModuleStates { Leveling = true });
+        this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
         (await this.Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
@@ -128,7 +127,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task TheGatesRead_IsASettingsSpan_UnderTheCommandsRootSpan()
     {
-        this._env.Settings.Has(Guild, new ModuleStates { Leveling = true });
+        this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
         await this.Run(Slash, Module.Leveling);
 

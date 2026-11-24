@@ -7,8 +7,6 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,9 +21,9 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
-    private static readonly GuildLogType[] UserLogTypes =
+    private static readonly GuildLogType[] _userLogTypes =
         [GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated, GuildLogType.AvatarUpdated];
 
     private GrimoireTestBot _bot = null!;
@@ -46,7 +44,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     private async Task PointUserLogsAtModLogAsync()
     {
-        foreach (var logType in UserLogTypes)
+        foreach (var logType in _userLogTypes)
             (await this.Settings.SetLogChannelSetting(logType, this.GuildId, new ModeratorId(this.Guild.Owner.Id),
                 new ChannelId(this.Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
     }
@@ -234,7 +232,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.WaitForLogAsync("User Joined");
         this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this.LoggedWithinAsync("Username Updated", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Username Updated", _nothingHappensWindow)).ShouldBeFalse();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.UsernameHistory.CountAsync(row => row.UserId == new UserId(this.Guild.User1.Id), TestContext.Current.CancellationToken))
             .ShouldBe(1);
@@ -250,7 +248,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.UpdateProfile(this.Guild.User1, avatarHash: "0123456789abcdef0123456789abcdef");
 
-        (await this.LoggedWithinAsync("Avatar Updated", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Avatar Updated", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>L-11: about 45 roles pass a field's 1,024 characters. They're split across fields, not lost with the log.</summary>
@@ -282,7 +280,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this.LoggedWithinAsync("Avatar Updated", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Avatar Updated", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <remarks>Cases: LOG-150, LOG-174.</remarks>
@@ -295,8 +293,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.MemberLeaves(this.Guild.User1);
         this._bot.UpdateProfile(this.Guild.Moderator, username: "renamed");
 
-        (await this.LoggedWithinAsync("User ", NothingHappensWindow)).ShouldBeFalse();
-        (await this.LoggedWithinAsync("Username", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("User ", _nothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Username", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     private Task<FakeReply> UserAsync(SlashOption subcommand)
@@ -306,7 +304,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         => this.UserAsync(SlashOption.Subcommand("set",
         [
             SlashOption.Enum("setting", setting), SlashOption.Enum("option", option),
-            .. channel is null ? System.Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
+            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
         ]));
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)

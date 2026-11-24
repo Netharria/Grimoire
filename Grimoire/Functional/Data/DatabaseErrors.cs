@@ -108,9 +108,9 @@ internal static class DatabaseErrors
 
     /// <summary>"unique_violation" for 23505, from Npgsql's own list of codes.</summary>
     internal static string ConditionName(string sqlState) =>
-        ConditionNames.TryGetValue(sqlState, out var name) ? name : "unknown_condition";
+        _conditionNames.TryGetValue(sqlState, out var name) ? name : "unknown_condition";
 
-    private static readonly FrozenDictionary<string, string> ConditionNames = BuildConditionNames();
+    private static readonly FrozenDictionary<string, string> _conditionNames = BuildConditionNames();
 
     /// <summary>Npgsql's <see cref="PostgresErrorCodes" /> constants, by code. Each code has one name in practice.</summary>
     internal static FrozenDictionary<string, string> BuildConditionNames() =>

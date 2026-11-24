@@ -6,9 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.SpamFilter.Commands;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
@@ -24,7 +21,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan HandlersSettle = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _handlersSettle = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
@@ -60,7 +57,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
                                                             && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
         // KI-53: one burst is one mute, however many of its messages were still being handled.
-        await Task.Delay(HandlersSettle, TestContext.Current.CancellationToken);
+        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.ToListAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem()
             .Actor.ShouldBe(new ModerationActor.System());
@@ -241,7 +238,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private async Task ShouldNotBeFilteredAsync()
     {
-        await Task.Delay(HandlersSettle, TestContext.Current.CancellationToken);
+        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal))

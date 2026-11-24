@@ -8,7 +8,6 @@
 using Grimoire.Functional.Telemetry;
 using System.Security.Cryptography;
 using System.Text;
-using DSharpPlus.Commands;
 using DSharpPlus.Commands.EventArgs;
 using DSharpPlus.Commands.Exceptions;
 using DSharpPlus.Commands.Processors.TextCommands;
@@ -18,7 +17,6 @@ using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using DSharpPlus.Exceptions;
 using EntityFramework.Exceptions.Common;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

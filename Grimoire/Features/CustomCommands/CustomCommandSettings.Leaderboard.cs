@@ -58,7 +58,7 @@ public sealed partial class CustomCommandSettings
             (await Queryable.Distinct(usages.Select(x => x.Name)).CountAsync(), await usages.CountAsync());
         return rankings.Count == 0
             ? new Invalid("No commands have been used yet.")
-            : Fin.Succ<LeaderboardDisplay>(new LeaderboardDisplay(
+            : Fin.Succ(new LeaderboardDisplay(
                 string.Join("\n", rankings.Select((r, i) => $"**{i + 1}.** `!{r.Name}` — {r.Count} uses")),
                 "Command Leaderboard",
                 $"{commandCount} commands, {useCount} uses"));
@@ -86,7 +86,7 @@ public sealed partial class CustomCommandSettings
 
         // The footer counts every use, not only those of the fifteen shown.
         var useCount = await dbContext.CustomCommandUsages.CountAsync(x => x.GuildId == guildId && x.Name == name);
-        return Fin.Succ<LeaderboardDisplay>(new LeaderboardDisplay(
+        return Fin.Succ(new LeaderboardDisplay(
             string.Join("\n",
                 rankings.Select((r, i) => $"**{i + 1}.** {UserExtensions.Mention(r.UserId)} — {r.Count} uses")),
             $"Leaderboard for !{name}",

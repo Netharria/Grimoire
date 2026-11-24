@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.IntegrationTests.FakeDiscord;
 
@@ -22,8 +20,8 @@ namespace Grimoire.IntegrationTests.Moderation;
 public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string LockReason = "Thread is locked.";
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
-    private static readonly FakeEmoji ThumbsUp = new FakeEmoji.Standard("👍");
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly FakeEmoji _thumbsUp = new FakeEmoji.Standard("👍");
 
     private GrimoireTestBot _bot = null!;
 
@@ -102,7 +100,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(2));
 
-        this._bot.AddReaction(this.Guild.User1, this.Guild.PublicThread, messageId, ThumbsUp);
+        this._bot.AddReaction(this.Guild.User1, this.Guild.PublicThread, messageId, _thumbsUp);
 
         var removal = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Delete
@@ -121,7 +119,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
         var messageId = this._bot.SendMessage(staff, thread, "staff message");
-        this._bot.AddReaction(staff, thread, messageId, ThumbsUp);
+        this._bot.AddReaction(staff, thread, messageId, _thumbsUp);
 
         (await this.AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
@@ -199,5 +197,5 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         => this._bot.Rest.ReceivesRequestWithinAsync(request =>
                 request.Method == HttpMethod.Delete
                 && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal),
-            NothingHappensWindow);
+            _nothingHappensWindow);
 }

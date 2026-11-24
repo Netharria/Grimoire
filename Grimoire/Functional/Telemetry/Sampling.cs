@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
@@ -20,11 +19,11 @@ namespace Grimoire.Functional.Telemetry;
 /// </summary>
 internal sealed class GrimoireSampler : Sampler
 {
-    private static readonly SamplingResult Keep = new(SamplingDecision.RecordAndSample);
-    private static readonly SamplingResult Drop = new(SamplingDecision.Drop);
+    private static readonly SamplingResult _keep = new(SamplingDecision.RecordAndSample);
+    private static readonly SamplingResult _drop = new(SamplingDecision.Drop);
 
     public override SamplingResult ShouldSample(in SamplingParameters samplingParameters) =>
-        Decide(samplingParameters.ParentContext, samplingParameters.Tags) ? Keep : Drop;
+        Decide(samplingParameters.ParentContext, samplingParameters.Tags) ? _keep : _drop;
 
     /// <summary>The rule itself. Pure.</summary>
     internal static bool Decide(ActivityContext parent, IEnumerable<KeyValuePair<string, object?>>? tags) =>

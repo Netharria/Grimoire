@@ -5,10 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -20,7 +17,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -78,7 +75,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         await using (var dbContext = database.CreateDbContext())
             (await dbContext.Sins.Select(sin => sin.GuildId).ToListAsync(Token)).ShouldBe([new GuildId(this.B.Id)]);
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post && request.Path == $"channels/{this.B.ModLog.Id}/messages");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse("A's mod log stays quiet");
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse("A's mod log stays quiet");
     }
 
     /// <summary>MOD-196: muting in B uses B's mute role and records the mute in B.</summary>
@@ -106,11 +103,11 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
             SlashOption.User("user", this.A.User1), SlashOption.String("reason", "rude in A"));
 
         var inB = await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "sin_log", this.B.Moderator,
-            SlashOption.Enum("type", Grimoire.Features.Moderation.SinAdmin.Commands.SinQueryType.All), SlashOption.User("user", this.B.User1));
+            SlashOption.Enum("type", Features.Moderation.SinAdmin.Commands.SinQueryType.All), SlashOption.User("user", this.B.User1));
 
         (inB.Description ?? string.Empty).ShouldNotContain("rude in A");
         var inA = await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "sin_log", this.A.Moderator,
-            SlashOption.Enum("type", Grimoire.Features.Moderation.SinAdmin.Commands.SinQueryType.All), SlashOption.User("user", this.A.User1));
+            SlashOption.Enum("type", Features.Moderation.SinAdmin.Commands.SinQueryType.All), SlashOption.User("user", this.A.User1));
         inA.Description.ShouldNotBeNull().ShouldContain("rude in A");
     }
 
@@ -143,7 +140,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         this._bot.SendMessage(this.B.User1, this.B.General, "!hello");
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path == $"channels/{this.B.General.Id}/messages", NothingHappensWindow))
+                                                                    && request.Path == $"channels/{this.B.General.Id}/messages", _nothingHappensWindow))
             .ShouldBeFalse();
 
         await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "commands", this.B.Admin,
@@ -194,7 +191,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
                                                            && request.Path.StartsWith($"channels/{this.A.General.Id}/permissions/", StringComparison.Ordinal));
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Path.StartsWith($"channels/{this.B.General.Id}/permissions/", StringComparison.Ordinal),
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.ChannelLocks.Select(lockRow => lockRow.GuildId).ToListAsync(Token)).ShouldBe([new GuildId(this.A.Id)]);
     }

@@ -6,9 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -25,7 +23,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -366,7 +364,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     /// <summary>Counts matching mod-log embeds once the log has had time to post anything else.</summary>
     private async Task<int> ModLogEmbedCountAsync(Func<JsonNode, bool> match)
     {
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
         return this.ModLogEmbeds(match).Count;
     }
 

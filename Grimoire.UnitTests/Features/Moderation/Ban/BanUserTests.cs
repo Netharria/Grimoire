@@ -12,7 +12,6 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;

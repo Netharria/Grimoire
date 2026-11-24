@@ -9,7 +9,6 @@ using System.Net;
 using DSharpPlus.Exceptions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,13 +25,13 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
-    private static readonly DateTimeOffset Start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly DateTimeOffset _start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
 
     /// <summary>A channel id that no guild has, standing in for a deleted channel.</summary>
     private const ulong DeletedChannelId = 1_100_000_000_000_000_299;
 
-    private readonly ManualTimeProvider _clock = new(Start);
+    private readonly ManualTimeProvider _clock = new(_start);
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
@@ -69,7 +68,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ACommandThatFails_RaisesAnUrgentAlert_WithTheCommandAndGuild()
     {
-        await this._bot.SetModuleAsync(Grimoire.Settings.Enums.Module.Moderation, true);
+        await this._bot.SetModuleAsync(Module.Moderation, true);
         await using var dbContext = database.CreateDbContext();
         var sins = dbContext.Model.FindEntityType(typeof(Sin))!;
         var (schema, name) = (sins.GetSchema() ?? "public", sins.GetTableName());
@@ -102,7 +101,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Get
                                                            && request.Path == $"channels/{DeletedChannelId}");
-        (await this.PostedWithinAsync(null, "it broke", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(null, "it broke", _nothingHappensWindow)).ShouldBeFalse();
         this.WarningLogCount().ShouldBeGreaterThan(warningsBefore, "the lost alert should be logged");
     }
 
@@ -118,7 +117,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         var logged = await this._bot.Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text == "Failed to process alert {AlertType}",
             TimeSpan.FromSeconds(10));
         logged.Exception.ShouldBeOfType<UnauthorizedException>();
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path.StartsWith("channels/", StringComparison.Ordinal))
             .ShouldBe(1, "only the refused post, with no alert about it");
     }
@@ -145,7 +144,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this.Alerts.Send(Urgent("disc", "before"));
         await this.WaitForPostAsync(this.Guild.General, "before");
         this.Alerts.Send(Urgent("disc", "held back"));
-        (await this.PostedWithinAsync(this.Guild.General, "held back", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(this.Guild.General, "held back", _nothingHappensWindow)).ShouldBeFalse();
 
         await this.StartAsync();
         this.Alerts.Send(Urgent("disc", "after"));
@@ -166,7 +165,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
             await this._bot.RunBackgroundTickAsync<WarningFlushService>();
             return await this.OccurrencesAsync();
         }, rows => rows.Sum(row => row.Count) >= 256);
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().Count.ShouldBe(256, "the ten over capacity were dropped");
     }
@@ -274,7 +273,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
             builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(this._clock));
         });
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-        await this.SeedOccurrenceAsync("old", lastSeen: Start - TimeSpan.FromDays(31));
+        await this.SeedOccurrenceAsync("old", lastSeen: _start - TimeSpan.FromDays(31));
 
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
         (await this.OccurrencesAsync()).ShouldHaveSingleItem("the day was already done, so nothing ran");
@@ -298,7 +297,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Get && request.Path == $"channels/{DeletedChannelId}")
             .ShouldBe(2);
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
-        (await this.PostedWithinAsync(null, "Daily warning report", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(null, "Daily warning report", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>ALRT-27: a missing warning channel should say so in the log. KI-92.</summary>
@@ -380,7 +379,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._clock.Advance(TimeSpan.FromMinutes(1));
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
 
-        (await this.PostedWithinAsync(this.Guild.Announcements, "Daily warning report", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(this.Guild.Announcements, "Daily warning report", _nothingHappensWindow)).ShouldBeFalse();
         (await this.OccurrencesAsync()).Single(row => row.AlertType == "TestWarning (second)").ReportedAt.ShouldBeNull();
     }
 

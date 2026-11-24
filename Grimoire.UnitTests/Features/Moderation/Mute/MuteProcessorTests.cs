@@ -37,7 +37,7 @@ public sealed class MuteProcessorTests
     private static Mute Ended(int attempts = 0) => AMute(new ItemState.Active(At), At, attempts: attempts);
 
     /// <summary>Inside an item span, as the worker runs it, so span events have somewhere to go.</summary>
-    private Task<Fin<LanguageExt.Unit>> Process(Mute mute, Option<MemberSnapshot> member)
+    private Task<Fin<Unit>> Process(Mute mute, Option<MemberSnapshot> member)
     {
         member.IfSome(present => this._env.Discord.Has(present));
         return this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.WorkerItem(nameof(MuteProcessor), "mute 7"),
@@ -297,7 +297,7 @@ public sealed class MuteProcessorEdgeTests
 
     private static Mute Ended(int attempts = 0) => AMute(new ItemState.Active(At), At, attempts: attempts);
 
-    private Task<Fin<LanguageExt.Unit>> Process(Mute mute, Option<MemberSnapshot> member)
+    private Task<Fin<Unit>> Process(Mute mute, Option<MemberSnapshot> member)
     {
         member.IfSome(present => this._env.Discord.Has(present));
         return this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.WorkerItem(nameof(MuteProcessor), "mute 7"),

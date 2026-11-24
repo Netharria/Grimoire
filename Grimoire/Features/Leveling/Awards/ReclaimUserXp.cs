@@ -53,7 +53,7 @@ public sealed class ReclaimUserXp(IDbContextFactory<GrimoireDbContext> dbContext
     internal static Fin<Unit> ValidateOption(XpOption option, int amount)
         => option == XpOption.Amount && amount == 0
             ? new Invalid("Specify an amount greater than 0")
-            : Fin.Succ<Unit>(unit);
+            : Fin.Succ(unit);
 
     /// <summary>Takes the XP and returns how much was taken: everything, or the amount, capped at what they have.</summary>
     private async Task<Fin<long>> ReclaimAsync(DiscordUser user, DiscordGuild guild, XpOption option, int amount,
@@ -73,7 +73,7 @@ public sealed class ReclaimUserXp(IDbContextFactory<GrimoireDbContext> dbContext
             .Match(Succ: r => r, Fail: _ => throw new InvariantViolationException());
         await dbContext.XpHistory.AddAsync(reclaimedXp);
         await dbContext.SaveChangesAsync();
-        return Fin.Succ<long>(xpToTake);
+        return Fin.Succ(xpToTake);
     }
 
     private async Task ReportReclaimAsync(CommandContext ctx, DiscordUser user, DiscordGuild guild, long xpTaken)

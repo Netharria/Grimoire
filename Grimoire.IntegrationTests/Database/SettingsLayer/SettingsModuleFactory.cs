@@ -13,7 +13,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Settings;
 using Grimoire.IntegrationTests.Database.Dapper;
-using Grimoire.Settings;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -53,7 +52,7 @@ internal static class SettingsModuleFactory
 
         var database = new OutageDatabase(
             new NpgsqlDatabaseIO(_sources.GetOrAdd(connectionString, NpgsqlDataSource.Create)), isDown);
-        var settings = new LiveSettingsIO(database, DatabaseRuntime.Telemetry, caches,
+        var settings = new LiveSettingsIO(database, DatabaseRuntime._telemetry, caches,
             NullLogger<LiveSettingsIO>.Instance);
         return new SettingsModule(settings, mockFactory, NullLogger<SettingsModule>.Instance);
     }
@@ -67,7 +66,7 @@ internal static class SettingsModuleFactory
     /// <summary>The live database, failing every call with <see cref="Unavailable" /> while <c>isDown</c> says so.</summary>
     private sealed class OutageDatabase(IDatabaseIO live, Func<bool>? isDown) : IDatabaseIO
     {
-        private static readonly Unavailable Down = new("The database is down.");
+        private static readonly Unavailable _down = new("The database is down.");
 
         public Schedule ReadRetry => live.ReadRetry;
 
@@ -81,6 +80,6 @@ internal static class SettingsModuleFactory
             IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull => this.Guard(() => live.Transaction(body, isolation));
 
         private IO<A> Guard<A>(Func<IO<A>> call) =>
-            IO.lift(() => isDown?.Invoke() == true).Bind(down => down ? IO.fail<A>(Down) : call());
+            IO.lift(() => isDown?.Invoke() == true).Bind(down => down ? IO.fail<A>(_down) : call());
     }
 }

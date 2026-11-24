@@ -7,9 +7,6 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,7 +24,7 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -247,7 +244,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         => this.MessageAsync(SlashOption.Subcommand("set",
         [
             SlashOption.Enum("setting", setting), SlashOption.Enum("option", option),
-            .. channel is null ? System.Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
+            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
         ]));
 
     private Task<FakeReply> OverrideAsync(OverrideSetting setting, FakeChannel channel)

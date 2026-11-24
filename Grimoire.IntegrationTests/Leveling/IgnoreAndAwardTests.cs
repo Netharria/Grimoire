@@ -5,9 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
@@ -23,7 +20,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -59,7 +56,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(this.Guild.User1.Id));
         ignored.OfType<XpTarget.Role>().ShouldHaveSingleItem().Id.ShouldBe(new RoleId(this.Guild.KickerRoleId));
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
-        (await this.XpOfAsync(this.Guild.User1, expectAtLeast: 1, NothingHappensWindow)).ShouldBe(0);
+        (await this.XpOfAsync(this.Guild.User1, expectAtLeast: 1, _nothingHappensWindow)).ShouldBe(0);
     }
 
     /// <remarks>Cases: LVL-124.</remarks>
@@ -96,7 +93,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         await using var settingsContext = database.CreateSettingsDbContext();
         (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(1);
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
         this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
                                                  && request.Body?.Contains("ignored for xp gain", StringComparison.Ordinal) == true)
             .ShouldBe(1);
@@ -138,7 +135,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreView_ListsChannelsRolesAndUsers()
     {
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new System.Collections.Generic.HashSet<XpTarget>
+        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget>
         {
             new XpTarget.Channel(new ChannelId(this.Guild.General.Id)),
             new XpTarget.Role(new RoleId(this.Guild.KickerRoleId)),
@@ -281,7 +278,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         => this._bot.RunSlashCommandAndWaitAsync("reclaim", this.Guild.Moderator,
         [
             SlashOption.User("user", this.Guild.User1), SlashOption.Enum("option", option),
-            .. amount == 0 ? System.Array.Empty<SlashOption>() : [SlashOption.Integer("amount", amount)]
+            .. amount == 0 ? Array.Empty<SlashOption>() : [SlashOption.Integer("amount", amount)]
         ]);
 
     private async Task SeedXpAsync(FakeUser user, int xp)

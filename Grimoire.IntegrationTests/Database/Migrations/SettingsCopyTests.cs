@@ -70,8 +70,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         modules.ShouldBe(new ModuleStates { Leveling = true, Moderation = true, AntiSpam = true });
 
         (await settings.GetLogChannelSetting(GuildLogType.Moderation, guild, Token)).ShouldSucceed()
-            .ShouldBe(LanguageExt.Prelude.Some(new ChannelId(10)));
-        (await settings.GetUserCommandChannel(guild, Token)).ShouldSucceed().ShouldBe(LanguageExt.Prelude.Some(new ChannelId(11)));
+            .ShouldBe(Prelude.Some(new ChannelId(10)));
+        (await settings.GetUserCommandChannel(guild, Token)).ShouldSucceed().ShouldBe(Prelude.Some(new ChannelId(11)));
 
         var leveling = await settings.GetLevelingSettings(guild, Token).ShouldSucceed();
         leveling.XpTimeoutPeriod.Value.ShouldBe(TimeSpan.FromMinutes(10));
@@ -88,10 +88,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         ];
         foreach (var (type, channel) in types.Zip(channels))
             (await settings.GetLogChannelSetting(type, guild, Token)).ShouldSucceed()
-                .ShouldBe(LanguageExt.Prelude.Some(new ChannelId((ulong)channel)), type.ToString());
+                .ShouldBe(Prelude.Some(new ChannelId((ulong)channel)), type.ToString());
 
         (await settings.GetAutoPardonDuration(guild, Token)).ShouldSucceed().ShouldBe(TimeSpan.FromDays(30));
-        (await settings.GetConfiguredMuteRole(guild, Token)).ShouldSucceed().ShouldBe(LanguageExt.Prelude.Some(new RoleId(MuteRole)));
+        (await settings.GetConfiguredMuteRole(guild, Token)).ShouldSucceed().ShouldBe(Prelude.Some(new RoleId(MuteRole)));
     }
 
     [Fact]
@@ -239,12 +239,12 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         ], ignoreOrder: true);
 
         (await settings.GetAllOverriddenChannels(guild, Token)).ShouldSucceed().ShouldBe(
-            LanguageExt.Prelude.toMap([
+            Prelude.toMap([
                 (new ChannelId(60), MessageLogOverrideOption.AlwaysLog),
                 (new ChannelId(61), MessageLogOverrideOption.NeverLog)
             ]));
         (await settings.GetAllSpamFilterOverrideAsync(guild, Token)).ShouldSucceed().ShouldBe(
-            LanguageExt.Prelude.toMap([
+            Prelude.toMap([
                 (new ChannelId(70), SpamFilterOverrideOption.AlwaysFilter),
                 (new ChannelId(71), SpamFilterOverrideOption.NeverFilter)
             ]));

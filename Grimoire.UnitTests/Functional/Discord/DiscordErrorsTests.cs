@@ -18,29 +18,29 @@ namespace Grimoire.UnitTests.Functional.Discord;
 /// <summary>Spec 1.4, section 3.5: one test per row of the error table.</summary>
 public sealed class DiscordErrorsTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly ChannelId Channel = new(20);
-    private static readonly Exception Cause = new InvalidOperationException("the original exception");
+    private static readonly GuildId _guild = new(10);
+    private static readonly ChannelId _channel = new(20);
+    private static readonly Exception _cause = new InvalidOperationException("the original exception");
 
-    private static readonly DiscordOperation Send = new("Discord.SendMessage", "send a message in <#20>", "<#20>",
-        Guild, Channel, "Send Messages");
+    private static readonly DiscordOperation _send = new("Discord.SendMessage", "send a message in <#20>", "<#20>",
+        _guild, _channel, "Send Messages");
 
-    private static readonly DiscordOperation Ban = new("Discord.Ban", "ban that member", "that member", Guild,
+    private static readonly DiscordOperation _ban = new("Discord.Ban", "ban that member", "that member", _guild,
         BotPermission: "Ban Members", AboutRoleOrder: true);
 
-    private static readonly DiscordOperation Lookup = new("Discord.GetMember", "look up that member", "that member",
-        Guild);
+    private static readonly DiscordOperation _lookup = new("Discord.GetMember", "look up that member", "that member",
+        _guild);
 
-    private static readonly DiscordOperation GuildLookup = new("Discord.GetGuild", "reach that server", "that server",
-        Guild, IsGuildLookup: true);
+    private static readonly DiscordOperation _guildLookup = new("Discord.GetGuild", "reach that server", "that server",
+        _guild, IsGuildLookup: true);
 
     private static Error Classify(DiscordOperation operation, HttpStatusCode status, int code = 0,
         string message = "") =>
         DiscordErrors.Classify(new DiscordFailure(DiscordFailureKind.Response, status, code, message), operation,
-            Cause);
+            _cause);
 
     private static Error Classify(DiscordOperation operation, DiscordFailureKind kind) =>
-        DiscordErrors.Classify(new DiscordFailure(kind), operation, Cause);
+        DiscordErrors.Classify(new DiscordFailure(kind), operation, _cause);
 
     [Fact]
     public void Cancellation_WinsOverEveryOtherRow()
@@ -48,18 +48,18 @@ public sealed class DiscordErrorsTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        DiscordErrors.Classify(Make<ServerErrorException>(HttpStatusCode.BadGateway, ""), Send, cancelled.Token)
+        DiscordErrors.Classify(Make<ServerErrorException>(HttpStatusCode.BadGateway, ""), _send, cancelled.Token)
             .ShouldBe(Errors.Cancelled);
     }
 
     [Fact]
     public void WithoutCancellation_TheExceptionIsClassified()
-        => DiscordErrors.Classify(Make<NotFoundException>(HttpStatusCode.NotFound, """{"code": 10008}"""), Lookup,
+        => DiscordErrors.Classify(Make<NotFoundException>(HttpStatusCode.NotFound, """{"code": 10008}"""), _lookup,
             CancellationToken.None).ShouldBeOfType<NotFound>();
 
     [Fact]
     public void NotFound_NamesWhatIsGone()
-        => Classify(Lookup, HttpStatusCode.NotFound, 10007, "Unknown Member")
+        => Classify(_lookup, HttpStatusCode.NotFound, 10007, "Unknown Member")
             .ShouldBeOfType<NotFound>().Message.ShouldBe("That member no longer exists.");
 
     [Theory]
@@ -67,7 +67,7 @@ public sealed class DiscordErrorsTests
     [InlineData(HttpStatusCode.Forbidden, 50001)]
     public void TheGuildLookup_TreatsAGuildTheBotCantReach_AsGone(HttpStatusCode status, int code)
     {
-        var error = Classify(GuildLookup, status, code).ShouldBeOfType<NotFound>();
+        var error = Classify(_guildLookup, status, code).ShouldBeOfType<NotFound>();
 
         error.Message.ShouldBe("The server is no longer available to me.");
     }
@@ -75,16 +75,16 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void MissingPermissions_NamesThePermission_AndCarriesTheRefusal()
     {
-        var error = Classify(Send, HttpStatusCode.Forbidden, 50013, "Missing Permissions").ShouldBeOfType<Forbidden>();
+        var error = Classify(_send, HttpStatusCode.Forbidden, 50013, "Missing Permissions").ShouldBeOfType<Forbidden>();
 
         error.Message.ShouldBe("I don't have permission to send a message in <#20>. I need **Send Messages**.");
-        error.Refusal.ShouldBe(new BotRefusal(Guild, Channel, "Send Messages", "send a message in <#20>"));
+        error.Refusal.ShouldBe(new BotRefusal(_guild, _channel, "Send Messages", "send a message in <#20>"));
     }
 
     [Fact]
     public void MissingPermissions_OnAMemberAction_AlsoNamesTheRoleOrder()
     {
-        var error = Classify(Ban, HttpStatusCode.Forbidden, 50013).ShouldBeOfType<Forbidden>();
+        var error = Classify(_ban, HttpStatusCode.Forbidden, 50013).ShouldBeOfType<Forbidden>();
 
         error.Message.ShouldBe(
             "I don't have permission to ban that member. I need **Ban Members**, and my role must be above theirs.");
@@ -94,7 +94,7 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void MissingAccess_WithoutANamedPermission_IsViewChannel()
     {
-        var operation = Lookup with { Channel = Channel };
+        var operation = _lookup with { Channel = _channel };
 
         var error = Classify(operation, HttpStatusCode.Forbidden, 50001).ShouldBeOfType<Forbidden>();
 
@@ -105,7 +105,7 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void MissingPermissions_WithoutANamedPermission_NamesNone_AndCarriesNoRefusal()
     {
-        var error = Classify(Lookup, HttpStatusCode.Forbidden, 50013).ShouldBeOfType<Forbidden>();
+        var error = Classify(_lookup, HttpStatusCode.Forbidden, 50013).ShouldBeOfType<Forbidden>();
 
         error.Message.ShouldBe("I don't have permission to look up that member.");
         error.Refusal.IsNone.ShouldBeTrue();
@@ -113,13 +113,13 @@ public sealed class DiscordErrorsTests
 
     [Fact]
     public void ARefusalOutsideAGuild_CarriesNoRefusal()
-        => Classify(Send with { Guild = None }, HttpStatusCode.Forbidden, 50013)
+        => Classify(_send with { Guild = None }, HttpStatusCode.Forbidden, 50013)
             .ShouldBeOfType<Forbidden>().Refusal.IsNone.ShouldBeTrue();
 
     [Fact]
     public void ClosedDirectMessages_AreForbidden_WithNoRefusal()
     {
-        var error = Classify(Send, HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user")
+        var error = Classify(_send, HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user")
             .ShouldBeOfType<Forbidden>();
 
         error.Message.ShouldBe("The member doesn't accept direct messages from me.");
@@ -129,7 +129,7 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void AnotherForbidden_NamesTheAction_WithNoRefusal()
     {
-        var error = Classify(Send, HttpStatusCode.Forbidden, 40001).ShouldBeOfType<Forbidden>();
+        var error = Classify(_send, HttpStatusCode.Forbidden, 40001).ShouldBeOfType<Forbidden>();
 
         error.Message.ShouldBe("Discord refused to let me send a message in <#20>.");
         error.Refusal.IsNone.ShouldBeTrue();
@@ -138,33 +138,33 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void Unauthorized_IsADefect_NotARefusal()
     {
-        var error = Classify(Send, HttpStatusCode.Unauthorized);
+        var error = Classify(_send, HttpStatusCode.Unauthorized);
 
         error.ShouldNotBeAssignableTo<Expected>();
         error.Message.ShouldContain("401");
-        error.Exception.Case.ShouldBeOfType<DiscordCallException>().InnerException.ShouldBe(Cause);
+        error.Exception.Case.ShouldBeOfType<DiscordCallException>().InnerException.ShouldBe(_cause);
     }
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.MethodNotAllowed)]
     public void BadRequest_IsInvalid_QuotingDiscordsMessage(HttpStatusCode status)
-        => Classify(Send, status, 50035, "Invalid Form Body")
+        => Classify(_send, status, 50035, "Invalid Form Body")
             .ShouldBeOfType<Invalid>().Message.ShouldBe("Discord refused that: Invalid Form Body.");
 
     [Fact]
     public void BadRequest_WithNoMessage_SaysOnlyThatDiscordRefused()
-        => Classify(Send, HttpStatusCode.BadRequest).ShouldBeOfType<Invalid>().Message
+        => Classify(_send, HttpStatusCode.BadRequest).ShouldBeOfType<Invalid>().Message
             .ShouldBe("Discord refused that.");
 
     [Fact]
     public void TooLarge_IsInvalid()
-        => Classify(Send, HttpStatusCode.RequestEntityTooLarge).ShouldBeOfType<Invalid>().Message
+        => Classify(_send, HttpStatusCode.RequestEntityTooLarge).ShouldBeOfType<Invalid>().Message
             .ShouldBe("The upload is too large for Discord.");
 
     [Fact]
     public void ABulkDeleteOfOldMessages_IsInvalid()
-        => Classify(Send, DiscordFailureKind.BulkDeleteTooOld).ShouldBeOfType<Invalid>().Message
+        => Classify(_send, DiscordFailureKind.BulkDeleteTooOld).ShouldBeOfType<Invalid>().Message
             .ShouldBe("Discord can't bulk delete messages older than 14 days.");
 
     [Theory]
@@ -172,7 +172,7 @@ public sealed class DiscordErrorsTests
     [InlineData(nameof(DiscordFailureKind.RateLimited), "rate limited beyond DSharpPlus's own waits", false)]
     public void AnOutage_SaysWhatHappened_ForTheLog(string kind, string what, bool transient)
     {
-        var kept = Classify(Send, Enum.Parse<DiscordFailureKind>(kind)).ShouldBeOfType<Unavailable>().Inner.Bind(inner => inner.Exception).Case
+        var kept = Classify(_send, Enum.Parse<DiscordFailureKind>(kind)).ShouldBeOfType<Unavailable>().Inner.Bind(inner => inner.Exception).Case
             .ShouldBeOfType<DiscordCallException>();
 
         kept.Message.ShouldBe($"Discord call Discord.SendMessage failed: {what}");
@@ -186,29 +186,29 @@ public sealed class DiscordErrorsTests
     [InlineData(HttpStatusCode.GatewayTimeout)]
     public void AServerError_IsATransientOutage(HttpStatusCode status)
     {
-        var error = Classify(Send, status).ShouldBeOfType<Unavailable>();
+        var error = Classify(_send, status).ShouldBeOfType<Unavailable>();
 
         error.Message.ShouldBe("Discord could not be reached.");
         DiscordErrors.IsTransient(error).ShouldBeTrue();
         var kept = error.Inner.Bind(inner => inner.Exception).Case.ShouldBeOfType<DiscordCallException>();
         kept.Message.ShouldStartWith($"Discord call Discord.SendMessage failed: {(int)status}");
-        kept.InnerException.ShouldBe(Cause);
+        kept.InnerException.ShouldBe(_cause);
     }
 
     [Fact]
     public void NoResponse_IsATransientOutage()
-        => DiscordErrors.IsTransient(Classify(Send, DiscordFailureKind.NoResponse).ShouldBeOfType<Unavailable>())
+        => DiscordErrors.IsTransient(Classify(_send, DiscordFailureKind.NoResponse).ShouldBeOfType<Unavailable>())
             .ShouldBeTrue();
 
     [Fact]
     public void ARateLimit_IsAnOutage_ButNotRetried()
-        => DiscordErrors.IsTransient(Classify(Send, DiscordFailureKind.RateLimited).ShouldBeOfType<Unavailable>())
+        => DiscordErrors.IsTransient(Classify(_send, DiscordFailureKind.RateLimited).ShouldBeOfType<Unavailable>())
             .ShouldBeFalse();
 
     [Fact]
     public void TheDSharpPlusFault_IsContainedAsAnOutage_ButNotRetried()
     {
-        var error = Classify(Send, DiscordFailureKind.LibraryFault).ShouldBeOfType<Unavailable>();
+        var error = Classify(_send, DiscordFailureKind.LibraryFault).ShouldBeOfType<Unavailable>();
 
         DiscordErrors.IsTransient(error).ShouldBeFalse();
         error.Inner.Bind(inner => inner.Exception).Case.ShouldBeOfType<DiscordCallException>()
@@ -218,21 +218,21 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void AnythingElse_IsADefect()
     {
-        var error = Classify(Send, DiscordFailureKind.Other);
+        var error = Classify(_send, DiscordFailureKind.Other);
 
         error.ShouldNotBeAssignableTo<Expected>();
         var kept = error.Exception.Case.ShouldBeOfType<DiscordCallException>();
         kept.Message.ShouldBe("Discord call Discord.SendMessage failed");
-        kept.InnerException.ShouldBe(Cause);
+        kept.InnerException.ShouldBe(_cause);
     }
 
     [Fact]
     public async Task ADefectsDescription_SurvivesRunningTheEffect()
     {
-        var defect = Classify(Send, HttpStatusCode.Unauthorized);
+        var defect = Classify(_send, HttpStatusCode.Unauthorized);
 
         var run = await new TestEnv().Run(Grimoire.Functional.Effects.Effect.Done<Grimoire.Functional.Runtime.GrimoireRuntime>()
-            .Bind(_ => Eff<Grimoire.Functional.Runtime.GrimoireRuntime, LanguageExt.Unit>.LiftIO(IO.fail<LanguageExt.Unit>(defect))));
+            .Bind(_ => Eff<Grimoire.Functional.Runtime.GrimoireRuntime, Unit>.LiftIO(IO.fail<Unit>(defect))));
 
         run.ShouldFail().Message.ShouldContain("401");
     }
@@ -240,7 +240,7 @@ public sealed class DiscordErrorsTests
     [Fact]
     public void AnUnknownStatus_IsADefect_NamingTheStatusAndCode()
     {
-        var error = Classify(Send, HttpStatusCode.Conflict, 40333);
+        var error = Classify(_send, HttpStatusCode.Conflict, 40333);
 
         error.ShouldNotBeAssignableTo<Expected>();
         var kept = error.Exception.Case.ShouldBeOfType<DiscordCallException>();
@@ -282,7 +282,7 @@ public sealed class DiscordErrorsTests
 
         failure.Code.ShouldBe(50035);
         failure.Message.ShouldBe("Invalid Form Body");
-        Classify(Send, HttpStatusCode.BadRequest, failure.Code, failure.Message).Message
+        Classify(_send, HttpStatusCode.BadRequest, failure.Code, failure.Message).Message
             .ShouldNotContain("SECRET-CONTENT");
     }
 

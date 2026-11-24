@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -109,10 +108,10 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "publish ban" => [SlashOption.Subcommand("ban", sinId)],
             "forget" => [sinId],
             "pardon" or "reason" => [sinId, SlashOption.String("reason", "x")],
-            "sin_log" => [SlashOption.Enum("type", Grimoire.Features.Moderation.SinAdmin.Commands.SinQueryType.All)],
-            "leaderboard" => [SlashOption.Enum("option", Grimoire.Features.Leveling.UserCommands.GetLeaderboard.LeaderboardOption.Top)],
+            "sin_log" => [SlashOption.Enum("type", Features.Moderation.SinAdmin.Commands.SinQueryType.All)],
+            "leaderboard" => [SlashOption.Enum("option", Features.Leveling.UserCommands.GetLeaderboard.LeaderboardOption.Top)],
             "award" => [user, SlashOption.Integer("xp", 5)],
-            "reclaim" => [user, SlashOption.Enum("option", Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption.All)],
+            "reclaim" => [user, SlashOption.Enum("option", Features.Leveling.Awards.ReclaimUserXp.XpOption.All)],
             "rewards add" => [SlashOption.Subcommand("add", SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 1))],
             "ignore add" => [SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.User1))],
             "ignore remove" => [SlashOption.Subcommand("remove", SlashOption.MentionableUser("items_0", this.Guild.User1))],
@@ -122,9 +121,9 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "commands revert" => [SlashOption.Subcommand("revert", SlashOption.String("name", "hello"), SlashOption.String("version", "1"))],
             // The two settings Views aren't gated: they report whether their module is on.
             "mod_settings auto_pardon" => [SlashOption.Subcommand("auto_pardon",
-                SlashOption.Enum("duration_type", Grimoire.Enums.Duration.Days), SlashOption.Integer("duration_amount", 5))],
+                SlashOption.Enum("duration_type", Enums.Duration.Days), SlashOption.Integer("duration_amount", 5))],
             "level_settings set" => [SlashOption.Subcommand("set",
-                SlashOption.Enum("setting", Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions.Base), SlashOption.Integer("value", 30))],
+                SlashOption.Enum("setting", Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions.Base), SlashOption.Integer("value", 30))],
             "log message view" => [SlashOption.Group("message", SlashOption.Subcommand("view"))],
             "log user view" => [SlashOption.Group("user", SlashOption.Subcommand("view"))],
             _ when command.Contains(' ') => [SlashOption.Subcommand(command.Split(' ')[1])],

@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
@@ -292,9 +290,9 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         => this.RewardsCommandAsync("add",
         [
             SlashOption.Role("role", roleId), SlashOption.Integer("level", level),
-            .. message is null ? System.Array.Empty<SlashOption>() : [SlashOption.String("message", message)]
+            .. message is null ? Array.Empty<SlashOption>() : [SlashOption.String("message", message)]
         ]);
 
-    private async Task<IReadOnlySet<Grimoire.Settings.Domain.RewardEntry>> RewardsAsync()
+    private async Task<IReadOnlySet<RewardEntry>> RewardsAsync()
         => (await this.Settings.GetLevelingRewardsAsync(this.GuildId)).ShouldSucceed();
 }

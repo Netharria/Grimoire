@@ -8,7 +8,6 @@
 using System.Net;
 using System.Net.Sockets;
 using Grimoire.Functional.PluralKit;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.PluralKit;
 

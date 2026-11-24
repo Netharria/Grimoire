@@ -15,15 +15,15 @@ namespace Grimoire.UnitTests.Functional.Data;
 public sealed class DatabaseErrorsTests
 {
     private const string Server = "db.example:5432";
-    private static readonly Sql Read = Sql.Read("Test.Read", "SELECT 1");
-    private static readonly Sql Write = Sql.Write("Test.Write", "UPDATE x SET y = 1", new { Id = 1 });
+    private static readonly Sql _read = Sql.Read("Test.Read", "SELECT 1");
+    private static readonly Sql _write = Sql.Write("Test.Write", "UPDATE x SET y = 1", new { Id = 1 });
 
     internal static PostgresException Postgres(string sqlState, string message = "it failed") =>
         new(message, "ERROR", "ERROR", sqlState);
 
     /// <summary>The token is the run's own: cancelled only in the cancellation tests.</summary>
     private static Error Classify(Exception exception, Sql? sql = null, CancellationTokenSource? run = null) =>
-        DatabaseErrors.Classify(exception, sql ?? Read, false, Server, run?.Token ?? CancellationToken.None);
+        DatabaseErrors.Classify(exception, sql ?? _read, false, Server, run?.Token ?? CancellationToken.None);
 
     [Theory]
     [InlineData("08006")] // connection_failure
@@ -46,7 +46,7 @@ public sealed class DatabaseErrorsTests
     [InlineData("40P01")] // deadlock_detected
     public void SerializationAndDeadlock_AreUnavailable_ButNotRetried(string sqlState)
     {
-        var error = Classify(Postgres(sqlState), Write);
+        var error = Classify(Postgres(sqlState), _write);
 
         error.ShouldBeOfType<Unavailable>();
         DatabaseRetry.IsTransient(error).ShouldBeFalse();
@@ -63,7 +63,7 @@ public sealed class DatabaseErrorsTests
     [InlineData("22P02")] // invalid_text_representation
     public void ConstraintSyntaxAndDataErrors_AreDefects(string sqlState)
     {
-        var error = Classify(Postgres(sqlState), Write);
+        var error = Classify(Postgres(sqlState), _write);
 
         error.ShouldNotBeOfType<Unavailable>();
         var diagnosis = error.Exception.Case.ShouldBeOfType<DatabaseException>();

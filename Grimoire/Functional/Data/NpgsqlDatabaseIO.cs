@@ -19,8 +19,8 @@ namespace Grimoire.Functional.Data;
 /// </summary>
 internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseIO
 {
-    private static readonly Sql Begin = Sql.Write("Database.Begin", "BEGIN");
-    private static readonly Sql Commit = Sql.Write("Database.Commit", "COMMIT");
+    private static readonly Sql _begin = Sql.Write("Database.Begin", "BEGIN");
+    private static readonly Sql _commit = Sql.Write("Database.Commit", "COMMIT");
 
     private readonly string _server = Server(dataSource.ConnectionString);
 
@@ -40,7 +40,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
 
     public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
         IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-        this.Attempt(Begin, true, async token =>
+        this.Attempt(_begin, true, async token =>
             {
                 var connection = await dataSource.OpenConnectionAsync(token);
                 try
@@ -56,7 +56,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
             })
             .Bracket(
                 session => body(session).Bind(result =>
-                    this.Attempt(Commit, true, async token =>
+                    this.Attempt(_commit, true, async token =>
                     {
                         await session.Transaction.CommitAsync(token);
                         return result;

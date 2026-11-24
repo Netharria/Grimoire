@@ -16,7 +16,6 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Workers;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Shared.Boundary;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
@@ -192,8 +191,8 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         string.Join("; ", spans.Select(span => $"{span.Source.Name}:{span.DisplayName} ({span.SpanId} <- {span.ParentSpanId})"))
         + $" | all sources seen: {string.Join(",", AllSources)}";
 
-    private static readonly ConcurrentDictionary<string, byte> SeenSources = new();
-    private static IEnumerable<string> AllSources => SeenSources.Keys;
+    private static readonly ConcurrentDictionary<string, byte> _seenSources = new();
+    private static IEnumerable<string> AllSources => _seenSources.Keys;
 
     private static IEnumerable<KeyValuePair<string, object?>> PointTags(Metric metric)
     {
@@ -222,7 +221,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         {
             foreach (var activity in batch)
             {
-                SeenSources.TryAdd(activity.Source.Name, 0);
+                _seenSources.TryAdd(activity.Source.Name, 0);
                 spans.Enqueue(activity);
             }
             return ExportResult.Success;
@@ -240,13 +239,13 @@ internal sealed record TelemetryProbe(Func<GuildId> Guild, Func<ChannelId> ModLo
 internal sealed class TelemetryProbeWorker(GrimoireEnv env, TelemetryProbe probe)
     : EffectBackgroundService(env, TimeSpan.FromHours(1))
 {
-    private static readonly Sql Select = Sql.Read("Probe.Select", "SELECT 1");
+    private static readonly Sql _select = Sql.Read("Probe.Select", "SELECT 1");
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         this.Items.Item("probe", this.Work());
 
     private Eff<GrimoireRuntime, Unit> Work() =>
-        from _ in Db<GrimoireRuntime>.QuerySingle<int>(Select)
+        from _ in Db<GrimoireRuntime>.QuerySingle<int>(_select)
         from __ in Discord<GrimoireRuntime>.SendMessage(probe.ModLog(), new DiscordMessageBuilder().WithContent("probe"))
         from now in Clock<GrimoireRuntime>.UtcNow
         from ___ in GuildLogs<GrimoireRuntime>.Post(

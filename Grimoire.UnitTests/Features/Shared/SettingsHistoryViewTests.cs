@@ -9,18 +9,17 @@ using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Shared;
 
 /// <summary>The <c>/settings history</c> page (spec 3.1, section 3.8).</summary>
 public sealed class SettingsHistoryViewTests
 {
-    private static readonly DateTimeOffset At = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
-    private static readonly Provenance ByMod = new Provenance.SetBy(new ModeratorId(30), At);
+    private static readonly DateTimeOffset _at = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
+    private static readonly Provenance _byMod = new Provenance.SetBy(new ModeratorId(30), _at);
 
     private static SettingsVersion<T> V<T>(int version, T document, Provenance? by = null) =>
-        new(version, document, by ?? ByMod);
+        new(version, document, by ?? _byMod);
 
     private static string Page(Reply reply) => reply.Embed.Description!;
 
@@ -45,7 +44,7 @@ public sealed class SettingsHistoryViewTests
 
         reply.Embed.Author!.Name.ShouldBe("Module settings: 2 versions");
         Page(reply).ShouldBe(
-            $"**v2** · <@30> · <t:{At.ToUnixTimeSeconds()}:R>\n• Moderation turned on\n\n"
+            $"**v2** · <@30> · <t:{_at.ToUnixTimeSeconds()}:R>\n• Moderation turned on\n\n"
             + "**v1** · carried over from the old settings\n• Leveling turned on");
     }
 

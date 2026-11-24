@@ -23,8 +23,8 @@ namespace Grimoire.UnitTests.Functional.PluralKit;
 /// </summary>
 public sealed class PluralKitEffectTests
 {
-    private static readonly MessageId Original = new(100);
-    private static readonly PluralKitMessage Proxied =
+    private static readonly MessageId _original = new(100);
+    private static readonly PluralKitMessage _proxied =
         new("200", "100", new PluralKitMessage.Entity("abcde"), new PluralKitMessage.Entity("fghij"));
 
     private readonly TestEnv _env = new();
@@ -32,15 +32,15 @@ public sealed class PluralKitEffectTests
     private DateTimeOffset Fresh => this._env.Clock.Now.AddSeconds(-2);
 
     private Task<Fin<ProxyLookup>> Lookup(DateTimeOffset createdAt) =>
-        this._env.Run(PluralKit<GrimoireRuntime>.Lookup(Original, createdAt));
+        this._env.Run(PluralKit<GrimoireRuntime>.Lookup(_original, createdAt));
 
     private Task<Fin<ProxyLookup>> ForDelete() =>
-        this._env.Run(DeletedMessageLookup<GrimoireRuntime>.Run(Original, this.Fresh));
+        this._env.Run(DeletedMessageLookup<GrimoireRuntime>.Run(_original, this.Fresh));
 
     [Fact]
     public async Task AFreshDelete_IsAsked_AndLinked()
     {
-        this._env.PluralKit.Knows(Proxied);
+        this._env.PluralKit.Knows(_proxied);
 
         (await this.Lookup(this.Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>()
             .Link.ProxyMessageId.ShouldBe(new MessageId(200));
@@ -79,7 +79,7 @@ public sealed class PluralKitEffectTests
     [Fact]
     public async Task AnOutage_IsRetried_AndThenSucceeds()
     {
-        this._env.PluralKit.Knows(Proxied).Fails(FakePluralKitIO.Outage(), times: 2);
+        this._env.PluralKit.Knows(_proxied).Fails(FakePluralKitIO.Outage(), times: 2);
 
         (await this.Lookup(this.Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>();
         this._env.PluralKit.Calls.ShouldBe(3);
@@ -183,7 +183,7 @@ public sealed class PluralKitEffectTests
         using var shutdown = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         using var envIO = EnvIO.New(token: shutdown.Token);
 
-        var result = await DeletedMessageLookup<GrimoireRuntime>.Run(Original, this.Fresh)
+        var result = await DeletedMessageLookup<GrimoireRuntime>.Run(_original, this.Fresh)
             .RunAsync(this._env.Runtime, envIO);
 
         result.ShouldFail().Is(Errors.Cancelled).ShouldBeTrue();
@@ -205,7 +205,7 @@ public sealed class PluralKitEffectTests
     [Fact]
     public async Task ForADelete_ASuccess_LogsNothing()
     {
-        this._env.PluralKit.Knows(Proxied);
+        this._env.PluralKit.Knows(_proxied);
 
         (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>();
         this._env.Log.Entries.ShouldBeEmpty();

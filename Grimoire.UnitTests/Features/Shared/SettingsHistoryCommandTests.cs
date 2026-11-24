@@ -7,7 +7,6 @@
 
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
-using Grimoire.Functional.Capabilities;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;

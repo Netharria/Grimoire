@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;

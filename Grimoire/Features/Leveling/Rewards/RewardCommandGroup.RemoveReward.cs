@@ -9,7 +9,6 @@ using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Settings.Enums;
 using JetBrains.Annotations;
-using LanguageExt;
 
 namespace Grimoire.Features.Leveling.Rewards;
 

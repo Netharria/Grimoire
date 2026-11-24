@@ -18,54 +18,54 @@ namespace Grimoire.UnitTests.Functional.Discord;
 /// <summary>Spec 1.4, section 3.8: one record, timestamped when the event happened (Q26, defect 27).</summary>
 public sealed class GuildLogMessageTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly DateTimeOffset At = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
-    private static readonly DateTimeOffset Earlier = At.AddHours(-1);
+    private static readonly GuildId _guild = new(10);
+    private static readonly DateTimeOffset _at = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _earlier = _at.AddHours(-1);
 
     [Fact]
     public void Text_BuildsTheUsualEmbed_AtTheEventsTime()
     {
-        var message = GuildLogMessage.Text(Guild, GuildLogType.Moderation, At, "what happened", GrimoireColor.Red,
+        var message = GuildLogMessage.Text(_guild, GuildLogType.Moderation, _at, "what happened", GrimoireColor.Red,
             "Title", "Footer");
 
-        message.Guild.ShouldBe(Guild);
+        message.Guild.ShouldBe(_guild);
         message.Type.ShouldBe(GuildLogType.Moderation);
-        message.At.ShouldBe(At);
+        message.At.ShouldBe(_at);
         var embed = message.Message.Embeds.ShouldHaveSingleItem();
         embed.Description.ShouldBe("what happened");
         embed.Author!.Name.ShouldBe("Title");
         embed.Footer!.Text.ShouldBe("Footer");
         embed.Color.ShouldBe(GrimoireColor.Red);
-        embed.Timestamp.ShouldBe(At);
+        embed.Timestamp.ShouldBe(_at);
     }
 
     [Fact]
     public void Text_IsPurple_ByDefault()
-        => GuildLogMessage.Text(Guild, GuildLogType.Moderation, At, "x").Message.Embeds.ShouldHaveSingleItem()
+        => GuildLogMessage.Text(_guild, GuildLogType.Moderation, _at, "x").Message.Embeds.ShouldHaveSingleItem()
             .Color.ShouldBe(GrimoireColor.Purple);
 
     [Fact]
     public void Embed_WithoutATimestamp_GetsTheEventsTime()
-        => GuildLogMessage.Embed(Guild, GuildLogType.Moderation, At, new DiscordEmbedBuilder().WithDescription("x"))
-            .Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(At);
+        => GuildLogMessage.Embed(_guild, GuildLogType.Moderation, _at, new DiscordEmbedBuilder().WithDescription("x"))
+            .Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_at);
 
     [Fact]
     public void Embed_WithItsOwnTimestamp_KeepsIt()
-        => GuildLogMessage.Embed(Guild, GuildLogType.Moderation, At,
-                new DiscordEmbedBuilder().WithDescription("x").WithTimestamp(Earlier))
-            .Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(Earlier);
+        => GuildLogMessage.Embed(_guild, GuildLogType.Moderation, _at,
+                new DiscordEmbedBuilder().WithDescription("x").WithTimestamp(_earlier))
+            .Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_earlier);
 
     [Fact]
     public void Of_StampsOnlyTheEmbedsWithoutATimestamp()
     {
         var builder = new DiscordMessageBuilder()
-            .AddEmbed(new DiscordEmbedBuilder().WithDescription("own").WithTimestamp(Earlier))
+            .AddEmbed(new DiscordEmbedBuilder().WithDescription("own").WithTimestamp(_earlier))
             .AddEmbed(new DiscordEmbedBuilder().WithDescription("none"));
 
-        var message = GuildLogMessage.Of(Guild, GuildLogType.MessageEdited, At, builder);
+        var message = GuildLogMessage.Of(_guild, GuildLogType.MessageEdited, _at, builder);
 
         message.Message.Embeds.Select(embed => (embed.Description, embed.Timestamp))
-            .ShouldBe([("own", Earlier), ("none", At)]);
+            .ShouldBe([("own", _earlier), ("none", _at)]);
     }
 
     [Fact]
@@ -73,51 +73,51 @@ public sealed class GuildLogMessageTests
     {
         var old = new GuildLogTextMessage
         {
-            GuildId = Guild, GuildLogType = GuildLogType.Leveling, Description = "levelled up", Title = "Level"
+            GuildId = _guild, GuildLogType = GuildLogType.Leveling, Description = "levelled up", Title = "Level"
         };
 
-        var message = old.ToMessage(At);
+        var message = old.ToMessage(_at);
 
-        message.At.ShouldBe(At);
+        message.At.ShouldBe(_at);
         message.Type.ShouldBe(GuildLogType.Leveling);
         var embed = message.Message.Embeds.ShouldHaveSingleItem();
-        (embed.Description, embed.Author!.Name, embed.Timestamp).ShouldBe(("levelled up", "Level", (DateTimeOffset?)At));
+        (embed.Description, embed.Author!.Name, embed.Timestamp).ShouldBe(("levelled up", "Level", (DateTimeOffset?)_at));
     }
 
     [Fact]
     public void TheBridge_KeepsAnOldTextMessagesOwnTimestamp()
         => new GuildLogTextMessage
             {
-                GuildId = Guild, GuildLogType = GuildLogType.Leveling, Description = "x", Timestamp = Earlier
+                GuildId = _guild, GuildLogType = GuildLogType.Leveling, Description = "x", Timestamp = _earlier
             }
-            .ToMessage(At).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(Earlier);
+            .ToMessage(_at).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_earlier);
 
     [Fact]
     public void TheBridge_StampsAnOldCustomEmbed_ThatHasNoTimestamp()
         => new GuildLogMessageCustomEmbed
             {
-                GuildId = Guild, GuildLogType = GuildLogType.Moderation,
+                GuildId = _guild, GuildLogType = GuildLogType.Moderation,
                 Embed = new DiscordEmbedBuilder().WithDescription("x").Build()
             }
-            .ToMessage(At).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(At);
+            .ToMessage(_at).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_at);
 }
 
 /// <summary>Spec 1.4, section 3.9: the log gate (Q26b, LOG-2).</summary>
 public sealed class GuildLogPostTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly DateTimeOffset At = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly GuildId _guild = new(10);
+    private static readonly DateTimeOffset _at = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
     private readonly TestEnv _env = new();
     private bool _built;
 
     private Eff<GrimoireRuntime, GuildLogMessage> Build => Eff<GrimoireRuntime, GuildLogMessage>.Lift(() =>
     {
         this._built = true;
-        return GuildLogMessage.Text(Guild, GuildLogType.MessageEdited, At, "edited");
+        return GuildLogMessage.Text(_guild, GuildLogType.MessageEdited, _at, "edited");
     });
 
-    private Task<Fin<LanguageExt.Unit>> Post() =>
-        this._env.Run(GuildLogs<GrimoireRuntime>.Post(Guild, GuildLogType.MessageEdited, this.Build));
+    private Task<Fin<Unit>> Post() =>
+        this._env.Run(GuildLogs<GrimoireRuntime>.Post(_guild, GuildLogType.MessageEdited, this.Build));
 
     [Fact]
     public async Task WhenTheLogIsOff_TheBuildNeverRuns()
@@ -144,7 +144,7 @@ public sealed class GuildLogPostTests
     [Fact]
     public async Task AFailingBuild_FailsThePost_WithItsCase()
     {
-        var post = GuildLogs<GrimoireRuntime>.Post(Guild, GuildLogType.MessageEdited,
+        var post = GuildLogs<GrimoireRuntime>.Post(_guild, GuildLogType.MessageEdited,
             Eff<GrimoireRuntime, GuildLogMessage>.Fail(FakeDiscord.Outage()));
 
         (await this._env.Run(post)).ShouldFail().ShouldBeOfType<Unavailable>();
@@ -158,7 +158,7 @@ public sealed class GuildLogPostTests
         this._env.GuildLog.Logged = false;
 
         (await this._env.Run(GuildLogs<GrimoireRuntime>.Post(
-            GuildLogMessage.Text(Guild, GuildLogType.Moderation, At, "x")))).ShouldSucceed();
+            GuildLogMessage.Text(_guild, GuildLogType.Moderation, _at, "x")))).ShouldSucceed();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
         this._env.Journal.Entries.ShouldBe(["guild log gate Moderation"]);

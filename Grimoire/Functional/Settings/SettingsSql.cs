@@ -88,7 +88,7 @@ public static class SettingsSql
     ///     Every settings document type. A unit test checks it against every <c>ISettingsDocument</c> in
     ///     Grimoire.Settings, so a new kind can't be left unregistered.
     /// </summary>
-    internal static readonly Type[] DocumentTypes =
+    internal static readonly Type[] _documentTypes =
     [
         typeof(ModuleStates), typeof(GeneralConfig), typeof(LevelingConfig), typeof(MessageLogConfig),
         typeof(ModerationConfig), typeof(UserLogConfig), typeof(LevelRewards), typeof(XpExclusions),
@@ -102,7 +102,7 @@ public static class SettingsSql
     public static void RegisterDocuments()
     {
         var register = typeof(DapperTypeHandlers).GetMethod(nameof(DapperTypeHandlers.RegisterDocument))!;
-        foreach (var type in DocumentTypes)
+        foreach (var type in _documentTypes)
             register.MakeGenericMethod(type).Invoke(null, [SettingsJson.Options]);
     }
 }

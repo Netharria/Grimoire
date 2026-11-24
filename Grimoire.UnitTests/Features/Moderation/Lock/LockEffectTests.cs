@@ -6,10 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
@@ -312,10 +309,10 @@ public sealed class UnlockChannelTests
 /// <summary>The processor's work on one due lock (spec 3.5, section 2.4).</summary>
 public sealed class LockProcessorTests
 {
-    private static readonly DateTimeOffset End = At.AddHours(1);
+    private static readonly DateTimeOffset _end = At.AddHours(1);
     private readonly TestEnv _env = Env();
 
-    private Task<Fin<LanguageExt.Unit>> Process(ChannelLock channelLock, DateTimeOffset now) =>
+    private Task<Fin<Unit>> Process(ChannelLock channelLock, DateTimeOffset now) =>
         this._env.Run(LockProcessing<GrimoireRuntime>.Process(channelLock, now));
 
     private Seq<string> Logs => this._env.GuildLog.Sent.Map(sent => sent.Message.Embeds[0].Description ?? string.Empty);
@@ -323,7 +320,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task AQueuedLock_IsApplied_AndLogged()
     {
-        await this.Process(AChannelLock(new ItemState.Pending(), End), At.AddMinutes(1)).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldSucceed();
 
         this._env.Discord.EveryoneOverwrite(Guild, TextId).Denied.ShouldBe(TextSet);
         this._env.Journal.Entries.ShouldContain($"db {LockSql.ChannelActivateName}");
@@ -335,7 +332,7 @@ public sealed class LockProcessorTests
     {
         this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
-        await this.Process(AChannelLock(new ItemState.Pending(), End), At.AddMinutes(1)).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldSucceed();
 
         var failed = this._env.Database.Calls.Single(call => call.Name == LockSql.ChannelFailedName);
         (Value(failed.Parameters!, "Next"), Value(failed.Parameters!, "Failure"))
@@ -348,7 +345,7 @@ public sealed class LockProcessorTests
     {
         this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.Outage());
 
-        (await this.Process(AChannelLock(new ItemState.Pending(), End), At.AddMinutes(1)).ShouldFail())
+        (await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldFail())
             .ShouldBeOfType<Unavailable>();
         this._env.Database.Calls.ShouldNotContain(call => call.Name == LockSql.ChannelFailedName);
     }
@@ -356,7 +353,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task AnApplyOnADeletedChannel_EndsTheLock()
     {
-        await this.Process(AChannelLock(new ItemState.Pending(), End, channel: new ChannelId(9)), At.AddMinutes(1))
+        await this.Process(AChannelLock(new ItemState.Pending(), _end, channel: new ChannelId(9)), At.AddMinutes(1))
             .ShouldSucceed();
 
         Value(this._env.Database.Calls.Single(call => call.Name == LockSql.ChannelExpireName).Parameters!, "GaveUp")
@@ -369,7 +366,7 @@ public sealed class LockProcessorTests
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
 
-        await this.Process(AChannelLock(new ItemState.Active(At), End, allowed: 1L << 11), End).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11), _end).ShouldSucceed();
 
         this._env.Discord.EveryoneOverwrite(Guild, TextId)
             .ShouldBe(new Overwrite(new DiscordPermissions(DiscordPermission.SendMessages), DiscordPermissions.None));
@@ -384,7 +381,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task ACategorysEnd_IsAnnouncedInTheModLogOnly()
     {
-        await this.Process(AChannelLock(new ItemState.Active(At), End, channel: CategoryId), End).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end, channel: CategoryId), _end).ShouldSucceed();
 
         this._env.Discord.Sent.ShouldBeEmpty();
         this.Logs.ShouldContain($"Lock on <#{CategoryId.Value}> has expired.");
@@ -393,7 +390,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task NothingToRestore_SendsNoOverwrite()
     {
-        await this.Process(AChannelLock(new ItemState.Active(At), End), End).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
 
         this._env.Discord.OverwriteChanges.ShouldBeEmpty();
         this._env.Journal.Entries.ShouldContain($"db {LockSql.ChannelExpireName}");
@@ -402,7 +399,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task APendingLockAtItsEnd_SaysItWasNeverApplied()
     {
-        await this.Process(AChannelLock(new ItemState.Pending(), End), End).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Pending(), _end), _end).ShouldSucceed();
 
         this.Logs.ShouldContain($"Lock on <#{TextId.Value}> ended before it could be applied.");
         this._env.Discord.Sent.ShouldBeEmpty();
@@ -412,7 +409,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task AnEndedLockOnADeletedChannel_IsClosedQuietly()
     {
-        await this.Process(AChannelLock(new ItemState.Active(At), End, channel: new ChannelId(9)), End).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end, channel: new ChannelId(9)), _end).ShouldSucceed();
 
         Value(this._env.Database.Calls.Single(call => call.Name == LockSql.ChannelExpireName).Parameters!, "GaveUp")
             .ShouldBe(nameof(ItemFailure.TargetGone));
@@ -429,11 +426,11 @@ public sealed class LockProcessorTests
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
         this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
-        await this.Process(AChannelLock(new ItemState.Active(At), End, allowed: 1L << 11, attempts: attempts), End)
+        await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11, attempts: attempts), _end)
             .ShouldSucceed();
 
         Value(this._env.Database.Calls.Single(call => call.Name == LockSql.ChannelFailedName).Parameters!, "Next")
-            .ShouldBe(End.AddMinutes(minutes));
+            .ShouldBe(_end.AddMinutes(minutes));
         this._env.GuildIssues.Reported.ShouldContain(issue => issue.Code == $"lock.cannot-unlock:{TextId.Value}");
     }
 
@@ -443,7 +440,7 @@ public sealed class LockProcessorTests
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
         this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
-        await this.Process(AChannelLock(new ItemState.Active(At), End, allowed: 1L << 11, attempts: 3), End)
+        await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11, attempts: 3), _end)
             .ShouldSucceed();
 
         Value(this._env.Database.Calls.Single(call => call.Name == LockSql.ChannelExpireName).Parameters!, "GaveUp")
@@ -459,10 +456,10 @@ public sealed class LockProcessorTests
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
         this._env.Database.Affects(LockSql.ChannelExpireName, 0);
-        var newer = AChannelLock(new ItemState.Active(At.AddMinutes(30)), End.AddHours(1)) with { SetAt = At.AddMinutes(30) };
+        var newer = AChannelLock(new ItemState.Active(At.AddMinutes(30)), _end.AddHours(1)) with { SetAt = At.AddMinutes(30) };
         this._env.Database.Returns(LockSql.ChannelInForceName, RecordOf(newer));
 
-        await this.Process(AChannelLock(new ItemState.Active(At), End), End).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
 
         this._env.Discord.EveryoneOverwrite(Guild, TextId).Denied.ShouldBe(TextSet);
         this._env.Discord.OverwriteChanges.Count.ShouldBe(2);
@@ -471,9 +468,9 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task AThreadLocksEnd_ExpiresIt_LeavesTheIndex_AndAnnounces()
     {
-        this._env.ThreadLocks.Has(Guild, (ThreadId, End));
+        this._env.ThreadLocks.Has(Guild, (ThreadId, _end));
 
-        await this._env.Run(LockProcessing<GrimoireRuntime>.Expire(AThreadLock(End), End)).ShouldSucceed();
+        await this._env.Run(LockProcessing<GrimoireRuntime>.Expire(AThreadLock(_end), _end)).ShouldSucceed();
 
         this._env.ThreadLocks.Says(Guild, ThreadId, At).ShouldBe(Some(false));
         this._env.Discord.Sent.ShouldHaveSingleItem().Channel.ShouldBe(ThreadId);
@@ -483,9 +480,9 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task ADeletedThreadsEnd_RecordsTargetGone_Quietly()
     {
-        var gone = AThreadLock(End) with { ChannelId = new ChannelId(9) };
+        var gone = AThreadLock(_end) with { ChannelId = new ChannelId(9) };
 
-        await this._env.Run(LockProcessing<GrimoireRuntime>.Expire(gone, End)).ShouldSucceed();
+        await this._env.Run(LockProcessing<GrimoireRuntime>.Expire(gone, _end)).ShouldSucceed();
 
         Value(this._env.Database.Calls.Single(call => call.Name == LockSql.ThreadExpireName).Parameters!, "GaveUp")
             .ShouldBe(nameof(ItemFailure.TargetGone));
@@ -496,13 +493,13 @@ public sealed class LockProcessorTests
 /// <summary>A message or reaction in a locked thread (spec 3.5, section 2.5).</summary>
 public sealed class ThreadLockEnforcementTests
 {
-    private static readonly MessageId Post = new(800);
+    private static readonly MessageId _post = new(800);
     private readonly TestEnv _env = Env();
 
     public ThreadLockEnforcementTests() => this._env.Discord.Has(Member(Target, 5));
 
-    private Task<Fin<LanguageExt.Unit>> Message(ThreadPoster poster) =>
-        this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, Post, poster));
+    private Task<Fin<Unit>> Message(ThreadPoster poster) =>
+        this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, _post, poster));
 
     [Fact]
     public async Task AMembersPost_IsDeleted_AfterTheHandoff()
@@ -513,7 +510,7 @@ public sealed class ThreadLockEnforcementTests
 
         var entries = this._env.Journal.Entries.ToList();
         entries.IndexOf("deletions Expect").ShouldBeLessThan(entries.IndexOf("discord Discord.DeleteMessage"));
-        this._env.Discord.Deleted.ShouldBe([(ThreadId, Post)]);
+        this._env.Discord.Deleted.ShouldBe([(ThreadId, _post)]);
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ThreadLockEnforced
             && count.Tags.Find(TelemetryNames.ThreadLockAuthor) == Some((object)"member"));
     }
@@ -526,7 +523,7 @@ public sealed class ThreadLockEnforcementTests
 
         await this.Message(new ThreadPoster.Webhook()).ShouldSucceed();
 
-        this._env.Discord.Deleted.ShouldBe([(ThreadId, Post)]);
+        this._env.Discord.Deleted.ShouldBe([(ThreadId, _post)]);
         this._env.Journal.Entries.ShouldNotContain(PermissionsIn);
     }
 
@@ -572,7 +569,7 @@ public sealed class ThreadLockEnforcementTests
     {
         this._env.ThreadLocks.Has(Guild, (ThreadId, this._env.Clock.Now.AddMinutes(-1)));
 
-        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, Post,
+        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, _post,
             new ThreadPoster.Member(Target, false))).ShouldSucceed();
 
         this._env.Discord.Deleted.ShouldBeEmpty();
@@ -608,10 +605,10 @@ public sealed class ThreadLockEnforcementTests
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
         var emoji = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
 
-        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Reaction(Guild, ThreadId, Post, emoji, Target,
+        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Reaction(Guild, ThreadId, _post, emoji, Target,
             false)).ShouldSucceed();
 
         this._env.Discord.ReactionRemovals.ShouldHaveSingleItem()
-            .ShouldBe(new FakeReactionRemoval(ThreadId, Post, emoji, Target, "Thread is locked."));
+            .ShouldBe(new FakeReactionRemoval(ThreadId, _post, emoji, Target, "Thread is locked."));
     }
 }

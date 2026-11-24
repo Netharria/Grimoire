@@ -46,9 +46,9 @@ internal static class TelemetryServiceRegistration
     private const int LogQueue = 20_000;
 
     /// <summary>The sources whose spans are recorded: ours, and the libraries' that nest under them.</summary>
-    internal static readonly string[] Sources = [TelemetryNames.Source, "Npgsql", RedactingProcessor.HttpSource];
+    internal static readonly string[] _sources = [TelemetryNames.Source, "Npgsql", RedactingProcessor.HttpSource];
 
-    internal static readonly string[] Meters =
+    internal static readonly string[] _meters =
         [TelemetryNames.Source, "Npgsql", "System.Net.Http", "System.Runtime"];
 
     /// <summary>The endpoint, when export is on. Read from the configuration, which includes the environment.</summary>
@@ -79,14 +79,14 @@ internal static class TelemetryServiceRegistration
                 .WithTracing(tracing =>
                 {
                     tracing.SetSampler(new GrimoireSampler())
-                        .AddSource(Sources)
+                        .AddSource(_sources)
                         .AddProcessor(new RedactingProcessor());
                     if (exporting)
                         tracing.AddOtlpExporter(Configure);
                 })
                 .WithMetrics(metrics =>
                 {
-                    metrics.AddMeter(Meters)
+                    metrics.AddMeter(_meters)
                         .AddFusionCacheInstrumentation();
                     if (exporting)
                         metrics.AddOtlpExporter((exporter, reader) =>

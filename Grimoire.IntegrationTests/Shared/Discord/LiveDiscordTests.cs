@@ -7,7 +7,6 @@
 
 using System.Net;
 using DSharpPlus.Entities;
-using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.FakeDiscord;

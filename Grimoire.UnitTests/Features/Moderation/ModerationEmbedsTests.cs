@@ -7,7 +7,6 @@
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Structs;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
@@ -16,13 +15,13 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// <summary>The one moderation embed and the ban embeds (MOD-3, spec 3.3 section 3.6).</summary>
 public sealed class ModerationEmbedsTests
 {
-    private static readonly ModerationReason Spam = ModerationReason.Create("spam").ShouldSucceed();
-    private static readonly ModerationActor ByModerator = new ModerationActor.Moderator(new ModeratorId(Moderator.Value));
+    private static readonly ModerationReason _spam = ModerationReason.Create("spam").ShouldSucceed();
+    private static readonly ModerationActor _byModerator = new ModerationActor.Moderator(new ModeratorId(Moderator.Value));
 
     [Fact]
     public void TheActionEmbed_HasItsPartsInOrder()
     {
-        var embed = ModerationEmbeds.Action("Banned", Target, SinNumber, ByModerator, Spam,
+        var embed = ModerationEmbeds.Action("Banned", Target, SinNumber, _byModerator, _spam,
             new DirectMessageOutcome.Sent(), GrimoireColor.Red, At).Build();
 
         embed.Author!.Name.ShouldBe("Banned");
@@ -48,7 +47,7 @@ public sealed class ModerationEmbedsTests
     [Fact]
     public void AMissingSin_ShowsWhatItIsGiven()
     {
-        var embed = ModerationEmbeds.Action("Banned", Target, None, ByModerator, None, None, GrimoireColor.Red, At,
+        var embed = ModerationEmbeds.Action("Banned", Target, None, _byModerator, None, None, GrimoireColor.Red, At,
             ModerationEmbeds.NotRecordedYet).Build();
 
         Field(embed, "Sin Id").ShouldBe("Not recorded yet: it will appear in the mod log.");
@@ -56,7 +55,7 @@ public sealed class ModerationEmbedsTests
 
     [Fact]
     public void AMissingSin_WithNothingToShow_IsLeftOut() =>
-        FieldNames(ModerationEmbeds.Action("Unbanned", Target, None, ByModerator, None, None, GrimoireColor.Green, At)
+        FieldNames(ModerationEmbeds.Action("Unbanned", Target, None, _byModerator, None, None, GrimoireColor.Green, At)
             .Build()).ShouldBe(["User", "Moderator"]);
 
     [Theory]
@@ -81,7 +80,7 @@ public sealed class ModerationEmbedsTests
     {
         var reason = ModerationReason.Create("@everyone **look**").ShouldSucceed();
 
-        Field(ModerationEmbeds.Action("Kick", Target, SinNumber, ByModerator, reason, None, GrimoireColor.Yellow, At)
+        Field(ModerationEmbeds.Action("Kick", Target, SinNumber, _byModerator, reason, None, GrimoireColor.Yellow, At)
             .Build(), "Reason").ShouldBe("@everyone **look**");
     }
 
@@ -89,13 +88,13 @@ public sealed class ModerationEmbedsTests
     public void ForReason_IsEmptyWithoutOne()
     {
         ModerationEmbeds.ForReason(None).ShouldBe(string.Empty);
-        ModerationEmbeds.ForReason(Spam).ShouldBe(" for spam");
+        ModerationEmbeds.ForReason(_spam).ShouldBe(" for spam");
     }
 
     [Fact]
     public void TheUnbanLog_NamesBothModerators_WhenKnown()
     {
-        var embed = BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, ByModerator), new ModeratorId(31), At);
+        var embed = BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, _byModerator), new ModeratorId(31), At);
 
         FieldNames(embed).ShouldBe(["User", "Sin Id", "Banned by", "Unbanned by"]);
         (Field(embed, "Banned by"), Field(embed, "Unbanned by")).ShouldBe(("<@30>", "<@31>"));
@@ -110,7 +109,7 @@ public sealed class ModerationEmbedsTests
     [Fact]
     public void TheUnbanLog_IsTitled_AndItsFieldsAreInline()
     {
-        var embed = BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, ByModerator), new ModeratorId(31), At);
+        var embed = BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, _byModerator), new ModeratorId(31), At);
 
         embed.Author!.Name.ShouldBe("Unbanned");
         embed.Fields!.ShouldAllBe(field => field.Inline);
@@ -125,7 +124,7 @@ public sealed class ModerationEmbedsTests
         BanAttribution[] attributions =
         [
             new BanAttribution.ByCommand(pending),
-            new BanAttribution.FromAuditLog(ByModerator, Spam),
+            new BanAttribution.FromAuditLog(_byModerator, _spam),
             new BanAttribution.Unattributed(None)
         ];
 

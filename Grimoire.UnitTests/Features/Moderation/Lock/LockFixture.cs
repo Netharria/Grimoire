@@ -7,16 +7,13 @@
 
 using Grimoire.Functional.Boundary;
 using DSharpPlus.Entities;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Functional.Discord;
 using Grimoire.Structs;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
-using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
 

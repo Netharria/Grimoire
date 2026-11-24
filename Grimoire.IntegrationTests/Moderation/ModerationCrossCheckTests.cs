@@ -6,9 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using Grimoire.Features.Moderation.Kick;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,7 +20,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly GrimoireCoreFactory _database = database;
     private GrimoireTestBot _bot = null!;
@@ -87,7 +84,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
 
         await using var dbContext = this._database.CreateDbContext();
         (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(4);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 

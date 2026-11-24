@@ -9,7 +9,6 @@ using System.Threading.RateLimiting;
 using Grimoire.Features.Shared.PluralKit;
 using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Capabilities;
-using System.Diagnostics;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using Microsoft.Extensions.Configuration;

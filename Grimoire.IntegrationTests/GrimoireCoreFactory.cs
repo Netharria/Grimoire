@@ -7,7 +7,6 @@
 
 using System.Data.Common;
 using EntityFramework.Exceptions.PostgreSQL;
-using Grimoire.Settings;
 using JetBrains.Annotations;
 using Npgsql;
 using Respawn;

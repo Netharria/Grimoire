@@ -7,7 +7,6 @@
 
 using Grimoire.Enums;
 using Grimoire.Features.Moderation.SpamFilter.Commands;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
 using MessageLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
@@ -25,7 +24,7 @@ namespace Grimoire.IntegrationTests.Shared;
 public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string SettingSaveFailed = "Was not able to save the setting to the database.";
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -69,7 +68,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
         reply.Description.ShouldBe(error);
         reply.IsEphemeral.ShouldBeTrue();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>The role already exists by then, so the reply says so and points at the command that can retry.</summary>
@@ -85,7 +84,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         var description = followUp.Json!["embeds"]![0]!["description"]!.GetValue<string>();
         description.ShouldStartWith("Created <@&");
         description.ShouldEndWith($"but couldn't save it as the mute role: {SettingSaveFailed} Use /Mutes Set to try again.");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     private Task<FakeReply> RunAsync(string command, ulong muteRoleId)

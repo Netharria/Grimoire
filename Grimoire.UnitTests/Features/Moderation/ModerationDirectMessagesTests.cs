@@ -19,14 +19,14 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// <summary>The shared moderation DM step (spec 3.2, section 3.4), apart from any one command.</summary>
 public sealed class ModerationDirectMessagesTests
 {
-    private static readonly DSharpPlus.Entities.DiscordEmbed Embed =
+    private static readonly DSharpPlus.Entities.DiscordEmbed _embed =
         new DSharpPlus.Entities.DiscordEmbedBuilder().WithDescription("You have been warned").Build();
 
     private readonly TestEnv _env = new();
 
     private Task<Fin<DirectMessageOutcome>> Send(UserSnapshot target, bool member = true) =>
         this._env.Run(ModerationDirectMessages<GrimoireRuntime>.Send("warn", Guild, target,
-            member ? Some(MemberOf(target)) : None, Embed));
+            member ? Some(MemberOf(target)) : None, _embed));
 
     [Fact]
     public async Task AMember_IsSent_TheEmbed()

@@ -41,12 +41,12 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
     /// <summary>A failure, not "not ignored": the caller decides what an unknown answer means.</summary>
     [Fact]
     public async Task IsMessageIgnored_Fails()
-        => (await this._down.IsMessageIgnored(_guildId, _userId, new System.Collections.Generic.HashSet<RoleId>(), _channelId, cancellationToken: Token))
+        => (await this._down.IsMessageIgnored(_guildId, _userId, new HashSet<RoleId>(), _channelId, cancellationToken: Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
     [Fact]
     public async Task IsMemberIgnored_Fails()
-        => (await this._down.IsMemberIgnored(_guildId, _userId, new System.Collections.Generic.HashSet<RoleId>(), Token))
+        => (await this._down.IsMemberIgnored(_guildId, _userId, new HashSet<RoleId>(), Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
     [Fact]

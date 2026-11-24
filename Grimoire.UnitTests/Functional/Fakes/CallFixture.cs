@@ -7,7 +7,6 @@
 using DSharpPlus.Entities;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Fakes;
 

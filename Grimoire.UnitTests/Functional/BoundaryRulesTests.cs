@@ -10,7 +10,6 @@ using DSharpPlus.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Features.Shared.Channels.GuildLog;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using LanguageExt;
 

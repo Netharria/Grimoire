@@ -7,10 +7,7 @@
 
 using System.Net;
 using DSharpPlus;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Values;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,7 +23,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     /// <summary>Enough for the mod log and DMs, without Manage Roles.</summary>
     private const ulong PermissionsWithoutManageRoles = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
@@ -77,7 +74,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         log["description"]!.GetValue<string>().ShouldContain($"<@&{this.Guild.KickerRoleId}>");
         log["description"]!.GetValue<string>().ShouldContain($"<@&{this.Guild.BannerRoleId}>");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([this.Guild.KickerRoleId, this.Guild.BannerRoleId], ignoreOrder: true);
-        await Task.Delay(NothingHappensWindow, Token);
+        await Task.Delay(_nothingHappensWindow, Token);
         this.EarnedLogPosts().Count().ShouldBe(1);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -94,7 +91,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         await this.WaitForEarnedLogAsync(this.Guild.User1, this.Guild.KickerRoleId);
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this.Guild.KickerRoleId);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsDmTo(this.Guild.User1), NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsDmTo(this.Guild.User1), _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -130,7 +127,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.User1.MemberMention} has leveled to level 2.");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsRoleGrant(this.Guild.User1), NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsRoleGrant(this.Guild.User1), _nothingHappensWindow)).ShouldBeFalse();
         this.EarnedLogPosts().ShouldBeEmpty();
         this._bot.Rest.Requests.ShouldNotContain(request => this.IsDmTo(this.Guild.User1)(request));
     }
@@ -183,7 +180,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.RunSlashCommandAndWaitAsync("award", this.Guild.Moderator,
             SlashOption.User("user", this.Guild.User1), SlashOption.Integer("xp", 50));
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsRoleGrant(this.Guild.User1), NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsRoleGrant(this.Guild.User1), _nothingHappensWindow)).ShouldBeFalse();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");

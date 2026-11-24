@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,7 +19,7 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -96,7 +94,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         var saved = await this.SendLoggedAsync("removed by me");
         this.ModeratorDeletes(count: 1);
         this._bot.DeleteMessage(unsaved, this.Channel);
-        (await this.LoggedWithinAsync(NothingHappensWindow)).ShouldBeFalse("the unsaved message isn't logged");
+        (await this.LoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse("the unsaved message isn't logged");
 
         this._bot.DeleteMessage(saved, this.Channel);
 

@@ -72,7 +72,7 @@ public sealed class DiscordRetryPolicyTests
 
     [Fact]
     public async Task With_a_default_a_refused_call_gives_the_default()
-        => (await DiscordRetryPolicy.RetryDiscordRead<int>(_ => throw Discord<UnauthorizedException>(), -1,
+        => (await DiscordRetryPolicy.RetryDiscordRead(_ => throw Discord<UnauthorizedException>(), -1,
             TestContext.Current.CancellationToken)).ShouldBe(-1);
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class DiscordRetryPolicyTests
     [Fact]
     public async Task With_a_default_other_exceptions_still_escape()
         => await Should.ThrowAsync<InvalidOperationException>(async () =>
-            await DiscordRetryPolicy.RetryDiscordRead<int>(_ => throw new InvalidOperationException(), -1,
+            await DiscordRetryPolicy.RetryDiscordRead(_ => throw new InvalidOperationException(), -1,
                 TestContext.Current.CancellationToken));
 
     [Fact]

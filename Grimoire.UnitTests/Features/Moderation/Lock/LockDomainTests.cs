@@ -6,11 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Discord;
-using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
@@ -25,17 +23,17 @@ namespace Grimoire.UnitTests.Features.Moderation.Lock;
 /// </summary>
 public sealed class LockPermissionsTests
 {
-    private static readonly DiscordPermissions Other = new(DiscordPermission.ViewChannel, DiscordPermission.AttachFiles);
+    private static readonly DiscordPermissions _other = new(DiscordPermission.ViewChannel, DiscordPermission.AttachFiles);
 
-    private static readonly TheoryData<string, DiscordPermissions, DiscordPermissions> Shapes = new()
+    private static readonly TheoryData<string, DiscordPermissions, DiscordPermissions> _shapes = new()
     {
         { "no overwrite", DiscordPermissions.None, DiscordPermissions.None },
         { "explicit send allowed", new DiscordPermissions(DiscordPermission.SendMessages), DiscordPermissions.None },
         { "all lock bits allowed", TextSet, DiscordPermissions.None },
         { "send denied", DiscordPermissions.None, new DiscordPermissions(DiscordPermission.SendMessages) },
-        { "other bits allowed", Other, DiscordPermissions.None },
-        { "other bits denied (private channel)", DiscordPermissions.None, Other },
-        { "everything mixed", TextSet | Other, DiscordPermissions.None },
+        { "other bits allowed", _other, DiscordPermissions.None },
+        { "other bits denied (private channel)", DiscordPermissions.None, _other },
+        { "everything mixed", TextSet | _other, DiscordPermissions.None },
         { "allow and deny mixed", new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.ViewChannel),
             new DiscordPermissions(DiscordPermission.AddReactions, DiscordPermission.AttachFiles) },
         { "voice bits allowed", new DiscordPermissions(DiscordPermission.Connect, DiscordPermission.Speak),
@@ -49,7 +47,7 @@ public sealed class LockPermissionsTests
     {
         var data = new TheoryData<string, DiscordPermissions, DiscordPermissions, DiscordPermissions>();
         foreach (var (setName, lockSet) in new[] { ("text", TextSet), ("voice", VoiceSet), ("category", TextSet | VoiceSet) })
-            foreach (var row in Shapes)
+            foreach (var row in _shapes)
             {
                 var (name, allowed, denied) = row.Data;
                 data.Add($"{setName}: {name}", allowed, denied, lockSet);
@@ -111,7 +109,7 @@ public sealed class LockPermissionsTests
     [Fact]
     public void Capture_KeepsOnlyTheLockBits()
     {
-        var captured = LockPermissions.Capture(new Overwrite(TextSet | Other, Other), TextSet);
+        var captured = LockPermissions.Capture(new Overwrite(TextSet | _other, _other), TextSet);
 
         captured.AllowedPermissions.ShouldBe(TextSet);
         captured.DeniedPermissions.ShouldBe(DiscordPermissions.None);
@@ -164,55 +162,55 @@ public sealed class LockPermissionsTests
 /// <summary>The bot's check before anything is recorded (spec 3.5, section 2.1, OQ-6).</summary>
 public sealed class BotLacksTests
 {
-    private static readonly LockTarget VoiceTarget = LockTarget.Of(Voice).ShouldSucceed();
-    private static readonly LockTarget ThreadTarget = LockTarget.Of(ThreadChannel).ShouldSucceed();
+    private static readonly LockTarget _voiceTarget = LockTarget.Of(Voice).ShouldSucceed();
+    private static readonly LockTarget _threadTarget = LockTarget.Of(ThreadChannel).ShouldSucceed();
 
-    private static readonly DiscordPermissions Seeing = new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
-    private static readonly DiscordPermissions NoConnect = TextSet | DiscordPermission.Speak;
+    private static readonly DiscordPermissions _seeing = new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
+    private static readonly DiscordPermissions _noConnect = TextSet | DiscordPermission.Speak;
 
     [Fact]
     public void AnAdministrator_NeedsNothing() =>
-        LockPermissions.BotLacks(VoiceTarget, DiscordPermissions.None,
+        LockPermissions.BotLacks(_voiceTarget, DiscordPermissions.None,
             new DiscordPermissions(DiscordPermission.Administrator), None, DiscordPermissions.None).ShouldBe(None);
 
     [Fact]
     public void AChannelTheBotCantSee_IsViewChannel() =>
-        LockPermissions.BotLacks(VoiceTarget, new DiscordPermissions(DiscordPermission.ManageRoles), VoiceSet, None,
+        LockPermissions.BotLacks(_voiceTarget, new DiscordPermissions(DiscordPermission.ManageRoles), VoiceSet, None,
             DiscordPermissions.None).ShouldBe(DiscordPermission.ViewChannel);
 
     [Fact]
     public void WithoutManageRolesThere_IsManageRoles() =>
-        LockPermissions.BotLacks(VoiceTarget, new DiscordPermissions(DiscordPermission.ViewChannel), VoiceSet, None,
+        LockPermissions.BotLacks(_voiceTarget, new DiscordPermissions(DiscordPermission.ViewChannel), VoiceSet, None,
             DiscordPermissions.None).ShouldBe(DiscordPermission.ManageRoles);
 
     /// <summary>Discord: only permissions the bot has in the guild can be denied.</summary>
     [Fact]
     public void ALockBitTheBotDoesntHold_IsNamed() =>
-        LockPermissions.BotLacks(VoiceTarget, Seeing, NoConnect, None, DiscordPermissions.None)
+        LockPermissions.BotLacks(_voiceTarget, _seeing, _noConnect, None, DiscordPermissions.None)
             .ShouldBe(DiscordPermission.Connect);
 
     [Fact]
     public void EveryLockBitInTheServer_IsEnough() =>
-        LockPermissions.BotLacks(VoiceTarget, Seeing, VoiceSet, None, DiscordPermissions.None).ShouldBe(None);
+        LockPermissions.BotLacks(_voiceTarget, _seeing, VoiceSet, None, DiscordPermissions.None).ShouldBe(None);
 
     /// <summary>"…or parent channel (if applicable)": the bit in the category counts too.</summary>
     [Fact]
     public void ALockBitInTheCategory_IsEnough() =>
-        LockPermissions.BotLacks(VoiceTarget, Seeing, NoConnect, Some(new DiscordPermissions(DiscordPermission.Connect)),
+        LockPermissions.BotLacks(_voiceTarget, _seeing, _noConnect, Some(new DiscordPermissions(DiscordPermission.Connect)),
             DiscordPermissions.None).ShouldBe(None);
 
     /// <summary>Discord's exception: a Manage Roles overwrite for the bot in the channel (what /Mutes Refresh sets).</summary>
     [Fact]
     public void AManageRolesOverwrite_IsEnough() =>
-        LockPermissions.BotLacks(VoiceTarget, Seeing, DiscordPermissions.None, None,
+        LockPermissions.BotLacks(_voiceTarget, _seeing, DiscordPermissions.None, None,
             new DiscordPermissions(DiscordPermission.ManageRoles)).ShouldBe(None);
 
     [Fact]
     public void AThread_NeedsManageMessages()
     {
-        LockPermissions.BotLacks(ThreadTarget, new DiscordPermissions(DiscordPermission.ViewChannel),
+        LockPermissions.BotLacks(_threadTarget, new DiscordPermissions(DiscordPermission.ViewChannel),
             DiscordPermissions.None, None, DiscordPermissions.None).ShouldBe(DiscordPermission.ManageMessages);
-        LockPermissions.BotLacks(ThreadTarget,
+        LockPermissions.BotLacks(_threadTarget,
             new DiscordPermissions(DiscordPermission.ViewChannel, DiscordPermission.ManageMessages),
             DiscordPermissions.None, None, DiscordPermissions.None).ShouldBe(None);
     }
@@ -296,30 +294,30 @@ public sealed class ChannelShapeTests
 /// <summary>Putting a command's target and reason together from either form (spec 3.5, section 2.1.2).</summary>
 public sealed class LockArgumentsTests
 {
-    private static readonly ChannelSnapshot Here = Text;
+    private static readonly ChannelSnapshot _here = Text;
 
     [Fact]
     public void Slash_TakesThePickedChannel_AndTheReason() =>
-        LockArguments.Assemble(Here, None, new ChannelArgument(Some(Voice), None, None), "raid")
+        LockArguments.Assemble(_here, None, new ChannelArgument(Some(Voice), None, None), "raid")
             .ShouldBe((new TargetInput.Known(Voice), "raid"));
 
     [Fact]
     public void NoChannel_IsTheCurrentOne() =>
-        LockArguments.Assemble(Here, None, default, null).ShouldBe((new TargetInput.Known(Here), (string?)null));
+        LockArguments.Assemble(_here, None, default, null).ShouldBe((new TargetInput.Known(_here), (string?)null));
 
     [Fact]
     public void TextWithAChannelFirst_IsThatId() =>
-        LockArguments.Assemble(Here, Some(VoiceId), new ChannelArgument(None, None, Some("raid now")), "now")
+        LockArguments.Assemble(_here, Some(VoiceId), new ChannelArgument(None, None, Some("raid now")), "now")
             .ShouldBe((new TargetInput.ById(VoiceId), "raid now"));
 
     [Fact]
     public void TextWithoutAChannel_KeepsTheWholeRest_AsTheReason() =>
-        LockArguments.Assemble(Here, None, new ChannelArgument(None, None, Some("general bad behaviour")),
-            "bad behaviour").ShouldBe((new TargetInput.Known(Here), "general bad behaviour"));
+        LockArguments.Assemble(_here, None, new ChannelArgument(None, None, Some("general bad behaviour")),
+            "bad behaviour").ShouldBe((new TargetInput.Known(_here), "general bad behaviour"));
 
     [Fact]
     public void UnlockTextWithAChannel_IsThatId() =>
-        LockArguments.Assemble(Here, None, new ChannelArgument(None, Some(VoiceId), None), "all clear")
+        LockArguments.Assemble(_here, None, new ChannelArgument(None, Some(VoiceId), None), "all clear")
             .ShouldBe((new TargetInput.ById(VoiceId), "all clear"));
 }
 
@@ -390,45 +388,45 @@ public sealed class LockRequestTests
 
 public sealed class LockWorkTests
 {
-    private static readonly DateTimeOffset End = At.AddHours(2);
+    private static readonly DateTimeOffset _end = At.AddHours(2);
 
     [Fact]
     public void APendingLock_BeforeItsEnd_IsApplied() =>
-        LockWork.Decide(AChannelLock(new ItemState.Pending(), End), At.AddMinutes(1)).ShouldBeOfType<LockWork.Apply>();
+        LockWork.Decide(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldBeOfType<LockWork.Apply>();
 
     [Theory]
     [InlineData("pending")]
     [InlineData("active")]
     public void ALockInForce_AtItsEnd_IsLifted(string state) =>
-        LockWork.Decide(AChannelLock(state == "pending" ? new ItemState.Pending() : new ItemState.Active(At), End), End)
+        LockWork.Decide(AChannelLock(state == "pending" ? new ItemState.Pending() : new ItemState.Active(At), _end), _end)
             .ShouldBeOfType<LockWork.Lift>();
 
     [Fact]
     public void AnActiveLock_BeforeItsEnd_IsNothing() =>
-        LockWork.Decide(AChannelLock(new ItemState.Active(At), End), At.AddMinutes(1)).ShouldBeOfType<LockWork.Nothing>();
+        LockWork.Decide(AChannelLock(new ItemState.Active(At), _end), At.AddMinutes(1)).ShouldBeOfType<LockWork.Nothing>();
 
     [Fact]
     public void AnEndedLock_IsNothing() =>
-        LockWork.Decide(AChannelLock(new ItemState.Expired(End), End), End.AddHours(1)).ShouldBeOfType<LockWork.Nothing>();
+        LockWork.Decide(AChannelLock(new ItemState.Expired(_end), _end), _end.AddHours(1)).ShouldBeOfType<LockWork.Nothing>();
 }
 
 public sealed class UnlockCaseTests
 {
-    private static readonly LockTarget ChannelTarget = LockTarget.Of(Text).ShouldSucceed();
-    private static readonly LockTarget ThreadTarget = LockTarget.Of(ThreadChannel).ShouldSucceed();
+    private static readonly LockTarget _channelTarget = LockTarget.Of(Text).ShouldSucceed();
+    private static readonly LockTarget _threadTarget = LockTarget.Of(ThreadChannel).ShouldSucceed();
 
     [Fact]
     public void AChannelInForce_IsChannel()
     {
         var channelLock = AChannelLock(new ItemState.Active(At), At.AddHours(1));
-        UnlockCase.Of(ChannelTarget, Some(channelLock), None, None).ShouldBe(new UnlockCase.Channel(channelLock));
+        UnlockCase.Of(_channelTarget, Some(channelLock), None, None).ShouldBe(new UnlockCase.Channel(channelLock));
     }
 
     [Fact]
     public void AThreadInForce_IsThread()
     {
         var threadLock = AThreadLock(At.AddHours(1));
-        UnlockCase.Of(ThreadTarget, None, Some(threadLock), None).ShouldBe(new UnlockCase.Thread(threadLock));
+        UnlockCase.Of(_threadTarget, None, Some(threadLock), None).ShouldBe(new UnlockCase.Thread(threadLock));
     }
 
     [Theory]
@@ -437,25 +435,25 @@ public sealed class UnlockCaseTests
     public void AGaveUpExpiry_IsGaveUp(ItemFailure failure)
     {
         var gaveUp = AChannelLock(new ItemState.Expired(At), At, failure: Some(failure));
-        UnlockCase.Of(ChannelTarget, None, None, Some(gaveUp)).ShouldBe(new UnlockCase.GaveUp(gaveUp));
+        UnlockCase.Of(_channelTarget, None, None, Some(gaveUp)).ShouldBe(new UnlockCase.GaveUp(gaveUp));
     }
 
     [Fact]
     public void ANormalExpiry_OrADeletedChannel_OrNothing_IsNotLocked()
     {
-        UnlockCase.Of(ChannelTarget, None, None, Some(AChannelLock(new ItemState.Expired(At), At)))
+        UnlockCase.Of(_channelTarget, None, None, Some(AChannelLock(new ItemState.Expired(At), At)))
             .ShouldBeOfType<UnlockCase.NotLocked>();
-        UnlockCase.Of(ChannelTarget, None, None,
+        UnlockCase.Of(_channelTarget, None, None,
                 Some(AChannelLock(new ItemState.Expired(At), At, failure: Some(ItemFailure.TargetGone))))
             .ShouldBeOfType<UnlockCase.NotLocked>();
-        UnlockCase.Of(ChannelTarget, None, None, None).ShouldBeOfType<UnlockCase.NotLocked>();
-        UnlockCase.Of(ThreadTarget, None, None, None).ShouldBeOfType<UnlockCase.NotLocked>();
+        UnlockCase.Of(_channelTarget, None, None, None).ShouldBeOfType<UnlockCase.NotLocked>();
+        UnlockCase.Of(_threadTarget, None, None, None).ShouldBeOfType<UnlockCase.NotLocked>();
     }
 }
 
 public sealed class OverwritesTests
 {
-    private static readonly MemberSnapshot Bot = TheBot;
+    private static readonly MemberSnapshot _bot = TheBot;
 
     [Fact]
     public void Everyone_IsTheGuildIdsRole_OrNone()
@@ -468,10 +466,10 @@ public sealed class OverwritesTests
     [Fact]
     public void BotAllows_ReadsTheBotsMemberAndRolesOverwrites_Only()
     {
-        var botRole = Bot.Roles.Head.ShouldBeSome();
+        var botRole = _bot.Roles.Head.ShouldBeSome();
         Seq<OverwriteSnapshot> overwrites =
         [
-            new(new OverwriteTarget.Member(Bot.User.Id),
+            new(new OverwriteTarget.Member(_bot.User.Id),
                 new Overwrite(new DiscordPermissions(DiscordPermission.ManageRoles), DiscordPermissions.None)),
             new(new OverwriteTarget.Role(botRole),
                 new Overwrite(new DiscordPermissions(DiscordPermission.Connect), DiscordPermissions.None)),
@@ -480,7 +478,7 @@ public sealed class OverwritesTests
             Everyone(new DiscordPermissions(DiscordPermission.AttachFiles), DiscordPermissions.None)
         ];
 
-        Overwrites.BotAllows(overwrites, Bot)
+        Overwrites.BotAllows(overwrites, _bot)
             .ShouldBe(new DiscordPermissions(DiscordPermission.ManageRoles, DiscordPermission.Connect));
     }
 }
@@ -545,62 +543,62 @@ public sealed class ThreadLockRulesTests
 /// <summary>The thread lock index's per-guild state (spec 3.5, section 3.6). Pure.</summary>
 public sealed class GuildThreadLocksTests
 {
-    private static readonly ChannelId A = new(1);
-    private static readonly ChannelId B = new(2);
-    private static readonly DateTimeOffset End = At.AddHours(1);
+    private static readonly ChannelId _a = new(1);
+    private static readonly ChannelId _b = new(2);
+    private static readonly DateTimeOffset _end = At.AddHours(1);
 
     [Fact]
     public void AnUnloadedGuild_IsUnknown()
     {
-        GuildThreadLocks.Enforces(None, A, At).ShouldBe(None);
-        GuildThreadLocks.Enforces(Some(GuildThreadLocks.Add(None, A, End)), A, At).ShouldBe(None);
+        GuildThreadLocks.Enforces(None, _a, At).ShouldBe(None);
+        GuildThreadLocks.Enforces(Some(GuildThreadLocks.Add(None, _a, _end)), _a, At).ShouldBe(None);
     }
 
     [Fact]
     public void ALoadedLock_IsEnforcedUntilItsEnd()
     {
-        var loaded = Some(GuildThreadLocks.Load(None, [(A, End)]));
+        var loaded = Some(GuildThreadLocks.Load(None, [(_a, _end)]));
 
-        GuildThreadLocks.Enforces(loaded, A, At).ShouldBe(Some(true));
-        GuildThreadLocks.Enforces(loaded, A, End).ShouldBe(Some(false));
-        GuildThreadLocks.Enforces(loaded, B, At).ShouldBe(Some(false));
+        GuildThreadLocks.Enforces(loaded, _a, At).ShouldBe(Some(true));
+        GuildThreadLocks.Enforces(loaded, _a, _end).ShouldBe(Some(false));
+        GuildThreadLocks.Enforces(loaded, _b, At).ShouldBe(Some(false));
     }
 
     /// <summary>A lock recorded or ended while the load's query ran isn't lost when the load lands.</summary>
     [Fact]
     public void ChangesWhileLoading_AreKept()
     {
-        var loading = Some(GuildThreadLocks.Remove(Some(GuildThreadLocks.Add(None, B, End)), A));
+        var loading = Some(GuildThreadLocks.Remove(Some(GuildThreadLocks.Add(None, _b, _end)), _a));
 
-        var loaded = Some(GuildThreadLocks.Load(loading, [(A, End)]));
+        var loaded = Some(GuildThreadLocks.Load(loading, [(_a, _end)]));
 
-        GuildThreadLocks.Enforces(loaded, A, At).ShouldBe(Some(false));
-        GuildThreadLocks.Enforces(loaded, B, At).ShouldBe(Some(true));
+        GuildThreadLocks.Enforces(loaded, _a, At).ShouldBe(Some(false));
+        GuildThreadLocks.Enforces(loaded, _b, At).ShouldBe(Some(true));
     }
 
     [Fact]
     public void ASecondLoad_DoesntOverwriteTheFirst()
     {
-        var loaded = Some(GuildThreadLocks.Add(Some(GuildThreadLocks.Load(None, [])), A, End));
+        var loaded = Some(GuildThreadLocks.Add(Some(GuildThreadLocks.Load(None, [])), _a, _end));
 
-        GuildThreadLocks.Enforces(Some(GuildThreadLocks.Load(loaded, [])), A, At).ShouldBe(Some(true));
+        GuildThreadLocks.Enforces(Some(GuildThreadLocks.Load(loaded, [])), _a, At).ShouldBe(Some(true));
     }
 
     [Fact]
     public void AddAndRemove_OnALoadedGuild()
     {
         var loaded = Some(GuildThreadLocks.Load(None, []));
-        var added = Some(GuildThreadLocks.Add(loaded, A, End));
+        var added = Some(GuildThreadLocks.Add(loaded, _a, _end));
 
-        GuildThreadLocks.Enforces(added, A, At).ShouldBe(Some(true));
-        GuildThreadLocks.Enforces(Some(GuildThreadLocks.Remove(added, A)), A, At).ShouldBe(Some(false));
+        GuildThreadLocks.Enforces(added, _a, At).ShouldBe(Some(true));
+        GuildThreadLocks.Enforces(Some(GuildThreadLocks.Remove(added, _a)), _a, At).ShouldBe(Some(false));
     }
 }
 
 /// <summary>The bot deletion handoff (Q15, spec 3.5, section 2.6).</summary>
 public sealed class BotDeletionsTests
 {
-    private static readonly MessageId Message = new(900);
+    private static readonly MessageId _message = new(900);
 
     private sealed class Clock(DateTimeOffset start) : TimeProvider
     {
@@ -612,10 +610,10 @@ public sealed class BotDeletionsTests
     public void AnExpectedDelete_IsTakenOnce()
     {
         var handoff = new LiveBotDeletionIO(new Clock(At));
-        handoff.Expect(Message, BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect(_message, BotDeletionReason.ThreadLocked).Run();
 
-        handoff.Take(Message).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
-        handoff.Take(Message).Run().ShouldBe(None);
+        handoff.Take(_message).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
+        handoff.Take(_message).Run().ShouldBe(None);
     }
 
     [Fact]
@@ -623,15 +621,15 @@ public sealed class BotDeletionsTests
     {
         var clock = new Clock(At);
         var handoff = new LiveBotDeletionIO(clock);
-        handoff.Expect(Message, BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect(_message, BotDeletionReason.ThreadLocked).Run();
 
         clock.Now = At + LiveBotDeletionIO.MaxAge;
 
-        handoff.Take(Message).Run().ShouldBe(None);
+        handoff.Take(_message).Run().ShouldBe(None);
     }
 
     [Fact]
-    public void AnUnknownMessage_IsNone() => new LiveBotDeletionIO(new Clock(At)).Take(Message).Run().ShouldBe(None);
+    public void AnUnknownMessage_IsNone() => new LiveBotDeletionIO(new Clock(At)).Take(_message).Run().ShouldBe(None);
 }
 
 public sealed class LockWordingTests

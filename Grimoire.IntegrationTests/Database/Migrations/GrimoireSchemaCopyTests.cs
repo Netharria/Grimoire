@@ -95,10 +95,10 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
         await this.FinishTheChainAsync();
 
         (await this.RowsAsync("""SELECT "SinId", "ModeratorId", "SetAt" FROM "Pardons" ORDER BY "SinId" """))
-            .ShouldBe([[1L, Moderator, PardonedAt], [2L, Moderator, PardonedAt.AddDays(1)]]);
+            .ShouldBe([[1L, Moderator, _pardonedAt], [2L, Moderator, _pardonedAt.AddDays(1)]]);
         (await this.RowsAsync("""
             SELECT "SinId", "SetAt", "Reason", "ModeratorId" FROM "PardonReasonHistory" ORDER BY "SinId"
-            """)).ShouldBe([[1L, PardonedAt, "sorry", Moderator]]);
+            """)).ShouldBe([[1L, _pardonedAt, "sorry", Moderator]]);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             """)).ShouldBe([["integer"]]);
     }
 
-    private static readonly DateTimeOffset PardonedAt = new(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _pardonedAt = new(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
     private async Task SeedThenAsync(Func<Task> check)
     {

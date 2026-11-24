@@ -7,10 +7,8 @@
 
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire.Settings.Services;
 

@@ -8,9 +8,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,8 +30,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 {
     private const int DeferredUpdateCallback = 6;
     private const ulong FirstExtraChannelId = 1_100_000_000_000_050_000;
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
-    private static readonly string[] PaginationButtons = ["leftskip", "left", "stop", "right", "rightskip"];
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly string[] _paginationButtons = ["leftskip", "left", "stop", "right", "rightskip"];
 
     private GrimoireTestBot _bot = null!;
 
@@ -64,7 +61,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "ignore", SlashOption.Subcommand("view"));
 
         Footer(first).ShouldBe("Page 1 of 3");
-        GrimoireTestBot.ComponentIds(first).ShouldBe(PaginationButtons);
+        GrimoireTestBot.ComponentIds(first).ShouldBe(_paginationButtons);
         Footer(await this.ClickAsync(command, this.Guild.Admin, "right")).ShouldBe("Page 2 of 3");
         Footer(await this.ClickAsync(command, this.Guild.Admin, "rightskip")).ShouldBe("Page 3 of 3");
         Footer(await this.ClickAsync(command, this.Guild.Admin, "left")).ShouldBe("Page 2 of 3");
@@ -91,7 +88,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             var click = this._bot.ClickButton(stranger, first, "right");
             (await this._bot.Rest.WaitForRequestAsync(click.IsCallback)).Json!["type"]!.GetValue<int>()
                 .ShouldBe(DeferredUpdateCallback);
-            (await this._bot.Rest.ReceivesRequestWithinAsync(click.IsOriginalResponseEdit, NothingHappensWindow))
+            (await this._bot.Rest.ReceivesRequestWithinAsync(click.IsOriginalResponseEdit, _nothingHappensWindow))
                 .ShouldBeFalse($"{stranger.Username}'s click should not turn the page");
         }
 
@@ -113,7 +110,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         Footer(stopped).ShouldBe("Page 2 of 2");
         Buttons(stopped).ShouldAllBe(button => button["disabled"]!.GetValue<bool>());
         var late = this._bot.ClickButton(this.Guild.Admin, stopped, "left");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(late.IsOriginalResponseEdit, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(late.IsOriginalResponseEdit, _nothingHappensWindow)).ShouldBeFalse();
         Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 2 of 2");
     }
 

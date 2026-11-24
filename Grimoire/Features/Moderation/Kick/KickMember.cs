@@ -80,7 +80,7 @@ public static class KickMember<RT>
     public static Eff<RT, Reply> Run(KickRequest request) =>
         from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
         from _ in ModerationRank.Check(request.Call.Acting, request.Target, Optional(config.MuteRole), Action)
-            .Match(Succ: Eff<RT, LanguageExt.Unit>.Pure, Fail: Eff<RT, LanguageExt.Unit>.Fail)
+            .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail)
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target.User,
             Some(request.Target), KickEmbeds.DirectMessage(request))
         from __ in Discord<RT>.Kick(request.Call.Guild, request.Target.User.Id,

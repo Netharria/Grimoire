@@ -18,7 +18,7 @@ public sealed class DatabaseExceptionTests
 {
     private const string SecretValue = "SECRET-VALUE-7f3a";
 
-    private static readonly Sql Insert = Sql.Write("Warn.InsertSin",
+    private static readonly Sql _insert = Sql.Write("Warn.InsertSin",
         "INSERT INTO \"Sins\" (\"Id\", \"Reason\") VALUES (@Id, @Reason)", new { Id = 5L, Reason = SecretValue });
 
     private static PostgresException UniqueViolation() =>
@@ -30,7 +30,7 @@ public sealed class DatabaseExceptionTests
     /// <summary>The exception the boundary logs and alerts with, for a defect or an outage alike.</summary>
     private static DatabaseException Diagnose(Exception exception, bool inTransaction = false) =>
         Boundary<GrimoireRuntime>.ExceptionOf(
-                DatabaseErrors.Classify(exception, Insert, inTransaction, "db.example:5432", CancellationToken.None))
+                DatabaseErrors.Classify(exception, _insert, inTransaction, "db.example:5432", CancellationToken.None))
             .Case.ShouldBeOfType<DatabaseException>();
 
     [Fact]

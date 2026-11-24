@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings.Domain.Values;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 

@@ -17,7 +17,7 @@ namespace Grimoire.IntegrationTests.FakeDiscord;
 /// </summary>
 public sealed class FakeCdn : HttpMessageHandler
 {
-    private static readonly byte[] OnePixelPng = Convert.FromBase64String(
+    private static readonly byte[] _onePixelPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
     private readonly ConcurrentQueue<Uri> _downloads = new();
@@ -32,7 +32,7 @@ public sealed class FakeCdn : HttpMessageHandler
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         this._downloads.Enqueue(request.RequestUri!);
-        var content = new ByteArrayContent(OnePixelPng);
+        var content = new ByteArrayContent(_onePixelPng);
         content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         foreach (var (fileName, size) in this._claimedSizes)
             if (request.RequestUri!.AbsolutePath.EndsWith(fileName, StringComparison.Ordinal))

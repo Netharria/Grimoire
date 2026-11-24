@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -172,7 +170,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
             && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRole}");
-        grant.AuditLogReason.ShouldBe(MuteRestore<Grimoire.Functional.Runtime.GrimoireRuntime>.AuditReason);
+        grant.AuditLogReason.ShouldBe(MuteRestore<Functional.Runtime.GrimoireRuntime>.AuditReason);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.User1.Mention} rejoined while I was offline; the mute role is back on.");
     }

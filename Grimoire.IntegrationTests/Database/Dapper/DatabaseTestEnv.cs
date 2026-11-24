@@ -22,7 +22,7 @@ public sealed record DatabaseRuntime(IDatabaseIO Database) :
     Has<Eff<DatabaseRuntime>, ITelemetryIO>
 {
     /// <summary>The live telemetry on a source and meter nothing listens to: Db&lt;RT&gt; opens a span per call.</summary>
-    internal static readonly ITelemetryIO Telemetry = new LiveTelemetryIO(
+    internal static readonly ITelemetryIO _telemetry = new LiveTelemetryIO(
         new System.Diagnostics.ActivitySource("Grimoire.Tests.Database"), new GrimoireMetrics("Grimoire.Tests.Database"),
         TimeProvider.System);
 
@@ -30,7 +30,7 @@ public sealed record DatabaseRuntime(IDatabaseIO Database) :
         Eff<DatabaseRuntime, IDatabaseIO>.Lift(runtime => runtime.Database);
 
     static K<Eff<DatabaseRuntime>, ITelemetryIO> Has<Eff<DatabaseRuntime>, ITelemetryIO>.Ask =>
-        Eff<DatabaseRuntime, ITelemetryIO>.Lift(_ => Telemetry);
+        Eff<DatabaseRuntime, ITelemetryIO>.Lift(_ => _telemetry);
 }
 
 /// <summary>

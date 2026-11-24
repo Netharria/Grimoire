@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -144,7 +143,7 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         await Task.WhenAll(rows.Select(async row =>
         {
             await using var dbContext = database.CreateDbContext();
-            await dbContext.Database.ExecuteSqlAsync(Grimoire.Features.Moderation.SinAdmin.Commands.PardonSin.PardonStatement(row), TestContext.Current.CancellationToken);
+            await dbContext.Database.ExecuteSqlAsync(Features.Moderation.SinAdmin.Commands.PardonSin.PardonStatement(row), TestContext.Current.CancellationToken);
         }));
 
         await using var read = database.CreateDbContext();

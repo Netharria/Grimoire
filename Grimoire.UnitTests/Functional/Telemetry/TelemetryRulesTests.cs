@@ -21,7 +21,7 @@ namespace Grimoire.UnitTests.Functional.Telemetry;
 /// <summary>Spec 1.6, sections 3.2 and 3.3: how a finished operation becomes its outcome, status and tags.</summary>
 public sealed class SpanResultTests
 {
-    private static readonly Sql Read = Sql.Read("Test.Count", "SELECT count(*) FROM x");
+    private static readonly Sql _read = Sql.Read("Test.Count", "SELECT count(*) FROM x");
 
     private static SpanEnd Failed(Error error, bool shuttingDown = false) =>
         SpanResult.Of(Fin.Fail<int>(error), shuttingDown, _ => SpanResult.Succeeded());
@@ -60,7 +60,7 @@ public sealed class SpanResultTests
     [Fact]
     public void AnOutage_IsAnError_KeepingItsException()
     {
-        var error = DatabaseErrors.Classify(new TimeoutException(), Read, false, "db:5432", CancellationToken.None);
+        var error = DatabaseErrors.Classify(new TimeoutException(), _read, false, "db:5432", CancellationToken.None);
 
         var end = Failed(error);
 
@@ -125,13 +125,13 @@ public sealed class SpanResultTests
 
 public sealed class TelemetryTagsTests
 {
-    private static readonly Sql Write = Sql.Write("Warn.InsertSin", "INSERT INTO x VALUES (@a)", new { a = 1 });
+    private static readonly Sql _write = Sql.Write("Warn.InsertSin", "INSERT INTO x VALUES (@a)", new { a = 1 });
 
     [Fact]
     public void ADatabaseFailure_IsTaggedWithItsSqlStateTableAndConstraint()
     {
         var postgres = DatabaseErrorsTests.Postgres("57P01", "terminating connection: secret value 42");
-        var error = DatabaseErrors.Classify(postgres, Write, false, "db:5432", CancellationToken.None);
+        var error = DatabaseErrors.Classify(postgres, _write, false, "db:5432", CancellationToken.None);
 
         var tags = TelemetryTags.Of(error);
 
@@ -211,14 +211,14 @@ public sealed class TelemetryTagsTests
 
 public sealed class GrimoireSamplerTests
 {
-    private static readonly KeyValuePair<string, object?>[] RootTags = [new(TelemetryNames.Root, true)];
+    private static readonly KeyValuePair<string, object?>[] _rootTags = [new(TelemetryNames.Root, true)];
 
     private static ActivityContext Parent(bool recorded) =>
         new(ActivityTraceId.CreateRandom(), ActivitySpanId.CreateRandom(),
             recorded ? ActivityTraceFlags.Recorded : ActivityTraceFlags.None);
 
     [Fact]
-    public void AParentlessRoot_IsKept() => GrimoireSampler.Decide(default, RootTags).ShouldBeTrue();
+    public void AParentlessRoot_IsKept() => GrimoireSampler.Decide(default, _rootTags).ShouldBeTrue();
 
     [Fact]
     public void AParentlessSpanWithoutTheRootTag_IsDropped()
@@ -232,7 +232,7 @@ public sealed class GrimoireSamplerTests
     public void AChild_FollowsItsParent()
     {
         GrimoireSampler.Decide(Parent(recorded: true), null).ShouldBeTrue();
-        GrimoireSampler.Decide(Parent(recorded: false), RootTags).ShouldBeFalse();
+        GrimoireSampler.Decide(Parent(recorded: false), _rootTags).ShouldBeFalse();
     }
 }
 

@@ -7,7 +7,6 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
 using OverrideSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogOverrideSetting;
@@ -22,7 +21,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -82,7 +81,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.AdminAsync("ignore", SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.Moderator)));
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "ignored");
 
-        (await this.XpAsync(this.Guild.Moderator, NothingHappensWindow)).ShouldBe(0);
+        (await this.XpAsync(this.Guild.Moderator, _nothingHappensWindow)).ShouldBe(0);
     }
 
     /// <remarks>Cases: XC-95.</remarks>
@@ -95,7 +94,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.AdminAsync("log", SlashOption.Group("message", SlashOption.Subcommand("override",
             SlashOption.Enum("option", OverrideSetting.Never), SlashOption.Channel("channel", this.Guild.General))));
 
-        (await this.SavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden"), NothingHappensWindow)).ShouldBeFalse();
+        (await this.SavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden"), _nothingHappensWindow)).ShouldBeFalse();
     }
 
     // ── Restart ───────────────────────────────────────────────────────────────

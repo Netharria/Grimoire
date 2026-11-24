@@ -12,12 +12,12 @@ namespace Grimoire.UnitTests.Features.Moderation.Sins;
 /// <summary>The pure half of the sin insert (spec 3.2, section 6); the SQL itself runs in the integration tests.</summary>
 public sealed class SinSqlTests
 {
-    private static readonly DateTimeOffset At = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _at = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public void Insert_IsAWrite_NamedForTheFakeAndTheSpan()
     {
-        var sql = SinSql.Insert(NewSin.Kick(new ModerationActor.System(), new UserId(1), new GuildId(2), At, None));
+        var sql = SinSql.Insert(NewSin.Kick(new ModerationActor.System(), new UserId(1), new GuildId(2), _at, None));
 
         (sql.Name, sql.IsRead).ShouldBe(("Sins.Insert", false));
         sql.ParameterNames.ShouldBe(["User", "Guild", "Actor", "Type", "At", "Reason"]);
@@ -26,7 +26,7 @@ public sealed class SinSqlTests
     [Fact]
     public void Insert_SendsTheTypeAsItsNumber_AndTheSystemAsNull_AndNoReasonAsNull()
     {
-        var parameters = SinSql.Insert(NewSin.Kick(new ModerationActor.System(), new UserId(1), new GuildId(2), At,
+        var parameters = SinSql.Insert(NewSin.Kick(new ModerationActor.System(), new UserId(1), new GuildId(2), _at,
             None)).Parameters!;
 
         (Value(parameters, "Type"), Value(parameters, "Actor"), Value(parameters, "Reason"))
@@ -37,7 +37,7 @@ public sealed class SinSqlTests
     public void Insert_SendsAModeratorsId_AndTheReasonsText()
     {
         var parameters = SinSql.Insert(NewSin.Warn(new ModerationActor.Moderator(new ModeratorId(30)), new UserId(1),
-            new GuildId(2), At, ModerationReason.Create("be nice").ShouldSucceed())).Parameters!;
+            new GuildId(2), _at, ModerationReason.Create("be nice").ShouldSucceed())).Parameters!;
 
         (Value(parameters, "Actor"), Value(parameters, "Reason")).ShouldBe(((object?)30L, (object?)"be nice"));
     }

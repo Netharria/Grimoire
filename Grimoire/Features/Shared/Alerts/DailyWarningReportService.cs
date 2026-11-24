@@ -20,8 +20,8 @@ public sealed class DailyWarningReportService(
     TimeProvider timeProvider)
     : GenericBackgroundService(serviceProvider, logger, TimeSpan.FromMinutes(1))
 {
-    private static readonly TimeOnly DefaultReportTime = new(9, 0);
-    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+    private static readonly TimeOnly _defaultReportTime = new(9, 0);
+    private static readonly TimeSpan _retention = TimeSpan.FromDays(30);
 
     private DateOnly? _lastReportDate;
 
@@ -31,14 +31,14 @@ public sealed class DailyWarningReportService(
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var reportTime = TimeOnly.TryParse(configuration["warningReportTimeUtc"], out var configured)
             ? configured
-            : DefaultReportTime;
+            : _defaultReportTime;
 
         if (this._lastReportDate == today || TimeOnly.FromDateTime(now.UtcDateTime) < reportTime) return;
 
         await using var db = await serviceProvider.GetRequiredService<IDbContextFactory<GrimoireDbContext>>()
             .CreateDbContextAsync(cancellationToken);
 
-        await AlertOccurrenceStore.DeleteOlderThanAsync(db, now - Retention, cancellationToken);
+        await AlertOccurrenceStore.DeleteOlderThanAsync(db, now - _retention, cancellationToken);
 
         if (channels.ConfiguredId(AlertSeverity.Warning) is null)
         {

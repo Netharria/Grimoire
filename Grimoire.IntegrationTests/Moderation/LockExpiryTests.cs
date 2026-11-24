@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Settings.Domain;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.Settings.Rows;
@@ -25,7 +24,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 {
     private const ulong SendMessages = 1UL << 11;
     private const ulong TextLock = SendMessages | (1UL << 38) | (1UL << 12) | (1UL << 6);
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -102,7 +101,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         ItemRow ended = kind == "channel" ? await this.SingleChannelUnlockAsync() : await this.SingleThreadUnlockAsync();
         (ended.State, ended.LastFailure).ShouldBe(("Expired", "TargetGone"));
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>

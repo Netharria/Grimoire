@@ -11,9 +11,7 @@ using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Domain;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -425,15 +423,15 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         => this._bot.RunSlashCommandAndWaitAsync(from, "lock", this.Guild.Moderator,
         [
             SlashOption.String("duration", duration),
-            .. channel is null ? System.Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)],
-            .. reason is null ? System.Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
+            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)],
+            .. reason is null ? Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
         ]);
 
     private Task<FakeReply> UnlockAsync(FakeChannel channel, string? reason = null)
         => this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "unlock", this.Guild.Moderator,
         [
             SlashOption.Channel("channel", channel),
-            .. reason is null ? System.Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
+            .. reason is null ? Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
         ]);
 
     private Task<Option<ChannelLock>> InForceAsync(FakeChannel channel)

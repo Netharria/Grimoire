@@ -22,7 +22,7 @@ internal sealed class CleanupLogsBackgroundTask(
     ///     The history trim scans every member's avatars, nicknames and usernames, and little changes between ticks,
     ///     so it runs once a day rather than every minute.
     /// </summary>
-    private static readonly TimeSpan HistoryTrimInterval = TimeSpan.FromDays(1);
+    private static readonly TimeSpan _historyTrimInterval = TimeSpan.FromDays(1);
 
     private DateTimeOffset? _lastHistoryTrim;
 
@@ -63,7 +63,7 @@ internal sealed class CleanupLogsBackgroundTask(
             ).ToArrayAsync(cancellationToken);
 
         await DeleteOldMessagesAsync(dbContext, cancellationToken);
-        if (this._lastHistoryTrim is not { } lastTrim || timeProvider.GetUtcNow() - lastTrim >= HistoryTrimInterval)
+        if (this._lastHistoryTrim is not { } lastTrim || timeProvider.GetUtcNow() - lastTrim >= _historyTrimInterval)
         {
             await TrimUserHistoryAsync(dbContext, cancellationToken);
             this._lastHistoryTrim = timeProvider.GetUtcNow();

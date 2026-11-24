@@ -5,11 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Frozen;
 using System.Text.RegularExpressions;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
@@ -27,7 +23,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";
     private const string ModuleDisabledError = "This module is disabled in this server.";
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -116,7 +112,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
 
         reply.Description.ShouldBe("Only roles and members can be on the ignore list.");
         reply.IsEphemeral.ShouldBeTrue();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>DIAG-62: an empty list shows None for both.</summary>
@@ -188,7 +184,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
                 && request.Json?["embeds"]?[0]?["description"]?.GetValue<string>().Contains("no longer ignored",
                     StringComparison.Ordinal) == true,
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
         (await this.StoredAsync()).ShouldHaveSingleItem();
     }
 
@@ -230,7 +226,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
             reply.IsEphemeral.ShouldBeTrue();
         }
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
         (await this.StoredAsync()).ShouldBeEmpty();
     }
 

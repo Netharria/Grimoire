@@ -6,10 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Values;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
@@ -26,7 +23,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -79,7 +76,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "two");
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 2, NothingHappensWindow)).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
     }
 
     /// <summary>Messages from bots, from ignored members, roles and channels, and with the module off, earn nothing.</summary>
@@ -105,13 +102,13 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
             _ => null
         };
         if (ignored is not null)
-            (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new System.Collections.Generic.HashSet<XpTarget> { ignored }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+            (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget> { ignored }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
         if (situation == "module off")
             await this._bot.SetModuleAsync(Module.Leveling, false);
 
         this._bot.SendMessage(author, this.Guild.General, "hello");
 
-        (await this.WaitForEarnedAsync(author, 1, NothingHappensWindow)).ShouldBeEmpty();
+        (await this.WaitForEarnedAsync(author, 1, _nothingHappensWindow)).ShouldBeEmpty();
     }
 
     /// <summary>An ignored channel doesn't stop XP in other channels.</summary>
@@ -119,7 +116,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AnIgnoredChannel_DoesNotAffectOtherChannels()
     {
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new System.Collections.Generic.HashSet<XpTarget>
+        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget>
         {
             new XpTarget.Channel(new ChannelId(this.Guild.ModLog.Id))
         }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
@@ -151,7 +148,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
         await this.WaitForEarnedAsync(this.Guild.User1, 1);
 
-        (await this.LoggedWithinAsync("has leveled", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("has leveled", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>Reaching a reward's level grants the role, DMs the reward message, and logs it.</summary>
@@ -201,7 +198,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith("has leveled to level 2.", StringComparison.Ordinal) == true);
 
-        (await this.LoggedWithinAsync("has earned", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("has earned", _nothingHappensWindow)).ShouldBeFalse();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
     }
 
@@ -231,7 +228,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("I could not give", StringComparison.Ordinal) == true);
 
-        (await this.LoggedWithinAsync("has earned", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("has earned", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -282,7 +279,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this._bot.WaitForModLogEmbedAsync(IsRewardsRemovedIssue);
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
         await this.WaitForEarnedAsync(this.Guild.Moderator, 1);
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
 
         this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
             .Count(request => request.Body?.Contains("level rewards were removed", StringComparison.Ordinal) == true).ShouldBe(1);

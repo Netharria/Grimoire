@@ -7,10 +7,7 @@
 
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -24,7 +21,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
     private GrimoireTestBot _bot = null!;
@@ -92,7 +89,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
                                                                     && request.Path.StartsWith("channels/", StringComparison.Ordinal),
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Events.ShouldContain(logEvent => logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}");
         await this.FlushedOccurrenceAsync("GuildIssue (audit-log.forbidden)", 1);
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -133,7 +130,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         missing.SampleMessage.ShouldContain($"<#{deletedChannel}>");
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
                                                                     && request.Path.StartsWith("channels/", StringComparison.Ordinal),
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
         (await this.FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2)).Count.ShouldBe(2,
             "the second report was throttled, so the loop stops there");
     }
@@ -151,7 +148,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
 
     private async Task<int> PostsWithinAsync(FakeChannel channel, string text)
     {
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
         return this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post
                                                         && request.Path == $"channels/{channel.Id}/messages"
                                                         && request.Body?.Contains(text, StringComparison.Ordinal) == true);

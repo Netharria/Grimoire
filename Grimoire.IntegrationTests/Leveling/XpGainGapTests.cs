@@ -6,10 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Values;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
@@ -25,7 +22,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -82,7 +79,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         var first = (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem();
         first.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(1), TimeSpan.FromSeconds(15));
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "too soon");
-        (await this.WaitForEarnedAsync(this.Guild.User1, 2, NothingHappensWindow)).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
 
         await this.BackdateTimeoutsAsync(this.Guild.User1, TimeSpan.FromMinutes(1));
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "a minute later");
@@ -113,7 +110,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this.DispatchMessage(this.Guild.User1, this.Guild.General, string.Empty, 6);
         await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1);
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 1, NothingHappensWindow)).ShouldBeEmpty();
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
 
         // The same member's ordinary message still earns, so the check above isn't passing on a broken handler.
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
@@ -133,7 +130,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(proxy, this.Guild.General, "hello from my system");
 
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
-        (await this.WaitForEarnedAsync(proxy, 1, NothingHappensWindow)).ShouldBeEmpty();
+        (await this.WaitForEarnedAsync(proxy, 1, _nothingHappensWindow)).ShouldBeEmpty();
     }
 
     // ── Levels and the log ────────────────────────────────────────────────────
@@ -148,7 +145,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.User1.MemberMention} has leveled to level 5.");
-        await Task.Delay(NothingHappensWindow, Token);
+        await Task.Delay(_nothingHappensWindow, Token);
         this.LevelUpPosts().Count().ShouldBe(1);
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(100);
     }
@@ -165,7 +162,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
                                                                    && request.Body?.Contains("has leveled", StringComparison.Ordinal) == true,
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
     }
 
     // ── Separate members and guilds ───────────────────────────────────────────
@@ -198,7 +195,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(second.User1, second.General, "in B");
 
         (await this.WaitForEarnedAsync(second.User1, 1, guildId: new GuildId(second.Id))).Count.ShouldBe(1);
-        (await this.WaitForEarnedAsync(this.Guild.User1, 2, NothingHappensWindow)).Sum(xp => xp.Xp.Value)
+        (await this.WaitForEarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Sum(xp => xp.Xp.Value)
             .ShouldBe(XpGainAmount.Default.Value);
     }
 
@@ -212,7 +209,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.PublicThread, "in the thread");
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 1, NothingHappensWindow)).ShouldBeEmpty();
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -274,7 +271,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         => (await this.Settings.SetLevelingSettings(this.GuildId, this.Owner, LevelSettings.Amount, amount)).ShouldBeSaved();
 
     private async Task IgnoreChannelAsync(FakeChannel channel)
-        => (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new System.Collections.Generic.HashSet<XpTarget>
+        => (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget>
         {
             new XpTarget.Channel(new ChannelId(channel.Id))
         })).ShouldBeSaved();

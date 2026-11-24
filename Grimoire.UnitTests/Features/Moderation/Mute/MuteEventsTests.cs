@@ -31,7 +31,7 @@ public sealed class MuteRejoinedTests
 
     public MuteRejoinedTests() => this._env.Clock.Advance(At - this._env.Clock.Now + TimeSpan.FromMinutes(1));
 
-    private Task<Fin<LanguageExt.Unit>> Join(Option<Mute> mute, MemberSnapshot? member = null)
+    private Task<Fin<Unit>> Join(Option<Mute> mute, MemberSnapshot? member = null)
     {
         this._env.Discord.Has(member ?? Muted(false));
         mute.IfSome(found => this._env.Database.Returns(MuteSql.InForceName, Row(found)));
@@ -146,7 +146,7 @@ public sealed class MuteRestoreTests
     private static readonly UserId _other = new(41);
     private readonly TestEnv _env = Env();
 
-    private Task<Fin<LanguageExt.Unit>> Restore(params Mute[] mutes)
+    private Task<Fin<Unit>> Restore(params Mute[] mutes)
     {
         this._env.Database.Returns(MuteSql.ActiveInGuildsName, mutes.Select(Row).ToArray());
         return this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None),

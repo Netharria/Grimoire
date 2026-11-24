@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
@@ -263,7 +262,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         var reply = await this.LearnAsync(name, "hi",
         [
             SlashOption.Boolean("embed", embed),
-            .. colour is null ? System.Array.Empty<SlashOption>() : [SlashOption.String("embed_color", colour)]
+            .. colour is null ? Array.Empty<SlashOption>() : [SlashOption.String("embed_color", colour)]
         ]);
 
         reply.Description.ShouldBe(error);

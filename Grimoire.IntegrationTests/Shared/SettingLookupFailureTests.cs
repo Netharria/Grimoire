@@ -7,11 +7,7 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Helpers;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ZiggyCreatures.Caching.Fusion;
 
@@ -182,7 +178,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     {
         await using (var settings = database.CreateSettingsDbContext())
         {
-            settings.GuildSettings.Add(new Grimoire.Settings.Rows.GuildSettingRow
+            settings.GuildSettings.Add(new Settings.Rows.GuildSettingRow
             {
                 GuildId = this.GuildId, Document = SettingsDocument.Rewards, Version = 1,
                 Value = """{"Roles": "unreadable"}""", SetBy = new ModeratorId(0), SetAt = DateTimeOffset.UtcNow

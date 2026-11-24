@@ -5,9 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
@@ -25,7 +22,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -125,7 +122,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
         (await this.SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -145,7 +142,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task DisabledMessageLog_SavesNoMessages_AndEnablingItStartsSaving()
     {
         var ignored = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "while disabled");
-        (await this.MessageSavedWithinAsync(ignored, NothingHappensWindow)).ShouldBeFalse();
+        (await this.MessageSavedWithinAsync(ignored, _nothingHappensWindow)).ShouldBeFalse();
 
         await this.SetAsync(ModuleArgument.MessageLog, true);
 

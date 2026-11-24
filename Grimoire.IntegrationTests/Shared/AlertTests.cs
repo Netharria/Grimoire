@@ -7,7 +7,6 @@
 
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,10 +23,10 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
-    private static readonly DateTimeOffset Start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly DateTimeOffset _start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
 
-    private readonly ManualTimeProvider _clock = new(Start);
+    private readonly ManualTimeProvider _clock = new(_start);
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
@@ -105,7 +104,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this.Alerts.Send(Urgent("disc", "second"));
         this.Alerts.Send(Urgent("disc", "third"));
-        (await this.PostedWithinAsync(this.Guild.General, "second", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(this.Guild.General, "second", _nothingHappensWindow)).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
         this.Alerts.Send(Urgent("disc", "fourth"));
@@ -134,7 +133,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this.Alerts.Send(Urgent("disc", "it broke"));
 
-        (await this.PostedWithinAsync(null, "it broke", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(null, "it broke", _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -147,7 +146,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         this.Alerts.Send(Warning("slow"));
         this.Alerts.Send(Warning("slow"));
-        (await this.PostedWithinAsync(null, "slow", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(null, "slow", _nothingHappensWindow)).ShouldBeFalse();
 
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         var occurrence = (await this.OccurrencesAsync()).ShouldHaveSingleItem();
@@ -159,7 +158,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         report["title"]!.GetValue<string>().ShouldBe("Daily warning report");
         report["description"]!.GetValue<string>().ShouldStartWith("**2×** TestWarning (slow)");
         report["footer"]!["text"]!.GetValue<string>().ShouldBe("1 warning types, 2 occurrences");
-        (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBe(Start);
+        (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBe(_start);
 
         this.Alerts.Send(Warning("slow"));
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
@@ -187,7 +186,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         name.ShouldBe("warning-report-2026-10-25.txt");
         foreach (var i in Enumerable.Range(0, WarningReportFormatter.MaxEntries + 5))
             text.ShouldContain($"TestWarning (kind {i:D2})");
-        (await this.OccurrencesAsync()).ShouldAllBe(occurrence => occurrence.ReportedAt == Start);
+        (await this.OccurrencesAsync()).ShouldAllBe(occurrence => occurrence.ReportedAt == _start);
     }
 
     /// <remarks>Cases: ALRT-24.</remarks>
@@ -200,7 +199,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
 
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-        (await this.PostedWithinAsync(this.Guild.Announcements, "", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(this.Guild.Announcements, "", _nothingHappensWindow)).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromHours(1));
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
@@ -218,7 +217,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
 
-        (await this.PostedWithinAsync(null, "", NothingHappensWindow)).ShouldBeFalse();
+        (await this.PostedWithinAsync(null, "", _nothingHappensWindow)).ShouldBeFalse();
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
     }
 
@@ -247,7 +246,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ACommandThatFails_RaisesAnUrgentAlert_EvenWhenTheErrorReplyFails()
     {
-        await this._bot.SetModuleAsync(Grimoire.Settings.Enums.Module.Moderation, true);
+        await this._bot.SetModuleAsync(Module.Moderation, true);
         foreach (var method in new[] { HttpMethod.Patch, HttpMethod.Post })
             this._bot.Rest.On(method, @"webhooks/\d+/[^/]+(/messages/@original)?",
                 _ => FakeDiscordRest.Error(System.Net.HttpStatusCode.NotFound, 10015, "Unknown Webhook"));

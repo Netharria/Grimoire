@@ -19,42 +19,42 @@ namespace Grimoire.UnitTests.Functional;
 
 public sealed class WorkerStateTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public void ANewItem_IsAttempted()
-        => Backoffs.Empty.ShouldAttempt("a", Now).ShouldBeTrue();
+        => Backoffs.Empty.ShouldAttempt("a", _now).ShouldBeTrue();
 
     [Fact]
     public void AFailedItem_WaitsThirtySeconds_ThenDoubles_UpToFifteenMinutes()
     {
-        var once = Backoffs.Empty.Failed("a", Now);
-        once.ShouldAttempt("a", Now + TimeSpan.FromSeconds(29)).ShouldBeFalse();
-        once.ShouldAttempt("a", Now + TimeSpan.FromSeconds(30)).ShouldBeTrue();
+        var once = Backoffs.Empty.Failed("a", _now);
+        once.ShouldAttempt("a", _now + TimeSpan.FromSeconds(29)).ShouldBeFalse();
+        once.ShouldAttempt("a", _now + TimeSpan.FromSeconds(30)).ShouldBeTrue();
 
-        once.Failed("a", Now).Entries["a"].NextAttempt.ShouldBe(Now + TimeSpan.FromMinutes(1));
+        once.Failed("a", _now).Entries["a"].NextAttempt.ShouldBe(_now + TimeSpan.FromMinutes(1));
 
-        var many = Enumerable.Range(0, 40).Aggregate(Backoffs.Empty, (backoff, _) => backoff.Failed("a", Now));
-        many.Entries["a"].NextAttempt.ShouldBe(Now + Backoffs.MaxDelay);
+        var many = Enumerable.Range(0, 40).Aggregate(Backoffs.Empty, (backoff, _) => backoff.Failed("a", _now));
+        many.Entries["a"].NextAttempt.ShouldBe(_now + Backoffs.MaxDelay);
         many.Entries["a"].Failures.ShouldBe(40);
     }
 
     [Fact]
     public void ASucceededItem_StartsAgain()
-        => Backoffs.Empty.Failed("a", Now).Succeeded("a").ShouldAttempt("a", Now).ShouldBeTrue();
+        => Backoffs.Empty.Failed("a", _now).Succeeded("a").ShouldAttempt("a", _now).ShouldBeTrue();
 
     [Fact]
     public void OtherItems_AreUnaffected()
-        => Backoffs.Empty.Failed("a", Now).ShouldAttempt("b", Now).ShouldBeTrue();
+        => Backoffs.Empty.Failed("a", _now).ShouldAttempt("b", _now).ShouldBeTrue();
 
     [Fact]
     public void PastTheThreshold_IdleEntriesArePruned()
     {
-        var old = Now - TimeSpan.FromHours(1);
+        var old = _now - TimeSpan.FromHours(1);
         var full = Enumerable.Range(0, Backoffs.PruneThreshold)
             .Aggregate(Backoffs.Empty, (backoff, index) => backoff.Failed($"old {index}", old));
 
-        var pruned = full.Failed("new", Now);
+        var pruned = full.Failed("new", _now);
 
         pruned.Entries.Keys.ShouldBe(["new"]);
     }
@@ -63,13 +63,13 @@ public sealed class WorkerStateTests
     public void Pruning_KeepsEntriesStillInsideTheMaximumDelay()
     {
         var full = Enumerable.Range(0, Backoffs.PruneThreshold - 2)
-            .Aggregate(Backoffs.Empty, (backoff, index) => backoff.Failed($"old {index}", Now - TimeSpan.FromHours(1)))
+            .Aggregate(Backoffs.Empty, (backoff, index) => backoff.Failed($"old {index}", _now - TimeSpan.FromHours(1)))
             // Due exactly MaxDelay ago: the oldest entry that is kept.
-            .Failed("edge", Now - Backoffs.MaxDelay - Backoffs.FirstDelay)
+            .Failed("edge", _now - Backoffs.MaxDelay - Backoffs.FirstDelay)
             // Due 30 seconds ago: recent, so kept.
-            .Failed("recent", Now - TimeSpan.FromMinutes(1));
+            .Failed("recent", _now - TimeSpan.FromMinutes(1));
 
-        var pruned = full.Failed("new", Now);
+        var pruned = full.Failed("new", _now);
 
         pruned.Entries.Keys.ShouldBe(["edge", "recent", "new"], ignoreOrder: true);
     }
@@ -77,9 +77,9 @@ public sealed class WorkerStateTests
     [Fact]
     public void BelowTheThreshold_NothingIsPruned()
     {
-        var old = Now - TimeSpan.FromHours(1);
+        var old = _now - TimeSpan.FromHours(1);
 
-        Backoffs.Empty.Failed("old", old).Failed("new", Now).Entries.Count.ShouldBe(2);
+        Backoffs.Empty.Failed("old", old).Failed("new", _now).Entries.Count.ShouldBe(2);
     }
 
     [Theory]
@@ -103,10 +103,10 @@ public sealed class WorkerStateTests
     [Fact]
     public void TheFirstTick_StartsTheSummaryClock_WithoutASummary()
     {
-        var (stats, summary) = RunStats.Empty.Record(TimeSpan.FromMilliseconds(10), false, Now);
+        var (stats, summary) = RunStats.Empty.Record(TimeSpan.FromMilliseconds(10), false, _now);
 
         summary.IsNone.ShouldBeTrue();
-        stats.NextSummary.ShouldBe(Some(Now + RunStats.SummaryInterval));
+        stats.NextSummary.ShouldBe(Some(_now + RunStats.SummaryInterval));
         stats.Runs.ShouldBe(1);
     }
 
@@ -114,12 +114,12 @@ public sealed class WorkerStateTests
     public void AfterFiveMinutes_TheSummaryCountsEveryTick_AndStartsAgain()
     {
         var stats = RunStats.Empty;
-        (stats, _) = stats.Record(TimeSpan.FromMilliseconds(10), false, Now);
-        (stats, _) = stats.Record(TimeSpan.FromMilliseconds(30), true, Now + TimeSpan.FromMinutes(1));
-        (stats, var summary) = stats.Record(TimeSpan.FromMilliseconds(20), false, Now + TimeSpan.FromMinutes(5));
+        (stats, _) = stats.Record(TimeSpan.FromMilliseconds(10), false, _now);
+        (stats, _) = stats.Record(TimeSpan.FromMilliseconds(30), true, _now + TimeSpan.FromMinutes(1));
+        (stats, var summary) = stats.Record(TimeSpan.FromMilliseconds(20), false, _now + TimeSpan.FromMinutes(5));
 
         summary.ShouldBe(Some(new RunSummary(3, 1, TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(30))));
-        stats.ShouldBe(RunStats.Empty with { NextSummary = Now + TimeSpan.FromMinutes(10) });
+        stats.ShouldBe(RunStats.Empty with { NextSummary = _now + TimeSpan.FromMinutes(10) });
     }
 }
 

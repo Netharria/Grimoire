@@ -6,9 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
@@ -25,7 +22,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -112,7 +109,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
                                                                         && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRoleId}");
         // The startup check (spec 3.4) may give it back first, if the role exists by the time the guild downloads.
         grant.AuditLogReason.ShouldBeOneOf("Rejoined while muted",
-            Grimoire.Features.Moderation.Mute.MuteRestore<Grimoire.Functional.Runtime.GrimoireRuntime>.AuditReason);
+            Features.Moderation.Mute.MuteRestore<Functional.Runtime.GrimoireRuntime>.AuditReason);
     }
 
     /// <summary>XC-117: the XP timeout is read from <c>XpHistory</c>, so a restart doesn't hand out XP early.</summary>
@@ -126,7 +123,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         await this.RestartAsync();
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "second");
 
-        (await this.EarnedCountAsync(this.Guild.User1, count => count > 1, NothingHappensWindow)).ShouldBe(1);
+        (await this.EarnedCountAsync(this.Guild.User1, count => count > 1, _nothingHappensWindow)).ShouldBe(1);
     }
 
     /// <summary>
@@ -141,7 +138,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         (await this.Settings.SetMuteRole(this.GuildId, this.Owner, new RoleId(muteRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
         await this.SpamAsync();
         Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("1 minute(s)");
-        await Task.Delay(NothingHappensWindow, Token);
+        await Task.Delay(_nothingHappensWindow, Token);
         await this._bot.EndMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), this.Owner);
 
         await this.RestartAsync();

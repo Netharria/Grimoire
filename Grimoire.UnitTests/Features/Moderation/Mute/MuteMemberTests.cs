@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
@@ -104,7 +103,7 @@ public sealed class MuteMemberTests
     {
         target.IfSome(member => this._env.Discord.Has(member));
         var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(),
-            target.Match(member => member.User, () => CallFixture.User(user ?? Target)), "10m", reason)).ShouldSucceed();
+            target.Match(member => member.User, () => User(user ?? Target)), "10m", reason)).ShouldSucceed();
         return this._env.Run(MuteMember<CommandRuntime>.Run(request));
     }
 
@@ -299,7 +298,7 @@ public sealed class MuteMemberDetailTests
     private Task<Fin<Reply>> Mute(Option<MemberSnapshot> target)
     {
         target.IfSome(member => this._env.Discord.Has(member));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), CallFixture.User(Target), "10m",
+        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), User(Target), "10m",
             null)).ShouldSucceed();
         return this._env.Run(Telemetry<CommandRuntime>.Span(Operation.Event("probe", None),
             MuteMember<CommandRuntime>.Run(request)));
@@ -334,7 +333,7 @@ public sealed class MuteMemberDetailTests
     public async Task LengthAndNotified_ShareARow_AboveTheReason()
     {
         this._env.Discord.Has(Muted(false));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), CallFixture.User(Target), "10m",
+        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), User(Target), "10m",
             "spam")).ShouldSucceed();
 
         var reply = await this._env.Run(MuteMember<CommandRuntime>.Run(request)).ShouldSucceed();

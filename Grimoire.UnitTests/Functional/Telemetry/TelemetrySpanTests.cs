@@ -14,7 +14,6 @@ using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -25,9 +24,9 @@ namespace Grimoire.UnitTests.Functional.Telemetry;
 /// <summary>Spec 1.6, section 3.7: which spans, events and counters each part of the runtime records.</summary>
 public sealed class TelemetrySpanTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly Sql Read = Sql.Read("Test.Count", "SELECT count(*) FROM x");
-    private static readonly Sql Write = Sql.Write("Test.Update", "UPDATE x SET y = 1");
+    private static readonly GuildId _guild = new(10);
+    private static readonly Sql _read = Sql.Read("Test.Count", "SELECT count(*) FROM x");
+    private static readonly Sql _write = Sql.Write("Test.Update", "UPDATE x SET y = 1");
 
     private readonly TestEnv _env = new();
 
@@ -50,7 +49,7 @@ public sealed class TelemetrySpanTests
         Error? error = kind switch
         {
             "refusal" => new Invalid("no"),
-            "outage" => Transient(Write),
+            "outage" => Transient(_write),
             "defect" => Error.New(new InvalidOperationException("bug")),
             _ => null
         };
@@ -69,9 +68,9 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ACommandsCalls_NestUnderItsRoot()
     {
-        this._env.Database.Returns(Read.Name, 3L);
+        this._env.Database.Returns(_read.Name, 3L);
 
-        await this.Command(_ => Db<CommandRuntime>.QuerySingle<long>(Read)
+        await this.Command(_ => Db<CommandRuntime>.QuerySingle<long>(_read)
             .Map(_ => Reply.Of(GrimoireColor.Purple, "done")));
 
         this.Telemetry.Single("db Test.Count").Parent.ShouldBe(Some("command Probe"));
@@ -80,7 +79,7 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task AnOutagesReply_QuotesTheTraceId()
     {
-        await this.Command(_ => Eff<CommandRuntime, Reply>.Fail(Transient(Write)));
+        await this.Command(_ => Eff<CommandRuntime, Reply>.Fail(Transient(_write)));
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldContain(FakeTelemetry.Id);
     }
@@ -88,8 +87,8 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task AnEvent_IsOneRootSpan_AndItsAlertCarriesTheId()
     {
-        await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", Guild,
-            Eff<GrimoireRuntime, Unit>.Fail(Transient(Write))));
+        await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
+            Eff<GrimoireRuntime, Unit>.Fail(Transient(_write))));
 
         var root = this.Telemetry.Single("event ProbeHandler");
         root.Outcome.ShouldBe("Unavailable");
@@ -100,9 +99,9 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ARead_RetriedTwice_IsOneSpan_WithTwoRetryEvents()
     {
-        this._env.Database.Returns(Read.Name, 7L).Fails(Read.Name, Transient(Read), times: 2);
+        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Transient(_read), times: 2);
 
-        (await this._env.Run(Db<GrimoireRuntime>.QuerySingle<long>(Read))).ShouldSucceed();
+        (await this._env.Run(Db<GrimoireRuntime>.QuerySingle<long>(_read))).ShouldSucceed();
 
         var span = this.Telemetry.Single("db Test.Count");
         span.Outcome.ShouldBe("Success");
@@ -114,9 +113,9 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task AWrite_HasNoRetryEvents()
     {
-        this._env.Database.Affects(Write.Name, 1).Fails(Write.Name, Transient(Write), times: 1);
+        this._env.Database.Affects(_write.Name, 1).Fails(_write.Name, Transient(_write), times: 1);
 
-        (await this._env.Run(Db<GrimoireRuntime>.Execute(Write))).ShouldFail();
+        (await this._env.Run(Db<GrimoireRuntime>.Execute(_write))).ShouldFail();
 
         var span = this.Telemetry.Single("db Test.Update");
         span.Outcome.ShouldBe("Unavailable");
@@ -147,7 +146,7 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ADiscordLookup_IsTaggedWithItsGuild()
     {
-        await this._env.Run(Discord<GrimoireRuntime>.GetMember(Guild, new UserId(30)));
+        await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, new UserId(30)));
 
         var span = this.Telemetry.Single("discord Discord.GetMember");
         span.Outcome.ShouldBe("NotFound");
@@ -188,8 +187,8 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ARefusedPermission_IsAGuildIssueEvent_AndCounted()
     {
-        await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", Guild,
-            Eff<GrimoireRuntime, Unit>.Fail(FakeDiscord.MissingPermission(Guild, "Manage Messages"))));
+        await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
+            Eff<GrimoireRuntime, Unit>.Fail(FakeDiscord.MissingPermission(_guild, "Manage Messages"))));
 
         var root = this.Telemetry.Single("event ProbeHandler");
         root.Events.ShouldHaveSingleItem().Name.ShouldBe(TelemetryNames.GuildIssueEvent);
@@ -202,7 +201,7 @@ public sealed class TelemetrySpanTests
         this._env.GuildLog.Logged = false;
 
         await this._env.Run(GuildLogs<GrimoireRuntime>.Post(
-            GuildLogMessage.Text(Guild, GuildLogType.Moderation, this._env.Clock.Now, "text")));
+            GuildLogMessage.Text(_guild, GuildLogType.Moderation, this._env.Clock.Now, "text")));
 
         var (counter, tags) = this.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.GuildLogSkipped);

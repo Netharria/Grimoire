@@ -9,8 +9,6 @@ using System.Net;
 using System.Text.Json.Nodes;
 using DSharpPlus;
 using DSharpPlus.Entities;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,7 +24,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private const ulong WithoutManageServer = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
                                               | FakeGuild.EmbedLinksPermission | FakeGuild.ViewAuditLogPermission;
@@ -123,7 +121,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
                                                                     && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
                                                                         .EndsWith("Updated", StringComparison.Ordinal) == true,
-            NothingHappensWindow)).ShouldBeFalse("the startup sync is silent");
+            _nothingHappensWindow)).ShouldBeFalse("the startup sync is silent");
     }
 
     /// <summary>
@@ -387,7 +385,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Gateway.Dispatch("INVITE_DELETE", this.InviteDeletedJson(expiring));
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Path == $"guilds/{this.A.Id}/audit-logs",
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
             "Was not able to retrieve audit log entry", StringComparison.Ordinal));
     }
@@ -411,7 +409,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             .ShouldBe(["user1", "renamed"]);
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
                                                                     && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "User Joined",
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
     }
 
     // ── H. Member joins ───────────────────────────────────────────────────────
@@ -432,7 +430,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             .ShouldBe(["user1", "renamed"]);
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
                                                                     && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Username Updated",
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>GLD-63: a member who had a nickname loses it by leaving, so the rejoin stores a row with none.</summary>

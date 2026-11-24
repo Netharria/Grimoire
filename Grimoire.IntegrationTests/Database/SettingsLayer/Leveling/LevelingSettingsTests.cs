@@ -73,8 +73,8 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
         {
             dbContext.GuildSettings.Add(SettingsRows.Document(_guildId, new LevelingConfig
             {
-                LevelScalingBase = Grimoire.Settings.Domain.Values.LevelScalingBase.FromDatabase(1000),
-                XpTimeout = Grimoire.Settings.Domain.Values.XpTimeoutPeriod.FromDatabase(90_000)
+                LevelScalingBase = LevelScalingBase.FromDatabase(1000),
+                XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
             }, setBy: _modId));
             await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         }

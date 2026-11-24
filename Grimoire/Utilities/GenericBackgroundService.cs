@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
 using DSharpPlus.Exceptions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
@@ -23,7 +22,7 @@ public abstract partial class GenericBackgroundService(
     TimeSpan timeSpan) : BackgroundService
 {
     private const int UrgentAfterConsecutiveFailures = 3;
-    private static readonly TimeSpan SummaryInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _summaryInterval = TimeSpan.FromMinutes(5);
 
     private readonly RetryBackoff _backoff = new(TimeProvider.System);
     private readonly PeriodicTimer _timer = new(timeSpan);
@@ -34,7 +33,7 @@ public abstract partial class GenericBackgroundService(
     private long _totalMs;
     private long _maxMs;
     private int _consecutiveFailures;
-    private DateTimeOffset _nextSummary = DateTimeOffset.UtcNow + SummaryInterval;
+    private DateTimeOffset _nextSummary = DateTimeOffset.UtcNow + _summaryInterval;
 
     private string TaskName => GetType().Name;
 
@@ -124,7 +123,7 @@ public abstract partial class GenericBackgroundService(
         await telemetry.Span(operation, IO.liftAsync(async () =>
             {
                 await work();
-                return LanguageExt.Unit.Default;
+                return Unit.Default;
             }), _ => SpanResult.Succeeded())
             .RunAsync(envIO);
     }
@@ -162,7 +161,7 @@ public abstract partial class GenericBackgroundService(
             GC.CollectionCount(2));
 
         this._runs = this._failures = this._totalMs = this._maxMs = 0;
-        this._nextSummary = DateTimeOffset.UtcNow + SummaryInterval;
+        this._nextSummary = DateTimeOffset.UtcNow + _summaryInterval;
     }
 
     [LoggerMessage(LogLevel.Warning, "Background task {TaskName} could not process {Item}")]

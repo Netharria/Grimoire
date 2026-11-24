@@ -21,7 +21,7 @@ public sealed partial class SettingsModule
     {
         if (!await IsModuleEnabled(Module.MessageLog, guildId, cancellationToken)
                 .OrDefaultDuringMigration(false))
-            return Fin.Succ<bool>(false);
+            return Fin.Succ(false);
         return await ReadDocument<MessageLogOverrides, bool>(guildId,
             overrides => overrides.ShouldLog(channelId, channelNodes),
             cancellationToken);

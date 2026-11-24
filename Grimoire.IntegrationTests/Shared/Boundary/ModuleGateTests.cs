@@ -11,7 +11,6 @@ using DSharpPlus.Commands.ContextChecks;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using LanguageExt;
 

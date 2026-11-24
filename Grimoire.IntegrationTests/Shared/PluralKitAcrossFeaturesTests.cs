@@ -7,9 +7,6 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,7 +24,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly FakePluralKit _pluralKit = new();
     private readonly FakeUser _webhook = new(1_100_000_000_000_006_001, "Alice", IsBot: true);
@@ -130,7 +127,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             this._bot.DeleteMessage(original, this.Channel);
 
         (await GrimoireTestBot.EventuallyAsync(this.LinkCountAsync, count => count >= pairs.Count)).ShouldBe(pairs.Count);
-        (await this.DeleteLoggedWithinAsync(NothingHappensWindow)).ShouldBeFalse();
+        (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>XC-39: in a channel the message log never logs, neither message is saved and PluralKit isn't asked.</summary>
@@ -145,7 +142,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
 
         this._bot.DeleteMessage(original, this.Channel);
 
-        (await this.DeleteLoggedWithinAsync(NothingHappensWindow)).ShouldBeFalse();
+        (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Messages.AnyAsync(Token)).ShouldBeFalse();
         this._pluralKit.Lookups.ShouldBeEmpty();
@@ -166,7 +163,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         (await this.WaitForXpAsync(this.Pk, 1)).Count.ShouldBe(1);
         await this.ProxyAsync("hello again");
 
-        (await this.WaitForXpAsync(this.Pk, 2, NothingHappensWindow)).Count.ShouldBe(1);
+        (await this.WaitForXpAsync(this.Pk, 2, _nothingHappensWindow)).Count.ShouldBe(1);
         (await this.WaitForXpAsync(this._webhook, 1, TimeSpan.FromMilliseconds(200))).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -218,7 +215,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
                                                             && request.Path.EndsWith($"/members/{this.Pk.Id}/roles/{muteRoleId}", StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
-        await Task.Delay(NothingHappensWindow, Token);
+        await Task.Delay(_nothingHappensWindow, Token);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.ToListAsync(Token)).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(this.Pk.Id));
         this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Delete)
@@ -246,7 +243,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
 
         if (expectedPosts > 0)
             await this._bot.Rest.WaitForRequestAsync(this.IsPostInChannel);
-        await Task.Delay(NothingHappensWindow, Token);
+        await Task.Delay(_nothingHappensWindow, Token);
         this._bot.Rest.Requests.Count(this.IsPostInChannel).ShouldBe(expectedPosts);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use => use.UserId.Value)
@@ -285,7 +282,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Delete
                                                                     && request.Path == $"channels/{thread.Id}/messages/{proxy}",
-            NothingHappensWindow)).ShouldBeTrue();
+            _nothingHappensWindow)).ShouldBeTrue();
     }
 
     // ── Purge ─────────────────────────────────────────────────────────────────

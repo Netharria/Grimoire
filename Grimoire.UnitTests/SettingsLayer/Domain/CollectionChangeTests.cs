@@ -7,7 +7,6 @@
 
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
@@ -84,7 +83,7 @@ public sealed class CollectionChangeTests
 
     private static XpExclusions Excluding(params XpTarget[] targets) => XpExclusions.Empty.Add(targets).Document;
 
-    private static IReadOnlySet<RoleId> Roles(params RoleId[] roles) => new System.Collections.Generic.HashSet<RoleId>(roles);
+    private static IReadOnlySet<RoleId> Roles(params RoleId[] roles) => new HashSet<RoleId>(roles);
 
     [Fact]
     public void AddingExclusions_ReturnsOnlyTheNewOnes()
@@ -114,7 +113,7 @@ public sealed class CollectionChangeTests
     {
         var exclusions = Excluding(new XpTarget.Channel(_channel), new XpTarget.Member(_member),
             new XpTarget.Role(_excludedRole));
-        IReadOnlySet<RoleId> noRoles = new System.Collections.Generic.HashSet<RoleId>();
+        IReadOnlySet<RoleId> noRoles = new HashSet<RoleId>();
         var other = new UserId(99);
 
         exclusions.ExcludesMessage(other, noRoles, _channel, null).ShouldBeTrue();

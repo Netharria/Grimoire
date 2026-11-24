@@ -48,7 +48,7 @@ public sealed record Unavailable(string Message, Option<Error> Inner = default)
     ///     <see cref="OperationCanceledException" /> into language-ext's own expected error and drops the exception.
     /// </remarks>
     public static Unavailable From(string message, Exception exception)
-        => new(message, Error.New(exception.Message, exception));
+        => new(message, New(exception.Message, exception));
 }
 
 /// <summary>

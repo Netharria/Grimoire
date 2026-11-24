@@ -103,12 +103,12 @@ public sealed partial class CommandRunner(
 /// </summary>
 public static class CommandOutcomes
 {
-    private static readonly ConditionalWeakTable<CommandContext, StrongBox<CommandOutcome>> Outcomes = [];
+    private static readonly ConditionalWeakTable<CommandContext, StrongBox<CommandOutcome>> _outcomes = [];
 
     internal static void Record(CommandContext ctx, CommandOutcome outcome) =>
-        Outcomes.AddOrUpdate(ctx, new StrongBox<CommandOutcome>(outcome));
+        _outcomes.AddOrUpdate(ctx, new StrongBox<CommandOutcome>(outcome));
 
     /// <summary>The recorded outcome; <c>Success</c> for a command that doesn't use the runner yet.</summary>
     public static CommandOutcome Of(CommandContext ctx) =>
-        Outcomes.TryGetValue(ctx, out var box) ? box.Value : CommandOutcome.Success;
+        _outcomes.TryGetValue(ctx, out var box) ? box.Value : CommandOutcome.Success;
 }

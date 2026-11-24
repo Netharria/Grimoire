@@ -7,8 +7,6 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,9 +20,9 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
-    private static readonly GuildLogType[] UserLogTypes =
+    private static readonly GuildLogType[] _userLogTypes =
         [GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated, GuildLogType.AvatarUpdated];
 
     // GrimoireColor.Green, Yellow and Red as Discord receives them.
@@ -61,7 +59,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     {
         await this._bot.ConfigureModerationAsync(guild);
         await this._bot.SetModuleAsync(Module.UserLog, true, guild);
-        foreach (var logType in UserLogTypes)
+        foreach (var logType in _userLogTypes)
             await this.PointLogAtAsync(logType, guild.ModLog, guild);
     }
 
@@ -179,7 +177,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         await this.WaitForLogAsync("User Left", this.Guild.User1);
         this._bot.MemberJoins(this.Guild.User1);
 
-        (await this.LoggedWithinAsync("User Joined", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("User Joined", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>LOG-151: a join log in a channel the bot can't post in is reported in the mod log.</summary>
@@ -226,7 +224,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "UNO");
 
-        (await this.LoggedWithinAsync("Nickname Updated", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Nickname Updated", _nothingHappensWindow)).ShouldBeFalse();
         (await this.NicknameRowsAsync()).ShouldBe(before);
     }
 
@@ -279,7 +277,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         this.UpdateUser(this.Guild, this.Guild.User1, "user1", "Shiny Display Name");
 
-        (await this.LoggedWithinAsync("Username Updated", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Username Updated", _nothingHappensWindow)).ShouldBeFalse();
         (await this.UsernamesOfAsync(this.Guild.User1)).ShouldBe(["user1"]);
     }
 

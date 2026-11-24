@@ -7,9 +7,6 @@
 
 using System.Text.Json.Nodes;
 using DSharpPlus.Entities;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using LeaderboardOption = Grimoire.Features.Leveling.UserCommands.GetLeaderboard.LeaderboardOption;
@@ -132,7 +129,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         => this._bot.RunSlashCommandAndWaitAsync("leaderboard", this.Guild.User1,
         [
             SlashOption.Enum("option", option),
-            .. user is null ? System.Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
+            .. user is null ? Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
         ]);
 
     private async Task SeedXpAsync(params (FakeUser User, int Xp)[] entries)

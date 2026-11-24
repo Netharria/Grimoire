@@ -7,8 +7,6 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +22,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -97,7 +95,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         earned.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(10), TimeSpan.FromSeconds(30));
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "second");
-        (await this.EarnedAsync(this.Guild.User1, 2, NothingHappensWindow)).Count.ShouldBe(1);
+        (await this.EarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
     }
 
     /// <summary>LVL-90: with Base 30, a member at 20 XP is level 1 with 20/30 progress.</summary>
@@ -195,7 +193,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         => this.LevelSettingsAsync("log_set",
         [
             SlashOption.Enum("option", option),
-            .. channel is null ? System.Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)]
+            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)]
         ]);
 
     private async Task<ulong?> LogChannelAsync()

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Domain;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
@@ -75,7 +74,7 @@ internal sealed partial class LiveSettingsIO(
                         document)
                     .Bind(stored => stored
                         ? this.Store(guild, document)
-                            .Bind(_ => this.Written<R>(new Write<R>.Saved(result), "saved", attempt))
+                            .Bind(_ => this.Written(new Write<R>.Saved(result), "saved", attempt))
                         : this.LostRace(guild, by, at, change, attempt)),
                 _ => throw new InvariantViolationException()
             });

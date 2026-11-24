@@ -22,9 +22,9 @@ public sealed partial class AlertService(
     IConfiguration? configuration = null) : BackgroundService, IAlertSender
 {
     private const int QueueCapacity = 256;
-    private static readonly TimeSpan UrgentCooldown = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _urgentCooldown = TimeSpan.FromMinutes(5);
 
-    private readonly AlertCooldown _cooldown = new(UrgentCooldown, timeProvider);
+    private readonly AlertCooldown _cooldown = new(_urgentCooldown, timeProvider);
 
     private readonly Channel<Alert> _channel = Channel.CreateBounded<Alert>(new BoundedChannelOptions(QueueCapacity)
     {

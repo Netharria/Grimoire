@@ -12,7 +12,6 @@ using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using LanguageExt;
-using Npgsql;
 using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;
@@ -22,7 +21,7 @@ namespace Grimoire.IntegrationTests.Database.Dapper;
 public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private const ulong Snowflake = 1_290_123_456_789_012_345;
-    private static readonly DateTimeOffset Created = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _created = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
 
     private DatabaseTestEnv _env = null!;
 
@@ -57,16 +56,17 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
             new
             {
                 Id = id, GuildId = new GuildId(Snowflake + 1), ChannelId = new ChannelId(Snowflake + 2),
-                UserId = new UserId(Snowflake + 3), Referenced = referenced, Created
+                UserId = new UserId(Snowflake + 3), Referenced = referenced,
+                Created = _created
             });
 
-    private static readonly Sql SelectMessages = Sql.Read("Test.SelectMessages",
+    private static readonly Sql _selectMessages = Sql.Read("Test.SelectMessages",
         """
         SELECT "Id", "GuildId", "ChannelId", "UserId", "ReferencedMessageId", "CreatedTimestamp"
         FROM "Messages" ORDER BY "Id"
         """);
 
-    private static readonly Sql CountMessages = Sql.Read("Test.CountMessages", """SELECT count(*) FROM "Messages" """);
+    private static readonly Sql _countMessages = Sql.Read("Test.CountMessages", """SELECT count(*) FROM "Messages" """);
 
     private static DatabaseException Diagnosis(Error error) =>
         Boundary<GrimoireRuntime>.ExceptionOf(error).Case.ShouldBeOfType<DatabaseException>();
@@ -85,13 +85,13 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         (await this._env.Run(Db<DatabaseRuntime>.Execute(InsertMessage(first)), Token)).ShouldSucceed().ShouldBe(1);
         (await this._env.Run(Db<DatabaseRuntime>.Execute(InsertMessage(second, first)), Token)).ShouldSucceed();
 
-        var rows = (await this._env.Run(Db<DatabaseRuntime>.Query<MessageRow>(SelectMessages), Token)).ShouldSucceed();
+        var rows = (await this._env.Run(Db<DatabaseRuntime>.Query<MessageRow>(_selectMessages), Token)).ShouldSucceed();
 
         rows.ShouldBe([
             new MessageRow(first, new GuildId(Snowflake + 1), new ChannelId(Snowflake + 2),
-                new UserId(Snowflake + 3), None, Created),
+                new UserId(Snowflake + 3), None, _created),
             new MessageRow(second, new GuildId(Snowflake + 1), new ChannelId(Snowflake + 2),
-                new UserId(Snowflake + 3), Some(first), Created)
+                new UserId(Snowflake + 3), Some(first), _created)
         ]);
     }
 
@@ -212,7 +212,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
             select unit), Token);
 
         Diagnosis(result.ShouldFail()).Message.ShouldContain("22012 division_by_zero");
-        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(CountMessages), Token)).ShouldSucceed().ShouldBe(0);
+        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(_countMessages), Token)).ShouldSucceed().ShouldBe(0);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
                 .Bind(_ => IO.fail<Unit>(new NotFound("That message is gone.")))), Token);
 
         result.ShouldFail().ShouldBeOfType<NotFound>().Message.ShouldBe("That message is gone.");
-        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(CountMessages), Token)).ShouldSucceed().ShouldBe(0);
+        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(_countMessages), Token)).ShouldSucceed().ShouldBe(0);
     }
 
     [Fact]

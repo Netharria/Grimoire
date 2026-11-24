@@ -22,7 +22,7 @@ namespace Grimoire.IntegrationTests.Shared.Discord;
 public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
 {
     private const int Runs = 30;
-    private static readonly TimeSpan SecondPostLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _secondPostLimit = TimeSpan.FromSeconds(10);
 
     /// <summary>DSP-3: the timed-out post is the first one DSharpPlus makes on that channel's route.</summary>
     [Fact(Explicit = true)]
@@ -157,11 +157,11 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
         var timedOutPosts = Posts() - before;
 
         var second = channel.SendMessageAsync("after the timeout");
-        var finished = await Task.WhenAny(second, Task.Delay(SecondPostLimit, TestContext.Current.CancellationToken));
+        var finished = await Task.WhenAny(second, Task.Delay(_secondPostLimit, TestContext.Current.CancellationToken));
         var firstText = first is null ? "no exception (DSharpPlus retried it?)" : first.GetType().Name;
 
         if (finished != second)
-            return (true, $"STALL: the next post didn't finish within {SecondPostLimit.TotalSeconds} s "
+            return (true, $"STALL: the next post didn't finish within {_secondPostLimit.TotalSeconds} s "
                           + $"(first post: {firstText}, POSTs for it: {timedOutPosts})");
         if (second.Exception?.InnerException is { } failed)
             return (true, $"FAILED: {failed.GetType().Name} (first post: {firstText}, POSTs for it: "

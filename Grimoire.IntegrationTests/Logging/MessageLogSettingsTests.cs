@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +21,7 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -137,7 +135,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     {
         (await this.OverrideAsync(OverrideSetting.Never, this.Guild.General)).Description
             .ShouldBe($"Will now never log messages from {this.Guild.General.Mention} and its sub channels/threads.");
-        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden"), NothingHappensWindow))
+        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden"), _nothingHappensWindow))
             .ShouldBeFalse();
         (await this.MessageAsync(SlashOption.Subcommand("view_overrides"))).Description.ShouldNotBeNull()
             .ShouldContain($"{this.Guild.General.Mention} - Never Log");
@@ -154,7 +152,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     public async Task AlwaysOverrideOnAThread_WinsOverItsParent()
     {
         await this.OverrideAsync(OverrideSetting.Never, this.Guild.Forum);
-        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "hidden"), NothingHappensWindow))
+        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "hidden"), _nothingHappensWindow))
             .ShouldBeFalse("the parent's Never applies to its threads");
 
         await this.OverrideAsync(OverrideSetting.Always, this.Guild.ForumPost);
@@ -228,7 +226,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         => this.MessageAsync(SlashOption.Subcommand("set",
         [
             SlashOption.Enum("setting", setting), SlashOption.Enum("option", option),
-            .. channel is null ? System.Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
+            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
         ]));
 
     private Task<FakeReply> OverrideAsync(OverrideSetting setting, FakeChannel channel)

@@ -33,7 +33,7 @@ public sealed class BanAddedTests
         this._env.Database.Returns("Sins.Insert", SinNumber);
     }
 
-    private Task<Fin<LanguageExt.Unit>> Handle() => this._env.Run(BanAdded<GrimoireRuntime>.Handle(Guild, Target));
+    private Task<Fin<Unit>> Handle() => this._env.Run(BanAdded<GrimoireRuntime>.Handle(Guild, Target));
 
     private object Parameters => this._env.Database.Calls.ShouldHaveSingleItem().Parameters!;
 
@@ -202,7 +202,7 @@ public sealed class BanRemovedTests
 
     public BanRemovedTests() => this._env.Settings.Has(Guild, new ModuleStates { Moderation = true });
 
-    private Task<Fin<LanguageExt.Unit>> Handle() => this._env.Run(BanRemoved<GrimoireRuntime>.Handle(Guild, Target));
+    private Task<Fin<Unit>> Handle() => this._env.Run(BanRemoved<GrimoireRuntime>.Handle(Guild, Target));
 
     private BanRemovedTests ABanSin(long? bannedBy = 30)
     {

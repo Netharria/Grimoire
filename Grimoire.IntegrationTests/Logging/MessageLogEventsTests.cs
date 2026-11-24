@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Utilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +20,7 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -76,7 +74,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         else
             this._bot.EditMessage(1_100_000_000_000_008_002, this.Guild.Bot, this.Channel, "new");
 
-        (await this.LoggedWithinAsync("Message edited", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Message edited", _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -89,7 +87,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.EditMessage(messageId, this.Guild.User1, this.Channel, "hello there");
 
-        (await this.LoggedWithinAsync("Message edited", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Message edited", _nothingHappensWindow)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -248,7 +246,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         var lost = await this._bot.Logs.WaitForAsync(log => log.MessageTemplate.Text.StartsWith(
             "A guild log post was lost", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
         lost.Level.ShouldBe(Serilog.Events.LogEventLevel.Warning);
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
         var posts = this._bot.Rest.Requests.Where(this._bot.IsModLogPost).ToList();
         posts.Count.ShouldBe(1, string.Join("\n---\n", posts.Select(post => post.Body)));
     }
@@ -279,7 +277,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         if (editLogOn)
             await this.WaitForLogAsync($"Message edited in #{this.Channel.Name}");
         else
-            (await this.LoggedWithinAsync("Message edited", NothingHappensWindow)).ShouldBeFalse();
+            (await this.LoggedWithinAsync("Message edited", _nothingHappensWindow)).ShouldBeFalse();
         (this._bot.Rest.Requests.Count(request => request.Path == memberLookup) > lookupsBefore).ShouldBe(editLogOn);
     }
 
@@ -304,7 +302,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
             .Select(field => (field!["name"]!.GetValue<string>(), field["value"]!.GetValue<string>()))];
 
     /// <summary>What Discord counts toward the 6,000: title, description, field names and values, footer and author.</summary>
-    private static int EmbedLength(System.Text.Json.Nodes.JsonNode embed)
+    private static int EmbedLength(JsonNode embed)
         => (embed["title"]?.GetValue<string>().Length ?? 0)
            + (embed["description"]?.GetValue<string>().Length ?? 0)
            + (embed["footer"]?["text"]?.GetValue<string>().Length ?? 0)
@@ -336,7 +334,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     {
         var botPost = this._bot.SendMessage(this.Guild.Bot, this.Channel, "a log post");
         await this.SendLoggedAsync("a member's message");
-        await Task.Delay(NothingHappensWindow, TestContext.Current.CancellationToken);
+        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
 
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(botPost), TestContext.Current.CancellationToken))
@@ -367,7 +365,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.DeleteMessage(botPost, this.Channel);
 
-        (await this.LoggedWithinAsync("Message deleted", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Message deleted", _nothingHappensWindow)).ShouldBeFalse();
         (await this.HistoryOfAsync<MessageDeletedEntry>(botPost)).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -417,7 +415,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     {
         this._bot.DeleteMessage(1_100_000_000_000_008_003, this.Channel);
 
-        (await this.LoggedWithinAsync("Message deleted", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Message deleted", _nothingHappensWindow)).ShouldBeFalse();
     }
 
     // ── Bulk deletes ──────────────────────────────────────────────────────────
@@ -551,7 +549,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.EditMessage(messageId, this.Guild.User1, this.Channel, "after");
         this._bot.DeleteMessage(messageId, this.Channel);
 
-        (await this.LoggedWithinAsync("Message ", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("Message ", _nothingHappensWindow)).ShouldBeFalse();
         (await this.HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldBeEmpty();
         (await this.HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldBeEmpty();
     }

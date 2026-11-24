@@ -6,9 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
@@ -24,7 +21,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -56,7 +53,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task Award_GrantsTheRewardOnlyOnTheNextEarnedMessage()
     {
         await this.AwardFromTenToLevelFiveAsync();
-        (await this.LoggedWithinAsync("has leveled", NothingHappensWindow)).ShouldBeFalse();
+        (await this.LoggedWithinAsync("has leveled", _nothingHappensWindow)).ShouldBeFalse();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "now reward me");
@@ -129,7 +126,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         var reply = await this.AwardAsync(this.Guild.User1, 50);
 
         reply.Description.ShouldBe("Failed to parse user.");
-        await Task.Delay(NothingHappensWindow, Token);
+        await Task.Delay(_nothingHappensWindow, Token);
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
@@ -137,7 +134,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task Award_ToAnIgnoredMember_IsAccepted()
     {
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new System.Collections.Generic.HashSet<XpTarget>
+        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget>
         {
             new XpTarget.Member(new UserId(this.Guild.User1.Id))
         }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
@@ -166,7 +163,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         Field(await this.LevelEmbedAsync(), "Level").ShouldBe("1");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([level2, level3], ignoreOrder: true);
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Delete
-            && request.Path.Contains("/roles/", StringComparison.Ordinal), NothingHappensWindow)).ShouldBeFalse();
+            && request.Path.Contains("/roles/", StringComparison.Ordinal), _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>LVL-154: <c>/Reclaim</c> takes any user, so XP can be taken from someone who left.</summary>

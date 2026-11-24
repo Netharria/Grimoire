@@ -18,11 +18,11 @@ namespace Grimoire.UnitTests.Functional;
 /// <summary>Spec 1.2, section 4: the event table.</summary>
 public sealed class EventBoundaryTests
 {
-    private static readonly GuildId Guild = new(10);
+    private static readonly GuildId _guild = new(10);
     private readonly TestEnv _env = new();
 
     private Task<Fin<CommandOutcome>> Run(Eff<GrimoireRuntime, Unit> effect) =>
-        this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", Guild, effect));
+        this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild, effect));
 
     private static Eff<GrimoireRuntime, Unit> Failing(Error error) => Eff<GrimoireRuntime, Unit>.Fail(error);
 
@@ -57,7 +57,7 @@ public sealed class EventBoundaryTests
         alert.Severity.ShouldBe(AlertSeverity.Warning);
         alert.Type.ShouldBe("EventHandlerFailure");
         alert.Discriminator.ShouldBe("ProbeHandler");
-        alert.GuildId.ShouldBe(Guild);
+        alert.GuildId.ShouldBe(_guild);
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
     }
 
@@ -87,7 +87,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AThrowWhileBuildingTheEffect_IsADefect()
     {
-        var outcome = await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", Guild,
+        var outcome = await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
             Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(Eff<GrimoireRuntime, Unit> (_) =>
                 throw new InvariantViolationException("bad args"))));
 

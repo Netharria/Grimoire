@@ -8,10 +8,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -343,7 +339,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         => this._bot.RunSlashCommandAndWaitAsync("mute", moderator,
         [
             SlashOption.User("user", target), SlashOption.String("duration", duration),
-            .. reason is null ? System.Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
+            .. reason is null ? Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
         ]);
 
     private Task<FakeReply> UnmuteAsync(FakeUser moderator, FakeUser target)

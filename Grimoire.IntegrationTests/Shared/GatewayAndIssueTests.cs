@@ -23,7 +23,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
     private GrimoireTestBot _bot = null!;
@@ -64,7 +64,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         var first = await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
         first["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
         first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}");
-        (await this.ModLogPostsWithinAsync(issue.Summary, NothingHappensWindow)).ShouldBe(1);
+        (await this.ModLogPostsWithinAsync(issue.Summary, _nothingHappensWindow)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
         await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
@@ -131,7 +131,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         this.Health.MarkDisconnected();
         this._clock.Advance(TimeSpan.FromMinutes(1));
         await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsUrgentPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsUrgentPost, _nothingHappensWindow)).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromMinutes(2));
         await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();

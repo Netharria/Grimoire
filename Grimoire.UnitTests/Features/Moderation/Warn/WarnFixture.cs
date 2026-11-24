@@ -10,7 +10,6 @@ using Grimoire.Features.Moderation.Warn;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation.Warn;
 

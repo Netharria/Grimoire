@@ -7,7 +7,6 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
@@ -19,7 +18,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 [Collection("Test collection")]
 public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -202,7 +201,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
             $"I could not post an embed custom command in {this.Guild.General.Mention}.", StringComparison.Ordinal) == true);
         (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Logs.Errors.Count), count => count > 0,
-            NothingHappensWindow)).ShouldBe(0);
+            _nothingHappensWindow)).ShouldBe(0);
         (await this.UsesAsync()).ShouldBeEmpty();
     }
 
@@ -332,10 +331,10 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     /// <summary>Waits out the window in case a second post comes, and returns how many there were.</summary>
     private Task<int> GeneralPostCountAfterWindowAsync()
         => GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Rest.Requests.Count(this.IsGeneralPost)),
-            count => count > 1, NothingHappensWindow);
+            count => count > 1, _nothingHappensWindow);
 
     private Task<bool> PostsWithinWindowAsync()
-        => this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, NothingHappensWindow);
+        => this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, _nothingHappensWindow);
 
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count >= count);

@@ -12,41 +12,41 @@ namespace Grimoire.UnitTests.Domain;
 /// <summary>DD-4: a sin to record, with no id until the database assigns one (spec 3.2, section 3.1).</summary>
 public sealed class NewSinTests
 {
-    private static readonly UserId User = new(100UL);
-    private static readonly GuildId Guild = new(1UL);
-    private static readonly ModerationActor Moderator = new ModerationActor.Moderator(new ModeratorId(999UL));
-    private static readonly ModerationActor System = new ModerationActor.System();
+    private static readonly UserId _user = new(100UL);
+    private static readonly GuildId _guild = new(1UL);
+    private static readonly ModerationActor _moderator = new ModerationActor.Moderator(new ModeratorId(999UL));
+    private static readonly ModerationActor _system = new ModerationActor.System();
 
     /// <summary>12:00:00.1234567: the last digit is a tenth of a microsecond, which Postgres doesn't store.</summary>
-    private static readonly DateTimeOffset At = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
+    private static readonly DateTimeOffset _at = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
 
-    private static readonly ModerationReason Reason = ModerationReason.Create("be nice").ShouldSucceed();
+    private static readonly ModerationReason _reason = ModerationReason.Create("be nice").ShouldSucceed();
 
     [Fact]
     public void Warn_RecordsWhatHappened_WithItsReason()
     {
-        var sin = NewSin.Warn(Moderator, User, Guild, At, Reason);
+        var sin = NewSin.Warn(_moderator, _user, _guild, _at, _reason);
 
         (sin.Type, sin.Actor, sin.User, sin.Guild, sin.Reason)
-            .ShouldBe((SinType.Warn, Moderator, User, Guild, Some(Reason)));
+            .ShouldBe((SinType.Warn, Moderator: _moderator, User: _user, Guild: _guild, Some(_reason)));
     }
 
     [Fact]
     public void At_IsTruncatedToMicroseconds()
-        => NewSin.Warn(Moderator, User, Guild, At, Reason).At
+        => NewSin.Warn(_moderator, _user, _guild, _at, _reason).At
             .ShouldBe(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_560));
 
     [Fact]
     public void At_ThatIsAlreadyWholeMicroseconds_IsKept()
     {
-        var whole = At.AddTicks(-7);
+        var whole = _at.AddTicks(-7);
 
-        NewSin.Warn(Moderator, User, Guild, whole, Reason).At.ShouldBe(whole);
+        NewSin.Warn(_moderator, _user, _guild, whole, _reason).At.ShouldBe(whole);
     }
 
     [Fact]
     public void At_KeepsItsOffset()
-        => NewSin.Warn(Moderator, User, Guild, At.ToOffset(TimeSpan.FromHours(2)), Reason).At.Offset
+        => NewSin.Warn(_moderator, _user, _guild, _at.ToOffset(TimeSpan.FromHours(2)), _reason).At.Offset
             .ShouldBe(TimeSpan.FromHours(2));
 
     public static TheoryData<string, SinType> Factories => new()
@@ -58,19 +58,19 @@ public sealed class NewSinTests
     [MemberData(nameof(Factories))]
     public void TheOtherFactories_SetTheirType_WithOrWithoutAReason(string factory, SinType type)
     {
-        var withReason = Make(factory, Reason);
+        var withReason = Make(factory, _reason);
         var without = Make(factory, None);
 
-        (withReason.Type, withReason.Reason).ShouldBe((type, Some(Reason)));
+        (withReason.Type, withReason.Reason).ShouldBe((type, Some(_reason)));
         (without.Type, without.Reason).ShouldBe((type, Option<ModerationReason>.None));
-        (without.Actor, without.User, without.Guild).ShouldBe((System, User, Guild));
+        (without.Actor, without.User, without.Guild).ShouldBe((System: _system, User: _user, Guild: _guild));
     }
 
     private static NewSin Make(string factory, Option<ModerationReason> reason) => factory switch
     {
-        "Mute" => NewSin.Mute(System, User, Guild, At, reason),
-        "Ban" => NewSin.Ban(System, User, Guild, At, reason),
-        "Kick" => NewSin.Kick(System, User, Guild, At, reason),
+        "Mute" => NewSin.Mute(_system, _user, _guild, _at, reason),
+        "Ban" => NewSin.Ban(_system, _user, _guild, _at, reason),
+        "Kick" => NewSin.Kick(_system, _user, _guild, _at, reason),
         _ => throw new ArgumentOutOfRangeException(nameof(factory))
     };
 }

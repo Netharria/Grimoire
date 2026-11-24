@@ -18,8 +18,8 @@ public sealed class EffectGuardTests
     private readonly TestEnv _env = new();
     private int _runs;
 
-    private Eff<GrimoireRuntime, LanguageExt.Unit> Counted =>
-        Eff<GrimoireRuntime, LanguageExt.Unit>.Lift(() =>
+    private Eff<GrimoireRuntime, Unit> Counted =>
+        Eff<GrimoireRuntime, Unit>.Lift(() =>
         {
             this._runs++;
             return unit;
@@ -49,7 +49,7 @@ public sealed class EffectGuardTests
     [Fact]
     public async Task AGuardedFailure_FailsOnlyWhenItRuns()
     {
-        var failure = Eff<GrimoireRuntime, LanguageExt.Unit>.Fail(new Invalid("no"));
+        var failure = Eff<GrimoireRuntime, Unit>.Fail(new Invalid("no"));
 
         (await this._env.Run(Effect.When(true, failure))).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("no");
         (await this._env.Run(Effect.When(false, failure))).ShouldSucceed();

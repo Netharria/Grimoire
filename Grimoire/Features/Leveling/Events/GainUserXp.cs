@@ -219,7 +219,7 @@ public sealed partial class GainUserXp(
     }
 
     // Closed DMs are common and expected, so this is not a warning.
-    [LoggerMessage(LogLevel.Information, "Failure to send reward message Reward: {roleId} Message: {message}")]
+    [LoggerMessage(LogLevel.Information, "Failure to send reward message Reward: {RoleId} Message: {Message}")]
     static partial void LogRewardMessageFailure(ILogger logger, Exception ex, RoleId roleId, string? message);
 
     [LoggerMessage(LogLevel.Warning, "Could not load leveling settings for guild {GuildId}: {Reason}")]

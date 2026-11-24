@@ -12,7 +12,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
-using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Functional.Telemetry;
 

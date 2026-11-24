@@ -8,20 +8,15 @@
 using System.Text.Json;
 using Grimoire.Settings;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
 /// <summary>The bridge for unported callers (spec 3.1, section 2.5), over <see cref="FakeSettings" />.</summary>
 public sealed class SettingsModuleBridgeTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly ModeratorId Moderator = new(30);
+    private static readonly GuildId _guild = new(10);
+    private static readonly ModeratorId _moderator = new(30);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private readonly Journal _journal = new();
@@ -38,16 +33,16 @@ public sealed class SettingsModuleBridgeTests
     [Fact]
     public async Task General_IsOn_WithoutARead()
     {
-        (await this._module.IsModuleEnabled(Module.General, Guild, Token)).ShouldSucceed().ShouldBeTrue();
+        (await this._module.IsModuleEnabled(Module.General, _guild, Token)).ShouldSucceed().ShouldBeTrue();
         this._journal.Entries.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task ARead_GoesThroughTheCapability()
     {
-        this._settings.Has(Guild, new ModuleStates { MessageLog = true });
+        this._settings.Has(_guild, new ModuleStates { MessageLog = true });
 
-        (await this._module.IsModuleEnabled(Module.MessageLog, Guild, Token)).ShouldSucceed().ShouldBeTrue();
+        (await this._module.IsModuleEnabled(Module.MessageLog, _guild, Token)).ShouldSucceed().ShouldBeTrue();
         this._journal.Entries.ShouldBe(["settings.read Modules"]);
     }
 
@@ -56,7 +51,7 @@ public sealed class SettingsModuleBridgeTests
     {
         this._settings.Fails(new Unavailable("down"));
 
-        (await this._module.IsModuleEnabled(Module.Leveling, Guild, Token)).ShouldFail().ShouldBeOfType<Unavailable>()
+        (await this._module.IsModuleEnabled(Module.Leveling, _guild, Token)).ShouldFail().ShouldBeOfType<Unavailable>()
             .Message.ShouldBe("down");
     }
 
@@ -66,8 +61,8 @@ public sealed class SettingsModuleBridgeTests
         // The old reply helpers show an error's message; a defect's is an exception's.
         this._settings.Fails(Error.New(new JsonException("bad document")));
 
-        var error = (await this._module.GetAutoPardonDuration(Guild, Token)).ShouldFail().ShouldBeOfType<Unavailable>();
-        error.Message.ShouldBe($"Failed when retrieving the Moderation settings for guild {Guild}");
+        var error = (await this._module.GetAutoPardonDuration(_guild, Token)).ShouldFail().ShouldBeOfType<Unavailable>();
+        error.Message.ShouldBe($"Failed when retrieving the Moderation settings for guild {_guild}");
         var (level, _, exception) = this._logger.Entries.ShouldHaveSingleItem();
         level.ShouldBe(Microsoft.Extensions.Logging.LogLevel.Error);
         exception.ShouldBeOfType<JsonException>();
@@ -76,30 +71,30 @@ public sealed class SettingsModuleBridgeTests
     [Fact]
     public async Task AWrite_IsByTheModerator_AndUnchangedCarriesNoWording()
     {
-        (await this._module.SetModuleState(Module.Leveling, Guild, Moderator, true, Token)).ShouldBeSaved();
-        (await this._module.SetModuleState(Module.Leveling, Guild, Moderator, true, Token)).ShouldBeUnchanged();
+        (await this._module.SetModuleState(Module.Leveling, _guild, _moderator, true, Token)).ShouldBeSaved();
+        (await this._module.SetModuleState(Module.Leveling, _guild, _moderator, true, Token)).ShouldBeUnchanged();
 
-        this._settings.Versions<ModuleStates>(Guild).ShouldHaveSingleItem().Provenance
-            .ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(Moderator);
+        this._settings.Versions<ModuleStates>(_guild).ShouldHaveSingleItem().Provenance
+            .ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(_moderator);
     }
 
     [Fact]
     public async Task IgnoringNothing_IsUnchanged_WithoutAWrite()
     {
-        (await this._module.IgnoreXpAsync(Guild, Moderator, new System.Collections.Generic.HashSet<XpTarget>(), Token)).ShouldBeUnchanged();
+        (await this._module.IgnoreXpAsync(_guild, _moderator, new HashSet<XpTarget>(), Token)).ShouldBeUnchanged();
         this._journal.Entries.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task RemovingNoDiagnosticsIgnores_IsNotFound()
-        => (await this._module.RemoveDiagnosticsIgnoredItemsAsync(Guild, Moderator,
+        => (await this._module.RemoveDiagnosticsIgnoredItemsAsync(_guild, _moderator,
                 [new DiagnosticsTarget.Role(new RoleId(1))], Token))
             .ShouldFail().ShouldBeOfType<NotFound>().Message.ShouldBe("None of those roles or members are ignored.");
 
     [Fact]
     public async Task ShouldLogMessage_InAGuildWithTheMessageLogOff_IsFalse_WithoutReadingTheOverrides()
     {
-        (await this._module.ShouldLogMessage(new ChannelId(1), Guild, new Dictionary<ChannelId, ChannelId?>(), Token))
+        (await this._module.ShouldLogMessage(new ChannelId(1), _guild, new Dictionary<ChannelId, ChannelId?>(), Token))
             .ShouldSucceed().ShouldBeFalse();
         this._journal.Entries.ShouldBe(["settings.read Modules"]);
     }

@@ -7,8 +7,6 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +22,7 @@ namespace Grimoire.IntegrationTests.Logging;
 [Collection("Test collection")]
 public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly FakePluralKit _pluralKit = new();
     private readonly FakeUser _webhook = new(1_100_000_000_000_006_001, "Alice", IsBot: true);
@@ -60,7 +58,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         (await GrimoireTestBot.EventuallyAsync(this.LinksAsync, links => links.Count > 0)).ShouldHaveSingleItem()
             .ShouldBe((proxy, original, "abcde", "fghij"));
-        (await this.DeleteLoggedWithinAsync(NothingHappensWindow)).ShouldBeFalse();
+        (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
         this._pluralKit.Lookups.ShouldContain($"messages/{original}");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -78,7 +76,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         this._bot.DeleteMessage(original, this.Channel);
 
-        (await this.DeleteLoggedWithinAsync(NothingHappensWindow)).ShouldBeFalse();
+        (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
         this._pluralKit.Lookups.ShouldContain($"messages/{original}");
         (await this.LinksAsync()).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();

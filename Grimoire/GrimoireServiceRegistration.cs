@@ -172,7 +172,7 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<LogSettingsCommands>();
 
                     // Moderation
-                    extension.AddCommands<Features.Moderation.Ban.Ban>();
+                    extension.AddCommands<Ban>();
                     extension.AddCommands<Unban>();
                     extension.AddCommands<LockCommand>();
                     extension.AddCommands<UnlockCommand>();

@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
@@ -18,7 +17,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 [Collection("Test collection")]
 public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -64,7 +63,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
                                                                     && request.Path == $"channels/{this.Guild.General.Id}/messages",
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>CC-35: Forget's name goes through the name converter, so a space is a DSharpPlus parse error.</summary>

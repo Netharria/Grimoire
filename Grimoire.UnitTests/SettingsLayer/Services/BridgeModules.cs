@@ -6,9 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings;
-using Grimoire.Settings.Services;
 using Grimoire.UnitTests.Functional.Fakes;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Grimoire.UnitTests.SettingsLayer.Services;

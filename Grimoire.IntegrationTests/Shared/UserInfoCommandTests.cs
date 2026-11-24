@@ -6,9 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
@@ -22,10 +19,10 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly Module[] SectionModules = [Module.UserLog, Module.Leveling, Module.Moderation];
+    private static readonly Module[] _sectionModules = [Module.UserLog, Module.Leveling, Module.Moderation];
 
     /// <summary>The User Log section makes the command throw (KI-23), so most tests leave that module off.</summary>
-    private static readonly Module[] WorkingSectionModules = [Module.Leveling, Module.Moderation];
+    private static readonly Module[] _workingSectionModules = [Module.Leveling, Module.Moderation];
 
     private GrimoireTestBot _bot = null!;
 
@@ -37,7 +34,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     {
         await database.ResetDatabase();
         this._bot = await GrimoireTestBot.StartAsync(database);
-        foreach (var module in WorkingSectionModules)
+        foreach (var module in _workingSectionModules)
             await this._bot.SetModuleAsync(module, true);
     }
 
@@ -138,7 +135,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
         XpTarget ignored = new XpTarget.Member(new UserId(this.Guild.User1.Id));
         (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id),
-            new System.Collections.Generic.HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
+            new HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
 
         Field(await this.UserInfoAsync(this.Guild.User1), "Can Gain Xp").ShouldBe("No");
     }
@@ -149,7 +146,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     {
         XpTarget ignored = new XpTarget.Role(new RoleId(this.Guild.ModeratorRoleId));
         (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id),
-            new System.Collections.Generic.HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
+            new HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
 
         Field(await this.UserInfoAsync(this.Guild.Moderator), "Can Gain Xp").ShouldBe("No");
     }
@@ -194,7 +191,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [InlineData(Module.Moderation, new[] { "Warns", "Mutes", "Bans" })]
     public async Task EachSection_AppearsOnlyWithItsModule(Module module, string[] fields)
     {
-        foreach (var other in WorkingSectionModules.Where(other => other != module))
+        foreach (var other in _workingSectionModules.Where(other => other != module))
             await this._bot.SetModuleAsync(other, false);
 
         FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", .. fields]);
@@ -204,7 +201,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task UserLogSection_AppearsWithItsModule()
     {
-        foreach (var other in WorkingSectionModules)
+        foreach (var other in _workingSectionModules)
             await this._bot.SetModuleAsync(other, false);
         await this._bot.SetModuleAsync(Module.UserLog, true);
 
@@ -215,7 +212,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task WithEverySectionDisabled_ShowsOnlyTheJoinDate()
     {
-        foreach (var module in WorkingSectionModules)
+        foreach (var module in _workingSectionModules)
             await this._bot.SetModuleAsync(module, false);
 
         FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On"]);

@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
 
@@ -23,7 +21,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection("Test collection")]
 public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -62,7 +60,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         {
             var leveling = await SettingsRows.LatestParsed<LevelingConfig>(settings, this.GuildId, Token);
             await SettingsRows.AddNextVersion(settings, this.GuildId,
-                leveling with { XpGainAmount = Grimoire.Settings.Domain.Values.XpGainAmount.FromDatabase(40) }, Token);
+                leveling with { XpGainAmount = Settings.Domain.Values.XpGainAmount.FromDatabase(40) }, Token);
         }
 
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "still cached");
@@ -105,7 +103,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.Guild.GetMember(this.Guild.Admin).RoleIds),
             roles => roles.Contains(this.Guild.KickerRoleId));
         this.Guild.GetMember(this.Guild.Admin).RoleIds.ShouldContain(this.Guild.KickerRoleId);
-        (await this.EarnedAsync(this.Guild.User1, 1, NothingHappensWindow)).ShouldBeEmpty();
+        (await this.EarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
     }
 
@@ -125,7 +123,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "earns again");
 
         (await this.EarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem();
-        (await this.EarnedAsync(this.Guild.User1, 2, NothingHappensWindow)).Count.ShouldBe(1);
+        (await this.EarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
     }
 
     private Task<List<EarnedXp>> EarnedAsync(FakeUser user, int count, TimeSpan? window = null)

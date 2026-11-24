@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -99,7 +98,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         var (command, options) = module switch
         {
             "moderation" => ("ban", new[] { SlashOption.User("user", this.Guild.User1) }),
-            "leveling" => ("level", System.Array.Empty<SlashOption>()),
+            "leveling" => ("level", Array.Empty<SlashOption>()),
             "commands" => ("commands", [SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))]),
             "message log" => ("log", [SlashOption.Group("message", SlashOption.Subcommand("view"))]),
             "user log" => ("log", [SlashOption.Group("user", SlashOption.Subcommand("view"))]),
@@ -138,7 +137,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
 
         ShouldBeModulesView(await this.ViewModulesAs(this.Guild.Admin));
         (await this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin, SlashOption.Subcommand("set",
-                SlashOption.Enum("module", Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments.Moderation),
+                SlashOption.Enum("module", Features.Shared.Commands.ModuleCommands.ModuleArguments.Moderation),
                 SlashOption.Boolean("enable", true))))
             .Description.ShouldBe("Enabled Moderation");
     }

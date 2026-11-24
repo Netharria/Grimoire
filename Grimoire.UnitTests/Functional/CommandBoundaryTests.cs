@@ -12,7 +12,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -24,16 +23,16 @@ namespace Grimoire.UnitTests.Functional;
 /// <summary>Spec 1.2, section 4: one test per row of the command table, run against the fake runtime.</summary>
 public sealed class CommandBoundaryTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly DateTimeOffset RanAt = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly GuildId _guild = new(10);
+    private static readonly DateTimeOffset _ranAt = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly Reply Done =
-        Reply.Of(GrimoireColor.Purple, "done").Logged(Guild, GuildLogType.Moderation, RanAt);
+    private static readonly Reply _done =
+        Reply.Of(GrimoireColor.Purple, "done").Logged(_guild, GuildLogType.Moderation, _ranAt);
 
     private readonly TestEnv _env = new();
     private bool _acted;
 
-    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, Guild, new ChannelId(20),
+    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
         new UserId(30), DiscordPermissions.None, DateTimeOffset.UnixEpoch);
 
     private static Invocation Text { get; } = Slash with { Kind = InvocationKind.Text };
@@ -50,7 +49,7 @@ public sealed class CommandBoundaryTests
         Eff<CommandRuntime, Reply>.Lift(() =>
         {
             this._acted = true;
-            return Done;
+            return _done;
         });
 
     private Func<int, Eff<CommandRuntime, Reply>> Fails(Error error) =>
@@ -67,7 +66,7 @@ public sealed class CommandBoundaryTests
     {
         (await this.Run(Slash, Privacy.Public, Valid)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
-        this._env.Command.Calls.ShouldBe([new Deferred(Delivery.Public), new Replied(Delivery.Public, Done.Embed, [])]);
+        this._env.Command.Calls.ShouldBe([new Deferred(Delivery.Public), new Replied(Delivery.Public, _done.Embed, [])]);
         this._env.Journal.Entries.ShouldBe(["deferred", "replied", "guild log gate Moderation", "guild log"]);
         this._env.Alerts.Sent.ShouldBeEmpty();
     }
@@ -156,7 +155,7 @@ public sealed class CommandBoundaryTests
         await this.Run(Text, Privacy.PrivateByDirectMessage, Valid);
 
         this._env.Command.Calls.ShouldBe([
-            new Deferred(Delivery.DirectMessage), new Replied(Delivery.DirectMessage, Done.Embed, [])
+            new Deferred(Delivery.DirectMessage), new Replied(Delivery.DirectMessage, _done.Embed, [])
         ]);
     }
 
@@ -233,7 +232,7 @@ public sealed class CommandBoundaryTests
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Discriminator.ShouldBe("Probe");
-        alert.GuildId.ShouldBe(Guild);
+        alert.GuildId.ShouldBe(_guild);
         alert.Message.ShouldBe($"Probe could not reach a dependency [Id `{FakeTelemetry.Id}`]: Settings database down.");
         alert.Exception.ShouldBeOfType<TimeoutException>();
         this._env.Command.Calls[1].ShouldBeOfType<Refused>().Embed.Description
@@ -294,7 +293,7 @@ public sealed class CommandBoundaryTests
     {
         var outcome = await this.Run(Slash, Privacy.Public, Valid,
             _ => from missing in Eff<CommandRuntime, int>.Lift(() => Option<int>.None.ToFin())
-                 select Done);
+                 select _done);
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
     }
@@ -304,7 +303,7 @@ public sealed class CommandBoundaryTests
     {
         var outcome = await this.Run(Slash, Privacy.Public, Valid,
             _ => from member in Effect.Require<CommandRuntime, int>(None, new NotFound("That member left."))
-                 select Done);
+                 select _done);
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
     }
@@ -428,6 +427,6 @@ public sealed class CommandBoundaryTests
     {
         await this.Run(Slash, Privacy.Public, Valid);
 
-        this._env.GuildLog.Sent.ShouldHaveSingleItem().ShouldBe(Done.Log.Case.ShouldBeOfType<GuildLogMessage>());
+        this._env.GuildLog.Sent.ShouldHaveSingleItem().ShouldBe(_done.Log.Case.ShouldBeOfType<GuildLogMessage>());
     }
 }

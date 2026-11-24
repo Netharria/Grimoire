@@ -7,8 +7,6 @@
 
 using Duration = Grimoire.Enums.Duration;
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;

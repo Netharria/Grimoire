@@ -136,7 +136,7 @@ public sealed partial class FakeDiscordRest
     /// <summary>Call under <c>_lock</c>.</summary>
     private ulong StoreWebhookMessage(string token, JsonObject? body)
     {
-        var channelId = this._channelOfToken.TryGetValue(token, out var channel) ? channel : this._guild.General.Id;
+        var channelId = this._channelOfToken.TryGetValue(token, out var channel) ? channel : this.Guild.General.Id;
         var message = this.MessageJson(channelId, body);
         message["flags"] = this._deferredFlagsOfToken.Remove(token, out var deferredFlags) && deferredFlags is not null
             ? deferredFlags

@@ -11,7 +11,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.PluralKit;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using LanguageExt.Common;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,8 +22,8 @@ namespace Grimoire.IntegrationTests.Shared.PluralKit;
 /// </summary>
 public sealed class LivePluralKitTests : IAsyncDisposable
 {
-    private static readonly FakeUser Sender = new(1_100_000_000_000_007_001, "pk");
-    private static readonly FakeGuild Guild = new();
+    private static readonly FakeUser _sender = new(1_100_000_000_000_007_001, "pk");
+    private static readonly FakeGuild _guild = new();
 
     private readonly FakePluralKit _pluralKit = new();
     private readonly ServiceProvider _services;
@@ -62,7 +61,7 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     [Fact]
     public async Task AKnownMessage_IsRead_ByEitherId_UnderTheV2Path()
     {
-        this._pluralKit.AddProxy(100, 200, Sender, Guild, "abcde", "fghij");
+        this._pluralKit.AddProxy(100, 200, _sender, _guild, "abcde", "fghij");
 
         foreach (var id in new ulong[] { 100, 200 })
         {

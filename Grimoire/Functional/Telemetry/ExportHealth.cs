@@ -22,7 +22,7 @@ namespace Grimoire.Functional.Telemetry;
 internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimeProvider time)
     : EventListener, IHostedService
 {
-    private static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _every = TimeSpan.FromMinutes(1);
     private readonly ConcurrentDictionary<(string Source, int Id), DateTimeOffset> _lastWritten = [];
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -47,7 +47,7 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
 
         var key = (eventData.EventSource.Name, eventData.EventId);
         var now = time.GetUtcNow();
-        if (this._lastWritten.TryGetValue(key, out var last) && now - last < Every)
+        if (this._lastWritten.TryGetValue(key, out var last) && now - last < _every)
             return;
         this._lastWritten[key] = now;
 

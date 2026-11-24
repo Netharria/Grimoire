@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Moderation;

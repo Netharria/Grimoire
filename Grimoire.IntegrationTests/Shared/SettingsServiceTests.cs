@@ -10,8 +10,6 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;

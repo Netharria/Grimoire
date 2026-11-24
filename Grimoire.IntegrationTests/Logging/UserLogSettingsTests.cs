@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Enums;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
@@ -156,7 +154,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         => this.UserAsync(SlashOption.Subcommand("set",
         [
             SlashOption.Enum("setting", setting), SlashOption.Enum("option", option),
-            .. channel is null ? System.Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
+            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
         ]));
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)

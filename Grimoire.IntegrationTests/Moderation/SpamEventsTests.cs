@@ -7,9 +7,6 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
@@ -27,8 +24,8 @@ namespace Grimoire.IntegrationTests.Moderation;
 public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string SpamReason = "Auto mod: Spam detected.";
-    private static readonly TimeSpan HandlersSettle = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan BetweenMessages = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan _handlersSettle = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _betweenMessages = TimeSpan.FromMilliseconds(50);
 
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
@@ -148,7 +145,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         foreach (var text in new[] { "look at this", "and this one", "seriously everyone" })
         {
             ids.Add(this._bot.SendMessageMentioning(this.Guild.User1, this.Guild.General, $"{text} {mentions}", mentioned));
-            await Task.Delay(BetweenMessages, TestContext.Current.CancellationToken);
+            await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
 
         await this.ShouldBeSpamAtAsync(ids, 2);
@@ -162,7 +159,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         foreach (var word in new[] { "a", "b", "c", "d", "e", "f", "g" })
         {
             ids.Add(this._bot.SendMessage(this.Guild.User1, this.Guild.General, word));
-            await Task.Delay(BetweenMessages, TestContext.Current.CancellationToken);
+            await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
 
         await this.ShouldBeSpamAtAsync(ids, 6);
@@ -174,7 +171,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var text = string.Join('\n', Enumerable.Range(1, 40).Select(line => $"line {line}"));
         var first = this._bot.SendMessage(this.Guild.User1, this.Guild.General, text);
-        await Task.Delay(BetweenMessages, TestContext.Current.CancellationToken);
+        await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         var second = this._bot.SendMessage(this.Guild.User1, this.Guild.General, text);
 
         await this.ShouldBeSpamAtAsync([first, second], 1);
@@ -287,7 +284,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         var notice = await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>() is { } description && description.Contains("nobody was muted", StringComparison.Ordinal));
         notice["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem", situation);
-        await Task.Delay(HandlersSettle, TestContext.Current.CancellationToken);
+        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse(situation);
@@ -346,7 +343,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task Points_AreForgottenOnRestart()
     {
         await this.SendDifferentMessagesAsync(this.Guild.General, "one", "two", "three", "four", "five");
-        await Task.Delay(HandlersSettle, TestContext.Current.CancellationToken);
+        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
 
         await this.RestartAsync();
         await this.SendDifferentMessagesAsync(this.Guild.General, "six", "seven", "eight", "nine", "ten");
@@ -435,7 +432,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         for (var i = 0; i < 4; i++)
         {
             this._bot.SendMessage(user, channel, "buy cheap gold now");
-            await Task.Delay(BetweenMessages, TestContext.Current.CancellationToken);
+            await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
     }
 
@@ -444,7 +441,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         foreach (var text in texts)
         {
             this._bot.SendMessage(this.Guild.User1, channel, text);
-            await Task.Delay(BetweenMessages, TestContext.Current.CancellationToken);
+            await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
     }
 
@@ -454,7 +451,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.WaitForSpamMuteLogAsync(1);
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
                                                             && request.Path == $"channels/{this.Guild.General.Id}/messages/{ids[spamIndex]}");
-        await Task.Delay(HandlersSettle, TestContext.Current.CancellationToken);
+        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
         this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Delete && request.Path.Contains("/messages/", StringComparison.Ordinal))
             .ShouldHaveSingleItem();
         await using var dbContext = database.CreateDbContext();
@@ -493,7 +490,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private async Task ShouldNotBeFilteredAsync()
     {
-        await Task.Delay(HandlersSettle, TestContext.Current.CancellationToken);
+        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
         this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal));

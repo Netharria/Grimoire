@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,7 +19,7 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection("Test collection")]
 public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -107,7 +105,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
                                                                 | FakeGuild.EmbedLinksPermission | FakeGuild.ManageGuildPermission);
         await this._bot.ConfigureModerationAsync();
 
-        this._bot.Gateway.Dispatch("INVITE_DELETE", new System.Text.Json.Nodes.JsonObject
+        this._bot.Gateway.Dispatch("INVITE_DELETE", new JsonObject
         {
             ["channel_id"] = FakeUser.Snowflake(this.Guild.General.Id),
             ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
@@ -232,7 +230,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
                                                                     && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated",
-            NothingHappensWindow)).ShouldBeFalse();
+            _nothingHappensWindow)).ShouldBeFalse();
     }
 
     /// <summary>A member the bot has never seen gets history rows when they join.</summary>

@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.SpamFilter.Commands;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.Settings.Domain.Documents;

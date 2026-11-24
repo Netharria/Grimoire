@@ -23,7 +23,7 @@ public sealed class DapperTypeHandlerTests
     static DapperTypeHandlerTests() => DapperTypeHandlers.Register();
 
     /// <summary>Value types without a <c>FromDatabase</c> factory, read through <c>Create</c>.</summary>
-    private static readonly Type[] CreateOnly =
+    private static readonly Type[] _createOnly =
     [
         typeof(Username), typeof(AttachmentUrl), typeof(AvatarFileName), typeof(InviteCode), typeof(InviteUrl)
     ];
@@ -38,7 +38,7 @@ public sealed class DapperTypeHandlerTests
         var factories = domain.Where(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
             .Any(method => method.Name is "FromDatabase" or "ParseFromDatabase"));
         // The settings values (XpGainAmount and the rest) live in Grimoire.Settings and go away with TD-6 (2.2).
-        return new TheoryData<Type>(ids.Concat(factories).Concat(CreateOnly).Distinct());
+        return new TheoryData<Type>(ids.Concat(factories).Concat(_createOnly).Distinct());
     }
 
     [Theory]

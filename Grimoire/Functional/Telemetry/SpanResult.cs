@@ -44,7 +44,7 @@ public static class SpanResult
 
     public static SpanEnd OfError(Error error, bool shuttingDown)
     {
-        var outcome = Boundary.Outcome.Classify(error, shuttingDown);
+        var outcome = Outcome.Classify(error, shuttingDown);
         if (outcome is CommandOutcome.Cancelled)
             return new SpanEnd(outcome.ToString(), false, Tags.Empty, None, None);
 
@@ -52,7 +52,7 @@ public static class SpanResult
         if (!IsFault(outcome))
             return new SpanEnd(outcome.ToString(), false, tags, None, None);
 
-        var worst = Boundary.Outcome.WorstOf(error, shuttingDown);
+        var worst = Outcome.WorstOf(error, shuttingDown);
         var exception = Boundary<Runtime.GrimoireRuntime>.ExceptionOf(worst);
         var errorType = outcome is CommandOutcome.Defect
             ? exception.Map(value => value.GetType().Name).IfNone(nameof(CommandOutcome.Defect))
@@ -72,8 +72,8 @@ public static class TelemetryTags
 {
     public static Tags Of(Error error, bool shuttingDown = false)
     {
-        var worst = Boundary.Outcome.WorstOf(error, shuttingDown);
-        var outcome = Boundary.Outcome.Classify(error, shuttingDown);
+        var worst = Outcome.WorstOf(error, shuttingDown);
+        var outcome = Outcome.Classify(error, shuttingDown);
         var tags = Tags.Of((TelemetryNames.Outcome, outcome.ToString()));
 
         if (worst is Forbidden forbidden)

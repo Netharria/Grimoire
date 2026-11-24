@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Net;
-using System.Text.Json.Nodes;
 using DSharpPlus.Extensions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -23,7 +22,7 @@ namespace Grimoire.IntegrationTests.Shared.Boundary;
 [Collection("Test collection")]
 public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan NothingHappensWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly RecordingAlerts _alerts = new();
     private readonly BoundaryProbeWorkerControl _worker = new();
@@ -167,7 +166,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
             && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     [Fact]
@@ -177,7 +176,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         var post = await this._bot.Rest.WaitForRequestAsync(this.IsDirectMessageTo(this.Guild.User1));
         DescriptionOf(post).ShouldBe(BoundaryProbeCommands.Ok);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, NothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
     [Fact]

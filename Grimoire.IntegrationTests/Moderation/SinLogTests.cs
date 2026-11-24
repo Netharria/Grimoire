@@ -6,8 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.SinAdmin.Commands;
-using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -255,7 +253,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         => this._bot.RunSlashCommandAndWaitAsync("sin_log", invoker,
         [
             SlashOption.Enum("type", type),
-            .. user is null ? System.Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
+            .. user is null ? Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
         ]);
 
     /// <summary>Seeds a sin, with each reason added a minute apart so the last one is the newest.</summary>
