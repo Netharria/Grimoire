@@ -39,9 +39,9 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private async Task<Fin<A>> Run<A>(Eff<GrimoireRuntime, A> effect)
     {
-        using var envIO = EnvIO.New(token: TestContext.Current.CancellationToken);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         return await effect.RunAsync(new GrimoireRuntime(this._bot.Services.GetRequiredService<GrimoireEnv>()),
-            envIO);
+            linked.Env);
     }
 
     private int Requests(HttpMethod method, string path) =>

@@ -35,8 +35,9 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
 
     private async Task<Fin<A>> RunEffect<A>(Eff<GrimoireRuntime, A> effect)
     {
-        using var envIO = EnvIO.New(token: TestContext.Current.CancellationToken);
-        return await effect.RunAsync(new GrimoireRuntime(this._bot.Services.GetRequiredService<GrimoireEnv>()), envIO);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+        return await effect.RunAsync(new GrimoireRuntime(this._bot.Services.GetRequiredService<GrimoireEnv>()),
+            linked.Env);
     }
 
     [Fact]

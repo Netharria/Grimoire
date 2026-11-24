@@ -181,10 +181,10 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Delay = TimeSpan.FromSeconds(5);
         using var shutdown = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        using var envIO = EnvIO.New(token: shutdown.Token);
+        using var linked = LinkedEnvIO.To(shutdown.Token);
 
         var result = await DeletedMessageLookup<GrimoireRuntime>.Run(_original, this.Fresh)
-            .RunAsync(this._env.Runtime, envIO);
+            .RunAsync(this._env.Runtime, linked.Env);
 
         result.ShouldFail().Is(Errors.Cancelled).ShouldBeTrue();
         this._env.Log.Entries.ShouldBeEmpty();

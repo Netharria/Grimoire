@@ -50,9 +50,9 @@ public sealed class LivePluralKitTests : IAsyncDisposable
 
     private async Task<Fin<Option<PluralKitMessage>>> GetAsync(ulong id)
     {
-        using var envIO = EnvIO.New(token: TestContext.Current.CancellationToken);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         return await this.PluralKit.GetMessage(new MessageId(id)).Map(Fin.Succ).Catch(error => Fin.Fail<Option<PluralKitMessage>>(error))
-            .As().RunAsync(envIO);
+            .As().RunAsync(linked.Env);
     }
 
     private static PluralKitProblem ProblemOf(Error error)

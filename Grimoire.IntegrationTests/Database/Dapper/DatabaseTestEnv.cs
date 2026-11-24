@@ -60,8 +60,8 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
 
     public async Task<Fin<A>> Run<A>(Eff<DatabaseRuntime, A> effect, CancellationToken token = default)
     {
-        using var envIO = EnvIO.New(token: token);
-        return await effect.RunAsync(new DatabaseRuntime(this.Database), envIO);
+        using var linked = LinkedEnvIO.To(token);
+        return await effect.RunAsync(new DatabaseRuntime(this.Database), linked.Env);
     }
 
     public async ValueTask DisposeAsync()
