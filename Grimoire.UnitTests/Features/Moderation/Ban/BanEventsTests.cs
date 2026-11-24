@@ -56,8 +56,8 @@ public sealed class BanAddedTests
 
         this._env.Journal.Entries.ShouldNotContain(Audit);
         (Value(this.Parameters, "Actor"), Value(this.Parameters, "At"), Value(this.Parameters, "Reason"),
-            Value(this.Parameters, "Type")).ShouldBe(((object?)(long)Moderator.Value, (object?)At, (object?)"spam",
-            (object?)(int)SinType.Ban));
+            Value(this.Parameters, "Type")).ShouldBe(((long)Moderator.Value, At, "spam",
+            (int)SinType.Ban));
         (await this._env.Run(BanHandoff<GrimoireRuntime>.AwaitRecorded(pending, TimeSpan.Zero))).ShouldSucceed()
             .ShouldBeSome().ShouldBe(SinNumber);
         (Field(this.Logged, "Sin Id"), Field(this.Logged, "Moderator"), Field(this.Logged, "Notified"))
@@ -76,7 +76,7 @@ public sealed class BanAddedTests
         await this.Handle().ShouldSucceed();
 
         (Value(this.Parameters, "Actor"), Value(this.Parameters, "Reason"), Value(this.Parameters, "At"))
-            .ShouldBe(((object?)31L, (object?)"manual", (object?)this._env.Clock.Now));
+            .ShouldBe((31L, "manual", this._env.Clock.Now));
         Field(this.Logged, "Moderator").ShouldBe("<@31>");
         FieldNames(this.Logged).ShouldNotContain("Notified");
         this.Source.ShouldBe("audit_log");
@@ -103,7 +103,7 @@ public sealed class BanAddedTests
         await this.Handle().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldContain(GetBan);
-        (Value(this.Parameters, "Actor"), Value(this.Parameters, "Reason")).ShouldBe((null, (object?)"spam bot"));
+        (Value(this.Parameters, "Actor"), Value(this.Parameters, "Reason")).ShouldBe((null, "spam bot"));
         FieldNames(this.Logged).ShouldNotContain("Moderator");
         this.Source.ShouldBe("unattributed");
     }

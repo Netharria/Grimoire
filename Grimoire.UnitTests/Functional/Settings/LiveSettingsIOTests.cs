@@ -60,8 +60,8 @@ public sealed class LiveSettingsIOTests : IDisposable
 
     private async Task<Fin<A>> Run<A>(Eff<GrimoireRuntime, A> effect)
     {
-        using var envIO = EnvIO.New();
-        return await effect.RunAsync(this.Runtime, envIO);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+        return await effect.RunAsync(this.Runtime, linked.Env);
     }
 
     private Task<Fin<ModuleStates>> Read() => this.Run(Settings<GrimoireRuntime>.Read<ModuleStates>(_guild));

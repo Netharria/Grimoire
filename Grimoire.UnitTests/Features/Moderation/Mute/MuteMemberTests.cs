@@ -135,13 +135,13 @@ public sealed class MuteMemberTests
         (await this.Mute(Some(Muted(false)))).ShouldSucceed();
 
         (Parameter(this._env, "Sins.Insert", "Type"), Parameter(this._env, "Sins.Insert", "At"))
-            .ShouldBe(((object?)(int)SinType.Mute, (object?)At));
+            .ShouldBe(((int)SinType.Mute, At));
         (Parameter(this._env, MuteSql.InsertPendingName, "Sin"), Parameter(this._env, MuteSql.InsertPendingName, "SetAt"),
                 Parameter(this._env, MuteSql.InsertPendingName, "EndTime"),
                 Parameter(this._env, MuteSql.InsertPendingName, "LeasedUntil"),
                 Parameter(this._env, MuteSql.InsertPendingName, "Role"))
-            .ShouldBe(((object?)SinNumber, (object?)At, (object?)At.AddMinutes(10), (object?)At.AddSeconds(30),
-                (object?)MuteRole));
+            .ShouldBe((SinNumber, At, At.AddMinutes(10), At.AddSeconds(30),
+                MuteRole));
     }
 
     [Fact]

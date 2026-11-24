@@ -467,7 +467,7 @@ public sealed class LockDetailTests
         recorded.Retry.NextAttempt.ShouldBe(Some(At + OutboxSchedule.Lease));
         (recorded.PreviouslyAllowed.Permissions, recorded.PreviouslyDenied.Permissions).ShouldBe((2048L, 64L));
         (recorded.State, recorded.EndTime, recorded.Reason).ShouldBe((new ItemState.Pending(), At.AddHours(2),
-            (ModerationReason?)ModerationReason.FromDatabase("raid")));
+            ModerationReason.FromDatabase("raid")));
     }
 
     [Fact]

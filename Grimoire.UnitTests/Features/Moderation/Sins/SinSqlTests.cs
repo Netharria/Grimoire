@@ -30,7 +30,7 @@ public sealed class SinSqlTests
             None)).Parameters!;
 
         (Value(parameters, "Type"), Value(parameters, "Actor"), Value(parameters, "Reason"))
-            .ShouldBe(((object?)(int)SinType.Kick, (object?)null, (object?)null));
+            .ShouldBe(((int)SinType.Kick, null, null));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class SinSqlTests
         var parameters = SinSql.Insert(NewSin.Warn(new ModerationActor.Moderator(new ModeratorId(30)), new UserId(1),
             new GuildId(2), _at, ModerationReason.Create("be nice").ShouldSucceed())).Parameters!;
 
-        (Value(parameters, "Actor"), Value(parameters, "Reason")).ShouldBe(((object?)30L, (object?)"be nice"));
+        (Value(parameters, "Actor"), Value(parameters, "Reason")).ShouldBe((30L, "be nice"));
     }
 
     private static object? Value(object parameters, string name) =>

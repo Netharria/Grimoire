@@ -303,7 +303,7 @@ public sealed class LockArgumentsTests
 
     [Fact]
     public void NoChannel_IsTheCurrentOne() =>
-        LockArguments.Assemble(_here, None, default, null).ShouldBe((new TargetInput.Known(_here), (string?)null));
+        LockArguments.Assemble(_here, None, default, null).ShouldBe((new TargetInput.Known(_here), null));
 
     [Fact]
     public void TextWithAChannelFirst_IsThatId() =>

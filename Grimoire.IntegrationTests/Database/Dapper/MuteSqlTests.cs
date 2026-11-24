@@ -82,7 +82,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var stored = (await this.All()).ShouldHaveSingleItem();
         stored.ShouldBe(mute);
         (stored.State, stored.SetAt, stored.EndTime, stored.MuteRoleId)
-            .ShouldBe((new ItemState.Pending(), _at, _at.AddMinutes(10), (RoleId?)_role));
+            .ShouldBe((new ItemState.Pending(), _at, _at.AddMinutes(10), _role));
         stored.Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddSeconds(30)), None));
         await using var db = factory.CreateDbContext();
         var sin = await db.Sins.SingleAsync(Token);

@@ -32,6 +32,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     private readonly string _name = $"Grimoire.Tests.{Guid.NewGuid():N}";
     private readonly ActivitySource _source;
     private readonly ITelemetryIO _telemetry;
+    private readonly List<LinkedEnvIO> _envs = [];
 
     public LiveTelemetryIOTests()
     {
@@ -65,10 +66,23 @@ public sealed class LiveTelemetryIOTests : IDisposable
 
     public void Dispose()
     {
+        foreach (var linked in this._envs)
+            linked.Dispose();
         this._listener.Dispose();
         this._meterListener.Dispose();
         this._metrics.Dispose();
         this._source.Dispose();
+    }
+
+    /// <summary>
+    ///     An <c>EnvIO</c> for one run, cancelled with the test (xUnit1051) through <see cref="LinkedEnvIO" />, never
+    ///     <c>EnvIO.New(token:)</c> (spec 3.1). Disposed with the test class.
+    /// </summary>
+    private EnvIO NewEnv()
+    {
+        var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+        this._envs.Add(linked);
+        return linked.Env;
     }
 
     private static Operation Root => Operation.Event("ProbeHandler", None);
@@ -93,7 +107,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task AChild_NestsUnderItsParent_AcrossAwaits()
     {
-        var current = await this.Span(Root, this.Span(Call, CurrentAfterAYield())).RunAsync(EnvIO.New());
+        var current = await this.Span(Root, this.Span(Call, CurrentAfterAYield())).RunAsync(this.NewEnv());
 
         current.ShouldBe("db Probe.Read");
         this.Ended("db Probe.Read").ParentSpanId.ShouldBe(this.Ended("event ProbeHandler").SpanId);
@@ -114,7 +128,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
             .Timeout(TimeSpan.FromSeconds(10))
             .Bind(inRetry => CurrentAfterAYield().Fork().Bind(fork => fork.Await).Map(inFork => (inRetry, inFork)));
 
-        var (inRetry, inFork) = await this.Span(Root, body).RunAsync(EnvIO.New());
+        var (inRetry, inFork) = await this.Span(Root, body).RunAsync(this.NewEnv());
 
         inRetry.ShouldBe("db Probe.Read");
         inFork.ShouldBe("event ProbeHandler");
@@ -124,7 +138,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task TheSpan_IsNoLongerCurrent_AfterItEnds()
     {
-        await this.Span(Root, CurrentAfterAYield()).RunAsync(EnvIO.New());
+        await this.Span(Root, CurrentAfterAYield()).RunAsync(this.NewEnv());
 
         Activity.Current.ShouldBeNull();
     }
@@ -134,7 +148,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     {
         using var ambient = new Activity("ambient").Start();
 
-        await this.Span(Root, CurrentAfterAYield()).RunAsync(EnvIO.New());
+        await this.Span(Root, CurrentAfterAYield()).RunAsync(this.NewEnv());
 
         this.Ended("event ProbeHandler").TraceId.ShouldNotBe(ambient.TraceId);
         Activity.Current.ShouldBe(ambient);
@@ -143,7 +157,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task TheErrorId_IsTheRootsTraceId()
     {
-        var id = await this.Span(Root, this.Span(Call, this._telemetry.ErrorId)).RunAsync(EnvIO.New());
+        var id = await this.Span(Root, this.Span(Call, this._telemetry.ErrorId)).RunAsync(this.NewEnv());
 
         id.ShouldBe(this.Ended("event ProbeHandler").TraceId.ToHexString());
         id.Length.ShouldBe(32);
@@ -152,7 +166,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task OutsideAnySpan_TheErrorId_IsTenRandomHexCharacters()
     {
-        var id = await this._telemetry.ErrorId.RunAsync(EnvIO.New());
+        var id = await this._telemetry.ErrorId.RunAsync(this.NewEnv());
 
         id.ShouldMatch("^[0-9a-f]{10}$");
     }
@@ -163,7 +177,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
         var outage = DatabaseErrors.Classify(new TimeoutException(), Sql.Read("Probe.Read", "SELECT 1"), false,
             "db:5432", CancellationToken.None);
 
-        var result = await this.Span(Root, this.Span(Call, IO.fail<int>(outage))).Try().Run().RunAsync(EnvIO.New());
+        var result = await this.Span(Root, this.Span(Call, IO.fail<int>(outage))).Try().Run().RunAsync(this.NewEnv());
 
         result.ShouldFail().ShouldBeSameAs(outage);
         var span = this.Ended("db Probe.Read");
@@ -176,7 +190,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task ARefusal_LeavesTheStatusUnset()
     {
-        await this.Span(Root, this.Span(Call, IO.fail<int>(new NotFound("gone")))).Try().Run().RunAsync(EnvIO.New());
+        await this.Span(Root, this.Span(Call, IO.fail<int>(new NotFound("gone")))).Try().Run().RunAsync(this.NewEnv());
 
         var span = this.Ended("db Probe.Read");
         span.Status.ShouldBe(ActivityStatusCode.Unset);
@@ -186,7 +200,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task ARoot_CarriesItsTags_AndTheRootMarker()
     {
-        await this.Span(Operation.Event("ProbeHandler", new GuildId(10)), IO.pure(unit)).RunAsync(EnvIO.New());
+        await this.Span(Operation.Event("ProbeHandler", new GuildId(10)), IO.pure(unit)).RunAsync(this.NewEnv());
 
         var span = this.Ended("event ProbeHandler");
         span.Kind.ShouldBe(ActivityKind.Consumer);
@@ -201,7 +215,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
         var body = this._telemetry.Event(TelemetryNames.RetryEvent, Tags.Of((TelemetryNames.Attempt, 2)))
             .Bind(_ => this._telemetry.Tag(Tags.Of((TelemetryNames.WorkerItems, 4))));
 
-        await this.Span(Root, body).RunAsync(EnvIO.New());
+        await this.Span(Root, body).RunAsync(this.NewEnv());
 
         var span = this.Ended("event ProbeHandler");
         span.Events.ShouldContain(@event => @event.Name == TelemetryNames.RetryEvent);
@@ -212,7 +226,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     public async Task ACallsDuration_IsRecorded_EvenWhenItsSpanIsNotSampled()
     {
         // No parent: the sampler drops the span, as for a bridge's call.
-        await this.Span(Call, IO.fail<int>(new NotFound("gone"))).Try().Run().RunAsync(EnvIO.New());
+        await this.Span(Call, IO.fail<int>(new NotFound("gone"))).Try().Run().RunAsync(this.NewEnv());
 
         this._ended.ShouldBeEmpty();
         var (_, _, tags) = this._measured.Single(measurement => measurement.Instrument == TelemetryNames.CallDuration);
@@ -226,9 +240,9 @@ public sealed class LiveTelemetryIOTests : IDisposable
     {
         await this.Span(Operation.WorkerTick("Probe"),
                 this.Span(Operation.WorkerItem("Probe", "a"), IO.pure(unit)))
-            .RunAsync(EnvIO.New());
-        await this.Span(Root, IO.pure(unit)).RunAsync(EnvIO.New());
-        await this.Span(Operation.Command(Invocations.Slash, TimeSpan.Zero), IO.pure(unit)).RunAsync(EnvIO.New());
+            .RunAsync(this.NewEnv());
+        await this.Span(Root, IO.pure(unit)).RunAsync(this.NewEnv());
+        await this.Span(Operation.Command(Invocations.Slash, TimeSpan.Zero), IO.pure(unit)).RunAsync(this.NewEnv());
 
         var instruments = this._measured.Select(measurement => measurement.Instrument).ToArray();
         instruments.ShouldBe([TelemetryNames.WorkerItemsCounter, TelemetryNames.WorkerTickDuration,
@@ -239,7 +253,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
     public async Task ACounter_IsAdded()
     {
         await this._telemetry.Count(Counter.GuildIssues, Tags.Of((TelemetryNames.IssueCode, "BOT-PERM")))
-            .RunAsync(EnvIO.New());
+            .RunAsync(this.NewEnv());
 
         var (_, value, tags) = this._measured.Single(measurement => measurement.Instrument == TelemetryNames.GuildIssues);
         value.ShouldBe(1);

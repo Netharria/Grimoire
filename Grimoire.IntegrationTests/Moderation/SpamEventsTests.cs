@@ -415,7 +415,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
             return;
         var setting = option switch
         {
-            "Always" => (Option<SpamFilterOverrideOption>)SpamFilterOverrideOption.AlwaysFilter,
+            "Always" => SpamFilterOverrideOption.AlwaysFilter,
             "Never" => SpamFilterOverrideOption.NeverFilter,
             _ => Option<SpamFilterOverrideOption>.None
         };

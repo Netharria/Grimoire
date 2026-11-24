@@ -198,7 +198,7 @@ public sealed class TelemetryTagsTests
     [Fact]
     public void ARefusalByOurRules_HasOnlyItsOutcome()
         => TelemetryTags.Of(new Invalid("You can't warn <@123>.")).Items.ShouldBe(
-            [(TelemetryNames.Outcome, (object)"Invalid")]);
+            [(TelemetryNames.Outcome, "Invalid")]);
 
     /// <summary>No tag value holds a message, or a piece of one (defect 9).</summary>
     private static void NoValueQuotes(Tags tags, params string[] texts)

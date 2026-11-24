@@ -94,7 +94,7 @@ public sealed class UnmuteMemberTests
         reply.Log.IsSome.ShouldBeTrue();
         this._env.Discord.RoleChanges.Single().Reason.ShouldBe(Some("Unmuted by mod"));
         (Parameter(this._env, MuteSql.RemoveName, "By"), Parameter(this._env, MuteSql.RemoveName, "At"))
-            .ShouldBe(((object?)new ModeratorId(Moderator.Value), (object?)At));
+            .ShouldBe((new ModeratorId(Moderator.Value), At));
         this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Description
             .ShouldBe("You have been unmuted in **Test Server** by <@30>");
     }

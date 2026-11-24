@@ -301,13 +301,13 @@ public sealed class TestEnv
 
     public async Task<Fin<A>> Run<A>(Eff<CommandRuntime, A> effect)
     {
-        using var envIO = EnvIO.New();
-        return await effect.RunAsync(this.CommandRuntime, envIO);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+        return await effect.RunAsync(this.CommandRuntime, linked.Env);
     }
 
     public async Task<Fin<A>> Run<A>(Eff<GrimoireRuntime, A> effect)
     {
-        using var envIO = EnvIO.New();
-        return await effect.RunAsync(this.Runtime, envIO);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+        return await effect.RunAsync(this.Runtime, linked.Env);
     }
 }

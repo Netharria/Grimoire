@@ -54,7 +54,7 @@ public sealed class KickMemberTests
         var dm = this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem();
         (dm.Author!.Name, dm.Description).ShouldBe(("Kicked", "You have been kicked from **Test Server** for rude"));
         var parameters = this._env.Database.Calls.ShouldHaveSingleItem().Parameters!;
-        (Value(parameters, "Type"), Value(parameters, "At")).ShouldBe(((object?)(int)SinType.Kick, (object?)At));
+        (Value(parameters, "Type"), Value(parameters, "At")).ShouldBe(((int)SinType.Kick, At));
     }
 
     [Fact]
