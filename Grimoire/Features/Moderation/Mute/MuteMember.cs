@@ -111,9 +111,8 @@ public static class MuteMember<RT>
                 .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail))
         from role in Effect.OrNone(Discord<RT>.GetRole(request.Call.Guild, muteRole))
         from found in Effect.Require<RT, RoleSnapshot>(role, new NotFound(RoleDeleted))
-        from __ in BotRank.CanGive(request.Call.Acting, found)
-            ? Effect.Done<RT>()
-            : Eff<RT, Unit>.Fail(RoleAboveTheBot(request.Call.Guild))
+        from __ in Effect.Unless(BotRank.CanGive(request.Call.Acting, found),
+            Eff<RT, Unit>.Fail(RoleAboveTheBot(request.Call.Guild)))
         from mute in MuteActions<RT>.Record(
             NewSin.Mute(request.Call.Acting.Actor, request.Target.Id, request.Call.Guild, request.Call.At,
                 request.Reason),

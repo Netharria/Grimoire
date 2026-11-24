@@ -14,7 +14,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-
 /// <summary>The checks <c>/Lock</c> and <c>/Unlock</c> share (spec 3.5, sections 2.1 and 2.3).</summary>
 public static class LockChecks
 {
@@ -46,7 +45,13 @@ public static class LockChecks<RT>
     ///     <c>NotFound</c> (spec 3.5, section 2.1.1); a kind that can't be locked is <c>Invalid</c>.
     /// </summary>
     public static Eff<RT, LockTarget> Resolve(GuildId guild, TargetInput input) =>
-        from channel in input switch
+        from channel in ChannelOf(guild, input)
+        from target in Effect.Validated<RT, LockTarget>(LockTarget.Of(channel))
+        select target;
+
+    /// <summary>A known channel as it is; a text id looked up, and kept only if it's this server's.</summary>
+    private static Eff<RT, ChannelSnapshot> ChannelOf(GuildId guild, TargetInput input) =>
+        input switch
         {
             TargetInput.Known(var known) => Eff<RT, ChannelSnapshot>.Pure(known),
             TargetInput.ById(var id) =>
@@ -56,16 +61,13 @@ public static class LockChecks<RT>
                     LockChecks.NotInThisServer(id))
                 select inGuild,
             _ => throw new UnreachableException($"Unhandled target {input}.")
-        }
-        from target in Effect.Validated<RT, LockTarget>(LockTarget.Of(channel))
-        select target;
+        };
 
     /// <summary>The moderator needs Manage Messages in the target, not only where they ran the command (M-4).</summary>
     public static Eff<RT, Unit> Moderator(GuildId guild, LockTarget target, UserId moderator) =>
         from permissions in Discord<RT>.PermissionsIn(guild, target.Snapshot.Id, moderator)
-        from _ in LockPermissions.ModeratorCan(permissions)
-            ? Effect.Done<RT>()
-            : Eff<RT, Unit>.Fail(LockPermissions.ModeratorRefusal(target.Snapshot.Id))
+        from _ in Effect.Unless(LockPermissions.ModeratorCan(permissions),
+            Eff<RT, Unit>.Fail(LockPermissions.ModeratorRefusal(target.Snapshot.Id)))
         select unit;
 
     /// <summary>
@@ -74,16 +76,24 @@ public static class LockChecks<RT>
     /// </summary>
     public static Eff<RT, Seq<OverwriteSnapshot>> Bot(GuildId guild, LockTarget target, MemberSnapshot bot) =>
         from inTarget in Discord<RT>.PermissionsIn(guild, target.Snapshot.Id, bot.User.Id)
-        from inParent in target is LockTarget.Channel && target.Snapshot.Parent.Case is ChannelId parent
-            ? Discord<RT>.PermissionsIn(guild, parent, bot.User.Id).Map(Some)
-            : Eff<RT, Option<DiscordPermissions>>.Pure(None)
-        from overwrites in target is LockTarget.Channel
-            ? Discord<RT>.GetOverwrites(guild, target.Snapshot.Id)
-            : Eff<RT, Seq<OverwriteSnapshot>>.Pure([])
+        from inParent in InParent(guild, target, bot)
+        from overwrites in OverwritesOf(guild, target)
         from _ in LockPermissions.BotLacks(target, inTarget, bot.Permissions, inParent,
                 Overwrites.BotAllows(overwrites, bot))
             .Match(
                 Some: missing => Eff<RT, Unit>.Fail(LockPermissions.BotRefusal(guild, target.Snapshot.Id, missing)),
                 None: Effect.Done<RT>)
         select overwrites;
+
+    /// <summary>The bot's permissions in a channel's category, which the overwrite rule reads (OQ-6).</summary>
+    private static Eff<RT, Option<DiscordPermissions>> InParent(GuildId guild, LockTarget target, MemberSnapshot bot) =>
+        target is LockTarget.Channel && target.Snapshot.Parent.Case is ChannelId parent
+            ? Discord<RT>.PermissionsIn(guild, parent, bot.User.Id).Map(Some)
+            : Eff<RT, Option<DiscordPermissions>>.Pure(None);
+
+    /// <summary>A channel's overwrites; a thread has none of its own, so there's nothing to read.</summary>
+    private static Eff<RT, Seq<OverwriteSnapshot>> OverwritesOf(GuildId guild, LockTarget target) =>
+        target is LockTarget.Channel
+            ? Discord<RT>.GetOverwrites(guild, target.Snapshot.Id)
+            : Eff<RT, Seq<OverwriteSnapshot>>.Pure([]);
 }

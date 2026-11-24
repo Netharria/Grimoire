@@ -168,9 +168,9 @@ public static class MuteActions<RT>
     /// </summary>
     public static Eff<RT, MuteApplication> Give(Mute mute, MemberSnapshot member, RoleId role, string auditReason) =>
         Settled(
-            from _ in MuteRoles.Holds(member, role)
-                ? Effect.Done<RT>()
-                : Discord<RT>.GrantRole(mute.GuildId, mute.UserId, role, Optional(auditReason).Filter(text => text.Length > 0))
+            from _ in Effect.Unless(MuteRoles.Holds(member, role),
+                Discord<RT>.GrantRole(mute.GuildId, mute.UserId, role,
+                    Optional(auditReason).Filter(text => text.Length > 0)))
             from at in Clock<RT>.UtcNow
             from activated in ActivateIfPending(mute, at)
             select (MuteApplication)new MuteApplication.Applied(at, activated));

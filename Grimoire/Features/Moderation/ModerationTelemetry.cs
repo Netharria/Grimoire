@@ -14,7 +14,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation;
 
-
 /// <summary>The telemetry every moderation action adds (spec 3.2, section 7). Both tags are bounded.</summary>
 public static class ModerationTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {

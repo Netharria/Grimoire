@@ -78,10 +78,14 @@ public static class GuildLogs<RT> where RT : Has<Eff<RT>, IGuildLogIO>, Has<Eff<
     /// </summary>
     public static Eff<RT, Unit> Post(GuildId guild, GuildLogType type, Eff<RT, GuildLogMessage> build) =>
         from logged in Trait.Bind(log => log.IsLogged(guild, type))
-        from _ in logged
-            ? build.Bind(message => Trait.Bind(log => log.Enqueue(message)))
-            : Telemetry<RT>.Count(Counter.GuildLogSkipped, Tags.Of((TelemetryNames.GuildLogType, type.ToString())))
+        from _ in EnqueueOrSkip(logged, type, build)
         select unit;
+
+    /// <summary>The log, built and queued, when someone will see it; otherwise only the skip is counted.</summary>
+    private static Eff<RT, Unit> EnqueueOrSkip(bool logged, GuildLogType type, Eff<RT, GuildLogMessage> build) =>
+        logged
+            ? build.Bind(message => Trait.Bind(log => log.Enqueue(message)))
+            : Telemetry<RT>.Count(Counter.GuildLogSkipped, Tags.Of((TelemetryNames.GuildLogType, type.ToString())));
 
     /// <summary>A message that's already built.</summary>
     public static Eff<RT, Unit> Post(GuildLogMessage message) =>
@@ -224,10 +228,15 @@ public static class PluralKit<RT>
     public static Eff<RT, ProxyLookup> Lookup(MessageId deleted, DateTimeOffset createdAt) =>
         from pluralKit in Trait
         from now in Clock<RT>.UtcNow
-        from result in pluralKit.IsEnabled && PluralKitWindow.ShouldAsk(createdAt, now)
-            ? Telemetry<RT>.Span(Operation.PluralKit(), Ask(pluralKit, deleted), lookup => lookup.GetType().Name)
-            : Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotAsked())
+        from result in AskIfDue(pluralKit, deleted, createdAt, now)
         select result;
+
+    /// <summary>Asks only when PluralKit is on and the message is young enough to be a proxy's original.</summary>
+    private static Eff<RT, ProxyLookup> AskIfDue(IPluralKitIO pluralKit, MessageId deleted, DateTimeOffset createdAt,
+        DateTimeOffset now) =>
+        pluralKit.IsEnabled && PluralKitWindow.ShouldAsk(createdAt, now)
+            ? Telemetry<RT>.Span(Operation.PluralKit(), Ask(pluralKit, deleted), lookup => lookup.GetType().Name)
+            : Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotAsked());
 
     private static Eff<RT, ProxyLookup> Ask(IPluralKitIO pluralKit, MessageId deleted) =>
         TelemetryTrait.Bind(telemetry => Eff<RT, Option<PluralKitMessage>>.LiftIO(
@@ -428,6 +437,20 @@ public static class Effect
 {
     /// <summary>An effect that does nothing, for the branch that has no work.</summary>
     public static Eff<RT, Unit> Done<RT>() => Eff<RT, Unit>.Pure(unit);
+
+    /// <summary>
+    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> holds. Use it for a query step
+    ///     instead of <c>condition ? effect : Done()</c>: a conditional there is target-typed, which Rider reports as
+    ///     an ambiguous <c>SelectMany</c> although the compiler picks the <c>Eff</c> overload. The effect is built
+    ///     either way, which costs nothing: an <c>Eff</c> does no work until it runs.
+    /// </summary>
+    public static Eff<RT, Unit> When<RT>(bool condition, Eff<RT, Unit> effect) => condition ? effect : Done<RT>();
+
+    /// <summary>
+    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> doesn't hold. See
+    ///     <see cref="When{RT}" />.
+    /// </summary>
+    public static Eff<RT, Unit> Unless<RT>(bool condition, Eff<RT, Unit> effect) => condition ? Done<RT>() : effect;
 
     /// <summary>Runs <paramref name="effect" /> on the value if there is one; otherwise does nothing.</summary>
     public static Eff<RT, Unit> ForSome<RT, A>(Option<A> option, Func<A, Eff<RT, Unit>> effect) =>

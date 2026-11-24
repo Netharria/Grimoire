@@ -160,10 +160,9 @@ public static class LockActions<RT>
     public static Eff<RT, LockApplication> Set(ChannelLock channelLock, DiscordPermissions lockSet, Overwrite current,
         string auditReason) =>
         OutboxSteps<RT>.Settled(
-            from _ in LockPermissions.IsLocked(current, lockSet)
-                ? Effect.Done<RT>()
-                : Discord<RT>.SetEveryoneOverwrite(channelLock.GuildId, channelLock.ChannelId,
-                    LockPermissions.Locked(current, lockSet), auditReason)
+            from _ in Effect.Unless(LockPermissions.IsLocked(current, lockSet),
+                Discord<RT>.SetEveryoneOverwrite(channelLock.GuildId, channelLock.ChannelId,
+                    LockPermissions.Locked(current, lockSet), auditReason))
             from at in Clock<RT>.UtcNow
             from activated in ActivateIfPending(channelLock, at)
             select (LockApplication)new LockApplication.Applied(at, activated),
@@ -194,11 +193,11 @@ public static class LockActions<RT>
             return Effect.Done<RT>();
 
         return from current in EveryoneOf(channelLock.GuildId, channelLock.ChannelId)
-            from _ in LockPermissions.IsRestored(current, CapturedOverwrite.Of(channelLock), target.LockSet)
-                ? Effect.Done<RT>()
-                : Discord<RT>.SetEveryoneOverwrite(channelLock.GuildId, channelLock.ChannelId,
+            from _ in Effect.Unless(
+                LockPermissions.IsRestored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
+                Discord<RT>.SetEveryoneOverwrite(channelLock.GuildId, channelLock.ChannelId,
                     LockPermissions.Restored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
-                    auditReason)
+                    auditReason))
             select unit;
     }
 

@@ -36,9 +36,8 @@ public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     /// <summary>Tags the root span with how the role went, and counts an activation.</summary>
     public static Eff<RT, Unit> Applied(MuteApplication application, string via) =>
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MuteApplication, MuteTelemetry.Of(application))))
-        from __ in application is MuteApplication.Applied { Activated: true }
-            ? Transition("activated", via)
-            : Effect.Done<RT>()
+        from __ in Effect.When(application is MuteApplication.Applied { Activated: true },
+            Transition("activated", via))
         select unit;
 
     /// <summary>A mute changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>

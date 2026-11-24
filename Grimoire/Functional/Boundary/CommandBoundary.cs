@@ -167,15 +167,20 @@ public static class CommandBoundary<RT>
         from shuttingDown in Boundary<RT>.ShuttingDown
         let outcome = Outcome.Classify(error, shuttingDown)
         let refuseVia = RefusalDelivery(invocation.Kind, delivery)
-        from result in outcome switch
+        from result in Respond(invocation, refuseVia, outcome, error)
+        from __ in BotRefusals<RT>.Report(error, Category)
+        select outcome;
+
+    /// <summary>A refusal gets its reasons, a shutdown only a log line, anything else the generic reply.</summary>
+    private static Eff<RT, Unit> Respond(Invocation invocation, Delivery refuseVia, CommandOutcome outcome,
+        Error error) =>
+        outcome switch
         {
             _ when Outcome.IsRefusal(outcome) => Refused(invocation, refuseVia, error),
             CommandOutcome.Cancelled => Log<RT>.Information(Category,
                 "Command {Command} was cancelled by shutdown", invocation.Command),
             _ => Crashed(invocation, refuseVia, outcome, error)
-        }
-        from __ in BotRefusals<RT>.Report(error, Category)
-        select outcome;
+        };
 
     /// <summary>
     ///     Every refusal and the generic reply are ephemeral on slash, even for a public command (Q3). A text command

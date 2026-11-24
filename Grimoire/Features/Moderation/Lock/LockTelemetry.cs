@@ -14,7 +14,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-
 /// <summary>The telemetry the lock effects add (spec 3.5, section 7). Every tag is bounded.</summary>
 public static class LockTelemetry
 {
@@ -42,9 +41,8 @@ public static class LockTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     public static Eff<RT, Unit> Applied(LockApplication application, string via, string kind) =>
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.LockApplication, LockTelemetry.Of(application)),
             (TelemetryNames.LockKind, kind)))
-        from __ in application is LockApplication.Applied { Activated: true }
-            ? Transition("activated", via, kind)
-            : Effect.Done<RT>()
+        from __ in Effect.When(application is LockApplication.Applied { Activated: true },
+            Transition("activated", via, kind))
         select unit;
 
     /// <summary>A lock changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>

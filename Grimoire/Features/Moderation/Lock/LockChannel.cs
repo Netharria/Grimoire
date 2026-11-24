@@ -111,16 +111,21 @@ public static class LockChannel<RT>
         from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
         from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
         from overwrites in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
-        from application in target switch
-        {
-            LockTarget.Channel channel => LockTheChannel(request, channel, overwrites),
-            LockTarget.Thread => LockTheThread(request, target),
-            _ => throw new UnreachableException($"Unhandled lock target {target}.")
-        }
+        from application in LockTheTarget(request, target, overwrites)
         from __ in ModerationTelemetry<RT>.Acted(Action)
         from ___ in LockTelemetry<RT>.Applied(application, LockTelemetry.ViaCommand, LockTelemetry.KindOf(target))
         select Reply.Of(LockEmbeds.Locked(request, target, application))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    /// <summary>A channel's lock sets its overwrite; a thread's is enforced from the index.</summary>
+    private static Eff<RT, LockApplication> LockTheTarget(LockRequest request, LockTarget target,
+        Seq<OverwriteSnapshot> overwrites) =>
+        target switch
+        {
+            LockTarget.Channel channel => LockTheChannel(request, channel, overwrites),
+            LockTarget.Thread => LockTheThread(request, target),
+            _ => throw new UnreachableException($"Unhandled lock target {target}.")
+        };
 
     /// <summary>
     ///     Captures @everyone's lock bits, records the lock, then sets the overwrite. A lock on a locked channel keeps
@@ -134,12 +139,15 @@ public static class LockChannel<RT>
         return from channelLock in LockActions<RT>.Record(new NewChannelLock(Order(request, target),
                 captured.Allowed, captured.Denied))
             from application in LockActions<RT>.Set(channelLock, target.LockSet, current, request.AuditReason)
-            from _ in application is LockApplication.ChannelGone
-                ? Db<RT>.Execute(LockSql.ExpireChannel(channelLock, request.Call.At, Some(ItemFailure.TargetGone)))
-                    .Map(_ => unit)
-                : Effect.Done<RT>()
+            from _ in EndIfGone(channelLock, application, request.Call.At)
             select application;
     }
+
+    /// <summary>The channel was deleted before its overwrite was set: the lock ends at once, with TargetGone.</summary>
+    private static Eff<RT, Unit> EndIfGone(ChannelLock channelLock, LockApplication application, DateTimeOffset at) =>
+        Effect.When<RT>(application is LockApplication.ChannelGone,
+            Db<RT>.Execute(LockSql.ExpireChannel(channelLock, at, Some(ItemFailure.TargetGone)))
+                .Map(rows => unit));
 
     /// <summary>A thread lock changes nothing in Discord: it's Active from the commit (OQ-1), in the index at once.</summary>
     private static Eff<RT, LockApplication> LockTheThread(LockRequest request, LockTarget target) =>

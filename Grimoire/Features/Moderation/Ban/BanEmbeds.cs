@@ -9,7 +9,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Ban;
 
-
 /// <summary>The ban and unban embeds (spec 3.3, section 3.6). Pure.</summary>
 public static class BanEmbeds
 {

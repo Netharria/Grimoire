@@ -38,7 +38,7 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
         // Before the guild download there's nothing the bot can reach: today's "keep for later".
-        from _ in guilds.IsEmpty ? Effect.Done<GrimoireRuntime>() : this.Process(guilds)
+        from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> Process(Seq<GuildId> guilds) =>
@@ -47,21 +47,34 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
         from threadRows in Db<GrimoireRuntime>.Query<LockSql.ThreadLockRecord>(LockSql.ThreadDue(now, guilds, Limit))
         let channelLocks = channelRows.Map(row => row.ToLock())
         let threadLocks = threadRows.Map(row => row.ToLock())
-        from _ in Eff<GrimoireRuntime, Unit>.Lift(() =>
+        from _ in this.RecordBacklog(channelLocks, threadLocks, now)
+        from __ in this.ProcessChannels(channelLocks, now)
+        from ___ in this.ExpireThreads(threadLocks, now)
+        select unit;
+
+    /// <summary>The backlog gauge: how many locks of each kind wait to be applied or lifted.</summary>
+    private Eff<GrimoireRuntime, Unit> RecordBacklog(Seq<ChannelLock> channelLocks, Seq<ThreadLock> threadLocks,
+        DateTimeOffset now) =>
+        Eff<GrimoireRuntime, Unit>.Lift(() =>
         {
             var work = channelLocks.Map(channelLock => LockWork.Decide(channelLock, now));
             backlog.Record(OutboxBacklog.ChannelLockKind, work.Count(item => item is LockWork.Apply),
                 work.Count(item => item is LockWork.Lift));
             backlog.Record(OutboxBacklog.ThreadLockKind, 0, threadLocks.Count);
             return unit;
-        })
-        from __ in channelLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, channelLock) => done.Bind(_ =>
+        });
+
+    /// <summary>Each due channel lock as its own item, one after another.</summary>
+    private Eff<GrimoireRuntime, Unit> ProcessChannels(Seq<ChannelLock> channelLocks, DateTimeOffset now) =>
+        channelLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, channelLock) => done.Bind(_ =>
             this.Items.Item($"channel lock {channelLock.ChannelId.Value}",
-                LockProcessing<GrimoireRuntime>.Process(channelLock, now))))
-        from ___ in threadLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, threadLock) => done.Bind(_ =>
+                LockProcessing<GrimoireRuntime>.Process(channelLock, now))));
+
+    /// <summary>Each ended thread lock as its own item, one after another.</summary>
+    private Eff<GrimoireRuntime, Unit> ExpireThreads(Seq<ThreadLock> threadLocks, DateTimeOffset now) =>
+        threadLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, threadLock) => done.Bind(_ =>
             this.Items.Item($"thread lock {threadLock.ChannelId.Value}",
-                LockProcessing<GrimoireRuntime>.Expire(threadLock, now))))
-        select unit;
+                LockProcessing<GrimoireRuntime>.Expire(threadLock, now))));
 }
 
 /// <summary>
@@ -94,18 +107,17 @@ public static class LockProcessing<RT>
         from rows in Db<RT>.Execute(LockSql.ExpireThread(threadLock, now,
             channel.IsNone ? Some(ItemFailure.TargetGone) : None))
         from _ in ThreadLocks<RT>.Remove(threadLock.GuildId, threadLock.ChannelId)
-        from __ in rows == 1
-            ? from counted in LockTelemetry<RT>.Transition("expired", Via, LockTelemetry.Thread)
-              from announced in Effect.ForSome(channel, found => Announce(threadLock.GuildId, found, now))
-              select unit
-            : Effect.Done<RT>()
+        from __ in Effect.When(rows == 1,
+            from counted in LockTelemetry<RT>.Transition("expired", Via, LockTelemetry.Thread)
+            from announced in Effect.ForSome(channel, found => Announce(threadLock.GuildId, found, now))
+            select unit)
         select unit;
 
     private static Eff<RT, Unit> AfterApply(ChannelLock channelLock, LockApplication application, DateTimeOffset now) =>
         application switch
         {
             LockApplication.Applied applied =>
-                from _ in applied.Activated ? LockTelemetry<RT>.Transition("activated", Via, Channel) : Effect.Done<RT>()
+                from _ in Effect.When(applied.Activated, LockTelemetry<RT>.Transition("activated", Via, Channel))
                 from __ in Log(channelLock.GuildId, now, LockEmbeds.NowInForceLog(channelLock.ChannelId))
                 select unit,
             // A deleted channel can't be locked, and never will be: the lock ends now.
@@ -116,24 +128,31 @@ public static class LockProcessing<RT>
                 Some: stored =>
                     from _ in Failed(channelLock,
                         OutboxSchedule.NextApply(channelLock.Retry.Attempts + 1, now, channelLock.EndTime), stored)
-                    from __ in stored is ItemFailure.Refused
-                        ? Report(GuildIssueCatalog.CannotLockChannel(channelLock.GuildId, channelLock.ChannelId))
-                        : Effect.Done<RT>()
-                    from ___ in stored is ItemFailure.Defect ? Eff<RT, Unit>.Fail(error) : Effect.Done<RT>()
+                    from __ in Effect.When(stored is ItemFailure.Refused,
+                        Report(GuildIssueCatalog.CannotLockChannel(channelLock.GuildId, channelLock.ChannelId)))
+                    from ___ in Effect.When(stored is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
                     select unit),
             _ => throw new UnreachableException($"Unhandled lock application {application}.")
         };
+
+    /// <summary>
+    ///     Expired by this restore: say so (in the log for a lock that never applied, in the channel otherwise). Not
+    ///     expired: a newer lock replaced it meanwhile, so that one's bits go back on.
+    /// </summary>
+    private static Eff<RT, Unit> AfterRestore(ChannelLock channelLock, ChannelSnapshot channel, bool expired,
+        DateTimeOffset now) =>
+        expired
+            ? channelLock.State is ItemState.Pending
+                ? Log(channelLock.GuildId, now, LockEmbeds.EndedUnappliedLog(channelLock.ChannelId))
+                : Announce(channelLock.GuildId, channel, now)
+            : ReapplyNewer(channelLock, now);
 
     private static Eff<RT, Unit> AfterLift(ChannelLock channelLock, RestoreOutcome outcome, DateTimeOffset now) =>
         outcome switch
         {
             RestoreOutcome.Restored(var channel) =>
                 from expired in Expire(channelLock, now, None)
-                from _ in expired
-                    ? channelLock.State is ItemState.Pending
-                        ? Log(channelLock.GuildId, now, LockEmbeds.EndedUnappliedLog(channelLock.ChannelId))
-                        : Announce(channelLock.GuildId, channel, now)
-                    : ReapplyNewer(channelLock, now)
+                from _ in AfterRestore(channelLock, channel, expired, now)
                 select unit,
             // MOD-182: nothing to restore, and no one to tell.
             RestoreOutcome.ChannelGone => Expire(channelLock, now, Some(ItemFailure.TargetGone)).Map(_ => unit),
@@ -150,17 +169,15 @@ public static class LockProcessing<RT>
             Some: next => Failed(channelLock, next, failure),
             None: () =>
                 from expired in Expire(channelLock, now, Some(failure))
-                from __ in expired
-                    ? GuildLogs<RT>.Post(channelLock.GuildId, GuildLogType.Moderation,
+                from __ in Effect.When(expired,
+                    GuildLogs<RT>.Post(channelLock.GuildId, GuildLogType.Moderation,
                         Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(channelLock.GuildId,
                             GuildLogType.Moderation, now, LockEmbeds.GaveUpLog(channelLock.ChannelId, failure),
-                            GrimoireColor.Red, "Lock ended")))
-                    : Effect.Done<RT>()
+                            GrimoireColor.Red, "Lock ended"))))
                 select unit)
-        from __ in failure is ItemFailure.Refused
-            ? Report(GuildIssueCatalog.CannotUnlockChannel(channelLock.GuildId, channelLock.ChannelId))
-            : Effect.Done<RT>()
-        from ___ in failure is ItemFailure.Defect ? Eff<RT, Unit>.Fail(error) : Effect.Done<RT>()
+        from __ in Effect.When(failure is ItemFailure.Refused,
+            Report(GuildIssueCatalog.CannotUnlockChannel(channelLock.GuildId, channelLock.ChannelId)))
+        from ___ in Effect.When(failure is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
         select unit;
 
     /// <summary>
@@ -181,11 +198,10 @@ public static class LockProcessing<RT>
     /// </summary>
     private static Eff<RT, bool> Expire(ChannelLock channelLock, DateTimeOffset now, Option<ItemFailure> why) =>
         from rows in Db<RT>.Execute(LockSql.ExpireChannel(channelLock, now, why))
-        from _ in rows == 1
-            ? LockTelemetry<RT>.Transition(
+        from _ in Effect.When(rows == 1,
+            LockTelemetry<RT>.Transition(
                 why.Exists(failure => failure is ItemFailure.Refused or ItemFailure.Defect) ? "gave_up" : "expired",
-                Via, Channel)
-            : Effect.Done<RT>()
+                Via, Channel))
         select rows == 1;
 
     private static Eff<RT, Unit> Failed(ChannelLock channelLock, DateTimeOffset next, ItemFailure failure) =>
@@ -200,13 +216,12 @@ public static class LockProcessing<RT>
     ///     messages, so it's the mod log only. The channel post never fails the expiry, and isn't retried (Q25).
     /// </summary>
     private static Eff<RT, Unit> Announce(GuildId guild, ChannelSnapshot channel, DateTimeOffset now) =>
-        from _ in channel.Type is DiscordChannelType.Category or DiscordChannelType.GuildForum
-            or DiscordChannelType.GuildMedia
-            ? Effect.Done<RT>()
-            : Boundary<RT>.Quietly(
+        from _ in Effect.Unless(channel.Type is DiscordChannelType.Category or DiscordChannelType.GuildForum
+                or DiscordChannelType.GuildMedia,
+            Boundary<RT>.Quietly(
                 Discord<RT>.SendMessage(channel.Id, new DiscordMessageBuilder()
                     .AddEmbed(new DiscordEmbedBuilder().WithDescription(LockEmbeds.ExpiredLog(channel.Id)))).Map(_ => unit),
-                Category, "Could not announce the end of the lock in channel {ChannelId}", channel.Id.Value)
+                Category, "Could not announce the end of the lock in channel {ChannelId}", channel.Id.Value))
         from __ in Log(guild, now, LockEmbeds.ExpiredLog(channel.Id))
         select unit;
 

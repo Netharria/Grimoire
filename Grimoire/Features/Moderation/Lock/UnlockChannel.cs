@@ -128,9 +128,18 @@ public static class UnlockChannel<RT>
         from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
         from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
         from found in Find(request.Call.Guild, target)
-        from __ in found switch
+        from __ in Unlock(request, target, found)
+        from ___ in ModerationTelemetry<RT>.Acted(Action)
+        select Reply.Of(LockEmbeds.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
+                request.Call.At))
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    /// <summary>The overwrite before the record, so a refusal leaves the lock in force to try again (2.3).</summary>
+    private static Eff<RT, Unit> Unlock(UnlockRequest request, LockTarget target, UnlockCase found) =>
+        found switch
         {
-            UnlockCase.NotLocked => Eff<RT, Unit>.Fail(new NotFound($"{LockEmbeds.Mention(target.Snapshot.Id)} is not locked.")),
+            UnlockCase.NotLocked =>
+                Eff<RT, Unit>.Fail(new NotFound($"{LockEmbeds.Mention(target.Snapshot.Id)} is not locked.")),
             UnlockCase.Channel(var channelLock) =>
                 from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
                 from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
@@ -149,11 +158,7 @@ public static class UnlockChannel<RT>
                 from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
                 select unit,
             _ => throw new UnreachableException($"Unhandled unlock case {found}.")
-        }
-        from ___ in ModerationTelemetry<RT>.Acted(Action)
-        select Reply.Of(LockEmbeds.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
-                request.Call.At))
-            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+        };
 
     private static Eff<RT, UnlockCase> Find(GuildId guild, LockTarget target) =>
         target is LockTarget.Thread
@@ -161,10 +166,15 @@ public static class UnlockChannel<RT>
                 .Map(row => UnlockCase.Of(target, None, row.Map(found => found.ToLock()), None))
             : from inForce in Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(
                   LockSql.ChannelInForce(guild, target.Snapshot.Id))
-              from latest in inForce.IsSome
-                  ? Eff<RT, Option<LockSql.ChannelLockRecord>>.Pure(None)
-                  : Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(LockSql.ChannelLatest(guild, target.Snapshot.Id))
+              from latest in LatestUnlessInForce(guild, target, inForce)
               select UnlockCase.Of(target, inForce.Map(row => row.ToLock()), None, latest.Map(row => row.ToLock()));
+
+    /// <summary>The latest lock, read only when none is in force: it may be an expiry that gave up (OQ-7).</summary>
+    private static Eff<RT, Option<LockSql.ChannelLockRecord>> LatestUnlessInForce(GuildId guild, LockTarget target,
+        Option<LockSql.ChannelLockRecord> inForce) =>
+        inForce.IsSome
+            ? Eff<RT, Option<LockSql.ChannelLockRecord>>.Pure(None)
+            : Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(LockSql.ChannelLatest(guild, target.Snapshot.Id));
 
     /// <summary>A Remove that updated no row lost a race with the processor's expiry: done, and not counted.</summary>
     private static Eff<RT, Unit> Counted(int removed, string kind) =>

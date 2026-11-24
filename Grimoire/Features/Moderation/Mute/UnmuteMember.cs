@@ -120,7 +120,12 @@ public static class UnmuteMember<RT>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from role in MuteActions<RT>.ResolveRole(request.Call.Guild, mute.Bind(found => Optional(found.MuteRoleId)),
             Optional(config.MuteRole))
-        from reply in UnmuteCase.Of(mute, member, role) switch
+        from reply in UnmuteFor(request, UnmuteCase.Of(mute, member, role), member)
+        select reply;
+
+    /// <summary>The role first, then the record: a refused role leaves the mute in force (MOD-119).</summary>
+    private static Eff<RT, Reply> UnmuteFor(UnmuteRequest request, UnmuteCase what, Option<MemberSnapshot> member) =>
+        what switch
         {
             UnmuteCase.NotMuted => Eff<RT, Reply>.Fail(
                 new NotFound($"{ModerationEmbeds.Mention(request.Target.Id)} is not muted.")),
@@ -133,8 +138,7 @@ public static class UnmuteMember<RT>
             UnmuteCase.RecordOnly => Ended(request).Bind(_ => Unmuted(request, member, None)),
             UnmuteCase.NoRoleLeft => Ended(request).Bind(_ => Unmuted(request, member, NoRoleLeftText)),
             var unhandled => throw new UnreachableException($"Unhandled unmute case {unhandled}.")
-        }
-        select reply;
+        };
 
     /// <summary>In force → Removed. No row updated means it ended meanwhile, which counts as done.</summary>
     private static Eff<RT, Unit> Ended(UnmuteRequest request) =>

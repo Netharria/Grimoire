@@ -10,7 +10,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-
 /// <summary>The lock's embeds and log lines (spec 3.5, section 3.8). Pure.</summary>
 public static class LockEmbeds
 {

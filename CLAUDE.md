@@ -140,7 +140,11 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
   converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
   is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
-  so the delete log records the bot as the deleter (Q15).
+  so the delete log records the bot as the deleter (Q15). A query step is a call whose type is already fixed: never a
+  conditional, a switch expression, or a lambda-taking `Lift` or `Fold` (`from _ in cond ? a : b`,
+  `from x in y switch { … }`, `from n in xs.Fold(…)`). Rider reports those as an ambiguous `SelectMany` (`Eff` vs
+  `K<Eff>`), though they compile. Guard with `Effect.When(cond, effect)` or `Effect.Unless`, or move the expression
+  into a small method or property with a declared `Eff<RT, T>` type.
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a

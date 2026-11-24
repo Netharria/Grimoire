@@ -37,7 +37,14 @@ public static class EventBoundary<RT>
     private static Eff<RT, CommandOutcome> Failed(string handler, Option<GuildId> guild, Error error) =>
         from shuttingDown in Boundary<RT>.ShuttingDown
         let outcome = Outcome.Classify(error, shuttingDown)
-        from _ in outcome switch
+        from _ in LogOrReport(handler, guild, error, outcome)
+        from __ in BotRefusals<RT>.Report(error, Category)
+        select outcome;
+
+    /// <summary>A missing thing or a shutdown is only logged; anything else is reported, by how bad it is.</summary>
+    private static Eff<RT, Unit> LogOrReport(string handler, Option<GuildId> guild, Error error,
+        CommandOutcome outcome) =>
+        outcome switch
         {
             // The thing was deleted while the handler ran: nothing to do, and nothing to report.
             CommandOutcome.NotFound => Log<RT>.Debug(Category,
@@ -48,9 +55,7 @@ public static class EventBoundary<RT>
             CommandOutcome.Invalid or CommandOutcome.Forbidden => Report(handler, guild, error, outcome,
                 LogLevel.Warning, AlertSeverity.Warning),
             _ => Report(handler, guild, error, outcome, LogLevel.Error, AlertSeverity.Urgent)
-        }
-        from __ in BotRefusals<RT>.Report(error, Category)
-        select outcome;
+        };
 
     private static Eff<RT, Unit> Report(string handler, Option<GuildId> guild, Error error, CommandOutcome outcome,
         LogLevel level, AlertSeverity severity) =>

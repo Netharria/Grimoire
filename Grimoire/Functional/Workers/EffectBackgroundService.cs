@@ -90,10 +90,9 @@ public abstract class EffectBackgroundService : BackgroundService
                 Succ: _ => SpanResult.Succeeded(),
                 Fail: error => SpanResult.OfError(error, tick.ShuttingDown)))
         from elapsed in Clock<GrimoireRuntime>.ElapsedSince(start)
-        from _ in traced.Result.IsFail && traced.ShuttingDown
-            // Shutdown ends the schedule; there's nothing to report.
-            ? Eff<GrimoireRuntime, Unit>.Fail(traced.Result.Match(Succ: _ => Errors.Cancelled, Fail: error => error))
-            : Effect.Done<GrimoireRuntime>()
+        // Shutdown ends the schedule; there's nothing to report.
+        from _ in Effect.When(traced.Result.IsFail && traced.ShuttingDown,
+            Eff<GrimoireRuntime, Unit>.Fail(traced.Result.Match(Succ: _ => Errors.Cancelled, Fail: error => error)))
         from now in Clock<GrimoireRuntime>.UtcNow
         from __ in this.RecordRun(elapsed, traced.Result.IsFail, now)
         select unit;
@@ -174,9 +173,7 @@ public sealed class Items
     /// </summary>
     public Eff<GrimoireRuntime, Unit> Item(string key, Eff<GrimoireRuntime, Unit> work) =>
         from now in Clock<GrimoireRuntime>.UtcNow
-        from _ in this._state.Value.Backoff.ShouldAttempt(key, now)
-            ? this.Attempt(key, work, now)
-            : Effect.Done<GrimoireRuntime>()
+        from _ in Effect.When(this._state.Value.Backoff.ShouldAttempt(key, now), this.Attempt(key, work, now))
         select unit;
 
     /// <summary>Starts a tick's count of attempted items, for its span's <c>grimoire.worker.items</c>.</summary>
@@ -189,9 +186,13 @@ public sealed class Items
 
     internal Eff<GrimoireRuntime, int> Attempted => Eff<GrimoireRuntime, int>.Lift(() => this._attempted.Value);
 
+    /// <summary>One more item attempted this tick.</summary>
+    private Eff<GrimoireRuntime, int> CountAttempt =>
+        Eff<GrimoireRuntime, int>.Lift(() => this._attempted.Swap(count => count + 1));
+
     /// <summary>The work inside its item span (spec 1.6); the span counts <c>grimoire.worker.items</c> by outcome.</summary>
     private Eff<GrimoireRuntime, Unit> Attempt(string key, Eff<GrimoireRuntime, Unit> work, DateTimeOffset now) =>
-        from counted in Eff<GrimoireRuntime, int>.Lift(() => this._attempted.Swap(count => count + 1))
+        from counted in this.CountAttempt
         from result in Boundary<GrimoireRuntime>.Attempt(Telemetry<GrimoireRuntime>.Span(
             Operation.WorkerItem(this._taskName, key), Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => work)))
         from shuttingDown in Boundary<GrimoireRuntime>.ShuttingDown
@@ -212,9 +213,8 @@ public sealed class Items
             "Background task {TaskName} could not process {Item} ({Outcome}): {Reason}",
             this._taskName, key, outcome, error.Messages)
         // A missing permission is expected: the guild hears about it through its issue report instead.
-        from ___ in outcome is CommandOutcome.Forbidden
-            ? Effect.Done<GrimoireRuntime>()
-            : Alerts<GrimoireRuntime>.Send(new Alert
+        from ___ in Effect.Unless(outcome is CommandOutcome.Forbidden,
+            Alerts<GrimoireRuntime>.Send(new Alert
             {
                 Severity = AlertSeverity.Warning,
                 Type = "BackgroundTaskItemFailure",
@@ -222,7 +222,7 @@ public sealed class Items
                 Message = $"{this._taskName} could not process {key} [Id `{errorId}`]: {error.Messages}",
                 Exception = Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
                 TraceId = errorId
-            })
+            }))
         from ____ in BotRefusals<GrimoireRuntime>.Report(error, this._category)
         select unit;
 

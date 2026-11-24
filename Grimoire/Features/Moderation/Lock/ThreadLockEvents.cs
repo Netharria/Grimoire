@@ -126,23 +126,27 @@ public static class ThreadLockEnforcement<RT>
     private static Eff<RT, Unit> Enforce(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
         Eff<RT, Unit> remove) =>
         from enabled in Settings<RT>.IsEnabled(guild, Module.Moderation)
-        from _ in enabled ? WhenLocked(guild, thread, poster, what, remove) : Effect.Done<RT>()
+        from _ in Effect.When(enabled, WhenLocked(guild, thread, poster, what, remove))
         select unit;
 
     private static Eff<RT, Unit> WhenLocked(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
         Eff<RT, Unit> remove) =>
         from now in Clock<RT>.UtcNow
         from locked in ThreadLocks<RT>.Enforces(guild, thread, now)
-        from _ in locked ? UnlessExempt(guild, thread, poster, what, remove) : Effect.Done<RT>()
+        from _ in Effect.When(locked, UnlessExempt(guild, thread, poster, what, remove))
         select unit;
 
     private static Eff<RT, Unit> UnlessExempt(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
         Eff<RT, Unit> remove) =>
-        from inThread in poster is ThreadPoster.Member(var user, _)
-            ? Discord<RT>.PermissionsIn(guild, thread, user)
-            : Eff<RT, DiscordPermissions>.Pure(DiscordPermissions.None)
-        from _ in ThreadLockRules.Exempt(poster, inThread) ? Effect.Done<RT>() : Remove(guild, thread, poster, what, remove)
+        from inThread in PermissionsOf(guild, thread, poster)
+        from _ in Effect.Unless(ThreadLockRules.Exempt(poster, inThread), Remove(guild, thread, poster, what, remove))
         select unit;
+
+    /// <summary>A member's permissions in the thread; a webhook has none to look up.</summary>
+    private static Eff<RT, DiscordPermissions> PermissionsOf(GuildId guild, ChannelId thread, ThreadPoster poster) =>
+        poster is ThreadPoster.Member(var user, _)
+            ? Discord<RT>.PermissionsIn(guild, thread, user)
+            : Eff<RT, DiscordPermissions>.Pure(DiscordPermissions.None);
 
     /// <summary>
     ///     The bot lost Manage Messages in the thread: the post stays, and the guild is told once a day. It's the

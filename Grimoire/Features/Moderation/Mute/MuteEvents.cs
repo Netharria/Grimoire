@@ -73,10 +73,14 @@ public static class MuteRejoined<RT>
     private static Eff<RT, Unit> Give(Mute mute, DateTimeOffset now) =>
         from configured in MuteProcessing<RT>.Configured(mute.GuildId)
         from application in MuteActions<RT>.Apply(mute, configured, "Rejoined while muted")
-        from _ in mute.State is ItemState.Pending
-            ? MuteProcessing<RT>.AfterApply(mute, application, now, MuteTelemetry.ViaRejoin)
-            : Reapplied(mute, application, now)
+        from _ in AfterGive(mute, application, now)
         select unit;
+
+    /// <summary>A Pending mute goes the processor's way (Active, or a retry); an Active one was given again.</summary>
+    private static Eff<RT, Unit> AfterGive(Mute mute, MuteApplication application, DateTimeOffset now) =>
+        mute.State is ItemState.Pending
+            ? MuteProcessing<RT>.AfterApply(mute, application, now, MuteTelemetry.ViaRejoin)
+            : Reapplied(mute, application, now);
 
     /// <summary>An Active mute's role given again. A failure is reported, not stored: there's no try to count.</summary>
     private static Eff<RT, Unit> Reapplied(Mute mute, MuteApplication application, DateTimeOffset now) =>
@@ -122,13 +126,17 @@ public static class MuteRestore<RT>
     public static Eff<RT, Unit> Handle(Seq<GuildId> guilds) =>
         from now in Clock<RT>.UtcNow
         from rows in Db<RT>.Query<MuteSql.MuteRecord>(MuteSql.ActiveInGuilds(guilds, now))
-        from restored in rows.Map(row => row.ToMute()).Fold(Eff<RT, int>.Pure(0), (count, mute) =>
-            count.Bind(sum => Attempted(mute, now).Map(one => one ? sum + 1 : sum)))
+        from restored in RestoreEach(rows, now)
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesChecked, rows.Count),
             (TelemetryNames.MutesRestoredCount, restored)))
         from __ in Log<RT>.Information(Category, "The startup check looked at {Checked} mutes and restored {Restored}",
             rows.Count, restored)
         select unit;
+
+    /// <summary>How many mutes were given back, each tried one after another.</summary>
+    private static Eff<RT, int> RestoreEach(Seq<MuteSql.MuteRecord> rows, DateTimeOffset now) =>
+        rows.Map(row => row.ToMute()).Fold(Eff<RT, int>.Pure(0), (count, mute) =>
+            count.Bind(sum => Attempted(mute, now).Map(one => one ? sum + 1 : sum)));
 
     private static Eff<RT, bool> Attempted(Mute mute, DateTimeOffset now) =>
         Boundary<RT>.Attempt(Restore(mute, now)).Bind(result => result.Match(
@@ -144,8 +152,12 @@ public static class MuteRestore<RT>
     /// <summary>True when the role was given back.</summary>
     private static Eff<RT, bool> Restore(Mute mute, DateTimeOffset now) =>
         from enabled in Settings<RT>.IsEnabled(mute.GuildId, Module.Moderation)
-        from restored in enabled ? RestoreMember(mute, now) : Eff<RT, bool>.Pure(false)
+        from restored in RestoreWhen(enabled, mute, now)
         select restored;
+
+    /// <summary>Nothing is given back while the module is off.</summary>
+    private static Eff<RT, bool> RestoreWhen(bool enabled, Mute mute, DateTimeOffset now) =>
+        enabled ? RestoreMember(mute, now) : Eff<RT, bool>.Pure(false);
 
     private static Eff<RT, bool> RestoreMember(Mute mute, DateTimeOffset now) =>
         from member in Discord<RT>.FindMember(mute.GuildId, mute.UserId)

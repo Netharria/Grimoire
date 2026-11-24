@@ -55,15 +55,14 @@ public static class DeletedMessageLookup<RT>
                 "PluralKit lookup for message {MessageId} failed ({Problem}), so it's handled as an ordinary message: {Reason}",
                 [deleted.Value, problem.Map(found => found.ToString()).IfNone("Unexpected"), ReasonOf(error, exception)],
                 exception))
-            from __ in alert
-                ? Alerts<RT>.Send(new Alert
+            from __ in Effect.When(alert,
+                Alerts<RT>.Send(new Alert
                 {
                     Severity = AlertSeverity.Warning,
                     Type = "PluralKitLookupFailed",
                     Message = $"PluralKit lookups are failing: {ReasonOf(error, exception)}",
                     Exception = exception.OrNull()
-                })
-                : Eff<RT, Unit>.Pure(unit)
+                }))
             select (ProxyLookup)new ProxyLookup.NotProxied();
     }
 
