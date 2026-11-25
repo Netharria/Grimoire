@@ -13,14 +13,12 @@ namespace Grimoire.Settings.Services;
 public sealed partial class SettingsModule
 {
     /// <summary>30 years: in practice, sins are never pardoned automatically unless a guild sets a duration.</summary>
-    public static TimeSpan DefaultAutoPardonDuration { get; } = TimeSpan.FromDays(10950);
+    public static TimeSpan DefaultAutoPardonDuration { get; } = AutoPardonWindow.Default.Length;
 
     public Task<Fin<TimeSpan>> GetAutoPardonDuration(GuildId guildId,
         CancellationToken cancellationToken = default)
         => GetDocument<ModerationConfig>(guildId, cancellationToken)
-            .MapFin(moderation => moderation.AutoPardonAfter is { } span && span != TimeSpan.Zero
-                ? span
-                : DefaultAutoPardonDuration);
+            .MapFin(moderation => moderation.AutoPardon.Length);
 
     public Task<Fin<Write<TimeSpan>>> SetAutoPardonDuration(
         GuildId guildId,

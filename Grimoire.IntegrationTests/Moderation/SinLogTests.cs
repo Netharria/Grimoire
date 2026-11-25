@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.SinAdmin.Commands;
+using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -113,6 +113,56 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         log.ShouldContain($"**{recent.Id} : Warn**");
         log.ShouldNotContain($"**{old.Id} : Warn**");
+        // OQ-3: the older sins aren't hidden without a trace.
+        log.ShouldEndWith("**Older than the auto-pardon window:** 1 warn. Use `show: Full` to list them.");
+    }
+
+    /// <summary>OQ-3: show: Full lists every sin, a lapsed one struck through with when it lapsed.</summary>
+    [Fact]
+    public async Task ShowFull_ListsTheOlderSins_AsLapsed()
+    {
+        (await this._bot.Services.GetRequiredService<SettingsModule>()
+            .SetAutoPardonDuration(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TimeSpan.FromDays(30), TestContext.Current.CancellationToken)).ShouldBeSaved();
+        var old = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, at: DateTimeOffset.UtcNow.AddDays(-40));
+
+        var log = (await this._bot.RunSlashCommandAndWaitAsync("sin_log", this.Guild.Moderator,
+                SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", this.Guild.User1),
+                SlashOption.Enum("show", SinLogRange.Full)))
+            .Description.ShouldNotBeNull();
+
+        log.ShouldStartWith($"~~**{old.Id} : Warn**");
+        log.ShouldContain("*Lapsed on <t:");
+        log.ShouldNotContain("Older than the auto-pardon window");
+    }
+
+    /// <summary>OQ-3 as text: !sinlog all @user full, the words read ignoring case.</summary>
+    [Theory]
+    [InlineData("!sinlog all {0} full")]
+    [InlineData("!SinLog ALL {0} FULL")]
+    public async Task ShowFull_AsText(string command)
+    {
+        (await this._bot.Services.GetRequiredService<SettingsModule>()
+            .SetAutoPardonDuration(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TimeSpan.FromDays(30), TestContext.Current.CancellationToken)).ShouldBeSaved();
+        var old = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, at: DateTimeOffset.UtcNow.AddDays(-40));
+
+        this._bot.SendMessageMentioning(this.Guild.Moderator, this.Guild.General,
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, command, this.Guild.User1.Mention),
+            this.Guild.User1);
+
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
+                                              && request.Json?["embeds"]?[0]?["description"] is not null);
+        post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith($"~~**{old.Id} : Warn**");
+    }
+
+    /// <summary>The option is optional, with the two choices, so a plain /SinLog is the recent view.</summary>
+    [Fact]
+    public void Show_IsRegisteredAsAnOptionalChoice()
+    {
+        var show = this._bot.Rest.RegisteredCommands["sin_log"]["options"]!.AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "show")!;
+        (show["required"]?.GetValue<bool>() ?? false).ShouldBeFalse();
+        show["choices"]!.AsArray().Select(choice => choice!["name"]!.GetValue<string>()).ShouldBe(["Recent", "Full"]);
     }
 
     /// <summary>SIN-08: a pardoned sin is struck through and says who pardoned it.</summary>
@@ -172,12 +222,12 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     /// <summary>SIN-10: a sin without a reason shows a blank reason.</summary>
     [Fact]
-    public async Task ASinWithoutAReason_ShowsItBlank()
+    public async Task ASinWithoutAReason_SaysNoReasonGiven()
     {
         await this.SeedSinAsync(SinType.Ban, this.Guild.User1, this.Guild.Moderator);
 
         (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description.ShouldNotBeNull()
-            .ShouldContain($"\tReason: \n\tModerator: <@{this.Guild.Moderator.Id}>\n");
+            .ShouldContain($"\tReason: No reason given\n\tModerator: <@{this.Guild.Moderator.Id}>\n");
     }
 
     /// <summary>SIN-10: a sin with no known moderator shows System.</summary>

@@ -113,7 +113,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   Discord call runs inside it. Never catch a constraint exception: write the race into the statement (`ON CONFLICT`).
   Ids are sent as `bigint`; enums are passed as `ToString()`, except `Sins."SinType"`, an `integer`. A write that
   returns a row (`INSERT … RETURNING`) runs through `Db<RT>.WriteReturning`, never `QuerySingle`. A sin is recorded
-  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2). An outbox item's retries (mutes since spec 3.4: `Attempts`,
+  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2), and read as a `SinRecord` through `SinSql.Find`/`ForUser`;
+  where it stands (active, lapsed, pardoned) comes only from `SinStanding.Of` (DD-1, spec 3.6), never from SQL. A
+  write that must find its parent row selects it `FOR KEY SHARE` in a CTE and reports whether it was found. An outbox item's retries (mutes since spec 3.4: `Attempts`,
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
   never throwing to DSharpPlus. Commands call `CommandRunner.Run(ctx, input, act)` (privacy from `[PrivateReply]`, or
@@ -150,7 +152,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a
   moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3).
   `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4), as are `SetEveryoneOverwrite` and
-  `DeleteReaction` (spec 3.5). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
+  `DeleteReaction` (spec 3.5) and `EditMessage` (spec 3.6). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
   `PermissionsFor`. For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
   failure still fails). Guild logs are

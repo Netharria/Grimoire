@@ -108,7 +108,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "publish ban" => [SlashOption.Subcommand("ban", sinId)],
             "forget" => [sinId],
             "pardon" or "reason" => [sinId, SlashOption.String("reason", "x")],
-            "sin_log" => [SlashOption.Enum("type", Features.Moderation.SinAdmin.Commands.SinQueryType.All)],
+            "sin_log" => [SlashOption.Enum("type", Features.Moderation.Sins.SinQueryType.All)],
             "leaderboard" => [SlashOption.Enum("option", Features.Leveling.UserCommands.GetLeaderboard.LeaderboardOption.Top)],
             "award" => [user, SlashOption.Integer("xp", 5)],
             "reclaim" => [user, SlashOption.Enum("option", Features.Leveling.Awards.ReclaimUserXp.XpOption.All)],

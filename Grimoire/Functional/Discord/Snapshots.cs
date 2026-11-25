@@ -65,6 +65,12 @@ public sealed record MemberSnapshot(
     /// </summary>
     public HashMap<RoleId, int> RolePositions { get; init; }
 
+    /// <summary>
+    ///     The colour of the member's top coloured role, for /UserInfo (spec 3.6). An init property like
+    ///     <see cref="RolePositions" />; the default (0) is Discord's "no colour".
+    /// </summary>
+    public DiscordColor Colour { get; init; }
+
     /// <summary>The highest position among the member's roles other than <paramref name="ignoring" />; 0 with none.</summary>
     [Pure]
     public int Rank(Option<RoleId> ignoring) =>
@@ -98,7 +104,8 @@ public sealed record MemberSnapshot(
             member.JoinedAt,
             Optional(member.CommunicationDisabledUntil))
         {
-            RolePositions = toHashMap(member.Roles.Select(role => (new RoleId(role.Id), role.Position)))
+            RolePositions = toHashMap(member.Roles.Select(role => (new RoleId(role.Id), role.Position))),
+            Colour = member.Color.PrimaryColor
         };
 }
 

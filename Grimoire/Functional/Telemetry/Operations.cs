@@ -236,6 +236,11 @@ public static class TelemetryNames
     public const string ModerationDm = "grimoire.moderation.dm";
     public const string BanSource = "grimoire.ban.source";
     public const string HandoffResult = "grimoire.handoff.result";
+    public const string PardonFirst = "grimoire.pardon.first";
+    public const string PublishPost = "grimoire.publish.post";
+    public const string SinLogQuery = "grimoire.sinlog.query";
+    public const string SinLogLines = "grimoire.sinlog.lines";
+    public const string SinLogShow = "grimoire.sinlog.show";
     public const string MuteApplication = "grimoire.mute.application";
     public const string MuteTransition = "grimoire.mute.transition";
     public const string MuteVia = "grimoire.mute.via";

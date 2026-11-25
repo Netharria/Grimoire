@@ -29,4 +29,17 @@ public static class ModerationChecks
     [Pure]
     public static Validation<Error, Option<ModerationReason>> OptionalReason(string? reason) =>
         ModerationReason.CreateIfNotBlank(reason);
+
+    /// <summary>The message for a blank reason where one is required.</summary>
+    public const string EmptyReason = "The reason can't be empty.";
+
+    /// <summary>
+    ///     A reason that must be given: /Warn (C10), /Pardon and /Reason. Blank is refused, not taken as none (M-7).
+    ///     Slash caps it at 1000; text doesn't, so a longer one gets ModerationReason's own message.
+    /// </summary>
+    [Pure]
+    public static Validation<Error, ModerationReason> RequiredReason(string reason) =>
+        string.IsNullOrWhiteSpace(reason)
+            ? Fail<Error, ModerationReason>(new Invalid(EmptyReason))
+            : ModerationReason.Create(reason);
 }

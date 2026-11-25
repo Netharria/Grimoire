@@ -171,7 +171,7 @@ history (Moderation on) and a level reward at a level `user1` has reached.
 | GEN-104 | `user1` has an ignored role / ignored-user entry | Run UserInfo | `Can Gain Xp: No`; remove ignore, `Yes` | none |
 | GEN-105 | `user1` reached a level with a reward | Run UserInfo | **Expected: reward role mention listed. Code observation: condition is inverted (see below), so you'll see the mention list when there are NO rewards and "None" when there are.** Record actual. | Compare rewards config |
 | GEN-106 | `user1` below all reward levels | Run UserInfo | Earned Rewards shows an empty value (empty join) rather than "None" per the inverted condition. Record actual; an empty embed field value may make Discord reject the message. | none |
-| GEN-107 | Moderation on | Warns/Mutes/Bans counts | Counts match `Sins` for that user and guild, within the auto-pardon window only | Pardoned sins should not count if the code excludes them; verify against `Sins` |
+| GEN-107 | Moderation on | Warns/Mutes/Bans counts | Counts the user's active sins in this guild: inside the auto-pardon window and not pardoned (Q34, spec 3.6) | A pardoned sin is left out; verify against `Sins` and `Pardons` |
 | GEN-108 | Auto-pardon set short (e.g. 1 day) and an old sin exists | Run UserInfo | Old sin excluded from counts | `Sins.SinOn` older than window |
 | GEN-109 | UserLog disabled | Run UserInfo | No Usernames / Nicknames fields | none |
 | GEN-110 | Leveling disabled | Run UserInfo | No Level / Can Gain Xp / Earned Rewards fields | none |

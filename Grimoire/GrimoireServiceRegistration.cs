@@ -31,6 +31,7 @@ using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.Mute.Commands;
 using Grimoire.Features.Moderation.PublishSins;
 using Grimoire.Features.Moderation.SinAdmin.Commands;
+using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Moderation.SpamFilter.Commands;
 using Grimoire.Features.Moderation.Warn;
@@ -156,7 +157,7 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<SettingsCommands>();
                     extension.AddCommands<GeneralSettingsCommands>();
                     extension.AddCommands<PurgeCommands>();
-                    extension.AddCommands<UserInfoCommands>();
+                    extension.AddCommands<Features.Shared.UserInfo.UserInfoCommand>();
                     extension.AddCommands<DiagnosticsCommands>();
 
                     // Leveling

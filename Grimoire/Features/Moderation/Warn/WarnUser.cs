@@ -67,16 +67,9 @@ public sealed record WarnRequest
     public static Validation<Error, WarnRequest> Validate(Invocation invocation, WarnInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.Id, "warn"),
-            ValidReason(input.Reason))
+            ModerationChecks.RequiredReason(input.Reason))
         .Apply((call, _, reason) => new WarnRequest(call, input.Target, reason))
         .As();
-
-    // C10: a warn needs a reason, so a blank one is refused, not taken as none (M-7). Slash caps it at 1000; text
-    // doesn't, so a longer one gets ModerationReason's own message.
-    private static Validation<Error, ModerationReason> ValidReason(string reason) =>
-        string.IsNullOrWhiteSpace(reason)
-            ? Fail<Error, ModerationReason>(new Invalid("The reason can't be empty."))
-            : ModerationReason.Create(reason);
 }
 
 /// <summary>

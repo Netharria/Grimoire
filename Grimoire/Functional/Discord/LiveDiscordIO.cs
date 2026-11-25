@@ -64,6 +64,17 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             _ => found.SendMessageAsync(message))
         select new MessageId(sent.Id);
 
+    public IO<Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content) =>
+        from found in this.Channel(channel)
+        from _ in Call(Operation(found, "Discord.EditMessage", "edit that message", "that message", "Send Messages"),
+            async _ =>
+            {
+                var target = await found.GetMessageAsync(message.Value);
+                await target.ModifyAsync(content);
+                return unit;
+            })
+        select unit;
+
     public IO<Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message) =>
         from found in Call(new DiscordOperation("Discord.GetUser", "look up that user", "that user"),
             _ => this.Client.GetUserAsync(user.Value))

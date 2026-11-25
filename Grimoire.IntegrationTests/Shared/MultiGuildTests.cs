@@ -103,11 +103,11 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
             SlashOption.User("user", this.A.User1), SlashOption.String("reason", "rude in A"));
 
         var inB = await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "sin_log", this.B.Moderator,
-            SlashOption.Enum("type", Features.Moderation.SinAdmin.Commands.SinQueryType.All), SlashOption.User("user", this.B.User1));
+            SlashOption.Enum("type", Features.Moderation.Sins.SinQueryType.All), SlashOption.User("user", this.B.User1));
 
         (inB.Description ?? string.Empty).ShouldNotContain("rude in A");
         var inA = await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "sin_log", this.A.Moderator,
-            SlashOption.Enum("type", Features.Moderation.SinAdmin.Commands.SinQueryType.All), SlashOption.User("user", this.A.User1));
+            SlashOption.Enum("type", Features.Moderation.Sins.SinQueryType.All), SlashOption.User("user", this.A.User1));
         inA.Description.ShouldNotBeNull().ShouldContain("rude in A");
     }
 

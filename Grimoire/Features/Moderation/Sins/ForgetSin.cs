@@ -1,0 +1,73 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using DSharpPlus.Commands.ArgumentModifiers;
+using DSharpPlus.Commands.ContextChecks;
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.Settings.Enums;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using LanguageExt;
+using LanguageExt.Traits;
+
+namespace Grimoire.Features.Moderation.Sins;
+
+[RequireGuild]
+[ModuleGate(Module.Moderation)]
+[RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
+internal sealed class ForgetSin(CommandRunner runner)
+{
+    [UsedImplicitly]
+    [Command("Forget")]
+    [Description("Forget a user's sin. This will permanently remove the sin from the bots memory.")]
+    public Task ForgetAsync(CommandContext ctx,
+        [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be forgotten.")]
+        SinId sinId)
+        => runner.Run(ctx,
+            invocation => ForgetRequest.Validate(invocation, new ForgetInput(ModeratorCallInput.From(ctx), sinId)),
+            Forget<CommandRuntime>.Run);
+}
+
+public sealed record ForgetInput(ModeratorCallInput Call, SinId Sin);
+
+public sealed record ForgetRequest
+{
+    private ForgetRequest(ModeratorCall call, SinId sin)
+    {
+        this.Call = call;
+        this.Sin = sin;
+    }
+
+    public ModeratorCall Call { get; }
+    public SinId Sin { get; }
+
+    [Pure]
+    public static Validation<Error, ForgetRequest> Validate(Invocation invocation, ForgetInput input) =>
+        ModeratorCall.Of(invocation, input.Call).Map(call => new ForgetRequest(call, input.Sin));
+}
+
+public static class Forget<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    public const string Action = "forget";
+
+    public const string MuteInForce = "This sin's mute is still in force. Use `/Unmute` first, then forget it.";
+
+    /// <summary>
+    ///     Refuses a mute that's still in force (OQ-4). A mute only moves forward and is created with its sin (TD-1),
+    ///     so once the lookup sees none in force, none can appear before the delete. The delete cascades.
+    /// </summary>
+    public static Eff<RT, Reply> Run(ForgetRequest request) =>
+        from found in SinLookup<RT>.Find(request.Call.Guild, request.Sin)
+        from _ in Effect.When(found.MuteInForce, Eff<RT, Unit>.Fail(new Invalid(MuteInForce)))
+        from deleted in Db<RT>.Execute(SinSql.Forget(request.Call.Guild, request.Sin))
+        from __ in Effect.When(deleted == 0, Eff<RT, Unit>.Fail(new NotFound(SinLookup<RT>.NotFoundMessage)))
+        from ___ in ModerationTelemetry<RT>.Acted(Action)
+        select Reply.Of(SinEmbeds.Forgotten(found, request.Call))
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+}

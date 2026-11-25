@@ -134,6 +134,10 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message) =>
         Once(Operation.Discord("Discord.SendMessage"), discord => discord.SendMessage(channel, message));
 
+    /// <summary>Retried: an edit sets the whole content, so a retry sends the same and changes nothing (spec 3.6).</summary>
+    public static Eff<RT, Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content) =>
+        Retried(Operation.Discord("Discord.EditMessage"), discord => discord.EditMessage(channel, message, content));
+
     /// <summary>Never retried (Q25).</summary>
     public static Eff<RT, Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message) =>
         Once(Operation.Discord("Discord.SendDirectMessage"), discord => discord.SendDirectMessage(user, message));

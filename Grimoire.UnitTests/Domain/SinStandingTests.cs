@@ -1,0 +1,122 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Settings.Domain.Documents;
+using LanguageExt;
+
+namespace Grimoire.UnitTests.Domain;
+
+public sealed class SinStandingTests
+{
+    private static readonly DateTimeOffset _now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
+    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.Of(TimeSpan.FromDays(10));
+    private static readonly ModeratorId _moderator = new(30);
+
+    internal static SinRecord Sin(DateTimeOffset at, Option<SinPardon> pardon = default, SinType type = SinType.Warn,
+        long id = 1) =>
+        new(new SinId(id), type, new UserId(40), new GuildId(10), new ModerationActor.Moderator(_moderator), at,
+            ModerationReason.Create("rude").ShouldSucceed(), pardon);
+
+    private static SinPardon Pardon(DateTimeOffset at, string? reason = "sorry") =>
+        new(_moderator, at, Optional(reason).Map(text => ModerationReason.Create(text).ShouldSucceed()));
+
+    [Fact]
+    public void InsideTheWindow_IsActive_AndCounts()
+    {
+        var standing = SinStanding.Of(Sin(_now.AddDays(-9)), _tenDays, _now);
+
+        standing.ShouldBeOfType<SinStanding.Active>();
+        standing.Counts.ShouldBeTrue();
+    }
+
+    /// <summary>Today's boundary: a sin was listed while SinOn &gt; now - window, so at exactly the window it has lapsed.</summary>
+    [Fact]
+    public void ExactlyTheWindowOld_HasLapsed_AtThatTime()
+    {
+        var at = _now.AddDays(-10);
+
+        var standing = SinStanding.Of(Sin(at), _tenDays, _now);
+
+        standing.ShouldBe(new SinStanding.Lapsed(_now));
+        standing.Counts.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void OlderThanTheWindow_HasLapsed_WhenItsWindowEnded()
+    {
+        var at = _now.AddDays(-30);
+
+        SinStanding.Of(Sin(at), _tenDays, _now).ShouldBe(new SinStanding.Lapsed(at.AddDays(10)));
+    }
+
+    [Fact]
+    public void APardon_IsPardoned_WithItsModeratorTimeAndReason()
+    {
+        var pardonedAt = _now.AddDays(-1);
+
+        var standing = SinStanding.Of(Sin(_now.AddDays(-2), Pardon(pardonedAt)), _tenDays, _now);
+
+        var pardoned = standing.ShouldBeOfType<SinStanding.Pardoned>();
+        (pardoned.By, pardoned.At, pardoned.Reason.Map(reason => reason.Value)).ShouldBe((_moderator, pardonedAt,
+            Some("sorry")));
+        standing.Counts.ShouldBeFalse();
+    }
+
+    /// <summary>DD-1: a pardon is someone's decision, a lapse only time.</summary>
+    [Fact]
+    public void PardonedAndOutOfTheWindow_IsPardoned()
+    {
+        SinStanding.Of(Sin(_now.AddYears(-5), Pardon(_now.AddYears(-4))), _tenDays, _now)
+            .ShouldBeOfType<SinStanding.Pardoned>();
+    }
+
+    [Fact]
+    public void ALegacyPardonWithNoReason_IsPardonedWithNone()
+    {
+        SinStanding.Of(Sin(_now, Pardon(_now, null)), _tenDays, _now).ShouldBeOfType<SinStanding.Pardoned>()
+            .Reason.IsNone.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void NoSetting_OrZero_IsTheThirtyYearDefault(int? days)
+    {
+        var window = AutoPardonWindow.Of(days is { } value ? TimeSpan.FromDays(value) : null);
+
+        window.ShouldBe(AutoPardonWindow.Default);
+        window.Length.ShouldBe(TimeSpan.FromDays(10_950));
+    }
+
+    [Fact]
+    public void TheModerationDocument_GivesItsWindow_WithoutSerialisingIt()
+    {
+        var config = new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(3) };
+
+        config.AutoPardon.ShouldBe(AutoPardonWindow.Of(TimeSpan.FromDays(3)));
+        ModerationConfig.Empty.AutoPardon.ShouldBe(AutoPardonWindow.Default);
+        System.Text.Json.JsonSerializer.Serialize(config, SettingsJson.Options).ShouldNotContain("AutoPardon\"");
+    }
+
+    [Fact]
+    public void Counts_OnePerSin_ByType()
+    {
+        var counts = SinCounts.Of([SinType.Warn, SinType.Warn, SinType.Mute, SinType.Kick]);
+
+        counts.ShouldBe(new SinCounts(2, 1, 0, 1));
+        (counts[SinType.Warn], counts[SinType.Ban]).ShouldBe((2, 0));
+        counts.IsEmpty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Counts_FromGroupedRows()
+    {
+        SinCounts.Of([(SinType.Ban, 3), (SinType.Mute, 7)]).ShouldBe(new SinCounts(0, 7, 3, 0));
+        SinCounts.Of(System.Array.Empty<(SinType, int)>()).IsEmpty.ShouldBeTrue();
+    }
+}

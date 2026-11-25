@@ -271,6 +271,16 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
 - **Sins** (DD-4, spec 3.2): new code records a `NewSin` (no id) through `SinSql.Insert`, one statement that inserts the
   sin and its first reason and returns the id the database assigned. Only the database makes a `Sin`. The
   `[Obsolete]` `Sin.For…` factories stay for the unported EF callers until 3.3, 3.4 and 3.7.
+- **Reading sins** (spec 3.6): a sin is read as a `SinRecord` (`Grimoire.Domain`): its newest reason and its pardon
+  as one `Option<SinPardon>` (the first pardon's moderator and date, the newest pardon reason, Q8b). `SinSql.Find`
+  gives one sin of a guild (with the newest username and whether its mute is in force), `SinSql.ForUser` a user's
+  sins, `SinSql.CountsByModerator` a moderator's counts. **Where a sin stands comes only from `SinStanding.Of`**
+  (DD-1): `Active`, `Lapsed(at)` or `Pardoned(by, at, reason)`, from the sin, its pardon, the guild's
+  `AutoPardonWindow` (`ModerationConfig.AutoPardon`) and the time; never from SQL and never stored. A pardon wins
+  over a lapse. `SinCounts` only counts; the caller picks the sins.
+- **A write that must find its parent row** (`SinSql.Pardon`, `AddReason`, `PublishSql.Remember`) selects it in a
+  CTE `FOR KEY SHARE` and inserts from that CTE. A concurrent delete then either waits for the write or has already
+  removed the row, which the statement reports (`Found`) instead of failing on the foreign key.
 - **`ServerDisplayNameHistory`** (TD-9; was `NicknameHistory`) holds a member's name on a server over time. Until 3.11
   it records nicknames, and `null` means the nickname was cleared.
 - **`leaderboard_view`** is a materialized view refreshed every 15 minutes (Q12). It ranks members with more than 0 XP
@@ -393,8 +403,8 @@ the exception once (the status, which DSharpPlus keeps on `UnauthorizedException
 Each `Unavailable` keeps a `DiscordCallException` naming the operation and the status, for the log and the alert.
 
 **What's retried** (Q25): reads, `DeleteMessage`, since spec 3.4 `GrantRole` and `RevokeRole`, and since spec 3.5
-`SetEveryoneOverwrite` (the value is computed before the call, so a retry sends the same one) and `DeleteReaction`,
-which are idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
+`SetEveryoneOverwrite` (the value is computed before the call, so a retry sends the same one), `DeleteReaction`,
+and since spec 3.6 `EditMessage` (it sets the whole content), which are idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
 ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply. `JoinedGuilds` reads
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
 

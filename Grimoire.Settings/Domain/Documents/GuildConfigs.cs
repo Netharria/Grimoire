@@ -143,6 +143,10 @@ public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>, I
     [JsonPropertyName("AutoPardonAfterSeconds")]
     public TimeSpan? AutoPardonAfter { get; init; }
 
+    /// <summary>The window a sin counts for, with the default for no setting or 0 (spec 3.6, DD-1).</summary>
+    [JsonIgnore]
+    public AutoPardonWindow AutoPardon => AutoPardonWindow.Of(this.AutoPardonAfter);
+
     public RoleId? MuteRole { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.Moderation;

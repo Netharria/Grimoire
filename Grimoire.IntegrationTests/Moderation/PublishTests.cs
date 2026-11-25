@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -56,7 +55,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         published.PublishType.ShouldBe(PublishType.Ban);
         published.MessageId.Value.ToString().ShouldBe(post["id"]!.ToString());
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.Moderator.MemberMention} published ban reason of sin {sin.Id}");
+            == $"{this.Guild.Moderator.Mention} published ban reason of sin {sin.Id}");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -112,7 +111,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             "No public ban log is set. Use `/ModSettings PublicBanLog` to set one.");
     }
 
-    /// <summary>SIN-75: a ban log the bot can't send in is refused by Discord, and the error handler explains it.</summary>
+    /// <summary>SIN-75: a ban log the bot can't send in is refused by Discord, and the boundary says what it needs.</summary>
     [Fact]
     public async Task PublishBan_ToAChannelTheBotCantSendIn_ShowsTheMissingPermissionsHelp()
     {
@@ -121,9 +120,8 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
         await this.ConfigureAsync(this.Guild.Private);
         var sin = await this.SeedSinAsync(SinType.Ban, "spam");
-        var issue = GuildIssueCatalog.BotMissingPermissions(this.GuildId, "Publish Ban");
-
-        (await this.PublishAsync("ban", sin.Id)).Description.ShouldBe($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}");
+        (await this.PublishAsync("ban", sin.Id)).Description.ShouldBe(
+            $"I don't have permission to send a message in <#{this.Guild.Private.Id}>. I need **Send Messages**.");
     }
 
     /// <summary>SIN-76 and SIN-77: Unban needs a pardon, and then publishes its reason and date.</summary>
@@ -169,7 +167,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     /// <summary>OQ-1: a legacy pardon with no reason still publishes, with an empty reason as before.</summary>
     [Fact]
-    public async Task PublishUnban_ForAPardonWithNoReason_PublishesAnEmptyReason()
+    public async Task PublishUnban_ForAPardonWithNoReason_SaysNoReasonGiven()
     {
         var sin = await this.SeedSinAsync(SinType.Ban, "spam");
         var pardonedAt = DateTimeOffset.UtcNow.AddDays(-1);
@@ -184,7 +182,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         (await this.PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
         this._bot.Rest.PostsIn(this.BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldEndWith("**Reason:** ");
+            .ShouldEndWith("**Reason:** No reason given");
     }
 
     /// <summary>SIN-78.</summary>

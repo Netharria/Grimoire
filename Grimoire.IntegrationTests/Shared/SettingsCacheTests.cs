@@ -7,7 +7,7 @@
 
 using Grimoire.Enums;
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Moderation.SinAdmin.Commands;
+using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
@@ -128,7 +128,9 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.RunSlashCommandAndWaitAsync("mod_settings", this.Guild.Admin, SlashOption.Subcommand("auto_pardon",
             SlashOption.Enum("duration_type", Duration.Days), SlashOption.Integer("duration_amount", 1)));
 
-        (await this.SinLogAsync()).Description.ShouldBe("That user does not have any logs");
+        // Spec 3.6, OQ-3: the sin is no longer listed, only counted in the summary line.
+        (await this.SinLogAsync()).Description.ShouldBe("Nothing inside the auto-pardon window.\n\n"
+            + "**Older than the auto-pardon window:** 1 warn. Use `show: Full` to list them.");
     }
 
     /// <summary>XC-102: moving the user command channel makes /Level public in the new one and private in the old.</summary>

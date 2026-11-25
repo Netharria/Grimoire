@@ -69,6 +69,12 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public Seq<(UserId User, DiscordMessageBuilder Message)> DirectMessages => this._directMessages.Value;
     public Seq<(ChannelId Channel, MessageId Message)> Deleted => this._deleted.Value;
 
+    private readonly Atom<Seq<(ChannelId Channel, MessageId Message, DiscordMessageBuilder Content)>> _edited =
+        Atom(Seq<(ChannelId, MessageId, DiscordMessageBuilder)>());
+
+    /// <summary>Every edit, in order.</summary>
+    public Seq<(ChannelId Channel, MessageId Message, DiscordMessageBuilder Content)> Edited => this._edited.Value;
+
     public Schedule ReadRetry => Schedule.recurs(3);
 
     public IO<GuildSnapshot> GetGuild(GuildId guild) =>
@@ -95,6 +101,14 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             this._sent.Swap(sent => sent.Add((channel, message)));
             return Some(new MessageId(this._nextMessageId.Swap(id => id + 1)));
         }, "That channel");
+
+    /// <summary>Edits a message the fake <c>Has</c> (or sent); any other is <c>NotFound</c>.</summary>
+    public IO<Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content) =>
+        this.Call("Discord.EditMessage", () => this._messages.Value.Find((channel, message)).Map(_ =>
+        {
+            this._edited.Swap(edited => edited.Add((channel, message, content)));
+            return unit;
+        }), "That message");
 
     public IO<Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message) =>
         this.Call("Discord.SendDirectMessage", () =>

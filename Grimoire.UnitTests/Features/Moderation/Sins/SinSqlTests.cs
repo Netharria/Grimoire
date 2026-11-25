@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation;
+using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation.Sins;
 
@@ -40,6 +41,38 @@ public sealed class SinSqlTests
             new GuildId(2), _at, ModerationReason.Create("be nice").ShouldSucceed())).Parameters!;
 
         (Value(parameters, "Actor"), Value(parameters, "Reason")).ShouldBe((30L, "be nice"));
+    }
+
+    /// <summary>Reads are retried and writes never are (Q25), so each statement's kind matters.</summary>
+    [Fact]
+    public void TheReads_AreReads_AndTheWrites_Writes()
+    {
+        var guild = new GuildId(2);
+        var sin = new SinId(7);
+        var reason = ModerationReason.Create("x").ShouldSucceed();
+        Seq((SinSql.Find(guild, sin), true), (SinSql.ForUser(guild, new UserId(1), None), true),
+                (SinSql.CountsByModerator(guild, new ModeratorId(3)), true),
+                (SinSql.Pardon(guild, sin, new ModeratorId(3), reason, _at), false),
+                (SinSql.AddReason(guild, sin, new ModerationActor.System(), reason, _at), false),
+                (SinSql.Forget(guild, sin), false),
+                (Grimoire.Features.Moderation.PublishSins.PublishSql.Stored(sin, PublishType.Ban), true),
+                (Grimoire.Features.Moderation.PublishSins.PublishSql.Remember(sin, PublishType.Ban, new MessageId(4)),
+                    false))
+            .Iter(pair => pair.Item1.IsRead.ShouldBe(pair.Item2, pair.Item1.Name));
+    }
+
+    [Fact]
+    public void ForUser_SendsNoTypeAsNull_AndATypeAsItsNumber()
+    {
+        Value(SinSql.ForUser(new GuildId(2), new UserId(1), None).Parameters!, "Type").ShouldBeNull();
+        Value(SinSql.ForUser(new GuildId(2), new UserId(1), SinType.Ban).Parameters!, "Type").ShouldBe((int)SinType.Ban);
+    }
+
+    [Fact]
+    public void Publish_SendsTheTypeAsItsNumber()
+    {
+        Value(Grimoire.Features.Moderation.PublishSins.PublishSql.Stored(new SinId(7), PublishType.Kick).Parameters!,
+            "Type").ShouldBe((int)PublishType.Kick);
     }
 
     private static object? Value(object parameters, string name) =>

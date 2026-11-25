@@ -91,6 +91,12 @@ public interface IDiscordIO
     IO<MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message);
 
     /// <summary>
+    ///     Replaces a message's content and embeds (spec 3.6). Idempotent, so it's retried. <c>NotFound</c> when the
+    ///     message, or its channel, is gone.
+    /// </summary>
+    IO<Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content);
+
+    /// <summary>
     ///     Opens the user's DM channel and posts. Never retried. Closed DMs are <c>Forbidden</c> with no
     ///     <c>BotRefusal</c>: that's the user's setting, not the guild's.
     /// </summary>
