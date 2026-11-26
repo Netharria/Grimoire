@@ -52,7 +52,6 @@ internal static class ItemRowConfiguration
     public static void ConfigureItem<T>(this EntityTypeBuilder<T> builder, string table) where T : ItemRow
     {
         builder.Property(row => row.GuildId);
-        builder.Property(row => row.ModeratorId);
         builder.Property(row => row.State).HasMaxLength(16);
         builder.Property(row => row.RemovedBy);
         builder.Property(row => row.RemoveReason)

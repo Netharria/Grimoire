@@ -120,7 +120,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task View_ListsMutedMembers()
     {
-        await this.Settings.AddMute(new UserId(this.Guild.User1.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id), new SinId(1), DateTimeOffset.UtcNow.AddHours(1), null, TestContext.Current.CancellationToken);
+        await this._bot.SeedActiveMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), new ModeratorId(this.Guild.Moderator.Id), new RoleId(1));
 
         (await this.MutesAsync(this.Guild.Admin, "view")).Description.ShouldBe($"**Muted Users**\n{this.Guild.User1.MemberMention}");
     }

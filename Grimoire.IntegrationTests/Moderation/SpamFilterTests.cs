@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.SpamFilter.Commands;
+using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
@@ -152,12 +152,15 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldNotBeFilteredAsync();
     }
 
-    /// <summary>With Moderation off, or no mute role, there's nothing to mute with, so nothing happens.</summary>
+    /// <summary>
+    ///     With Moderation off, or no mute role, there's nothing to mute with: nobody is muted, but the spam is deleted
+    ///     and the mod log says why (KI-107, spec 3.7 OQ-3).
+    /// </summary>
     /// <remarks>Cases: SPAM-16 (moderation off), SPAM-17 (no mute role).</remarks>
     [Theory]
-    [InlineData("moderation off")]
-    [InlineData("no mute role")]
-    public async Task WithoutAMuteRole_SpamIsIgnored(string situation)
+    [InlineData("moderation off", "the Moderation module is off.")]
+    [InlineData("no mute role", "no mute role is set. Use `/Mutes Create` or `/Mutes Set`.")]
+    public async Task WithoutAMuteRole_TheSpamIsDeleted_AndTheModLogSaysWhy(string situation, string why)
     {
         if (situation == "moderation off")
             await this._bot.SetModuleAsync(Module.Moderation, false);
@@ -166,7 +169,53 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this.SpamAsync(this.Guild.User1, this.Guild.General);
 
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            == $"Deleted spam from {this.Guild.User1.Mention} in {this.Guild.General.Mention}. Nobody was muted: {why}");
+        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
+                                                            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
         await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>Q14b (defect 15): system messages ("X pinned a message") carry the member as author, but aren't scored.</summary>
+    [Fact]
+    public async Task SystemMessages_AreNotScored()
+    {
+        for (var i = 0; i < 8; i++)
+            this._bot.SendSystemMessage(this.Guild.User1, this.Guild.General, 6);
+
+        await this.ShouldNotBeFilteredAsync();
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Delete);
+    }
+
+    /// <summary>
+    ///     Q15: the spam's delete is logged with the bot as the deleter, with no audit-log read, through the handoff, as
+    ///     the thread lock's is (spec 3.5).
+    /// </summary>
+    [Fact]
+    public async Task TheSpamsDelete_IsLoggedWithTheBotAsTheDeleter()
+    {
+        await this._bot.ConfigureMessageLogAsync();
+        (await this.Settings.SetLogChannelSetting(GuildLogType.MessageDeleted, this.GuildId,
+            new ModeratorId(this.Guild.Owner.Id), new ChannelId(this.Guild.ModLog.Id),
+            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+
+        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        var delete = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
+            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
+        var messageId = ulong.Parse(delete.Path.Split('/')[^1], System.Globalization.CultureInfo.InvariantCulture);
+        (await GrimoireTestBot.EventuallyAsync(async () =>
+        {
+            await using var dbContext = database.CreateDbContext();
+            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
+                TestContext.Current.CancellationToken);
+        }, saved => saved)).ShouldBeTrue();
+        this._bot.DeleteMessage(messageId, this.Guild.General);
+
+        var log = await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) == true);
+        log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
+                                                        && field["value"]!.GetValue<string>().EndsWith("(spam)", StringComparison.Ordinal));
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
     // ── /SpamFilter ───────────────────────────────────────────────────────────

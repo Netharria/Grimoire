@@ -114,7 +114,7 @@ public sealed class NewMuteTests
         ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed();
 
     private static MuteOrder Order(UserId? user = null, DateTimeOffset? at = null) =>
-        new(Guild, user ?? Target, new ModeratorId(Moderator.Value), at ?? At, _tenMinutes, MuteRole);
+        new(Guild, user ?? Target, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), at ?? At, _tenMinutes, MuteRole);
 
     [Fact]
     public void TheEndTime_IsTheSetTimePlusTheDuration() => Order().EndTime.ShouldBe(At.AddMinutes(10));
@@ -139,6 +139,12 @@ public sealed class NewMuteTests
     public void ASelfMute_IsRefused() =>
         NewMute.Create(Order(Moderator), SinNumber).ShouldFail().ShouldBeOfType<Invalid>().Message
             .ShouldBe("A moderator cannot mute themselves.");
+
+    /// <summary>Spec 3.7, OQ-5: the spam filter's mute is set by the system, which has no one to be the same as.</summary>
+    [Fact]
+    public void ASystemOrder_IsAccepted() =>
+        NewMute.Create(new MuteOrder(Guild, Target, new ModerationActor.System(), At, _tenMinutes, MuteRole), SinNumber)
+            .ShouldSucceed().Order.SetBy.ShouldBe(new ModerationActor.System());
 }
 
 /// <summary>TD-4's retry times (spec 3.4, section 3.4).</summary>
@@ -185,7 +191,7 @@ public sealed class OutboxScheduleTests
 public sealed class MuteWorkTests
 {
     private static Mute Mute(ItemState state, DateTimeOffset end) =>
-        new(Guild, Target, SinNumber, MuteRole, new ModeratorId(Moderator.Value), At, end, state);
+        new(Guild, Target, SinNumber, MuteRole, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At, end, state);
 
     [Fact]
     public void APendingMuteBeforeItsEnd_IsApplied() =>

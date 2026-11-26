@@ -13,9 +13,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Settings.Services;
 
 /// <summary>
-///     The state changes the three state tables share (TD-1, spec 2.2, section 2.4). Each is an UPDATE filtered on
-///     the states it may move from, so it only moves forward, and a race with the expiry poll or another moderator
-///     updates no row instead of throwing.
+///     What the state tables' bridge reads share (TD-1, spec 2.2, section 2.4). The state changes moved to the ported
+///     SQL (specs 3.4, 3.5); the last, the spam filter's <c>AddMute</c>, went in spec 3.7.
 /// </summary>
 public sealed partial class SettingsModule
 {
@@ -23,35 +22,4 @@ public sealed partial class SettingsModule
 
     private static Expression<Func<T, bool>> InForce<T>() where T : ItemRow
         => row => _inForceStates.Contains(row.State);
-
-    /// <summary>Ends whichever rows of <paramref name="rows" /> are still in force. Returns how many it ended.</summary>
-    private static Task<int> EndInForce<T>(IQueryable<T> rows, ItemState ended, CancellationToken cancellationToken)
-        where T : ItemRow
-        => ended switch
-        {
-            ItemState.Expired(var at) => rows.Where(InForce<T>()).ExecuteUpdateAsync(setters => setters
-                .SetProperty(row => row.State, nameof(ItemState.Expired))
-                .SetProperty(row => row.EndedAt, at), cancellationToken),
-            ItemState.Removed(var at, var by, var reason) => rows.Where(InForce<T>()).ExecuteUpdateAsync(setters =>
-                setters
-                    .SetProperty(row => row.State, nameof(ItemState.Removed))
-                    .SetProperty(row => row.EndedAt, at)
-                    .SetProperty(row => row.RemovedBy, by)
-                    .SetProperty(row => row.RemoveReason, reason), cancellationToken),
-            _ => throw new InvariantViolationException("Only Expired and Removed end an item.")
-        };
-
-    /// <summary>
-    ///     Runs <paramref name="operation" /> in one transaction, inside the retrying execution strategy, which refuses
-    ///     a transaction it doesn't own.
-    /// </summary>
-    private static Task<T> InTransaction<T>(SettingsDbContext dbContext,
-        Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
-        => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
-        {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
-            var result = await operation(ct);
-            await transaction.CommitAsync(ct);
-            return result;
-        }, cancellationToken);
 }

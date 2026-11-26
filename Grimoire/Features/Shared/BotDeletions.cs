@@ -15,7 +15,10 @@ namespace Grimoire.Features.Shared;
 public enum BotDeletionReason
 {
     /// <summary>Posted in a locked thread (spec 3.5).</summary>
-    ThreadLocked
+    ThreadLocked,
+
+    /// <summary>Caught by the spam filter (spec 3.7).</summary>
+    Spam
 }
 
 /// <summary>

@@ -145,9 +145,11 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task EachMute_ComesFromItsOwnSin()
     {
-        var settings = SettingsModuleFactory.Create(factory.ConnectionString);
-        await settings.AddMute(new UserId(2), _guildId, _modId, new SinId(7), DateTimeOffset.UtcNow.AddHours(1), null,
-            Token).ShouldSucceed();
+        await this.ExecuteAsync("""
+            INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
+                                            "ActivatedAt")
+            VALUES (1, 2, 7, 9, now(), now() + interval '1 hour', 'Active', now());
+            """);
 
         (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync("""
             INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")

@@ -19,6 +19,7 @@ using Npgsql;
 
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
 
 namespace Grimoire.Functional;
@@ -56,6 +57,7 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IThreadLockIO, LiveThreadLockIO>()
                 .AddSingleton<IBotDeletionIO>(provider =>
                     new LiveBotDeletionIO(provider.GetRequiredService<TimeProvider>()))
+                .AddSingleton<ISpamTrackerIO, LiveSpamTrackerIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -69,7 +71,8 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<ISettingsIO>(),
                     provider.GetRequiredService<IBanHandoffIO>(),
                     provider.GetRequiredService<IThreadLockIO>(),
-                    provider.GetRequiredService<IBotDeletionIO>()))
+                    provider.GetRequiredService<IBotDeletionIO>(),
+                    provider.GetRequiredService<ISpamTrackerIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

@@ -78,7 +78,8 @@ namespace Grimoire.Settings.Migrations
                     UserId = table.Column<long>(type: "bigint", nullable: false),
                     MuteRoleId = table.Column<long>(type: "bigint", nullable: true),
                     GuildId = table.Column<long>(type: "bigint", nullable: false),
-                    ModeratorId = table.Column<long>(type: "bigint", nullable: false),
+                    // Null for the system: a spam mute (spec 3.7, OQ-5), as on public."Sins".
+                    ModeratorId = table.Column<long>(type: "bigint", nullable: true),
                     SetAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     EndTime = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     State = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),

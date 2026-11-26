@@ -722,7 +722,7 @@ namespace Grimoire.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
-                    b.Property<long>("ModeratorId")
+                    b.Property<long?>("ModeratorId")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("MuteRoleId")

@@ -9,22 +9,51 @@ using Grimoire.Settings.Domain;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
+
+/// <summary>
+///     What a mute's embeds show, whether <c>/Mute</c> or the spam filter recorded it (SIN-12, spec 3.7 section 3.5),
+///     so both build the same embed.
+/// </summary>
+public sealed record MuteNotice(
+    GuildId Guild,
+    string GuildName,
+    UserId Target,
+    SinId Sin,
+    ModerationActor Actor,
+    ModerationDuration Duration,
+    Option<ModerationReason> Reason,
+    DateTimeOffset At)
+{
+    [Pure]
+    public static MuteNotice Of(MuteRequest request, SinId sin) =>
+        new(request.Call.Guild, request.Call.GuildName, request.Target.Id, sin, request.Call.Acting.Actor,
+            request.Duration, request.Reason, request.Call.At);
+}
+
 /// <summary>The mute's embeds (spec 3.4, section 3.7). Pure.</summary>
 public static class MuteEmbeds
 {
-    /// <summary>
-    ///     The reply, and the mod log post: User, Sin Id and Moderator on the first row, Length and Notified on the
-    ///     second (owner, 2026-11-21), then the Reason, and a Status only when the role isn't on yet (UX 2).
-    /// </summary>
+    /// <inheritdoc cref="Muted(MuteNotice, DirectMessageOutcome, MuteApplication, Option{ChannelId})" />
     [Pure]
     public static DiscordEmbed Muted(MuteRequest request, SinId sin, DirectMessageOutcome dm,
-        MuteApplication application)
+        MuteApplication application) =>
+        Muted(MuteNotice.Of(request, sin), dm, application);
+
+    /// <summary>
+    ///     The reply, and the mod log post: User, Sin Id and Moderator on the first row (no Moderator for the system),
+    ///     Length and Notified on the second (owner, 2026-11-21), the Channel the spam was in for a spam mute (spec
+    ///     3.7, UX 1), then the Reason, and a Status only when the role isn't on yet (UX 2).
+    /// </summary>
+    [Pure]
+    public static DiscordEmbed Muted(MuteNotice notice, DirectMessageOutcome dm, MuteApplication application,
+        Option<ChannelId> where = default)
     {
-        var embed = ModerationEmbeds.Action("Mute", request.Target.Id, sin,
-                request.Call.Acting.Actor, None, None, GrimoireColor.Red, request.Call.At)
-            .AddField("Length", request.Duration.ToString(), true)
+        var embed = ModerationEmbeds.Action("Mute", notice.Target, notice.Sin, notice.Actor, None, None,
+                GrimoireColor.Red, notice.At)
+            .AddField("Length", notice.Duration.ToString(), true)
             .AddField("Notified", ModerationEmbeds.Notified(dm), true);
-        request.Reason.IfSome(reason => embed.AddField("Reason", reason.Value));
+        where.IfSome(channel => embed.AddField("Channel", ChannelExtensions.Mention(channel), true));
+        notice.Reason.IfSome(reason => embed.AddField("Reason", reason.Value));
         MuteRoles.Status(application).IfSome(status => embed.AddField("Status", status));
         return embed.Build();
     }

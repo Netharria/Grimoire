@@ -137,7 +137,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
         (await this.Settings.SetMuteRole(this.GuildId, this.Owner, new RoleId(muteRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
         await this.SpamAsync();
-        Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("1 minute(s)");
+        Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("1 Minute");
         await Task.Delay(_nothingHappensWindow, Token);
         await this._bot.EndMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), this.Owner);
 
@@ -145,7 +145,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         this._bot.Rest.CreateRole("Muted").ShouldBe(muteRoleId);
         await this.SpamAsync();
 
-        Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("2 minute(s)");
+        Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("2 Minutes");
     }
 
     /// <summary>XC-121: a learned custom command answers both its text trigger and /Command after a restart.</summary>

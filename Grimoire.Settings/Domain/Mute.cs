@@ -11,6 +11,7 @@ namespace Grimoire.Settings.Domain;
 ///     A stored mute: one row per mute, which moves through <see cref="ItemState" /> (TD-1, spec 2.2). Its key is its
 ///     sin: every mute comes from exactly one.
 /// </summary>
+/// <param name="SetBy">Who set it: a moderator, or the system for the spam filter's mutes (spec 3.7, defect 28).</param>
 /// <param name="MuteRoleId">
 ///     The role given to the member, so it is the one taken off again even if the server's mute role has changed since.
 ///     Empty when it wasn't known (a legacy mute): the expiry then uses the server's current role.
@@ -20,7 +21,7 @@ public sealed record Mute(
     UserId UserId,
     SinId SinId,
     RoleId? MuteRoleId,
-    ModeratorId ModeratorId,
+    ModerationActor SetBy,
     DateTimeOffset SetAt,
     DateTimeOffset EndTime,
     ItemState State)
@@ -44,7 +45,7 @@ public sealed record Mute(
 /// </summary>
 public sealed record MuteOrder
 {
-    public MuteOrder(GuildId guild, UserId user, ModeratorId setBy, DateTimeOffset setAt, ModerationDuration duration,
+    public MuteOrder(GuildId guild, UserId user, ModerationActor setBy, DateTimeOffset setAt, ModerationDuration duration,
         RoleId muteRole)
     {
         this.Guild = guild;
@@ -57,7 +58,8 @@ public sealed record MuteOrder
 
     public GuildId Guild { get; }
     public UserId User { get; }
-    public ModeratorId SetBy { get; }
+    /// <summary>A moderator for <c>/Mute</c>; the system for a spam mute (spec 3.7).</summary>
+    public ModerationActor SetBy { get; }
     public DateTimeOffset SetAt { get; }
     public ModerationDuration Duration { get; }
     public RoleId MuteRole { get; }
@@ -83,7 +85,7 @@ public sealed record NewMute
     ///     fail (TD-5).
     /// </summary>
     public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin)
-        => order.SetBy.Value == order.User.Value
+        => order.SetBy is ModerationActor.Moderator(var moderator) && moderator.Value == order.User.Value
             ? new Invalid("A moderator cannot mute themselves.")
             : Success<Error, NewMute>(new NewMute(order, sin));
 }

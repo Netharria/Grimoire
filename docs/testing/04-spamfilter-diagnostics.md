@@ -37,21 +37,26 @@ attachments (however many), 4.15 per embed, 0.00625 per character, 0.714 per lin
 mention, and 10 if it is the same text as the member's last message. Points decay at 2 per second. Over 60 points is
 spam. The points then reset to 0, so one burst gives one mute (KI-53).
 
-On spam: a Mute sin with a System actor and reason "Auto mod: Spam detected." is saved, then a `MuteAdded` row, then
-the mute role is granted, then the mod log and DM are sent, then the triggering message is deleted. The mute lasts
-2^n minutes, where n is the number of Mute sins the member got in the last 24 hours (pardoned ones count too).
+On spam (since migration 3.7, spec `docs/langext-migration/specs/3.7-spam-filter.md`): the bot checks that the mute role
+exists and that it can give it, then saves the Mute sin (System actor, reason "Auto mod: Spam detected.") and a Pending
+mute with no moderator (the System) in one transaction, then grants the role (the mute goes Active), then DMs the
+member, then posts `/Mute`'s embed to the mod log, then deletes the triggering message, telling the delete log first.
+The mute lasts 2^n minutes, where n is the number of the member's Mute sins in the last 24 hours that are still Active
+(pardoned ones don't count; manual ones do), up to one day. A member who already has a mute in force gets no second
+mute: the spam is deleted and the mod log told why. With Moderation off, or no mute role, the spam is deleted and the
+mod log says nobody was muted. System messages ("X pinned a message") are never scored.
 
 Spam recipe: send the same short message ("buy cheap gold now") 5 times, each within about a second of the last.
 Four quick repeats is just over the threshold.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| SPAM-01 | Preflight done | `user1` spams in `#general` **[auto]** `SpamFilterTests.Spam_MutesTheSpammer_DeletesTheMessage_AndLogs` | `user1` gets `@Muted` (audit log reason "Auto mod: Spam detected."). The message that tripped the filter is deleted; earlier ones stay. DM: author "Mute Id n", "You have been muted for 1 minute(s) by @Grimoire for spamming." | One `Sins` row: Mute, System actor, reason "Auto mod: Spam detected.". One `MuteAdded` row: moderator = the bot, `EndTime` about now + 1 min. `#modlog` red embed, author "Mute": User, Sin Id `**n**`, Moderator @Grimoire, Length "1 minute(s)", Reason "Auto mod: Spam detected." |
+| SPAM-01 | Preflight done | `user1` spams in `#general` **[auto]** `SpamFilterTests.Spam_MutesTheSpammer_DeletesTheMessage_AndLogs` | `user1` gets `@Muted` (audit log reason "Auto mod: Spam detected."). The message that tripped the filter is deleted; earlier ones stay. DM: author "Muted", "You have been muted in **Test-A** for 1 Minute by the spam filter: you sent too many messages too quickly." | One `Sins` row: Mute, System actor, reason "Auto mod: Spam detected.". One `Settings."Mutes"` row, Active: `ModeratorId` NULL (the System), `EndTime` about now + 1 min. `#modlog` red embed, author "Mute": User, Sin Id `**n**`, Length "1 Minute", Notified "By DM", Channel `#general`, Reason "Auto mod: Spam detected." (no Moderator field) |
 | SPAM-02 | SPAM-01 done | Keep sending fast for a few more seconds during the same burst | Still only one mute | Still one sin and one `MuteAdded` row (KI-53) |
-| SPAM-03 | SPAM-01 done; wait for the mute to expire (about 1 min plus the 5 s tick) | `user1` spams again **[auto]** `SpamEventsTests.RepeatedSpam_DoublesTheMuteEachTime` | Muted for 2 minutes. Mod log Length "2 minute(s)" | Second Mute sin; `EndTime` about now + 2 min |
-| SPAM-04 | SPAM-03 done and expired | Spam a third time **[auto]** `SpamEventsTests.RepeatedSpam_DoublesTheMuteEachTime` | Length "4 minute(s)" | Third sin |
-| SPAM-05 | `user1` was muted with `/Mute` an hour ago, then unmuted | `user1` spams **[auto]** `SpamEventsTests.AManualMuteEarlierToday_DoublesTheSpamMute` | Length "2 minute(s)": manual mutes count toward the escalation | none extra |
-| SPAM-06 | A spam mute sin pardoned with `/Pardon` | Spam again within 24 h **[auto]** `SpamEventsTests.APardonedSpamMute_StillDoublesTheNext` | Length still doubles: pardoned mutes count | none extra |
+| SPAM-03 | SPAM-01 done; wait for the mute to expire (about 1 min plus the 5 s tick) | `user1` spams again **[auto]** `SpamEventsTests.RepeatedSpam_DoublesTheMuteEachTime` | Muted for 2 minutes. Mod log Length "2 Minutes" | Second Mute sin; `EndTime` about now + 2 min |
+| SPAM-04 | SPAM-03 done and expired | Spam a third time **[auto]** `SpamEventsTests.RepeatedSpam_DoublesTheMuteEachTime` | Length "4 Minutes" | Third sin |
+| SPAM-05 | `user1` was muted with `/Mute` an hour ago, then unmuted | `user1` spams **[auto]** `SpamEventsTests.AManualMuteEarlierToday_DoublesTheSpamMute` | Length "2 Minutes": manual mutes count toward the escalation (spec 3.7, OQ-2) | none extra |
+| SPAM-06 | A spam mute sin pardoned with `/Pardon` | Spam again within 24 h **[auto]** `SpamEventsTests.APardonedSpamMute_DoesNotDoubleTheNext` | Length "1 Minute": a pardoned mute no longer counts (DD-1, KI-63) | none extra |
 | SPAM-07 | none | `user1` sends "hello", waits 5 s, sends "how is everyone" **[auto]** `SpamFilterTests.OrdinaryMessages_AreNotFiltered` | Nothing happens | No sin |
 | SPAM-08 | none | `user1` sends two messages with 10 images each, quickly **[auto]** `SpamFilterTests.ImagesSharedTogether_AreNotSpam` | Not spam (about 28 points) | No sin |
 | SPAM-09 | none | `user1` sends 3 quick different messages that each mention 6 users **[auto]** `SpamEventsTests.MessagesFullOfMentions_AreSpamOnTheThird` | Spam on the third (each is about 25 points) | One Mute sin |
@@ -61,8 +66,8 @@ Four quick repeats is just over the threshold.
 | SPAM-13 | `mod` has no Manage Channels | `mod` spams **[auto]** `SpamEventsTests.MembersWithoutManageChannels_AreFiltered("mod")` | `mod` is muted like `user1`. Only guild-level Manage Channels exempts | Mute sin for `mod` |
 | SPAM-14 | Give `user1` a Manage Channels allow overwrite on `#spam` only | `user1` spams in `#spam` | Muted: a channel-level Manage Channels does not exempt | Mute sin. **[auto]** `ChannelPermissionTests.Spam_ByAMemberWithManageChannelsOnlyInTheChannel_IsStillMuted` |
 | SPAM-15 | AntiSpam disabled **[auto]** `SpamFilterTests.Spam_WithAntiSpamDisabled_IsIgnored` | `user1` spams | Nothing happens | No sin |
-| SPAM-16 | Moderation disabled, AntiSpam on **[auto]** `SpamFilterTests.WithoutAMuteRole_SpamIsIgnored("moderation off")` | `user1` spams | Nothing happens. The spam is not deleted or logged | No sin |
-| SPAM-17 | No mute role set **[auto]** `SpamFilterTests.WithoutAMuteRole_SpamIsIgnored("no mute role")` | `user1` spams | Nothing happens, as SPAM-16 | No sin |
+| SPAM-16 | Moderation disabled, AntiSpam on **[auto]** `SpamFilterTests.WithoutAMuteRole_TheSpamIsDeleted_AndTheModLogSaysWhy("moderation off")` | `user1` spams | Not muted. The spam is deleted, and `#modlog` gets a yellow line: "Deleted spam from @user1 in #general. Nobody was muted: the Moderation module is off." (KI-107) | No sin |
+| SPAM-17 | No mute role set **[auto]** `SpamFilterTests.WithoutAMuteRole_TheSpamIsDeleted_AndTheModLogSaysWhy("no mute role")` | `user1` spams | As SPAM-16, ending "no mute role is set. Use `/Mutes Create` or `/Mutes Set`." | No sin |
 | SPAM-18 | `#general` override Never **[auto]** `SpamFilterTests.NeverOverride_TurnsTheFilterOff("channel")` | `user1` spams in `#general` | Nothing happens | No sin |
 | SPAM-19 | Forum override Never **[auto]** `SpamFilterTests.NeverOverride_TurnsTheFilterOff("parent")` | `user1` spams in a post in that forum | Nothing happens | No sin |
 | SPAM-20 | `#general`'s category set to Never | `user1` spams in `#general` **[auto]** `SpamEventsTests.Overrides_AreInheritedFromTheNearestSetting("SPAM-20")` | Nothing happens | No sin |
@@ -70,19 +75,23 @@ Four quick repeats is just over the threshold.
 | SPAM-22 | Category Never, `#general` Inherit | `user1` spams in `#general` **[auto]** `SpamEventsTests.Overrides_AreInheritedFromTheNearestSetting("SPAM-22")` | Nothing happens: Inherit follows the category | No sin |
 | SPAM-23 | `#general` Never; a thread in `#general` set to Always | `user1` spams in the thread **[auto]** `SpamEventsTests.Overrides_AreInheritedFromTheNearestSetting("SPAM-23")` | Muted | Mute sin |
 | SPAM-24 | none | `user1` spams in a voice channel's text chat **[auto]** `SpamEventsTests.SpamInAVoiceChannelsChat_IsFiltered` | Muted (voice chat is filtered like any channel) | Mute sin |
-| SPAM-25 | Bot lacks Manage Messages in `#general` **[auto]** `SpamFilterTests.Spam_WhoseMessageCannotBeDeleted_IsStillLoggedAndTold` | `user1` spams | Muted, logged and DMed; the message stays | Sin and `MuteAdded` rows; `#modlog` embed |
-| SPAM-26 | `user1` has DMs closed | `user1` spams **[auto]** `SpamEventsTests.SpamFromAMemberWithClosedDms_IsStillMuted_AndTheModLogTold` | Muted. The DM failure is posted to the mod log (KI-16) | Sin, `MuteAdded`, `#modlog` embed and DM-failure line |
-| SPAM-27 | Remove Manage Roles from the bot | `user1` spams **[auto]** `SpamEventsTests.WhenTheMuteRoleCannotBeGiven_NothingIsRecorded("SPAM-27")` | Fixed (KI-55): the grant is tried first. Discord refuses (403), so nothing is recorded, the spam is deleted, and `#modlog` gets a "Setup problem" naming the missing permission (at most once a day) | No Mute sin, no `MuteAdded` row |
-| SPAM-28 | Drag `@Muted` above the bot's role | `user1` spams **[auto]** `SpamEventsTests.WhenTheMuteRoleCannotBeGiven_NothingIsRecorded("SPAM-28")` | Same as SPAM-27 (403 on the grant) | As SPAM-27 |
+| SPAM-25 | Bot lacks Manage Messages in `#general` **[auto]** `SpamFilterTests.Spam_WhoseMessageCannotBeDeleted_IsStillLoggedAndTold` | `user1` spams | Muted, logged and DMed; the message stays, and `#modlog` gets a "Setup problem" (at most once a day): "I caught spam in #general but could not delete it." (spec 3.7, UX 5) | Sin and mute rows; `#modlog` embed |
+| SPAM-26 | `user1` has DMs closed | `user1` spams **[auto]** `SpamEventsTests.SpamFromAMemberWithClosedDms_IsStillMuted_AndTheModLogTold` | Muted. The mod log embed's Notified field says "No: their DMs are closed" (KI-16; spec 3.7, UX 6) | Sin, mute row, `#modlog` embed |
+| SPAM-27 | Remove Manage Roles from the bot | `user1` spams **[auto]** `SpamEventsTests.WhenTheMuteRoleCannotBeGiven_NothingIsRecorded("SPAM-27")` | Fixed (KI-55; spec 3.7): the bot sees it lacks Manage Roles before recording anything, so nothing is recorded, the spam is deleted, and `#modlog` gets a "Setup problem" naming the missing permission (at most once a day) | No Mute sin, no `MuteAdded` row |
+| SPAM-28 | Drag `@Muted` above the bot's role | `user1` spams **[auto]** `SpamEventsTests.WhenTheMuteRoleCannotBeGiven_NothingIsRecorded("SPAM-28")` | Same as SPAM-27 (the role is at or above the bot, checked before anything is recorded) | As SPAM-27 |
 | SPAM-29 | Delete `@Muted` in Discord without changing the setting | `user1` spams **[auto]** `SpamEventsTests.WhenTheMuteRoleCannotBeGiven_NothingIsRecorded("SPAM-29")` | Fixed (KI-55): nothing recorded, the spam is deleted, and `#modlog` gets a "Setup problem" saying the mute role is missing | No Mute sin, no `MuteAdded` row |
 | SPAM-30 | `higher` has no Manage Channels | `higher` spams **[auto]** `SpamEventsTests.MembersWithoutManageChannels_AreFiltered("higher")` | Muted like anyone: there is no rank check, and Discord only checks that `@Muted` is below the bot. If Discord refuses the grant, it behaves as SPAM-27; record which | Mute sin |
 | SPAM-31 | `pk` account (optional) | `pk` sends 5 quick proxied messages | The proxied (webhook) copies are never counted. The originals are counted; if PluralKit deletes them first, the delete fails quietly as in SPAM-25 | Mute sin if the originals trip it. **[auto]** `PluralKitAcrossFeaturesTests.SpamThroughProxies_MutesTheMember_AndLeavesTheProxies` |
 | SPAM-32 | `user1` built up 50 points in Test-A | `user1` sends 2 quick messages in Test-B **[auto]** `SpamEventsTests.Points_AreKeptPerGuild` | Not spam in Test-B: points are per guild | No Test-B sin |
 | SPAM-33 | `user1` built up 50 points | Restart the bot, then send 2 quick messages **[auto]** `SpamEventsTests.Points_AreForgottenOnRestart` | Not spam: points live in memory only | No sin |
-| SPAM-34 | `user1` is muted, but `#leaky` has an allow Send Messages overwrite for a role `user1` holds | `user1` spams in `#leaky` **[auto]** `SpamEventsTests.SpamWhileStillMuted_MutesAgain_ForTwiceAsLong` | Muted again; Length doubles | A second Mute sin and `MuteAdded` row while the first is active |
+| SPAM-34 | `user1` is muted, but `#leaky` has an allow Send Messages overwrite for a role `user1` holds | `user1` spams in `#leaky` **[auto]** `SpamEventsTests.SpamWhileStillMuted_IsDeleted_AndTheModLogToldTheMuteLeaks` | Not muted again, so the first mute isn't cut short (spec 3.7, OQ-1). The spam is deleted, and `#modlog` gets a yellow line: "Deleted spam from @user1 in #leaky. They're already muted until <time>, but the mute role doesn't stop them posting there. Check the channel's permissions, or run `/Mutes Refresh`." (If the first mute is still Pending, the line says it isn't in force yet instead.) | Still one Mute sin and one mute row |
+| SPAM-35 | none | `user1` pins 8 messages quickly (or 8 members join) **[auto]** `SpamFilterTests.SystemMessages_AreNotScored` | Nothing happens: system messages aren't scored (Q14b, defect 15) | No sin |
+| SPAM-36 | Message log on, delete log set | `user1` spams **[auto]** `SpamFilterTests.TheSpamsDelete_IsLoggedWithTheBotAsTheDeleter` | The delete log names the bot as the deleter, "(spam)", with no audit-log read (Q15) | Deleted-by-moderator history row with the bot |
 
-Automated in `Grimoire.IntegrationTests/Moderation/SpamFilterTests.cs` (SPAM-01, 02, 07, 08, 12, 15 to 19, 25) and
-`SpamEventsTests.cs` (SPAM-03 to 06, 09 to 11, 13, 20 to 24, 26 to 30, 32 to 34).
+Automated in `Grimoire.IntegrationTests/Moderation/SpamFilterTests.cs` (SPAM-01, 02, 07, 08, 12, 15 to 19, 25, 35, 36) and
+`SpamEventsTests.cs` (SPAM-03 to 06, 09 to 11, 13, 20 to 24, 26 to 30, 32 to 34). Since migration 3.7 the scoring cases
+(SPAM-07 to 11, KI-53), the escalation (SPAM-03 to 06) and every outcome are also unit tests, in
+`Grimoire.UnitTests/Features/Moderation/SpamFilter/`.
 SPAM-14 needs channel-resolved permissions (H-13). SPAM-31 (PluralKit) is not automated here.
 
 ## B. `/SpamFilter Override option [channel]`
@@ -269,7 +278,9 @@ via MOD-83 to MOD-85). The report contents in a follow-up are not checked by any
 
 ## Code observations
 
-1. **Fixed 2026-11-10 (KI-55). A spam mute is recorded before it is known to work** (was new, med). `SpamEvents.cs:62-63` saves the sin, then
+1. **Fixed 2026-11-10 (KI-55); since migration 3.7 the spam filter checks the role first, then records the sin and a
+   Pending mute in one transaction, then gives the role through `MuteActions`, as `/Mute` does.** Was: **A spam mute is
+   recorded before it is known to work** (was new, med). `SpamEvents.cs:62-63` saves the sin, then
    `:66` saves the `MuteAdded` row, then `:71-73` looks up the role and `:75` grants it. If the role is gone, the
    handler returns with both rows saved. If the grant fails (no Manage Roles, or `@Muted` above the bot), it throws,
    so there is no log, no DM and the message is not deleted. If `AddMute` fails, the sin is left on its own. This is
@@ -294,9 +305,11 @@ via MOD-83 to MOD-85). The report contents in a follow-up are not checked by any
 8. **Fixed 2026-11-10 (KI-62). The diagnostics ignore list can't be fully managed** (was new, low). `DiagnosticsCommands.cs:116` cuts View at 1000
    characters, which can split a mention and hides how many are left. A deleted role can't be picked, so it stays on
    the list (harmless, as the checks only use existing roles). DIAG-67, DIAG-68.
-9. **Spam mute escalation counts pardoned mutes** (new, low, maybe intended). `SpamEvents.cs:52-55` counts every Mute
+9. **Fixed 2026-11-25 (KI-63, migration 3.7): pardoned mutes no longer count, and the length is capped at a day.** Was:
+   **Spam mute escalation counts pardoned mutes** (new, low, maybe intended). `SpamEvents.cs:52-55` counts every Mute
    sin in the last 24 hours, pardoned or manual. Each spam mute doubles, with no cap. SPAM-05, SPAM-06.
-10. **Only guild-level Manage Channels exempts staff** (intended?). `SpamTrackerModule.cs:43` checks guild permissions,
+10. **Only guild-level Manage Channels (or Administrator) exempts staff** (intended, kept in spec 3.7).
+    `SpamRules.Exempt` checks guild permissions,
     so `mod` (Manage Messages but not Manage Channels) and channel moderators are filtered. Not listed as a bug.
     SPAM-13, SPAM-14.
 11. Already tracked: `/SpamFilter Override option:Inherit` reply (KI-37, fixed) and one burst giving several mutes

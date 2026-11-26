@@ -136,13 +136,16 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   `ModerationEmbeds.Action` (spec 3.3). `/Ban` and `/Unban` hand who asked to their gateway events through
   `BanHandoff<RT>` (`IBanHandoffIO`, in memory); the events are the only writers of ban sins and post the mod log. A mute is recorded, given and taken only through `MuteActions<RT>`
   (`Record` writes the sin and a `Pending` mute in one transaction; `Apply`/`Give` and `Lift`), used by `/Mute`, the
-  `MuteProcessor` worker, the rejoin handler and the startup check (spec 3.4, `docs/architecture.md` section 4.4).
-  Leaving the server never ends a mute early. A lock is recorded, set and restored only through `LockActions<RT>`
+  `MuteProcessor` worker, the rejoin handler and the startup check (spec 3.4, `docs/architecture.md` section 4.4),
+  and by the spam filter (`CatchSpam<RT>`, spec 3.7) through `RecordUnlessMuted`, which never replaces a mute in
+  force. A mute's `SetBy` is a `ModerationActor`: the spam filter's is `System`, a `NULL` `ModeratorId`. The spam
+  tracker is the `ISpamTrackerIO` capability (an `Atom` of immutable `SpamState`s, scored by the pure
+  `SpamScore.Next`), never a cache. Leaving the server never ends a mute early. A lock is recorded, set and restored only through `LockActions<RT>`
   (`/Lock`, `/Unlock`, `LockProcessor`, spec 3.5); a thread lock is `Active` from its record and enforced from the
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
   converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
   is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
-  so the delete log records the bot as the deleter (Q15). A query step is a call whose type is already fixed: never a
+  so the delete log records the bot as the deleter (Q15); the thread lock and the spam filter do. A query step is a call whose type is already fixed: never a
   conditional, a switch expression, or a lambda-taking `Lift` or `Fold` (`from _ in cond ? a : b`,
   `from x in y switch { … }`, `from n in xs.Fold(…)`). Rider reports those as an ambiguous `SelectMany` (`Eff` vs
   `K<Eff>`), though they compile. Guard with `Effect.When(cond, effect)` or `Effect.Unless`, or move the expression

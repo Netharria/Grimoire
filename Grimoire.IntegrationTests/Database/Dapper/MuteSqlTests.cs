@@ -53,7 +53,9 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         ModeratorId? by = null) =>
         this._env.Run(Db<DatabaseRuntime>.Transaction(MuteSql.Record(
             NewSin.Mute(new ModerationActor.Moderator(by ?? _moderator), user ?? _user, guild ?? _guild, at ?? _at, None),
-            new MuteOrder(guild ?? _guild, user ?? _user, by ?? _moderator, at ?? _at, _tenMinutes, _role))), Token);
+            new MuteOrder(guild ?? _guild, user ?? _user, new ModerationActor.Moderator(by ?? _moderator), at ?? _at,
+                _tenMinutes, _role),
+            by ?? _moderator)), Token);
 
     private Task<Fin<int>> Execute(Grimoire.Functional.Data.Sql sql) => this._env.Run(Db<DatabaseRuntime>.Execute(sql), Token);
 

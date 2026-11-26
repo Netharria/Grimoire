@@ -195,6 +195,14 @@ issue for the moderators, in all three boundaries: one report per distinct issue
 handler ran). `Invalid` and `Forbidden` are warnings and a Warning alert. `Unavailable` and defects are errors and an
 Urgent alert.
 
+A handler's in-memory state is a capability over an `Atom` or `AtomHashMap`, updated with a pure function (C6), never
+a cache: the spam tracker (`ISpamTrackerIO`, spec 3.7) keeps each member's immutable `SpamState` in one `Atom`, scored
+by the pure `SpamScore.Next` inside `Swap`, which retries on a race, so concurrent messages from one member get one
+verdict. A setup problem a handler meets (a missing role, a refused delete) is a guild issue and an outcome, not a
+failure; only outages and defects fail the handler. Nothing after a handler's write fails it before its last step: a
+guild log post is only queued (`GuildLogs<RT>.Post` into `GuildLog`'s channel, posted by `GuildLogPublisher`), and a
+failed enqueue is caught and logged.
+
 ### 4.3 Workers
 
 A worker derives from `EffectBackgroundService` and returns one `Eff` tick, which runs on `Schedule.spaced`. Each
@@ -228,6 +236,10 @@ changes nothing in Discord, so it's recorded `Active` and the worker only expire
   (`LockPermissions.IsLocked`, `IsRestored`), so a retry after a lost update costs one read.
 - **A lost race is repaired after the fact.** When an expiry's update finds the item already ended (a newer mute or
   lock replaced it), the worker applies the newer one again.
+- **A system mute never replaces one in force.** The spam filter records through `MuteActions<RT>.RecordUnlessMuted`
+  (spec 3.7): a member with a mute in force keeps it, and nothing is written; the insert's `ON CONFLICT` on
+  `IX_Mutes_InForce` closes the race with a `/Mute`. A mute's `SetBy` is a `ModerationActor`: `System` is a `NULL`
+  `ModeratorId`, as on `Sins` (defect 28).
 - **Leaving doesn't end a mute.** The member-joined handler gives the role back, and a check after each guild
   download gives it back to members who rejoined while the bot couldn't see the join (`MuteRestore`).
 

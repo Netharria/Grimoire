@@ -27,6 +27,7 @@ public static class MuteSql
     public const string ActiveInGuildsName = "Mutes.ActiveInGuilds";
     public const string ReplaceInForceName = "Mutes.ReplaceInForce";
     public const string InsertPendingName = "Mutes.InsertPending";
+    public const string InsertPendingUnlessInForceName = "Mutes.InsertPendingUnlessInForce";
     public const string ActivateName = "Mutes.Activate";
     public const string ExpireName = "Mutes.Expire";
     public const string RemoveName = "Mutes.Remove";
@@ -72,24 +73,50 @@ public static class MuteSql
 
     /// <summary>
     ///     Records the sin and a Pending mute in one transaction (spec 3.4, section 2.1): the sin first, for its id
-    ///     (DD-4), then the member's mute in force is replaced, then the new one is inserted, leased to the command so
-    ///     the processor leaves the first try to it. Never retried. Returns the new mute.
+    ///     (DD-4), then the member's mute in force is replaced, Removed by <paramref name="replacedBy" />, then the new
+    ///     one is inserted, leased to the command so the processor leaves the first try to it. Never retried. Returns
+    ///     the new mute.
     /// </summary>
-    public static Func<IDatabaseSession, IO<Mute>> Record(NewSin sin, MuteOrder order) =>
+    public static Func<IDatabaseSession, IO<Mute>> Record(NewSin sin, MuteOrder order, ModeratorId replacedBy) =>
         session =>
             from id in session.QuerySingle<SinId>(SinSql.Insert(sin))
             from mute in NewMute.Create(order, id).ToFin().Match(Succ: IO.pure, Fail: IO.fail<NewMute>)
-            from _ in session.Execute(ReplaceInForce(mute.Order))
+            from _ in session.Execute(ReplaceInForce(mute.Order, replacedBy))
             from __ in session.Execute(InsertPending(mute))
             select Recorded(mute);
 
+    /// <summary>
+    ///     The spam filter's record (spec 3.7, section 6.2): the sin and a Pending mute, unless the member has a mute in
+    ///     force, which is never replaced (OQ-1). The read comes first, so the usual case writes nothing and uses up no
+    ///     sin id; the insert's <c>ON CONFLICT</c> closes the race with a <c>/Mute</c> that commits in between, by
+    ///     failing the body with <see cref="InForceMeanwhile" />, which rolls the sin back. Never retried.
+    /// </summary>
+    public static Func<IDatabaseSession, IO<MuteRecording>> RecordUnlessInForce(NewSin sin, MuteOrder order) =>
+        session =>
+            from inForce in session.Query<MuteRecord>(InForce(order.Guild, order.User))
+            from recorded in inForce.Head.Match(
+                Some: found => IO.pure<MuteRecording>(new MuteRecording.AlreadyMuted(found.ToMute())),
+                None: () =>
+                    from id in session.QuerySingle<SinId>(SinSql.Insert(sin))
+                    from mute in NewMute.Create(order, id).ToFin().Match(Succ: IO.pure, Fail: IO.fail<NewMute>)
+                    from inserted in session.Execute(InsertPendingUnlessInForce(mute))
+                    from _ in inserted == 1 ? IO.pure(unit) : IO.fail<Unit>(InForceMeanwhile)
+                    select (MuteRecording)new MuteRecording.Recorded(Recorded(mute)))
+            select recorded;
+
+    /// <summary>
+    ///     The body's failure when a mute in force appeared between the read and the insert. Private to the record:
+    ///     <c>MuteActions.RecordUnlessMuted</c> turns it into "already muted".
+    /// </summary>
+    public static readonly Error InForceMeanwhile = new Invalid("A mute came into force while this one was recorded.");
+
     /// <summary>The member's mute in force is ended by the new one: Removed, by its moderator, at its time.</summary>
-    public static Sql ReplaceInForce(MuteOrder order) =>
+    public static Sql ReplaceInForce(MuteOrder order, ModeratorId by) =>
         Sql.Write(ReplaceInForceName, """
             UPDATE "Settings"."Mutes"
-            SET "State" = 'Removed', "EndedAt" = @SetAt, "RemovedBy" = @SetBy, "NextAttemptAt" = NULL
+            SET "State" = 'Removed', "EndedAt" = @SetAt, "RemovedBy" = @By, "NextAttemptAt" = NULL
             WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
-            """, new { order.Guild, order.User, order.SetAt, order.SetBy });
+            """, new { order.Guild, order.User, order.SetAt, By = by });
 
     /// <summary>The new mute, Pending, leased to the command for <see cref="OutboxSchedule.Lease" />.</summary>
     public static Sql InsertPending(NewMute mute) =>
@@ -98,17 +125,32 @@ public static class MuteSql
                 ("SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State",
                  "NextAttemptAt")
             VALUES (@Sin, @Guild, @User, @Role, @SetBy, @SetAt, @EndTime, 'Pending', @LeasedUntil)
-            """, new
-        {
-            Sin = mute.SinId,
-            mute.Order.Guild,
-            mute.Order.User,
-            Role = mute.Order.MuteRole,
-            mute.Order.SetBy,
-            mute.Order.SetAt,
-            mute.Order.EndTime,
-            LeasedUntil = mute.Order.SetAt + OutboxSchedule.Lease
-        });
+            """, PendingParameters(mute));
+
+    /// <summary>
+    ///     <see cref="InsertPending" />, unless a mute is in force: then no row. The <c>WHERE</c> is
+    ///     <c>IX_Mutes_InForce</c>'s filter exactly, or Postgres can't infer the index.
+    /// </summary>
+    public static Sql InsertPendingUnlessInForce(NewMute mute) =>
+        Sql.Write(InsertPendingUnlessInForceName, """
+            INSERT INTO "Settings"."Mutes"
+                ("SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State",
+                 "NextAttemptAt")
+            VALUES (@Sin, @Guild, @User, @Role, @SetBy, @SetAt, @EndTime, 'Pending', @LeasedUntil)
+            ON CONFLICT ("GuildId", "UserId") WHERE "State" IN ('Pending', 'Active') DO NOTHING
+            """, PendingParameters(mute));
+
+    private static object PendingParameters(NewMute mute) => new
+    {
+        Sin = mute.SinId,
+        mute.Order.Guild,
+        mute.Order.User,
+        Role = mute.Order.MuteRole,
+        SetBy = DatabaseColumns.ActorColumn(mute.Order.SetBy),
+        mute.Order.SetAt,
+        mute.Order.EndTime,
+        LeasedUntil = mute.Order.SetAt + OutboxSchedule.Lease
+    };
 
     /// <summary>Pending → Active, with the retry state cleared. 0 rows: already Active, or ended meanwhile.</summary>
     public static Sql Activate(SinId sin, DateTimeOffset at) =>
@@ -165,7 +207,7 @@ public static class MuteSql
         long GuildId,
         long UserId,
         long? MuteRoleId,
-        long ModeratorId,
+        long? ModeratorId,
         DateTimeOffset SetAt,
         DateTimeOffset EndTime,
         string State,
@@ -181,7 +223,7 @@ public static class MuteSql
             new(new GuildId(unchecked((ulong)this.GuildId)), new UserId(unchecked((ulong)this.UserId)),
                 new SinId(this.SinId),
                 this.MuteRoleId is { } role ? new RoleId(unchecked((ulong)role)) : null,
-                new ModeratorId(unchecked((ulong)this.ModeratorId)), this.SetAt, this.EndTime,
+                DatabaseColumns.Actor(this.ModeratorId), this.SetAt, this.EndTime,
                 ItemRecords.State(this.State, this.ActivatedAt, this.EndedAt, this.RemovedBy, this.RemoveReason,
                     "Mutes"))
             {

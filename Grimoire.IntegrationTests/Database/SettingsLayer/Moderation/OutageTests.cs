@@ -29,11 +29,6 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task AddMute_Fails()
-        => (await this._down.AddMute(_userId, _guildId, _modId, new SinId(1L), DateTimeOffset.UtcNow.AddHours(1),
-            new RoleId(300UL), Token)).ShouldFail().ShouldBeOfType<Unavailable>();
-
-    [Fact]
     public async Task GetAllIgnoredItems_Fails()
         => (await this._down.GetAllIgnoredItems(_guildId, Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();

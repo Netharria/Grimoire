@@ -58,7 +58,7 @@ volumes:
 
 **Tail sampling:** merge [`deploy/otel-lgtm/tail-sampling.yaml`](../../deploy/otel-lgtm/tail-sampling.yaml) into
 the image's own collector config, as its header says. It keeps every trace except a worker tick that succeeded and
-did nothing. Check the config path and the policy keys against the image's collector version.
+did nothing, and a spam filter check that succeeded with no verdict or a clean one (spec 3.7, OQ-6). Check the config path and the policy keys against the image's collector version.
 
 **Retention** (spec 1.6, OQ-8): traces 90 days, logs 90 days, metrics 2 years. Each is set in its backend's config
 inside the image (Tempo's `compactor.compaction.block_retention`, Loki's `limits_config.retention_period` with the

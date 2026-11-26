@@ -139,6 +139,12 @@ public static class GuildIssueCatalog
             $"I caught spam but could not give the mute role {RoleExtensions.Mention(roleId)}, so nobody was muted.",
             "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.");
 
+    /// <summary>The spam filter couldn't delete what it caught (spec 3.7, UX 5). Once a day per channel.</summary>
+    public static GuildIssue CannotDeleteSpam(GuildId guildId, ChannelId channelId)
+        => new(guildId, $"spam.cannot-delete:{channelId.Value}",
+            $"I caught spam in {ChannelExtensions.Mention(channelId)} but could not delete it.",
+            "Give my role **Manage Messages** in that channel.");
+
     public static GuildIssue SpamMuteRoleMissing(GuildId guildId)
         => new(guildId, "spam.mute-role-missing",
             "I caught spam but the configured mute role no longer exists, so nobody was muted.",

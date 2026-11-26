@@ -71,7 +71,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-05: a manual mute from an hour ago counts toward the escalation (KI-63, to decide).</summary>
+    /// <summary>SPAM-05: a manual mute from an hour ago counts toward the escalation (KI-63, spec 3.7 OQ-2).</summary>
     [Fact]
     public async Task AManualMuteEarlierToday_DoublesTheSpamMute()
     {
@@ -82,9 +82,9 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.WaitForSpamMuteLogAsync(2);
     }
 
-    /// <summary>SPAM-06: a pardoned spam mute still counts toward the escalation (KI-63, to decide).</summary>
+    /// <summary>SPAM-06: a pardoned spam mute no longer counts toward the escalation (DD-1, KI-63, spec 3.7).</summary>
     [Fact]
-    public async Task APardonedSpamMute_StillDoublesTheNext()
+    public async Task APardonedSpamMute_DoesNotDoubleTheNext()
     {
         var sin = await this.SeedMuteSinAsync(new ModerationActor.System(), DateTimeOffset.UtcNow.AddMinutes(-30));
         await using (var seed = database.CreateDbContext())
@@ -100,7 +100,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this.SpamAsync(this.Guild.User1, this.Guild.General);
 
-        await this.WaitForSpamMuteLogAsync(2);
+        await this.WaitForSpamMuteLogAsync(1);
     }
 
     /// <summary>A mute older than a day no longer counts, so the next spam mute is back to one minute.</summary>
@@ -115,22 +115,28 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     SPAM-34: a muted member who can still post somewhere (a leaky channel) is muted again while the first mute is
-    ///     active. The second mute doubles, and both sins and both mutes are recorded.
+    ///     SPAM-34, spec 3.7 OQ-1: a muted member who can still post somewhere (a leaky channel) gets no second mute,
+    ///     which would have ended the first. The spam is deleted, and the mod log told the mute role leaks there.
     /// </summary>
     [Fact]
-    public async Task SpamWhileStillMuted_MutesAgain_ForTwiceAsLong()
+    public async Task SpamWhileStillMuted_IsDeleted_AndTheModLogToldTheMuteLeaks()
     {
         await this.SpamAsync(this.Guild.User1, this.Guild.General);
         await this.WaitForSpamMuteLogAsync(1);
 
         await this.SpamAsync(this.Guild.User1, this.Guild.Announcements);
-        await this.WaitForSpamMuteLogAsync(2);
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() is { } description
+                                                     && description.Contains("but the mute role doesn't stop them posting there",
+                                                         StringComparison.Ordinal)
+                                                     && description.Contains(this.Guild.Announcements.Mention, StringComparison.Ordinal));
+        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
+                                                            && request.Path.StartsWith($"channels/{this.Guild.Announcements.Id}/messages/",
+                                                                StringComparison.Ordinal));
 
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        (await settingsContext.Mutes.SingleAsync(TestContext.Current.CancellationToken)).State.ShouldBe("Active");
     }
 
     // ── Scoring ───────────────────────────────────────────────────────────────
@@ -239,7 +245,10 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     // ── Telling people ────────────────────────────────────────────────────────
 
-    /// <summary>SPAM-26: with DMs closed the member is still muted, and the mod log is told the DM failed (KI-16).</summary>
+    /// <summary>
+    ///     SPAM-26: with DMs closed the member is still muted, and the mod log's embed says the DM failed (KI-16; spec
+    ///     3.7, UX 6: the Notified field, as for /Mute).
+    /// </summary>
     [Fact]
     public async Task SpamFromAMemberWithClosedDms_IsStillMuted_AndTheModLogTold()
     {
@@ -248,9 +257,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this.SpamAsync(this.Guild.User1, this.Guild.General);
 
-        await this.WaitForSpamMuteLogAsync(1);
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Was not able to send a direct message with the mute details to {this.Guild.User1.MemberMention}");
+        var embed = await this.WaitForSpamMuteLogAsync(1);
+        Field(embed, "Notified").ShouldBe("No: their DMs are closed");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this._muteRoleId);
         await this.ActiveMuteAsync(this.Guild.User1);
     }
@@ -290,28 +298,6 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse(situation);
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.Mutes.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse(situation);
-    }
-
-    /// <summary>
-    ///     KI-55, as KI-07 for /Mute: a spam mute that can't be recorded is undone, since nothing would ever lift the
-    ///     role, the sin is taken back off, and the mod log is told.
-    /// </summary>
-    [Fact]
-    public async Task ASpamMuteThatCannotBeRecorded_IsUndone_AndTheModLogTold()
-    {
-        await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
-        {
-            await this.SpamAsync(this.Guild.User1, this.Guild.General);
-
-            await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                == $"Spam from {this.Guild.User1.MemberMention} was caught, but the mute could not be recorded, so it has been undone.");
-        }
-
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
     // ── Where points live ─────────────────────────────────────────────────────
@@ -354,19 +340,23 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     // ── Modules ───────────────────────────────────────────────────────────────
 
     /// <summary>
-    ///     XC-83: AntiSpam on and Moderation off, with a mute role set. There is no effective mute role, so nothing
-    ///     happens, and the spam is not deleted either (KI-107, to decide).
+    ///     XC-83, KI-107 (spec 3.7, OQ-3): AntiSpam on and Moderation off, with a mute role set. Nobody is muted, but the
+    ///     spam is deleted and the mod log, in the General module, says why.
     /// </summary>
     [Fact]
-    public async Task WithModerationOff_SpamIsNeitherMutedNorDeleted()
+    public async Task WithModerationOff_SpamIsDeleted_AndTheModLogSaysWhy()
     {
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
         await this.SpamAsync(this.Guild.User1, this.Guild.General);
 
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            == $"Deleted spam from {this.Guild.User1.Mention} in {this.Guild.General.Mention}. Nobody was muted: the "
+            + "Moderation module is off.");
+        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
+                                                            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/",
+                                                                StringComparison.Ordinal));
         await this.ShouldNotBeFilteredAsync();
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Delete && request.Path.Contains("/messages/", StringComparison.Ordinal));
-        this._bot.Rest.Requests.ShouldNotContain(request => this._bot.IsModLogPost(request));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -460,7 +450,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private Task<JsonNode> WaitForSpamMuteLogAsync(int minutes)
         => this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute"
-                                                  && Field(e, "Length") == $"{minutes} minute(s)");
+                                                  && Field(e, "Length") == (minutes == 1 ? "1 Minute" : $"{minutes} Minutes"));
 
     private static string? Field(JsonNode embed, string name)
         => embed["fields"]?.AsArray().FirstOrDefault(field => field?["name"]?.GetValue<string>() == name)?["value"]?.GetValue<string>();

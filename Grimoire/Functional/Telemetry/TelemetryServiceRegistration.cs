@@ -8,6 +8,7 @@
 using System.Diagnostics.Metrics;
 using System.Reflection;
 using Grimoire.Features.Moderation;
+using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Functional.Capabilities;
@@ -152,6 +153,9 @@ internal sealed partial class TelemetryGauges(
                 new KeyValuePair<string, object?>(TelemetryNames.OutboxKind, due.Kind),
                 new KeyValuePair<string, object?>(TelemetryNames.OutboxPhase, due.Phase))),
             "{item}", "Due outbox items the last tick of each worker found, by phase");
+        metrics.Meter.CreateObservableGauge(TelemetryNames.SpamTracked,
+            () => (services.GetService<ISpamTrackerIO>() as LiveSpamTrackerIO)?.Tracked ?? 0, "{member}",
+            "Members the spam filter holds points for (spec 3.7)");
         metrics.Meter.CreateObservableGauge(TelemetryNames.GatewayDisconnected,
             () => services.GetService<GatewayHealth>()?.DisconnectedFor()?.TotalSeconds ?? 0, "s",
             "How long the Discord gateway has been down; 0 while connected");

@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.SpamFilter.Commands;
+using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.Settings.Domain.Documents;
@@ -129,7 +129,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         await this.OverrideAsync(SpamFilterOverrideSetting.Never, this.Guild.General);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.Admin.MemberMention} set the spam filter override of {this.Guild.General.Mention} to Never.");
+            == $"{this.Guild.Admin.Mention} set the spam filter override of {this.Guild.General.Mention} to Never.");
     }
 
     /// <summary>

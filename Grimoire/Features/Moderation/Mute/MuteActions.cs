@@ -41,6 +41,20 @@ public abstract record MuteApplication
     }
 }
 
+/// <summary>What recording a mute unless one is in force came to (spec 3.7, section 3.6).</summary>
+public abstract record MuteRecording
+{
+    private MuteRecording()
+    {
+    }
+
+    /// <summary>The sin and a Pending mute are written.</summary>
+    public sealed record Recorded(Mute Mute) : MuteRecording;
+
+    /// <summary>The member already has a mute in force; nothing was written (spec 3.7, OQ-1).</summary>
+    public sealed record AlreadyMuted(Mute InForce) : MuteRecording;
+}
+
 /// <summary>What lifting an ended mute came to (spec 3.4, section 2.3).</summary>
 public abstract record LiftOutcome
 {
@@ -126,9 +140,28 @@ public static class MuteActions<RT>
 {
     private const string Category = "Grimoire.Moderation.Mute";
 
-    /// <summary>The sin and a Pending mute, in one transaction. Never retried.</summary>
-    public static Eff<RT, Mute> Record(NewSin sin, MuteOrder order) =>
-        Db<RT>.Transaction(MuteSql.Record(sin, order));
+    /// <summary>
+    ///     The sin and a Pending mute, in one transaction, replacing the member's mute in force, which is Removed by
+    ///     <paramref name="replacedBy" />. Never retried.
+    /// </summary>
+    public static Eff<RT, Mute> Record(NewSin sin, MuteOrder order, ModeratorId replacedBy) =>
+        Db<RT>.Transaction(MuteSql.Record(sin, order, replacedBy));
+
+    /// <summary>
+    ///     The sin and a Pending mute, in one transaction, unless the member has a mute in force: that one stands and
+    ///     nothing is written (spec 3.7, OQ-1). Never replaces, so a System order never ends a moderator's mute. A
+    ///     mute that came into force during the transaction rolls it back, and is read again. Never retried.
+    /// </summary>
+    public static Eff<RT, MuteRecording> RecordUnlessMuted(NewSin sin, MuteOrder order) =>
+        Boundary<RT>.Attempt(Db<RT>.Transaction(MuteSql.RecordUnlessInForce(sin, order)))
+            .Bind(result => result.Match(
+                Succ: Eff<RT, MuteRecording>.Pure,
+                Fail: error => error == MuteSql.InForceMeanwhile
+                    ? Db<RT>.Query<MuteSql.MuteRecord>(MuteSql.InForce(order.Guild, order.User))
+                        .Bind(rows => rows.Head.Match(
+                            Some: row => Eff<RT, MuteRecording>.Pure(new MuteRecording.AlreadyMuted(row.ToMute())),
+                            None: () => Eff<RT, MuteRecording>.Fail(error)))
+                    : Eff<RT, MuteRecording>.Fail(error)));
 
     /// <summary>
     ///     The first of <paramref name="recorded" /> and <paramref name="configured" /> that still exists. A deleted role

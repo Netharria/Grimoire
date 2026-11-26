@@ -36,30 +36,7 @@ public sealed record Sin
     public Pardon? Pardon { get; init; }
     public ICollection<PublishedMessage> PublishMessages { get; init; } = [];
     public ICollection<SinReasonHistory> ReasonHistory { get; init; } = [];
-
-    [Obsolete("Bridge for the unported EF callers; record a NewSin through SinSql.Insert instead (spec 3.2).")]
-    public static Sin ForMute(
-        ModerationActor actor, UserId userId, GuildId guildId, DateTimeOffset occurredAt, ModerationReason? reason = null)
-        => Create(SinType.Mute, actor, userId, guildId, occurredAt, reason);
-
-    /// <param name="reason">The reason it starts with, if any, recorded as given by <paramref name="actor" />.</param>
-    private static Sin Create(
-        SinType type, ModerationActor actor, UserId userId, GuildId guildId, DateTimeOffset occurredAt,
-        ModerationReason? reason)
-        => new Sin
-        {
-            Actor = actor,
-            SinType = type,
-            UserId = userId,
-            GuildId = guildId,
-            SinOn = occurredAt,
-            // The sin's id is assigned on save; EF sets the history's from the navigation.
-            ReasonHistory = reason is { } given
-                ? [new SinReasonHistory { SinId = default, Reason = given, Actor = actor, SetAt = occurredAt }]
-                : []
-        };
 }
-
 
 /// <summary>
 ///     A sin to record: what happened, with no id yet. Only the database makes a <see cref="Sin" />, by inserting this

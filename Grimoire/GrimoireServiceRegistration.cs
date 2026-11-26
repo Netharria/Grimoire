@@ -33,7 +33,6 @@ using Grimoire.Features.Moderation.PublishSins;
 using Grimoire.Features.Moderation.SinAdmin.Commands;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Moderation.SpamFilter;
-using Grimoire.Features.Moderation.SpamFilter.Commands;
 using Grimoire.Features.Moderation.Warn;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Alerts;
@@ -101,7 +100,6 @@ internal static class GrimoireServiceRegistration
                 .AddScoped<IDiscordImageEmbedService, DiscordImageEmbedService>()
                 .AddScoped<IDiscordAuditLogParserService, DiscordAuditLogParserService>()
                 .AddSingleton<IPluralkitService, PluralkitService>()
-                .AddSingleton<SpamTrackerModule>()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<AlertChannels>()
                 .AddSingleton<WarningBuffer>()
@@ -187,7 +185,7 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<PardonSin>();
                     extension.AddCommands<SinLog>();
                     extension.AddCommands<UpdateSinReason>();
-                    extension.AddCommands<SpamFilterOverrideCommands>();
+                    extension.AddCommands<SpamFilterCommands>();
                     extension.AddCommands<Warn>();
 
                     // Custom Commands

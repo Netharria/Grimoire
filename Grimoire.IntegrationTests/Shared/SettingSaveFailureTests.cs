@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Enums;
-using Grimoire.Features.Moderation.SpamFilter.Commands;
+using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
 using MessageLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
@@ -42,8 +42,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         { "level_settings log_set", SettingSaveFailed },
         { "log message set", SettingSaveFailed },
         { "log user set", SettingSaveFailed },
-        { "log message override", "Could not set channel log override." },
-        { "spam_filter override", "Could not save the spam filter override." }
+        { "log message override", "Could not set channel log override." }
     };
 
     public async ValueTask InitializeAsync()
@@ -57,7 +56,6 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <remarks>Cases: SPAM-51 (spam_filter override).</remarks>
     [Theory]
     [MemberData(nameof(Commands))]
     public async Task ASettingThatCannotBeSaved_IsReportedPrivately_AndNotLogged(string command, string error)
@@ -68,6 +66,19 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
         reply.Description.ShouldBe(error);
         reply.IsEphemeral.ShouldBeTrue();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+    }
+
+    /// <summary>
+    ///     SPAM-51, spec 3.7: the ported <c>/SpamFilter Override</c> treats a write it can't make as an outage, so the
+    ///     generic reply (and an alert), and no log.
+    /// </summary>
+    [Fact]
+    public async Task SpamFilterOverride_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog()
+    {
+        var reply = await this.WhileSettingsCannotBeSavedAsync(() => this.RunAsync("spam_filter override", 0));
+
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/");
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 

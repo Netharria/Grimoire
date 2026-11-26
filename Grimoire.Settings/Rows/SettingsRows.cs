@@ -27,11 +27,13 @@ internal sealed class GuildSettingRow
     public required DateTimeOffset SetAt { get; init; }
 }
 
-/// <summary>The columns every state table shares (TD-1).</summary>
+/// <summary>
+///     The columns every state table shares (TD-1). Who set the item is on each row, since a mute's may be the system
+///     (spec 3.7, OQ-5) and a lock's is always a moderator.
+/// </summary>
 internal abstract class ItemRow
 {
     public required GuildId GuildId { get; init; }
-    public required ModeratorId ModeratorId { get; init; }
     public required DateTimeOffset SetAt { get; init; }
     public required DateTimeOffset EndTime { get; init; }
     public required string State { get; init; }
@@ -74,8 +76,14 @@ internal sealed class MuteRow : ItemRow
     public required SinId SinId { get; init; }
     public RoleId? MuteRoleId { get; init; }
 
+    /// <summary>Null for the system (a spam mute, spec 3.7), as on <c>Sins</c>.</summary>
+    public ModeratorId? ModeratorId { get; init; }
+
     public Mute ToMute()
-        => new(this.GuildId, this.UserId, this.SinId, this.MuteRoleId, this.ModeratorId, this.SetAt,
+        => new(this.GuildId, this.UserId, this.SinId, this.MuteRoleId,
+            this.ModeratorId is { } moderator
+                ? new ModerationActor.Moderator(moderator)
+                : new ModerationActor.System(), this.SetAt,
             this.EndTime, this.ToState())
         {
             Retry = this.ToRetry()
@@ -85,6 +93,7 @@ internal sealed class MuteRow : ItemRow
 internal sealed class ChannelLockRow : ItemRow
 {
     public required ChannelId ChannelId { get; init; }
+    public required ModeratorId ModeratorId { get; init; }
     public ModerationReason? Reason { get; init; }
     public required PreviouslyAllowedPermissions PreviouslyAllowed { get; init; }
     public required PreviouslyDeniedPermissions PreviouslyDenied { get; init; }
@@ -100,6 +109,7 @@ internal sealed class ChannelLockRow : ItemRow
 internal sealed class ThreadLockRow : ItemRow
 {
     public required ChannelId ChannelId { get; init; }
+    public required ModeratorId ModeratorId { get; init; }
     public ModerationReason? Reason { get; init; }
 
     public ThreadLock ToLock()

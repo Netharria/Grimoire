@@ -118,6 +118,7 @@ public sealed partial class DeleteMessageEvent(
     private static string BotDeletionWording(BotDeletionReason reason) => reason switch
     {
         BotDeletionReason.ThreadLocked => "thread locked",
+        BotDeletionReason.Spam => "spam",
         _ => "deleted by the bot"
     };
 

@@ -126,7 +126,8 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         var duration = ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed();
         var mute = await this._env.Run(Db<DatabaseRuntime>.Transaction(MuteSql.Record(
             NewSin.Mute(new ModerationActor.Moderator(_moderator), _user, _guild, _at, None),
-            new MuteOrder(_guild, _user, _moderator, _at, duration, new RoleId(300UL)))), Token).ShouldSucceed();
+            new MuteOrder(_guild, _user, new ModerationActor.Moderator(_moderator), _at, duration, new RoleId(300UL)),
+            _moderator)), Token).ShouldSucceed();
 
         (await this.Find(mute.SinId)).MuteInForce.ShouldBeTrue();
 

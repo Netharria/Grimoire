@@ -18,11 +18,11 @@ namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
 ///     Paged replies (backlog A-52). <c>ReplyPagedAsync</c> backs <c>/Ignore View</c>, <c>/Rewards View</c>,
-///     <c>/Mutes View</c>, <c>/SpamFilter View</c> and <c>/Log Message ViewOverrides</c>: DSharpPlus Interactivity edits
+///     <c>/Mutes View</c> and <c>/Log Message ViewOverrides</c>: DSharpPlus Interactivity edits
 ///     the deferred response to page 1 with five buttons (<c>leftskip</c>, <c>left</c>, <c>stop</c>, <c>right</c>,
 ///     <c>rightskip</c>), and answers each click on them with a deferred update (callback type 6) and an edit of the
-///     message. Clicks from anyone but the invoker are acknowledged and do nothing. <c>/Commands History</c> and
-///     <c>/SinLog</c> page without buttons, as an edit followed by follow-ups (SIN-13 is
+///     message. Clicks from anyone but the invoker are acknowledged and do nothing. <c>/Commands History</c>,
+///     <c>/SinLog</c> and (since spec 3.7) <c>/SpamFilter View</c> page without buttons, as an edit followed by follow-ups (SIN-13 is
 ///     <c>SinLogTests.ALongLog_ShowsEveryPage</c>). Neither leaderboard is paged: both show 15 rows.
 /// </summary>
 [Collection("Test collection")]
@@ -138,11 +138,16 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             (await this.Settings.SetSpamFilterOverrideAsync(new ChannelId(channel), this.GuildId,
                 new ModeratorId(this.Guild.Admin.Id), SpamFilterOverrideOption.NeverFilter, Token)).ShouldBeSaved();
 
-        var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "spam_filter", SlashOption.Subcommand("view"));
+        var interaction = this._bot.RunSlashCommand("spam_filter", this.Guild.Admin, SlashOption.Subcommand("view"));
+        var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
 
-        first["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
-        Footer(first).ShouldBe("Page 1 of 2");
-        var everyPage = await this.ReadEveryPageAsync(command, this.Guild.Admin);
+        // Spec 3.7: the reply is page 1, and each later page a follow-up, as /SinLog's (Reply.Pages).
+        var pages = this._bot.Rest.Requests.Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal)
+                                                             && request.Json?["embeds"] is not null).ToList();
+        followUp.Json!["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
+        pages.Count.ShouldBeGreaterThan(1);
+        var everyPage = string.Join("\n", pages.Select(page => page.Json!["embeds"]![0]!["description"]!.GetValue<string>()));
         foreach (var channel in channels)
             everyPage.ShouldContain($"<#{channel}> - Never Filter");
         this._bot.Logs.Errors.ShouldBeEmpty();

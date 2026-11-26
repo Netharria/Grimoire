@@ -313,7 +313,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._muteRoleId = await this.ConfigureMuteRoleAsync("Muted above", FakeGuild.RoleAboveTheBot);
         this._bot.SetRolesByHand(this.Guild.User1, [.. this.Guild.GetMember(this.Guild.User1).RoleIds, this._muteRoleId]);
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-        (await this.Settings.AddMute(new UserId(this.Guild.User1.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id), new SinId(1), DateTimeOffset.UtcNow.AddHours(1), new RoleId(this._muteRoleId), TestContext.Current.CancellationToken)).ShouldSucceed();
+        await this._bot.SeedActiveMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), new ModeratorId(this.Guild.Moderator.Id), new RoleId(this._muteRoleId));
 
         var refused = await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);
         refused.Description.ShouldBe("I don't have permission to take the role off that member. I need **Manage Roles**, and my role "

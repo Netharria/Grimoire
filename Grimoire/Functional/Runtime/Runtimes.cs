@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Settings.Services;
@@ -17,7 +18,7 @@ namespace Grimoire.Functional.Runtime;
 
 /// <summary>
 ///     The capabilities every runtime shares. Production builds it once from DI; a unit test builds one from fakes.
-///     Sections 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6 (telemetry, renamed from trace), 3.1 (settings), 3.3 (the ban handoff) and 3.5 (the thread lock index, the bot deletion handoff) each added a field here and a <c>Has</c> per
+///     Sections 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6 (telemetry, renamed from trace), 3.1 (settings), 3.3 (the ban handoff) and 3.5 (the thread lock index, the bot deletion handoff) and 3.7 (the spam tracker) each added a field here and a <c>Has</c> per
 ///     runtime.
 /// </summary>
 public sealed record GrimoireEnv(
@@ -33,7 +34,8 @@ public sealed record GrimoireEnv(
     ISettingsIO Settings,
     IBanHandoffIO BanHandoff,
     IThreadLockIO ThreadLocks,
-    IBotDeletionIO BotDeletions);
+    IBotDeletionIO BotDeletions,
+    ISpamTrackerIO SpamTracker);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -52,7 +54,8 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, ISettingsIO>,
     Has<Eff<GrimoireRuntime>, IBanHandoffIO>,
     Has<Eff<GrimoireRuntime>, IThreadLockIO>,
-    Has<Eff<GrimoireRuntime>, IBotDeletionIO>
+    Has<Eff<GrimoireRuntime>, IBotDeletionIO>,
+    Has<Eff<GrimoireRuntime>, ISpamTrackerIO>
 {
     static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
     static K<Eff<GrimoireRuntime>, ILogIO> Has<Eff<GrimoireRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
@@ -87,6 +90,9 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, IBotDeletionIO> Has<Eff<GrimoireRuntime>, IBotDeletionIO>.Ask =>
         Get(rt => rt.Env.BotDeletions);
 
+    static K<Eff<GrimoireRuntime>, ISpamTrackerIO> Has<Eff<GrimoireRuntime>, ISpamTrackerIO>.Ask =>
+        Get(rt => rt.Env.SpamTracker);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -109,6 +115,7 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IBanHandoffIO>,
     Has<Eff<CommandRuntime>, IThreadLockIO>,
     Has<Eff<CommandRuntime>, IBotDeletionIO>,
+    Has<Eff<CommandRuntime>, ISpamTrackerIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
@@ -137,6 +144,9 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, IBotDeletionIO> Has<Eff<CommandRuntime>, IBotDeletionIO>.Ask =>
         Get(rt => rt.Env.BotDeletions);
+
+    static K<Eff<CommandRuntime>, ISpamTrackerIO> Has<Eff<CommandRuntime>, ISpamTrackerIO>.Ask =>
+        Get(rt => rt.Env.SpamTracker);
     static K<Eff<CommandRuntime>, ICommandIO> Has<Eff<CommandRuntime>, ICommandIO>.Ask => Get(rt => rt.Command);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);

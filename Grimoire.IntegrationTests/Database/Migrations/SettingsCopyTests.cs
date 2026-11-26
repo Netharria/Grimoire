@@ -162,7 +162,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         var copied = await settings.GetAllMutes(new GuildId(Configured), Token).ToListAsync(Token);
         var inForce = copied.Single(mute => mute.UserId == new UserId(100));
         inForce.State.ShouldBe(new ItemState.Active(_sinOn));
-        inForce.ModeratorId.ShouldBe(new ModeratorId(Moderator));
+        inForce.SetBy.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Moderator)));
         inForce.SetAt.ShouldBe(_sinOn);
         inForce.MuteRoleId.ShouldBe(new RoleId(MuteRole));
         inForce.Retry.ShouldBe(OutboxRetry.None);
@@ -174,7 +174,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
 
         // A mute whose sin is missing gets the sentinels, and a guild with no mute role none.
         var orphan = (await settings.GetAllMutes(new GuildId(Untouched), Token).ToListAsync(Token)).ShouldHaveSingleItem();
-        orphan.ModeratorId.ShouldBe(new ModeratorId(0));
+        orphan.SetBy.ShouldBe(new ModerationActor.Moderator(new ModeratorId(0)));
         orphan.SetAt.ShouldBe(DateTimeOffset.MinValue);
         orphan.MuteRoleId.ShouldBeNull();
     }

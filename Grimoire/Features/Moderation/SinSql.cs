@@ -21,6 +21,7 @@ public static class SinSql
     public const string LatestBanName = "Sins.LatestBan";
     public const string FindName = "Sins.Find";
     public const string ForUserName = "Sins.ForUser";
+    public const string MutesSinceName = "Sins.MutesSince";
     public const string CountsByModeratorName = "Sins.CountsByModerator";
     public const string PardonName = "Sins.Pardon";
     public const string AddReasonName = "Sins.AddReason";
@@ -114,6 +115,20 @@ public static class SinSql
             WHERE s."UserId" = @User AND s."GuildId" = @Guild AND (@Type::integer IS NULL OR s."SinType" = @Type)
             ORDER BY s."Id"
             """, new { User = user, Guild = guild, Type = type.Map(value => (int?)(int)value).IfNone((int?)null) });
+
+    /// <summary>
+    ///     A user's mute sins in a guild at or after <paramref name="since" />, oldest first, with their pardons, for the
+    ///     spam escalation (spec 3.7, section 6.1). The standing still comes from <c>SinStanding.Of</c> (DD-1). Read
+    ///     as <see cref="SinRow" />s, like <see cref="ForUser" />.
+    /// </summary>
+    public static Sql MutesSince(GuildId guild, UserId user, DateTimeOffset since) =>
+        Sql.Read(MutesSinceName, $"""
+            SELECT {SinColumns}
+            FROM "Sins" s
+            {SinJoins}
+            WHERE s."UserId" = @User AND s."GuildId" = @Guild AND s."SinType" = @Type AND s."SinOn" >= @Since
+            ORDER BY s."Id"
+            """, new { User = user, Guild = guild, Type = (int)SinType.Mute, Since = since });
 
     /// <summary>The sins a moderator issued in a guild, counted by type, all time (Q34, section 6.3).</summary>
     public static Sql CountsByModerator(GuildId guild, ModeratorId moderator) =>

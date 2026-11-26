@@ -116,8 +116,9 @@ public static class MuteMember<RT>
         from mute in MuteActions<RT>.Record(
             NewSin.Mute(request.Call.Acting.Actor, request.Target.Id, request.Call.Guild, request.Call.At,
                 request.Reason),
-            new MuteOrder(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator, request.Call.At,
-                request.Duration, muteRole))
+            new MuteOrder(request.Call.Guild, request.Target.Id, request.Call.Acting.Actor, request.Call.At,
+                request.Duration, muteRole),
+            request.Call.Acting.Moderator)
         from application in member.Match(
             Some: target => MuteActions<RT>.Give(mute, target, muteRole,
                 request.Reason.Map(reason => reason.Value).IfNone(string.Empty)),

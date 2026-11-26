@@ -285,6 +285,25 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 .QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(guild, user))))
             .Map(row => row.ToMute());
 
+    /// <summary>
+    ///     A test's setup: an hour's Active mute by <paramref name="by" />, recorded with the production statements (the
+    ///     sin and a Pending mute in one transaction, then Active), without touching the role. Replaces the removed
+    ///     <c>SettingsModule.AddMute</c> bridge (spec 3.7).
+    /// </summary>
+    public async Task<Mute> SeedActiveMuteAsync(GuildId guild, UserId user, ModeratorId by, RoleId role)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var moderator = new ModerationActor.Moderator(by);
+        var mute = await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>.Transaction(
+            MuteSql.Record(NewSin.Mute(moderator, user, guild, now, Option<ModerationReason>.None),
+                new MuteOrder(guild, user, moderator, now, _anHour, role), by)));
+        await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+            .Execute(MuteSql.Activate(mute.SinId, mute.SetAt)));
+        return mute;
+    }
+
+    private static readonly ModerationDuration _anHour = ModerationDuration.From(DurationType.Hours, 1).ShouldSucceed();
+
     /// <summary>Ends the member's mute in force as <c>/Unmute</c> would, without touching the role.</summary>
     public Task EndMuteAsync(GuildId guild, UserId user, ModeratorId by)
         => this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
@@ -446,6 +465,19 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                     ["proxy_url"] = AttachmentUrl(channel, attachment.id, attachment.fileName)
                 })
         ]);
+        this.Gateway.Dispatch("MESSAGE_CREATE", message);
+        return messageId;
+    }
+
+    /// <summary>
+    ///     Sends a <c>MESSAGE_CREATE</c> of Discord's message type <paramref name="type" />, such as 6 for "pinned a
+    ///     message" or 7 for a member joining: system messages that carry the member as author (spec 3.7, Q14b).
+    /// </summary>
+    public ulong SendSystemMessage(FakeUser author, FakeChannel channel, int type)
+    {
+        var messageId = this.NextSnowflake();
+        var message = this.MessageJson(messageId, author, channel, string.Empty, edited: false);
+        message["type"] = type;
         this.Gateway.Dispatch("MESSAGE_CREATE", message);
         return messageId;
     }

@@ -61,6 +61,14 @@ public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
     /// <summary>Sets the channel's override, or with <c>None</c> clears it.</summary>
     public SpamFilterOverrides With(ChannelId channel, Option<SpamFilterOverrideOption> option)
         => this with { Channels = ChannelOverrides.With(this.Channels, channel, option) };
+
+    /// <summary>
+    ///     The first override from the channel up through its parents decides, and with none the message is filtered
+    ///     (spec 3.7, section 3.4). Total, as <see cref="MessageLogOverrides.ShouldLog" />.
+    /// </summary>
+    public bool Filters(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
+        => ChannelOverrides.Nearest(this.Channels, channel, parents)
+            .Match(Some: option => option is SpamFilterOverrideOption.AlwaysFilter, None: () => true);
 }
 
 internal static class ChannelOverrides

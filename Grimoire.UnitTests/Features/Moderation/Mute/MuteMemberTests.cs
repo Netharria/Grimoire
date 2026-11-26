@@ -390,8 +390,9 @@ public sealed class MuteMemberDetailTests
     {
         var mute = await this._env.Run(MuteActions<GrimoireRuntime>.Record(
             NewSin.Mute(new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), Target, Guild, At, None),
-            new MuteOrder(Guild, Target, new ModeratorId(Moderator.Value), At,
-                ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed(), MuteRole))).ShouldSucceed();
+            new MuteOrder(Guild, Target, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At,
+                ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed(), MuteRole),
+            new ModeratorId(Moderator.Value))).ShouldSucceed();
 
         (mute.State, mute.Retry).ShouldBe(((ItemState)new ItemState.Pending(),
             new OutboxRetry(0, Some(At.AddSeconds(30)), None)));

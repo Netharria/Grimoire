@@ -187,7 +187,10 @@ public enum Counter
     LockTransitions,
 
     /// <summary><c>grimoire.moderation.thread_lock.enforced</c>: a message or reaction removed from a locked thread (spec 3.5).</summary>
-    ThreadLockEnforced
+    ThreadLockEnforced,
+
+    /// <summary><c>grimoire.moderation.spam.caught</c>: spam caught, by what was done about it (spec 3.7).</summary>
+    SpamCaught
 }
 
 /// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
@@ -252,6 +255,9 @@ public static class TelemetryNames
     public const string LockVia = "grimoire.lock.via";
     public const string ThreadLockWhat = "grimoire.thread_lock.what";
     public const string ThreadLockAuthor = "grimoire.thread_lock.author";
+    public const string SpamVerdict = "grimoire.spam.verdict";
+    public const string SpamOutcome = "grimoire.spam.outcome";
+    public const string SpamPoints = "grimoire.spam.points";
     public const string OutboxKind = "grimoire.outbox.kind";
     public const string OutboxPhase = "grimoire.outbox.phase";
     public const string OutboxFailure = "grimoire.outbox.failure";
@@ -287,6 +293,8 @@ public static class TelemetryNames
     public const string MutesRestored = "grimoire.moderation.mute.restored";
     public const string LockTransitions = "grimoire.moderation.lock.transitions";
     public const string ThreadLockEnforced = "grimoire.moderation.thread_lock.enforced";
+    public const string SpamCaught = "grimoire.moderation.spam.caught";
+    public const string SpamTracked = "grimoire.spam.tracked";
     public const string OutboxDue = "grimoire.outbox.due";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>

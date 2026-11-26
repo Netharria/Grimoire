@@ -76,7 +76,7 @@ public sealed class ItemStateTests
     [Fact]
     public void AMute_TakesItsNewState()
     {
-        var mute = new Mute(new GuildId(2), new UserId(3), new SinId(4), null, _moderator, _at,
+        var mute = new Mute(new GuildId(2), new UserId(3), new SinId(4), null, new ModerationActor.Moderator(_moderator), _at,
             _at.AddHours(1), Active);
 
         mute.InForce.ShouldBeTrue();

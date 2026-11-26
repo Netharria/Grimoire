@@ -48,11 +48,12 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     Nothing would ever lift a mute role given without a record, so the spam filter takes it back off. Since KI-55
-    ///     the role is granted first, as /Mute does (KI-07), and undone when the mute can't be recorded.
+    ///     Nothing would ever lift a mute role given without a record. Since spec 3.7 the spam filter records first, the
+    ///     sin and the mute in one transaction, as /Mute does (spec 3.4), so a mute that can't be recorded leaves no sin
+    ///     and gives no role; the handler fails, which alerts.
     /// </summary>
     [Fact]
-    public async Task SpamFilter_WhenTheMuteCannotBeRecorded_TakesTheMuteRoleBackOff()
+    public async Task SpamFilter_WhenTheMuteCannotBeRecorded_GivesNoRole_AndLeavesNoSin()
     {
         await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
         {
@@ -62,11 +63,15 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
                 await Task.Delay(TimeSpan.FromMilliseconds(30), Token);
             }
 
-            await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                && request.Path.EndsWith($"/roles/{this._muteRoleId}", StringComparison.Ordinal));
+            await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Logs.Errors.Count),
+                errors => errors > 0);
         }
 
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
+                                                            && request.Path.EndsWith($"/roles/{this._muteRoleId}", StringComparison.Ordinal));
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        await using var dbContext = database.CreateDbContext();
+        (await dbContext.Sins.AnyAsync(Token)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -76,8 +81,8 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task Unmute_WhenTheMuteCannotBeCleared_TakesTheRoleOff_AndGivesTheGenericReply()
     {
-        (await this.Settings.AddMute(new UserId(this.Guild.User1.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id),
-            new SinId(1L), DateTimeOffset.UtcNow.AddHours(1), new RoleId(this._muteRoleId), Token)).ShouldSucceed();
+        await this._bot.SeedActiveMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id),
+            new ModeratorId(this.Guild.Moderator.Id), new RoleId(this._muteRoleId));
         this._bot.SetRolesByHand(this.Guild.User1, this._muteRoleId);
         await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
 

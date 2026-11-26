@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Data.Dapper;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
@@ -57,7 +58,7 @@ internal static class MuteFixture
 
     public static Mute AMute(ItemState state, DateTimeOffset end, RoleId? role = null, int attempts = 0,
         SinId? sin = null) =>
-        new(Guild, Target, sin ?? SinNumber, role ?? MuteRole, new ModeratorId(Moderator.Value), At, end, state)
+        new(Guild, Target, sin ?? SinNumber, role ?? MuteRole, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At, end, state)
         {
             Retry = new OutboxRetry(attempts, None, None)
         };
@@ -65,7 +66,7 @@ internal static class MuteFixture
     /// <summary>The row Dapper would read for <paramref name="mute" />.</summary>
     public static MuteSql.MuteRecord Row(Mute mute) =>
         new(mute.SinId.Value, (long)mute.GuildId.Value, (long)mute.UserId.Value,
-            mute.MuteRoleId is { } role ? (long)role.Value : null, (long)mute.ModeratorId.Value, mute.SetAt,
+            mute.MuteRoleId is { } role ? (long)role.Value : null, DatabaseColumns.ActorColumn(mute.SetBy), mute.SetAt,
             mute.EndTime, mute.State.Name,
             mute.State is ItemState.Active(var activated) ? activated : null,
             mute.State switch
