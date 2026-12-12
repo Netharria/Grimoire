@@ -12,6 +12,7 @@ Older documents carry a banner at the top saying what replaced them.
 | The language-ext migration: sections, order, settled conflicts | [`langext-migration/plan.md`](langext-migration/plan.md) | Part 2 overrides the design decisions where they differ. |
 | Design specs for each migration section | [`langext-migration/specs/`](langext-migration/specs/) | One per section, reviewed before its code. |
 | Production measurements and the first deploy's budget | [`langext-migration/measurements/2.1-results.md`](langext-migration/measurements/2.1-results.md) | Section 2.1. The scripts beside it; `2.1-copy.sql` writes and runs only on a throwaway clone. |
+| Checks against real Discord: what the fake can't answer | [`langext-migration/measurements/discord-results.md`](langext-migration/measurements/discord-results.md) | The `discord-*.sh` scripts beside it, for a test server and a test bot only. |
 | The deploy rehearsal: its scripts and results | [`langext-migration/measurements/2.4-results.md`](langext-migration/measurements/2.4-results.md) | Section 2.4. The pre-flight and post-deploy scripts are for pgAdmin on production; `2.4-rehearse.sh` writes only to `grimoire_24_*` clones. |
 | Deploying the first release | [`operations/first-deploy.md`](operations/first-deploy.md) | The owner's runbook, rehearsed by 2.4. |
 | Design decisions (FP, performance, schema, feature behaviour) | [`review/design-decisions.md`](review/design-decisions.md) | Read with the plan's part 2. |

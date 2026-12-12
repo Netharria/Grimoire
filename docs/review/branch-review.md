@@ -1027,10 +1027,13 @@ and again with the final chain in 2.4's pre-flight and rehearsal ([`2.4-results.
 **Real Discord.** Each of these was left open by a section:
 
 - Does a string option with `min_value` register? (M-2: this one can stop every command, so test it first.)
-- Does a signed attachment URL still download after the message is deleted? (L-1)
+- Does a signed attachment URL still download after the message is deleted? (L-1) *Yes, at least a minute after (2026-12-12,
+  `docs/langext-migration/measurements/discord-results.md`).*
 - Does a follow-up after deleting a deferred response work? (KI-21)
 - Are empty `content` and empty embed descriptions refused, and does `parse: []` suppress pings on interactions? (C-1, C-3)
-- Does Discord reject a logged edit's second embed over 6,000 characters? (L-5)
+  *Both refused, 50006 and 50035 (2026-12-12); `parse: []` not checked.*
+- Does Discord reject a logged edit's second embed over 6,000 characters? (L-5) *Yes: the 6,000 is the message's total
+  across its embeds, 50035 `MAX_EMBED_SIZE_EXCEEDED` (2026-12-12).*
 - Does the Server Booster role report `managed: true`? (X-1)
 - What happens to a 1,000-character reason in the audit log header, and to banning someone already banned? (section 5)
 - Does the event order for a used-up single-use invite reach KI-50's fallback? (section 6)

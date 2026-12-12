@@ -22,7 +22,9 @@ A: Grimoire will purge all message data 30 days after the original message was s
 
 Q: **How do I invite Grimoire to my server?**
 A: You can find an invite
-link [here.](https://discord.com/api/oauth2/authorize?client_id=885624963866959963&permissions=1512197975231&scope=applications.commands%20bot)
+link [here.](https://discord.com/api/oauth2/authorize?client_id=885624963866959963&permissions=1512201125119&scope=applications.commands%20bot)
+It asks for Administrator and, besides it, every permission Grimoire uses. You can untick Administrator when you
+invite it: Grimoire works with the others, and `/Diagnostics Check` tells you if one is missing.
 
 Q: **Can I run my own copy of Grimoire?**
 A: You sure can. The requirements to run are listed in the [Requirements Section](#Requirements)
