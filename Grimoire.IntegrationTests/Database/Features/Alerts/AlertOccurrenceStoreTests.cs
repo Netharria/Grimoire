@@ -14,7 +14,6 @@ public sealed class AlertOccurrenceStoreTests(GrimoireCoreFactory factory) : IAs
 {
     private static readonly DateTimeOffset _t0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -131,7 +130,6 @@ public sealed class AlertOccurrenceStoreTests(GrimoireCoreFactory factory) : IAs
         after.Single(x => x.AlertKey == "b").ReportedAt.ShouldBeNull();
     }
 
-    /// <remarks>Cases: ALRT-33.</remarks>
     [Fact]
     public async Task DeleteOlderThan_removes_rows_last_seen_before_the_cutoff()
     {

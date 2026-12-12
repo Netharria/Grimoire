@@ -18,8 +18,8 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
 
 /// <summary>
-///     The lock tests' guild (spec 3.5): ModerationFixture's, with a text channel in a category, a voice channel, a
-///     thread and an announcement channel, an administrator bot, and a moderator with Manage Messages everywhere.
+///     The lock tests' guild: ModerationFixture's, with a text channel in a category, a voice channel, a thread and
+///     an announcement channel, an administrator bot, and a moderator with Manage Messages everywhere.
 /// </summary>
 internal static class LockFixture
 {

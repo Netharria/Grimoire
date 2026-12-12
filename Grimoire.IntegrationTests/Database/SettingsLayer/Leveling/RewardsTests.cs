@@ -172,7 +172,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     Spec 2.5: two removals of the same reward at once. One returns the role and the other is unchanged, decided
+    ///     Two removals of the same reward at once. One returns the role and the other is unchanged, decided
     ///     against the version each replaced, so a deleted role is never reported twice.
     /// </summary>
     [Fact]

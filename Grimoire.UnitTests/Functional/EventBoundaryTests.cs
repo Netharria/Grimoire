@@ -15,7 +15,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Functional;
 
-/// <summary>Spec 1.2, section 4: the event table.</summary>
+/// <summary>The event boundary, one test per case.</summary>
 public sealed class EventBoundaryTests
 {
     private static readonly GuildId _guild = new(10);

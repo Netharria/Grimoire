@@ -10,8 +10,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
 /// <summary>
-///     Which document holds each log's channel. Moved from the integration project in spec 3.1 (plan rule 3): these pin rules, not storage, so they
-///     run through the bridge over <c>FakeSettings</c>.
+///     Which document holds each log's channel. They run through the bridge over <c>FakeSettings</c>.
 /// </summary>
 public sealed class LogChannelRulesTests : IAsyncLifetime
 {

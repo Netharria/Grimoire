@@ -32,7 +32,6 @@ public sealed partial class RewardCommandGroup
             .Match(
                 write => write.Match(
                     saved: _ => OnRemoveSuccess(ctx, role, guild),
-                    // Decided against the version the write replaced (spec 2.5), so there's no separate check first.
                     unchanged: () => OnFail(ctx, new NotFound($"Did not find a saved reward for {role.Mention}."))),
                 error => OnFail(ctx, error));
     }

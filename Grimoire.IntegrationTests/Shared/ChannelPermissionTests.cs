@@ -12,11 +12,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Channel-level permissions, section D of <c>docs/testing/09-cross-cutting.md</c> (XC-54 to XC-62), plus GEN-143
-///     and MOD-64. Interactions carry permissions resolved for their channel (harness H-13), as on Discord. Here
-///     <c>#general</c> stands in for the doc's <c>#spam</c>: <c>user1</c> holds Manage Messages there through a member
-///     overwrite, and nowhere else. <c>/Warn</c> being channel-level is intended, so channel-only moderators can warn
-///     (KI-17).
+///     Channel-level permissions. Interactions carry permissions resolved for their channel, as on Discord.
+///     <c>user1</c> holds Manage Messages in <c>#general</c> through a member overwrite, and nowhere else. <c>/Warn</c>
+///     is channel-level, so channel-only moderators can warn.
 /// </summary>
 [Collection("Test collection")]
 public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -40,7 +38,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>H-13: Manage Messages in #general and its thread, not in #news; the owner and Administrator get all.</summary>
+    /// <summary>Manage Messages in #general and its thread, not in #news; the owner and Administrator get all.</summary>
     [Fact]
     public void Harness_ResolvesThePermissionsForTheChannel()
     {
@@ -54,7 +52,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         this.Guild.ChannelPermissionsOf(this.Guild.Admin, this.Guild.Private).ShouldBe(FakeGuild.AllPermissions);
     }
 
-    /// <summary>XC-54 (<c>/Warn</c>) and GEN-143's first half: the channel overwrite is enough for /Warn.</summary>
+    /// <summary>The channel overwrite is enough for /Warn.</summary>
     [Fact]
     public async Task Warn_WithManageMessagesOnlyInTheChannel_IsAllowed()
     {
@@ -68,10 +66,10 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     XC-56 and GEN-143's second half: outside #general Discord hides /Warn and /Purge from <c>user1</c>, because
-    ///     <c>default_member_permissions</c> is resolved per channel. The bot does not check the member's side of
-    ///     <c>RequirePermissions</c> for slash commands, so an interaction that got through anyway would run. This pins
-    ///     both halves: the registration that does the refusing, and that the bot does not refuse again.
+    ///     Outside #general Discord hides /Warn and /Purge from <c>user1</c>, as <c>default_member_permissions</c> is
+    ///     resolved per channel. The bot does not check the member's side of <c>RequirePermissions</c> for slash
+    ///     commands, so an interaction that got through anyway would run. Checks both: the registration that does the
+    ///     refusing, and that the bot does not refuse again.
     /// </summary>
     [Theory]
     [InlineData("warn")]
@@ -88,7 +86,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         reply.Description.ShouldNotBe(PermissionError, reply.Message.ToJsonString());
     }
 
-    /// <summary>XC-57: a thread inherits its parent's overwrites, so /Warn works in a thread under #general.</summary>
+    /// <summary>A thread inherits its parent's overwrites, so /Warn works in a thread under #general.</summary>
     [Fact]
     public async Task Warn_InAThreadUnderTheChannel_IsAllowed()
     {
@@ -97,7 +95,6 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         reply.Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Warn", reply.Message.ToJsonString());
     }
 
-    /// <summary>XC-54 (<c>/Purge All</c>) and GEN-143's first half.</summary>
     [Fact]
     public async Task PurgeAll_WithManageMessagesOnlyInTheChannel_Runs()
     {
@@ -107,7 +104,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         reply.Description.ShouldNotBe(BotPermissionError);
     }
 
-    /// <summary>XC-54 (<c>/Lock</c> and <c>/Unlock</c>): both run from #general on the channel-level overwrite.</summary>
+    /// <summary><c>/Lock</c> and <c>/Unlock</c> both run from #general on the channel-level overwrite.</summary>
     [Fact]
     public async Task LockAndUnlock_WithManageMessagesOnlyInTheChannel_Work()
     {
@@ -120,7 +117,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     XC-55: the <c>RequireUserGuildPermissions</c> commands read guild-level permissions, so the channel
+    ///     The <c>RequireUserGuildPermissions</c> commands read guild-level permissions, so the channel
     ///     overwrite in #general does not let <c>user1</c> run them there.
     /// </summary>
     [Theory]
@@ -151,7 +148,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
-    /// <summary>XC-58: the owner holds no role, yet Discord gives the owner every permission in every channel.</summary>
+    /// <summary>The owner holds no role, yet Discord gives the owner every permission in every channel.</summary>
     [Fact]
     public async Task Owner_WithoutRoles_RunsTheChannelCheckedCommands()
     {
@@ -166,7 +163,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         purge.Description.ShouldNotBe(BotPermissionError);
     }
 
-    /// <summary>XC-59: with both a missing permission and the module off, the reply lists both, one per line.</summary>
+    /// <summary>With both a missing permission and the module off, the reply lists both, one per line.</summary>
     [Fact]
     public async Task MissingPermissionAndModuleOff_AreBothShown()
     {
@@ -179,7 +176,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     XC-60, the channel-level half: the bot has Manage Messages in the guild, but an overwrite on its role takes it
+    ///     The bot has Manage Messages in the guild, but an overwrite on its role takes it
     ///     away in #news. <c>RequirePermissions</c> reads <c>app_permissions</c> for the channel, so /Purge is refused
     ///     there and still runs in #general.
     /// </summary>
@@ -199,8 +196,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     XC-61 and KI-102 (fixed in spec 3.5): <c>/Unlock</c> needs Manage Roles as <c>/Lock</c> does, so the gate
-    ///     refuses it before Discord is asked.
+    ///     <c>/Unlock</c> needs Manage Roles as <c>/Lock</c> does, so the gate refuses it before Discord is asked.
     /// </summary>
     [Fact]
     public async Task Unlock_WithoutManageRoles_IsRefusedByTheGate()
@@ -219,7 +215,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         reply.Description.ShouldBe(BotPermissionError);
     }
 
-    /// <summary>XC-62: <c>/Commands Stats</c> and <c>/Commands Leaderboard</c> are open to any member, unlike Learn.</summary>
+    /// <summary><c>/Commands Stats</c> and <c>/Commands Leaderboard</c> are open to any member, unlike Learn.</summary>
     [Theory]
     [InlineData("stats")]
     [InlineData("leaderboard")]
@@ -236,7 +232,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         reply.Description.ShouldNotBe(ModuleDisabledError);
     }
 
-    /// <summary>MOD-64: a role holding only Manage Messages is enough for /Warn anywhere.</summary>
+    /// <summary>A role holding only Manage Messages is enough for /Warn anywhere.</summary>
     [Fact]
     public async Task Warn_ByAMemberWithOnlyManageMessages_IsAllowed()
     {
@@ -252,7 +248,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     SPAM-14: the spam filter exempts members with Manage Channels in the guild. An allow overwrite on one channel
+    ///     The spam filter exempts members with Manage Channels in the guild. An allow overwrite on one channel
     ///     is not enough, so <c>user1</c> is still muted for spamming there.
     /// </summary>
     [Fact]

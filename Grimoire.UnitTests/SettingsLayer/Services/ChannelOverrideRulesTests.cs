@@ -10,8 +10,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
 /// <summary>
-///     How a message log override is found through a channel's parents. Moved from the integration project in spec 3.1 (plan rule 3): these pin rules, not storage, so they
-///     run through the bridge over <c>FakeSettings</c>.
+///     How a message log override is found through a channel's parents. They run through the bridge over
+///     <c>FakeSettings</c>.
 /// </summary>
 public sealed class ChannelOverrideRulesTests : IAsyncLifetime
 {
@@ -64,7 +64,6 @@ public sealed class ChannelOverrideRulesTests : IAsyncLifetime
         result.ShouldBeTrue();
     }
 
-    /// <remarks>Cases: LOG-24.</remarks>
     [Fact]
     public async Task Inherit_ParentNeverLog_ReturnsFalse()
     {
@@ -89,7 +88,6 @@ public sealed class ChannelOverrideRulesTests : IAsyncLifetime
         result.ShouldBeTrue();
     }
 
-    /// <remarks>Cases: LOG-24.</remarks>
     [Fact]
     public async Task DeepHierarchy_Inherit_Inherit_AlwaysLog()
     {

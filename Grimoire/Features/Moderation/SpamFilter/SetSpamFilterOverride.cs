@@ -22,8 +22,7 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     <c>/SpamFilter</c>: the shell (spec 3.7, section 2.4, OQ-4). Both subcommands need Manage Channels and the
-///     AntiSpam module (KI-60).
+///     <c>/SpamFilter</c>: the shell. Both subcommands need Manage Channels and the AntiSpam module.
 /// </summary>
 [Command("SpamFilter")]
 [RequireGuild]
@@ -56,7 +55,7 @@ internal sealed class SpamFilterCommands(CommandRunner runner)
             ViewSpamFilterOverrides<CommandRuntime>.Run);
 }
 
-/// <summary>The slash option. <c>Inherit</c> clears the override, so the channel follows its parent (spec 2.5).</summary>
+/// <summary>The slash option. <c>Inherit</c> clears the override, so the channel follows its parent.</summary>
 public enum SpamFilterOverrideSetting
 {
     Always,
@@ -86,7 +85,7 @@ public sealed record SpamFilterOverrideRequest
     public ChannelSnapshot Channel { get; }
     public SpamFilterOverrideSetting Setting { get; }
 
-    /// <summary>What the document stores for the setting: <c>Inherit</c> is no entry (spec 2.5).</summary>
+    /// <summary>What the document stores for the setting: <c>Inherit</c> is no entry.</summary>
     public Option<SpamFilterOverrideOption> Option => this.Setting switch
     {
         SpamFilterOverrideSetting.Always => SpamFilterOverrideOption.AlwaysFilter,
@@ -95,9 +94,8 @@ public sealed record SpamFilterOverrideRequest
     };
 
     /// <summary>
-    ///     Pure and applicative (Q2a): the call, a channel of this server (a text command can name another guild's,
-    ///     SPAM-52; <c>guild.Channels</c> holds no threads, so the channel's own guild is what's checked), and a listed
-    ///     setting.
+    ///     Pure and applicative: the call, a channel of this server (checked by the channel's own guild, so a thread
+    ///     passes), and a listed setting.
     /// </summary>
     public static Validation<Error, SpamFilterOverrideRequest> Validate(Invocation invocation,
         SpamFilterOverrideInput input) =>
@@ -113,8 +111,8 @@ public sealed record SpamFilterOverrideRequest
 }
 
 /// <summary>
-///     <c>/SpamFilter Override</c>: one write, then the reply. <c>Saved</c> and <c>Unchanged</c> reply the same
-///     (SPAM-46); the command words both (DD-10), and only a saved change is posted to the mod log (KI-60).
+///     <c>/SpamFilter Override</c>: one write, then the reply. <c>Saved</c> and <c>Unchanged</c> reply the same; the
+///     command words both, and only a saved change is posted to the mod log.
 /// </summary>
 public static class SetSpamFilterOverride<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
@@ -128,7 +126,7 @@ public static class SetSpamFilterOverride<RT>
                         Logged(request), GrimoireColor.Purple)),
                 unchanged: () => Reply.Of(GrimoireColor.Purple, Wording(request))));
 
-    /// <summary>Today's replies (SPAM-40 to 44, KI-37).</summary>
+    /// <summary>The reply for the setting.</summary>
     [Pure]
     public static string Wording(SpamFilterOverrideRequest request) => request.Setting switch
     {
@@ -139,7 +137,7 @@ public static class SetSpamFilterOverride<RT>
         _ => $"{Mention(request)} and its sub channels/threads will now follow the parent channel's spam filter setting."
     };
 
-    /// <summary>The mod log line (KI-60).</summary>
+    /// <summary>The mod log line.</summary>
     [Pure]
     public static string Logged(SpamFilterOverrideRequest request) =>
         $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)} set the spam filter override of "

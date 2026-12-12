@@ -39,7 +39,9 @@ public sealed partial class SettingsModule
             cancellationToken,
             "Could not set channel log override.");
 
-    /// <summary>Every channel with an override. A failure is returned, not an empty map (spec 2.5, OQ-4).</summary>
+    /// <summary>
+    ///     Every channel with an override. A failed read is returned as a failure, never as an empty map.
+    /// </summary>
     public Task<Fin<Map<ChannelId, MessageLogOverrideOption>>> GetAllOverriddenChannels(GuildId guildId,
         CancellationToken cancellationToken = default)
         => ReadDocument<MessageLogOverrides, Map<ChannelId, MessageLogOverrideOption>>(guildId,

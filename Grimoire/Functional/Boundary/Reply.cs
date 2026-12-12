@@ -12,8 +12,8 @@ using LanguageExt;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>
-///     What a command shows on success. Later pages go out as follow-ups with the reply's visibility (KI-30, KI-113).
-///     <see cref="Log" />, if set, is posted after the reply (T-1).
+///     What a command shows on success. Later pages go out as follow-ups with the reply's visibility.
+///     <see cref="Log" />, if set, is posted after the reply.
 /// </summary>
 public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Option<GuildLogMessage> Log)
 {
@@ -34,7 +34,7 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
 
     /// <summary>
     ///     Posts the same embed to the guild's log of <paramref name="type" />, timestamped <paramref name="at" />, the
-    ///     time the command ran (Q26).
+    ///     time the command ran.
     /// </summary>
     [Pure]
     public Reply Logged(GuildId guild, GuildLogType type, DateTimeOffset at) =>

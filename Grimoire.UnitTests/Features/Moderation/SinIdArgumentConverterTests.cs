@@ -12,8 +12,7 @@ using NSubstitute;
 namespace Grimoire.UnitTests.Features.Moderation;
 
 /// <summary>
-///     The <c>sin_id</c> converter (backlog A-53). <c>SinAdminTests.Pardon_WithAnInvalidId_IsRejected</c> pins 0 and -1
-///     through a slash command; these cover the text forms a slash command can't send.
+///     The <c>sin_id</c> converter, with the text forms a slash command can't send.
 /// </summary>
 public sealed class SinIdArgumentConverterTests
 {

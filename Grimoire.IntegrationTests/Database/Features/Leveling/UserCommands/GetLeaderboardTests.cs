@@ -17,8 +17,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    // Respawn truncates the underlying tables but leaves the materialized view's last snapshot in
-    // place, so it must be refreshed back to empty here too or the next test starts with stale rows.
     public async ValueTask DisposeAsync()
     {
         await factory.ResetDatabase();
@@ -43,9 +41,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
         await db.Database.ExecuteSqlRawAsync("REFRESH MATERIALIZED VIEW leaderboard_view");
     }
 
-    // ── GetTopLeaderboardAsync ───────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-60.</remarks>
     [Fact]
     public async Task GetTopLeaderboardAsync_RanksUsersByXpDescending()
     {
@@ -65,7 +60,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
         lines[2].ShouldContain("<@1>");
     }
 
-    /// <remarks>Cases: LVL-61.</remarks>
     [Fact]
     public async Task GetTopLeaderboardAsync_MoreThanFifteenUsers_ReturnsOnlyTopFifteen_ButFullTotalCount()
     {
@@ -80,7 +74,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
         value.LeaderboardText.Split('\n').Length.ShouldBe(15);
     }
 
-    /// <remarks>Cases: LVL-68.</remarks>
     [Fact]
     public async Task GetTopLeaderboardAsync_OnlyCountsUsersInRequestedGuild()
     {
@@ -93,7 +86,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
         response.ShouldSucceed().TotalUserCount.ShouldBe(1);
     }
 
-    /// <remarks>Cases: LVL-67.</remarks>
     [Fact]
     public async Task GetTopLeaderboardAsync_NoUsers_ReturnsEmptyTextAndZeroCount()
     {
@@ -103,8 +95,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
         value.TotalUserCount.ShouldBe(0);
         value.LeaderboardText.ShouldBe(string.Empty);
     }
-
-    // ── GetUserCenteredLeaderboardAsync ──────────────────────────────────────
 
     [Fact]
     public async Task GetUserCenteredLeaderboardAsync_UserNotOnLeaderboard_ReturnsNotFound()
@@ -118,9 +108,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
     [Fact]
     public async Task GetUserCenteredLeaderboardAsync_ReturnsWindowAroundUser_AndFullTotalCount()
     {
-        // Users 1..20 with xp = i * 10, so higher id == higher xp == better rank.
-        // User 10 (xp 100) has 10 users ranked above it, so its rank is 11.
-        // Window is [rank-5, rank+9] = [6, 20], which is 15 users (clamped by data at the bottom).
         for (var i = 1; i <= 20; i++)
             await SeedXpAsync(new UserId((ulong)i), _guildId, i * 10);
         await RefreshLeaderboardViewAsync();
@@ -134,7 +121,6 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
         value.LeaderboardText.Split('\n').Length.ShouldBe(15);
     }
 
-    /// <remarks>Cases: LVL-68.</remarks>
     [Fact]
     public async Task GetUserCenteredLeaderboardAsync_OtherGuildUser_ReturnsNotFound()
     {

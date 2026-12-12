@@ -10,7 +10,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Grimoire.Features.Shared.PluralKit;
 
-/// <summary>PluralKit's settings, read once (spec 1.5, section 3.8, KI-101).</summary>
+/// <summary>PluralKit's settings, read once.</summary>
 public sealed record PluralKitOptions(Uri Endpoint, string UserAgent, string Token)
 {
     public const string EndpointKey = "pluralkitApiEndpoint";
@@ -19,8 +19,7 @@ public sealed record PluralKitOptions(Uri Endpoint, string UserAgent, string Tok
 
     /// <summary>
     ///     Right when every key is set and the endpoint is an absolute http(s) URL; otherwise what's missing or wrong,
-    ///     for the one startup warning. A blank value counts as missing. The endpoint gets a trailing <c>/</c>, so
-    ///     <c>messages/{id}</c> resolves under <c>/v2/</c> and not beside it.
+    ///     for the one startup warning. A blank value counts as missing. The endpoint gets a trailing <c>/</c>.
     /// </summary>
     public static Either<Seq<string>, PluralKitOptions> From(IConfiguration configuration)
     {

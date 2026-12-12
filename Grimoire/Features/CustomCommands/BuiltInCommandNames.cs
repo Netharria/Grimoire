@@ -8,16 +8,16 @@
 namespace Grimoire.Features.CustomCommands;
 
 /// <summary>
-///     The bot's own commands also run as text commands with the same <c>!</c> prefix as custom commands, so a custom
-///     command may not share a name with one: <c>!leaderboard</c> always means <c>/Leaderboard</c> (KI-85).
+///     The names of the bot's own commands, which a custom command may not take: <c>!leaderboard</c> always means
+///     <c>/Leaderboard</c>.
 /// </summary>
 public static class BuiltInCommandNames
 {
     extension(CommandsExtension extension)
     {
         /// <summary>
-        ///     Whether <paramref name="name" /> is a top-level bot command. Text commands match names whatever their
-        ///     case, so this does too. Grimoire gives no command a text alias; one added later must be checked here too.
+        ///     Whether <paramref name="name" /> is a top-level bot command, ignoring case. Text aliases are not
+        ///     checked.
         /// </summary>
         public bool IsBuiltInCommandName(string name)
             => extension.Commands.Values.Any(command =>

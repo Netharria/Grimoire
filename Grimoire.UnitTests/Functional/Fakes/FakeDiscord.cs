@@ -14,10 +14,9 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     Discord as a small in-memory guild (spec 1.4, section 3.12). A lookup of something it doesn't hold is
-///     <c>NotFound</c>, as Discord would answer, so "deleted while the handler ran" needs no setup. Every call is
-///     recorded, in order, in the shared <see cref="Journal" /> as <c>discord Name</c>, and any operation can be told to
-///     fail by its name ("Discord.GetMember"). Its retry has no delay.
+///     Discord as a small in-memory guild. A lookup of something it doesn't hold is <c>NotFound</c>, as Discord would
+///     answer. Every call is recorded, in order, in the shared <see cref="Journal" /> as <c>discord Name</c>, and any
+///     operation can be told to fail by its name ("Discord.GetMember"). Its retry has no delay.
 /// </summary>
 public sealed class FakeDiscord(Journal journal) : IDiscordIO
 {

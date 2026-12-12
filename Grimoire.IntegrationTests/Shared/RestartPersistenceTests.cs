@@ -15,7 +15,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Restart persistence, section G of <c>docs/testing/09-cross-cutting.md</c>. Each test sets something up, stops
+///     Restart persistence. Each test sets something up, stops
 ///     the bot and starts a new one on the same database. The fake guild is rebuilt on restart, so roles a test made
 ///     are made again; role ids come from a fixed counter and so match.
 /// </summary>
@@ -52,7 +52,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         await this.StartAsync();
     }
 
-    /// <summary>XC-111: module states set through /Modules Set are the same after a restart.</summary>
+    /// <summary>Module states set through /Modules Set are the same after a restart.</summary>
     [Fact]
     public async Task ModuleStates_SurviveARestart()
     {
@@ -61,7 +61,6 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         await this.SetModuleAsync(ModuleArgument.Moderation, false);
         var before = (await this.ModulesViewAsync()).Description;
 
-        // Restart without ConfigureModerationAsync, which would turn Moderation back on.
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database);
 
@@ -70,7 +69,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
                         "**Moderation Enabled:** False\n**Commands Enabled:** True\n**Anti Spam Enabled:** False\n");
     }
 
-    /// <summary>XC-115: a thread lock is read from the database after a restart, so a new post is still deleted.</summary>
+    /// <summary>A thread lock is read from the database after a restart, so a new post is still deleted.</summary>
     [Fact]
     public async Task ThreadLock_SurvivesARestart()
     {
@@ -83,7 +82,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
                                                             && request.Path == $"channels/{this.Guild.PublicThread.Id}/messages/{messageId}");
     }
 
-    /// <summary>XC-116: a member muted before a restart who leaves and rejoins after it gets the mute role back.</summary>
+    /// <summary>A member muted before a restart who leaves and rejoins after it gets the mute role back.</summary>
     [Fact]
     public async Task Mute_SurvivesARestart_AndIsGivenBackOnRejoin()
     {
@@ -107,12 +106,11 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
                                                                         && request.Path == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRoleId}");
-        // The startup check (spec 3.4) may give it back first, if the role exists by the time the guild downloads.
         grant.AuditLogReason.ShouldBeOneOf("Rejoined while muted",
             Features.Moderation.Mute.MuteRestore<Functional.Runtime.GrimoireRuntime>.AuditReason);
     }
 
-    /// <summary>XC-117: the XP timeout is read from <c>XpHistory</c>, so a restart doesn't hand out XP early.</summary>
+    /// <summary>The XP timeout is read from <c>XpHistory</c>, so a restart doesn't hand out XP early.</summary>
     [Fact]
     public async Task XpTimeout_SurvivesARestart()
     {
@@ -127,7 +125,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     XC-118: spam points live in memory and start from zero after a restart, but the mute length counts the day's
+    ///     Spam points live in memory and start from zero after a restart, but the mute length counts the day's
     ///     mute sins in the database, so the second spam mute is 2 minutes, not 1.
     /// </summary>
     [Fact]
@@ -148,7 +146,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("2 Minutes");
     }
 
-    /// <summary>XC-121: a learned custom command answers both its text trigger and /Command after a restart.</summary>
+    /// <summary>A learned custom command answers both its text trigger and /Command after a restart.</summary>
     [Fact]
     public async Task CustomCommand_SurvivesARestart()
     {

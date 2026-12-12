@@ -13,15 +13,14 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     <c>/UserInfo</c>, section D of <c>docs/testing/01-general-settings.md</c>. GEN-103's second guild is stood in
-///     for by XP rows with another guild id. GEN-119 (PluralKit) is in A-34.
+///     <c>/UserInfo</c>. A second guild is stood in for by XP rows with another guild id.
 /// </summary>
 [Collection("Test collection")]
 public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private static readonly Module[] _sectionModules = [Module.UserLog, Module.Leveling, Module.Moderation];
 
-    /// <summary>The User Log section makes the command throw (KI-23), so most tests leave that module off.</summary>
+    /// <summary>The User Log section makes the command throw, so most tests leave that module off.</summary>
     private static readonly Module[] _workingSectionModules = [Module.Leveling, Module.Moderation];
 
     private GrimoireTestBot _bot = null!;
@@ -40,7 +39,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>GEN-100: the fields each section adds, in order, and what is always there.</summary>
+    /// <summary>The fields each section adds, in order, and what is always there.</summary>
     [Fact]
     public async Task WithEverySectionEnabled_ShowsEveryField()
     {
@@ -55,12 +54,12 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>GEN-100, GEN-114, GEN-115 and GEN-117: a member shows their join date, and their roles count.</summary>
+    /// <summary>A member shows their join date, and their roles count.</summary>
     [Fact]
     public async Task ForAMember_ShowsTheirJoinDate()
         => Field(await this.UserInfoAsync(this.Guild.User1), "Joined On").ShouldStartWith("<t:");
 
-    /// <summary>GEN-101 and GEN-121: newest first, at most three, and empty nicknames left out.</summary>
+    /// <summary>Newest first, at most three, and empty nicknames left out.</summary>
     [Fact]
     public async Task UsernamesAndNicknames_ShowTheNewestThree()
     {
@@ -102,7 +101,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(embed, "Nicknames").ShouldBe("nick-fourth\nnick-third\nnick-second");
     }
 
-    /// <summary>GEN-113 and GEN-118: a user with no history at all, who has never been in the server.</summary>
+    /// <summary>A user with no history at all, who has never been in the server.</summary>
     [Fact]
     public async Task ForAUserWithNoHistory_ShowsUnknownsAndZeros()
     {
@@ -117,7 +116,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>GEN-102 and GEN-103: the level comes from this guild's XP only.</summary>
+    /// <summary>The level comes from this guild's XP only.</summary>
     [Fact]
     public async Task Level_CountsOnlyThisGuildsXp()
     {
@@ -127,7 +126,6 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(await this.UserInfoAsync(this.Guild.User1), "Level").ShouldBe((await this.LevelForXpAsync(200)).ToString());
     }
 
-    /// <summary>GEN-104 for an ignored member.</summary>
     [Fact]
     public async Task CanGainXp_IsNoForAnIgnoredMember_AndYesOtherwise()
     {
@@ -140,7 +138,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(await this.UserInfoAsync(this.Guild.User1), "Can Gain Xp").ShouldBe("No");
     }
 
-    /// <summary>GEN-104 for an ignored role. The member's roles never reach the check.</summary>
+    /// <summary>The member's roles never reach the check.</summary>
     [Fact]
     public async Task CanGainXp_IsNoForAMemberWithAnIgnoredRole()
     {
@@ -151,7 +149,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(await this.UserInfoAsync(this.Guild.Moderator), "Can Gain Xp").ShouldBe("No");
     }
 
-    /// <summary>GEN-105 and GEN-106: rewards at or below the member's level are listed, others are not.</summary>
+    /// <summary>Rewards at or below the member's level are listed, others are not.</summary>
     [Fact]
     public async Task EarnedRewards_ListsOnlyRewardsAtOrBelowTheMembersLevel()
     {
@@ -165,8 +163,8 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     GEN-107 and GEN-108: counts per sin type, limited to the auto-pardon window. Pardoned sins inside the
-    ///     window still count; A-14 checks whether that matches <c>/SinLog</c>.
+    ///     Counts per sin type, limited to the auto-pardon window. Pardoned sins inside the
+    ///     window still count.
     /// </summary>
     [Fact]
     public async Task SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow()
@@ -185,7 +183,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(embed, "Bans").ShouldBe("1");
     }
 
-    /// <summary>GEN-109 to GEN-111: a section appears only while its module is on.</summary>
+    /// <summary>A section appears only while its module is on.</summary>
     [Theory]
     [InlineData(Module.Leveling, new[] { "Level", "Can Gain Xp", "Earned Rewards" })]
     [InlineData(Module.Moderation, new[] { "Warns", "Mutes", "Bans" })]
@@ -197,7 +195,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", .. fields]);
     }
 
-    /// <summary>GEN-109: the User Log section, which currently makes the command throw.</summary>
+    /// <summary>The User Log section, which currently makes the command throw.</summary>
     [Fact]
     public async Task UserLogSection_AppearsWithItsModule()
     {
@@ -208,7 +206,6 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", "Usernames", "Nicknames"]);
     }
 
-    /// <summary>GEN-112.</summary>
     [Fact]
     public async Task WithEverySectionDisabled_ShowsOnlyTheJoinDate()
     {
@@ -218,7 +215,6 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On"]);
     }
 
-    /// <summary>GEN-116.</summary>
     [Fact]
     public async Task ForTheBot_Works()
     {
@@ -226,7 +222,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>GEN-08 and GEN-120: UserInfo needs ManageMessages, the same gate as the other moderator commands.</summary>
+    /// <summary>UserInfo needs ManageMessages, the same gate as the other moderator commands.</summary>
     [Fact]
     public async Task WithoutManageMessages_IsDenied()
         => (await this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.User1, SlashOption.User("user", this.Guild.User1)))

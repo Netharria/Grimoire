@@ -12,8 +12,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Ban;
 
 /// <summary>
-///     What <c>/Ban</c> knew that Discord's ban event doesn't: who asked, why, when, and whether the DM arrived (spec 3.3,
-///     section 3.5). The event takes it and records the sin with it, so the log matches the reply.
+///     What <c>/Ban</c> knew that Discord's ban event doesn't: who asked, why, when, and whether the DM arrived. The
+///     event takes it and records the sin with it, so the log matches the reply.
 /// </summary>
 public sealed record BanClaim(
     ModeratorId Moderator,
@@ -46,10 +46,8 @@ public sealed class PendingBan
 }
 
 /// <summary>
-///     Discord's ban events name only the guild and the user, and every ban the bot makes looks like the bot's own in
-///     the audit log. So <c>/Ban</c> and <c>/Unban</c> leave who asked here, and the events take it (KI-03, KI-09). The
-///     events are the only writers of ban sins, so a ban can't be recorded twice however the two race. In memory: one
-///     instance holds every event of a guild (sharding puts a guild on one instance).
+///     Where <c>/Ban</c> and <c>/Unban</c> leave who asked, for the ban events to take. The events are the only writers
+///     of ban sins, so a ban can't be recorded twice however the two race. In memory, per instance.
 /// </summary>
 public interface IBanHandoffIO
 {
@@ -73,7 +71,7 @@ public interface IBanHandoffIO
     IO<Unit> CancelUnban(GuildId guild, UserId user);
 }
 
-/// <summary>The live handoff: one table per direction (MOD-12), over <c>AtomHashMap</c> (C6).</summary>
+/// <summary>The live handoff: one table per direction, over <c>AtomHashMap</c>.</summary>
 public sealed class LiveBanHandoffIO(TimeProvider time) : IBanHandoffIO
 {
     private readonly HandoffTable<PendingBan> _bans = new(time);
@@ -117,7 +115,7 @@ public sealed class LiveBanHandoffIO(TimeProvider time) : IBanHandoffIO
 /// <summary>Who asked, per guild and user, until the event takes it. An entry older than 2 minutes lost its event.</summary>
 internal sealed class HandoffTable<T>(TimeProvider time)
 {
-    /// <summary>An entry older than this lost its event, so it must not be pinned on a later one.</summary>
+    /// <summary>The age at which an entry counts as having lost its event: <see cref="Take" /> ignores it.</summary>
     private static readonly TimeSpan _maxAge = TimeSpan.FromMinutes(2);
 
     private readonly AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)> _entries =
@@ -145,7 +143,7 @@ internal sealed class HandoffTable<T>(TimeProvider time)
     }
 }
 
-/// <summary>The handoff as effects, for any runtime that has it (spec 3.3, section 3.5).</summary>
+/// <summary>The handoff as effects, for any runtime that has it.</summary>
 public static class BanHandoff<RT> where RT : Has<Eff<RT>, IBanHandoffIO>
 {
     private static Eff<RT, IBanHandoffIO> Trait => Has<Eff<RT>, RT, IBanHandoffIO>.ask.As();

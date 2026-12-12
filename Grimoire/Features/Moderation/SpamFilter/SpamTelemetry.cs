@@ -15,7 +15,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
-/// <summary>The spam filter's tags (spec 3.7, section 7). Every value is bounded.</summary>
+/// <summary>The spam filter's tags. Every value is bounded.</summary>
 public static class SpamTelemetry
 {
     [Pure]

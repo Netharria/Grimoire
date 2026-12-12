@@ -12,10 +12,9 @@ using Polly.Retry;
 namespace Grimoire.Utilities;
 
 /// <summary>
-///     The retry for unported code's Discord calls that read or are idempotent: fetches, edits, deletes, overwrites
-///     (SH-15). A call that creates something (a new message, a follow-up, a DM, an initial interaction response) is
-///     never retried, because a 502 may come after Discord already did it (Q25). Ported code uses
-///     <c>Discord&lt;RT&gt;</c>, whose retry is shorter (spec 1.4, section 3.6).
+///     The retry for Discord calls outside <c>Discord&lt;RT&gt;</c> that read or are idempotent: fetches, edits,
+///     deletes, overwrites. Retries a <c>ServerErrorException</c> up to 4 times with jittered exponential backoff. A
+///     call that creates something (a new message, a follow-up, a DM, an initial interaction response) must not use it.
 /// </summary>
 public static class DiscordRetryPolicy
 {

@@ -11,15 +11,12 @@ using Grimoire.Settings.Domain.Values;
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
 /// <summary>
-///     Spec 2.5, section 8: what each collection change does and reports. These were the database tests of the
-///     newest-row rule, which the documents no longer need.
+///     What each collection change does and reports.
 /// </summary>
 public sealed class CollectionChangeTests
 {
     private static readonly RoleId _role = new(1);
     private static readonly RewardMessage? _message = RewardMessage.FromDatabase("Well done");
-
-    // ── Rewards ───────────────────────────────────────────────────────────────
 
     [Fact]
     public void ARewardForANewRole_IsAdded()
@@ -74,8 +71,6 @@ public sealed class CollectionChangeTests
         rewards.ShouldBe(LevelRewards.Empty);
         start.Remove([new RoleId(2)]).Removed.ShouldBeEmpty();
     }
-
-    // ── XP exclusions ─────────────────────────────────────────────────────────
 
     private static readonly UserId _member = new(20);
     private static readonly RoleId _excludedRole = new(30);
@@ -143,11 +138,8 @@ public sealed class CollectionChangeTests
         exclusions.Excludes(new XpTarget.Channel(_channel)).ShouldBeTrue();
         exclusions.Excludes(new XpTarget.Member(_member)).ShouldBeTrue();
         exclusions.Excludes(new XpTarget.Role(_excludedRole)).ShouldBeTrue();
-        // The same number as another kind is a different target.
         exclusions.Excludes(new XpTarget.Role(new RoleId(_member.Value))).ShouldBeFalse();
     }
-
-    // ── Diagnostics ignores ───────────────────────────────────────────────────
 
     [Fact]
     public void IgnoringDiagnosticsTargets_ReturnsOnlyTheNewOnes_InTheOrderGiven()
@@ -192,8 +184,6 @@ public sealed class CollectionChangeTests
         ignores.Targets.ShouldBe([new DiagnosticsTarget.Role(new RoleId(6))]);
     }
 
-    // ── Channel overrides ─────────────────────────────────────────────────────
-
     private static readonly ChannelId _category = new(1);
     private static readonly ChannelId _text = new(2);
     private static readonly ChannelId _thread = new(3);
@@ -220,9 +210,9 @@ public sealed class CollectionChangeTests
         => MessageLogOverrides.Empty.ShouldLog(_thread, _parents).ShouldBeTrue();
 
     [Theory]
-    [InlineData(1UL, false)] // on the category, two levels up
-    [InlineData(2UL, false)] // on the parent channel
-    [InlineData(3UL, false)] // on the thread itself
+    [InlineData(1UL, false)]
+    [InlineData(2UL, false)]
+    [InlineData(3UL, false)]
     public void AnOverride_OnTheChannelOrAnyParent_Decides(ulong where, bool expected)
         => MessageLogOverrides.Empty.With(new ChannelId(where), MessageLogOverrideOption.NeverLog)
             .ShouldLog(_thread, _parents).ShouldBe(expected);
@@ -262,8 +252,6 @@ public sealed class CollectionChangeTests
         MessageLogOverrides.Empty.With(_category, MessageLogOverrideOption.NeverLog)
             .ShouldLog(_thread, loop).ShouldBeTrue();
     }
-
-    // ── Ids ───────────────────────────────────────────────────────────────────
 
     [Fact]
     public void Ids_OrderByTheirValue()

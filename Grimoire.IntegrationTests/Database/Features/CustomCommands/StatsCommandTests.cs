@@ -18,7 +18,6 @@ public sealed class StatsCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     private static readonly CustomCommandName _name =
         CustomCommandName.Create("stats").ShouldSucceed();
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -70,8 +69,6 @@ public sealed class StatsCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
         await db.SaveChangesAsync();
     }
 
-    // ── FetchUsageStatsAsync ──────────────────────────────────────────────────
-
     [Fact]
     public async Task Stats_NoUsages_ReturnsNull()
     {
@@ -98,9 +95,9 @@ public sealed class StatsCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     public async Task Stats_UsagesAtVariousTimes_BucketCountsCorrect()
     {
         var now = DateTimeOffset.UtcNow;
-        await SeedUsageAsync(_user1, now.AddDays(-10)); // within last 30 days
-        await SeedUsageAsync(_user2, now.AddDays(-60)); // within last year, not 30 days
-        await SeedUsageAsync(_user3, now.AddDays(-400)); // older than a year
+        await SeedUsageAsync(_user1, now.AddDays(-10));
+        await SeedUsageAsync(_user2, now.AddDays(-60));
+        await SeedUsageAsync(_user3, now.AddDays(-400));
 
         var stats = await QueryUsageStatsAsync(now);
 
@@ -148,8 +145,6 @@ public sealed class StatsCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
         stats.Value.Total.ShouldBe(1);
     }
 
-    // ── FetchTopUsersAsync ────────────────────────────────────────────────────
-
     [Fact]
     public async Task TopUsers_NoUsages_ReturnsEmpty()
     {
@@ -162,7 +157,6 @@ public sealed class StatsCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     public async Task TopUsers_RankedByUsageDescending()
     {
         var now = DateTimeOffset.UtcNow;
-        // user1: 3 uses, user2: 2 uses, user3: 1 use
         for (var i = 0; i < 3; i++) await SeedUsageAsync(_user1, now.AddMinutes(-30 - i));
         for (var i = 0; i < 2; i++) await SeedUsageAsync(_user2, now.AddMinutes(-20 - i));
         await SeedUsageAsync(_user3, now.AddMinutes(-5));

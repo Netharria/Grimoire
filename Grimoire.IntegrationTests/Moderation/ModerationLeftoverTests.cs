@@ -11,8 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     Area 02 cases left over after A-06 and A-08 (backlog A-39): a ban of a member whose DMs are closed (MOD-11), and
-///     the diagnostics report that follows <c>/Mutes Refresh</c> (MOD-87).
+///     The diagnostics report that follows <c>/Mutes Refresh</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -34,7 +33,7 @@ public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsy
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     MOD-87: a role that allows Send Messages in a channel would let muted members talk there, and the report
+    ///     A role that allows Send Messages in a channel would let muted members talk there, and the report
     ///     that follows /Mutes Refresh flags that channel.
     /// </summary>
     [Fact]
@@ -43,7 +42,6 @@ public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsy
         var roleId = this._bot.Rest.CreateRole("Muted");
         (await this.Settings.SetMuteRole(new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new RoleId(roleId),
             TestContext.Current.CancellationToken)).ShouldBeSaved();
-        // The fake's @everyone has no permissions, so the role must also be allowed to see the channel (KI-57).
         this.Guild.SetOverwrite(this.Guild.General.Id, this.Guild.HigherRoleId, 0,
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission, 0);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));

@@ -11,7 +11,7 @@ using Grimoire.Settings.Rows;
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 
 /// <summary>
-///     Rows to seed straight into the Settings tables (spec 2.2), for tests that set up a state the commands can't
+///     Rows to seed straight into the Settings tables, for tests that set up a state the commands can't
 ///     reach, such as a lock that started hours ago. Mutes and locks are Active from their set time, as the commands
 ///     record them.
 /// </summary>

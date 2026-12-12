@@ -11,10 +11,10 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     Thread locks, cases MOD-159 to MOD-168 in <c>docs/testing/02-moderation-actions.md</c>. Threads inherit their
-///     parent channel's permissions, so a lock can't use permission overwrites. Instead the bot deletes new messages
-///     and reactions from members without ManageMessages until the lock is lifted. The <c>/Lock</c> and
-///     <c>/Unlock</c> replies are covered in backlog item A-10, and lifting at expiry in A-11.
+///     Thread locks. Threads inherit their parent channel's permissions, and a thread lock sets no overwrite: the bot
+///     deletes new messages and reactions from members without ManageMessages until the lock is lifted. The
+///     <c>/Lock</c> and <c>/Unlock</c> replies are in <c>LockCommandTests</c>, and lifting at expiry in
+///     <c>LockExpiryTests</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -36,7 +36,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>MOD-159, MOD-165 and MOD-166: public, private and forum threads all enforce the lock.</summary>
+    /// <summary>Public, private and forum threads all enforce the lock.</summary>
     [Theory]
     [InlineData("public")]
     [InlineData("private")]
@@ -55,8 +55,8 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     Q15 (spec 3.5, section 2.6): the lock tells the delete log first, so the delete is logged with the bot as the
-    ///     deleter, and costs no audit-log read. The fake REST doesn't send <c>MESSAGE_DELETE</c> by itself, so the test
+    ///     The lock tells the delete log first, so the delete is logged with the bot as the deleter, and costs no
+    ///     audit-log read. The fake REST doesn't send <c>MESSAGE_DELETE</c> by itself, so the test
     ///     waits for the bot's delete and the saved row, then sends it.
     /// </summary>
     [Fact]
@@ -90,12 +90,9 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
-    /// <summary>MOD-160.</summary>
     [Fact]
     public async Task MemberReactionInALockedThread_IsRemoved()
     {
-        // A message the fake knows: the live removal looks the message up first, as DSharpPlus removes a reaction
-        // only through it (spec 3.5, section 11). A moderator's post stays in a locked thread.
         var messageId = this._bot.SendMessage(this.Guild.Moderator, this.Guild.PublicThread, "the thread is locked");
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(2));
@@ -108,7 +105,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         removal.AuditLogReason.ShouldBe(LockReason);
     }
 
-    /// <summary>MOD-161: members with ManageMessages, whether from a role or Administrator, are not affected.</summary>
+    /// <summary>Members with ManageMessages, whether from a role or Administrator, are not affected.</summary>
     [Theory]
     [InlineData("mod")]
     [InlineData("admin")]
@@ -124,7 +121,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this.AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
-    /// <summary>MOD-162: the bot's own messages stay, because its role has Administrator.</summary>
+    /// <summary>The bot's own messages stay: its role has Administrator.</summary>
     [Fact]
     public async Task BotsOwnMessage_StaysInALockedThread()
     {
@@ -147,10 +144,8 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     MOD-163 and MOD-167: an unlock lifts the lock, and locking again restores it, through the index every writer
-    ///     updates (spec 3.5, section 3.6).
+    ///     An unlock lifts the lock, and locking again restores it, through the index every writer updates.
     /// </summary>
-    /// <remarks>Cases: XC-99.</remarks>
     [Fact]
     public async Task UnlockingLiftsTheLock_AndLockingAgainRestoresIt()
     {
@@ -166,8 +161,6 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, messageId));
     }
 
-    /// <summary>MOD-168.</summary>
-    /// <remarks>Cases: XC-81.</remarks>
     [Fact]
     public async Task WithModerationDisabled_MessagesInALockedThreadStay()
     {
@@ -192,7 +185,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         => request => request.Method == HttpMethod.Delete
                       && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}";
 
-    /// <summary>Handlers run in the background, so absence is checked over a window.</summary>
+    /// <summary>Whether the bot deletes anything in the thread, watched over a window.</summary>
     private Task<bool> AnythingDeletedAsync(FakeChannel thread)
         => this._bot.Rest.ReceivesRequestWithinAsync(request =>
                 request.Method == HttpMethod.Delete

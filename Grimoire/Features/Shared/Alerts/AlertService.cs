@@ -30,7 +30,7 @@ public sealed partial class AlertService(
     {
         SingleReader = true,
         SingleWriter = false,
-        FullMode = BoundedChannelFullMode.DropWrite // callers must never wait on alerting
+        FullMode = BoundedChannelFullMode.DropWrite
     });
 
     public void Send(Alert alert)
@@ -48,14 +48,12 @@ public sealed partial class AlertService(
             {
                 await this.ProcessAsync(alert, cancellationToken);
             }
-            // A timed-out request also throws OperationCanceledException; only shutdown may end the loop.
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 break;
             }
             catch (Exception ex)
             {
-                // Never raise an alert about alerting; that can loop.
                 LogProcessError(logger, ex, alert.Type);
             }
     }

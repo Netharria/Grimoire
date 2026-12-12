@@ -14,9 +14,8 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     What the slash command's <c>duration</c> box suggests as the moderator types (owner, 2026-11-21). Pure. Each
-///     suggestion's value is a length <see cref="ModerationDuration.Parse" /> accepts; the moderator can still type
-///     anything else.
+///     What the slash command's <c>duration</c> box suggests as the moderator types. Pure. Each suggestion's value is a
+///     length <see cref="ModerationDuration.Parse" /> accepts; the moderator can still type anything else.
 /// </summary>
 public static partial class DurationSuggestions
 {

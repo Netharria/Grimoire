@@ -28,8 +28,8 @@ public sealed class DiscordEmbedBuilderExtensionsTests
     }
 
     /// <summary>
-    ///     I-17: a run of more than 1024 spaces used to become a field of nothing once trimmed, and AddField throws on
-    ///     that, losing the log.
+    ///     A run of more than 1024 spaces never becomes a field of nothing once trimmed, which <c>AddField</c> throws
+    ///     on.
     /// </summary>
     [Fact]
     public void ALongRunOfSpaces_DoesNotMakeAnEmptyField()

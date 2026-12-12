@@ -53,7 +53,7 @@ public sealed record UpdateReasonRequest
     public SinId Sin { get; }
     public ModerationReason Reason { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call and a required reason (M-7).</summary>
+    /// <summary>Pure and applicative: the call and a required reason.</summary>
     [Pure]
     public static Validation<Error, UpdateReasonRequest> Validate(Invocation invocation, UpdateReasonInput input) =>
         (ModeratorCall.Of(invocation, input.Call), ModerationChecks.RequiredReason(input.Reason))

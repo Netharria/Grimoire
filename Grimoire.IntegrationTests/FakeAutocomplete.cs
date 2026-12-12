@@ -15,7 +15,7 @@ namespace Grimoire.IntegrationTests;
 public sealed record FakeChoice(string Name, string Value);
 
 /// <summary>
-///     Autocomplete (harness H-12). Discord sends <c>INTERACTION_CREATE</c> type 4 while a member types into an option
+///     Autocomplete. Discord sends <c>INTERACTION_CREATE</c> type 4 while a member types into an option
 ///     that has an autocomplete provider. The option being typed is marked <c>focused</c> and holds the partial text,
 ///     and the other options hold what is filled in so far. The bot answers with a type 8 callback listing its choices.
 /// </summary>
@@ -69,7 +69,6 @@ public static class FakeAutocomplete
                 ["type"] = 1,
                 ["guild_id"] = FakeUser.Snowflake(guild.Id),
                 ["options"] = optionsJson,
-                // Discord sends no resolved data with autocomplete, but DSharpPlus reads it without a null check.
                 ["resolved"] = new JsonObject
                 {
                     ["users"] = new JsonObject(),

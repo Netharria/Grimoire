@@ -18,7 +18,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CommandCall;
 
 namespace Grimoire.UnitTests.Functional;
 
-/// <summary>The runner's module gate, <c>[ModuleGate]</c> (spec 3.1, section 2.4).</summary>
+/// <summary>The runner's module gate, <c>[ModuleGate]</c>.</summary>
 public sealed class CommandBoundaryGateTests
 {
     private static readonly GuildId _guild = new(10);

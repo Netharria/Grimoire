@@ -11,8 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     <c>/Commands Learn</c> cases past what <see cref="CustomCommandSettingsTests" /> covers (backlog A-48, area 07
-///     section A), and the deny roles decided in review C-2.
+///     <c>/Commands Learn</c> cases past what <see cref="CustomCommandSettingsTests" /> covers, and deny roles.
 /// </summary>
 [Collection("Test collection")]
 public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -32,7 +31,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>CC-04: a leading <c>#</c> on the colour is dropped.</summary>
+    /// <summary>A leading <c>#</c> on the colour is dropped.</summary>
     [Fact]
     public async Task AColourWithAHash_IsStoredWithoutIt()
     {
@@ -45,7 +44,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>CC-10: a role given twice is saved once.</summary>
+    /// <summary>A role given twice is saved once.</summary>
     [Fact]
     public async Task ARoleGivenTwice_IsSavedOnce()
     {
@@ -57,7 +56,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     }
 
     /// <summary>
-    ///     CC-09, as decided in review C-2: roles given without <c>restricted_use</c> become deny roles, so members
+    ///     Roles given without <c>restricted_use</c> become deny roles, so members
     ///     with them can't use the command and everyone else can.
     /// </summary>
     [Fact]
@@ -73,7 +72,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
             .Message["content"]!.GetValue<string>().ShouldBe("hi");
     }
 
-    /// <summary>CC-11: learning an existing name should say it was updated, not added. KI-88.</summary>
+    /// <summary>Learning an existing name says it was updated, not added.</summary>
     [Fact]
     public async Task LearningAnExistingName_SaysUpdated()
     {
@@ -82,7 +81,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await this.LearnAsync("hello", "second")).Description.ShouldBe("Updated hello custom command.");
     }
 
-    /// <summary>CC-12: each version carries its own roles, so learning without them opens the command to all.</summary>
+    /// <summary>Each version carries its own roles: learning without them opens the command to all.</summary>
     [Fact]
     public async Task ANewVersionWithoutRoles_OpensTheCommand()
     {
@@ -99,7 +98,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         await GrimoireTestBot.EventuallyAsync(this.UseCountAsync, count => count == 1);
     }
 
-    /// <summary>CC-15 and CC-16: blank names and blank content are refused with a reason.</summary>
+    /// <summary>Blank names and blank content are refused with a reason.</summary>
     [Theory]
     [InlineData("   ", "hi", "A value for command name must be provided.")]
     [InlineData("hello", "   ", "Command content cannot be empty.")]
@@ -114,7 +113,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await dbContext.CustomCommands.AnyAsync(Token)).ShouldBeFalse();
     }
 
-    /// <summary>CC-18: only <c>\n</c> is unescaped, so a Windows path is stored as typed (review C-5).</summary>
+    /// <summary>Only <c>\n</c> is unescaped: a Windows path is stored as typed.</summary>
     [Fact]
     public async Task ABackslashPath_IsStoredAsTyped()
     {
@@ -123,7 +122,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await this.VersionsAsync("path")).ShouldHaveSingleItem().Content.Value.ShouldBe(@"C:\temp\files");
     }
 
-    /// <summary>CC-19: names are case-sensitive, so these are two commands. KI-87 asks whether that's wanted.</summary>
+    /// <summary>Names are case-sensitive: these are two commands.</summary>
     [Fact]
     public async Task NamesDifferingOnlyInCase_AreSeparateCommands()
     {
@@ -134,7 +133,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await this.VersionsAsync("hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("lower");
     }
 
-    /// <summary>CC-23: the owner and an Administrator pass the Manage Guild gate.</summary>
+    /// <summary>The owner and an Administrator pass the Manage Guild gate.</summary>
     [Theory]
     [InlineData("owner")]
     [InlineData("admin")]
@@ -149,7 +148,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await this.VersionsAsync("hello")).ShouldHaveSingleItem().ModeratorId.ShouldBe(new ModeratorId(invoker.Id));
     }
 
-    /// <summary>CC-25: with no mod log set, Learn still works and posts nowhere.</summary>
+    /// <summary>With no mod log set, Learn still works and posts nowhere.</summary>
     [Fact]
     public async Task WithoutAModLog_LearnStillWorks()
     {

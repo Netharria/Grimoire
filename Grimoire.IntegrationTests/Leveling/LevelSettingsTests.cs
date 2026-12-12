@@ -13,7 +13,7 @@ using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.Lev
 
 namespace Grimoire.IntegrationTests.Leveling;
 
-/// <summary><c>/LevelSettings</c> View, Set and LogSet (backlog A-27).</summary>
+/// <summary><c>/LevelSettings</c> View, Set and LogSet.</summary>
 [Collection("Test collection")]
 public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
@@ -33,9 +33,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── View ──────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-80.</remarks>
     [Fact]
     public async Task View_ShowsTheModuleTimeoutAndLogChannel()
     {
@@ -47,15 +44,11 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: LVL-80.</remarks>
     [Fact]
     public async Task View_ShowsTheNumbersPlainly()
         => (await this.LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .ShouldContain("**Base:** 15\n**Modifier:** 50\n**Reward Amount:** 5\n");
 
-    // ── Set ───────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-83 (TextTime, 10), LVL-84.</remarks>
     [Theory]
     [InlineData(Option.TextTime, 10)]
     [InlineData(Option.Base, 30)]
@@ -77,7 +70,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
             == $"{this.Guild.Admin.MemberMention} updated {option} level setting to {value}");
     }
 
-    /// <remarks>Cases: LVL-85, LVL-86.</remarks>
     [Theory]
     [InlineData(Option.TextTime, 61, "Xp timeout period must be a value between 1 and 60 in minutes.")]
     [InlineData(Option.Base, 501, "Level scaling base must be a value between 1 and 500.")]
@@ -92,9 +84,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
             .ShouldBe((15, 50, 5, 3d));
     }
 
-    // ── LogSet ────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-81, LVL-91.</remarks>
     [Fact]
     public async Task LogSet_StoresTheChannel_ViewShowsIt_AndOffClearsIt()
     {
@@ -110,7 +99,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await this.LogChannelAsync()).ShouldBeNull();
     }
 
-    /// <remarks>Cases: LVL-95.</remarks>
     [Fact]
     public async Task LogSet_WhereTheBotCannotSend_IsRefused()
     {
@@ -123,9 +111,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await this.LogChannelAsync()).ShouldBeNull();
     }
 
-    // ── Gates ─────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-98 (View only).</remarks>
     [Fact]
     public async Task LevelSettings_NeedManageGuild()
         => (await this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Moderator,
@@ -133,7 +118,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
     /// <summary>View still runs, so it can say the module is off; changing a setting is refused.</summary>
-    /// <remarks>Cases: LVL-99, XC-72.</remarks>
     [Fact]
     public async Task LevelSettings_WithLevelingDisabled_ViewShowsIt_AndChangesAreRefused()
     {

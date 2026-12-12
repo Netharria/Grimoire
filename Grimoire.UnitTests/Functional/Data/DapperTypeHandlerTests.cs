@@ -37,7 +37,6 @@ public sealed class DapperTypeHandlerTests
                                        && (value == typeof(ulong) || value == typeof(long)));
         var factories = domain.Where(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
             .Any(method => method.Name is "FromDatabase" or "ParseFromDatabase"));
-        // The settings values (XpGainAmount and the rest) live in Grimoire.Settings and go away with TD-6 (2.2).
         return new TheoryData<Type>(ids.Concat(factories).Concat(_createOnly).Distinct());
     }
 

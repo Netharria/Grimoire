@@ -13,9 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     <c>/GeneralSettings</c> View, ModLogChannel and UserCommands, section B of
-///     <c>docs/testing/01-general-settings.md</c>. GEN-22 (two guilds) is covered in A-35, GEN-36 (Embed Links)
-///     stays manual, and GEN-56 to GEN-59 (how <c>/Level</c> and <c>/Leaderboard</c> honour the channel) in A-26.
+///     <c>/GeneralSettings</c> View, ModLogChannel and UserCommands.
 /// </summary>
 [Collection("Test collection")]
 public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -37,9 +35,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── View ──────────────────────────────────────────────────────────────────
-
-    /// <summary>GEN-20.</summary>
     [Fact]
     public async Task View_OnAFreshGuild_ShowsNoneForBoth_Ephemerally()
     {
@@ -52,7 +47,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>GEN-21.</summary>
     [Fact]
     public async Task View_ShowsConfiguredChannelsAsMentions()
     {
@@ -63,7 +57,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             $"**Moderation Log:** {this.Guild.ModLog.Mention}\n**User Command Channel:** {this.Guild.General.Mention}");
     }
 
-    /// <summary>GEN-23: a channel deleted after being set still shows as its mention, without an error.</summary>
+    /// <summary>A channel deleted after being set still shows as its mention, without an error.</summary>
     [Fact]
     public async Task View_WithADeletedChannel_ShowsItsMentionWithoutFailing()
     {
@@ -74,9 +68,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    // ── ModLogChannel ─────────────────────────────────────────────────────────
-
-    /// <summary>GEN-30: the reply, the stored setting, and the change announced in the new mod log.</summary>
+    /// <summary>The reply, the stored setting, and the change announced in the new mod log.</summary>
     [Fact]
     public async Task ModLogChannel_SelectChannel_SetsItAndAnnouncesIt()
     {
@@ -89,7 +81,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             == $"{this.Guild.Admin.MemberMention} updated the moderation log to {this.Guild.ModLog.Mention}.");
     }
 
-    /// <summary>GEN-31 and GEN-39: Current Channel uses the channel the command ran in, a thread included.</summary>
+    /// <summary>Current Channel uses the channel the command ran in, a thread included.</summary>
     [Theory]
     [InlineData("general")]
     [InlineData("thread")]
@@ -104,7 +96,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.ModLogSettingAsync()).ShouldBe(channel.Id);
     }
 
-    /// <summary>GEN-33: once changed, the announcement goes to the new channel, not the old one.</summary>
+    /// <summary>Once changed, the announcement goes to the new channel, not the old one.</summary>
     [Fact]
     public async Task ModLogChannel_Changing_AnnouncesInTheNewChannel()
     {
@@ -119,7 +111,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>GEN-32, GEN-34 and GEN-38: Off clears the setting even with a channel given, and posts no log.</summary>
+    /// <summary>Off clears the setting even with a channel given, and posts no log.</summary>
     [Fact]
     public async Task ModLogChannel_Off_ClearsTheSetting_IgnoresAnyChannel_AndPostsNothing()
     {
@@ -134,7 +126,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>GEN-35: the bot must be able to send in the channel. Administrator would ignore the overwrite.</summary>
+    /// <summary>The bot must be able to send in the channel. Administrator would ignore the overwrite.</summary>
     [Fact]
     public async Task ModLogChannel_WhereTheBotCannotSend_IsRefused_AndChangesNothing()
     {
@@ -148,7 +140,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.ModLogSettingAsync()).ShouldBeNull();
     }
 
-    /// <summary>GEN-37 and GEN-54: Select Channel without a channel is rejected and changes nothing.</summary>
+    /// <summary>Select Channel without a channel is rejected and changes nothing.</summary>
     [Theory]
     [InlineData("mod_log_channel")]
     [InlineData("user_commands")]
@@ -162,14 +154,13 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.Settings.GetUserCommandChannel(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone.ShouldBeTrue();
     }
 
-    /// <summary>GEN-37: errors sent after a public defer can't be ephemeral, so everyone in the channel sees them.</summary>
+    /// <summary>Errors sent after a public defer can't be ephemeral, so everyone in the channel sees them.</summary>
     [Fact]
     public async Task SelectChannelWithoutAChannel_ErrorIsEphemeral()
         => (await this._bot.RunSlashCommandAndWaitAsync("general_settings", this.Guild.Admin,
                 SlashOption.Subcommand("mod_log_channel", SlashOption.Enum("option", ChannelOption.SelectChannel))))
             .IsEphemeral.ShouldBeTrue();
 
-    /// <summary>GEN-40 and GEN-60.</summary>
     [Theory]
     [InlineData("mod_log_channel")]
     [InlineData("user_commands")]
@@ -184,9 +175,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.Settings.GetUserCommandChannel(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone.ShouldBeTrue();
     }
 
-    // ── UserCommands ──────────────────────────────────────────────────────────
-
-    /// <summary>GEN-50.</summary>
     [Fact]
     public async Task UserCommands_SelectChannel_SetsItAndLogsIt()
     {
@@ -200,7 +188,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             == $"{this.Guild.Admin.MemberMention} updated the User Command Channel to {this.Guild.General.Mention}.");
     }
 
-    /// <summary>GEN-51.</summary>
     [Fact]
     public async Task UserCommands_CurrentChannel_UsesTheChannelTheCommandRanIn()
     {
@@ -210,7 +197,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.Settings.GetUserCommandChannel(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBe(new ChannelId(this.Guild.ModLog.Id));
     }
 
-    /// <summary>GEN-52.</summary>
     [Fact]
     public async Task UserCommands_Off_ClearsItAndLogsIt()
     {
@@ -225,8 +211,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
     }
 
     /// <summary>
-    ///     GEN-53, area 01 code observation 3: unlike ModLogChannel, there is no check that the bot can send in the
-    ///     channel. That may be fine, since replies are interaction responses. This pins the current behaviour.
+    ///     Unlike ModLogChannel, there is no check that the bot can send in the channel.
     /// </summary>
     [Fact]
     public async Task UserCommands_AcceptsAChannelTheBotCannotSendIn()
@@ -240,7 +225,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.Settings.GetUserCommandChannel(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBe(new ChannelId(this.Guild.Private.Id));
     }
 
-    /// <summary>GEN-55.</summary>
     [Fact]
     public async Task UserCommands_WithNoModLog_WorksQuietly()
     {

@@ -28,9 +28,9 @@ namespace Grimoire.Features.Moderation.Mute;
 using Mute = Grimoire.Settings.Domain.Mute;
 
 /// <summary>
-///     The mute outbox's worker (spec 3.4, section 2.3), replacing <c>MuteBackgroundTasks</c>. Every 5 seconds it reads
-///     the due mutes of the bot's guilds and runs each as its own item: a Pending one is applied, one past its end is
-///     lifted. Retries live on the row, so a restart keeps them.
+///     The mute outbox's worker. Every 5 seconds it reads the due mutes of the bot's guilds and runs each as its own
+///     item: a Pending one is applied, one past its end is lifted. Retries live on the row, so a restart keeps them. A
+///     tick before the guild download, with no guilds joined, does nothing.
 /// </summary>
 internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
     : EffectBackgroundService(env, TimeSpan.FromSeconds(5))
@@ -40,7 +40,6 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
-        // Before the guild download there's nothing the bot can reach: today's "keep for later".
         from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
         select unit;
 
@@ -69,9 +68,9 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
 }
 
 /// <summary>
-///     What the processor does with one due mute, and what it records afterwards (spec 3.4, section 2.3). Expected
-///     failures (Discord's refusals, a member or role that's gone) are stored on the row and reported to the guild;
-///     the item succeeds. Only an outage and a defect fail it: an outage uses up no try (TD-4), a defect is alerted.
+///     What the processor does with one due mute, and what it records afterwards. Expected failures (Discord's
+///     refusals, a member or role that's gone) are stored on the row and reported to the guild; the item succeeds. Only
+///     an outage and a defect fail it: an outage uses up no try, a defect is alerted.
 /// </summary>
 public static class MuteProcessing<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -96,7 +95,10 @@ public static class MuteProcessing<RT>
     public static Eff<RT, Option<RoleId>> Configured(GuildId guild) =>
         Settings<RT>.Read<ModerationConfig>(guild).Map(config => Optional(config.MuteRole));
 
-    /// <summary>After an apply, by the processor or a rejoin of a member whose mute is still Pending.</summary>
+    /// <summary>
+    ///     After an apply, by the processor or a rejoin of a member whose mute is still Pending. An absent member's
+    ///     mute is parked until they rejoin, and uses up no try.
+    /// </summary>
     public static Eff<RT, Unit> AfterApply(Mute mute, MuteApplication application, DateTimeOffset now,
         string via = MuteTelemetry.ViaProcessor) =>
         application switch
@@ -105,7 +107,6 @@ public static class MuteProcessing<RT>
                 from _ in MuteTelemetry<RT>.Applied(applied, via)
                 from __ in Log(mute.GuildId, now, MuteEmbeds.NowInForceLog(mute.UserId))
                 select unit,
-            // TD-4: an absent member's mute waits for them, and uses up no try.
             MuteApplication.AwaitingRejoin or MuteApplication.Queued(_, { IsSome: true, Case: ItemFailure.TargetGone }) =>
                 Db<RT>.Execute(MuteSql.Park(mute.SinId, OutboxSchedule.Parked(now, mute.EndTime))).Map(_ => unit),
             MuteApplication.Queued(var error, var failure) => failure.Match(
@@ -119,7 +120,7 @@ public static class MuteProcessing<RT>
             _ => throw new UnreachableException($"Unhandled mute application {application}.")
         };
 
-    /// <summary>A refusal or a missing role is the guild's to fix, so the guild is told.</summary>
+    /// <summary>Reports a refusal or a missing role to the guild as a guild issue.</summary>
     private static Eff<RT, Unit> ReportRefusal(Mute mute, ItemFailure stored) =>
         stored switch
         {
@@ -151,7 +152,7 @@ public static class MuteProcessing<RT>
             _ => throw new UnreachableException($"Unhandled lift outcome {outcome}.")
         };
 
-    /// <summary>The role is off: the DM and the log, unless the mute was never applied (UX 5).</summary>
+    /// <summary>The role is off: the DM and the log, unless the mute was never applied.</summary>
     private static Eff<RT, Unit> Expired(Mute mute, MemberSnapshot member, DateTimeOffset now) =>
         mute.State is ItemState.Pending
             ? Log(mute.GuildId, now, MuteEmbeds.EndedUnappliedLog(mute.UserId))
@@ -162,8 +163,8 @@ public static class MuteProcessing<RT>
               select unit;
 
     /// <summary>
-    ///     Nothing to take off: the member left (OQ-2) or the role is gone (MOD-136). The mute ended on time either way.
-    ///     A Pending mute that never reached its member says so in the log.
+    ///     Nothing to take off: the member left or the role is gone. The mute ended on time either way. A Pending mute
+    ///     that never reached its member says so in the log.
     /// </summary>
     private static Eff<RT, Unit> NothingLifted(Mute mute, Option<RoleId> configured, ItemFailure why,
         DateTimeOffset now) =>
@@ -173,7 +174,7 @@ public static class MuteProcessing<RT>
             Log(mute.GuildId, now, MuteEmbeds.EndedUnappliedLog(mute.UserId)))
         select unit;
 
-    /// <summary>A refused or failed lift: try again at about 1, 5 and 15 minutes, then give up (TD-4).</summary>
+    /// <summary>A refused or failed lift: try again at about 1, 5 and 15 minutes, then give up.</summary>
     private static Eff<RT, Unit> LiftFailed(Mute mute, ItemFailure failure, Error error, DateTimeOffset now) =>
         from _ in OutboxSchedule.NextLift(mute.Retry.Attempts + 1, now).Match(
             Some: next => Failed(mute, next, failure),
@@ -192,8 +193,8 @@ public static class MuteProcessing<RT>
         select unit;
 
     /// <summary>
-    ///     The expiry lost a race: an unmute or a newer mute ended this one first. If a newer mute is in force, its role
-    ///     may just have been taken off by this lift, so it's given again (spec 3.4, section 4; OQ-5).
+    ///     The expiry lost a race: an unmute or a newer mute ended this one first. If a newer mute is in force, its
+    ///     role may just have been taken off by this lift, so it's given again.
     /// </summary>
     private static Eff<RT, Unit> ReapplyNewer(Mute mute, Option<RoleId> configured, DateTimeOffset now) =>
         from current in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(mute.GuildId, mute.UserId))
@@ -226,7 +227,7 @@ public static class MuteProcessing<RT>
         GuildLogs<RT>.Post(guild, GuildLogType.Moderation,
             Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(guild, GuildLogType.Moderation, now, text)));
 
-    /// <summary>The server's name for the DM; "the server" if it can't be looked up, since the DM never fails.</summary>
+    /// <summary>The server's name for the DM; "the server" if it can't be looked up. Never fails.</summary>
     private static Eff<RT, string> GuildName(GuildId guild) =>
         Boundary<RT>.Attempt(Discord<RT>.GetGuild(guild))
             .Map(result => result.Match(Succ: found => found.Name, Fail: _ => "the server"));

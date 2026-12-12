@@ -13,8 +13,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/SpamFilter Override</c> and <c>/SpamFilter View</c>, the cases <c>SpamFilterTests</c> leaves out (area 04,
-///     sections B and C, and XC-89). The filter itself is in <c>SpamFilterTests</c>.
+///     <c>/SpamFilter Override</c> and <c>/SpamFilter View</c>, the cases <c>SpamFilterTests</c> leaves out. The
+///     filter itself is in <c>SpamFilterTests</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -33,9 +33,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Override ──────────────────────────────────────────────────────────────
-
-    /// <summary>SPAM-43: with no channel, the override is for the channel the command ran in. The reply is public.</summary>
+    /// <summary>With no channel, the override is for the channel the command ran in. The reply is public.</summary>
     [Fact]
     public async Task Override_WithNoChannel_IsForTheCurrentChannel()
     {
@@ -54,7 +52,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-45: a category can be overridden. Whether its channels follow it is SPAM-20, in the filter tests.</summary>
+    /// <summary>A category can be overridden. Whether its channels follow it is in <c>SpamEventsTests</c>.</summary>
     [Fact]
     public async Task Override_OfACategory_IsAccepted()
     {
@@ -64,7 +62,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         (await this.RowsAsync()).ShouldHaveSingleItem().ChannelId.ShouldBe(new ChannelId(this.Guild.Category.Id));
     }
 
-    /// <summary>SPAM-46: setting the value a channel already has replies as a change does, and stores nothing new.</summary>
+    /// <summary>Setting the value a channel already has replies as a change does, and stores nothing new.</summary>
     [Fact]
     public async Task Override_ToTheValueItAlreadyHas_RepliesTheSame_AndStoresNoNewRow()
     {
@@ -78,7 +76,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-47: Inherit on a channel that has no override is already the case, so no row is stored.</summary>
+    /// <summary>Inherit on a channel that has no override is already the case, so no row is stored.</summary>
     [Fact]
     public async Task Override_Inherit_OnAChannelWithNoOverride_StoresNoRow()
     {
@@ -88,7 +86,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         (await this.RowsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-49: Manage Channels is enough. Manage Guild is not needed.</summary>
+    /// <summary>Manage Channels is enough. Manage Guild is not needed.</summary>
     [Fact]
     public async Task Override_ByAMemberWithManageChannelsOnly_IsAllowed()
     {
@@ -106,8 +104,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     SPAM-50, XC-89: with AntiSpam off, Override should refuse the way other module commands do. It has no module
-    ///     check, so the override is saved.
+    ///     With AntiSpam off, Override is refused the way other module commands are, and nothing is saved.
     /// </summary>
     [Theory]
     [InlineData(SpamFilterOverrideSetting.Never)]
@@ -122,7 +119,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         (await this.RowsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-40, KI-60: Override posts to the mod log, as every other settings change that saves does.</summary>
+    /// <summary>Override posts to the mod log, as every other settings change that saves does.</summary>
     [Fact]
     public async Task Override_PostsToTheModLog()
     {
@@ -133,8 +130,8 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     SPAM-53: the bot doesn't need to see the channel, because Override makes no Discord call for it. The bot
-    ///     runs without Administrator, so <c>#private</c>'s deny of View Channel applies to it.
+    ///     The bot doesn't need to see the channel: Override makes no Discord call for it. The bot runs without
+    ///     Administrator, so <c>#private</c>'s deny of View Channel applies to it.
     /// </summary>
     [Fact]
     public async Task Override_OfAChannelTheBotCannotSee_IsAccepted()
@@ -149,9 +146,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         (await this.RowsAsync()).ShouldHaveSingleItem().ChannelId.ShouldBe(new ChannelId(this.Guild.Private.Id));
     }
 
-    // ── View ──────────────────────────────────────────────────────────────────
-
-    /// <summary>SPAM-61: with no overrides, View should say "None", as other views do. It shows an empty embed.</summary>
+    /// <summary>With no overrides, View says "None", as other views do.</summary>
     [Fact]
     public async Task View_WithNoOverrides_SaysNone()
     {
@@ -161,7 +156,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         view.Description.ShouldNotBeNull().ShouldContain("None");
     }
 
-    /// <summary>SPAM-62: a channel set back to Inherit is no longer listed. Another override shows View still lists.</summary>
+    /// <summary>A channel set back to Inherit isn't listed; another override is still listed.</summary>
     [Fact]
     public async Task View_LeavesOutAChannelSetBackToInherit()
     {
@@ -176,7 +171,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-63: a deleted channel's override is left out of View, but its row stays.</summary>
+    /// <summary>A deleted channel's override is left out of View, but its row stays.</summary>
     [Fact]
     public async Task View_LeavesOutADeletedChannel_ButKeepsItsRow()
     {
@@ -194,8 +189,8 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     SPAM-66: KI-60 put the module check on the whole command group, so View is refused with AntiSpam off too, as
-    ///     the Log and Ignore views are with their modules off.
+    ///     The module check covers the whole command group, so View is refused with AntiSpam off too, as the Log and
+    ///     Ignore views are with their modules off.
     /// </summary>
     [Fact]
     public async Task View_WithAntiSpamDisabled_IsRefused()
@@ -206,7 +201,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         (await this.ViewAsync()).Description.ShouldBe("This module is disabled in this server.");
     }
 
-    /// <summary>SPAM-54: one guild's overrides are not listed in another guild.</summary>
+    /// <summary>One guild's overrides are not listed in another guild.</summary>
     [Fact]
     public async Task View_InAnotherGuild_DoesNotListThisGuildsOverrides()
     {
@@ -239,8 +234,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
     private sealed record OverrideRow(ChannelId ChannelId, SpamFilterOverrideOption ChannelOption, ModeratorId SetBy);
 
     /// <summary>
-    ///     The overrides in the guild's stored document, read past the cache, each with who wrote that version
-    ///     (spec 2.5).
+    ///     The overrides in the guild's stored document, read past the cache, each with who wrote that version.
     /// </summary>
     private async Task<List<OverrideRow>> RowsAsync()
     {

@@ -10,7 +10,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
-/// <summary>The pure write decision (spec 3.1, section 3.3).</summary>
+/// <summary>The pure write decision.</summary>
 public sealed class DocumentWriteTests
 {
     private static Fin<(ModuleStates, string)> TurnOn(ModuleStates modules) =>
@@ -51,7 +51,6 @@ public sealed class DocumentWriteTests
     [Fact]
     public void AnEqualButDifferentInstance_IsStillKept()
     {
-        // Spec 2.2's bug: on a generic T, == compares references, so every write counted as a change.
         var current = new ModuleStates { Leveling = true };
 
         DocumentWrite.Plan<ModuleStates, Unit>(new StoredDocument<ModuleStates>(1, current),

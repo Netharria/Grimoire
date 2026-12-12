@@ -13,11 +13,6 @@ using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-// Text puts the target first, as /Mute does (owner, 2026-11-21; spec 3.5, section 2.1.1): !lock [#channel] 2h [reason]
-// and !unlock [#channel] [reason]. Slash keeps duration, channel?, reason?: Discord needs the required option first.
-// DSharpPlus holds one command per name and consumes each word before its converter runs, and a converter can't hand a
-// word back (section 2.1.2), so these converters never fail: each carries what it read, and the shell puts it together.
-
 /// <summary>
 ///     <c>/Lock</c>'s first parameter. Slash: the length. Text: an optional channel (a mention, link or id, never a
 ///     name), then the length.
@@ -38,7 +33,11 @@ public readonly record struct TrailingChannel(ChannelArgument Value);
 /// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>
 public readonly record struct LeadingChannel(ChannelArgument Value);
 
-/// <summary>Puts a command's target and reason together from either form (spec 3.5, section 2.1.2). Pure.</summary>
+/// <summary>
+///     Puts a command's target and reason together from either form. Pure. Text puts the target first:
+///     <c>!lock [#channel] 2h [reason]</c> and <c>!unlock [#channel] [reason]</c>; slash takes duration, channel and
+///     reason. The converters never fail: each carries what it read, and <see cref="Assemble" /> puts it together.
+/// </summary>
 public static class LockArguments
 {
     /// <summary>
@@ -71,7 +70,10 @@ public static class LockArguments
         context.Guild is { } guild ? ChannelShape.Parse(word, new GuildId(guild.Id)) : None;
 }
 
-/// <summary>Reads <see cref="LockLead" />: slash's length, or text's optional channel then the length.</summary>
+/// <summary>
+///     Reads <see cref="LockLead" />: slash's length, or text's optional channel then the length. After a channel, the
+///     length is the next word (and its unit); with no word left the length is empty, which validation refuses.
+/// </summary>
 public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlashArgumentConverter<LockLead>
 {
     public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.String;
@@ -89,8 +91,6 @@ public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlash
             return Task.FromResult(FromValue(new LockLead(None,
                 new DurationText(DurationArgumentConverter.ReadLength(text, word)))));
 
-        // The channel came first; the length is the next word (and its unit). None left: an empty length, which
-        // validation refuses with "Give the length…".
         var length = text.NextArgument() ? DurationArgumentConverter.ReadLength(text, text.Argument) : string.Empty;
         return Task.FromResult(FromValue(new LockLead(target, new DurationText(length))));
     }

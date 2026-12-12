@@ -49,8 +49,8 @@ public sealed partial class CustomCommandSettings
     }
 
     /// <summary>
-    ///     A version is the ticks of its <c>CreatedAt</c>. A hand-typed number outside <see cref="DateTimeOffset" />'s
-    ///     range can't be any version, so it's not found rather than a crash (KI-83).
+    ///     A version is the ticks of its <c>CreatedAt</c>. A number outside <see cref="DateTimeOffset" />'s range is
+    ///     not found.
     /// </summary>
     private static Validation<Error, DateTimeOffset> ParseVersion(CustomCommandName name, string version)
         => long.TryParse(version, out var ticks) switch

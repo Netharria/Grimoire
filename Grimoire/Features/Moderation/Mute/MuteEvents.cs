@@ -24,7 +24,7 @@ namespace Grimoire.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary>The two mute events' shells: they copy the ids and hand the effect to the runner (C5).</summary>
+/// <summary>The two mute events' shells: they copy the ids and hand the effect to the runner.</summary>
 [UsedImplicitly]
 internal sealed class MuteEventHandlers(EventRunner runner)
     : IEventHandler<GuildMemberAddedEventArgs>, IEventHandler<GuildDownloadCompletedEventArgs>
@@ -45,9 +45,9 @@ internal sealed class MuteEventHandlers(EventRunner runner)
 }
 
 /// <summary>
-///     A member joins (spec 3.4, section 2.4), replacing <c>UserJoinedWhileMuted</c>. Leaving and rejoining doesn't
-///     escape a mute (owner, 2026-11-21): a mute still in force gives its role back. A Pending one becomes Active
-///     (TD-4); an Active one gets its role again and stays as it is (MOD-128).
+///     A member joins. Leaving and rejoining doesn't escape a mute: a mute still in force gives its role back. A
+///     Pending one becomes Active; an Active one gets its role again and stays as it is. A mute past its end gives
+///     nothing: the processor closes it. Does nothing, and queries nothing, while Moderation is off.
 /// </summary>
 public static class MuteRejoined<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -57,7 +57,6 @@ public static class MuteRejoined<RT>
     public const string Handler = "MuteRejoined";
     private const string Category = "Grimoire.Moderation.Mute";
 
-    // The module gate first (MOD-10): a guild with Moderation off pays no query per join.
     public static Eff<RT, Unit> Handle(GuildId guild, UserId user) =>
         Settings<RT>.IsEnabled(guild, Module.Moderation)
             .Bind(enabled => enabled ? Reapply(guild, user) : Effect.Done<RT>());
@@ -65,7 +64,6 @@ public static class MuteRejoined<RT>
     private static Eff<RT, Unit> Reapply(GuildId guild, UserId user) =>
         from now in Clock<RT>.UtcNow
         from row in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(guild, user))
-        // Past its end, it's the processor's to close (MOD-129, MOD-130): rejoining after the end gives nothing.
         from _ in Effect.ForSome(row.Map(record => record.ToMute()).Filter(mute => mute.EndTime > now),
             mute => Give(mute, now))
         select unit;
@@ -110,9 +108,9 @@ public static class MuteRejoined<RT>
 }
 
 /// <summary>
-///     The startup check (spec 3.4, section 2.5): after a guild download, gives the role back to members whose mute is
-///     still Active but who don't hold it, because they rejoined while the bot couldn't see the join. A role taken off
-///     by hand comes back too: the mute is in force until <c>/Unmute</c> or its end.
+///     The startup check: after a guild download, gives the role back to members whose mute is still Active but who
+///     don't hold it, because they rejoined while the bot couldn't see the join. A role taken off by hand comes back
+///     too: the mute is in force until <c>/Unmute</c> or its end.
 /// </summary>
 public static class MuteRestore<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -159,10 +157,13 @@ public static class MuteRestore<RT>
     private static Eff<RT, bool> RestoreWhen(bool enabled, Mute mute, DateTimeOffset now) =>
         enabled ? RestoreMember(mute, now) : Eff<RT, bool>.Pure(false);
 
+    /// <summary>
+    ///     Gives the role back to a present member who doesn't hold it. An absent member is skipped: the rejoin handler
+    ///     gives it back when they return.
+    /// </summary>
     private static Eff<RT, bool> RestoreMember(Mute mute, DateTimeOffset now) =>
         from member in Discord<RT>.FindMember(mute.GuildId, mute.UserId)
         from restored in member.Match(
-            // Absent: the rejoin handler gives it back when they return.
             None: () => Eff<RT, bool>.Pure(false),
             Some: present =>
                 from configured in Settings<RT>.Read<Settings.Domain.Documents.ModerationConfig>(mute.GuildId)

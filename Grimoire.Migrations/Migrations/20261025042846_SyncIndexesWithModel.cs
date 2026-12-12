@@ -17,9 +17,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Indexes and the Members alternate key left behind by the foreign keys that
-            // DropOrphanedLegacyForeignKeys removed. The model snapshot no longer lists any of them.
-            // idx_leaderboard_view_guild_user is kept: REFRESH MATERIALIZED VIEW CONCURRENTLY needs it.
             migrationBuilder.DropIndex(
                 name: "IX_Channels_GuildId",
                 table: "Channels");
@@ -168,9 +165,6 @@ namespace Grimoire.Migrations
                 name: "IX_SpamFilterOverrides_GuildId",
                 table: "SpamFilterOverrides");
 
-            // The model has declared these since ModelRedesign, but no migration ever created them.
-            // They replace IX_Sins_GuildId, IX_Sins_ModeratorId_GuildId and IX_Sins_UserId_GuildId above. IX_Sin_Id_GuildId
-            // is no longer created: the primary key on Id serves it (Q6, spec 2.3).
             migrationBuilder.CreateIndex(
                 name: "IX_Sin_ModeratorId_GuildId_SinType",
                 table: "Sins",

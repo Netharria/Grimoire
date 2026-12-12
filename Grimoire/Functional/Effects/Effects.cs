@@ -28,10 +28,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Functional.Effects;
 
-// The functions feature code calls. Each module is generic in the runtime and names the one capability it needs, so a
-// function's where-clause lists exactly the effects it can have: code constrained only by Has<Eff<RT>, ITimeIO> can't
-// reply to a command, because that call wouldn't compile.
-
 public static class Clock<RT> where RT : Has<Eff<RT>, ITimeIO>
 {
     private static Eff<RT, ITimeIO> Trait => Has<Eff<RT>, RT, ITimeIO>.ask.As();
@@ -73,8 +69,8 @@ public static class GuildLogs<RT> where RT : Has<Eff<RT>, IGuildLogIO>, Has<Eff<
     private static Eff<RT, IGuildLogIO> Trait => Has<Eff<RT>, RT, IGuildLogIO>.ask.As();
 
     /// <summary>
-    ///     Runs <paramref name="build" /> only when someone will see the log (Q26b, LOG-2), then queues it. The only way
-    ///     ported code posts a log. A failing build fails the post with its case; the caller decides what that means.
+    ///     Runs <paramref name="build" /> only when someone will see the log, then queues it. The only way ported code
+    ///     posts a log. A failing build fails the post with its case; the caller decides what that means.
     /// </summary>
     public static Eff<RT, Unit> Post(GuildId guild, GuildLogType type, Eff<RT, GuildLogMessage> build) =>
         from logged in Trait.Bind(log => log.IsLogged(guild, type))
@@ -99,8 +95,8 @@ public static class GuildIssues<RT> where RT : Has<Eff<RT>, IGuildIssueIO>
 }
 
 /// <summary>
-///     Discord calls (spec 1.4). Lookups and idempotent calls are retried while the failure is transient; calls that
-///     create something never are (Q25). The choice is made here, per call, so unit tests see it.
+///     Discord calls. Lookups and idempotent calls are retried while the failure is transient; calls that create
+///     something never are. The choice is made here, per call.
 /// </summary>
 public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
@@ -116,7 +112,7 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, UserSnapshot> GetUser(UserId user) =>
         Retried(Operation.Discord("Discord.GetUser"), discord => discord.GetUser(user));
 
-    /// <summary><c>NotFound</c> when the member left: only that means "gone" (TD-12).</summary>
+    /// <summary><c>NotFound</c> when the member left: only that means "gone".</summary>
     public static Eff<RT, MemberSnapshot> GetMember(GuildId guild, UserId user) =>
         Retried(Operation.Discord("Discord.GetMember", guild), discord => discord.GetMember(guild, user));
 
@@ -130,15 +126,15 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, MessageSnapshot> GetMessage(ChannelId channel, MessageId message) =>
         Retried(Operation.Discord("Discord.GetMessage"), discord => discord.GetMessage(channel, message));
 
-    /// <summary>Never retried: a 502 may come after Discord already posted it, and a retry would post twice (Q25).</summary>
+    /// <summary>Never retried.</summary>
     public static Eff<RT, MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message) =>
         Once(Operation.Discord("Discord.SendMessage"), discord => discord.SendMessage(channel, message));
 
-    /// <summary>Retried: an edit sets the whole content, so a retry sends the same and changes nothing (spec 3.6).</summary>
+    /// <summary>Retried: an edit sets the whole content, so a retry sends the same and changes nothing.</summary>
     public static Eff<RT, Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content) =>
         Retried(Operation.Discord("Discord.EditMessage"), discord => discord.EditMessage(channel, message, content));
 
-    /// <summary>Never retried (Q25).</summary>
+    /// <summary>Never retried.</summary>
     public static Eff<RT, Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message) =>
         Once(Operation.Discord("Discord.SendDirectMessage"), discord => discord.SendDirectMessage(user, message));
 
@@ -146,22 +142,19 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, Unit> DeleteMessage(ChannelId channel, MessageId message, string reason) =>
         Retried(Operation.Discord("Discord.DeleteMessage"), discord => discord.DeleteMessage(channel, message, reason));
 
-    /// <summary>
-    ///     Never retried, though Discord treats it as idempotent: a retry after a lost answer would mislead the moderator
-    ///     (spec 3.3, section 3.4).
-    /// </summary>
+    /// <summary>Never retried, though Discord treats it as idempotent.</summary>
     public static Eff<RT, Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
         Once(Operation.Discord("Discord.Ban", guild), discord => discord.Ban(guild, user, reason));
 
-    /// <summary>Never retried: a retry after an unban that went through gets a 404, "not banned" (spec 3.3).</summary>
+    /// <summary>Never retried.</summary>
     public static Eff<RT, Unit> Unban(GuildId guild, UserId user) =>
         Once(Operation.Discord("Discord.Unban", guild), discord => discord.Unban(guild, user));
 
-    /// <summary>Never retried: a retry after a kick that went through gets "Unknown Member" (spec 3.3).</summary>
+    /// <summary>Never retried.</summary>
     public static Eff<RT, Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
         Once(Operation.Discord("Discord.Kick", guild), discord => discord.Kick(guild, user, reason));
 
-    /// <summary>Retried: giving a role twice is a no-op, and changes nothing the moderator sees (Q25, spec 3.4).</summary>
+    /// <summary>Retried: giving a role twice is a no-op.</summary>
     public static Eff<RT, Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
         Retried(Operation.Discord("Discord.GrantRole", guild), discord => discord.GrantRole(guild, user, role, reason));
 
@@ -170,7 +163,7 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Retried(Operation.Discord("Discord.RevokeRole", guild),
             discord => discord.RevokeRole(guild, user, role, reason));
 
-    /// <summary>A read, so retried (spec 3.5).</summary>
+    /// <summary>A read, so retried.</summary>
     public static Eff<RT, DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
         Retried(Operation.Discord("Discord.PermissionsIn", guild),
             discord => discord.PermissionsIn(guild, channel, user));
@@ -179,8 +172,7 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Retried(Operation.Discord("Discord.GetOverwrites", guild), discord => discord.GetOverwrites(channel));
 
     /// <summary>
-    ///     Retried: the value is computed before the call, so a retry sends the same one and changes nothing the
-    ///     moderator sees (Q25, spec 3.5).
+    ///     Retried: the value is computed before the call, so a retry sends the same one and changes nothing.
     /// </summary>
     public static Eff<RT, Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite,
         string reason) =>
@@ -219,8 +211,8 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
 }
 
 /// <summary>
-///     PluralKit's message lookup (spec 1.5). Asks only when PluralKit is on and the message is under 60 s old; retries
-///     transient failures, each attempt waiting its turn in the rate limiter; and gives up past the cap.
+///     PluralKit's message lookup. Asks only when PluralKit is on and the message is under 60 s old; retries transient
+///     failures, each attempt waiting its turn in the rate limiter; and gives up past the cap.
 /// </summary>
 public static class PluralKit<RT>
     where RT : Has<Eff<RT>, IPluralKitIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ITelemetryIO>
@@ -242,13 +234,15 @@ public static class PluralKit<RT>
             ? Telemetry<RT>.Span(Operation.PluralKit(), Ask(pluralKit, deleted), lookup => lookup.GetType().Name)
             : Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotAsked());
 
+    /// <summary>
+    ///     The retried lookup under the cap. Past the cap it fails as <c>TooSlow</c>; a cancellation by the run's own
+    ///     token stays a cancellation.
+    /// </summary>
     private static Eff<RT, ProxyLookup> Ask(IPluralKitIO pluralKit, MessageId deleted) =>
         TelemetryTrait.Bind(telemetry => Eff<RT, Option<PluralKitMessage>>.LiftIO(
                 Observed.Retrying(telemetry, Operation.PluralKit(), pluralKit.GetMessage(deleted), pluralKit.ReadRetry,
                         PluralKitErrors.IsTransient)
                     .Timeout(pluralKit.Cap)
-                    // The timeout cancels the call, so it ends as Cancelled too. Only the run's own token means
-                    // shutdown; anything else was the cap.
                     .Catch(error => error.Is(Errors.TimedOut) || error.Is(Errors.Cancelled),
                         error => IO.lift(env => env.Token.IsCancellationRequested).Bind(shuttingDown => shuttingDown
                             ? IO.fail<Option<PluralKitMessage>>(error)
@@ -260,8 +254,8 @@ public static class PluralKit<RT>
 }
 
 /// <summary>
-///     Spans and counters (spec 1.6). A boundary opens its root span here; features rarely need to, because every
-///     database, Discord and PluralKit call already has one.
+///     Spans and counters. A boundary opens its root span here; every database, Discord and PluralKit call already
+///     has a span of its own.
 /// </summary>
 public static class Telemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
@@ -314,8 +308,8 @@ public static class Command<RT> where RT : Has<Eff<RT>, ICommandIO>
 }
 
 /// <summary>
-///     The database, as features use it (spec 1.3). Reads (<see cref="Sql.IsRead" />) are retried on the
-///     capability's schedule while the failure is transient; writes, transactions and streams never are (Q25).
+///     The database, as features use it. Reads (<see cref="Sql.IsRead" />) are retried on the capability's schedule
+///     while the failure is transient; writes, transactions and streams never are.
 /// </summary>
 public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
@@ -332,10 +326,8 @@ public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IT
     public static Eff<RT, int> Execute(Sql sql) => Retrying(sql, db => db.Execute(sql));
 
     /// <summary>
-    ///     A write that returns exactly one row, such as <c>INSERT … RETURNING</c> (spec 3.2, section 3.7). Never
-    ///     retried (Q25): a retry after a commit whose reply was lost would write twice. A read here is a defect, so a
-    ///     read can't be sent down the write path by mistake. Zero or several rows are a defect, as for
-    ///     <see cref="QuerySingle{A}" />.
+    ///     A write that returns exactly one row, such as <c>INSERT … RETURNING</c>. Never retried. A read here is a
+    ///     defect. Zero or several rows are a defect, as for <see cref="QuerySingle{A}" />.
     /// </summary>
     public static Eff<RT, A> WriteReturning<A>(Sql sql) =>
         sql.IsRead
@@ -366,8 +358,8 @@ public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IT
 }
 
 /// <summary>
-///     One statement in its span, retried only when it reads (spec 1.3, Q25). Shared by <see cref="Db{RT}" /> and the
-///     capabilities that run their own statements (<c>LiveSettingsIO</c>, spec 3.1), so the retry rule is in one place.
+///     One statement in its span, retried only when it reads. Shared by <see cref="Db{RT}" /> and the capabilities
+///     that run their own statements (<c>LiveSettingsIO</c>).
 /// </summary>
 internal static class DbCalls
 {
@@ -378,7 +370,7 @@ internal static class DbCalls
 }
 
 /// <summary>
-///     Guild settings (spec 3.1). Each call is a <c>settings {Kind}.{Action}</c> span; on a miss, its database read
+///     Guild settings. Each call is a <c>settings {Kind}.{Action}</c> span; on a miss, its database read
 ///     nests under it. A module's own documents are read with <see cref="WhenEnabled{T}" /> in events and workers; a
 ///     command is gated by <c>[ModuleGate]</c> before it runs, so its body uses <see cref="Read{T}" />.
 /// </summary>
@@ -392,13 +384,13 @@ public static class Settings<RT>
         Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.Read, guild),
             Trait.Bind(settings => settings.Read<T>(guild)));
 
-    /// <summary>Module states are one document (C13). General is on without a read.</summary>
+    /// <summary>Module states are one document. General is on without a read.</summary>
     public static Eff<RT, bool> IsEnabled(GuildId guild, Module module) =>
         module is Module.General
             ? Eff<RT, bool>.Pure(true)
             : Read<ModuleStates>(guild).Map(modules => modules.IsEnabled(module));
 
-    /// <summary>The module's document when its module is on; None, without reading it, when it is off (C13).</summary>
+    /// <summary>The module's document when its module is on; None, without reading it, when it is off.</summary>
     public static Eff<RT, Option<T>> WhenEnabled<T>(GuildId guild) where T : class, IModuleDocument<T> =>
         IsEnabled(guild, T.Module).Bind(enabled => enabled
             ? Read<T>(guild).Map(Optional)
@@ -419,12 +411,12 @@ public static class Settings<RT>
         where T : class, ISettingsDocument<T> =>
         Update<T, T>(guild, by, current => change(current).Map(updated => (updated, updated)));
 
-    /// <summary>A moderator command's write: the call's guild, by the call's moderator (spec 3.5b).</summary>
+    /// <summary>A moderator command's write: the call's guild, by the call's moderator.</summary>
     public static Eff<RT, Write<R>> Update<T, R>(ModeratorCall call, Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T> =>
         Update<T, R>(call.Guild, call.Acting.Moderator, change);
 
-    /// <summary>A moderator command's write whose result is the new document (spec 3.5b).</summary>
+    /// <summary>A moderator command's write whose result is the new document.</summary>
     public static Eff<RT, Write<T>> Update<T>(ModeratorCall call, Func<T, Fin<T>> change)
         where T : class, ISettingsDocument<T> =>
         Update<T>(call.Guild, call.Acting.Moderator, change);
@@ -443,10 +435,9 @@ public static class Effect
     public static Eff<RT, Unit> Done<RT>() => Eff<RT, Unit>.Pure(unit);
 
     /// <summary>
-    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> holds. Use it for a query step
-    ///     instead of <c>condition ? effect : Done()</c>: a conditional there is target-typed, which Rider reports as
-    ///     an ambiguous <c>SelectMany</c> although the compiler picks the <c>Eff</c> overload. The effect is built
-    ///     either way, which costs nothing: an <c>Eff</c> does no work until it runs.
+    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> holds. Use it for a query step in
+    ///     place of <c>condition ? effect : Done()</c>. The effect is built either way; an <c>Eff</c> does no work
+    ///     until it runs.
     /// </summary>
     public static Eff<RT, Unit> When<RT>(bool condition, Eff<RT, Unit> effect) => condition ? effect : Done<RT>();
 
@@ -466,7 +457,7 @@ public static class Effect
 
     /// <summary>
     ///     A lookup whose <c>NotFound</c> means "isn't there": None instead of a failure. Every other failure, an outage
-    ///     included, still fails, so it can't pass for an absence (TD-12: only <c>NotFound</c> means gone).
+    ///     included, still fails.
     /// </summary>
     public static Eff<RT, Option<A>> OrNone<RT, A>(Eff<RT, A> lookup) =>
         lookup.Match(Succ: value => Fin.Succ(Some(value)),
@@ -475,8 +466,7 @@ public static class Effect
 
     /// <summary>
     ///     Turns an absent value into an error case. Bind an <c>Option</c> through this, never directly in a
-    ///     <c>from</c> clause: language-ext would fail with its own <c>Errors.None</c>, which the boundary treats as a
-    ///     defect.
+    ///     <c>from</c> clause, where language-ext fails with its own <c>Errors.None</c>, a defect.
     /// </summary>
     public static Eff<RT, A> Require<RT, A>(Option<A> option, Error whenNone) =>
         option.Match(Eff<RT, A>.Pure, () => Eff<RT, A>.Fail(whenNone));

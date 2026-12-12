@@ -15,7 +15,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Discord;
 
-/// <summary>Spec 1.4, section 3.8: one record, timestamped when the event happened (Q26, defect 27).</summary>
+/// <summary>A guild log message: one record, timestamped when the event happened.</summary>
 public sealed class GuildLogMessageTests
 {
     private static readonly GuildId _guild = new(10);
@@ -102,7 +102,7 @@ public sealed class GuildLogMessageTests
             .ToMessage(_at).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_at);
 }
 
-/// <summary>Spec 1.4, section 3.9: the log gate (Q26b, LOG-2).</summary>
+/// <summary>The log gate.</summary>
 public sealed class GuildLogPostTests
 {
     private static readonly GuildId _guild = new(10);

@@ -18,7 +18,7 @@ public enum InvocationKind
 
 /// <summary>
 ///     What a command's core may know about who ran it, where and how, copied from the <c>CommandContext</c> by the
-///     runner. It holds no Discord type that a test can't construct (plan C5).
+///     runner. It holds no Discord type that a test can't construct.
 /// </summary>
 /// <param name="Command">The command's full name, as <c>CommandContext.Command.FullName</c>.</param>
 /// <param name="Permissions">The invoker's guild permissions; <c>DiscordPermissions.None</c> outside a guild.</param>
@@ -36,7 +36,7 @@ public sealed record Invocation(
     public bool IsModerator => this.Permissions.HasPermission(DiscordPermission.ManageMessages);
 }
 
-/// <summary>Who may see a command's replies. On slash, both private cases are ephemeral (TD-11).</summary>
+/// <summary>Who may see a command's replies. On slash, both private cases are ephemeral.</summary>
 public abstract record Privacy
 {
     private Privacy()
@@ -58,7 +58,7 @@ public abstract record Privacy
 
 public static class DeliveryRules
 {
-    /// <summary>The reaction a private command gets when it's run as text (plan C11).</summary>
+    /// <summary>The reaction a private command gets when it's run as text.</summary>
     public const string PrivateOnTextEmoji = "🔒";
 
     /// <summary>How the replies go out. <c>None</c> means "react 🔒 and stop".</summary>
@@ -70,13 +70,12 @@ public static class DeliveryRules
             (_, InvocationKind.Slash) => Delivery.Ephemeral,
             (Privacy.PrivateReply, InvocationKind.Text) => None,
             (Privacy.PrivateReplyByDirectMessage, InvocationKind.Text) => Delivery.DirectMessage,
-            // C# 14 can't prove this switch complete. Phase 4's closed Privacy removes the arm.
             _ => throw new UnreachableException($"Unhandled privacy {privacy} for {kind}.")
         };
 }
 
 /// <summary>
-///     The command's replies are private (TD-11): a 🔒 reaction when run as text, or a DM when
+///     The command's replies are private: a 🔒 reaction when run as text, or a DM when
 ///     <see cref="DirectMessageOnText" /> is set. Without the attribute, replies are public. A command whose privacy
 ///     depends on data passes a privacy function to the runner instead, and doesn't carry this attribute.
 /// </summary>

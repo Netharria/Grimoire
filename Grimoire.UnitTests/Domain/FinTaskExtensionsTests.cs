@@ -9,9 +9,9 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Domain;
 
-#pragma warning disable CS0618 // The bridge is obsolete on purpose; these tests pin its behaviour until it goes.
+#pragma warning disable CS0618
 
-/// <summary>The temporary <see cref="FinTaskExtensions" /> bridge (spec 1.1, 3.4).</summary>
+/// <summary>The <see cref="FinTaskExtensions" /> bridge.</summary>
 public sealed class FinTaskExtensionsTests
 {
     private static readonly Invalid _error = new("bad");
@@ -66,7 +66,7 @@ public sealed class FinTaskExtensionsTests
         seen.ShouldBe([5]);
     }
 
-    /// <summary>Without the <c>Task</c> overload, <c>await</c> would finish before the handler does.</summary>
+    /// <summary>The <c>Task</c> overload awaits the handler before it finishes.</summary>
     [Fact]
     public async Task Match_with_Task_handlers_awaits_the_handler()
     {

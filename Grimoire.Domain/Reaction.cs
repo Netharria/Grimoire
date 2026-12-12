@@ -108,7 +108,6 @@ public abstract partial record ReactionEmoji
                 null or "" => new Invalid("A standard emoji cannot be empty."),
                 { Length: > MaxLength }
                     => new Invalid($"A standard emoji cannot be longer than {MaxLength} characters."),
-                // Keeps the stored form unambiguous: only custom emoji start with '<'.
                 _ when value.StartsWith('<') || value.Any(char.IsWhiteSpace)
                     => new Invalid("A standard emoji cannot contain markup or spaces."),
                 _ => Success<Error, Standard>(new Standard(value))

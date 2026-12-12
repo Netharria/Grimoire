@@ -11,13 +11,13 @@ using Grimoire.Settings.Domain;
 namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     The spam filter's wording (spec 3.7, section 5). The mod log embed for a mute is <c>/Mute</c>'s
-///     (<see cref="MuteEmbeds.Muted(MuteNotice, DirectMessageOutcome, MuteApplication, LanguageExt.Option{ChannelId})" />,
-///     SIN-12). Pure.
+///     The spam filter's wording. The mod log embed for a mute is <c>/Mute</c>'s
+///     (<see cref="MuteEmbeds.Muted(MuteNotice, DirectMessageOutcome, MuteApplication, LanguageExt.Option{ChannelId})" />).
+///     Pure.
 /// </summary>
 public static class SpamEmbeds
 {
-    /// <summary>What the muted member is sent (UX 2): the server in bold, and why.</summary>
+    /// <summary>What the muted member is sent: the server in bold, and why.</summary>
     [Pure]
     public static DiscordEmbed DirectMessage(MuteNotice notice) =>
         ModerationEmbeds.DirectMessage("Muted",
@@ -25,14 +25,14 @@ public static class SpamEmbeds
             + "many messages too quickly.",
             GrimoireColor.Red);
 
-    /// <summary>Spam deleted, but nobody muted (UX 3, KI-107; and the setup problems, whose guild issue says more).</summary>
+    /// <summary>Spam deleted, but nobody muted, and why.</summary>
     [Pure]
     public static string NotMuted(UserId user, ChannelId channel, NotMutedBecause why) =>
         $"{Deleted(user, channel)} Nobody was muted: {Why(why)}";
 
     /// <summary>
-    ///     Spam from a member who's already muted (UX 4, OQ-1): one line for each state, since they mean different
-    ///     things. Active: the role is on, but doesn't stop them in that channel. Pending: the role isn't on yet.
+    ///     Spam from a member who's already muted: one line for each state. Active: the role is on, but doesn't stop
+    ///     them in that channel. Pending: the role isn't on yet.
     /// </summary>
     [Pure]
     public static string AlreadyMuted(UserId user, ChannelId channel, Settings.Domain.Mute inForce) =>

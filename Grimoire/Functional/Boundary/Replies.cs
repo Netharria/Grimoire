@@ -11,8 +11,8 @@ namespace Grimoire.Functional.Boundary;
 public static class Replies
 {
     /// <summary>
-    ///     A refusal: each distinct message on its own line (UX-1), no title (UX-4). Red if any error is
-    ///     <c>Invalid</c> or <c>Forbidden</c>, yellow when every one is <c>NotFound</c> (Q2c).
+    ///     A refusal: each distinct message on its own line, no title. Red if any error is <c>Invalid</c> or
+    ///     <c>Forbidden</c>, yellow when every one is <c>NotFound</c>.
     /// </summary>
     [Pure]
     public static DiscordEmbed Refusal(Error error)
@@ -23,7 +23,7 @@ public static class Replies
         return Embed(colour, message);
     }
 
-    /// <summary>The reply for an outage or a defect. It says nothing about the cause (UX-2).</summary>
+    /// <summary>The reply for an outage or a defect. It says nothing about the cause.</summary>
     [Pure]
     public static DiscordEmbed Generic(string command, string errorId) =>
         Embed(GrimoireColor.Yellow,

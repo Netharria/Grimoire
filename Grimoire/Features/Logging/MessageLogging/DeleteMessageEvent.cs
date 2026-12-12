@@ -38,8 +38,6 @@ public sealed partial class DeleteMessageEvent(
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
 
-        // Everything below needs the stored row, a proxy link included because of its foreign key, so look it up
-        // before calling out. A message that was never logged, or was purged, costs nothing more.
         var message = await dbContext.Messages
             .AsNoTracking()
             .Where(m => m.Id == args.Message.GetMessageId())
@@ -62,13 +60,9 @@ public sealed partial class DeleteMessageEvent(
             })
             .FirstOrDefaultAsync();
 
-        // The author check above needs the cached message. Rows saved before the bot stopped saving its own posts
-        // are too old to be cached, so check the stored author too.
         if (message is null || message.UserId.Value == args.Guild.CurrentMember.Id)
             return;
 
-        // The bot deleted it itself, and said so first (Q15, spec 3.5 section 2.6): no PluralKit call and no audit-log
-        // read, and the bot is recorded as the deleter.
         if (botDeletions.Take(args.Message.GetMessageId()).Run().Case is BotDeletionReason reason)
         {
             await this.RecordAndLogAsync(sender, args, dbContext, message,
@@ -77,8 +71,6 @@ public sealed partial class DeleteMessageEvent(
             return;
         }
 
-        // PluralKit deletes each original it proxies. That isn't a member's delete, so it's linked or skipped, not
-        // logged (spec 1.5, section 2.2). A failed lookup comes back as NotProxied: the delete is logged as usual.
         var lookup = await pluralKitService.Lookup(args.Message.GetMessageId(), args.Message.CreationTimestamp);
         if (lookup is ProxyLookup.ReplacedByProxyOfDeletedMember)
             return;
@@ -140,8 +132,6 @@ public sealed partial class DeleteMessageEvent(
                 });
         await dbContext.SaveChangesAsync();
 
-        // The history is kept either way, but building the log means an avatar lookup and downloading every image,
-        // so it's built only when someone will see it (LOG-2).
         await guildLog.SendLogMessageAsync(args.Guild.GetGuildId(), GuildLogType.MessageDeleted,
             async () => new GuildLogMessageCustomMessage
             {

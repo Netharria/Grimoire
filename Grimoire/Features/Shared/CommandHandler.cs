@@ -22,11 +22,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Shared;
 
-//todo: convert these to static methods if DI is not possible
 public sealed partial class CommandHandler(IServiceProvider services, ILogger<CommandHandler> logger)
     : IClientErrorHandler
 {
-    // Resolved lazily: IAlertSender depends on DiscordClient, which depends on this handler.
     public ValueTask HandleEventHandlerError(string name, Exception exception, Delegate invokedDelegate,
         object sender,
         object args)
@@ -67,8 +65,6 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         string? errorId = null, GuildId? guildId = null)
         => services.GetRequiredService<IAlertSender>().Send(new Alert
         {
-            // Known noisy exception types are still recorded, but only in the daily report. NotFound usually means a
-            // guild, channel or message was deleted.
             Severity = exception is NullReferenceException or UniqueConstraintException or NotFoundException
                 ? AlertSeverity.Warning
                 : AlertSeverity.Urgent,
@@ -99,8 +95,6 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
                 LogCommandOutcome(sender, args.Context, CommandOutcome.BotMissingPermissions);
                 var issue = GuildIssueCatalog.BotMissingPermissions(
                     new GuildId(args.Context.Guild?.Id ?? 0), args.Context.Command.FullName);
-                // Record it for the guild and for us, then tell the moderator what went wrong and how to fix it. The
-                // record comes first: the reply throws if the interaction was already answered or deleted.
                 if (args.Context.Guild is not null)
                     await sender.ServiceProvider.GetRequiredService<GuildIssueReporter>().ReportAsync(issue);
                 await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
@@ -139,7 +133,6 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
             args.Context.Guild?.Id,
             GetElapsedMilliseconds(args.Context));
 
-        // The alert first: the reply throws if the interaction was already answered or deleted.
         SendErrorAlert(sender.ServiceProvider, args.Context.Command.FullName, args.Exception, errorHexString,
             args.Context.Guild is { } guild ? new GuildId(guild.Id) : null);
         await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
@@ -164,7 +157,6 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
 
     public static Task HandleEventAsync(DiscordClient sender, CommandExecutedEventArgs args)
     {
-        // A command run through CommandRunner never throws, so its outcome (a refusal, an outage) is recorded there.
         LogCommandOutcome(sender, args.Context, CommandOutcomes.Of(args.Context));
         return Task.CompletedTask;
     }
@@ -190,8 +182,8 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
     }
 
     /// <summary>
-    ///     <c>grimoire.command.duration</c> for every command, ported or not (spec 1.6, section 3.7), timed as the
-    ///     "finished" line is: from Discord's timestamp, which is what the user waits for.
+    ///     Records <c>grimoire.command.duration</c> for every command, timed as the "finished" line is: from Discord's
+    ///     timestamp.
     /// </summary>
     private static void RecordDuration(DiscordClient sender, CommandContext context, CommandOutcome outcome)
     {
@@ -202,7 +194,9 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
                 TimeSpan.FromMilliseconds(elapsedMs));
     }
 
-    // Elapsed time since Discord created the interaction/message. Includes gateway delay, which is what the user waits for.
+    /// <summary>
+    ///     Milliseconds since Discord created the interaction or message, gateway delay included; -1 when unknown.
+    /// </summary>
     private static long GetElapsedMilliseconds(CommandContext context)
     {
         var createdAt = context switch
@@ -214,8 +208,7 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         return createdAt is { } value ? (long)(DateTimeOffset.UtcNow - value).TotalMilliseconds : -1;
     }
 
-    // Times the whole command, deferred or not, so this flags slow work, not missed acknowledgements. Discord's
-    // 3-second limit applies only until the first response, which most commands send at once by deferring.
+    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
     private const long SlowCommandThresholdMs = 2000;
 
     [LoggerMessage(LogLevel.Information,

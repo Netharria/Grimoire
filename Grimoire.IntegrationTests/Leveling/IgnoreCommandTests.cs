@@ -13,8 +13,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Ignore</c> cases from <c>06-leveling.md</c> section G that <see cref="IgnoreAndAwardTests" /> doesn't cover
-///     (backlog A-47): the option names, repeats, removing what wasn't ignored, the empty View headings and the module
+///     <c>/Ignore</c> cases that <see cref="IgnoreAndAwardTests" /> doesn't cover: the option names, repeats, removing what wasn't ignored, the empty View headings and the module
 ///     gate.
 /// </summary>
 [Collection("Test collection")]
@@ -38,7 +37,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     KI-82: Add and Remove register their user and role list under the same name, <c>items_0</c> to
+    ///     Add and Remove register their user and role list under the same name, <c>items_0</c> to
     ///     <c>items_23</c>, read from the registration the bot sends at startup.
     /// </summary>
     [Fact]
@@ -51,7 +50,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         remove.ShouldBe(add);
     }
 
-    /// <summary>LVL-123, review X-12: ignoring someone already ignored says so and adds no row.</summary>
+    /// <summary>Ignoring someone already ignored says so and adds no row.</summary>
     [Fact]
     public async Task Add_SomeoneAlreadyIgnored_SaysSo_AndAddsNoRow()
     {
@@ -64,7 +63,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-126, review X-12: removing someone who wasn't ignored says so and records nothing.</summary>
+    /// <summary>Removing someone who wasn't ignored says so and records nothing.</summary>
     [Fact]
     public async Task Remove_SomeoneNotIgnored_SaysSo_AndRecordsNothing()
     {
@@ -76,7 +75,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-129: with only users ignored, the Channels and Roles headings are still shown, empty.</summary>
+    /// <summary>With only users ignored, the Channels and Roles headings are still shown, empty.</summary>
     [Fact]
     public async Task View_WithOnlyUsers_StillShowsTheEmptyHeadings()
     {
@@ -87,7 +86,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         reply.Description.ShouldBe($"**Channels**\n\n\n**Roles**\n\n\n**Users**\n<@{this.Guild.User1.Id}>");
     }
 
-    /// <summary>LVL-133: with Leveling off, Add, Remove and View are refused.</summary>
+    /// <summary>With Leveling off, Add, Remove and View are refused.</summary>
     [Theory]
     [InlineData("add")]
     [InlineData("remove")]
@@ -114,7 +113,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
             .Where(option => option!["type"]!.GetValue<int>() == 9)
             .Select(option => option!["name"]!.GetValue<string>())];
 
-    /// <summary>The member's entry in the stored XP exclusions document, read past the cache (spec 2.5).</summary>
+    /// <summary>The member's entry in the stored XP exclusions document, read past the cache.</summary>
     private async Task<List<XpTarget>> TrackedRowsAsync(ulong id)
     {
         await using var settings = database.CreateSettingsDbContext();

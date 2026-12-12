@@ -11,8 +11,8 @@ using Npgsql;
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 
 /// <summary>
-///     Spec 2.2, sections 6.1 and 6.2: the document write race, the state tables' check constraints and in-force
-///     indexes, and a state change from a state it may not leave.
+///     The document write race, the state tables' check constraints and in-force indexes, and a state change from a
+///     state it may not leave.
 /// </summary>
 [Collection("Settings collection")]
 public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLifetime
@@ -26,8 +26,6 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
-
-    // ── Documents ─────────────────────────────────────────────────────────────
 
     /// <summary>
     ///     Writers that start from the same version all land: each loser re-reads and re-applies, so no change is lost.
@@ -94,15 +92,17 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
                 VALUES (1, 'Modules', {version}, '{value}', 0, now());
                 """))).SqlState.ShouldBe(CheckViolation);
 
-    // ── State rows ────────────────────────────────────────────────────────────
-
+    /// <summary>
+    ///     A mute row is refused unless it holds what its state needs: Active its start, Expired its end, Removed its
+    ///     moderator; a Pending row has no start, only a Removed row has a moderator, and any other state is refused.
+    /// </summary>
     [Theory]
-    [InlineData("'Active', NULL, NULL, NULL")]         // Active needs its start
-    [InlineData("'Pending', now(), NULL, NULL")]       // Pending hasn't started
-    [InlineData("'Expired', now(), NULL, NULL")]       // Expired needs its end
-    [InlineData("'Expired', now(), now(), 5")]         // only Removed has a moderator
-    [InlineData("'Removed', now(), now(), NULL")]      // Removed needs its moderator
-    [InlineData("'Lifted', now(), NULL, NULL")]        // not a state
+    [InlineData("'Active', NULL, NULL, NULL")]
+    [InlineData("'Pending', now(), NULL, NULL")]
+    [InlineData("'Expired', now(), NULL, NULL")]
+    [InlineData("'Expired', now(), now(), 5")]
+    [InlineData("'Removed', now(), now(), NULL")]
+    [InlineData("'Lifted', now(), NULL, NULL")]
     public async Task AMuteRow_HoldsExactlyWhatItsStateNeeds(string state)
         => (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync($"""
                 INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime",
@@ -156,8 +156,6 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
             VALUES (1, 3, 7, 9, now(), now() + interval '1 hour', 'Pending');
             """))).SqlState.ShouldBe(UniqueViolation);
     }
-
-    // A lock's transitions are LockSqlTests' since spec 3.5, with the statements production runs.
 
     private async Task ExecuteAsync(string sql)
     {

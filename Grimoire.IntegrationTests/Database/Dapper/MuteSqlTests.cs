@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Database.Dapper;
 using Mute = Grimoire.Settings.Domain.Mute;
 
 /// <summary>
-///     The mute statements (spec 3.4, section 6), as production builds them, against Postgres: the one-transaction
+///     The mute statements, as production builds them, against Postgres: the one-transaction
 ///     record, the due query, each transition from each state, and the check constraints the retry columns add.
 /// </summary>
 [Collection("Test collection")]
@@ -36,7 +36,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    /// <summary>Reset first too: the harness tests in this collection reset only before they run.</summary>
+    /// <summary>Resets the database before the test, as well as after it.</summary>
     public async ValueTask InitializeAsync()
     {
         await factory.ResetDatabase();
@@ -74,8 +74,6 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         return toSeq(await settings.Mutes.AsNoTracking().ToListAsync(Token)).Map(row => row.ToMute());
     }
 
-    // ── Record ───────────────────────────────────────────────────────────────
-
     [Fact]
     public async Task Record_InsertsTheSinAndAPendingMute_LeasedForThirtySeconds()
     {
@@ -91,7 +89,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (sin.Id, sin.SinType, sin.SinOn).ShouldBe((mute.SinId, SinType.Mute, _at));
     }
 
-    /// <summary>MOD-96: the new mute replaces the one in force, which is Removed by its moderator at its time.</summary>
+    /// <summary>The new mute replaces the one in force, which is Removed by its moderator at its time.</summary>
     [Fact]
     public async Task Record_OfAMutedMember_RemovesTheOldMute()
     {
@@ -114,8 +112,6 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await using var db = factory.CreateDbContext();
         (await db.Sins.AnyAsync(Token)).ShouldBeFalse();
     }
-
-    // ── Due ──────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task Due_TakesAPendingMute_OnlyAfterItsLease()
@@ -177,8 +173,6 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         MuteSql.ActiveInGuilds([_guild], _at).IsRead.ShouldBeTrue();
     }
 
-    // ── Transitions ──────────────────────────────────────────────────────────
-
     [Fact]
     public async Task Activate_MovesOnlyAPendingMute_AndClearsItsRetryState()
     {
@@ -210,7 +204,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         stored.Retry.NextAttempt.IsNone.ShouldBeTrue();
     }
 
-    /// <summary>TD-4: an expiry that gave up keeps its failure.</summary>
+    /// <summary>An expiry that gave up keeps its failure.</summary>
     [Fact]
     public async Task Expire_ThatGaveUp_KeepsTheFailure()
     {
@@ -272,8 +266,6 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await this._env.Run(Db<DatabaseRuntime>.Query<MuteSql.MuteRecord>(
             MuteSql.ActiveInGuilds([_guild], _at.AddMinutes(10))), Token)).ShouldSucceed().ShouldBeEmpty();
     }
-
-    // ── The retry columns' constraints ──────────────────────────────────────
 
     [Theory]
     [InlineData("\"LastFailure\" = 'Unavailable'", "CK_Mutes_LastFailure")]

@@ -15,7 +15,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Functional.Discord;
 
-/// <summary>Spec 1.4, section 3.7: a permission Discord refused the bot becomes a guild issue, once.</summary>
+/// <summary>A permission Discord refused the bot becomes a guild issue, once.</summary>
 public sealed class BotRefusalTests
 {
     private static readonly GuildId _guild = new(10);

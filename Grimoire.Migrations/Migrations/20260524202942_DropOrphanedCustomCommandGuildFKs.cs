@@ -17,9 +17,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // These three FKs were created in the original CustomCommands migration but were
-            // not dropped in ModelRedesign.  Guild and Role are scheduled for removal; the EF
-            // model snapshot no longer references them, so they are pure database artifacts.
             migrationBuilder.DropForeignKey(
                 name: "FK_CustomCommands_Guilds_GuildId",
                 table: "CustomCommands");
@@ -32,13 +29,10 @@ namespace Grimoire.Migrations
                 name: "FK_CustomCommandsRole_Roles_RoleId",
                 table: "CustomCommandsRole");
 
-            // The original single-column index was superseded by the composite
-            // IX_CustomCommands_GuildId_Name added in ModelRedesign.
             migrationBuilder.DropIndex(
                 name: "IX_CustomCommands_GuildId",
                 table: "CustomCommands");
 
-            // Same for the role table.
             migrationBuilder.DropIndex(
                 name: "IX_CustomCommandsRole_GuildId",
                 table: "CustomCommandsRole");

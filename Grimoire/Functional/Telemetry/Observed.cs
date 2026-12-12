@@ -11,8 +11,8 @@ using LanguageExt;
 namespace Grimoire.Functional.Telemetry;
 
 /// <summary>
-///     A capability call inside its span, retried or not (spec 1.6, section 3.7). Used by <c>Db</c>, <c>Discord</c>
-///     and <c>PluralKit</c>, so a feature gets its spans without asking.
+///     A capability call inside its span, retried or not. Used by <c>Db</c>, <c>Discord</c> and <c>PluralKit</c>: a
+///     feature gets its spans without asking.
 /// </summary>
 internal static class Observed
 {
@@ -23,7 +23,7 @@ internal static class Observed
 
     /// <summary>
     ///     One span around every attempt. Each retry adds a <c>retry</c> event (its attempt number and the previous
-    ///     attempt's tags) and counts one <c>grimoire.call.retries</c>, so the events match the retries exactly.
+    ///     attempt's tags) and counts one <c>grimoire.call.retries</c>: the events match the retries exactly.
     /// </summary>
     public static IO<A> Retried<A>(ITelemetryIO telemetry, Operation operation, IO<A> attempt, Schedule schedule,
         Func<Error, bool> isTransient, Func<A, string>? outcomeOf = null) =>

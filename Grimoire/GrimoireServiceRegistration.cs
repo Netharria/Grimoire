@@ -64,7 +64,6 @@ internal static class GrimoireServiceRegistration
     {
         /// <summary>
         ///     Registers the whole bot: Discord client, event handlers, commands, databases and hosted services.
-        ///     Integration tests call this too, then swap the Discord gateway transport and REST handler for fakes.
         /// </summary>
         public IServiceCollection AddGrimoire(IConfiguration configuration)
         {
@@ -87,9 +86,6 @@ internal static class GrimoireServiceRegistration
                 .AddDiscordClient(
                     token,
                     DiscordIntents.AllUnprivileged | DiscordIntents.GuildMembers | DiscordIntents.MessageContents)
-                // One pool for EF and Dapper (spec 1.3, OQ-1). No "Include Error Detail": Postgres's Detail holds row
-                // values; the error log has the rest (spec 1.3, section 3.6.1). Named, so Npgsql's pool metrics are
-                // tagged "grimoire" rather than with the connection string (spec 1.6).
                 .AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" }.Build())
                 .AddPooledDbContextFactory<GrimoireDbContext>((provider, options) =>
                     options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(),
@@ -113,29 +109,23 @@ internal static class GrimoireServiceRegistration
                 .AddPluralKit()
                 .ConfigureEventHandlers(eventHandlerBuilder =>
                     eventHandlerBuilder
-                        //Custom Commands
                         .AddEventHandlers<TextCustomCommandProcessor>()
-                        //Leveling
                         .AddEventHandlers<GainUserXp>()
-                        //Message Log
                         .AddEventHandlers<AddMessageEvent>()
                         .AddEventHandlers<DeleteMessageEvent>()
                         .AddEventHandlers<BulkMessageDeletedEvent>()
                         .AddEventHandlers<UpdateMessageEvent>()
                         .AddEventHandlers<ReactionEvents>()
-                        //User Log
                         .AddEventHandlers<GuildMemberAddedEvent>()
                         .AddEventHandlers<GuildMemberRemovedEvent>()
                         .AddEventHandlers<UpdatedAvatarEvent>()
                         .AddEventHandlers<UpdatedNicknameEvent>()
                         .AddEventHandlers<UpdatedUsernameEvent>()
-                        //Moderation Log
                         .AddEventHandlers<BanEventHandlers>()
                         .AddEventHandlers<MuteEventHandlers>()
                         .AddEventHandlers<ThreadLockEvents>()
                         .AddEventHandlers<SpamEvents>()
                         .AddEventHandlers<DiagnosticsIgnoredRoleDeleted>()
-                        //General Events
                         .AddEventHandlers<GatewayEvents>()
                         .AddEventHandlers<GuildAdded>()
                         .AddEventHandlers<InviteEvents>()
@@ -150,7 +140,6 @@ internal static class GrimoireServiceRegistration
                     PaginationDeletion = PaginationDeletion.DeleteMessage
                 }).AddCommandsExtension((_, extension) =>
                 {
-                    //Shared
                     extension.AddCommands<ModuleCommands>();
                     extension.AddCommands<SettingsCommands>();
                     extension.AddCommands<GeneralSettingsCommands>();
@@ -158,7 +147,6 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<Features.Shared.UserInfo.UserInfoCommand>();
                     extension.AddCommands<DiagnosticsCommands>();
 
-                    // Leveling
                     extension.AddCommands<AwardUserXp>();
                     extension.AddCommands<ReclaimUserXp>();
                     extension.AddCommands<RewardCommandGroup>();
@@ -167,10 +155,8 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<GetLevel>();
                     extension.AddCommands<GetLeaderboard>();
 
-                    // Logging
                     extension.AddCommands<LogSettingsCommands>();
 
-                    // Moderation
                     extension.AddCommands<Ban>();
                     extension.AddCommands<Unban>();
                     extension.AddCommands<LockCommand>();
@@ -188,7 +174,6 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<SpamFilterCommands>();
                     extension.AddCommands<Warn>();
 
-                    // Custom Commands
                     extension.AddCommands<CustomCommandSettings>();
                     extension.AddCommands<GetCustomCommand>();
 
@@ -228,7 +213,6 @@ internal static class GrimoireServiceRegistration
                 .AddStandardResilienceHandler();
             services.AddHttpClient();
 
-            // Replaces DSharpPlus's log-only default so event handler and gateway errors raise alerts.
             services.Replace(ServiceDescriptor.Singleton<IClientErrorHandler, CommandHandler>());
 
             services.AddFusionCache()

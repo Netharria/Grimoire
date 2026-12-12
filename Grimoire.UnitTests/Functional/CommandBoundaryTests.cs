@@ -20,7 +20,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CommandCall;
 
 namespace Grimoire.UnitTests.Functional;
 
-/// <summary>Spec 1.2, section 4: one test per row of the command table, run against the fake runtime.</summary>
+/// <summary>The command boundary, one test per case, run against the fake runtime.</summary>
 public sealed class CommandBoundaryTests
 {
     private static readonly GuildId _guild = new(10);

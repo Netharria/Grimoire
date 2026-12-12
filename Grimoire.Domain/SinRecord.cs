@@ -8,9 +8,9 @@
 namespace Grimoire.Domain;
 
 /// <summary>
-///     A recorded sin as the database holds it now: its newest reason, and its pardon if it has one (spec 3.6, SIN-2).
-///     Only built from a row, so a sin exists only with its id (DD-4). Holds what the query returned, with no EF
-///     navigations (DD-11). Named apart from the EF <see cref="Sin" /> entity, which unported readers still use.
+///     A recorded sin as the database holds it now: its newest reason, and its pardon if it has one. Only built from a
+///     row, so it always has its id. Holds what the query returned, with no EF navigations. The EF entity is
+///     <see cref="Sin" />.
 /// </summary>
 public sealed record SinRecord(
     SinId Id,
@@ -23,7 +23,7 @@ public sealed record SinRecord(
     Option<SinPardon> Pardon);
 
 /// <summary>
-///     Q8b: who pardoned it and when are the first pardon's and never change; the reason is the newest one. A legacy
-///     pardon may have none (spec 2.3, OQ-1).
+///     A sin's pardon: who pardoned it and when are the first pardon's and never change; the reason is the newest one.
+///     Some stored pardons have no reason.
 /// </summary>
 public sealed record SinPardon(ModeratorId By, DateTimeOffset At, Option<ModerationReason> Reason);

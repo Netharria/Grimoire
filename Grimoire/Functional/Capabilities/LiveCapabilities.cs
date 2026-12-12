@@ -16,9 +16,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Functional.Capabilities;
 
-// The production implementations: the imperative shell. Each method only builds an IO; the work happens when the
-// effect runs. A thrown exception becomes an error in the effect, with no try/catch here.
-
 internal sealed class LiveTimeIO(TimeProvider timeProvider) : ITimeIO
 {
     public IO<DateTimeOffset> UtcNow => IO.lift(timeProvider.GetUtcNow);
@@ -31,7 +28,7 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
     public IO<Unit> Write(LogEntry entry) =>
         IO.lift(() =>
         {
-#pragma warning disable CA2254 // The template is a constant at each call site; it's passed through, not built.
+#pragma warning disable CA2254
             loggerFactory.CreateLogger(entry.Category)
                 .Log(entry.Level, entry.Exception.OrNull(), entry.Template, [..entry.Args]);
 #pragma warning restore CA2254
@@ -40,8 +37,7 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
 }
 
 /// <summary>
-///     Resolves <see cref="IAlertSender" /> on first use: it depends on <c>DiscordClient</c>, which depends on the
-///     error handler, so resolving it at construction would be a cycle.
+///     Resolves <see cref="IAlertSender" /> on first use, not at construction.
 /// </summary>
 internal sealed class LiveAlertIO(IServiceProvider services) : IAlertIO
 {
@@ -67,8 +63,7 @@ internal sealed class LiveGuildLogIO(GuildLog guildLog) : IGuildLogIO
 }
 
 /// <summary>
-///     Starts the report and returns. The reporter posts through the guild log queue, so waiting for it from inside the
-///     publisher, the queue's only reader, could wait forever. A failed report is logged by the continuation.
+///     Starts the report and returns without waiting for it. A failed report is logged by the continuation.
 /// </summary>
 internal sealed partial class LiveGuildIssueIO(GuildIssueReporter reporter, ILogger<LiveGuildIssueIO> logger)
     : IGuildIssueIO

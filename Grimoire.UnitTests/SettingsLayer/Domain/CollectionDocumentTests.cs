@@ -11,7 +11,7 @@ using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
-/// <summary>Spec 2.5, section 8: the five collection documents and their JSON.</summary>
+/// <summary>The five collection documents and their JSON.</summary>
 public sealed class CollectionDocumentTests
 {
     private static readonly ulong _largest = long.MaxValue;
@@ -41,8 +41,6 @@ public sealed class CollectionDocumentTests
         => SpamFilterOverrides.Empty
             .With(new ChannelId(2), SpamFilterOverrideOption.NeverFilter)
             .With(new ChannelId(1), SpamFilterOverrideOption.AlwaysFilter);
-
-    // ── JSON ──────────────────────────────────────────────────────────────────
 
     [Fact]
     public void EachDocument_RoundTripsThroughItsJson()
@@ -77,8 +75,7 @@ public sealed class CollectionDocumentTests
     }
 
     /// <summary>
-    ///     The shapes the legacy copy writes (spec 2.5, section 6.3): keys and elements as strings, sorted by id, and
-    ///     the override options by name.
+    ///     The JSON shapes: keys and elements as strings, sorted by id, and the override options by name.
     /// </summary>
     [Fact]
     public void TheJson_HasTheShapeTheCopyWrites()
@@ -113,8 +110,7 @@ public sealed class CollectionDocumentTests
     }
 
     /// <summary>
-    ///     The same content added in another order is equal and writes the same JSON, which the "unchanged" check and
-    ///     the copy's equivalence rely on (spec 2.5, section 3.7).
+    ///     The same content added in another order is equal and writes the same JSON.
     /// </summary>
     [Fact]
     public void TheSameContent_InAnotherOrder_IsEqualAndWritesTheSameJson()

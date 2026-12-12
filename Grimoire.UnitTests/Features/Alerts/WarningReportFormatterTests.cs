@@ -73,8 +73,8 @@ public sealed class WarningReportFormatterTests
     }
 
     /// <summary>
-    ///     I-12: 15 entries with long types and exception names reach about 4,700 characters. DSharpPlus throws above
-    ///     4,096, and the report then fails every minute.
+    ///     15 entries with long types and exception names, about 4,700 characters, stay within the embed's 4,096 and
+    ///     say how many were left out.
     /// </summary>
     [Fact]
     public void Report_with_long_types_stays_within_the_limit_and_says_how_many_were_left_out()

@@ -18,8 +18,8 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Functional.PluralKit;
 
 /// <summary>
-///     PluralKit's message lookup over the named <see cref="HttpClient" /> (spec 1.5). A singleton that owns the one
-///     rate limiter, so every lookup in the process shares its bucket. No try/catch outside <see cref="Attempt" />.
+///     PluralKit's message lookup over the named <see cref="HttpClient" />. A singleton that owns the one rate
+///     limiter: every lookup in the process shares its bucket. No try/catch outside <see cref="Attempt" />.
 /// </summary>
 internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, GrimoireMetrics? metrics = null)
     : IPluralKitIO, IDisposable
@@ -28,10 +28,8 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
     private const string MessageEndpoint = "messages/";
 
     /// <summary>
-    ///     5 a second, half of PluralKit's published 10 for reads, since the docs don't say what the limit is per (Q24,
-    ///     spec 1.5 OQ-1). One token every 200 ms with a burst of 2, so no second ever sees more than 7: a bucket of 5
-    ///     refilled 5 at a time would let 10 through when the refill lands mid-second. A queue of 50 keeps the longest
-    ///     wait at about 10 s.
+    ///     5 a second: one token every 200 ms with a burst of 2, so no second ever sees more than 7. A queue of 50
+    ///     keeps the longest wait at about 10 s.
     /// </summary>
     internal static TokenBucketRateLimiterOptions Limits => new()
     {
@@ -45,7 +43,7 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
 
     private readonly TokenBucketRateLimiter _limiter = new(Limits);
 
-    /// <summary>The bucket's queue and tokens, for section 1.6's "PluralKit queue" gauge.</summary>
+    /// <summary>The bucket's queue and tokens, for the "PluralKit queue" gauge.</summary>
     public RateLimiterStatistics? Statistics => this._limiter.GetStatistics();
 
     public void Dispose() => this._limiter.Dispose();
@@ -72,7 +70,6 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
                     return Fin.Fail<Option<PluralKitMessage>>(PluralKitErrors.QueueFull());
                 }
 
-                // The shell's part of the lookup's span (spec 1.6, section 3.7): how long the bucket made it wait.
                 var waited = Stopwatch.GetElapsedTime(waiting);
                 metrics?.RecordPluralKitQueueWait(waited);
                 Activity.Current?.SetTag(TelemetryNames.PluralKitQueueWaitMs, (long)waited.TotalMilliseconds);
@@ -90,8 +87,8 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
 }
 
 /// <summary>
-///     PluralKit when it isn't configured (KI-101): every lookup is "not asked". Says why once, when it's built, which
-///     is once per process since it's a singleton.
+///     PluralKit when it isn't configured: every lookup is "not asked". Logs why once, when it's built: once per
+///     process, as a singleton.
 /// </summary>
 internal sealed partial class DisabledPluralKitIO : IPluralKitIO
 {
@@ -117,9 +114,8 @@ internal static class PluralKitServiceRegistration
     extension(IServiceCollection services)
     {
         /// <summary>
-        ///     The settings are read from the built configuration, so a source added after <c>AddGrimoire</c> (as the
-        ///     tests do) still counts. With a key missing, PluralKit is off and the client is never used, so its setup
-        ///     can't throw (KI-101).
+        ///     The settings are read from the built configuration: a source added after <c>AddGrimoire</c> still
+        ///     counts. With a key missing, PluralKit is off and the client is never used.
         /// </summary>
         public IServiceCollection AddPluralKit()
         {
@@ -136,7 +132,6 @@ internal static class PluralKitServiceRegistration
                     {
                         client.BaseAddress = options.Endpoint;
                         client.Timeout = PluralKitRetry.AttemptTimeout;
-                        // Without validation: a user agent the parser dislikes would otherwise throw here.
                         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
                         client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", options.Token);
                     }));

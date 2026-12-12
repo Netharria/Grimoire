@@ -16,8 +16,8 @@ public enum DurationType
 }
 
 /// <summary>
-///     How long a mute or lock lasts (Q31, MOD-5; spec 3.4, section 3.2): 1 to 36,500 of one unit, so an end time
-///     computed from it can't overflow. Only <see cref="From" /> makes one.
+///     How long a mute or lock lasts: 1 to 36,500 of one unit. An end time computed from it can't overflow. Only
+///     <see cref="From" /> makes one.
 /// </summary>
 public readonly record struct ModerationDuration
 {
@@ -35,7 +35,10 @@ public readonly record struct ModerationDuration
     public int Amount { get; }
     public TimeSpan Value { get; }
 
-    /// <summary>The one switch over <see cref="DurationType" />, with its enum guard (T-4).</summary>
+    /// <summary>
+    ///     A duration of <paramref name="amount" /> <paramref name="unit" />s. Fails with <see cref="Invalid" /> when
+    ///     the amount is outside 1 to <see cref="MaxAmount" /> or the unit isn't a defined <see cref="DurationType" />.
+    /// </summary>
     public static Validation<Error, ModerationDuration> From(DurationType unit, int amount)
     {
         if (amount is < 1 or > MaxAmount)
@@ -58,7 +61,7 @@ public readonly record struct ModerationDuration
             | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
-    ///     A length as a moderator types it (owner, 2026-11-21): a number and a unit, with or without a space:
+    ///     A length as a moderator types it: a number and a unit, with or without a space:
     ///     "5m", "5 min", "5 minutes", "2h", "2 hrs", "7d", "1 day". Case doesn't matter. Bounds as <see cref="From" />.
     /// </summary>
     public static Validation<Error, ModerationDuration> Parse(string? text)
@@ -80,7 +83,7 @@ public readonly record struct ModerationDuration
         _ => None
     };
 
-    /// <summary>"1 Minute", "5 Minutes" (spec 3.4, UX 3).</summary>
+    /// <summary>"1 Minute", "5 Minutes".</summary>
     public override string ToString()
     {
         var unit = this.Unit switch

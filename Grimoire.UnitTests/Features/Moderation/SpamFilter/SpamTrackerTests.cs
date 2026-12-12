@@ -9,7 +9,7 @@ using Grimoire.Features.Moderation.SpamFilter;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
-/// <summary>The live tracker (spec 3.7, sections 2.2, 2.3; Q20, C6). In memory, so no fakes are needed.</summary>
+/// <summary>The live tracker, which is in memory and needs no fakes.</summary>
 public sealed class LiveSpamTrackerIOTests
 {
     private static readonly DateTimeOffset _start = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
@@ -21,7 +21,7 @@ public sealed class LiveSpamTrackerIOTests
     private static SpamVerdict Score(LiveSpamTrackerIO tracker, SpamKey key, MessageFacts facts) =>
         tracker.Score(key, facts).Run();
 
-    /// <summary>SPAM-32: five quick messages in each of two guilds are 50 points in each, not 100 in one.</summary>
+    /// <summary>Five quick messages in each of two guilds are 50 points in each, not 100 in one.</summary>
     [Fact]
     public void Points_AreKeptPerGuildAndMember()
     {
@@ -37,7 +37,7 @@ public sealed class LiveSpamTrackerIOTests
         tracker.Tracked.ShouldBe(2);
     }
 
-    /// <summary>SPAM-33: a new tracker (a restart) knows nothing.</summary>
+    /// <summary>A new tracker (a restart) knows nothing.</summary>
     [Fact]
     public void ANewTracker_StartsFromNothing()
     {
@@ -50,7 +50,7 @@ public sealed class LiveSpamTrackerIOTests
             .ShouldAllBe(verdict => verdict is SpamVerdict.Clean);
     }
 
-    /// <summary>KI-53: a burst handled on many threads at once still gets exactly one verdict.</summary>
+    /// <summary>A burst handled on many threads at once still gets exactly one verdict.</summary>
     [Fact]
     public void AConcurrentBurst_GetsOneVerdict()
     {

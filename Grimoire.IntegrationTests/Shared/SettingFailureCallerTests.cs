@@ -12,8 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     S-4: the mute and XP-ignore lookups now report a failure instead of throwing, so each caller has to handle it.
-///     These check that none of them carries on as if it had worked.
+///     The mute and XP-ignore lookups report a failure, and each caller handles it. These check that none of them
+///     carries on as if the lookup had worked.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -38,7 +38,6 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         this._muteRoleId = this._bot.Rest.CreateRole("Muted");
         (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(this._muteRoleId), Token))
             .ShouldBeSaved();
-        // Read now, so these come from the cache once a table is broken.
         foreach (var module in new[] { Module.Leveling, Module.Moderation, Module.AntiSpam })
             await this.Settings.IsModuleEnabled(module, this.GuildId, Token);
         await this.Settings.GetLevelingSettings(this.GuildId, Token);
@@ -48,9 +47,8 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     Nothing would ever lift a mute role given without a record. Since spec 3.7 the spam filter records first, the
-    ///     sin and the mute in one transaction, as /Mute does (spec 3.4), so a mute that can't be recorded leaves no sin
-    ///     and gives no role; the handler fails, which alerts.
+    ///     The spam filter records the sin and the mute in one transaction before it gives the role, as /Mute does. A
+    ///     mute that can't be recorded leaves no sin and gives no role; the handler fails, which alerts.
     /// </summary>
     [Fact]
     public async Task SpamFilter_WhenTheMuteCannotBeRecorded_GivesNoRole_AndLeavesNoSin()
@@ -75,8 +73,8 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     }
 
     /// <summary>
-    ///     Spec 3.4: the role comes off first; a record that can't then be cleared is an outage, so the generic reply and
-    ///     an alert, and no log. The mute ends at its end time, as before.
+    ///     The role comes off first; a record that can't then be cleared is an outage: the generic reply and an alert,
+    ///     and no log. The mute ends at its end time.
     /// </summary>
     [Fact]
     public async Task Unmute_WhenTheMuteCannotBeCleared_TakesTheRoleOff_AndGivesTheGenericReply()
@@ -120,7 +118,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         Field(reply.Embed!, "Can Gain Xp").ShouldBe("Unknown");
     }
 
-    /// <summary>As decided for S-4: with the ignore list unknown, nobody gets XP, rather than everybody.</summary>
+    /// <summary>With the ignore list unknown, nobody gets XP.</summary>
     [Fact]
     public async Task GainingXp_WhenTheIgnoreListCannotBeRead_AwardsNothing_AndDoesNotCrash()
     {

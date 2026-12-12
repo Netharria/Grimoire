@@ -16,7 +16,7 @@ using Serilog.Events;
 namespace Grimoire.IntegrationTests.Shared.Boundary;
 
 /// <summary>
-///     The 1.2 boundaries inside the real host (spec 1.2, section 8), through the test-only probes: what Discord is
+///     The command, event and worker boundaries inside the real host, through the test-only probes: what Discord is
 ///     sent for each outcome, what is alerted, and that nothing reaches DSharpPlus's error events.
 /// </summary>
 [Collection("Test collection")]
@@ -45,8 +45,6 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
-
-    // ── Slash ─────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task APublicCommand_DefersPublicly_AndEditsTheResponse()
@@ -106,8 +104,6 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldStartWith("Something went wrong while running `/probe_public`.");
         var errorId = reply.Description!.Split('`')[^2];
-        // Only the urgent one: CommandHandler may also raise a SlowCommand warning once the command finishes, since
-        // the fake interaction's id dates it long ago. Whether that has arrived yet is a race.
         var alert = this._alerts.Sent.Where(sent => sent.Severity == AlertSeverity.Urgent).ShouldHaveSingleItem();
         alert.Type.ShouldBe(type);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
@@ -121,8 +117,6 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
             SlashOption.String("mode", "defect"));
 
-        // CommandHandler's CommandErrored path would log "Error on Command" under its own source, with the
-        // exception DSharpPlus caught. The boundary logs it once, under Grimoire.Commands.
         var finished = await this._bot.Logs.WaitForAsync(IsFinishedLine, TimeSpan.FromSeconds(10));
         finished.Properties["Outcome"].ToString().ShouldBe("Defect");
         this._bot.Logs.Events.Count(logEvent => logEvent.MessageTemplate.Text.StartsWith("Error on Command"))
@@ -138,8 +132,6 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         var finished = await this._bot.Logs.WaitForAsync(IsFinishedLine, TimeSpan.FromSeconds(10));
         finished.Properties["Outcome"].ToString().ShouldBe("Invalid");
     }
-
-    // ── Text ──────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task APublicTextCommand_RepliesPublicly()
@@ -191,8 +183,6 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
             && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
         this._alerts.Sent.ShouldBeEmpty();
     }
-
-    // ── Events and workers ────────────────────────────────────────────────────
 
     [Fact]
     public async Task AnEventHandlerDefect_IsOneUrgentAlert_AndNotDSharpPlussErrorHandler()

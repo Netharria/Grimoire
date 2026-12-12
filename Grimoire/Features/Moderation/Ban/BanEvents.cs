@@ -22,7 +22,7 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Ban;
 
-/// <summary>The two ban events' shells: they copy the ids and hand the effect to the runner (C5).</summary>
+/// <summary>The two ban events' shells: they copy the ids and hand the effect to the runner.</summary>
 [UsedImplicitly]
 internal sealed class BanEventHandlers(EventRunner runner)
     : IEventHandler<GuildBanAddedEventArgs>, IEventHandler<GuildBanRemovedEventArgs>
@@ -43,7 +43,7 @@ internal sealed class BanEventHandlers(EventRunner runner)
     }
 }
 
-/// <summary>Who banned, as far as the bot can tell (spec 3.3, section 3.5).</summary>
+/// <summary>Who banned, as far as the bot can tell.</summary>
 public abstract record BanAttribution
 {
     private BanAttribution()
@@ -56,13 +56,13 @@ public abstract record BanAttribution
     /// <summary>From Discord's client, and the audit log names the moderator (or nobody: System).</summary>
     public sealed record FromAuditLog(ModerationActor Actor, Option<ModerationReason> Reason) : BanAttribution;
 
-    /// <summary>The audit log couldn't say. The ban itself may still carry its reason (KI-08, M-10).</summary>
+    /// <summary>The audit log couldn't say. The ban itself may still carry its reason.</summary>
     public sealed record Unattributed(Option<ModerationReason> Reason) : BanAttribution;
 }
 
 /// <summary>
-///     <c>GUILD_BAN_ADD</c>, the only writer of ban sins (KI-03): it takes <c>/Ban</c>'s claim when there is one, else
-///     asks the audit log, records the sin and posts the mod log (spec 3.3, section 2.1).
+///     <c>GUILD_BAN_ADD</c>, the only writer of ban sins: it takes <c>/Ban</c>'s claim when there is one, else asks the
+///     audit log, records the sin and posts the mod log.
 /// </summary>
 public static class BanAdded<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IDatabaseIO>,
@@ -108,7 +108,6 @@ public static class BanAdded<RT>
             BanAttribution.FromAuditLog(var actor, var reason) => NewSin.Ban(actor, user, guild, now, reason),
             BanAttribution.Unattributed(var reason) => NewSin.Ban(new ModerationActor.System(), user, guild, now,
                 reason),
-            // C# 15 can't prove this switch complete without closed (spec 4.1 Part B).
             _ => throw new UnreachableException($"Unhandled ban attribution {attribution}.")
         };
 
@@ -166,8 +165,8 @@ public static class BanAdded<RT>
 }
 
 /// <summary>
-///     <c>GUILD_BAN_REMOVE</c>: logs the newest ban sin of the user, who banned them and who unbanned them (KI-09, spec
-///     3.3 section 2.2). An unban with no ban on record logs nothing (MOD-35).
+///     <c>GUILD_BAN_REMOVE</c>: logs the newest ban sin of the user, who banned them and who unbanned them. An unban
+///     with no ban on record logs nothing.
 /// </summary>
 public static class BanRemoved<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IDatabaseIO>,
@@ -179,7 +178,7 @@ public static class BanRemoved<RT>
         Settings<RT>.IsEnabled(guild, Module.Moderation)
             .Bind(enabled => enabled ? Log(guild, user) : Effect.Done<RT>());
 
-    // The claim is taken first, so an unban with no ban sin still clears it.
+    /// <summary>Takes <c>/Unban</c>'s claim first, so an unban with no ban sin still clears it, then logs.</summary>
     private static Eff<RT, Unit> Log(GuildId guild, UserId user) =>
         from claim in BanHandoff<RT>.TakeUnban(guild, user)
         from latest in Db<RT>.QueryOptional<SinSql.LatestBanRow>(SinSql.LatestBan(guild, user))
@@ -194,7 +193,7 @@ public static class BanRemoved<RT>
             select posted)
         select unit;
 
-    /// <summary>An unban made outside the bot. Who did it is a nicety, so any failure just leaves it out.</summary>
+    /// <summary>An unban made outside the bot: who did it, from the audit log. Any failure leaves it out.</summary>
     private static Eff<RT, Option<ModeratorId>> WhoUnbanned(GuildId guild, UserId user) =>
         Boundary<RT>.Attempt(Discord<RT>.FindAuditLogEntry(guild, AuditLogAction.Unban, user))
             .Map(found => found.Match(

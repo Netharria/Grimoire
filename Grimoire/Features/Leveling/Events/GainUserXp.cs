@@ -44,7 +44,6 @@ public sealed partial class GainUserXp(
                 .OrDefaultDuringMigration(false))
             return;
 
-        // If the ignore list can't be read, award nothing: XP given to an ignored member can't be taken back cleanly.
         if (await settingsModule.IsMessageIgnored(
                     member.GetGuildId(),
                     args.GetAuthorUserId(),
@@ -67,7 +66,6 @@ public sealed partial class GainUserXp(
         var settingsResult = await settingsModule.GetLevelingSettings(member.GetGuildId());
         if (settingsResult is not Fin<LevelingSettingEntry>.Succ { Value: var levelingSettings })
         {
-            // Without settings XP silently stops for the guild, so make it visible.
             var reason = settingsResult.Match(_ => string.Empty, error => $"{error.GetType().Name}: {error.Message}");
             LogSettingsUnavailable(this._logger, member.GetGuildId(), reason);
             alerts.Send(new Alert
@@ -117,13 +115,10 @@ public sealed partial class GainUserXp(
         var guild = member.Guild;
         var guildId = guild.GetGuildId();
 
-        // The next XP gain tries again.
         if (await settingsModule.GetLevelingRewardsAsync(guildId, cancellationToken)
             is not Fin<IReadOnlySet<RewardEntry>>.Succ { Value: var rewards })
             return;
 
-        // Nothing else removes a reward whose role was deleted, including while the bot was offline, and a deleted
-        // role can't be picked in /Rewards Remove.
         var orphaned = rewards.Where(reward => !guild.Roles.ContainsKey(reward.RoleId.Value)).ToArray();
         if (orphaned.Length > 0)
             await this.RemoveRewardsForDeletedRolesAsync(guild, orphaned, cancellationToken);
@@ -137,8 +132,6 @@ public sealed partial class GainUserXp(
         if (newRewards.Length == 0)
             return;
 
-        // One role at a time. Replacing the whole role list fails if the member has a managed role, such as Server
-        // Booster, undoes changes the cache hasn't seen yet, and lets one role the bot can't grant block the rest.
         List<RewardEntry> granted = [];
         List<RoleId> refused = [];
         foreach (var reward in newRewards)
@@ -179,14 +172,12 @@ public sealed partial class GainUserXp(
     }
 
     /// <summary>
-    ///     Removes the rewards, recorded as removed by the bot, and reports which ones went as a guild issue, so the
-    ///     moderators see it with the server's other setup problems.
+    ///     Removes the rewards in one settings write, recorded as removed by the bot, and reports the ones this write
+    ///     removed as a guild issue.
     /// </summary>
     private async Task RemoveRewardsForDeletedRolesAsync(DiscordGuild guild, RewardEntry[] orphaned,
         CancellationToken cancellationToken)
     {
-        // One write for all of them (spec 2.5). Only the roles this write removed are reported, so a member levelling
-        // up at the same moment can't report a role twice.
         var removedRoles = await settingsModule.RemoveRewardsAsync(guild.GetGuildId(),
                 new ModeratorId(guild.CurrentMember.Id), orphaned.Select(reward => reward.RoleId), cancellationToken)
             is Fin<Write<Set<RoleId>>>.Succ { Value: Write<Set<RoleId>>.Saved { Value: var roles } }
@@ -207,18 +198,14 @@ public sealed partial class GainUserXp(
                 await member.SendMessageAsync(new DiscordEmbedBuilder()
                     .WithAuthor($"Congratulations on earning {role.Name}!", iconUrl: guild.IconUrl)
                     .WithFooter($"Message from the moderators of {guild.Name}.")
-                    // Slash options can't hold a newline, so "\n" stands for one. Nothing else is unescaped: a
-                    // backslash is often meant, as in \o/, or escapes Markdown.
                     .WithDescription(reward.RewardMessage.GetValueOrDefault().Value.Replace("\\n", "\n", StringComparison.Ordinal)));
         }
-        // No token reaches this DM, so a cancellation here can only be a timed-out request.
         catch (Exception ex)
         {
             LogRewardMessageFailure(this._logger, ex, reward.RoleId, reward.RewardMessage?.Value);
         }
     }
 
-    // Closed DMs are common and expected, so this is not a warning.
     [LoggerMessage(LogLevel.Information, "Failure to send reward message Reward: {RoleId} Message: {Message}")]
     static partial void LogRewardMessageFailure(ILogger logger, Exception ex, RoleId roleId, string? message);
 

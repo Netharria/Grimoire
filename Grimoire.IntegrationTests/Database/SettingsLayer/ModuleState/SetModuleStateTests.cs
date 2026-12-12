@@ -84,7 +84,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
         var count = await db.GuildSettings
             .Where(x => x.GuildId == _guildId && x.Document == SettingsDocument.Modules)
             .CountAsync(TestContext.Current.CancellationToken);
-        count.ShouldBe(0); // A missing flag is off already (spec 2.2), so neither write stores anything.
+        count.ShouldBe(0);
     }
 
     [Fact]
@@ -176,7 +176,6 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
             .ShouldSucceed().ShouldBeFalse();
     }
 
-    /// <remarks>Cases: XC-90.</remarks>
     [Fact]
     public async Task CacheInvalidatedAfterStateChange()
     {

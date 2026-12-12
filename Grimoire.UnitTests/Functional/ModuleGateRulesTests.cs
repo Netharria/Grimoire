@@ -14,7 +14,7 @@ using Module = Grimoire.Settings.Enums.Module;
 
 namespace Grimoire.UnitTests.Functional;
 
-/// <summary>The rules for the two module gates (spec 3.1, section 3.9).</summary>
+/// <summary>The rules for the two module gates.</summary>
 public sealed class ModuleGateRulesTests
 {
     private static readonly Type[] _types = typeof(CommandRunner).Assembly.GetTypes();
@@ -32,8 +32,6 @@ public sealed class ModuleGateRulesTests
             yield return type;
     }
 
-    // IsDefined, not GetCustomAttribute: DSharpPlus's RequirePermissions derives from RequireGuild, so /Warn carries
-    // two RequireGuild attributes, which GetCustomAttribute refuses as ambiguous.
     private static bool Has<TAttribute>(MethodInfo method) where TAttribute : Attribute
         => Scopes(method).Any(scope => scope.IsDefined(typeof(TAttribute)));
 

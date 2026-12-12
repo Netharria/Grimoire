@@ -22,8 +22,8 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>
-///     <c>/Lock</c>: the shell (spec 3.5). It copies what the core needs and hands it to the runner. Text reads
-///     <c>!lock [#channel] 2h [reason]</c>; slash keeps duration, channel, reason (section 2.1.1).
+///     <c>/Lock</c>: the shell. It copies what the core needs and hands it to the runner. Text reads
+///     <c>!lock [#channel] 2h [reason]</c>; slash takes duration, channel, reason.
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
@@ -43,7 +43,6 @@ internal sealed class LockCommand(CommandRunner runner)
             DiscordChannelType.Stage)]
         [Parameter("channel")]
         [Description("The channel to lock. Current channel if not specified.")]
-        // Nullable: DSharpPlus passes null for an optional struct's default, which a plain struct can't take.
         TrailingChannel? channel = null,
         [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the lock.")]
         string? reason = null)
@@ -58,7 +57,7 @@ internal sealed class LockCommand(CommandRunner runner)
             LockChannel<CommandRuntime>.Run);
 }
 
-/// <summary>The command's arguments, as the shell copied them (spec 3.5, section 3.1). Unchecked.</summary>
+/// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 /// <param name="Duration">The length as typed: "2h", "5 minutes". Validation parses it.</param>
 public sealed record LockInput(ModeratorCallInput Call, TargetInput Target, string Duration, string? Reason);
 
@@ -83,7 +82,7 @@ public sealed record LockRequest
     public ModerationDuration Duration { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call, the duration (Q31), the target's kind, the reason.</summary>
+    /// <summary>Pure and applicative: the call, the duration, the target's kind, the reason.</summary>
     public static Validation<Error, LockRequest> Validate(Invocation invocation, LockInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
             ModerationDuration.Parse(input.Duration),
@@ -97,9 +96,8 @@ public sealed record LockRequest
 }
 
 /// <summary>
-///     Everything <c>/Lock</c> does, in order (spec 3.5, section 2.1): the target, the checks that can refuse before
-///     anything is recorded, the record, the first try at the overwrite, then the reply. The processor retries
-///     anything this try couldn't do.
+///     Everything <c>/Lock</c> does, in order: the target, the checks that can refuse before anything is recorded, the
+///     record, the first try at the overwrite, then the reply. The processor retries anything this try couldn't do.
 /// </summary>
 public static class LockChannel<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -129,7 +127,7 @@ public static class LockChannel<RT>
 
     /// <summary>
     ///     Captures @everyone's lock bits, records the lock, then sets the overwrite. A lock on a locked channel keeps
-    ///     the first lock's bits (MOD-151); the overwrite is already locked, so nothing is sent.
+    ///     the first lock's bits; the overwrite is already locked, so nothing is sent.
     /// </summary>
     private static Eff<RT, LockApplication> LockTheChannel(LockRequest request, LockTarget.Channel target,
         Seq<OverwriteSnapshot> overwrites)
@@ -149,7 +147,7 @@ public static class LockChannel<RT>
             Db<RT>.Execute(LockSql.ExpireChannel(channelLock, at, Some(ItemFailure.TargetGone)))
                 .Map(rows => unit));
 
-    /// <summary>A thread lock changes nothing in Discord: it's Active from the commit (OQ-1), in the index at once.</summary>
+    /// <summary>A thread lock changes nothing in Discord: it's Active from the commit, in the index at once.</summary>
     private static Eff<RT, LockApplication> LockTheThread(LockRequest request, LockTarget target) =>
         LockActions<RT>.Record(new NewThreadLock(Order(request, target)))
             .Map<LockApplication>(threadLock => new LockApplication.Applied(threadLock.SetAt));

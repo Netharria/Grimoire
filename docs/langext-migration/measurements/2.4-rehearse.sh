@@ -6,28 +6,7 @@
 # All rights reserved.
 # Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-# Migration spec 2.4, section 2.3: the rehearsal on clones of a restored production backup. WRITES, but only to
-# databases named grimoire_24_*, which it creates from SOURCE and drops at the end (unless KEEP=1). It never writes to
-# SOURCE. NEVER point it at production.
-#
-# Prerequisites:
-#   - SOURCE: a database at main's schema, restored from the backup being rehearsed (spec 2.1.4). Run
-#     2.4-preflight.sql against it first.
-#   - The Postgres server runs in the Docker container DB_CONTAINER (the server log gives each statement's time), and
-#     is reachable on PGHOST:PGPORT as PGUSER, a superuser, with the password in PGPASSFILE (not on the command line).
-#   - Docker, the .NET SDK and git. Run from anywhere inside the repository.
-#
-# Usage:
-#   SOURCE=grimoire_24_restore DB_CONTAINER=grimoire-db PGPASSFILE=~/.pgpass \
-#     docs/langext-migration/measurements/2.4-rehearse.sh
-#
-# Optional: BACKUP_FILE (a pg_dump -Fc file: the rollback step restores it and times it), OUT (where the raw outputs
-# go; they hold ids, so never inside the repository), KEEP=1 (keep the clones), SKIP_FALLBACK=1, SKIP_INTERRUPT=1.
-#
-# The last lines it prints are the summary for measurements/2.4-results.md: counts and times only, no ids.
-
 set -euo pipefail
-# Under pipefail, never end a pipeline with a reader that stops early (head, grep -q): the writer's SIGPIPE fails it.
 
 : "${SOURCE:?Set SOURCE to the restored database (main's schema)}"
 : "${DB_CONTAINER:?Set DB_CONTAINER to the Postgres container's name}"
@@ -37,7 +16,7 @@ export PGHOST="${PGHOST:-localhost}" PGPORT="${PGPORT:-5432}" PGUSER="${PGUSER:-
 REPO=$(git rev-parse --show-toplevel)
 HERE="$REPO/docs/langext-migration/measurements"
 COMMIT=$(git -C "$REPO" rev-parse --short HEAD)
-BASELINE_COMMIT=94d2809   # spec 2.4, section 2.3.1: the chain as 2.0 committed it
+BASELINE_COMMIT=94d2809
 OUT="${OUT:-${XDG_STATE_HOME:-$HOME/.local/state}/grimoire-rehearsal/$(date -u +%Y%m%dT%H%M%SZ)}"
 IMAGE="grimoire:rehearsal-$COMMIT"
 mkdir -p "$OUT"
@@ -53,8 +32,6 @@ clone() {
 drop() { q -d postgres -c "DROP DATABASE IF EXISTS \"$1\""; }
 password() { awk -F: -v h="$PGHOST" -v u="$PGUSER" '($1 == h || $1 == "*") && ($4 == u || $4 == "*") { print $5; exit }' "$PGPASSFILE"; }
 
-# Starts the image against a clone with an invalid token: it migrates, then Discord refuses the token and the host
-# stops, before any worker can change data (spec section 4, "the bot's token"). Never give it a real token.
 run_bot() {
     local db=$1 log=$2
     docker run --rm --name "rehearsal-$db" --add-host=host.docker.internal:host-gateway \
@@ -66,14 +43,12 @@ run_bot() {
 summary "2.4 rehearsal of $COMMIT on $SOURCE ($(q -d "$SOURCE" -c "SELECT pg_size_pretty(pg_database_size(current_database()))")), $(date -u +%Y-%m-%dT%H:%MZ)"
 [ "$(git -C "$REPO" status --porcelain | wc -l)" -eq 0 ] || summary "WARNING: the working tree has uncommitted changes"
 
-# 0. The post-deploy script expects the chain's last migration (M-1). Stop if a later one was added without it.
 last_migration=$(ls "$REPO/Grimoire.Migrations/Migrations" "$REPO/Grimoire.Migrations/Migrations/Settings" \
     | grep -E '^[0-9]{14}_[A-Za-z]+\.cs$' | sed 's/\.cs$//' | sort | tail -1)
 grep -q "'$last_migration'" "$HERE/2.4-post-deploy.sql" \
     || { echo "2.4-post-deploy.sql's M-1 doesn't expect $last_migration; update it first" >&2; exit 1; }
 summary "chain ends at $last_migration"
 
-# 1. Baseline (section 2.3.1): the chain as 2.0 committed it, from a worktree, run with psql. Only its data matters.
 if [ ! -s "$OUT/base.sql" ]; then
     wt=$(mktemp -d)
     git -C "$REPO" worktree add --detach "$wt/src" "$BASELINE_COMMIT" > /dev/null
@@ -88,7 +63,6 @@ clone grimoire_24_base
 t=$(date +%s%N); q -d grimoire_24_base -f "$OUT/base.sql" > "$OUT/base-run.log"
 summary "baseline ($BASELINE_COMMIT) migrated in $(ms_since "$t") ms"
 
-# 2. The deploy path (section 2.3.2): the image, through MigrationRunner, with every statement's time in the log.
 docker build -q -t "$IMAGE" "$REPO" > /dev/null
 summary "image $IMAGE: $(docker run --rm --entrypoint dotnet "$IMAGE" --list-runtimes | grep NETCore.App)"
 clone grimoire_24_new
@@ -112,18 +86,16 @@ peak=$(sort -n "$OUT/new-size.log" | tail -1)
 after=$(q -d grimoire_24_new -c "SELECT pg_database_size(current_database())")
 summary "disk: before $(numfmt --to=iec "$before"), peak $(numfmt --to=iec "${peak:-0}"), after $(numfmt --to=iec "$after")"
 
-# 3. The runbook's maintenance (section 2.3.3), each file sent whole, as pgAdmin sends it.
 for f in 2.4-post-deploy-vacuum.sql 2.4-post-deploy.sql; do
     t=$(date +%s%N)
     psql -X -d grimoire_24_new -c "$(cat "$HERE/$f")" > /dev/null 2> "$OUT/$f.out"
     summary "$f: $(ms_since "$t") ms, $(grep -c ERROR "$OUT/$f.out" || true) error(s); $(grep -o 'VERDICT [A-Z]* -- [^:]*' "$OUT/$f.out" | tr '\n' ';' || true)"
 done
 
-# 4. Equivalence (section 2.3.5).
 equivalence() {
     q -v side="$1" -d "$2" -f "$HERE/2.4-equivalence.sql" | grep -E '^[EN]-[0-9]' | LC_ALL=C sort > "$3"
 }
-compare() {   # compare <label> <file a> <file b>: prints "only a, only b"
+compare() {
     grep "^$1|" "$2" > "$OUT/.a" || true; grep "^$1|" "$3" > "$OUT/.b" || true
     echo "$(LC_ALL=C comm -23 "$OUT/.a" "$OUT/.b" | wc -l) only in the first, $(LC_ALL=C comm -13 "$OUT/.a" "$OUT/.b" | wc -l) only in the second ($(wc -l < "$OUT/.a") lines)"
 }
@@ -140,7 +112,6 @@ grep '|info|' "$OUT/eq.new.out" | sed 's/^/    /' | tee -a "$OUT/summary.txt"
 schema() { pg_dump --schema-only --no-owner --no-privileges -d "$1" | grep -v '^\\\(un\)\?restrict ' > "$2"; }
 schema grimoire_24_new "$OUT/schema.new.sql"
 
-# 5. The fallback (section 2.3.6): dotnet ef database update with Command Timeout=1800, as from the owner's machine.
 if [ "${SKIP_FALLBACK:-0}" != 1 ]; then
     clone grimoire_24_fallback
     t=$(date +%s%N)
@@ -151,11 +122,8 @@ if [ "${SKIP_FALLBACK:-0}" != 1 ]; then
     [ "${KEEP:-0}" = 1 ] || drop grimoire_24_fallback
 fi
 
-# 6. Interrupted (section 2.3.7): kill the image during GrimoireSchema, start it again, compare with the deploy path.
 if [ "${SKIP_INTERRUPT:-0}" != 1 ]; then
     clone grimoire_24_interrupted
-    # Kill while the last migration's longest statement (XpHistory's rewrite) is running, so the cut is really inside
-    # a migration. No early-closing reader in a pipeline here: under pipefail its SIGPIPE would fail the test for good.
     run_bot grimoire_24_interrupted "$OUT/interrupted-1.log" &
     bot=$!
     until [ "$(q -d postgres -c "SELECT count(*) FROM pg_stat_activity WHERE datname = 'grimoire_24_interrupted' AND state = 'active' AND query LIKE 'ALTER TABLE \"XpHistory\"%'" 2> /dev/null || true)" = 1 ]; do
@@ -173,7 +141,6 @@ if [ "${SKIP_INTERRUPT:-0}" != 1 ]; then
     [ "${KEEP:-0}" = 1 ] || drop grimoire_24_interrupted
 fi
 
-# 7. Rollback (section 2.3.8): restore the backup into a fresh database and time it.
 if [ -n "${BACKUP_FILE:-}" ]; then
     drop grimoire_24_rollback; q -d postgres -c 'CREATE DATABASE grimoire_24_rollback' > /dev/null
     t=$(date +%s%N)

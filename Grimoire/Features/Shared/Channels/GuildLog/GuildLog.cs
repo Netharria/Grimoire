@@ -14,13 +14,11 @@ namespace Grimoire.Features.Shared.Channels.GuildLog;
 
 /// <summary>
 ///     The queue features send guild log messages to. <see cref="GuildLogPublisher" /> reads it and posts each message
-///     to its log channel. Register this as a singleton and the publisher as a hosted service. The publisher receives
-///     this same instance through injection, so there is only ever one queue.
+///     to its log channel. Register this as a singleton and the publisher as a hosted service.
 /// </summary>
 /// <remarks>
-///     The log gate (Q26b, LOG-2) lives here, so no log skips it: <see cref="IsLoggedAsync" /> says whether anyone will
-///     see a log, and the gated overload builds one only then. Ported code reaches both through
-///     <c>GuildLogs&lt;RT&gt;.Post</c>.
+///     <see cref="IsLoggedAsync" /> says whether anyone will see a log, and the gated overload builds one only then.
+///     <c>GuildLogs&lt;RT&gt;.Post</c> reaches both.
 /// </remarks>
 public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timeProvider)
 {
@@ -31,31 +29,29 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
         {
             SingleReader = true,
             SingleWriter = false,
-            FullMode = BoundedChannelFullMode.Wait // backpressure instead of unbounded memory growth
+            FullMode = BoundedChannelFullMode.Wait
         });
 
     internal ChannelReader<QueuedLog> Reader => this._channel.Reader;
 
-    /// <summary>How many posts are waiting, for the <c>grimoire.guildlog.queue.depth</c> gauge (spec 1.6).</summary>
+    /// <summary>How many posts are waiting, for the <c>grimoire.guildlog.queue.depth</c> gauge.</summary>
     internal int QueuedCount => this._channel.Reader.Count;
 
     /// <summary>
-    ///     Queues a finished message, with the span that queued it, so the publisher's span can link back to it
-    ///     (spec 1.6, section 3.7). The record itself stays free of tracing types.
+    ///     Queues a finished message with the context of the current span, which the publisher's span links to.
     /// </summary>
     public ValueTask EnqueueAsync(GuildLogMessage message, CancellationToken cancellationToken = default)
         => this._channel.Writer.WriteAsync(new QueuedLog(message, Activity.Current?.Context), cancellationToken);
 
     /// <summary>
-    ///     The bridge for code not yet ported: the old message is converted and stamped with the time it's queued,
-    ///     which is when its event was handled (defect 27).
+    ///     Converts the message and queues it, stamped with the time it's queued.
     /// </summary>
     public ValueTask SendLogMessageAsync(GuildLogMessageBase message, CancellationToken cancellationToken = default)
         => this.EnqueueAsync(message.ToMessage(timeProvider.GetUtcNow()), cancellationToken);
 
     /// <summary>
     ///     Builds and queues the log only when someone will see it. <paramref name="build" /> runs on the caller, never
-    ///     in the publisher, whose single reader would otherwise wait on every avatar and image download (LOG-2).
+    ///     in the publisher.
     /// </summary>
     public async ValueTask SendLogMessageAsync(GuildId guildId, GuildLogType type,
         Func<ValueTask<GuildLogMessageBase>> build, CancellationToken cancellationToken = default)
@@ -66,18 +62,17 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
 
     /// <summary>
     ///     Whether a log of this type would be posted: its module is on and it has a channel. Both are cache hits. A
-    ///     failed settings lookup counts as no: the publisher would make the same lookup and drop the log too.
+    ///     failed settings lookup counts as no.
     /// </summary>
     public async Task<bool> IsLoggedAsync(GuildId guildId, GuildLogType type,
         CancellationToken cancellationToken = default)
         => (await settingsModule.IsModuleEnabled(type.GetLogTypeModule(), guildId, cancellationToken))
-           // The gate's own rule (spec 1.4, section 3.9), not a default hiding a failure: see the summary.
            .Match(Succ: enabled => enabled, Fail: _ => false)
            && await settingsModule.IsLogChannelSet(type, guildId, cancellationToken);
 
     /// <summary>
     ///     Rejects further messages. The publisher calls this when the host stops. Messages still queued at that
-    ///     point are not posted, because stopping also cancels the publisher's read loop.
+    ///     point are not posted.
     /// </summary>
     internal void Complete() => this._channel.Writer.TryComplete();
 }

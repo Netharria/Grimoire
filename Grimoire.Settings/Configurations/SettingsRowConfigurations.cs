@@ -13,13 +13,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Grimoire.Settings.Configurations;
 
-/// <summary>Guild settings as versioned documents (TD-6, C13; spec 2.2, section 6.1).</summary>
+/// <summary>Guild settings as versioned documents.</summary>
 [ExcludeFromCodeCoverage]
 internal sealed class GuildSettingRowConfiguration : IEntityTypeConfiguration<GuildSettingRow>
 {
     public void Configure(EntityTypeBuilder<GuildSettingRow> builder)
     {
-        // Serves both reads: the latest version of one document, and the latest of each of a guild's documents.
         builder.HasKey(row => new { row.GuildId, row.Document, row.Version });
         builder.Property(row => row.GuildId).ValueGeneratedNever();
         builder.Property(row => row.Document).HasConversion<string>().HasMaxLength(32);
@@ -27,7 +26,6 @@ internal sealed class GuildSettingRowConfiguration : IEntityTypeConfiguration<Gu
         builder.Property(row => row.Value).HasColumnType("jsonb");
         builder.Property(row => row.SetBy);
 
-        // No check on Document's values: a new kind of document then needs no migration.
         builder.ToTable(table =>
         {
             table.HasCheckConstraint("CK_GuildSettings_Version", "\"Version\" >= 1");
@@ -36,7 +34,7 @@ internal sealed class GuildSettingRowConfiguration : IEntityTypeConfiguration<Gu
     }
 }
 
-/// <summary>The columns and rules the three state tables share (TD-1, TD-2).</summary>
+/// <summary>The columns and rules the three state tables share.</summary>
 internal static class ItemRowConfiguration
 {
     public const string InForce = "\"State\" IN ('Pending', 'Active')";
@@ -60,16 +58,14 @@ internal static class ItemRowConfiguration
                 value => value == null ? null : ModerationReason.FromDatabase(value))
             .HasMaxLength(1000);
 
-        // Q31, widened for TD-4: the expiry poll reads only what is in force, and a Pending item can expire too.
         builder.HasIndex(row => row.EndTime).HasDatabaseName($"IX_{table}_EndTime").HasFilter(InForce);
 
         builder.ToTable(t => t.HasCheckConstraint($"CK_{table}_State", StateRule));
     }
 
     /// <summary>
-    ///     The outbox's retry columns (TD-4; spec 3.4 section 6.1, spec 3.5 section 6.1), on every state table so the
-    ///     three read the same way. <paramref name="failures" /> is the <see cref="ItemFailure" /> names the table may
-    ///     hold. The default covers the legacy copy's rows.
+    ///     The outbox's retry columns, on every state table. <paramref name="failures" /> is the
+    ///     <see cref="ItemFailure" /> names the table may hold. <c>Attempts</c> defaults to 0.
     /// </summary>
     public static void ConfigureRetry<T>(this EntityTypeBuilder<T> builder, string table, params ItemFailure[] failures)
         where T : ItemRow
@@ -98,7 +94,6 @@ internal sealed class MuteRowConfiguration : IEntityTypeConfiguration<MuteRow>
 {
     public void Configure(EntityTypeBuilder<MuteRow> builder)
     {
-        // Each mute comes from exactly one sin, so the sin is its key.
         builder.HasKey(row => row.SinId);
         builder.Property(row => row.SinId).ValueGeneratedNever();
         builder.Property(row => row.UserId);
@@ -108,7 +103,6 @@ internal sealed class MuteRowConfiguration : IEntityTypeConfiguration<MuteRow>
         builder.ConfigureRetry("Mutes", ItemFailure.TargetGone, ItemFailure.RoleGone, ItemFailure.Refused,
             ItemFailure.Defect);
 
-        // A member has at most one mute in force.
         builder.HasIndex(row => new { row.GuildId, row.UserId })
             .HasDatabaseName("IX_Mutes_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);
     }
@@ -128,10 +122,8 @@ internal sealed class ChannelLockRowConfiguration : IEntityTypeConfiguration<Cha
             .HasConversion(value => value.Permissions, value => new PreviouslyDeniedPermissions(value));
         builder.ConfigureItem("ChannelLocks");
 
-        // A lock has no role to lose (spec 3.5, section 6.1).
         builder.ConfigureRetry("ChannelLocks", ItemFailure.TargetGone, ItemFailure.Refused, ItemFailure.Defect);
 
-        // At most one lock in force per channel. The GuildId prefix also serves IsChannelLocked's per-guild set.
         builder.HasIndex(row => new { row.GuildId, row.ChannelId })
             .HasDatabaseName("IX_ChannelLocks_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);
     }
@@ -147,8 +139,6 @@ internal sealed class ThreadLockRowConfiguration : IEntityTypeConfiguration<Thre
         builder.ConfigureReason();
         builder.ConfigureItem("ThreadLocks");
 
-        // A thread lock never retries; the columns are there so the three tables read the same way, and an Expired
-        // lock can record that its thread was deleted (spec 3.5, OQ-8).
         builder.ConfigureRetry("ThreadLocks", ItemFailure.TargetGone);
 
         builder.HasIndex(row => new { row.GuildId, row.ChannelId })

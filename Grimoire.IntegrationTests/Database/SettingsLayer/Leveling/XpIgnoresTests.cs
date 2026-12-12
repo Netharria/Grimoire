@@ -12,7 +12,7 @@ using LanguageExt;
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Leveling;
 
 /// <summary>
-///     The XP exclusions through the settings module, stored as one versioned document per guild (spec 2.5). The
+///     The XP exclusions through the settings module, stored as one versioned document per guild. The
 ///     matching itself is unit-tested in <c>CollectionChangeTests</c>; these pin the storage, the cache and the race.
 /// </summary>
 [Collection("Settings collection")]
@@ -50,7 +50,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
             TestContext.Current.CancellationToken))!.Version.ShouldBe(1);
     }
 
-    /// <summary>X-12: only what changed is returned, so the reply and the mod log name only that.</summary>
+    /// <summary>Only what changed is returned, so the reply and the mod log name only that.</summary>
     [Fact]
     public async Task AMixedWrite_ReturnsOnlyTheChanges()
     {
@@ -85,7 +85,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
             .ShouldBe([new XpTarget.Channel(_channelId)]);
     }
 
-    /// <summary>Spec 2.5: history is the document's versions, each with who and when.</summary>
+    /// <summary>History is the document's versions, each with who and when.</summary>
     [Fact]
     public async Task EachChange_IsAVersion_WithWhoMadeIt()
     {
@@ -130,7 +130,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     Spec 2.5: two moderators ignoring different members at once both land, and each write returns only its own
+    ///     Two moderators ignoring different members at once both land, and each write returns only its own
     ///     member, since what changed is decided against the version it replaced.
     /// </summary>
     [Fact]

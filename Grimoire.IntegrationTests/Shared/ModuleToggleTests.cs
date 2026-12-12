@@ -17,8 +17,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     The module-toggle matrix, section E of <c>docs/testing/09-cross-cutting.md</c>: what stops, and what keeps
-///     working, while a module is off (XC-74 to XC-91).
+///     The module-toggle matrix: what stops, and what keeps working, while a module is off.
 /// </summary>
 [Collection("Test collection")]
 public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -43,7 +42,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>XC-74: with Leveling off, messages earn nothing and /UserInfo leaves out the level fields.</summary>
+    /// <summary>With Leveling off, messages earn nothing and /UserInfo leaves out the level fields.</summary>
     [Fact]
     public async Task LevelingOff_EarnsNoXp_AndUserInfoHasNoLevelFields()
     {
@@ -61,7 +60,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     XC-91: the event reads the same cached module flag the commands do, so turning Leveling off after it was
+    ///     The event reads the same cached module flag the commands do, so turning Leveling off after it was
     ///     read stops XP straight away. The second sender has no timeout running.
     /// </summary>
     [Fact]
@@ -78,7 +77,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     XC-75 and XC-76: a nickname change while UserLog is off is neither stored nor logged. Once UserLog is back
+    ///     A nickname change while UserLog is off is neither stored nor logged. Once UserLog is back
     ///     on, the next change logs the value stored before it was turned off as "Before", not the one set while off.
     /// </summary>
     [Fact]
@@ -106,7 +105,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     XC-78: a message saved while MessageLog was on and deleted while it is off gets no delete entry and no log.
+    ///     A message saved while MessageLog was on and deleted while it is off gets no delete entry and no log.
     ///     Turning the log back on finds the row still there, with no delete entry.
     /// </summary>
     [Fact]
@@ -128,7 +127,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
             .AnyAsync(entry => entry.MessageId == new MessageId(messageId), Token)).ShouldBeFalse();
     }
 
-    /// <summary>XC-79: with Moderation off, a ban and unban from Discord's client are neither recorded nor logged.</summary>
+    /// <summary>With Moderation off, a ban and unban from Discord's client are neither recorded nor logged.</summary>
     [Fact]
     public async Task ModerationOff_ClientBanAndUnban_LeaveNoSinAndNoLog()
     {
@@ -146,7 +145,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>XC-82: turning Moderation off does not stop running mutes and locks from expiring and being logged.</summary>
+    /// <summary>Turning Moderation off does not stop running mutes and locks from expiring and being logged.</summary>
     [Fact]
     public async Task ModerationOff_MutesAndLocksStillExpire()
     {
@@ -171,7 +170,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         (await settingsContext.ChannelLocks.Where(channelLock => channelLock.State != "Active").CountAsync(Token)).ShouldBe(1);
     }
 
-    /// <summary>XC-85: with Commands off, a learned command answers neither its text trigger nor /Command.</summary>
+    /// <summary>With Commands off, a learned command answers neither its text trigger nor /Command.</summary>
     [Fact]
     public async Task CommandsOff_NeitherTheTextTriggerNorTheSlashCommandAnswers()
     {
@@ -191,7 +190,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         (await dbContext.CustomCommandUsages.AnyAsync(Token)).ShouldBeFalse();
     }
 
-    /// <summary>XC-87: with every module off, /Modules Set still posts to the mod log, which hangs on General.</summary>
+    /// <summary>With every module off, /Modules Set still posts to the mod log, which hangs on General.</summary>
     [Fact]
     public async Task EveryModuleOff_ModulesSet_IsStillLogged()
     {
@@ -204,7 +203,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
             embed["description"]?.GetValue<string>() == $"{this.Guild.Admin.MemberMention} Enabled Leveling");
     }
 
-    /// <summary>XC-88: a guild that was just added has no module rows, and every module reads as off.</summary>
+    /// <summary>A guild that was just added has no module rows, and every module reads as off.</summary>
     [Fact]
     public async Task NewGuild_HasNoModuleRows_AndEveryModuleIsOff()
     {

@@ -13,9 +13,8 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Settings.Services;
 
 /// <summary>
-///     The settings API for code that hasn't been ported yet (spec 3.1, section 2.5). The document methods are bridges
-///     over <see cref="ISettingsIO" />, so they share its cache with ported code, and a write through either is seen
-///     by both. The mute methods the unported callers still need stay on EF (spec 3.4); locks went with 3.5. Phase 5 deletes the bridge.
+///     The <c>Task</c>-based settings API. The document methods run over <see cref="ISettingsIO" />, so they share its
+///     cache with <c>Settings&lt;RT&gt;</c>, and a write through either is seen by both. The mute methods run on EF.
 /// </summary>
 public sealed partial class SettingsModule(
     ISettingsIO settings,
@@ -31,7 +30,7 @@ public sealed partial class SettingsModule(
         => this.Bridge(settings.Read<T>(guildId),
             $"Failed when retrieving the {T.Kind} settings for guild {guildId}", cancellationToken);
 
-    /// <summary>A guild's document with <paramref name="read" /> applied to it (spec 2.5).</summary>
+    /// <summary>A guild's document with <paramref name="read" /> applied to it.</summary>
     private async Task<Fin<TOut>> ReadDocument<T, TOut>(GuildId guildId, Func<T, TOut> read,
         CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
@@ -39,7 +38,7 @@ public sealed partial class SettingsModule(
 
     /// <summary>
     ///     Applies <paramref name="change" /> to the latest version of a document and stores the result as the next
-    ///     version (TD-6). A change that leaves the document as it was stores nothing. See <see cref="ISettingsIO.Update" />.
+    ///     version. A change that leaves the document as it was stores nothing. See <see cref="ISettingsIO.Update" />.
     /// </summary>
     private Task<Fin<Write<T>>> UpdateDocument<T>(
         GuildId guildId,
@@ -51,8 +50,8 @@ public sealed partial class SettingsModule(
             current => change(current).Map(updated => (updated, updated)), cancellationToken);
 
     /// <summary>
-    ///     <see cref="UpdateDocument{T}" />, where the change also says what it changed (spec 2.5). That result is
-    ///     worked out against the version the write replaces, so it is right even after a lost race.
+    ///     <see cref="UpdateDocument{T}" />, where the change also says what it changed. That result is worked out
+    ///     against the version the write replaces, so it is right even after a lost race.
     ///     <paramref name="failureMessage" /> is the <see cref="Unavailable" /> message for a defect.
     /// </summary>
     private Task<Fin<Write<TResult>>> UpdateDocument<T, TResult>(
@@ -69,10 +68,9 @@ public sealed partial class SettingsModule(
     private static partial void LogOperationFailure(ILogger logger, string message, Exception? ex);
 
     /// <summary>
-    ///     Runs a settings effect for an unported caller. An expected case passes through. A defect is logged and
-    ///     becomes <see cref="Unavailable" />, as before 3.1: the old reply helpers show an error's message, and a
-    ///     defect's is an exception's (spec 3.1, section 2.5). Ported code reads through <c>Settings&lt;RT&gt;</c> and
-    ///     sees the defect.
+    ///     Runs a settings effect for a <c>Task</c>-based caller. An expected case passes through, and a cancelled
+    ///     <paramref name="cancellationToken" /> gives <c>Errors.Cancelled</c>. A defect is logged and becomes
+    ///     <see cref="Unavailable" /> with <paramref name="failureMessage" />.
     /// </summary>
     private async Task<Fin<T>> Bridge<T>(IO<T> operation, string failureMessage, CancellationToken cancellationToken)
     {
@@ -104,8 +102,8 @@ public sealed partial class SettingsModule(
     }
 
     /// <summary>
-    ///     The IO edge for the EF code that remains (mutes and locks, until 3.4 and 3.5): a thrown exception becomes
-    ///     <see cref="Unavailable" />, with the exception kept for the log (Q1).
+    ///     The IO edge for the EF code: a thrown exception becomes <see cref="Unavailable" />, with the exception kept
+    ///     for the log.
     /// </summary>
     private async Task<Fin<T>> ExecuteSafelyAsync<T>(
         Func<CancellationToken, Task<Fin<T>>> operation,

@@ -7,7 +7,7 @@
 
 namespace Grimoire.Features.Shared.PluralKit;
 
-/// <summary>What PluralKit says about a message that was just deleted, from the delete handler's side (spec 1.5, 3.2).</summary>
+/// <summary>What PluralKit says about a message that was just deleted, from the delete handler's side.</summary>
 public abstract record ProxyLookup
 {
     private ProxyLookup()
@@ -24,8 +24,7 @@ public abstract record ProxyLookup
     public sealed record ReplacedByProxy(ProxiedMessageLink Link) : ProxyLookup;
 
     /// <summary>
-    ///     As above, but PluralKit sent no system or member: the member was deleted (Q37). Log nothing and save no link,
-    ///     since <see cref="ProxiedMessageLink" /> keeps both ids required.
+    ///     As above, but PluralKit sent no system or member: the member was deleted. Log nothing and save no link.
     /// </summary>
     public sealed record ReplacedByProxyOfDeletedMember(MessageId Proxy) : ProxyLookup;
 
@@ -33,13 +32,10 @@ public abstract record ProxyLookup
     public sealed record IsTheProxy : ProxyLookup;
 }
 
-/// <summary>Which deletes are worth asking PluralKit about (spec 1.5, section 3.3).</summary>
+/// <summary>Which deletes are worth asking PluralKit about.</summary>
 public static class PluralKitWindow
 {
-    /// <summary>
-    ///     PluralKit deletes an original within a second or two of posting the proxy, so a delete of an older message
-    ///     isn't PluralKit's. Well inside the 30 minutes PluralKit answers for originals.
-    /// </summary>
+    /// <summary>The oldest a deleted message may be for PluralKit to be asked about it.</summary>
     public static readonly TimeSpan Age = TimeSpan.FromSeconds(60);
 
     /// <summary>True up to and including <see cref="Age" />, and for a creation time ahead of the clock.</summary>

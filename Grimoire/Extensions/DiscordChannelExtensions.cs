@@ -14,7 +14,7 @@ public static class DiscordChannelExtensions
     /// <summary>How far back a filtered purge looks. Unfiltered purges read exactly the number they're asked to delete.</summary>
     private const int FilteredPurgeScanLimit = 1000;
 
-    /// <summary>Stops a message from reaching Discord's 14-day bulk delete limit between being read and being deleted.</summary>
+    /// <summary>How far inside Discord's 14-day bulk delete limit a message must be to be purged.</summary>
     private static readonly TimeSpan _bulkDeleteAgeMargin = TimeSpan.FromMinutes(5);
 
     public static async Task<int> PurgeMessagesAsync(
@@ -29,7 +29,6 @@ public static class DiscordChannelExtensions
             .Where(filter ?? (_ => true))
             .Take(count)
             .ToArrayAsync();
-        // Bulk delete takes 2 to 100 messages, so a chunk of one is deleted on its own.
         foreach (var messageChunk in messages.Chunk(100))
             if (messageChunk.Length == 1)
                 await messageChunk[0].DeleteAsync(reason);

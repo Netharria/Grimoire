@@ -13,7 +13,7 @@ using LanguageExt;
 
 namespace Grimoire.Functional.PluralKit;
 
-/// <summary>What went wrong with a PluralKit lookup. Decides the retry, the log level and the alert (spec 1.5, 3.4).</summary>
+/// <summary>What went wrong with a PluralKit lookup. Decides the retry, the log level and the alert.</summary>
 public enum PluralKitProblem
 {
     /// <summary>A 5xx, a timeout or a lost connection. Retried; logged at Information.</summary>
@@ -30,7 +30,7 @@ public enum PluralKitProblem
 
     /// <summary>
     ///     401, 403, 400, or a 404 without PluralKit's code 20006: the token, the user agent or the endpoint is wrong.
-    ///     It won't fix itself, so Warning and a Warning alert.
+    ///     Not retried; Warning, and a Warning alert.
     /// </summary>
     Refused,
 
@@ -57,7 +57,7 @@ public sealed class PluralKitCallException : Exception
 
     public PluralKitProblem Problem { get; }
 
-    /// <summary>The HTTP status PluralKit answered with; null when there was no answer. A span tag (spec 1.6).</summary>
+    /// <summary>The HTTP status PluralKit answered with; null when there was no answer. A span tag.</summary>
     public int? Status { get; }
 
     /// <summary>Worth asking again: an outage or a rate limit.</summary>
@@ -65,8 +65,8 @@ public sealed class PluralKitCallException : Exception
 }
 
 /// <summary>
-///     The one place a PluralKit answer or exception becomes a value (spec 1.5, section 3.4). Pure: the live capability
-///     reads the response, this decides.
+///     The one place a PluralKit answer or exception becomes a value. Pure: the live capability reads the response,
+///     this decides.
 /// </summary>
 internal static class PluralKitErrors
 {
@@ -96,13 +96,15 @@ internal static class PluralKitErrors
         };
     }
 
-    /// <summary>An exception from the call itself. Cancellation by the run's own token is <c>Errors.Cancelled</c>.</summary>
+    /// <summary>
+    ///     An exception from the call itself. Cancellation by the run's own token is <c>Errors.Cancelled</c>; any other
+    ///     cancellation is HttpClient's own timeout, an <see cref="PluralKitProblem.Outage" />.
+    /// </summary>
     public static Error Classify(Exception exception, CancellationToken token) =>
         token.IsCancellationRequested
             ? Errors.Cancelled
             : exception switch
             {
-                // Not our token, so HttpClient's own timeout.
                 OperationCanceledException or TimeoutException or HttpRequestException or IOException
                     or SocketException => Failure(PluralKitProblem.Outage,
                         $"failed: no response (timeout or connection)", exception),
@@ -150,10 +152,12 @@ internal static class PluralKitErrors
     private static Fin<Option<PluralKitMessage>> Fail(PluralKitProblem problem, string what, HttpStatusCode status) =>
         Fin.Fail<Option<PluralKitMessage>>(Failure(problem, what, null, (int)status));
 
+    /// <summary>
+    ///     An <see cref="PluralKitProblem.Unexpected" /> problem is a defect, whose exception's message is the
+    ///     description. Any other is an <see cref="Unavailable" />.
+    /// </summary>
     private static Error Failure(PluralKitProblem problem, string what, Exception? exception, int? status = null) =>
         problem is PluralKitProblem.Unexpected
-            // A defect keeps the description as the exception's own message: language-ext rebuilds an exceptional
-            // error from its exception while an effect runs (spec 1.4, section 3.13).
             ? Error.New(new PluralKitCallException(Describe(what), problem, exception, status))
             : Outage(problem, what, Optional(exception), status);
 

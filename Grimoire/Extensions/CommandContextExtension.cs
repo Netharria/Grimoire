@@ -26,7 +26,7 @@ public static partial class CommandContextExtension
 
         /// <summary>
         ///     Defers the reply, privately when <paramref name="isPrivate" />. False when that can't be done: a text
-        ///     command has no private reply, so it should get none.
+        ///     command has no private reply.
         /// </summary>
         public async ValueTask<bool> TryDeferAsync(bool isPrivate)
         {
@@ -55,7 +55,6 @@ public static partial class CommandContextExtension
                     {
                         Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
                     } slashCommandContext
-                    // The initial response and a new text reply create something: never retried (Q25).
                     => slashCommandContext.RespondAsync(embed, ephemeral),
                 TextCommandContext { Response: null }
                     => ctx.RespondAsync(embed),
@@ -67,7 +66,6 @@ public static partial class CommandContextExtension
         public async ValueTask FollowUpAsync(DiscordColor color, string message, string title, bool ephemeral)
         {
             var embed = BuildReplyEmbed(color, message, title);
-            // A follow-up is a new message: never retried (Q25).
             _ = ctx is SlashCommandContext slashCommandContext
                 ? await slashCommandContext.FollowupAsync(embed, ephemeral)
                 : await ctx.FollowupAsync(embed);
@@ -75,8 +73,8 @@ public static partial class CommandContextExtension
 
         /// <summary>
         ///     Sends an answer too long for one message: the first page is the reply, and every later page a follow-up
-        ///     with the same visibility. Replying again would edit the first reply, leaving only the last page (KI-30,
-        ///     KI-113). For one message with page buttons, use <c>PagedReplyExtensions.ReplyPagesAsync</c>.
+        ///     with the same visibility. For one message with page buttons, use
+        ///     <c>PagedReplyExtensions.ReplyPagesAsync</c>.
         /// </summary>
         public async ValueTask ReplyWithFollowUpsAsync(DiscordColor color, IEnumerable<string> pages, string title,
             bool ephemeral)
@@ -101,8 +99,8 @@ public static partial class CommandContextExtension
         }
 
         /// <summary>
-        ///     Replies so only the invoker sees it. A deferred response keeps the visibility it was deferred with, and a
-        ///     follow-up sent straight after a defer just edits that response, so the deferred response is deleted first.
+        ///     Replies so only the invoker sees it. A deferred slash command response is deleted first and the reply
+        ///     sent as an ephemeral follow-up.
         /// </summary>
         private async ValueTask SendPrivateResponseAsync(DiscordColor color, string message)
         {
@@ -128,7 +126,7 @@ public static partial class CommandContextExtension
 
         /// <summary>
         ///     Replies to a settings change and runs <paramref name="onSaved" />, usually the mod log entry, only if it
-        ///     saved. Setting the value it already has counts as saved, so repeating a command still replies normally.
+        ///     saved. Setting the value it already has counts as saved: repeating a command replies normally.
         /// </summary>
         public Task ReplyResultAsync<T>(Fin<Write<T>> result, string reply, Func<ValueTask>? onSaved = null,
             DiscordColor? color = null)
@@ -159,14 +157,14 @@ public static partial class CommandContextExtension
             };
 
         /// <summary>
-        ///     The guild the command ran in, for commands under <c>[RequireGuild]</c>. That check has already refused a
-        ///     command outside a guild, so a null guild here is a bug in the command's attributes.
+        ///     The guild the command ran in, for commands under <c>[RequireGuild]</c>. Throws
+        ///     <see cref="InvariantViolationException" /> when the command ran outside a guild.
         /// </summary>
         public DiscordGuild RequiredGuild
             => ctx.Guild ?? throw new InvariantViolationException(
                 $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild].");
 
-        /// <summary>The member who ran the command. The same contract as <see cref="RequiredGuild" />.</summary>
+        /// <summary>The member who ran the command. The same contract as <c>RequiredGuild</c>.</summary>
         public DiscordMember RequiredMember
             => ctx.Member ?? throw new InvariantViolationException(
                 $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild].");
@@ -188,7 +186,6 @@ public static partial class CommandContextExtension
             .WithTimestamp(timeStamp ?? DateTime.UtcNow)
             .Build();
 
-    // These commands finish normally as far as the command handler can tell, so this is where users hitting problems shows up.
     [LoggerMessage(LogLevel.Information, "Command {Command} rejected in guild {GuildId}: {Reason}")]
     private static partial void LogUserFacingError(ILogger logger, string command, ulong? guildId, string reason);
 }

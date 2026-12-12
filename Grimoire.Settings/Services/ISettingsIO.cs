@@ -11,9 +11,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.Settings.Services;
 
 /// <summary>
-///     Guild settings documents, cached (spec 3.1). <c>Settings&lt;RT&gt;</c> is the API features use; the live
-///     implementation is <c>LiveSettingsIO</c> in Grimoire. It lives here, not with the other capabilities, because
-///     the bridge (<see cref="SettingsModule" />) depends on it and this project can't reference Grimoire.
+///     Guild settings documents, cached. <c>Settings&lt;RT&gt;</c> is the API features use; the live implementation is
+///     <c>LiveSettingsIO</c> in Grimoire.
 /// </summary>
 public interface ISettingsIO
 {

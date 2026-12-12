@@ -16,14 +16,11 @@ public sealed record LevelingSettingEntry(
     XpGainAmount Amount)
 {
     /// <summary>
-    ///     The level for this much XP: one more than the number of thresholds it has reached. The thresholds never
-    ///     go down, so a binary search finds that count in about 70 steps for any XP, however absurd. Counting up one
-    ///     level at a time would take billions of steps for a huge award and freeze the bot; an estimate to skip
-    ///     ahead could land past the answer for small Base and Modifier.
+    ///     The level for this much XP: one more than the number of thresholds it has reached, at most
+    ///     <see cref="int.MaxValue" />. A binary search finds it in about 70 steps for any XP.
     /// </summary>
     public int GetLevelFromXp(long xp)
     {
-        // Find the first step whose threshold is above the XP. Widen the range until it holds one, then halve it.
         long high = 1;
         while (!this.IsAbove(high, xp))
         {
@@ -46,8 +43,8 @@ public sealed record LevelingSettingEntry(
     }
 
     /// <summary>
-    ///     Whether the XP threshold at <paramref name="step" /> is above <paramref name="xp" />. Worked out in 128 bits,
-    ///     since at the extremes the threshold doesn't fit in a long.
+    ///     Whether the XP threshold at <paramref name="step" /> is above <paramref name="xp" />. Worked out in 128 bits:
+    ///     at the extremes the threshold doesn't fit in a long.
     /// </summary>
     private bool IsAbove(long step, long xp)
         => Base.Value + (Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step > xp;

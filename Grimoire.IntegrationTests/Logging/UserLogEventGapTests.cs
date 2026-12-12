@@ -13,8 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     The user-log cases <see cref="UserLogTests" /> leaves out (backlog A-45): sections J and K of
-///     <c>docs/testing/05-logging.md</c>. Every user log points at the guild's <c>#modlog</c> unless a case says
+///     The join, leave, nickname, username and avatar cases <see cref="UserLogTests" /> leaves out. Every user log points at the guild's <c>#modlog</c> unless a case says
 ///     otherwise.
 /// </summary>
 [Collection("Test collection")]
@@ -25,7 +24,6 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     private static readonly GuildLogType[] _userLogTypes =
         [GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated, GuildLogType.AvatarUpdated];
 
-    // GrimoireColor.Green, Yellow and Red as Discord receives them.
     private const int Green = 0x008000;
     private const int Yellow = 0xFFBA08;
     private const int Red = 0xA30000;
@@ -50,7 +48,6 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         await this.ConfigureUserLogAsync(this.Guild);
         if (this._bot.SecondGuild is { } second)
             await this.ConfigureUserLogAsync(second);
-        // The startup sync stores the invites and then the history. A join before then has no invites to match.
         await GrimoireTestBot.EventuallyAsync(this.NicknameRowsAsync,
             rows => rows >= this.Guild.Members.Count * (secondGuild ? 2 : 1));
     }
@@ -70,9 +67,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             channel is null ? null : new ChannelId(channel.Id))).ShouldBeSetOrUnchanged();
     }
 
-    // ── J. Join and leave ─────────────────────────────────────────────────────
-
-    /// <summary>LOG-140: the invite's count after the join, its creator, and a green embed for an old account.</summary>
+    /// <summary>The invite's count after the join, its creator, and a green embed for an old account.</summary>
     [Fact]
     public async Task LOG140_AJoin_ShowsTheInviteWithItsNewCountAndCreator_InGreen()
     {
@@ -91,8 +86,8 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     LOG-142 (KI-67): without Manage Server the bot can't tell which invite was used, so the join log should
-    ///     say so. It reads "Vanity Invite" instead whenever the guild has a vanity URL.
+    ///     Without Manage Server the bot can't tell which invite was used, and the join log says so, even when the guild
+    ///     has a vanity URL.
     /// </summary>
     [Fact(Skip = "Fails: an unknown invite reads \"Vanity Invite\" whenever the guild has a vanity URL, even without Manage Server. KI-67")]
     public async Task LOG142_WithoutManageServer_AVanityGuildsJoin_IsAnUnknownInvite()
@@ -112,12 +107,11 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         Field(await this.WaitForLogAsync("User Joined", this.Guild.User1), "Invite Used").ShouldBe("Unknown Invite");
     }
 
-    /// <summary>LOG-143: an account under 7 days old makes the embed yellow and adds a "New Account" field.</summary>
+    /// <summary>An account under 7 days old makes the embed yellow and adds a "New Account" field.</summary>
     [Fact]
     public async Task LOG143_ANewAccountsJoin_IsYellow_WithANewAccountField()
     {
         await this.StartAsync();
-        // A snowflake minted now dates the account to now.
         var newcomer = new FakeUser(this._bot.NextSnowflake(), "newcomer");
         this._bot.Gateway.Dispatch("GUILD_MEMBER_ADD", new JsonObject
         {
@@ -138,7 +132,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         Field(embed, "New Account").ShouldStartWith("Created <t:");
     }
 
-    /// <summary>LOG-147: a member with no roles leaves with "Roles[0]": "None", in red.</summary>
+    /// <summary>A member with no roles leaves with "Roles[0]": "None", in red.</summary>
     [Fact]
     public async Task LOG147_AMemberWithNoRoles_LeavesWithRolesNone()
     {
@@ -151,7 +145,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         embed["color"]!.GetValue<int>().ShouldBe(Red);
     }
 
-    /// <summary>LOG-148: a kick shows as a plain leave, with nothing marking it as a kick.</summary>
+    /// <summary>A kick shows as a plain leave, with nothing marking it as a kick.</summary>
     [Fact]
     public async Task LOG148_AKick_IsLoggedAsAPlainLeave()
     {
@@ -166,7 +160,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         embed.ToJsonString().ShouldNotContain("kick", Case.Insensitive);
     }
 
-    /// <summary>LOG-149: with only the join log off, a join posts nothing while a leave still logs.</summary>
+    /// <summary>With only the join log off, a join posts nothing while a leave still logs.</summary>
     [Fact]
     public async Task LOG149_WithTheJoinLogOff_AJoinPostsNothing()
     {
@@ -180,7 +174,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LoggedWithinAsync("User Joined", _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>LOG-151: a join log in a channel the bot can't post in is reported in the mod log.</summary>
+    /// <summary>A join log in a channel the bot can't post in is reported in the mod log.</summary>
     [Fact]
     public async Task LOG151_AJoinLogTheBotCannotPostIn_IsReportedInTheModLog()
     {
@@ -195,9 +189,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             $"I could not post in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
     }
 
-    // ── K. Nickname, username and avatar changes ──────────────────────────────
-
-    /// <summary>LOG-162: clearing a nickname logs Before "Uno", After "`None`", and stores a row with no nickname.</summary>
+    /// <summary>Clearing a nickname logs Before "Uno", After "`None`", and stores a row with no nickname.</summary>
     [Fact]
     public async Task LOG162_ClearingANickname_IsLoggedAsNone_AndStored()
     {
@@ -214,7 +206,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         newest.ShouldNotBeNull().DisplayName.ShouldBeNull();
     }
 
-    /// <summary>LOG-163: a change of case only is not a nickname change.</summary>
+    /// <summary>A change of case only is not a nickname change.</summary>
     [Fact]
     public async Task LOG163_ACaseOnlyNicknameChange_IsNeitherLoggedNorStored()
     {
@@ -229,14 +221,12 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     LOG-166 (KI-68): usernames are global, so one change should be logged in every guild the member shares with
-    ///     the bot, and stored once. Each guild's update writes its own row.
+    ///     A username is global: one change is logged in every guild the member shares with the bot, and stored once.
     /// </summary>
     [Fact(Skip = "Fails: one username change writes a UsernameHistory row per guild. KI-68")]
     public async Task LOG166_AUsernameChangeSeenInTwoGuilds_IsLoggedInBoth_AndStoredOnce()
     {
         await this.StartAsync(secondGuild: true);
-        // The handler ignores history newer than two seconds, to skip the rows the startup sync just wrote.
         await Task.Delay(TimeSpan.FromSeconds(2.5), Token);
 
         this.UpdateUser(this.Guild, this.Guild.User1, "renamed", "renamed");
@@ -249,8 +239,8 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     LOG-166 (KI-68): the second guild's update can arrive later, for example after a reconnect. Its guild should
-    ///     still be told. The first guild's new row already matches, so nothing is logged there.
+    ///     When the second guild's update arrives later, for example after a reconnect, that guild is still told.
+    ///     The first guild's new row already matches, so nothing more is logged there.
     /// </summary>
     [Fact(Skip = "Fails: a guild whose update arrives more than 2 seconds after the first logs nothing. KI-68")]
     public async Task LOG166_AUsernameChangeReachingTheSecondGuildLater_IsStillLoggedThere()
@@ -268,7 +258,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         Field(embed, "After").ShouldBe("renamed");
     }
 
-    /// <summary>LOG-167: display names (global names) aren't tracked, so changing only that does nothing.</summary>
+    /// <summary>Display names (global names) aren't tracked: changing only that does nothing.</summary>
     [Fact]
     public async Task LOG167_ADisplayNameOnlyChange_IsNeitherLoggedNorStored()
     {
@@ -282,7 +272,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     LOG-173: when Discord refuses the avatar log's post (403, as for a channel without Attach Files), the guild
+    ///     When Discord refuses the avatar log's post (403, as for a channel without Attach Files), the guild
     ///     hears about it in the mod log, and the avatar is still stored.
     /// </summary>
     [Fact]
@@ -302,8 +292,6 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         (await dbContext.Avatars.Where(row => row.UserId == new UserId(this.Guild.User1.Id)).ToListAsync(Token))
             .ShouldContain(row => row.FileName.Value.Contains(hash));
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     /// <summary>A <c>GUILD_MEMBER_UPDATE</c> in any guild with a new username and display (global) name.</summary>
     private void UpdateUser(FakeGuild guild, FakeUser user, string username, string globalName)

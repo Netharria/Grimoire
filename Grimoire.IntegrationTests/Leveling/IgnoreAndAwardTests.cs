@@ -14,7 +14,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     The leveling <c>/Ignore</c> Add, Remove and View, and <c>/Award</c> and <c>/Reclaim</c> (backlog A-28). Ignore's
+///     The leveling <c>/Ignore</c> Add, Remove and View, and <c>/Award</c> and <c>/Reclaim</c>. Ignore's
 ///     options are mentionable, named <c>items_N</c> for Add and <c>item_N</c> for Remove.
 /// </summary>
 [Collection("Test collection")]
@@ -39,10 +39,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── /Ignore ───────────────────────────────────────────────────────────────
-
     /// <summary>Ignoring a member stops their XP, and it's stored and logged.</summary>
-    /// <remarks>Cases: LVL-120.</remarks>
     [Fact]
     public async Task IgnoreAdd_StopsXp_AndIsLogged()
     {
@@ -59,7 +56,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.XpOfAsync(this.Guild.User1, expectAtLeast: 1, _nothingHappensWindow)).ShouldBe(0);
     }
 
-    /// <remarks>Cases: LVL-124.</remarks>
     [Fact]
     public async Task IgnoreRemove_LetsXpThroughAgain()
     {
@@ -72,7 +68,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.XpOfAsync(this.Guild.User1, expectAtLeast: 1)).ShouldBeGreaterThan(0);
     }
 
-    /// <remarks>Cases: LVL-124.</remarks>
     [Fact]
     public async Task IgnoreRemove_SaysWhatIsNoLongerIgnored()
     {
@@ -82,7 +77,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             .ShouldBe($"<@{this.Guild.User1.Id}> are no longer ignored for xp gain.");
     }
 
-    /// <summary>Review X-12: adding what's already ignored changes nothing, says so, and isn't logged.</summary>
+    /// <summary>Adding what's already ignored changes nothing, says so, and isn't logged.</summary>
     [Fact]
     public async Task IgnoreAdd_OfAnIgnoredItem_SaysSo_AndSavesNothing()
     {
@@ -99,7 +94,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             .ShouldBe(1);
     }
 
-    /// <summary>Review X-12: with a mix, only the real changes are saved and logged, and the rest are named.</summary>
+    /// <summary>With a mix, only the real changes are saved and logged, and the rest are named.</summary>
     [Fact]
     public async Task IgnoreAdd_WithSomeAlreadyIgnored_ReportsBoth()
     {
@@ -115,7 +110,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(2);
     }
 
-    /// <summary>Review X-12: removing what isn't ignored changes nothing and says so.</summary>
+    /// <summary>Removing what isn't ignored changes nothing and says so.</summary>
     [Fact]
     public async Task IgnoreRemove_OfAnItemNotIgnored_SaysSo_AndSavesNothing()
     {
@@ -126,12 +121,10 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(0);
     }
 
-    /// <remarks>Cases: LVL-128.</remarks>
     [Fact]
     public async Task IgnoreView_WithNothingIgnored_SaysSo()
         => (await this.IgnoreAsync("view")).Description.ShouldBe("This server does not have any ignored channels, roles or users.");
 
-    /// <remarks>Cases: LVL-127.</remarks>
     [Fact]
     public async Task IgnoreView_ListsChannelsRolesAndUsers()
     {
@@ -150,8 +143,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         reply.Description.ShouldContain($"**Users**\n<@{this.Guild.User1.Id}>");
     }
 
-    /// <summary>X-3: one item per line, so the paginator can split a long list across pages.</summary>
-    /// <remarks>Cases: LVL-130.</remarks>
+    /// <summary>One item per line: the paginator splits a long list across pages.</summary>
     [Fact]
     public async Task IgnoreView_WithHundredsOfItems_IsSplitAcrossPages()
     {
@@ -166,8 +158,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>Discord's mentionable options only offer users and roles, so channels get their own optional option.</summary>
-    /// <remarks>Cases: LVL-121.</remarks>
+    /// <summary>Add and Remove have their own optional channel option, besides the mentionable ones.</summary>
     [Theory]
     [InlineData("add")]
     [InlineData("remove")]
@@ -181,7 +172,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         options.ShouldAllBe(option => option!["required"] == null || !option["required"]!.GetValue<bool>());
     }
 
-    /// <remarks>Cases: LVL-121, LVL-125.</remarks>
     [Fact]
     public async Task Ignore_AChannel_CanBeAddedAndRemoved()
     {
@@ -195,21 +185,16 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.Settings.GetAllIgnoredItems(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: LVL-122.</remarks>
     [Fact]
     public async Task IgnoreAdd_WithNothingSelected_SaysSo()
         => (await this.IgnoreAsync("add")).Description.ShouldBe("Could not parse any ids from the submitted values.");
 
-    /// <remarks>Cases: LVL-132 (Add only).</remarks>
     [Fact]
     public async Task IgnoreAdd_ByAMemberWithoutManageGuild_IsRefused()
         => (await this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Moderator,
                 SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.User1))))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
-    // ── /Award and /Reclaim ───────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-140.</remarks>
     [Fact]
     public async Task Award_AddsXp_AndIsLogged()
     {
@@ -225,7 +210,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: LVL-147 (Amount, 20), LVL-148 (Amount, 80), LVL-149 (All).</remarks>
     [Theory]
     [InlineData(XpOption.Amount, 20, 20, 30)]
     [InlineData(XpOption.Amount, 80, 50, 0)]
@@ -238,7 +222,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         reply.Description.ShouldBe($"{taken} xp has been taken from {this.Guild.User1.Mention}.");
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(left);
-        // Review P-2: who took it is kept.
         await using (var dbContext = database.CreateDbContext())
             (await dbContext.XpHistory.OfType<ReclaimedXp>().SingleAsync(Token)).ModeratorId
                 .ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
@@ -246,12 +229,10 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             == $"{taken} xp has been taken from {this.Guild.User1.Mention} by {this.Guild.Moderator.MemberMention}.");
     }
 
-    /// <remarks>Cases: LVL-152.</remarks>
     [Fact]
     public async Task Reclaim_FromAMemberWithNoXp_SaysSo()
         => (await this.ReclaimAsync(XpOption.All, 0)).Description.ShouldBe($"{this.Guild.User1.Mention} has no xp to take.");
 
-    /// <remarks>Cases: LVL-151.</remarks>
     [Fact]
     public async Task Reclaim_AnAmountOfZero_IsRejected()
     {
@@ -261,7 +242,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(50);
     }
 
-    /// <remarks>Cases: LVL-155.</remarks>
     [Theory]
     [InlineData("award")]
     [InlineData("reclaim")]

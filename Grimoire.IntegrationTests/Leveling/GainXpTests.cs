@@ -15,7 +15,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>GainUserXp</c> (backlog A-25). A member's message earns XP once per timeout period, unless the member, one of
+///     <c>GainUserXp</c>. A member's message earns XP once per timeout period, unless the member, one of
 ///     their roles or the channel is ignored. Crossing a level posts to the leveling log, and reaching a reward's level
 ///     grants its role, DMs its message and logs it. The leveling log points at <c>#modlog</c>. With the default
 ///     scaling base of 15, the first level-up is at 15 XP.
@@ -52,10 +52,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Earning XP ────────────────────────────────────────────────────────────
-
     /// <summary>A message earns the configured amount, with a timeout that ends one timeout period later.</summary>
-    /// <remarks>Cases: LVL-01.</remarks>
     [Fact]
     public async Task AMessage_EarnsXp_WithATimeout()
     {
@@ -67,7 +64,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: LVL-02.</remarks>
     [Fact]
     public async Task ASecondMessage_DuringTheTimeout_EarnsNothing()
     {
@@ -80,10 +76,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>Messages from bots, from ignored members, roles and channels, and with the module off, earn nothing.</summary>
-    /// <remarks>
-    ///     Cases: LVL-05 (bot), LVL-08 (ignored member), LVL-09 (ignored role), LVL-10 (ignored channel), LVL-13
-    ///     (module off).
-    /// </remarks>
     [Theory]
     [InlineData("bot")]
     [InlineData("ignored member")]
@@ -112,7 +104,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>An ignored channel doesn't stop XP in other channels.</summary>
-    /// <remarks>Cases: LVL-10.</remarks>
     [Fact]
     public async Task AnIgnoredChannel_DoesNotAffectOtherChannels()
     {
@@ -126,9 +117,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
     }
 
-    // ── Levels and rewards ────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-14.</remarks>
     [Fact]
     public async Task CrossingALevel_PostsToTheLevelingLog()
     {
@@ -141,7 +129,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         embed["footer"]!["text"]!.GetValue<string>().ShouldBe(this.Guild.User1.Id.ToString());
     }
 
-    /// <remarks>Cases: LVL-15.</remarks>
     [Fact]
     public async Task StayingOnALevel_PostsNothing()
     {
@@ -152,7 +139,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>Reaching a reward's level grants the role, DMs the reward message, and logs it.</summary>
-    /// <remarks>Cases: LVL-30.</remarks>
     [Fact]
     public async Task ReachingARewardLevel_GrantsTheRole_DmsTheMessage_AndLogsIt()
     {
@@ -170,10 +156,8 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     X-4: only "\n" is turned into a line break. Any other backslash is kept: Regex.Unescape threw on \o/ and
-    ///     lost the DM, and it stripped Markdown escapes.
+    ///     Only "\n" is turned into a line break. Any other backslash is kept, including Markdown escapes.
     /// </summary>
-    /// <remarks>Cases: LVL-30.</remarks>
     [Fact]
     public async Task ARewardMessageWithBackslashes_IsSentAsWritten_ExceptForLineBreaks()
     {
@@ -188,7 +172,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>A reward for a higher level isn't granted yet.</summary>
-    /// <remarks>Cases: LVL-31.</remarks>
     [Fact]
     public async Task ARewardForAHigherLevel_IsNotGrantedYet()
     {
@@ -203,7 +186,6 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>A reward role above the bot's top role is reported as a setup problem.</summary>
-    /// <remarks>Cases: LVL-37.</remarks>
     [Fact]
     public async Task ARewardRoleTheBotCannotGrant_IsReported()
     {
@@ -217,8 +199,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.HigherRoleId);
     }
 
-    /// <summary>When the role couldn't be granted, the log shouldn't say the member earned it.</summary>
-    /// <remarks>Cases: LVL-37.</remarks>
+    /// <summary>When the role couldn't be granted, the log doesn't say the member earned it.</summary>
     [Fact]
     public async Task ARewardRoleTheBotCannotGrant_IsNotLoggedAsEarned()
     {
@@ -232,11 +213,10 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     X-2: a reward whose role was deleted is removed, recorded as removed by the bot, and reported once as a
+    ///     A reward whose role was deleted is removed, recorded as removed by the bot, and reported once as a
     ///     setup problem. That happens even when nobody has reached its level yet, and the other rewards are still
     ///     granted.
     /// </summary>
-    /// <remarks>Cases: LVL-41.</remarks>
     [Fact]
     public async Task ARewardForADeletedRole_IsRemoved_TheModeratorsAreTold_AndTheOthersAreGranted()
     {
@@ -259,13 +239,11 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.Settings.GetLevelingRewardsAsync(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed()
             .Select(reward => reward.RoleId).ShouldBe([new RoleId(this.Guild.KickerRoleId)]);
         await using var settingsContext = database.CreateSettingsDbContext();
-        // Spec 2.5: the removal is a new version of the rewards document, written by the bot.
         (await SettingsRows.LatestDocument(settingsContext, this.GuildId, SettingsDocument.Rewards,
             TestContext.Current.CancellationToken))!.SetBy.ShouldBe(new ModeratorId(this.Guild.Bot.Id));
     }
 
-    /// <summary>X-2: once removed, the reward for a deleted role isn't removed or reported again.</summary>
-    /// <remarks>Cases: LVL-42.</remarks>
+    /// <summary>Once removed, the reward for a deleted role isn't removed or reported again.</summary>
     [Fact]
     public async Task ARewardForADeletedRole_IsOnlyRemovedOnce()
     {
@@ -284,16 +262,13 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
             .Count(request => request.Body?.Contains("level rewards were removed", StringComparison.Ordinal) == true).ShouldBe(1);
         await using var settingsContext = database.CreateSettingsDbContext();
-        // One version to add the reward and one to remove it (spec 2.5).
         (await SettingsRows.LatestDocument(settingsContext, this.GuildId, SettingsDocument.Rewards,
             TestContext.Current.CancellationToken))!.Version.ShouldBe(2);
     }
 
     /// <summary>
-    ///     X-1: a member with a managed role, such as Server Booster, still gets their reward. Granting the whole role
-    ///     list would include the managed role, which DSharpPlus refuses.
+    ///     A member with a managed role, such as Server Booster, still gets their reward.
     /// </summary>
-    /// <remarks>Cases: LVL-40.</remarks>
     [Fact]
     public async Task AMemberWithAManagedRole_StillEarnsTheReward()
     {
@@ -314,8 +289,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>X-1: a reward role the bot can't grant is reported, and the other rewards are still granted.</summary>
-    /// <remarks>Cases: LVL-39.</remarks>
+    /// <summary>A reward role the bot can't grant is reported, and the other rewards are still granted.</summary>
     [Fact]
     public async Task ARewardTheBotCannotGrant_DoesNotBlockTheOthers()
     {
@@ -333,10 +307,9 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     X-2: setup problems are shown once a day per problem, but a removal is a different problem from the last one,
-    ///     so a second removal on the same day is still shown.
+    ///     Setup problems are shown once a day per problem, but each removal is a different problem: a second removal on
+    ///     the same day is still shown.
     /// </summary>
-    /// <remarks>Cases: LVL-42.</remarks>
     [Fact]
     public async Task ASecondRemovalOnTheSameDay_IsStillShown()
     {

@@ -9,8 +9,8 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation;
 /// <summary>
-///     The outbox backlog the <c>grimoire.outbox.due</c> gauge reports (spec 3.4, section 7): how many due items the
-///     last tick of each outbox found, by phase. A value stuck at the tick's limit means the worker is behind.
+///     The outbox backlog the <c>grimoire.outbox.due</c> gauge reports: how many due items the last tick of each outbox
+///     found, by phase. A value stuck at the tick's limit means the worker is behind.
 /// </summary>
 internal sealed class OutboxBacklog
 {
@@ -23,7 +23,7 @@ internal sealed class OutboxBacklog
     public IEnumerable<(string Kind, string Phase, int Count)> Due =>
         this._due.Value.AsIterable().Select(entry => (entry.Key.Kind, entry.Key.Phase, entry.Value));
 
-    /// <summary>The due items the last tick of <paramref name="kind" />'s worker found, by phase (specs 3.4, 3.5).</summary>
+    /// <summary>The due items the last tick of <paramref name="kind" />'s worker found, by phase.</summary>
     public void Record(string kind, int apply, int lift) =>
         this._due.Swap(due => due
             .AddOrUpdate((kind, "apply"), apply)

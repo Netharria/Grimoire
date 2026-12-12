@@ -9,7 +9,7 @@ using Grimoire.Functional.Data;
 
 namespace Grimoire.Features.Moderation.PublishSins;
 
-/// <summary>The published-message statements (spec 3.6, section 6.7). Pure.</summary>
+/// <summary>The published-message statements. Pure.</summary>
 public static class PublishSql
 {
     public const string StoredName = "PublishedMessages.Stored";
@@ -22,8 +22,8 @@ public static class PublishSql
             """, new { Sin = sin, Type = (int)what });
 
     /// <summary>
-    ///     Remembers the post, replacing an older one's id (KI-36), in one upsert. <c>FOR KEY SHARE</c> holds the sin
-    ///     against a concurrent /Forget; a sin already forgotten writes nothing. Always one row: whether it was found.
+    ///     Remembers the post, replacing an older one's id, in one upsert. <c>FOR KEY SHARE</c> holds the sin against a
+    ///     concurrent /Forget; a sin already forgotten writes nothing. Always one row: whether it was found.
     /// </summary>
     public static Sql Remember(SinId sin, PublishType what, MessageId message) =>
         Sql.Write(RememberName, """

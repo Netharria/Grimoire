@@ -19,8 +19,8 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation.Warn;
 
 /// <summary>
-///     <c>/Warn</c>: the shell (spec 3.2). It copies what the core needs and hands it to the runner. Channel-level on
-///     purpose, so channel-only moderators can warn: no guild-wide gate.
+///     <c>/Warn</c>: the shell. It copies what the core needs and hands it to the runner. It needs Manage Messages in
+///     the channel only, with no guild-wide gate.
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
@@ -44,7 +44,7 @@ internal sealed class Warn(CommandRunner runner)
 /// <summary>The command's arguments, as the shell copied them from DSharpPlus. Unchecked.</summary>
 public sealed record WarnInput(ModeratorCallInput Call, UserSnapshot Target, string Reason);
 
-/// <summary>A warn that may go ahead (spec 3.2, section 3.3). Only <see cref="Validate" /> makes one.</summary>
+/// <summary>A warn that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record WarnRequest
 {
     private WarnRequest(ModeratorCall call, UserSnapshot target, ModerationReason reason)
@@ -54,15 +54,15 @@ public sealed record WarnRequest
         this.Reason = reason;
     }
 
-    /// <summary>The call's time is the sin's, the reason's, the embed's and the log's (spec 3.2, OQ-3).</summary>
+    /// <summary>The call's time is the sin's, the reason's, the embed's and the log's.</summary>
     public ModeratorCall Call { get; }
 
     public UserSnapshot Target { get; }
     public ModerationReason Reason { get; }
 
     /// <summary>
-    ///     Pure and applicative (Q2a): every check runs, and each failure is reported, one per line. Warning yourself
-    ///     with a blank reason gets both messages. No hierarchy or bot checks (MOD-66).
+    ///     Pure and applicative: every check runs, and each failure is reported, one per line. Warning yourself with a
+    ///     blank reason gets both messages. No hierarchy or bot checks.
     /// </summary>
     public static Validation<Error, WarnRequest> Validate(Invocation invocation, WarnInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
@@ -73,8 +73,8 @@ public sealed record WarnRequest
 }
 
 /// <summary>
-///     Everything a warn does, in order (spec 3.2, section 2): the member lookup, the sin, the DM, then the reply,
-///     which the boundary also posts to the mod log. The DM goes before the reply, so the reply says how it went (Q3b).
+///     Everything a warn does, in order: the member lookup, the sin, the DM, then the reply, which the boundary also
+///     posts to the mod log. The DM goes before the reply, so the reply says how it went.
 /// </summary>
 public static class WarnUser<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,

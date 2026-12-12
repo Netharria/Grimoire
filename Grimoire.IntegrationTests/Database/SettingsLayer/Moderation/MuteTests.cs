@@ -23,7 +23,7 @@ public sealed class MuteTests(SettingsTestsFactory factory) : IAsyncLifetime
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    /// <summary>An Active mute row, as a test's setup (the AddMute bridge is gone, spec 3.7).</summary>
+    /// <summary>Seeds an Active mute row.</summary>
     private async Task SeedActiveMuteAsync(UserId user, GuildId guild, SinId sin)
     {
         var now = DateTimeOffset.UtcNow;

@@ -8,7 +8,7 @@
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
-/// <summary>The outcome of a settings write (spec 1.1, 3.3).</summary>
+/// <summary>The outcome of a settings write.</summary>
 public sealed class WriteTests
 {
     [Fact]

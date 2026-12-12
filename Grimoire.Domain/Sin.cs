@@ -18,13 +18,12 @@ public enum SinType
 }
 
 /// <summary>
-///     A recorded sin. Only the database makes one (DD-4): new sins are recorded as a <see cref="NewSin" />, which
-///     gets its id from the insert. The <c>For…</c> factories are a bridge for the unported EF callers (3.3, 3.4, 3.7).
+///     A recorded sin. Only the database makes one: new sins are recorded as a <see cref="NewSin" />, which gets its
+///     id from the insert.
 /// </summary>
 [UsedImplicitly]
 public sealed record Sin
 {
-    // EF Core sets this via field access after INSERT for the PostgreSQL bigserial identity.
     public SinId Id { get; init; }
 
     public required ModerationActor Actor { get; init; }
@@ -39,8 +38,8 @@ public sealed record Sin
 }
 
 /// <summary>
-///     A sin to record: what happened, with no id yet. Only the database makes a <see cref="Sin" />, by inserting this
-///     (DD-4). Total: every combination is a valid sin, so the factories return it directly (TD-5).
+///     A sin to record: what happened, with no id yet. Only the database makes a <see cref="Sin" />, by inserting this.
+///     Every combination is a valid sin, so the factories return it directly.
 /// </summary>
 public sealed record NewSin
 {
@@ -60,13 +59,13 @@ public sealed record NewSin
     public UserId User { get; }
     public GuildId Guild { get; }
 
-    /// <summary>Truncated to microseconds, as Postgres stores it, since it's part of the reason's key.</summary>
+    /// <summary>Truncated to microseconds, as Postgres stores it. Part of the reason's key.</summary>
     public DateTimeOffset At { get; }
 
     /// <summary>The reason it starts with, if any, recorded as given by <see cref="Actor" />.</summary>
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>A warn always has a reason (C10), so the parameter isn't optional.</summary>
+    /// <summary>A warn always has a reason.</summary>
     public static NewSin Warn(ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
         ModerationReason reason)
         => new(SinType.Warn, actor, user, guild, at, reason);

@@ -17,7 +17,7 @@ using static LanguageExt.Prelude;
 namespace Grimoire.IntegrationTests.Shared.Discord;
 
 /// <summary>
-///     The live Discord edge against the fake REST (spec 1.4, section 8): what each failure becomes, and which calls
+///     The live Discord edge against the fake REST: what each failure becomes, and which calls
 ///     are retried. The fake answers like Discord, so the exceptions are DSharpPlus's own.
 /// </summary>
 [Collection("Test collection")]
@@ -49,8 +49,6 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private MessageId SeedMessage() =>
         new(this._bot.Rest.SeedHistory(this.Guild.General, (this.Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-1)))[0]);
-
-    // ── Lookups ───────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task AMember_IsCopiedIntoASnapshot()
@@ -135,8 +133,6 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
         error.Message.ShouldContain("401", customMessage: error.ToString());
     }
 
-    // ── Creates are never retried (Q25) ───────────────────────────────────────
-
     [Fact]
     public async Task ASentMessage_ReturnsItsId()
     {
@@ -176,7 +172,6 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task ADirectMessageToClosedDms_IsForbidden_WithNoRefusal()
     {
-        // The fake's DM channel id is the recipient's id plus 1,000.
         this._bot.Rest.FailOnce(HttpMethod.Post, $"channels/{this.Guild.User1.Id + 1_000}/messages",
             FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
 
@@ -186,8 +181,6 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
         error.Message.ShouldBe("The member doesn't accept direct messages from me.");
         error.Refusal.IsNone.ShouldBeTrue();
     }
-
-    // ── Deletes are idempotent ────────────────────────────────────────────────
 
     [Fact]
     public async Task DeletingAMessage_RemovesIt()

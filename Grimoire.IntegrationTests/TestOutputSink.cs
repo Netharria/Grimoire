@@ -16,11 +16,8 @@ namespace Grimoire.IntegrationTests;
 ///     Writes the test bot's log lines to the current test's output, so a failing test shows them.
 /// </summary>
 /// <remarks>
-///     This replaces Serilog's console sink with <c>[assembly: CaptureConsole]</c>. That pair deadlocked when xunit ran
-///     with its JSON console reporter (the mode vstest and Stryker use): a log write held the console lock while waiting
-///     for xunit's logger lock, and xunit held its lock while waiting for the console (spec 0.4, section 2a). Lines
-///     written outside a test, for example during fixture setup, have no output to go to and are dropped here;
-///     <see cref="TestLogSink" /> still records them.
+///     Lines written outside a test, for example during fixture setup, have no output to go to and are dropped here;
+///     <see cref="TestLogSink" /> still records them. Lines written after the test has finished are dropped too.
 /// </remarks>
 public sealed class TestOutputSink : ILogEventSink
 {
@@ -39,7 +36,6 @@ public sealed class TestOutputSink : ILogEventSink
         }
         catch (InvalidOperationException)
         {
-            // The test has finished; its output can no longer be written to.
         }
     }
 }

@@ -75,7 +75,7 @@ public sealed record PublishRequest
     public SinId Sin { get; }
     public PublishType What { get; }
 
-    /// <summary>SIN-4: the sin type follows from what is published, so (Warn, Unban) can't be asked for.</summary>
+    /// <summary>The sin type, from what is published: Kick for a kick, Ban for a ban or an unban.</summary>
     public SinType SinType => this.What is PublishType.Kick ? SinType.Kick : SinType.Ban;
 
     /// <summary>"ban", "kick" or "unban", as the replies name it.</summary>
@@ -106,7 +106,7 @@ public abstract record PublishPost
         public override string Tag => "edited";
     }
 
-    /// <summary>The stored post was deleted, so a new one was posted (KI-36).</summary>
+    /// <summary>The stored post was deleted, so a new one was posted.</summary>
     public sealed record Reposted(MessageId Id) : PublishPost(Id)
     {
         public override string Tag => "reposted";
@@ -119,7 +119,7 @@ public static class PublishSin<RT>
 {
     private const string Category = "Grimoire.Moderation";
 
-    /// <summary>What /Publish says when the guild has no public ban log (Q33).</summary>
+    /// <summary>What /Publish says when the guild has no public ban log.</summary>
     public const string NoBanLogMessage = "No public ban log is set. Use `/ModSettings PublicBanLog` to set one.";
 
     public const string ChannelGoneMessage =
@@ -149,7 +149,7 @@ public static class PublishSin<RT>
                 $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)} published {request.Noun} reason of sin "
                 + request.Sin, GrimoireColor.Purple));
 
-    /// <summary>The sin, if it's in this guild and of the type published; today's "not found" wording.</summary>
+    /// <summary>The sin, if it's in this guild and of the type published; otherwise <c>NotFound</c>.</summary>
     private static Eff<RT, FoundSin> Target(PublishRequest request) =>
         Db<RT>.QueryOptional<SinSql.FoundRow>(SinSql.Find(request.Call.Guild, request.Sin))
             .Bind(row => Effect.Require<RT, FoundSin>(
@@ -158,7 +158,10 @@ public static class PublishSin<RT>
                     ? $"Could not find a ban with Sin Id: {request.Sin}"
                     : $"Could not find a {request.Noun} with that Sin Id.")));
 
-    /// <summary>A deleted channel gets its own message (UX 7); a channel the bot can't see stays the edge's case.</summary>
+    /// <summary>
+    ///     Fails with <see cref="ChannelGoneMessage" /> when the channel was deleted; any other lookup failure fails as
+    ///     it is.
+    /// </summary>
     private static Eff<RT, Unit> ChannelExists(ChannelId channel) =>
         Effect.OrNone(Discord<RT>.GetChannel(channel))
             .Bind(found => Effect.Unless(found.IsSome, Eff<RT, Unit>.Fail(new Invalid(ChannelGoneMessage))));
@@ -168,14 +171,14 @@ public static class PublishSin<RT>
             Some: message => Edit(channel, message, embed),
             None: () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Posted(id)));
 
-    /// <summary>An edit; when the old post was deleted, a new one (KI-36).</summary>
+    /// <summary>An edit; when the old post was deleted, a new one.</summary>
     private static Eff<RT, PublishPost> Edit(ChannelId channel, MessageId message, DiscordEmbed embed) =>
         Effect.OrNone(Discord<RT>.EditMessage(channel, message, new DiscordMessageBuilder().AddEmbed(embed)))
             .Bind(edited => edited.Match(
                 Some: _ => Eff<RT, PublishPost>.Pure(new PublishPost.Edited(message)),
                 None: () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Reposted(id))));
 
-    /// <summary>Never retried (Q25).</summary>
+    /// <summary>Posts the embed. Never retried.</summary>
     private static Eff<RT, MessageId> Send(ChannelId channel, DiscordEmbed embed) =>
         Discord<RT>.SendMessage(channel, new DiscordMessageBuilder().AddEmbed(embed));
 

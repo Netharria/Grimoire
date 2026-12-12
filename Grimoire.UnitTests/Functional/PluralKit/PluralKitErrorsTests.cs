@@ -11,7 +11,7 @@ using Grimoire.Functional.PluralKit;
 
 namespace Grimoire.UnitTests.Functional.PluralKit;
 
-/// <summary>Spec 1.5, section 3.4: every PluralKit answer and exception, row by row.</summary>
+/// <summary>How every PluralKit answer and exception is read, case by case.</summary>
 public sealed class PluralKitErrorsTests
 {
     private const string MessageJson =

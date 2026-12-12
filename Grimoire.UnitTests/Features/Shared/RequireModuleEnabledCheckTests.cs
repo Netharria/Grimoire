@@ -10,7 +10,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Shared;
 
-/// <summary>KI-105: the unported gate reads a failed lookup as a failure, not as "disabled".</summary>
+/// <summary>The <c>[RequireModuleEnabled]</c> check reads a failed lookup as a failure, not as "disabled".</summary>
 public sealed class RequireModuleEnabledCheckTests
 {
     [Fact]

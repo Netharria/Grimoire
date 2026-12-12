@@ -15,7 +15,7 @@ public static class WarningReportFormatter
     public const int MaxEntries = 15;
     private const int MaxSampleLength = 150;
 
-    /// <summary>Discord's limit for an embed description. DSharpPlus throws above it.</summary>
+    /// <summary>Discord's limit for an embed description.</summary>
     private const int MaxDescriptionLength = 4096;
 
     /// <summary>Room kept for the "…and N more" line.</summary>
@@ -23,7 +23,7 @@ public static class WarningReportFormatter
 
     /// <summary>
     ///     The report as a message: the embed, and when it couldn't show every warning, a text file with all of them in
-    ///     full, so nothing is cut from the report.
+    ///     full.
     /// </summary>
     public static DiscordMessageBuilder BuildMessage(IReadOnlyList<AlertOccurrence> occurrences, DateOnly date)
     {
@@ -42,8 +42,6 @@ public static class WarningReportFormatter
         var ordered = occurrences.OrderByDescending(x => x.Count).ToList();
         var description = new StringBuilder();
 
-        // Stops at the first entry that wouldn't fit. A report that's too long would fail every minute, because the
-        // rows it reports stay open until it's sent.
         var shown = 0;
         foreach (var entry in ordered.Take(MaxEntries).Select(FormatEntry))
         {

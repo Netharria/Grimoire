@@ -14,7 +14,7 @@ using ZiggyCreatures.Caching.Fusion;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     I-5 and X-5: a settings lookup that fails is handled, not turned into a <c>NullReferenceException</c>. A table
+///     A settings lookup that fails is handled, not turned into a <c>NullReferenceException</c>. A table
 ///     is renamed to make its reads fail. Anything the command checks first, such as whether its module is on, is read
 ///     before that, so it comes from the cache.
 /// </summary>
@@ -45,7 +45,6 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task ModulesView_WhenTheModulesCannotBeRead_SaysSoPrivately()
     {
-        // The set-up read the Modules document, and a warm cache answers through an outage (spec 2.2), so start cold.
         await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules, this.GuildId),
             token: TestContext.Current.CancellationToken);
         var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
@@ -57,8 +56,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     }
 
     /// <summary>
-    ///     KI-105: an unported command's gate, with the module states never loaded and the table unreadable, says the
-    ///     settings couldn't be loaded. It used to say the module was disabled.
+    ///     An unported command's gate, with the module states never loaded and the table unreadable, says the
+    ///     settings couldn't be loaded.
     /// </summary>
     [Fact]
     public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_SaysSo_NotThatTheModuleIsOff()
@@ -74,7 +73,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     }
 
     /// <summary>
-    ///     SET-10: with the module states loaded once and since expired, an outage serves the last good value, so the
+    ///     With the module states loaded once and since expired, an outage serves the last good value, so the
     ///     gate passes. The command then fails on the rewards, which were never loaded, which shows the gate let it
     ///     through.
     /// </summary>
@@ -139,7 +138,6 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await this.WhileRewardsUnreadableAsync(async () =>
         {
             this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
-            // The rewards lookup is the last read, after the XP is saved. Its failure is logged before it returns.
             return await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
                 "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
         });
@@ -170,9 +168,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     }
 
     /// <summary>
-    ///     Makes only the rewards unreadable. Every guild setting is a document in one table since spec 2.5, so breaking
-    ///     the table would break the settings read before them too. A stored rewards document that doesn't parse fails
-    ///     the same way an outage does, and leaves the other documents readable.
+    ///     Makes only the rewards unreadable, by storing a rewards document that doesn't parse. That fails the same way
+    ///     an outage does, and leaves the other documents readable.
     /// </summary>
     private async Task<T> WhileRewardsUnreadableAsync<T>(Func<Task<T>> action)
     {

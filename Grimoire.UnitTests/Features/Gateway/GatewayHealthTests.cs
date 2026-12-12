@@ -28,7 +28,7 @@ public sealed class GatewayHealthTests
         var health = new GatewayHealth(this._time);
         health.MarkDisconnected();
         this._time.Advance(TimeSpan.FromSeconds(30));
-        health.MarkDisconnected(); // a repeated close event must not reset the clock
+        health.MarkDisconnected();
         this._time.Advance(TimeSpan.FromSeconds(30));
 
         health.DisconnectedFor().ShouldBe(TimeSpan.FromSeconds(60));

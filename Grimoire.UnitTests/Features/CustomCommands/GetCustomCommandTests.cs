@@ -9,8 +9,6 @@ namespace Grimoire.UnitTests.Features.CustomCommands;
 
 public sealed class GetCustomCommandTests
 {
-    // ── TruncateForDiscord ────────────────────────────────────────────────────
-
     [Fact]
     public void TruncateForDiscord_EmptyString_ReturnsEmpty()
         => GetCustomCommand.TruncateForDiscord("", 2000).ShouldBeEmpty();
@@ -38,17 +36,10 @@ public sealed class GetCustomCommandTests
     [Fact]
     public void TruncateForDiscord_SurrogatePairAtCutPoint_RollsBackToAvoidSplit()
     {
-        // Place a surrogate-pair emoji (2 UTF-16 code units) so its high surrogate
-        // lands exactly at the cut index (maxLength - ellipsis.Length).
-        // With maxLength=100, ellipsis="…" (1 unit): content cut is at index 99.
-        // 98 'a' chars + 😀 (high at index 98, low at 99) + padding.
         var s = new string('a', 98) + "\U0001F600" + new string('b', 10);
         var result = GetCustomCommand.TruncateForDiscord(s, 100);
-        // Should roll back past the orphaned high surrogate
         result.ShouldBe(new string('a', 98) + "…");
     }
-
-    // ── ApplyMention ─────────────────────────────────────────────────────────
 
     [Fact]
     public void ApplyMention_NoPlaceholder_TextUnchanged()
@@ -64,8 +55,6 @@ public sealed class GetCustomCommandTests
     public void ApplyMention_PlaceholderCaseInsensitive_Replaced()
         => GetCustomCommand.ApplyMention("ping %mention please", null, 1)
             .ShouldBe("ping  please");
-
-    // ── ApplyMessage ──────────────────────────────────────────────────────────
 
     [Fact]
     public void ApplyMessage_NoPlaceholder_TextUnchanged()
@@ -92,8 +81,6 @@ public sealed class GetCustomCommandTests
         => GetCustomCommand.ApplyMessage("say: %Message!", "")
             .ShouldBe("say: !");
 
-    // ── IsUserAuthorized ──────────────────────────────────────────────────────
-
     [Fact]
     public void IsUserAuthorized_NullMember_ReturnsFalse()
     {
@@ -104,7 +91,7 @@ public sealed class GetCustomCommandTests
         GetCustomCommand.IsUserAuthorized(null, cmd).ShouldBeFalse();
     }
 
-    /// <summary>Every row of the table in <c>spec-custom-command-role-policy.md</c>.</summary>
+    /// <summary>Every combination of the custom command role policy.</summary>
     [Theory]
     [InlineData(false, false, false, false, true)]
     [InlineData(true, false, true, false, true)]

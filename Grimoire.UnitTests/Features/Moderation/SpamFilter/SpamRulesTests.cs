@@ -15,7 +15,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
-/// <summary>Who's spared and whether the bot can mute (spec 3.7). Pure.</summary>
+/// <summary>Who's spared and whether the bot can mute. Pure.</summary>
 public sealed class SpamRulesTests
 {
     private static MemberSnapshot With(params DiscordPermission[] permissions) =>
@@ -24,7 +24,7 @@ public sealed class SpamRulesTests
     [Theory]
     [InlineData(DiscordPermission.ManageChannels, true)]
     [InlineData(DiscordPermission.Administrator, true)]
-    [InlineData(DiscordPermission.ManageMessages, false)] // SPAM-13
+    [InlineData(DiscordPermission.ManageMessages, false)]
     [InlineData(DiscordPermission.SendMessages, false)]
     public void OnlyGuildLevelManageChannels_OrAdministrator_Exempts(DiscordPermission permission, bool exempt)
         => SpamRules.Exempt(With(permission), ownsTheGuild: false).ShouldBe(exempt);
@@ -36,14 +36,14 @@ public sealed class SpamRulesTests
 
     [Theory]
     [InlineData(40, true)]
-    [InlineData(50, false)] // at the bot's top role
-    [InlineData(60, false)] // SPAM-28
+    [InlineData(50, false)]
+    [InlineData(60, false)]
     public void TheBot_CanMute_OnlyBelowItsTopRole(int position, bool canMute)
         => SpamRules.CanMute(TheBot with { Permissions = new DiscordPermissions(DiscordPermission.ManageRoles) },
             Role(position)).ShouldBe(canMute);
 
     [Fact]
-    public void TheBot_WithoutManageRoles_CantMute() // SPAM-27
+    public void TheBot_WithoutManageRoles_CantMute()
         => SpamRules.CanMute(TheBot, Role(10)).ShouldBeFalse();
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class SpamRulesTests
             Role(10)).ShouldBeTrue();
 }
 
-/// <summary>How long a spam mute lasts (spec 3.7, OQ-2; KI-63, DD-1).</summary>
+/// <summary>How long a spam mute lasts.</summary>
 public sealed class SpamEscalationTests
 {
     [Theory]
@@ -73,7 +73,7 @@ public sealed class SpamEscalationTests
         new(new SinId(id), SinType.Mute, Target, Guild, new ModerationActor.System(), at, None,
             pardoned ? Some(new SinPardon(new ModeratorId(9), at, None)) : None);
 
-    /// <summary>DD-1, KI-63: a pardoned mute doesn't count; a lapsed one doesn't either.</summary>
+    /// <summary>A pardoned mute doesn't count; a lapsed one doesn't either.</summary>
     [Fact]
     public void OnlyActiveMutes_Count()
     {
@@ -84,7 +84,7 @@ public sealed class SpamEscalationTests
     }
 }
 
-/// <summary>The spam filter's walk up the channel tree (spec 3.7, section 3.4): SPAM-18 to SPAM-23.</summary>
+/// <summary>The spam filter's walk up the channel tree.</summary>
 public sealed class SpamFilterOverridesTests
 {
     private static readonly ChannelId _category = new(1);
@@ -101,11 +101,11 @@ public sealed class SpamFilterOverridesTests
     public void NoOverride_Filters() => With().Filters(_thread, _tree).ShouldBeTrue();
 
     [Fact]
-    public void ANeverOnTheCategory_StopsIt() // SPAM-20
+    public void ANeverOnTheCategory_StopsIt()
         => With((_category, SpamFilterOverrideOption.NeverFilter)).Filters(_channel, _tree).ShouldBeFalse();
 
     [Fact]
-    public void TheNearestOverride_Wins() // SPAM-21, SPAM-23
+    public void TheNearestOverride_Wins()
     {
         With((_category, SpamFilterOverrideOption.NeverFilter), (_channel, SpamFilterOverrideOption.AlwaysFilter))
             .Filters(_channel, _tree).ShouldBeTrue();
@@ -114,7 +114,7 @@ public sealed class SpamFilterOverridesTests
     }
 
     [Fact]
-    public void ANeverOnTheParent_CoversItsThreads() // SPAM-19
+    public void ANeverOnTheParent_CoversItsThreads()
         => With((_channel, SpamFilterOverrideOption.NeverFilter)).Filters(_thread, _tree).ShouldBeFalse();
 
     [Fact]

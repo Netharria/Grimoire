@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Review P-8: both contexts come from pooled factories. A pooled context is reused, so state set on one lease must
+///     Both contexts come from pooled factories. A pooled context is reused, so state set on one lease must
 ///     not reach the next. The only state the bot sets is the long command timeout for startup migrations.
 /// </summary>
 [Collection("Test collection")]
@@ -49,7 +49,6 @@ public sealed class PooledContextTests(GrimoireCoreFactory database) : IAsyncLif
 
         await using var second = await factory.CreateDbContextAsync(token);
 
-        // The same instance back from the pool shows pooling is on; otherwise the timeout check proves nothing.
         second.ShouldBeSameAs(first);
         second.Database.GetCommandTimeout().ShouldBe(defaultTimeout);
     }

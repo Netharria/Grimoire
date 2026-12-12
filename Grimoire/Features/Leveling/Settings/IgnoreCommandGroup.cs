@@ -22,10 +22,7 @@ public sealed partial class IgnoreCommandGroup(SettingsModule settingsModule, Gu
     private readonly GuildLog _guildLog = guildLog;
     private readonly SettingsModule _settingsModule = settingsModule;
 
-    /// <summary>
-    ///     Joins the channel and mentionable options. They're separate because Discord's mentionable options only offer
-    ///     users and roles.
-    /// </summary>
+    /// <summary>Joins the channel and mentionable options into one list.</summary>
     private static SnowflakeObject[] CombineItems(DiscordChannel? channel, SnowflakeObject[]? items)
         => [.. channel is null ? [] : new SnowflakeObject[] { channel }, .. items ?? []];
 

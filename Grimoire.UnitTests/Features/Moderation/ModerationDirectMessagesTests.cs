@@ -16,7 +16,7 @@ using static Grimoire.UnitTests.Features.Moderation.Warn.WarnFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation;
 
-/// <summary>The shared moderation DM step (spec 3.2, section 3.4), apart from any one command.</summary>
+/// <summary>The shared moderation DM step, apart from any one command.</summary>
 public sealed class ModerationDirectMessagesTests
 {
     private static readonly DSharpPlus.Entities.DiscordEmbed _embed =
@@ -79,8 +79,6 @@ public sealed class ModerationDirectMessagesTests
 
         this._env.Alerts.Sent.Count.ShouldBe(kind == "defect" ? 1 : 0);
     }
-
-    // The log line each failure writes: what a moderator's report is traced back with.
 
     [Fact]
     public async Task Refused_LogsADebugLine_NamingTheActionAndGuild()

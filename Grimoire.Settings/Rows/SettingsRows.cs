@@ -11,8 +11,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.Settings.Rows;
 
 /// <summary>
-///     The stored rows of the documents and the state tables (spec 2.2, section 3.2). EF maps these, not the domain
-///     records, because a state union isn't a column; Dapper reads the same rows from 3.1 and 3.4 on.
+///     The stored rows of the documents and the state tables. EF maps these, not the domain records; Dapper reads the
+///     same rows.
 /// </summary>
 internal sealed class GuildSettingRow
 {
@@ -28,8 +28,8 @@ internal sealed class GuildSettingRow
 }
 
 /// <summary>
-///     The columns every state table shares (TD-1). Who set the item is on each row, since a mute's may be the system
-///     (spec 3.7, OQ-5) and a lock's is always a moderator.
+///     The columns every state table shares. Who set the item is on each table's own row type: a mute's may be the
+///     system, and a lock's is always a moderator.
 /// </summary>
 internal abstract class ItemRow
 {
@@ -42,7 +42,7 @@ internal abstract class ItemRow
     public ModeratorId? RemovedBy { get; init; }
     public ModerationReason? RemoveReason { get; init; }
 
-    /// <summary>The outbox's retry columns (TD-4; spec 3.4 section 6.1, spec 3.5 section 6.1).</summary>
+    /// <summary>The outbox's retry columns.</summary>
     public int Attempts { get; init; }
 
     public DateTimeOffset? NextAttemptAt { get; init; }
@@ -65,7 +65,7 @@ internal abstract class ItemRow
             _ => throw new InvariantViolationException("A stored item has an unknown state.")
         };
 
-    // The check constraints guarantee these for each state.
+    /// <summary>The value, or a throw for a field the state requires, which the check constraints rule out.</summary>
     private static T Required<T>(T? value) where T : struct
         => value ?? throw new InvariantViolationException("A stored item is missing a field its state requires.");
 }
@@ -76,7 +76,7 @@ internal sealed class MuteRow : ItemRow
     public required SinId SinId { get; init; }
     public RoleId? MuteRoleId { get; init; }
 
-    /// <summary>Null for the system (a spam mute, spec 3.7), as on <c>Sins</c>.</summary>
+    /// <summary>Null for the system (a spam mute), as on <c>Sins</c>.</summary>
     public ModeratorId? ModeratorId { get; init; }
 
     public Mute ToMute()

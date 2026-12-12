@@ -12,7 +12,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional;
 
-/// <summary><c>Effect.When</c> and <c>Effect.Unless</c>: the guards a query step uses instead of a conditional.</summary>
+/// <summary><c>Effect.When</c> and <c>Effect.Unless</c>: the guards a query step uses for a condition.</summary>
 public sealed class EffectGuardTests
 {
     private readonly TestEnv _env = new();

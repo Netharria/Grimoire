@@ -15,9 +15,8 @@ using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Level</c> and <c>/Leaderboard</c> cases from <c>06-leveling.md</c> sections C and D that
-///     <see cref="LevelAndLeaderboardTests" /> doesn't cover (backlog A-46). The leaderboard reads a materialized view,
-///     so the view is refreshed after seeding and around the reset, because Respawn doesn't.
+///     <c>/Level</c> and <c>/Leaderboard</c> cases that <see cref="LevelAndLeaderboardTests" /> doesn't cover. The
+///     leaderboard reads a materialized view, which is refreshed after seeding and around the reset.
 /// </summary>
 [Collection("Test collection")]
 public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -45,8 +44,8 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     }
 
     /// <summary>
-    ///     LVL-56: <c>/Level</c> for a user who left still shows their XP, under their username, with their user
-    ///     avatar (the default one here) and blurple, since they have no banner color.
+    ///     <c>/Level</c> for a user who left still shows their XP, under their username, with their user avatar (the
+    ///     default one here) and blurple, as they have no banner color.
     /// </summary>
     [Fact]
     public async Task Level_ForAUserWhoLeft_ShowsTheirXp_WithTheirUserProfile()
@@ -66,8 +65,8 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     }
 
     /// <summary>
-    ///     LVL-57: when the nearest reward's role was deleted and no XP gain has removed that reward yet, Next Reward
-    ///     should show the next reward that still has a role.
+    ///     When the nearest reward's role was deleted and no XP gain has removed that reward yet, Next Reward shows the
+    ///     next reward that still has a role.
     /// </summary>
     [Fact(Skip = "Fails: the nearest reward is picked before its role is looked up, so a deleted role shows \"None\". KI-79")]
     public async Task Level_WhenTheNearestRewardsRoleWasDeleted_ShowsTheNextReward()
@@ -84,7 +83,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     }
 
     /// <summary>
-    ///     LVL-66: Top ignores the <c>user</c> option and shows the top of the list, not the rows around that user, who
+    ///     Top ignores the <c>user</c> option and shows the top of the list, not the rows around that user, who
     ///     ranks last of 21 here.
     /// </summary>
     [Fact]
@@ -102,7 +101,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 21");
     }
 
-    /// <summary>LVL-71: a member whose XP was all reclaimed leaves the leaderboard (Q12b, spec 2.3).</summary>
+    /// <summary>A member whose XP was all reclaimed leaves the leaderboard.</summary>
     [Fact]
     public async Task Leaderboard_LeavesOutAMemberReclaimedToZero()
     {

@@ -12,7 +12,7 @@ using static Grimoire.UnitTests.Features.Moderation.Warn.WarnFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Warn;
 
-/// <summary>The warn's reply and DM (spec 3.2, section 3.5).</summary>
+/// <summary>The warn's reply and DM.</summary>
 public sealed class WarnEmbedsTests
 {
     [Fact]
@@ -46,7 +46,7 @@ public sealed class WarnEmbedsTests
     public void Notified_SaysWhatHappenedToTheDm(DirectMessageOutcome dm, string wording)
         => Field(WarnEmbeds.Warned(Request(User(Target)), SinNumber, dm), "Notified").ShouldBe(wording);
 
-    /// <summary>MOD-68: shown verbatim, and only in an embed, which never pings.</summary>
+    /// <summary>Shown verbatim, and only in an embed, which never pings.</summary>
     [Fact]
     public void TheReason_KeepsItsMarkup()
     {

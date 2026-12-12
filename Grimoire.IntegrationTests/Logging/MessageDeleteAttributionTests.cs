@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     Who the delete log says deleted a message (backlog A-44, area 05 section G). Discord merges a moderator's
+///     Who the delete log says deleted a message. Discord merges a moderator's
 ///     deletes of one author's messages in one channel into a single audit entry whose count goes up. The bot
 ///     remembers the count it last saw for each entry, and credits a delete to the moderator only when the count rose.
 /// </summary>
@@ -43,7 +43,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
             new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new ChannelId(this.Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
     }
 
-    /// <summary>LOG-87: two deletes by the same moderator raise the entry's count to 1, then 2. Both are credited.</summary>
+    /// <summary>Two deletes by the same moderator raise the entry's count to 1, then 2. Both are credited.</summary>
     [Fact]
     public async Task TwoDeletesByAModerator_AreBothAttributed()
     {
@@ -54,7 +54,6 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         this._bot.DeleteMessage(first, this.Channel);
         (await this.WaitForDeleteLogAsync("first")).ShouldContain(("Deleted By", this.Guild.Moderator.MemberMention));
 
-        // Discord updates the same entry for a second delete; the fake serves the options object it was given.
         options["count"] = "2";
         this._bot.DeleteMessage(second, this.Channel);
 
@@ -66,7 +65,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-88: after a moderator's delete, the author's own delete in that channel doesn't raise the count.</summary>
+    /// <summary>After a moderator's delete, the author's own delete in that channel doesn't raise the count.</summary>
     [Fact]
     public async Task ASelfDelete_AfterAModeratorsDelete_IsNotAttributed()
     {
@@ -84,8 +83,9 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     }
 
     /// <summary>
-    ///     LOG-89: the moderator deleted a message the log never saved, so the bot never read that audit entry. The
-    ///     author's own delete of a saved message a moment later finds the entry with a count it hasn't seen.
+    ///     The moderator deleted a message the log never saved, so the bot never read that audit entry. The author's
+    ///     own delete of a saved message a moment later, which finds the entry with a count the bot hasn't seen, isn't
+    ///     credited to the moderator.
     /// </summary>
     [Fact(Skip = "Fails: a mod's delete of an unsaved message never moves the cached audit count, so the author's later self-delete is credited to the mod. KI-64")]
     public async Task ASelfDelete_AfterAModeratorDeletedAnUnsavedMessage_IsNotAttributed()
@@ -102,7 +102,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         (await this.HistoryOfAsync<MessageDeletedByModeratorEntry>(saved)).ShouldBeEmpty();
     }
 
-    /// <summary>LOG-95: without View Audit Log the delete is logged unattributed, and the guild hears why.</summary>
+    /// <summary>Without View Audit Log the delete is logged unattributed, and the guild hears why.</summary>
     [Fact]
     public async Task WithoutViewAuditLog_TheDeleteIsLoggedUnattributed_AndReported()
     {

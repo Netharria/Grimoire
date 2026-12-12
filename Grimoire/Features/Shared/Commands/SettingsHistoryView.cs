@@ -14,8 +14,7 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.Commands;
 
 /// <summary>
-///     The page <c>/settings history</c> shows (spec 3.1, section 3.8). Pure. It holds the wording, so it lives in the
-///     feature, not the settings domain (DD-10). Each describer compares a version with the one before it.
+///     The page <c>/settings history</c> shows. Pure. Each describer compares a version with the one before it.
 /// </summary>
 internal static class SettingsHistoryView
 {
@@ -38,7 +37,6 @@ internal static class SettingsHistoryView
         var shown = history.Newest.Take(Shown).ToSeq();
         var blocks = toSeq(shown.Select((version, index) =>
         {
-            // The next row is the one before it; past the oldest stored version, the guild had the defaults.
             var before = history.Newest.Skip(index + 1).Head.Map(older => older.Document).IfNone(T.Empty);
             return Block(version, changes(before, version.Document));
         }));
@@ -75,8 +73,6 @@ internal static class SettingsHistoryView
                 () => done.Add(block)));
         return pages.Init.Add(pages.Last.IfNone("") + footer);
     }
-
-    // The describers, one per document. Field names follow the commands that set them (spec 3.1, UX 2).
 
     public static Seq<string> Changes(ModuleStates before, ModuleStates after) =>
         Flag("Leveling", before.Leveling, after.Leveling)
@@ -166,7 +162,6 @@ internal static class SettingsHistoryView
     private static string Override(SpamFilterOverrideOption option) =>
         option is SpamFilterOverrideOption.AlwaysFilter ? "always filtered" : "never filtered";
 
-    // A mention renders as the name, or as "unknown" for one that was deleted, without a lookup.
     private static string Channel(ChannelId id) => $"<#{id.Value}>";
     private static string Role(RoleId id) => $"<@&{id.Value}>";
     private static string User(UserId id) => $"<@{id.Value}>";

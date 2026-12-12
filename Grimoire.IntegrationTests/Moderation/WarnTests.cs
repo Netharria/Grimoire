@@ -12,7 +12,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Warn</c> through the real host (spec 3.2, section 8): the smoke test (C7), the registration, DSharpPlus's
+///     <c>/Warn</c> through the real host: the smoke test, the registration, DSharpPlus's
 ///     permission check, and the text command. The rules (self, blank reason, bots, non-members, closed DMs, the
 ///     embeds) are unit tests in <c>Grimoire.UnitTests/Features/Moderation/Warn</c>; the module gate is covered for
 ///     every command by <c>CommandMatrixTests</c> and <c>ModuleGateTests</c>.
@@ -36,7 +36,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>
-    ///     MOD-57, end to end: the defer, the DM before the reply (Q3b), the reply, the sin, and the same embed in the
+    ///     End to end: the defer, the DM before the reply, the reply, the sin, and the same embed in the
     ///     mod log with the DM's outcome.
     /// </summary>
     [Fact]
@@ -102,7 +102,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(["user", "reason"]);
     }
 
-    /// <summary>MOD-61 and MOD-62: Discord's client enforces the reason's length and presence.</summary>
+    /// <summary>Discord's client enforces the reason's length and presence.</summary>
     [Fact]
     public void Warn_ReasonIsRegisteredAsRequired_AndAtMostOneThousandCharacters()
     {
@@ -114,8 +114,8 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     MOD-65: DSharpPlus's permission check lets the owner and an administrator through without the role. The other
-    ///     pairs (a moderator warning an admin or a bot, MOD-66) are a unit theory, since only self is refused.
+    ///     DSharpPlus's permission check lets the owner and an administrator through without the role. The other pairs
+    ///     (a moderator warning an admin or a bot) are a unit theory.
     /// </summary>
     [Theory]
     [InlineData("owner")]
@@ -133,7 +133,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
     }
 
-    /// <summary>C11 and UX 3: a text warn replies publicly, and the reason is the whole rest of the message.</summary>
+    /// <summary>A text warn replies publicly, and the reason is the whole rest of the message.</summary>
     [Fact]
     public async Task Warn_AsText_RepliesPublicly_WithTheWholeReason()
     {

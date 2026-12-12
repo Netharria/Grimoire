@@ -8,12 +8,9 @@
 namespace Grimoire.Domain;
 
 /// <summary>
-///     An <see cref="EnvIO" /> cancelled by a longer-lived token, safe to dispose while that token is being cancelled
-///     (spec 3.1, section 11). language-ext 5.0.0-beta-78's <c>EnvIO.New(token: …)</c> isn't: disposing it while the
-///     parent token cancels on another thread makes the parent's <c>Cancel()</c> throw <c>ObjectDisposedException</c>
-///     (a stress test hit it 5,430 times in 20,000), which surfaced as a failed host shutdown. Here the registration on
-///     the parent is ours, and it is disposed first: <c>CancellationTokenRegistration.Dispose</c> waits for a callback
-///     that is already running, so nothing cancels the <c>EnvIO</c> after it is gone.
+///     An <see cref="EnvIO" /> cancelled by a longer-lived token, safe to dispose while that token is being cancelled.
+///     Disposing it first removes its registration on the parent token, waiting for a cancellation callback that is
+///     already running, so nothing cancels the <c>EnvIO</c> after it is gone.
 /// </summary>
 public sealed class LinkedEnvIO : IDisposable
 {

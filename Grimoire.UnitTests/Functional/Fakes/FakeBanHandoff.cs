@@ -11,9 +11,9 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     The ban handoff over the live tables, with every call in the shared <see cref="Journal" /> as <c>handoff Name</c>
-///     (spec 3.3, section 3.5). <see cref="AwaitRecorded" /> never waits: it answers with the sin the event recorded,
-///     or with <see cref="RecordsWith" />'s, or None, as if the 5 seconds had passed.
+///     The ban handoff over the live tables, with every call in the shared <see cref="Journal" /> as
+///     <c>handoff Name</c>. <see cref="AwaitRecorded" /> never waits: it answers with the sin the event recorded, or
+///     with <see cref="RecordsWith" />'s, or None, as if the 5 seconds had passed.
 /// </summary>
 public sealed class FakeBanHandoff(Journal journal) : IBanHandoffIO
 {

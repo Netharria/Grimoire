@@ -10,9 +10,7 @@ using Grimoire.Features.Shared.Alerts;
 namespace Grimoire.UnitTests.Features.Alerts;
 
 /// <summary>
-///     The urgent post's body (backlog A-53). The header (type, discriminator, guild, repeat count) and a body without an
-///     exception are pinned end to end in <c>Integration/Shared/AlertTests.cs</c>; these cover the exception block and
-///     the 2000-character cut.
+///     The urgent post's body: the exception block and the 2000-character cut.
 /// </summary>
 public sealed class AlertMessageFormatterTests
 {
@@ -68,7 +66,7 @@ public sealed class AlertMessageFormatterTests
         text.ShouldContain("AlertMessageFormatterTests.cs\" line ");
     }
 
-    /// <summary>A code fence inside an exception message would end the block early, so it is defused.</summary>
+    /// <summary>A code fence inside an exception message is defused, and doesn't end the block early.</summary>
     [Fact]
     public void A_code_fence_in_the_exception_message_is_defused()
     {
@@ -106,8 +104,7 @@ public sealed class AlertMessageFormatterTests
     }
 
     /// <summary>
-    ///     ALRT-11: a long exception is cut to 2000 characters, and the cut takes the closing code fence with it, so
-    ///     Discord shows the rest of the post as unterminated code.
+    ///     A long exception is cut to 2000 characters, and the cut post still closes its code block.
     /// </summary>
     [Fact(Skip = "Fails: the 2000-character cut drops the closing code fence. KI-93")]
     public void A_cut_post_with_an_exception_still_closes_its_code_block()

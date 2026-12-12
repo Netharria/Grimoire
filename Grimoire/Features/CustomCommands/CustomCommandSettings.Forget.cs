@@ -53,7 +53,6 @@ public sealed partial class CustomCommandSettings
     {
         if (alreadyForgotten)
         {
-            // Nothing changed, so there's nothing for the mod log.
             await ctx.ReplyAsync(GrimoireColor.Green, $"Command `{name}` was already forgotten.");
             return;
         }

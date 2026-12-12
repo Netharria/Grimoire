@@ -8,8 +8,7 @@
 namespace Grimoire.Domain;
 
 /// <summary>
-///     Grimoire reached a case its own code treats as impossible: a bug in Grimoire, not bad input. Used instead of
-///     <see cref="System.Diagnostics.UnreachableException" /> so it can't be confused with one thrown by a library.
+///     Grimoire reached a case its own code treats as impossible: a bug in Grimoire, not bad input.
 /// </summary>
 /// <remarks>
 ///     The message is always text written here in the code. Never put user content, tokens or other data from Discord

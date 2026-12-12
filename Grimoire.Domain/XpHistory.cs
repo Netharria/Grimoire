@@ -19,7 +19,7 @@ public readonly record struct PositiveXpAmount
 
     public long Value { get; }
 
-    /// <summary>Bypasses validation for EF Core materialisation. DB data is trusted post-migration.</summary>
+    /// <summary>Wraps a stored value without validating it.</summary>
     internal static PositiveXpAmount FromDatabase(long value) => new(value);
 
     public static Validation<Error, PositiveXpAmount> Create(long value)
@@ -40,7 +40,7 @@ public readonly record struct NegativeXpAmount
 
     public long Value { get; }
 
-    /// <summary>Bypasses validation for EF Core materialisation. DB data is trusted post-migration.</summary>
+    /// <summary>Wraps a stored value without validating it.</summary>
     internal static NegativeXpAmount FromDatabase(long value) => new(value);
 
     public static Validation<Error, NegativeXpAmount> Create(long value)
@@ -100,7 +100,7 @@ public sealed record ReclaimedXp : XpHistoryEntry
 {
     public NegativeXpAmount Xp => NegativeXpAmount.FromDatabase(RawXp);
 
-    /// <summary>Who took the XP. Older rows may not have recorded one, so it's optional when read back.</summary>
+    /// <summary>Who took the XP, or <c>null</c> on a stored row that didn't record one.</summary>
     public ModeratorId? ModeratorId { get; init; }
 
     public static ReclaimedXp Create(
@@ -109,9 +109,8 @@ public sealed record ReclaimedXp : XpHistoryEntry
 }
 
 /// <summary>
-///     XP carried over from a legacy database migration. Read-only historical record;
-///     no factory is provided because no new Migrated entries will be created.
-///     EF Core materialises these directly from the database.
+///     XP carried over from the previous bot's database. Read only: there is no factory, and EF Core materialises
+///     these directly from the database.
 /// </summary>
 [UsedImplicitly]
 public sealed record MigratedXp : XpHistoryEntry

@@ -14,9 +14,9 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     The mute processor, the rejoin handler and the startup check against the real host (spec 3.4, section 8). The
-///     rules are unit-tested (<c>MuteProcessorTests</c>, <c>MuteRejoinedTests</c>, <c>MuteRestoreTests</c>); these
-///     keep the C7 smoke tests and what only the live edge can show: the persisted retry state, the guild filter,
+///     The mute processor, the rejoin handler and the startup check against the real host. The rules are
+///     unit-tested (<c>MuteProcessorTests</c>, <c>MuteRejoinedTests</c>, <c>MuteRestoreTests</c>); these keep the
+///     smoke tests and what only the live edge can show: the persisted retry state, the guild filter,
 ///     Discord's own retry of a timed-out call, the real timer, and the gateway's join and guild download.
 /// </summary>
 [Collection("Test collection")]
@@ -41,10 +41,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── The processor ─────────────────────────────────────────────────────────
-
-    /// <summary>MOD-124, the C7 smoke test: the role comes off, the member and the mod log are told, it's Expired.</summary>
-    /// <remarks>Cases: XC-112 (a seeded mute stands in for one made before a restart).</remarks>
+    /// <summary>The smoke test: the role comes off, the member and the mod log are told, it's Expired.</summary>
     [Fact]
     public async Task ExpiredMute_RemovesTheRole_TellsEveryone_AndRecordsIt()
     {
@@ -63,7 +60,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-134, TD-4: the try is counted on the row, and a second tick before its time doesn't try again.</summary>
+    /// <summary>The try is counted on the row, and a second tick before its time doesn't try again.</summary>
     [Fact]
     public async Task ARefusedRevoke_IsRecordedOnTheRow_AndWaitsItsTurn()
     {
@@ -82,7 +79,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
             ?.Contains(this.Guild.User1.Mention, StringComparison.Ordinal) == true);
     }
 
-    /// <summary>MOD-139, MOD-6 step 2: a mute in a guild the bot isn't in is never selected, and stays as it is.</summary>
+    /// <summary>A mute in a guild the bot isn't in is never selected, and stays as it is.</summary>
     [Fact]
     public async Task ExpiredMute_InAGuildTheBotLeft_IsKept()
     {
@@ -95,7 +92,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Rest.Requests.Count.ShouldBe(requestsBefore);
     }
 
-    /// <summary>I-1: a timed-out revoke is retried (Q25: it's idempotent), and both mutes end in the same tick.</summary>
+    /// <summary>A timed-out revoke is retried, and both mutes end in the same tick.</summary>
     [Fact]
     public async Task ATimedOutRevoke_IsRetried_AndTheOthersAreStillHandled()
     {
@@ -126,11 +123,8 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
             .ShouldBe("Expired");
     }
 
-    // ── Rejoining ─────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     MOD-128, the C7 smoke test for the rejoin: leaving and rejoining doesn't escape a mute (owner, 2026-11-21).
-    ///     The mute stays Active while they're gone, and the role comes back when they return.
+    ///     The smoke test for the rejoin: leaving and rejoining doesn't escape a mute. The mute stays Active while they're gone, and the role comes back when they return.
     /// </summary>
     [Fact]
     public async Task LeavingAndRejoining_DuringAMute_GivesTheRoleBack()
@@ -153,13 +147,12 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     The C7 smoke test for the startup check (spec 3.4, section 2.5): a member whose mute is in force but who lacks
-    ///     the role, because they rejoined while the bot was offline, gets it back at the next guild download.
+    ///     The smoke test for the startup check: a member whose mute is in force but who lacks the role, having
+    ///     rejoined while the bot was offline, gets it back at the next guild download.
     /// </summary>
     [Fact]
     public async Task TheStartupCheck_GivesTheRoleBack_AfterARestart()
     {
-        // A role the fake guild always has, so it exists the moment the restarted bot downloads the guild.
         var muteRole = this.Guild.KickerRoleId;
         (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(muteRole), Token))
             .ShouldBeSaved();

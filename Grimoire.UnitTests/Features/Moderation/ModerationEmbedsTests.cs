@@ -12,7 +12,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation;
 
-/// <summary>The one moderation embed and the ban embeds (MOD-3, spec 3.3 section 3.6).</summary>
+/// <summary>The one moderation embed and the ban embeds.</summary>
 public sealed class ModerationEmbedsTests
 {
     private static readonly ModerationReason _spam = ModerationReason.Create("spam").ShouldSucceed();
@@ -33,7 +33,7 @@ public sealed class ModerationEmbedsTests
         embed.Timestamp.ShouldBe(At);
     }
 
-    /// <summary>OQ-3: no reason, no Reason field; the system names nobody.</summary>
+    /// <summary>No reason, no Reason field; the system names nobody.</summary>
     [Fact]
     public void MissingParts_AreLeftOut()
     {
@@ -43,7 +43,7 @@ public sealed class ModerationEmbedsTests
         FieldNames(embed).ShouldBe(["User", "Sin Id"]);
     }
 
-    /// <summary>UX 3: a ban the event hasn't recorded yet says where it will appear.</summary>
+    /// <summary>A ban the event hasn't recorded yet says where it will appear.</summary>
     [Fact]
     public void AMissingSin_ShowsWhatItIsGiven()
     {
@@ -74,7 +74,7 @@ public sealed class ModerationEmbedsTests
             _ => new DirectMessageOutcome.Failed()
         }).ShouldBe(wording);
 
-    /// <summary>MOD-68: shown verbatim, and an embed has no content, so it pings nobody.</summary>
+    /// <summary>Shown verbatim, and an embed has no content, so it pings nobody.</summary>
     [Fact]
     public void AReason_IsShownVerbatim()
     {

@@ -13,7 +13,7 @@ using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
-/// <summary>The telemetry the mute effects add (spec 3.4, section 7). Every tag is bounded.</summary>
+/// <summary>The telemetry the mute effects add. Every tag is bounded.</summary>
 public static class MuteTelemetry
 {
     public const string ViaCommand = "command";

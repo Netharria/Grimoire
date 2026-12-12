@@ -18,8 +18,8 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     <c>/SpamFilter View</c> (spec 3.7, section 2.4): the cached document, each channel looked up so a deleted one
-///     is left out (SPAM-63), and the lines as pages (SPAM-64). A failed read is the generic error (spec 2.5, OQ-4).
+///     <c>/SpamFilter View</c>: the cached document, each channel looked up so a deleted one is left out, and the lines
+///     as pages. A failed read is the generic error.
 /// </summary>
 public static class ViewSpamFilterOverrides<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
@@ -53,7 +53,7 @@ public static class ViewSpamFilterOverrides
         Reply.Pages(GrimoireColor.Purple, Title,
             overrides.IsEmpty ? ["None"] : SinEmbeds.Pages(overrides.Map(Line)));
 
-    /// <summary>Today's line (SPAM-60).</summary>
+    /// <summary>One override's line.</summary>
     [Pure]
     public static string Line((ChannelId Channel, SpamFilterOverrideOption Option) entry) =>
         ChannelExtensions.Mention(entry.Channel)

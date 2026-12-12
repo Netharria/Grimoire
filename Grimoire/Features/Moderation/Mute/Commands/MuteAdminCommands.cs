@@ -30,12 +30,14 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
     private readonly GuildLog _guildLog = guildLog;
     private readonly SettingsModule _settingsModule = settingsModule;
 
-    /// <summary>Follows up a mute role create or refresh with a report on where mutes might still not work.</summary>
+    /// <summary>
+    ///     Follows up a mute role create or refresh with a report on where mutes might still not work, after a 2 second
+    ///     wait for the channel updates to reach the cache. A Discord failure is logged, not raised.
+    /// </summary>
     private async Task PublishDiagnosticsAsync(CommandContext ctx, DiscordGuild guild, RoleId muteRoleId)
     {
         try
         {
-            // Channel updates from the permission changes arrive over the gateway, so give the cache a moment.
             await Task.Delay(TimeSpan.FromSeconds(2));
             var ignores = await this._settingsModule.GetDiagnosticsIgnores(guild.GetGuildId());
             await ctx.FollowupAsync(DiagnosticsResponse.Build(guild, muteRoleId, ignores));
@@ -50,8 +52,8 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
     private static partial void LogDiagnosticsFailed(ILogger logger, Exception exception, ulong guildId);
 
     /// <summary>
-    ///     On each channel: the bot's own overwrite first (spec 3.5, section 2.7), so the mute role's can deny what the
-    ///     bot itself lacks, then the mute role's. A channel where either failed is reported.
+    ///     On each text, category, forum, media, voice and stage channel: the bot's own overwrite first, then the mute
+    ///     role's. Announcement channels and threads are skipped. A channel where either failed is reported.
     /// </summary>
     private static async IAsyncEnumerable<OverwriteChannelResult> SetMuteRolePermissionsAsync(DiscordGuild guild,
         DiscordRole role)
@@ -59,7 +61,6 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
         foreach (var (_, channel) in guild.Channels)
             switch (channel.Type)
             {
-                // Announcement channels are moderator only and threads inherit from their parent, so both are skipped.
                 case DiscordChannelType.Text
                     or DiscordChannelType.Category
                     or DiscordChannelType.GuildForum
@@ -79,8 +80,8 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
         new() { WasSuccessful = bot.WasSuccessful && muteRole.WasSuccessful, Channel = channel };
 
     /// <summary>
-    ///     The bot's member overwrite allows what locks and mutes need (<see cref="BotOverwrite" />, spec 3.5 OQ-10),
-    ///     keeping whatever else it says. Already set: no request.
+    ///     The bot's member overwrite allows what locks and mutes need (<see cref="BotOverwrite" />), keeping whatever
+    ///     else it says. Already set: no request.
     /// </summary>
     private static async Task<OverwriteChannelResult> OverwriteBotAsync(DiscordChannel channel, DiscordMember bot)
     {

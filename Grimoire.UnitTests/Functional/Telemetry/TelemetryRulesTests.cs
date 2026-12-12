@@ -18,7 +18,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Telemetry;
 
-/// <summary>Spec 1.6, sections 3.2 and 3.3: how a finished operation becomes its outcome, status and tags.</summary>
+/// <summary>How a finished operation becomes its outcome, status and tags.</summary>
 public sealed class SpanResultTests
 {
     private static readonly Sql _read = Sql.Read("Test.Count", "SELECT count(*) FROM x");
@@ -200,7 +200,7 @@ public sealed class TelemetryTagsTests
         => TelemetryTags.Of(new Invalid("You can't warn <@123>.")).Items.ShouldBe(
             [(TelemetryNames.Outcome, "Invalid")]);
 
-    /// <summary>No tag value holds a message, or a piece of one (defect 9).</summary>
+    /// <summary>No tag value holds a message, or a piece of one.</summary>
     private static void NoValueQuotes(Tags tags, params string[] texts)
     {
         foreach (var (name, value) in tags.Items)
@@ -285,8 +285,7 @@ public sealed class AlertTraceLinkTests
 }
 
 /// <summary>
-///     The processor itself, on spans from a source named as HttpClient's. The test host's fake REST handler replaces
-///     the socket handler that makes those spans, so this is where the redaction of a real one is checked.
+///     The processor itself, on spans from a source named as HttpClient's: the redaction of a real HttpClient span.
 /// </summary>
 public sealed class RedactingProcessorTests : IDisposable
 {

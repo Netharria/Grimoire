@@ -12,8 +12,6 @@ namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
 public sealed class ValueObjectTests
 {
-    // ── LevelScalingBase ──────────────────────────────────────────────────────
-
     [Fact]
     public void LevelScalingBase_MinExact_IsValid()
         => LevelScalingBase.Create(1).ShouldBeOfType<Validation<Error, LevelScalingBase>.Success>();
@@ -35,8 +33,6 @@ public sealed class ValueObjectTests
         var result = LevelScalingBase.Create(501);
         result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level scaling base must be a value between 1 and 500.");
     }
-
-    // ── LevelScalingModifier ─────────────────────────────────────────────────
 
     [Fact]
     public void LevelScalingModifier_MinExact_IsValid()
@@ -60,8 +56,6 @@ public sealed class ValueObjectTests
         result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level scaling modifier must be a value between 1 and 200.");
     }
 
-    // ── XpGainAmount ─────────────────────────────────────────────────────────
-
     [Fact]
     public void XpGainAmount_MinExact_IsValid()
         => XpGainAmount.Create(1).ShouldBeOfType<Validation<Error, XpGainAmount>.Success>();
@@ -84,8 +78,6 @@ public sealed class ValueObjectTests
         result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Xp gain amount must be a value between 1 and 100.");
     }
 
-    // ── XpTimeoutPeriod ──────────────────────────────────────────────────────
-
     [Fact]
     public void XpTimeoutPeriod_MinExact_IsValid()
         => XpTimeoutPeriod.Create(1).ShouldBeOfType<Validation<Error, XpTimeoutPeriod>.Success>();
@@ -107,8 +99,6 @@ public sealed class ValueObjectTests
         var result = XpTimeoutPeriod.Create(61);
         result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
     }
-
-    // ── RewardMessage ────────────────────────────────────────────────────────
 
     [Fact]
     public void RewardMessage_ExactMaxLength_IsValid()
@@ -144,9 +134,7 @@ public sealed class ValueObjectTests
         result.Value.Value.ShouldBe("hello");
     }
 
-    // ── FromDatabase (S-1) ───────────────────────────────────────────────────
-
-    /// <summary>S-1: main allowed any positive value, and a guild keeps it. Rejecting it stopped all leveling there.</summary>
+    /// <summary>A stored positive value outside the current limits is kept.</summary>
     [Fact]
     public void FromDatabase_KeepsALegacyValueOutsideTodaysLimits()
     {
@@ -156,7 +144,7 @@ public sealed class ValueObjectTests
         XpTimeoutPeriod.FromDatabase(7200).Value.ShouldBe(TimeSpan.FromHours(2));
     }
 
-    /// <summary>Stored as whole seconds (spec 2.2), so a timeout of a day or more needs no special form.</summary>
+    /// <summary>Stored as whole seconds, so a timeout of a day or more needs no special form.</summary>
     [Fact]
     public void XpTimeoutPeriod_FromDatabase_ReadsADayOrMore()
         => XpTimeoutPeriod.FromDatabase(91_800).Value.ShouldBe(TimeSpan.FromHours(25.5));

@@ -18,7 +18,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;
 
-/// <summary>The ban event: the only writer of ban sins (KI-03, spec 3.3 section 2.1).</summary>
+/// <summary>The ban event: the only writer of ban sins.</summary>
 public sealed class BanAddedTests
 {
     private const string Insert = "db Sins.Insert";
@@ -66,7 +66,7 @@ public sealed class BanAddedTests
         this.Source.ShouldBe("command");
     }
 
-    /// <summary>MOD-27, MOD-28: a client ban, attributed by the audit log.</summary>
+    /// <summary>A client ban, attributed by the audit log.</summary>
     [Fact]
     public async Task AClientBan_IsRecordedFromTheAuditLog_AtTheHandlersTime()
     {
@@ -93,7 +93,7 @@ public sealed class BanAddedTests
         Value(this.Parameters, "Reason").ShouldBeNull();
     }
 
-    /// <summary>KI-08, M-10: no entry for this user, so the system, with the ban's own reason.</summary>
+    /// <summary>No audit log entry for this user: the ban is the system's, with the ban's own reason.</summary>
     [Fact]
     public async Task AnUnattributedBan_KeepsTheBansReason()
     {
@@ -108,7 +108,7 @@ public sealed class BanAddedTests
         this.Source.ShouldBe("unattributed");
     }
 
-    /// <summary>MOD-29: no View Audit Log reports the issue, and the ban is still recorded.</summary>
+    /// <summary>Without View Audit Log the issue is reported, and the ban is still recorded.</summary>
     [Fact]
     public async Task NoViewAuditLog_ReportsTheIssue_AndStillRecords()
     {
@@ -165,7 +165,7 @@ public sealed class BanAddedTests
             "Left out an unusable ban reason in guild {GuildId}: {Reason}"));
     }
 
-    /// <summary>MOD-31: nothing happens, and a claim is left for its 2 minutes.</summary>
+    /// <summary>Nothing happens, and a claim is left for its 2 minutes.</summary>
     [Fact]
     public async Task WithModerationOff_NothingHappens()
     {
@@ -195,7 +195,7 @@ public sealed class BanAddedTests
         .Single(count => count.Counter == Counter.BansRecorded).Tags.Find(TelemetryNames.BanSource).ShouldBeSome();
 }
 
-/// <summary>The unban event (KI-09, spec 3.3 section 2.2).</summary>
+/// <summary>The unban event.</summary>
 public sealed class BanRemovedTests
 {
     private readonly TestEnv _env = new();
@@ -248,7 +248,7 @@ public sealed class BanRemovedTests
         FieldNames(this.Logged).ShouldBe(["User", "Sin Id"]);
     }
 
-    /// <summary>MOD-35: nothing to log, but the claim is still taken, so it can't linger.</summary>
+    /// <summary>Nothing to log, but the claim is still taken and doesn't linger.</summary>
     [Fact]
     public async Task NoBanSin_LogsNothing_ButTakesTheClaim()
     {
@@ -274,7 +274,7 @@ public sealed class BanRemovedTests
     }
 }
 
-/// <summary>The live handoff's tables (spec 3.3, section 3.5, MOD-12): in-process, so a unit test.</summary>
+/// <summary>The live handoff's tables, which are in process.</summary>
 public sealed class LiveBanHandoffIOTests
 {
     private readonly ManualTime _time = new();
@@ -295,7 +295,7 @@ public sealed class LiveBanHandoffIOTests
         Run(this._handoff.TakeBan(Guild, Target)).IsNone.ShouldBeTrue();
     }
 
-    /// <summary>An entry older than 2 minutes lost its event, so it isn't pinned on a later ban.</summary>
+    /// <summary>An entry older than 2 minutes isn't pinned on a later ban.</summary>
     [Fact]
     public void AStaleClaim_IsNotTaken()
     {

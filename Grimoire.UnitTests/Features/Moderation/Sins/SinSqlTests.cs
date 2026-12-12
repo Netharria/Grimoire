@@ -10,7 +10,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation.Sins;
 
-/// <summary>The pure half of the sin insert (spec 3.2, section 6); the SQL itself runs in the integration tests.</summary>
+/// <summary>The pure half of the sin insert; the SQL itself runs in the integration tests.</summary>
 public sealed class SinSqlTests
 {
     private static readonly DateTimeOffset _at = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
@@ -43,7 +43,7 @@ public sealed class SinSqlTests
         (Value(parameters, "Actor"), Value(parameters, "Reason")).ShouldBe((30L, "be nice"));
     }
 
-    /// <summary>Reads are retried and writes never are (Q25), so each statement's kind matters.</summary>
+    /// <summary>Reads are retried and writes never are, so each statement's kind matters.</summary>
     [Fact]
     public void TheReads_AreReads_AndTheWrites_Writes()
     {

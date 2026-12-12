@@ -43,7 +43,7 @@ public sealed class SettingsHistoryCommandTests
         => Validate((SettingsHistoryChoice)99).ShouldFail().ShouldBeOfType<Invalid>()
             .Message.ShouldBe("Choose one of the listed settings.");
 
-    /// <summary>Q2a (spec 3.5b): both failures are reported, not only the guild's.</summary>
+    /// <summary>Both failures are reported, not only the guild's.</summary>
     [Fact]
     public void AnUnknownChoice_OutsideAGuild_GetsBothMessages()
         => Validate((SettingsHistoryChoice)99, Slash with { Guild = None }).ShouldFail().AsIterable()

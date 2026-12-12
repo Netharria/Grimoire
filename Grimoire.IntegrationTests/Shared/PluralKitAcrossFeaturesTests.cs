@@ -15,7 +15,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     PluralKit beyond the message log's basics (backlog A-50, area 09 sections A and C). <c>user1</c> plays
+///     PluralKit beyond the message log's basics. <c>user1</c> plays
 ///     <c>pk</c>: PluralKit deletes their original and reposts it through a webhook, which is a bot author with no
 ///     member. Leveling, the spam filter, custom commands and thread locks never ask PluralKit; they skip the webhook
 ///     because it isn't a member. The message log points at <c>#modlog</c>, and PluralKit is configured unless a test
@@ -61,16 +61,13 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             new ChannelId(this.Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
     }
 
-    // ── Configuration ─────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     XC-07: with the token and user agent set but no API endpoint, PluralKit should count as not configured and
+    ///     With the token and user agent set but no API endpoint, PluralKit should count as not configured and
     ///     the delete be logged as usual.
     /// </summary>
     [Fact]
     public async Task WithoutAnApiEndpoint_AQuickDelete_IsStillLogged()
     {
-        // The harness sets pluralkitUserAgent; an empty value here hides its endpoint, as if the key were removed.
         await this.StartAsync(new Dictionary<string, string?>
         {
             ["pluralkitToken"] = "fake-token",
@@ -89,9 +86,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._pluralKit.Lookups.ShouldBeEmpty();
     }
 
-    // ── Message log ───────────────────────────────────────────────────────────
-
-    /// <summary>XC-32: a proxy deleted over a minute later is logged from the stored link, without asking PluralKit.</summary>
+    /// <summary>A proxy deleted over a minute later is logged from the stored link, without asking PluralKit.</summary>
     [Fact]
     public async Task DeletingAnOldProxy_UsesTheStoredLink_WithoutALookup()
     {
@@ -113,8 +108,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     }
 
     /// <summary>
-    ///     XC-37, KI-111: five proxies in a second. Each original is linked, not logged as deleted: lookups past the rate
-    ///     limit wait in its queue instead of being refused (SH-2).
+    ///     Five proxies in a second. Each original is linked, not logged as deleted: lookups past the rate
+    ///     limit wait in its queue and are not refused.
     /// </summary>
     [Fact]
     public async Task FiveQuickProxies_AreAllLinked_AndNoneLoggedAsDeleted()
@@ -130,7 +125,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>XC-39: in a channel the message log never logs, neither message is saved and PluralKit isn't asked.</summary>
+    /// <summary>In a channel the message log never logs, neither message is saved and PluralKit isn't asked.</summary>
     [Fact]
     public async Task InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked()
     {
@@ -148,10 +143,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._pluralKit.Lookups.ShouldBeEmpty();
     }
 
-    // ── Leveling ──────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     XC-40, XC-41 and LVL-20: the original earns <c>pk</c> XP once, the proxy earns nothing for the webhook, and
+    ///     The original earns <c>pk</c> XP once, the proxy earns nothing for the webhook, and
     ///     a second proxied message inside the timeout earns nothing, because the timeout is per account.
     /// </summary>
     [Fact]
@@ -168,7 +161,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>XC-42: levelling up through proxied messages rewards <c>pk</c>, and the log names them.</summary>
+    /// <summary>Levelling up through proxied messages rewards <c>pk</c>, and the log names them.</summary>
     [Fact]
     public async Task LevellingUpThroughProxies_RewardsTheMember()
     {
@@ -187,10 +180,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         (await this.WaitForXpAsync(this._webhook, 1, TimeSpan.FromMilliseconds(200))).ShouldBeEmpty();
     }
 
-    // ── Spam filter ───────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     XC-43 and SPAM-31: spamming through proxies mutes <c>pk</c> once from the originals. The filter's delete of an
+    ///     Spamming through proxies mutes <c>pk</c> once from the originals. The filter's delete of an
     ///     original fails quietly because PluralKit got there first, and the proxies stay, because webhooks are skipped.
     /// </summary>
     [Fact]
@@ -223,10 +214,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             .ShouldNotContain(path => proxies.Any(proxy => path == $"channels/{this.Channel.Id}/messages/{proxy}"));
     }
 
-    // ── Custom commands ───────────────────────────────────────────────────────
-
     /// <summary>
-    ///     XC-44 and CC-125: an original that starts with the trigger, as with an auto-proxy, runs the command once. With
+    ///     An original that starts with the trigger, as with an auto-proxy, runs the command once. With
     ///     a prefix tag the original doesn't start with it. The proxy never runs it, because the webhook is a bot.
     /// </summary>
     [Theory]
@@ -250,9 +239,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             .ShouldBe(Enumerable.Repeat(this.Pk.Id, expectedPosts));
     }
 
-    // ── Thread locks ──────────────────────────────────────────────────────────
-
-    /// <summary>XC-46: in a locked thread, the lock deletes <c>pk</c>'s original.</summary>
+    /// <summary>In a locked thread, the lock deletes <c>pk</c>'s original.</summary>
     [Fact]
     public async Task InALockedThread_TheOriginalIsDeleted()
     {
@@ -268,8 +255,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     }
 
     /// <summary>
-    ///     XC-46 and KI-112: the proxy is deleted as well, or a locked member could still post through PluralKit. Every
-    ///     webhook message in a locked thread is (spec 3.5, OQ-3).
+    ///     The proxy is deleted as well: every webhook message in a locked thread is.
     /// </summary>
     [Fact]
     public async Task InALockedThread_TheProxyIsDeletedToo()
@@ -285,9 +271,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             _nothingHappensWindow)).ShouldBeTrue();
     }
 
-    // ── Purge ─────────────────────────────────────────────────────────────────
-
-    /// <summary>XC-47 and GEN-155: <c>/Purge User</c> on <c>pk</c> leaves the proxies, whose author is the webhook.</summary>
+    /// <summary><c>/Purge User</c> on <c>pk</c> leaves the proxies, whose author is the webhook.</summary>
     [Fact]
     public async Task PurgeUser_OnTheMember_LeavesTheProxies()
     {
@@ -300,8 +284,6 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         reply.Description.ShouldBe("Purged 3 messages");
         this._bot.Rest.HistoryIds(this.Channel).ShouldBe([ids[1], ids[3], ids[5]]);
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     /// <summary>The original, then the proxy PluralKit posts in its place, both saved by the message log.</summary>
     private async Task<(ulong Original, ulong Proxy)> ProxyAsync(string content)

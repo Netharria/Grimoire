@@ -27,9 +27,7 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     internal string ConnectionString => this._postgreSqlContainer.GetConnectionString();
 
     /// <summary>
-    ///     One pool for every test bot on this container, as one bot has in production. Before the bot built its own
-    ///     data source (spec 1.3), every host shared Npgsql's process-wide pool for the connection string; a fresh
-    ///     pool per host makes each bot's startup open cold connections, which shifts its background timing.
+    ///     The one connection pool shared by every test bot on this container, as one bot has in production.
     /// </summary>
     internal NpgsqlDataSource DataSource { get; private set; } = null!;
 
@@ -38,9 +36,6 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
         await this._postgreSqlContainer.StartAsync();
         this.DataSource = NpgsqlDataSource.Create(this._postgreSqlContainer.GetConnectionString());
 
-        // Both schemas, through the one chain (spec 2.0). Integration tests run the whole bot, which also reads guild
-        // settings, so the settings schema must exist before Respawn takes its table snapshot or it would never be
-        // reset between tests.
         await MigrationChain.ApplyAsync(this._postgreSqlContainer.GetConnectionString());
 
         this._dbConnection = new NpgsqlConnection(this._postgreSqlContainer.GetConnectionString());
@@ -49,7 +44,6 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
             new RespawnerOptions
             {
                 DbAdapter = DbAdapter.Postgres,
-                // The bot checks for pending migrations at startup; wiping the history would make it re-run them.
                 TablesToIgnore = [new Respawn.Graph.Table("__EFMigrationsHistory")]
             });
     }
@@ -76,7 +70,8 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
 
     /// <summary>
     ///     Makes the settings tables that hold <paramref name="entityNames" /> refuse every insert until the result is
-    ///     disposed. Reads still work. Name each entity by its CLR type, such as <c>GuildSettingRow</c>. Updates are refused too.
+    ///     disposed. Reads still work; updates are refused too. Name each entity by its CLR type, such as
+    ///     <c>GuildSettingRow</c>.
     /// </summary>
     public Task<IAsyncDisposable> RefuseSettingsInsertsAsync(params string[] entityNames)
         => this.AlterSettingsTablesAsync(entityNames,
@@ -119,7 +114,10 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
         }
     }
 
-    /// <summary>For constructing production classes that take an <see cref="IDbContextFactory{TContext}"/> dependency directly.</summary>
+    /// <summary>
+    ///     Returns an <see cref="IDbContextFactory{TContext}"/> over the test database, for production classes that take
+    ///     one directly.
+    /// </summary>
     public IDbContextFactory<GrimoireDbContext> CreateDbContextFactory() => new TestDbContextFactory(this);
 
     private sealed class TestDbContextFactory(GrimoireCoreFactory factory) : IDbContextFactory<GrimoireDbContext>

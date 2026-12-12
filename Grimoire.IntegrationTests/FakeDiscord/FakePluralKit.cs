@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.FakeDiscord;
 /// <summary>
 ///     Stands in for the PluralKit API behind the bot's "Pluralkit" HttpClient. <c>GET messages/{id}</c> answers for
 ///     either the original or the proxy id of a registered proxy, as PluralKit does, and otherwise 404 with PluralKit's
-///     code 20006 ("Message not found."), which the bot reads as "not a proxy" (spec 1.5, section 3.4).
+///     code 20006 ("Message not found."), which the bot reads as "not a proxy".
 /// </summary>
 public sealed class FakePluralKit : HttpMessageHandler
 {
@@ -62,7 +62,7 @@ public sealed class FakePluralKit : HttpMessageHandler
         this._messages[proxyId] = json;
     }
 
-    /// <summary>A proxy whose member was deleted: PluralKit sends <c>system</c> and <c>member</c> as null (Q37).</summary>
+    /// <summary>A proxy whose member was deleted: PluralKit sends <c>system</c> and <c>member</c> as null.</summary>
     public void AddProxyOfDeletedMember(ulong originalId, ulong proxyId, FakeUser sender, FakeGuild guild)
     {
         var json = Message(originalId, proxyId, sender, guild);
@@ -92,7 +92,6 @@ public sealed class FakePluralKit : HttpMessageHandler
             await Task.Delay(this.Delay, cancellationToken);
         if (this._failure is var (status, body))
             return Json(status, body);
-        // The path is under the configured endpoint: "messages/{id}", or "v2/messages/{id}".
         var at = path.LastIndexOf("messages/", StringComparison.Ordinal);
         return at >= 0
                && ulong.TryParse(path[(at + "messages/".Length)..], out var id)

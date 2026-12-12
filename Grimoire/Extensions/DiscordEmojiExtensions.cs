@@ -13,7 +13,10 @@ public static class DiscordEmojiExtensions
 {
     extension(DiscordEmoji emoji)
     {
-        /// <summary>DSharpPlus gives standard Unicode emoji an id of 0; every custom emoji has a real one.</summary>
+        /// <summary>
+        ///     The emoji as a <see cref="ReactionEmoji" />: an emoji with id 0 is a standard Unicode emoji, any other a
+        ///     custom one.
+        /// </summary>
         [Pure]
         public Validation<Error, ReactionEmoji> ToReactionEmoji()
             => emoji.Id == 0

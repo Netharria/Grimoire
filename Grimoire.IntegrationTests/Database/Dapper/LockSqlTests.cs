@@ -14,9 +14,8 @@ using static LanguageExt.Prelude;
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
 /// <summary>
-///     The lock statements (spec 3.5, section 6), as production builds them, against Postgres: the record with its
-///     carried overwrite, the due queries, each transition from each state, and the check constraints the retry
-///     columns add.
+///     The lock statements, as production builds them, against Postgres: the record with its carried overwrite, the
+///     due queries, each transition from each state, and the check constraints the retry columns add.
 /// </summary>
 [Collection("Test collection")]
 public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
@@ -99,8 +98,6 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await command.ExecuteNonQueryAsync(Token);
     }
 
-    // ── Record ───────────────────────────────────────────────────────────────
-
     [Fact]
     public async Task RecordChannel_InsertsAPendingLock_LeasedForThirtySeconds_WithTheCapturedBits()
     {
@@ -114,7 +111,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         stored.Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddSeconds(30)), None));
     }
 
-    /// <summary>MOD-151: the new lock replaces the one in force and keeps its bits from before the first lock.</summary>
+    /// <summary>The new lock replaces the one in force and keeps its bits from before the first lock.</summary>
     [Fact]
     public async Task RecordChannel_OfALockedChannel_RemovesTheOldLock_AndCarriesItsBits()
     {
@@ -160,8 +157,6 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await this.AllChannelLocks()).ShouldHaveSingleItem().SetAt.ShouldBe(recorded.SetAt);
         (await this.Execute(LockSql.ActivateChannel(recorded, _at))).ShouldBe(1);
     }
-
-    // ── Due ──────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task ChannelDue_TakesAPendingLock_OnlyAfterItsLease()
@@ -215,8 +210,6 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await this.ThreadDue(_at.AddMinutes(10))).ShouldHaveSingleItem();
     }
 
-    // ── Reads ────────────────────────────────────────────────────────────────
-
     [Fact]
     public async Task ThreadsInForce_AreTheGuildsLocksStillAhead()
     {
@@ -243,8 +236,6 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         latest.Map(found => found.Retry.LastFailure).ShouldBe(Some(Some(ItemFailure.Refused)));
         (await this.ChannelInForce()).IsNone.ShouldBeTrue();
     }
-
-    // ── Transitions ─────────────────────────────────────────────────────────
 
     [Fact]
     public async Task Activate_MovesOnlyAPendingLock_AndClearsItsRetries()
@@ -322,8 +313,6 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await this.Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(6)));
         (await this.Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(7), ItemFailure.Refused))).ShouldBe(0);
     }
-
-    // ── Constraints ─────────────────────────────────────────────────────────
 
     [Fact]
     public async Task TheCheckConstraints_RefuseAnUnknownOrForeignFailure()

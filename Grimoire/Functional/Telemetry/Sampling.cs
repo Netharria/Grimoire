@@ -12,7 +12,7 @@ using OpenTelemetry.Trace;
 namespace Grimoire.Functional.Telemetry;
 
 /// <summary>
-///     Which spans are recorded (spec 1.6, section 3.5). A span with a parent follows it. A span with no parent is kept
+///     Which spans are recorded. A span with a parent follows it. A span with no parent is kept
 ///     only when it's one of our roots, which carry <c>grimoire.root</c>. Everything else with no parent is dropped:
 ///     Npgsql's spans from unported EF code, HttpClient spans DSharpPlus sends on its own flow, our own capability
 ///     spans in a bridge, and the exporters' own requests.
@@ -36,8 +36,8 @@ internal sealed class GrimoireSampler : Sampler
 }
 
 /// <summary>
-///     Discord puts the interaction or webhook token in the URL path, which .NET doesn't redact (it redacts query
-///     strings only). A token is valid for 15 minutes, so it never leaves the process (spec 1.6, section 3.6). Pure.
+///     Replaces the interaction or webhook token in a Discord URL's path with <see cref="Placeholder" />. .NET's own
+///     redaction covers query strings only. Pure.
 /// </summary>
 internal static partial class UrlRedaction
 {

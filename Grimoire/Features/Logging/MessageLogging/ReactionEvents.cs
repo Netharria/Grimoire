@@ -71,7 +71,7 @@ public sealed partial class ReactionEvents(
             reaction.MessageId == messageId && reaction.Emoji == emoji));
     }
 
-    /// <summary>This event carries only the message, so the guild comes from the cached channel.</summary>
+    /// <summary>Soft deletes every reaction on the message. The guild comes from the cached channel.</summary>
     public async Task HandleEventAsync(DiscordClient sender, MessageReactionsClearedEventArgs args)
     {
         if (args.Message.Channel?.Guild is not { } guild || !await this.IsMessageLogEnabledAsync(guild))
@@ -94,8 +94,8 @@ public sealed partial class ReactionEvents(
             });
 
     /// <summary>
-    ///     Revives the reaction if it was recorded before, otherwise adds it. Reactions are only kept for messages
-    ///     the message log saved, so a reaction on any other message is skipped.
+    ///     Revives the reaction if it was recorded before, otherwise adds it. A reaction on a message the message log
+    ///     didn't save is skipped.
     /// </summary>
     private async Task SaveReactionAsync(Reaction reaction)
     {
@@ -110,7 +110,6 @@ public sealed partial class ReactionEvents(
         {
             await dbContext.SaveChangesAsync();
         }
-        // Either the same reaction arrived twice at once, or the message was purged in between.
         catch (Exception ex) when (ex is UniqueConstraintException or ReferenceConstraintException)
         {
             LogReactionRace(this._logger, reaction.MessageId, ex.GetType().Name);

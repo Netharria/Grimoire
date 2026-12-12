@@ -43,8 +43,6 @@ public sealed partial class CustomCommandSettings
         CustomCommandName name)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        // As /Commands History says: zeros would read as a command nobody uses. A command the member can't run is
-        // reported the same way, so its name isn't given away (KI-86).
         if (!await dbContext.CustomCommands.LatestVersions().VisibleTo(member)
                 .AnyAsync(x => x.GuildId == guildId && x.Name == name))
             return new NotFound($"No command named `{name}` exists.");

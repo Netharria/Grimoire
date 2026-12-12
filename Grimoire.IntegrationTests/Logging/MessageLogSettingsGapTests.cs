@@ -18,8 +18,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     <c>/Log Message</c> cases from <c>05-logging.md</c> sections A to C that <see cref="MessageLogSettingsTests" />
-///     doesn't cover, plus XC-73 (backlog A-43).
+///     <c>/Log Message</c> cases that <see cref="MessageLogSettingsTests" /> doesn't cover, and the Log Views' module
+///     gates.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -42,9 +42,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Set ───────────────────────────────────────────────────────────────────
-
-    /// <summary>LOG-05: setting the channel it already has counts as saved, and the mod log gets the line again.</summary>
+    /// <summary>Setting the channel it already has counts as saved, and the mod log gets the line again.</summary>
     [Fact]
     public async Task Set_ToTheSameChannelAgain_RepliesAndLogsAgain()
     {
@@ -62,7 +60,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-07: Off ignores a channel given with it.</summary>
+    /// <summary>Off ignores a channel given with it.</summary>
     [Fact]
     public async Task Set_OffWithAChannel_IgnoresTheChannel()
     {
@@ -74,7 +72,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
 
-    /// <summary>LOG-08 (category): a category can't hold messages, so it can't be a log channel.</summary>
+    /// <summary>A category can't hold messages, and can't be a log channel.</summary>
     [Fact]
     public async Task Set_ToACategory_IsRefused()
     {
@@ -83,7 +81,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
 
-    /// <summary>LOG-13: log channels are per guild.</summary>
+    /// <summary>Log channels are per guild.</summary>
     [Fact]
     public async Task Set_InOneGuild_LeavesTheOtherGuildsViewAtNone()
     {
@@ -99,15 +97,13 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         reply.Description.ShouldBe("**Delete Log:** None\n**Bulk Delete Log:** None\n**Edit Log:** None\n");
     }
 
-    /// <summary>LOG-01: the reply should name the setting as the member chose it, not by its code name.</summary>
+    /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>
     [Fact(Skip = "Fails: the reply says \"Updated DeleteLog to ...\", the code name. KI-66")]
     public async Task Set_Reply_UsesTheSettingsDisplayName()
         => (await this.SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, this.Guild.General)).Description
             .ShouldBe($"Updated Delete Message Log to {this.Guild.General.Mention}");
 
-    // ── Override ──────────────────────────────────────────────────────────────
-
-    /// <summary>LOG-25: with no channel option, the override applies to the channel the command ran in.</summary>
+    /// <summary>With no channel option, the override applies to the channel the command ran in.</summary>
     [Fact]
     public async Task Override_WithoutAChannel_AppliesToTheCurrentChannel()
     {
@@ -121,7 +117,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         row.ChannelOption.ShouldBe(MessageLogOverrideOption.NeverLog);
     }
 
-    /// <summary>LOG-27: Inherit on a channel with no override still says it was removed, and stores nothing.</summary>
+    /// <summary>Inherit on a channel with no override still says it was removed, and stores nothing.</summary>
     [Fact]
     public async Task Override_InheritWithNoOverride_RepliesRemoved_AndStoresNothing()
     {
@@ -131,7 +127,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         (await this.OverrideRowsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>LOG-28: an override only stops new messages being saved; edits and deletes of saved ones still log.</summary>
+    /// <summary>An override only stops new messages being saved; edits and deletes of saved ones still log.</summary>
     [Fact]
     public async Task Override_Never_StillLogsEditsAndDeletesOfMessagesSavedBefore()
     {
@@ -152,7 +148,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .ShouldHaveSingleItem();
     }
 
-    /// <summary>LOG-29: Override needs the module and Manage Server, like the rest of the group.</summary>
+    /// <summary>Override needs the module and Manage Server, like the rest of the group.</summary>
     [Theory]
     [InlineData("permission")]
     [InlineData("module")]
@@ -171,9 +167,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         (await this.OverrideRowsAsync()).ShouldBeEmpty();
     }
 
-    // ── ViewOverrides ─────────────────────────────────────────────────────────
-
-    /// <summary>LOG-30: Never and Always overrides are listed publicly; an Inherit one is left out.</summary>
+    /// <summary>Never and Always overrides are listed publicly; an Inherit one is left out.</summary>
     [Fact]
     public async Task ViewOverrides_ListsNeverAndAlways_ButNotInherit()
     {
@@ -192,15 +186,14 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-31: with no overrides, the embed should say so rather than be blank.</summary>
+    /// <summary>With no overrides, the embed says so, not a blank body.</summary>
     [Fact(Skip = "Fails: with no overrides the embed has a heading and an empty body. KI-71")]
     public async Task ViewOverrides_WithNoOverrides_SaysSo()
         => (await this.MessageAsync(SlashOption.Subcommand("view_overrides"))).Description
             .ShouldNotBeNullOrWhiteSpace();
 
     /// <summary>
-    ///     LOG-32: an override on a deleted channel is left out of the list. Its row stays, which is the other half of
-    ///     KI-71; this test pins that.
+    ///     An override on a deleted channel is left out of the list, and its row stays.
     /// </summary>
     [Fact]
     public async Task ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows()
@@ -217,11 +210,9 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .ShouldContain(new ChannelId(this.Guild.Announcements.Id));
     }
 
-    // ── Module gates (XC-73) ──────────────────────────────────────────────────
-
     /// <summary>
-    ///     XC-73, LOG-19, LOG-50: both Log Views are still refused with their module off, unlike <c>/ModSettings View</c>
-    ///     and <c>/LevelSettings View</c>. KI-65 is a decision; this pins the current behaviour.
+    ///     Both Log Views are refused with their module off, unlike <c>/ModSettings View</c> and
+    ///     <c>/LevelSettings View</c>.
     /// </summary>
     [Fact]
     public async Task LogViews_WithTheirModulesOff_AreBothRefused()
@@ -234,8 +225,6 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
                     SlashOption.Group(group, SlashOption.Subcommand("view"))))
                 .Description.ShouldBe("This module is disabled in this server.", group);
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private Task<FakeReply> MessageAsync(SlashOption subcommand)
         => this._bot.RunSlashCommandAndWaitAsync("log", this.Guild.Admin, SlashOption.Group("message", subcommand));
@@ -260,7 +249,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
 
     private sealed record OverrideRow(ChannelId ChannelId, MessageLogOverrideOption ChannelOption);
 
-    /// <summary>The overrides in the stored document, read past the cache (spec 2.5).</summary>
+    /// <summary>The overrides in the stored document, read past the cache.</summary>
     private async Task<List<OverrideRow>> OverrideRowsAsync()
     {
         await using var dbContext = database.CreateSettingsDbContext();

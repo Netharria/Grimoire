@@ -14,7 +14,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Functional.Discord;
 
-/// <summary><c>Effect.OrNone</c> and the member lookup built on it (spec 3.3): only NotFound means "isn't there".</summary>
+/// <summary><c>Effect.OrNone</c> and the member lookup built on it: only NotFound means "isn't there".</summary>
 public sealed class FindMemberTests
 {
     private readonly TestEnv _env = new();
@@ -32,7 +32,7 @@ public sealed class FindMemberTests
     public async Task SomeoneNotInTheServer_IsNone() =>
         (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target))).ShouldSucceed().IsNone.ShouldBeTrue();
 
-    /// <summary>TD-12: an outage must never pass for an absence.</summary>
+    /// <summary>An outage never passes for an absence.</summary>
     [Fact]
     public async Task AnOutage_StillFails()
     {

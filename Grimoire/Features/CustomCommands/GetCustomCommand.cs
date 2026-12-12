@@ -53,7 +53,6 @@ public sealed class GetCustomCommand(IDbContextFactory<GrimoireDbContext> dbCont
 
         await ctx.EditResponseAsync(BuildResponse(new DiscordWebhookBuilder(), response, content, snowflakeObject,
             guild.Id));
-        // Counted once the reply is out, so a failed count can't stop the reply.
         await dbContextFactory.RecordCommandUsageAsync(name, guild.GetGuildId(), ctx.User.GetUserId());
     }
 
@@ -76,7 +75,7 @@ public sealed class GetCustomCommand(IDbContextFactory<GrimoireDbContext> dbCont
             command.Roles.OfType<CustomCommandDenyRole>().Select(role => role.RoleId));
 
     /// <summary>
-    ///     The policy in <c>spec-custom-command-role-policy.md</c>: no allow roles means everyone is allowed, and a deny
+    ///     Whether a member with these roles may run the command: no allow roles means everyone is allowed, and a deny
     ///     role always wins.
     /// </summary>
     internal static bool IsUserAuthorized(IEnumerable<RoleId> memberRoleIds, IEnumerable<RoleId> allowRoleIds,
@@ -94,7 +93,6 @@ public sealed class GetCustomCommand(IDbContextFactory<GrimoireDbContext> dbCont
 
         const string ellipsis = "…";
         var truncated = input[..(maxLength - ellipsis.Length)];
-        // Roll back if we split a surrogate pair
         if (truncated.Length > 0 && char.IsHighSurrogate(truncated[^1]))
             truncated = truncated[..^1];
         return string.Concat(truncated, ellipsis);
@@ -102,7 +100,7 @@ public sealed class GetCustomCommand(IDbContextFactory<GrimoireDbContext> dbCont
 
     /// <summary>
     ///     The reply text: <c>%Mention</c> and <c>%Message</c> filled in, cut to what Discord allows. Null when that leaves
-    ///     nothing, as a command made only of the two does without them; Discord refuses an empty reply.
+    ///     nothing, as a command made only of the two does without them.
     /// </summary>
     internal static string? RenderContent(CustomCommand command, SnowflakeObject? mention, string message, ulong guildId)
     {

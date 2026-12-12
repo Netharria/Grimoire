@@ -16,7 +16,7 @@ using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
-/// <summary>Spec 3.6, section 6: every statement the sin commands, /Publish and /UserInfo run.</summary>
+/// <summary>Every statement the sin commands, /Publish and /UserInfo run.</summary>
 [Collection("Test collection")]
 public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
@@ -67,8 +67,6 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         ModeratorId? by = null, GuildId? guild = null) =>
         this.Write<SinSql.PardonRow>(SinSql.Pardon(guild ?? _guild, sin, by ?? _moderator, Reason(reason), at));
 
-    // ----- 6.1 Find -----
-
     [Fact]
     public async Task Find_GivesTheNewestReason_AndTheSinsFields()
     {
@@ -83,7 +81,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         (found.Username, found.MuteInForce, found.Published).ShouldBe((Option<Username>.None, false, false));
     }
 
-    /// <summary>Q8b: the first pardon's moderator and date, with the newest pardon reason.</summary>
+    /// <summary>The first pardon's moderator and date, with the newest pardon reason.</summary>
     [Fact]
     public async Task Find_GivesTheFirstPardon_WithTheNewestPardonReason()
     {
@@ -119,7 +117,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         (await this.Find(sin)).ShownName.ShouldBe("new");
     }
 
-    /// <summary>OQ-4: only a Pending or Active mute is in force.</summary>
+    /// <summary>Only a Pending or Active mute is in force.</summary>
     [Fact]
     public async Task Find_SaysWhetherTheMuteIsInForce()
     {
@@ -144,8 +142,6 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
 
         (await this.Find(sin)).Published.ShouldBeTrue();
     }
-
-    // ----- 6.2 ForUser, 6.3 CountsByModerator -----
 
     [Fact]
     public async Task ForUser_ListsThisUsersSinsHere_ByIdAndType()
@@ -173,8 +169,6 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
 
         SinCounts.Of(rows.Map(row => row.ToCount())).ShouldBe(new SinCounts(2, 0, 0, 1));
     }
-
-    // ----- 6.4 Pardon, 6.5 AddReason, 6.6 Forget -----
 
     [Fact]
     public async Task Pardon_First_ThenAgain_KeepsThePardon_AndAddsAReason()
@@ -254,8 +248,6 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
             .ShouldBe(0);
     }
 
-    // ----- 6.7 PublishSql -----
-
     [Fact]
     public async Task Remember_InsertsThenReplaces_OneRowPerType()
     {
@@ -277,8 +269,6 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         (await this.Write<bool>(PublishSql.Remember(new SinId(12345), PublishType.Ban, new MessageId(5UL))))
             .ShouldSucceed().ShouldBeFalse();
     }
-
-    // ----- 6.8 UserInfoSql -----
 
     [Fact]
     public async Task UserInfo_ReadsTheNewestNames_AndThisGuildsXp()

@@ -13,7 +13,7 @@ using Npgsql;
 
 namespace Grimoire.UnitTests.Functional.Data;
 
-/// <summary>What a database error log and alert say (spec 1.3, section 3.6.1).</summary>
+/// <summary>What a database error log and alert say.</summary>
 public sealed class DatabaseExceptionTests
 {
     private const string SecretValue = "SECRET-VALUE-7f3a";

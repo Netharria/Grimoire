@@ -10,12 +10,12 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
-/// <summary>Who the spam filter spares, whether it can mute, and how long for (spec 3.7). Pure.</summary>
+/// <summary>Who the spam filter spares and whether it can mute. Pure.</summary>
 public static class SpamRules
 {
     /// <summary>
-    ///     Staff aren't scored: guild-level Manage Channels or Administrator, or owning the server (SPAM-12). Manage
-    ///     Messages doesn't exempt (SPAM-13), nor does Manage Channels in one channel only (SPAM-14).
+    ///     Staff aren't scored: guild-level Manage Channels or Administrator, or owning the server. Manage Messages
+    ///     doesn't exempt, nor does Manage Channels in one channel only.
     /// </summary>
     [Pure]
     public static bool Exempt(MemberSnapshot author, bool ownsTheGuild) =>
@@ -25,8 +25,7 @@ public static class SpamRules
 
     /// <summary>
     ///     Whether the bot can give the mute role: Manage Roles (or Administrator) in the guild, and the role below its
-    ///     top role (MOD-107). What <c>BotRank.CanGive</c> checks for a command, from the bot's snapshot alone, since an
-    ///     event has no <c>ActingMembers</c>.
+    ///     top role. What <c>BotRank.CanGive</c> checks for a command, from the bot's snapshot alone.
     /// </summary>
     [Pure]
     public static bool CanMute(MemberSnapshot bot, RoleSnapshot role) =>
@@ -35,18 +34,18 @@ public static class SpamRules
         && role.Position < bot.TopRolePosition;
 }
 
-/// <summary>How long a spam mute lasts (spec 3.7, OQ-2; KI-63).</summary>
+/// <summary>How long a spam mute lasts.</summary>
 public static class SpamEscalation
 {
     /// <summary>The mutes that count are those of the last day.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromDays(1);
 
-    /// <summary>The longest a spam mute lasts: as long as the window that counts it (OQ-2).</summary>
+    /// <summary>The longest a spam mute lasts: as long as the window that counts it.</summary>
     public static readonly ModerationDuration Cap = Trusted(DurationType.Days, 1);
 
     /// <summary>
     ///     How many of the member's recent mutes count: only those still <see cref="SinStanding.Active" />, so a
-    ///     pardoned mute doesn't (DD-1). Manual mutes count as well as the spam filter's (OQ-2).
+    ///     pardoned mute doesn't. Manual mutes count as well as the spam filter's.
     /// </summary>
     [Pure]
     public static int Counted(Seq<SinRecord> mutes, AutoPardonWindow window, DateTimeOffset now) =>
@@ -58,7 +57,6 @@ public static class SpamEscalation
         counted switch
         {
             <= 0 => Trusted(DurationType.Minutes, 1),
-            // 2^10 minutes is 17 hours; 2^11 is past the cap, and shifting further would overflow.
             > 10 => Cap,
             _ => Trusted(DurationType.Minutes, 1 << counted)
         };

@@ -63,7 +63,6 @@ public sealed class InviteService : IInviteService
             .FirstOrDefault();
         if (inviteUsed is null || inviteUsed.Uses + 1 != inviteUsed.MaxUses)
             return null;
-        // An InviteDelete event may have removed it first. It's gone either way.
         DeleteInvite(guildInvites.GuildId, inviteUsed.Code);
         return inviteUsed with { Uses = inviteUsed.Uses + 1 };
     }

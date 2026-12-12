@@ -14,7 +14,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>The checks <c>/Lock</c> and <c>/Unlock</c> share (spec 3.5, sections 2.1 and 2.3).</summary>
+/// <summary>The checks <c>/Lock</c> and <c>/Unlock</c> share.</summary>
 public static class LockChecks
 {
     /// <summary>A known channel's kind; a text id passes until it's looked up.</summary>
@@ -42,7 +42,7 @@ public static class LockChecks<RT>
 {
     /// <summary>
     ///     The target: a known channel as it is, a text id looked up. An id that isn't a channel of this server is
-    ///     <c>NotFound</c> (spec 3.5, section 2.1.1); a kind that can't be locked is <c>Invalid</c>.
+    ///     <c>NotFound</c>; a kind that can't be locked is <c>Invalid</c>.
     /// </summary>
     public static Eff<RT, LockTarget> Resolve(GuildId guild, TargetInput input) =>
         from channel in ChannelOf(guild, input)
@@ -63,7 +63,7 @@ public static class LockChecks<RT>
             _ => throw new UnreachableException($"Unhandled target {input}.")
         };
 
-    /// <summary>The moderator needs Manage Messages in the target, not only where they ran the command (M-4).</summary>
+    /// <summary>The moderator needs Manage Messages (or Administrator) in the target itself.</summary>
     public static Eff<RT, Unit> Moderator(GuildId guild, LockTarget target, UserId moderator) =>
         from permissions in Discord<RT>.PermissionsIn(guild, target.Snapshot.Id, moderator)
         from _ in Effect.Unless(LockPermissions.ModeratorCan(permissions),
@@ -71,8 +71,8 @@ public static class LockChecks<RT>
         select unit;
 
     /// <summary>
-    ///     What the bot needs to change the target (spec 3.5, section 2.1, OQ-6), checked before anything is recorded
-    ///     (KI-04's intent; KI-102 for <c>/Unlock</c>). Returns the channel's overwrites, which the caller reads next.
+    ///     What the bot needs to change the target, checked before anything is recorded. Returns the channel's
+    ///     overwrites, which the caller reads next.
     /// </summary>
     public static Eff<RT, Seq<OverwriteSnapshot>> Bot(GuildId guild, LockTarget target, MemberSnapshot bot) =>
         from inTarget in Discord<RT>.PermissionsIn(guild, target.Snapshot.Id, bot.User.Id)
@@ -85,7 +85,7 @@ public static class LockChecks<RT>
                 None: Effect.Done<RT>)
         select overwrites;
 
-    /// <summary>The bot's permissions in a channel's category, which the overwrite rule reads (OQ-6).</summary>
+    /// <summary>The bot's permissions in a channel's category, which the overwrite rule reads.</summary>
     private static Eff<RT, Option<DiscordPermissions>> InParent(GuildId guild, LockTarget target, MemberSnapshot bot) =>
         target is LockTarget.Channel && target.Snapshot.Parent.Case is ChannelId parent
             ? Discord<RT>.PermissionsIn(guild, parent, bot.User.Id).Map(Some)

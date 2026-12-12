@@ -10,9 +10,6 @@ using Microsoft.Extensions.Hosting;
 
 AppContext.SetSwitch("System.Net.SocketsHttpHandler.Http3Support", false);
 
-// CreateDefaultBuilder loads appsettings.json, then appsettings.{Environment}.json, then (in Development) user
-// secrets, then environment variables, then the command line. Later sources win, so an environment variable such as
-// TOKEN or CONNECTIONSTRINGS__GRIMOIRE overrides the shipped file. Don't add the file again after them (SH-1).
 await Host.CreateDefaultBuilder(args)
     .ConfigureServices((context, services) => services.AddGrimoire(context.Configuration))
     .RunConsoleAsync();

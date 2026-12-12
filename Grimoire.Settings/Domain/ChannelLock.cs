@@ -8,9 +8,9 @@
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
-///     A stored channel lock: one row per lock, which moves through <see cref="ItemState" /> (TD-1, spec 2.2). The
-///     permissions are the @everyone overwrite's from before the lock, which the unlock restores. Its key is the
-///     channel and the time it was set.
+///     A stored channel lock: one row per lock, which moves through <see cref="ItemState" />. The permissions are the
+///     @everyone overwrite's from before the lock, which the unlock restores. Its key is the channel and the time it
+///     was set.
 /// </summary>
 public sealed record ChannelLock(
     GuildId GuildId,
@@ -23,7 +23,7 @@ public sealed record ChannelLock(
     PreviouslyDeniedPermissions PreviouslyDenied,
     ItemState State)
 {
-    /// <summary>The outbox's progress on it (TD-4, spec 3.5). None for a lock nothing has had to retry.</summary>
+    /// <summary>The outbox's progress on it. None for a lock nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 
     public bool InForce => this.State.InForce;
@@ -39,8 +39,8 @@ public sealed record ChannelLock(
 }
 
 /// <summary>
-///     What a channel or thread lock is about to be (Q31, spec 3.5 section 3.3). The set time is held as Postgres stores
-///     it, to the microsecond, because it's part of the lock's key.
+///     What a channel or thread lock is about to be. The set time is held as Postgres stores it, to the microsecond:
+///     it's part of the lock's key.
 /// </summary>
 public sealed record LockOrder
 {
@@ -62,14 +62,13 @@ public sealed record LockOrder
     public ModerationDuration Duration { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>The set time plus the duration (Q31), so it can't come before the set time.</summary>
+    /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
     public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
 }
 
 /// <summary>
-///     A channel lock to record: the order and the lock bits of @everyone's overwrite from before it. Can't fail
-///     (TD-5): Q31 removed its only rule. A lock on a locked channel keeps the first lock's bits instead (MOD-151),
-///     which the insert takes from the row it replaces.
+///     A channel lock to record: the order and the lock bits of @everyone's overwrite from before it. Can't fail. A
+///     lock on a locked channel keeps the first lock's bits, which the insert takes from the row it replaces.
 /// </summary>
 public sealed record NewChannelLock(
     LockOrder Order,

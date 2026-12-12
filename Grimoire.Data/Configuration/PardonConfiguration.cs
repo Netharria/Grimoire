@@ -15,7 +15,6 @@ internal sealed class PardonConfiguration : IEntityTypeConfiguration<Pardon>
 {
     public void Configure(EntityTypeBuilder<Pardon> builder)
     {
-        // One pardon per sin (Q8): main's key, kept.
         builder.HasKey(e => e.SinId);
 
         builder.HasOne(e => e.Sin)
@@ -33,7 +32,6 @@ internal sealed class PardonReasonHistoryConfiguration : IEntityTypeConfiguratio
     {
         builder.HasKey(e => new { e.SinId, e.SetAt });
 
-        // A reason belongs to its pardon, not straight to the sin: deleting a sin cascades through the pardon.
         builder.HasOne(e => e.Pardon)
             .WithMany(e => e.ReasonHistory)
             .HasForeignKey(e => e.SinId)

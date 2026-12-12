@@ -12,12 +12,11 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Ban</c>, <c>/Unban</c> and the ban gateway events through the real host, cases MOD-01 to MOD-42 in
-///     <c>docs/testing/02-moderation-actions.md</c>. Since spec 3.3 these are the C7 smoke tests, the registration and
-///     DSharpPlus checks, and the live Discord operations; the rules (rank, reasons, attribution, the handoff) are unit
-///     tests in <c>Grimoire.UnitTests/Features/Moderation/Ban</c>. The fake acts like Discord: it refuses bans of
+///     <c>/Ban</c>, <c>/Unban</c> and the ban gateway events through the real host: the smoke tests, the registration
+///     and DSharpPlus checks, and the live Discord operations; the rules (rank, reasons, attribution, the handoff) are
+///     unit tests in <c>Grimoire.UnitTests/Features/Moderation/Ban</c>. The fake acts like Discord: it refuses bans of
 ///     anyone ranked at or above the bot, writes the audit log, and sends <c>GUILD_BAN_ADD</c> and
-///     <c>GUILD_BAN_REMOVE</c>. MOD-25 (two guilds) is in A-35.
+///     <c>GUILD_BAN_REMOVE</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -38,12 +37,9 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── /Ban ──────────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     The C7 smoke test for <c>/Ban</c> and <c>BanAdded</c> (MOD-01, MOD-32): the DM before the ban, the ban with no
-    ///     messages deleted (the options went, owner 2026-11-20), one sin written by the event, the reply with its id,
-    ///     and exactly one mod-log embed, the same as the reply.
+    ///     The smoke test for <c>/Ban</c> and <c>BanAdded</c>: the DM before the ban, the ban with no messages deleted,
+    ///     one sin written by the event, the reply with its id, and exactly one mod-log embed, the same as the reply.
     /// </summary>
     [Fact]
     public async Task Ban_BansRecordsTheSinRepliesAndLogsOnce()
@@ -81,7 +77,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-08: Discord's client enforces the reason length. The message-deletion options are gone (spec 3.3).</summary>
+    /// <summary>Discord's client enforces the reason length. There are no message-deletion options.</summary>
     [Fact]
     public void Ban_IsRegisteredWithOnlyTheUserAndTheReason()
     {
@@ -93,8 +89,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     C11 and KI-117: a text ban replies publicly and keeps the whole reason. Before spec 3.3, DSharpPlus gave the
-    ///     reason one word and then failed to parse the next as <c>delete_messages</c>, so nobody was banned.
+    ///     A text ban replies publicly and keeps the whole reason.
     /// </summary>
     [Fact]
     public async Task Ban_AsText_RepliesPublicly_WithTheWholeReason()
@@ -112,8 +107,8 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     MOD-10: Discord sends no second event for someone already banned, so there's no second sin, and the reply says
-    ///     the sin isn't recorded yet (UX 3).
+    ///     Discord sends no second event for someone already banned, so there's no second sin, and the reply says the
+    ///     sin isn't recorded yet.
     /// </summary>
     [Fact]
     public async Task Ban_OfSomeoneAlreadyBanned_RecordsOneSin_AndLogsOnce()
@@ -129,7 +124,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.ModLogEmbedCountAsync(IsBannedEmbed)).ShouldBe(1);
     }
 
-    /// <summary>MOD-12 and MOD-13: the gate is Manage Messages, so neither no permissions nor Ban Members alone is enough.</summary>
+    /// <summary>The gate is Manage Messages: neither no permissions nor Ban Members alone is enough.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -143,7 +138,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoSinsOrBansAsync();
     }
 
-    /// <summary>MOD-14, MOD-15 and MOD-16: Manage Messages, the owner and Administrator are each enough.</summary>
+    /// <summary>Manage Messages, the owner and Administrator are each enough.</summary>
     [Theory]
     [InlineData("manage messages")]
     [InlineData("owner")]
@@ -163,8 +158,8 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     MOD-18: the live snapshot carries the role positions the rank check compares. The other rank cases are unit
-    ///     tests (<c>ModerationRankTests</c>). The refusal is ephemeral (Q3).
+    ///     The live snapshot carries the role positions the rank check compares. The other rank cases are unit tests
+    ///     (<c>ModerationRankTests</c>). The refusal is ephemeral.
     /// </summary>
     [Fact]
     public async Task Ban_OfSomeoneAboveTheBot_IsRefusedPrivately_WithNoSin()
@@ -176,7 +171,6 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoSinsOrBansAsync();
     }
 
-    /// <summary>MOD-22 and MOD-39.</summary>
     [Theory]
     [InlineData("ban")]
     [InlineData("unban")]
@@ -193,9 +187,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoSinsOrBansAsync();
     }
 
-    // ── Bans from Discord's client ────────────────────────────────────────────
-
-    /// <summary>The C7 smoke test for a client ban (MOD-27): the audit log supplies the moderator and the reason.</summary>
+    /// <summary>The smoke test for a client ban: the audit log supplies the moderator and the reason.</summary>
     [Fact]
     public async Task ClientBan_IsRecordedFromTheAuditLog()
     {
@@ -212,7 +204,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     M-10, KI-08: with no audit log entry, the ban is recorded as System with the ban's own reason. It pins the live
+    ///     With no audit log entry, the ban is recorded as System with the ban's own reason. It pins the live
     ///     <c>FindAuditLogEntry</c> (None for no match) and <c>GetBan</c> (its reason).
     /// </summary>
     [Fact]
@@ -235,7 +227,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     MOD-29: without View Audit Log nobody can be named, so an issue is posted and the ban is recorded as System. It
+    ///     Without View Audit Log nobody can be named, so an issue is posted and the ban is recorded as System. It
     ///     pins the live audit lookup's 403.
     /// </summary>
     [Fact]
@@ -256,7 +248,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         sin.ReasonHistory.Select(history => history.Reason.Value).ShouldBe(["manual"]);
     }
 
-    /// <summary>MOD-30: a ban soon after the last one is still a ban of its own, through two real events.</summary>
+    /// <summary>A ban soon after the last one is still a ban of its own, through two real events.</summary>
     [Fact]
     public async Task ClientBan_SoonAfterTheLastBan_GetsItsOwnSin()
     {
@@ -275,11 +267,9 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
     }
 
-    // ── /Unban ────────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     The C7 smoke test for <c>/Unban</c> and <c>BanRemoved</c> (MOD-33): the reply names the moderator, and the mod
-    ///     log names both the banner and the unbanner.
+    ///     The smoke test for <c>/Unban</c> and <c>BanRemoved</c>: the reply names the moderator, and the mod log names
+    ///     both the banner and the unbanner.
     /// </summary>
     [Fact]
     public async Task Unban_LiftsTheBan_AndLogsTheBansSin()
@@ -302,7 +292,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>The C7 smoke test for a client unban (MOD-34, MOD-42): it logs the newest ban sin.</summary>
+    /// <summary>The smoke test for a client unban: it logs the newest ban sin.</summary>
     [Fact]
     public async Task ClientUnban_LogsTheNewestBanSin()
     {
@@ -319,7 +309,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         Field(logged, "Unbanned by").ShouldBe($"<@{this.Guild.Moderator.Id}>");
     }
 
-    /// <summary>MOD-36: the live 404 is <c>NotFound</c>, shown privately (Q3) in yellow, with KI-10's wording.</summary>
+    /// <summary>The live 404 is <c>NotFound</c>, shown privately in yellow.</summary>
     [Fact]
     public async Task Unban_OfSomeoneNotBanned_SaysSoPrivately()
     {
@@ -329,7 +319,6 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         reply.IsEphemeral.ShouldBeTrue();
     }
 
-    /// <summary>MOD-37 and MOD-38.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

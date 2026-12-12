@@ -10,10 +10,12 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>The lock's embeds and log lines (spec 3.5, section 3.8). Pure.</summary>
+/// <summary>The lock's embeds and log lines. Pure.</summary>
 public static class LockEmbeds
 {
-    /// <summary>The reply, and the mod log post (UX 1): Channel, Moderator and Length, then Reason, and Status when not on.</summary>
+    /// <summary>
+    ///     The reply, and the mod log post: Channel, Moderator and Length, then Reason, and Status when not on.
+    /// </summary>
     [Pure]
     public static DiscordEmbed Locked(LockRequest request, LockTarget target, LockApplication application)
     {
@@ -29,7 +31,7 @@ public static class LockEmbeds
         return embed.Build();
     }
 
-    /// <summary>The <c>/Unlock</c> reply and log (UX 1, UX 4).</summary>
+    /// <summary>The <c>/Unlock</c> reply and log.</summary>
     [Pure]
     public static DiscordEmbed Unlocked(ChannelId channel, ModeratorId moderator, Option<ModerationReason> reason,
         DateTimeOffset at)
@@ -44,20 +46,20 @@ public static class LockEmbeds
         return embed.Build();
     }
 
-    /// <summary>The expiry's announcement in the channel and its log line (today's text).</summary>
+    /// <summary>The expiry's announcement in the channel and its log line.</summary>
     [Pure]
     public static string ExpiredLog(ChannelId channel) => $"Lock on {Mention(channel)} has expired.";
 
-    /// <summary>A queued lock that's now in force (UX 3).</summary>
+    /// <summary>A queued lock that's now in force.</summary>
     [Pure]
     public static string NowInForceLog(ChannelId channel) => $"Lock on {Mention(channel)} is now in force.";
 
-    /// <summary>A Pending lock that ran out before it could be applied (UX 3).</summary>
+    /// <summary>A Pending lock that ran out before it could be applied.</summary>
     [Pure]
     public static string EndedUnappliedLog(ChannelId channel) =>
         $"Lock on {Mention(channel)} ended before it could be applied.";
 
-    /// <summary>An expiry that gave up (TD-4, OQ-7): the channel may still be locked.</summary>
+    /// <summary>An expiry that gave up: the channel may still be locked.</summary>
     [Pure]
     public static string GaveUpLog(ChannelId channel, ItemFailure failure) =>
         $"Lock on {Mention(channel)} ended, but I couldn't restore its permissions: {GaveUpWhy(failure)}. "

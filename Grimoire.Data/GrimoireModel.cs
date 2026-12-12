@@ -11,7 +11,7 @@ namespace Grimoire;
 
 /// <summary>
 ///     The <c>public</c> schema's model, built the same way for <see cref="GrimoireDbContext" /> and for the
-///     migrations context, so the two can't drift apart (spec 2.0).
+///     migrations context. Names every key, index and foreign key of its types explicitly.
 /// </summary>
 public static class GrimoireModel
 {
@@ -20,6 +20,5 @@ public static class GrimoireModel
             .ApplyConfigurationsFromAssembly(typeof(GrimoireDbContext).Assembly)
             .NameTablesAfterEntitySetsOf(typeof(GrimoireDbContext))
             .HasPostgresExtension("fuzzystrmatch")
-            // Every type in the model so far is a public-schema one: the migrations context adds Settings after this.
             .FixConstraintNames(_ => true);
 }

@@ -20,7 +20,6 @@ public sealed class BulkMessageDeletedEvent(
 {
     public async Task HandleEventAsync(DiscordClient sender, MessagesBulkDeletedEventArgs args)
     {
-        // DSharpPlus hasn't finished implementing nullable notations
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (args.Guild is null) return;
 
@@ -67,7 +66,6 @@ public sealed class BulkMessageDeletedEvent(
                 }));
         await dbContext.SaveChangesAsync();
 
-        // The dump is built only when someone will see it (LOG-2).
         await guildLog.SendLogMessageAsync(guildId, GuildLogType.BulkMessageDeleted,
             () => ValueTask.FromResult<GuildLogMessageBase>(new GuildLogMessageCustomMessage
             {
@@ -84,7 +82,7 @@ public sealed class BulkMessageDeletedEvent(
             }));
     }
 
-    /// <summary>A text dump in message order. The author is named from history, so it needs no lookups.</summary>
+    /// <summary>A text dump in message order, naming each author from username history without lookups.</summary>
     private static MemoryStream BuildBulkMessageLogFile(IEnumerable<MessageDto> messages)
     {
         var stringBuilder = new StringBuilder();

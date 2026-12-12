@@ -14,8 +14,7 @@ using UserLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Us
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     <c>/Log User</c> Set and View cases from <c>05-logging.md</c> section D that <see cref="UserLogTests" /> doesn't
-///     cover (backlog A-43).
+///     <c>/Log User</c> Set and View cases that <see cref="UserLogTests" /> doesn't cover.
 /// </summary>
 [Collection("Test collection")]
 public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -50,7 +49,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         await this.ConfigureAsync();
     }
 
-    /// <summary>LOG-42: Current Channel uses the channel the command ran in.</summary>
+    /// <summary>Current Channel uses the channel the command ran in.</summary>
     [Fact]
     public async Task Set_CurrentChannel_UsesTheChannelTheCommandRanIn()
     {
@@ -64,7 +63,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-43: Select Channel without a channel is rejected.</summary>
+    /// <summary>Select Channel without a channel is rejected.</summary>
     [Fact]
     public async Task Set_SelectChannelWithoutAChannel_IsRejected()
     {
@@ -75,7 +74,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LogChannelAsync(GuildLogType.UserLeft)).ShouldBeNull();
     }
 
-    /// <summary>LOG-44: a channel the bot can't send in is refused.</summary>
+    /// <summary>A channel the bot can't send in is refused.</summary>
     [Fact]
     public async Task Set_WhereTheBotCannotSend_IsRefused()
     {
@@ -86,7 +85,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LogChannelAsync(GuildLogType.UsernameUpdated)).ShouldBeNull();
     }
 
-    /// <summary>LOG-45: the avatar log uploads images, so it needs Attach Files; the nickname log doesn't.</summary>
+    /// <summary>The avatar log needs Attach Files; the nickname log doesn't.</summary>
     [Fact]
     public async Task Set_WithoutAttachFiles_IsRefusedForTheAvatarLog_ButNotTheNicknameLog()
     {
@@ -101,7 +100,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LogChannelAsync(GuildLogType.NicknameUpdated)).ShouldBe(this.Guild.General.Id);
     }
 
-    /// <summary>LOG-46: a category can't hold messages.</summary>
+    /// <summary>A category can't hold messages.</summary>
     [Fact]
     public async Task Set_ToACategory_IsRefused()
     {
@@ -110,7 +109,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
     }
 
-    /// <summary>LOG-48: View shows Deleted Channel for a log channel that no longer exists.</summary>
+    /// <summary>View shows Deleted Channel for a log channel that no longer exists.</summary>
     [Fact]
     public async Task View_WithADeletedChannel_SaysSo()
     {
@@ -122,7 +121,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
             "**Join Log:** Deleted Channel\n**Leave Log:** None\n**Username Log:** None\n**Nickname Log:** None\n**Avatar Log:** None\n");
     }
 
-    /// <summary>LOG-49, LOG-50: Set is gated like View.</summary>
+    /// <summary>Set is gated like View.</summary>
     [Theory]
     [InlineData("permission")]
     [InlineData("module")]
@@ -141,7 +140,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
     }
 
-    /// <summary>LOG-40: the reply should name the setting as the member chose it, not by its code name.</summary>
+    /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>
     [Fact(Skip = "Fails: the reply says \"Updated JoinLog to ...\", the code name. KI-66")]
     public async Task Set_Reply_UsesTheSettingsDisplayName()
         => (await this.SetAsync(UserLogSetting.JoinLog, ChannelOption.SelectChannel, this.Guild.General)).Description

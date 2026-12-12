@@ -9,7 +9,7 @@ using Grimoire.Functional.Data;
 
 namespace Grimoire.Features.Shared.UserInfo;
 
-/// <summary>/UserInfo's own statements (spec 3.6, section 6.8). Its sins come from <c>SinSql.ForUser</c>.</summary>
+/// <summary>/UserInfo's own statements. Its sins come from <c>SinSql.ForUser</c>.</summary>
 public static class UserInfoSql
 {
     public const string UsernamesName = "UserInfo.Usernames";

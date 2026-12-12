@@ -16,7 +16,6 @@ public sealed class HistoryCommandTests(GrimoireCoreFactory factory) : IAsyncLif
     private static readonly CustomCommandName _name =
         CustomCommandName.Create("history").ShouldSucceed();
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -74,7 +73,7 @@ public sealed class HistoryCommandTests(GrimoireCoreFactory factory) : IAsyncLif
             await db.AddAsync(TextCustomCommand.Create(_name, _guildId, c, [], [], _modId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-            await Task.Delay(10, TestContext.Current.CancellationToken); // distinct timestamps
+            await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
         var versions = await QueryVersionsAsync(_name);
@@ -85,7 +84,6 @@ public sealed class HistoryCommandTests(GrimoireCoreFactory factory) : IAsyncLif
         versions[2].Content.Value.ShouldBe("v1");
     }
 
-    /// <remarks>Cases: CC-45.</remarks>
     [Fact]
     public async Task History_SameNameDifferentGuild_GuildIsolated()
     {

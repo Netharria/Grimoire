@@ -19,10 +19,9 @@ public static class SettingsServiceRegistration
 {
     /// <summary>
     ///     Registers the settings context over the <see cref="NpgsqlDataSource" /> the host registers, so it shares
-    ///     the bot's one connection pool, and the settings cache (spec 3.1, section 3.4): one named FusionCache with a
-    ///     1-hour expiry (Q19) and fail-safe for a day (SET-10), so an outage serves the last good value. There is no
-    ///     distributed level: cached documents are immutable records, shared by every reader. <see cref="ISettingsIO" />
-    ///     is registered by the effect runtime in Grimoire.
+    ///     the bot's one connection pool, and the settings cache: one named, in-memory FusionCache with a 1-hour expiry
+    ///     and fail-safe for a day, so an outage serves the last good value. Cached documents are immutable records,
+    ///     shared by every reader. <see cref="ISettingsIO" /> is registered by the effect runtime in Grimoire.
     /// </summary>
     public static IServiceCollection AddSettingsServices(this IServiceCollection services)
     {

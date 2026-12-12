@@ -5,23 +5,10 @@
 -- All rights reserved.
 -- Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
--- Migration spec 2.1: production measurements. READ-ONLY.
---
--- How to run: open this file in pgAdmin's Query Tool, connected to the database, and run the whole file (F5).
--- The results are in the Messages tab, one line per row, each tagged with its measurement (P-0 to P-7, see
--- docs/langext-migration/specs/2.1-production-measurements.md, section 6.1). Copy the whole Messages tab into
--- docs/langext-migration/measurements/2.1-production-baseline.out.
---
--- Safety: everything runs in one READ ONLY transaction that ends in ROLLBACK, so any write is refused. Each
--- measurement is limited to 5 minutes and waits at most 2 s for a lock. A measurement that times out or fails
--- prints so and the rest still run. Any 17-to-20-digit number (a Discord id) is printed as <id>.
---
-
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5min';
 SET LOCAL lock_timeout = '2s';
 
--- P-0 Migration history: the last three (expect 20250705185227_SpamFilterOverrides first)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -36,7 +23,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-0] failed: %', SQLERRM;
 END $$;
 
--- P-0 No Settings schema yet (expect true)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -51,7 +37,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-0] failed: %', SQLERRM;
 END $$;
 
--- P-1 Server and database
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -67,7 +52,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-1] failed: %', SQLERRM;
 END $$;
 
--- P-1 Settings that affect rewrites and sorts
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -85,7 +69,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-1] failed: %', SQLERRM;
 END $$;
 
--- P-2 Every table: rows, sizes, maintenance
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -111,7 +94,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-2] failed: %', SQLERRM;
 END $$;
 
--- P-3 Indexes on the five largest tables
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -130,7 +112,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-3] failed: %', SQLERRM;
 END $$;
 
--- P-4 XP rows per member
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -148,7 +129,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4] failed: %', SQLERRM;
 END $$;
 
--- P-4 The five heaviest members' row counts
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -163,7 +143,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4] failed: %', SQLERRM;
 END $$;
 
--- P-4 Guilds, and the largest guild's rows and members
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -179,7 +158,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4] failed: %', SQLERRM;
 END $$;
 
--- P-4 Members whose total is 0 or less (left off the board by Q12b)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -195,7 +173,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4] failed: %', SQLERRM;
 END $$;
 
--- P-4a Whole-table XP aggregate (also the hardware ratio k)
 DO $$
 DECLARE line text;
 BEGIN
@@ -212,7 +189,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4a] failed: %', SQLERRM;
 END $$;
 
--- P-4b The leaderboard view's body, as committed
 DO $$
 DECLARE line text;
 BEGIN
@@ -231,7 +207,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4b] failed: %', SQLERRM;
 END $$;
 
--- P-4c One member's total, for the heaviest member (upper bound: main lacks the branch's index)
 DO $$
 DECLARE line text;
     g numeric;
@@ -249,7 +224,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-4c] failed: %', SQLERRM;
 END $$;
 
--- P-5 XpHistory by Type (Q9 rewrite; Type 4 is deleted)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -264,7 +238,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-5] failed: %', SQLERRM;
 END $$;
 
--- P-5 MessageHistory by Action (Q9 UPDATE)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -280,7 +253,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-5] failed: %', SQLERRM;
 END $$;
 
--- P-5 ProxiedMessages rows ModelRedesign deletes
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -295,7 +267,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-5] failed: %', SQLERRM;
 END $$;
 
--- P-5 Pardons (Q8)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -311,7 +282,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-5] failed: %', SQLERRM;
 END $$;
 
--- P-5 Mutes (TD-1)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -326,7 +296,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-5] failed: %', SQLERRM;
 END $$;
 
--- P-5 Locks (TD-1)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -341,7 +310,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-5] failed: %', SQLERRM;
 END $$;
 
--- P-6 P-1: roles on unrestricted custom commands
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -357,7 +325,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-6] failed: %', SQLERRM;
 END $$;
 
--- P-6 P-1: restricted custom commands with no roles (open decision if not 0)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -373,7 +340,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-6] failed: %', SQLERRM;
 END $$;
 
--- P-6 P-2: reclaimed XP with a moderator
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -388,7 +354,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-6] failed: %', SQLERRM;
 END $$;
 
--- P-6 GUARD, must be 0: awarded XP with no awarder (ModelRedesign aborts)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -403,7 +368,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-6] failed: %', SQLERRM;
 END $$;
 
--- P-6 GUARD, must be 0: pardons with no moderator (RequirePardonModerator aborts)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -418,7 +382,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-6] failed: %', SQLERRM;
 END $$;
 
--- P-7 S-1: level settings out of range
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -435,7 +398,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[P-7] failed: %', SQLERRM;
 END $$;
 
--- P-7 S-3: locks with no captured permissions (upper bound)
 DO $$
 DECLARE result_row record;
 BEGIN

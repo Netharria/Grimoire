@@ -10,12 +10,11 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     What the score needs from a message, copied by the shell (C5). No Discord types, so the scorer is unit-testable
-///     (SIN-10, SET-8).
+///     What the score needs from a message, copied by the shell. No Discord types.
 /// </summary>
 /// <param name="ContentHash">
-///     The content's hash, not the content (SET-8): enough to spot a repeat, and a few bytes instead of up to 4,000
-///     characters. <c>string.GetHashCode</c> is randomised per process, which is fine for state that dies with it.
+///     The content's hash, not the content: enough to spot a repeat. <c>string.GetHashCode</c> is randomised per
+///     process, so the hash means nothing outside it.
 /// </param>
 public sealed record MessageFacts(
     MessageId Id,
@@ -27,10 +26,10 @@ public sealed record MessageFacts(
     int Embeds,
     int Mentions);
 
-/// <summary>One member's points in one guild (Q20). Immutable: <see cref="SpamScore.Next" /> makes the next one.</summary>
+/// <summary>One member's points in one guild. Immutable: <see cref="SpamScore.Next" /> makes the next one.</summary>
 public sealed record SpamState(double Points, MessageId LastMessage, int LastContentHash, DateTimeOffset At);
 
-/// <summary>A message's verdict (SIN-10): a value, not a bool and a constant reason.</summary>
+/// <summary>A message's verdict.</summary>
 public abstract record SpamVerdict
 {
     private SpamVerdict()
@@ -43,12 +42,12 @@ public abstract record SpamVerdict
     public sealed record Spam(double Points) : SpamVerdict;
 }
 
-/// <summary>The spam score (spec 3.7, section 2.2): today's arithmetic, pure. The constants are unchanged.</summary>
+/// <summary>The spam score. Pure.</summary>
 public static class SpamScore
 {
     public const double BasePoints = 10.0;
 
-    /// <summary>Discord groups several images into one gallery, so ten are hardly more disruptive than one.</summary>
+    /// <summary>Points for a message with attachments, however many it has.</summary>
     public const double AttachmentPoints = 4.15;
 
     public const double EmbedPoints = 4.15;
@@ -66,7 +65,8 @@ public static class SpamScore
 
     /// <summary>
     ///     The member's next state and the message's verdict. A repeated event for the last message is clean and
-    ///     changes nothing. Over the threshold is spam, and the points reset, so one burst gets one verdict (KI-53).
+    ///     changes nothing. Over the threshold is spam, and the points reset, so one burst gets one verdict. A late
+    ///     event for an earlier message doesn't move the state's time back.
     /// </summary>
     [Pure]
     public static (SpamState Next, SpamVerdict Verdict) Next(Option<SpamState> previous, MessageFacts facts) =>
@@ -90,7 +90,6 @@ public static class SpamScore
         var decayed = previous.Map(state => Math.Max(0, state.Points - Elapsed(state, facts) * DecayRate)).IfNone(0);
         var repeated = facts.ContentLength > 0 && previous.Exists(state => state.LastContentHash == facts.ContentHash);
         var total = decayed + PointsOf(facts) + (repeated ? DuplicatePoints : 0);
-        // A late event for an earlier message doesn't move the clock back.
         var at = previous.Map(state => state.At > facts.SentAt ? state.At : facts.SentAt).IfNone(facts.SentAt);
         var next = new SpamState(total, facts.Id, facts.ContentHash, at);
 

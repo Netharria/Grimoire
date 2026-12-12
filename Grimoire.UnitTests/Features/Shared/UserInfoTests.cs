@@ -19,7 +19,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared;
 
-/// <summary>/UserInfo against the fake runtime (spec 3.6, section 2.6).</summary>
+/// <summary>/UserInfo against the fake runtime.</summary>
 public sealed class UserInfoTests
 {
     private static readonly RoleId _rewardRole = new(500);
@@ -104,7 +104,7 @@ public sealed class UserInfoTests
         Field((await this.Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("No");
     }
 
-    /// <summary>I-5: the rest of the profile is still worth showing.</summary>
+    /// <summary>Failed rewards leave out only the level fields; the rest of the profile is shown.</summary>
     [Fact]
     public async Task FailedRewards_LeaveOutOnlyTheLevelFields()
     {
@@ -128,7 +128,7 @@ public sealed class UserInfoTests
         Field((await this.Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("Unknown");
     }
 
-    /// <summary>Q34: only sins that still count; pardoned and lapsed ones are left out.</summary>
+    /// <summary>Only sins that still count; pardoned and lapsed ones are left out.</summary>
     [Fact]
     public async Task TheSinCounts_AreActiveSinsOnly()
     {

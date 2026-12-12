@@ -14,8 +14,8 @@ public struct PermissionValues
             DiscordPermission.AddReactions);
 
     /// <summary>
-    ///     What a lock or a mute denies on voice and stage channels. They have a text chat too, so this also denies
-    ///     what the text set denies, apart from Send Thread Messages: they have no threads (KI-56).
+    ///     What a lock or a mute denies on voice and stage channels: Connect and Speak, and what the text set denies,
+    ///     apart from Send Thread Messages.
     /// </summary>
     public static DiscordPermissions VoiceLockPermissions
         => new(DiscordPermission.Connect, DiscordPermission.Speak, DiscordPermission.SendMessages,

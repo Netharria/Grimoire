@@ -34,8 +34,7 @@ public sealed partial class SettingsModule
                 "Could not save the diagnostics ignore list.");
 
     /// <summary>
-    ///     Removes each target that is currently ignored, and returns those. NotFound when none were, as before
-    ///     spec 2.5.
+    ///     Removes each target that is currently ignored, and returns those. <see cref="NotFound" /> when none were.
     /// </summary>
     public async Task<Fin<IReadOnlyList<DiagnosticsTarget>>> RemoveDiagnosticsIgnoredItemsAsync(
         GuildId guildId,
@@ -51,9 +50,8 @@ public sealed partial class SettingsModule
                 unchanged: () => new NotFound("None of those roles or members are ignored.")));
 
     /// <summary>
-    ///     Removes a role from the ignore list, for when Discord deletes it: a deleted role can't be picked in
-    ///     <c>/Diagnostics Ignore Remove</c>, so it would stay on the list for good (KI-62). NotFound when it wasn't
-    ///     ignored. <paramref name="setBy" /> is the bot, since a version needs a who.
+    ///     Removes a role from the ignore list, for when Discord deletes it. <see cref="NotFound" /> when it wasn't
+    ///     ignored. <paramref name="setBy" /> is the bot.
     /// </summary>
     public async Task<Fin<Unit>> RemoveDiagnosticsIgnoredRoleAsync(
         GuildId guildId,

@@ -29,7 +29,6 @@ public sealed class GuildMemberRemovedEvent(GuildLog guildLog, SettingsModule se
             .WithThumbnail(args.Member.GetGuildAvatarUrl(MediaFormat.Auto))
             .WithFooter($"Total Members: {args.Guild.MemberCount}")
             .WithTimestamp(DateTimeOffset.UtcNow)
-            // About 45 roles pass a field's 1,024 characters, so they're split across fields.
             .AddMessageTextToFields($"Roles[{roles.Length}]", roles.Length > 0 ? string.Join(' ', roles) : "None");
         await guildLog.SendLogMessageAsync(new GuildLogMessageCustomEmbed
         {

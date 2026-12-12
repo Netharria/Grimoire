@@ -19,7 +19,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
 
-/// <summary><c>/Lock</c>'s act step against the fake runtime (spec 3.5, section 2.1).</summary>
+/// <summary><c>/Lock</c>'s act step against the fake runtime.</summary>
 public sealed class LockChannelTests
 {
     private readonly TestEnv _env = Env();
@@ -59,7 +59,7 @@ public sealed class LockChannelTests
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions);
     }
 
-    /// <summary>MOD-151: a locked channel is already locked: the record carries the bits, and nothing is sent.</summary>
+    /// <summary>A locked channel is already locked: the record carries the bits, and nothing is sent.</summary>
     [Fact]
     public async Task AnAlreadyLockedChannel_SendsNoOverwrite()
     {
@@ -94,7 +94,7 @@ public sealed class LockChannelTests
         this._env.Journal.Entries.ShouldBe([PermissionsIn]);
     }
 
-    /// <summary>OQ-6: a voice channel without Connect for the bot is refused before anything is recorded.</summary>
+    /// <summary>A voice channel without Connect for the bot is refused before anything is recorded.</summary>
     [Fact]
     public async Task ABotThatCantDenyTheSet_IsRefused_BeforeAnythingIsRecorded()
     {
@@ -194,7 +194,7 @@ public sealed class LockChannelTests
     }
 }
 
-/// <summary><c>/Unlock</c>'s act step (spec 3.5, section 2.3).</summary>
+/// <summary><c>/Unlock</c>'s act step.</summary>
 public sealed class UnlockChannelTests
 {
     private readonly TestEnv _env = Env();
@@ -233,7 +233,7 @@ public sealed class UnlockChannelTests
         Field(reply.Embed, "Reason").ShouldBe("all clear");
     }
 
-    /// <summary>MOD-119's counterpart: a refused restore leaves the lock in force, to run again.</summary>
+    /// <summary>A refused restore leaves the lock in force, to run again.</summary>
     [Fact]
     public async Task ARefusedRestore_LeavesTheRecord()
     {
@@ -272,7 +272,7 @@ public sealed class UnlockChannelTests
         this._env.Journal.Entries.ShouldNotContain(SetOverwrite);
     }
 
-    /// <summary>OQ-7: an expiry that gave up is finished by /Unlock, from the row; no row changes.</summary>
+    /// <summary>An expiry that gave up is finished by /Unlock, from the row; no row changes.</summary>
     [Fact]
     public async Task AGaveUpExpiry_IsRestored_WithoutARowChange()
     {
@@ -287,7 +287,7 @@ public sealed class UnlockChannelTests
         this._env.Journal.Entries.ShouldNotContain($"db {LockSql.ChannelRemoveName}");
     }
 
-    /// <summary>KI-102: /Unlock checks the bot's permissions too, before anything changes.</summary>
+    /// <summary>/Unlock checks the bot's permissions too, before anything changes.</summary>
     [Fact]
     public async Task ABotWithoutManageRolesThere_IsRefusedBeforeTheRestore()
     {
@@ -306,7 +306,7 @@ public sealed class UnlockChannelTests
     }
 }
 
-/// <summary>The processor's work on one due lock (spec 3.5, section 2.4).</summary>
+/// <summary>The processor's work on one due lock.</summary>
 public sealed class LockProcessorTests
 {
     private static readonly DateTimeOffset _end = At.AddHours(1);
@@ -360,7 +360,7 @@ public sealed class LockProcessorTests
             .ShouldBe(nameof(ItemFailure.TargetGone));
     }
 
-    /// <summary>MOD-178: restored, Expired, announced in the channel and the mod log.</summary>
+    /// <summary>Restored, Expired, announced in the channel and the mod log.</summary>
     [Fact]
     public async Task AnEndedLock_IsRestored_Expired_AndAnnounced()
     {
@@ -377,7 +377,7 @@ public sealed class LockProcessorTests
             .ShouldBeNull();
     }
 
-    /// <summary>M-9: a category can't hold messages, so the announcement is the mod log's only.</summary>
+    /// <summary>A category can't hold messages, so the announcement is the mod log's only.</summary>
     [Fact]
     public async Task ACategorysEnd_IsAnnouncedInTheModLogOnly()
     {
@@ -405,7 +405,7 @@ public sealed class LockProcessorTests
         this._env.Discord.Sent.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-182: a deleted channel: Expired with TargetGone, nothing posted.</summary>
+    /// <summary>A deleted channel: Expired with TargetGone, nothing posted.</summary>
     [Fact]
     public async Task AnEndedLockOnADeletedChannel_IsClosedQuietly()
     {
@@ -416,7 +416,7 @@ public sealed class LockProcessorTests
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-184: refused at tries 1 to 3, retried at 1, 4 and 10 minutes; then given up, with the red log.</summary>
+    /// <summary>Refused at tries 1 to 3, retried at 1, 4 and 10 minutes; then given up, with the red log.</summary>
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 4)]
@@ -490,7 +490,7 @@ public sealed class LockProcessorTests
     }
 }
 
-/// <summary>A message or reaction in a locked thread (spec 3.5, section 2.5).</summary>
+/// <summary>A message or reaction in a locked thread.</summary>
 public sealed class ThreadLockEnforcementTests
 {
     private static readonly MessageId _post = new(800);
@@ -515,7 +515,7 @@ public sealed class ThreadLockEnforcementTests
             && count.Tags.Find(TelemetryNames.ThreadLockAuthor) == Some((object)"member"));
     }
 
-    /// <summary>KI-112: a PluralKit proxy is a webhook's post, and is deleted with no permission lookup.</summary>
+    /// <summary>A PluralKit proxy is a webhook's post, and is deleted with no permission lookup.</summary>
     [Fact]
     public async Task AWebhooksPost_IsDeleted()
     {
@@ -575,7 +575,7 @@ public sealed class ThreadLockEnforcementTests
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
-    /// <summary>KI-12: Moderation off, nothing is deleted, and the index isn't asked.</summary>
+    /// <summary>Moderation off, nothing is deleted, and the index isn't asked.</summary>
     [Fact]
     public async Task WithModerationOff_NothingHappens()
     {

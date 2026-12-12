@@ -8,7 +8,7 @@
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
-///     Where a mute, channel lock or thread lock is in its life (TD-1). Each state holds exactly the who/when it
+///     Where a mute, channel lock or thread lock is in its life. Each state holds exactly the who/when it
 ///     needs, as the tables' check constraints require. Transitions only move forward: Pending → Active, and Pending or
 ///     Active → Expired or Removed.
 /// </summary>
@@ -42,18 +42,18 @@ public abstract record ItemState
     };
 
     /// <summary>
-    ///     A time as Postgres stores it, to the microsecond. A lock's set time is part of its key, so the value the
-    ///     code holds must equal the stored one: .NET keeps 100 ns ticks, which Postgres would round away.
+    ///     A time as Postgres stores it, truncated to the microsecond, so the value the code holds equals the stored
+    ///     one.
     /// </summary>
     public static DateTimeOffset Stored(DateTimeOffset time)
         => time.AddTicks(-(time.UtcTicks % TimeSpan.TicksPerMicrosecond));
 
-    /// <summary>Recorded and not applied yet. Nothing writes it until the processors (3.4, 3.5).</summary>
+    /// <summary>Recorded and not applied yet.</summary>
     public sealed record Pending : ItemState;
 
     public sealed record Active(DateTimeOffset At) : ItemState;
 
-    /// <summary>It ran out. A Pending item can expire before it is applied (TD-4).</summary>
+    /// <summary>It ran out. A Pending item can expire before it is applied.</summary>
     public sealed record Expired(DateTimeOffset At) : ItemState;
 
     /// <summary>A moderator ended it, or a newer mute or lock of the same member or channel replaced it.</summary>

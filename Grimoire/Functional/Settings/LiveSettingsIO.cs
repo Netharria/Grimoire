@@ -20,8 +20,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Settings;
 
 /// <summary>
-///     The live settings capability (spec 3.1): the <c>Settings</c> cache over Dapper statements. Statements run through
-///     <see cref="DbCalls" />, so they get 1.3's error cases, read retry and database spans. It tags the current span
+///     The live settings capability: the <c>Settings</c> cache over Dapper statements. Statements run through
+///     <see cref="DbCalls" />, with the database's error cases, read retry and spans. It tags the current span
 ///     (the <c>settings …</c> span <c>Settings&lt;RT&gt;</c> opens) with what the cache did; through the bridge there is
 ///     no span and the tags are dropped.
 /// </summary>
@@ -31,7 +31,7 @@ internal sealed partial class LiveSettingsIO(
     IFusionCacheProvider caches,
     ILogger<LiveSettingsIO> logger) : ISettingsIO
 {
-    /// <summary>How many times a write re-reads and re-applies after losing a race (spec 2.2, section 2.3).</summary>
+    /// <summary>How many times a write is attempted in all, re-reading and re-applying after each lost race.</summary>
     internal const int WriteAttempts = 3;
 
     private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
@@ -53,7 +53,7 @@ internal sealed partial class LiveSettingsIO(
             .Map(SettingsSql.ToHistory);
     }
 
-    /// <summary>The latest version from the database, never the cache: a stale value must not be a write's base.</summary>
+    /// <summary>The latest version from the database, never the cache: a write's base.</summary>
     private IO<Option<StoredDocument<T>>> Latest<T>(GuildId guild) where T : class, ISettingsDocument<T>
     {
         var sql = SettingsSql.LatestDocument(guild, T.Kind);
@@ -98,7 +98,7 @@ internal sealed partial class LiveSettingsIO(
         telemetry.Tag(Tags.Of((TelemetryNames.SettingsWrite, outcome), (TelemetryNames.SettingsAttempts, attempts)))
             .Map(_ => write);
 
-    /// <summary>Write-through (OQ-1): the next read is a hit, and fail-safe has the new value to fall back on.</summary>
+    /// <summary>Write-through: stores the written document in the cache.</summary>
     private IO<Unit> Store<T>(GuildId guild, T document) where T : class, ISettingsDocument<T> =>
         IO.liftAsync(async env =>
         {
@@ -107,9 +107,9 @@ internal sealed partial class LiveSettingsIO(
         });
 
     /// <summary>
-    ///     Reads through the cache. The load runs inside FusionCache's factory as a task, so its error is thrown out as
-    ///     its <c>ErrorException</c> and turned back here: a cold-cache outage stays <c>Unavailable</c>. When the load
-    ///     fails or is slow and a stale value exists, FusionCache's fail-safe returns that value instead.
+    ///     Reads through the cache. A failed load returns its own error: a cold-cache outage stays
+    ///     <c>Unavailable</c>. When the load fails or is slow and a stale value exists, FusionCache's fail-safe returns
+    ///     that value instead.
     /// </summary>
     private async Task<Fin<CachedRead<T>>> ReadCached<T>(GuildId guild, CancellationToken token)
         where T : class, ISettingsDocument<T>
@@ -143,15 +143,17 @@ internal sealed partial class LiveSettingsIO(
         }
     }
 
-    /// <summary>Tags the span with what the cache did; a stale read is also an event, a count and a log line.</summary>
+    /// <summary>
+    ///     Tags the span with what the cache did; a stale read is also an event, a count and a log line. A stale read
+    ///     with no error was cut short by the soft timeout, and its error type is <c>slow</c>. The count's error type
+    ///     is a typed exception's error type when there is one, otherwise the outcome case.
+    /// </summary>
     private IO<Unit> Describe<T>(CacheOutcome outcome, Option<Error> failure) where T : class, ISettingsDocument<T>
     {
         var tagged = telemetry.Tag(Tags.Of((TelemetryNames.SettingsCache, outcome.ToString().ToLowerInvariant())));
         if (outcome is not CacheOutcome.Stale)
             return tagged;
-        // A load cut short by the soft timeout has no error: it was slow, and it finishes in the background.
         var failed = failure.Map(error => TelemetryTags.Of(error)).IfNone(Tags.Of((TelemetryNames.ErrorType, "slow")));
-        // Bounded: a typed exception's error type when there is one, otherwise the outcome case (Unavailable, Defect).
         var errorType = failed.Find(TelemetryNames.ErrorType)
             .IfNone(() => failed.Find(TelemetryNames.Outcome).IfNone(nameof(Unavailable)));
         return tagged

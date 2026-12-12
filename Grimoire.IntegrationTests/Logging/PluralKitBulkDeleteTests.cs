@@ -12,8 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     PluralKit proxies in the bulk delete log (backlog A-44, XC-45). The single delete and edit logs name the member
-///     behind a proxy; the bulk delete dump should too.
+///     PluralKit proxies in the bulk delete log. The single delete and edit logs name the member behind a proxy, and
+///     so does the bulk delete dump.
 /// </summary>
 [Collection("Test collection")]
 public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -41,7 +41,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>XC-45: purged proxies are listed under the member who wrote them, not the webhook.</summary>
+    /// <summary>Purged proxies are listed under the member who wrote them, not the webhook.</summary>
     [Fact(Skip = "Fails: the bulk delete dump names proxies by the webhook id (\"Unknown User\"), because it doesn't read ProxiedMessageLink. KI-104")]
     public async Task BulkDeletingProxies_NamesTheMemberBehindThem()
     {
@@ -72,7 +72,6 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
             await using var dbContext = database.CreateDbContext();
             return await dbContext.ProxiedMessages.AnyAsync(link => link.ProxyMessageId == new MessageId(proxy));
         }, linked => linked)).ShouldBeTrue("the proxy should be linked to its original");
-        // The PluralKit rate limiter allows two lookups a second and refuses the rest.
         await Task.Delay(TimeSpan.FromMilliseconds(600), TestContext.Current.CancellationToken);
         return proxy;
     }

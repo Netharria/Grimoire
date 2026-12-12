@@ -1,7 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Integration tests: Postgres through Testcontainers, Respawn between tests, and the fake-Discord harness.
-       Pure logic tests go in Grimoire.UnitTests. Stryker never runs this project. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -32,7 +30,6 @@
     <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj"/>
   </ItemGroup>
 
-  <!-- Shared with the unit project as linked files rather than a third project (spec 0.4, decision 2). -->
   <ItemGroup>
     <Compile Include="..\Grimoire.UnitTests\FinShouldExtensions.cs" Link="Shared\FinShouldExtensions.cs"/>
     <Compile Include="..\Grimoire.UnitTests\Features\Alerts\AlertTestHelpers.cs" Link="Shared\AlertTestHelpers.cs"/>

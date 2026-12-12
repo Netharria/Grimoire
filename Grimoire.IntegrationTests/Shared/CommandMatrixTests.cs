@@ -10,7 +10,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Matrices over every command (backlog A-36). The first locks in each command's registered
+///     Matrices over every command. The first locks in each command's registered
 ///     <c>default_member_permissions</c>, which is what Discord uses to decide who sees it. Only a
 ///     <c>RequirePermissions</c> user list sets it; <c>RequireUserGuildPermissions</c> is checked by the bot alone, so
 ///     most commands are shown to everyone and refused bot-side. The second runs each module-gated command with its
@@ -48,14 +48,12 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         { "warn", ManageMessages }
     };
 
-    /// <remarks>Cases: XC-50 and the section D registration table.</remarks>
     [Theory]
     [MemberData(nameof(Registrations))]
     public void EachCommand_IsRegisteredForTheExpectedMembers(string command, string? permissions)
         => this._bot.Rest.RegisteredCommands[command]["default_member_permissions"]?.ToString().ShouldBe(permissions);
 
     /// <summary>No command is registered that the table above doesn't know about.</summary>
-    /// <remarks>Cases: XC-50 and the section D registration table.</remarks>
     [Fact]
     public void EveryRegisteredCommand_IsInTheTable()
         => this._bot.Rest.RegisteredCommands.Keys.Order().ShouldBe(
@@ -80,7 +78,6 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
     /// <summary>
     ///     Each module-gated command refuses when its module is off, even for an administrator.
     /// </summary>
-    /// <remarks>Cases: XC-70, GEN-11 (level), GEN-12 (commands stats), GEN-13 (log message view).</remarks>
     [Theory]
     [MemberData(nameof(ModuleGated))]
     public async Task EachModuleGatedCommand_RefusesWithItsModuleOff(string command, Module module)
@@ -119,7 +116,6 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "commands forget" or "commands history" or "commands stats"
                 => [SlashOption.Subcommand(command.Split(' ')[1], SlashOption.String("name", "hello"))],
             "commands revert" => [SlashOption.Subcommand("revert", SlashOption.String("name", "hello"), SlashOption.String("version", "1"))],
-            // The two settings Views aren't gated: they report whether their module is on.
             "mod_settings auto_pardon" => [SlashOption.Subcommand("auto_pardon",
                 SlashOption.Enum("duration_type", Enums.Duration.Days), SlashOption.Integer("duration_amount", 5))],
             "level_settings set" => [SlashOption.Subcommand("set",

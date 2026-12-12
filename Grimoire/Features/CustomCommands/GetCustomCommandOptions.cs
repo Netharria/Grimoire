@@ -20,7 +20,6 @@ internal sealed class GetCustomCommandOptions(IDbContextFactory<GrimoireDbContex
         if (context is not { Guild: { } guild, Member: { } member })
             return [];
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        // No name is longer than 24, and levenshtein refuses input over 255 characters.
         var cleanedText = context.UserInput?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { } word
             ? word[..Math.Min(word.Length, 24)]
             : null;

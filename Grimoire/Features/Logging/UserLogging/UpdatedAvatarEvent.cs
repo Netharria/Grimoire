@@ -31,7 +31,6 @@ public sealed class UpdatedAvatarEvent(
             .Select(x => (AvatarFileName?)x.FileName)
             .FirstOrDefaultAsync();
         var newAvatar = args.MemberAfter.GetAvatarFileName();
-        // No row yet means MemberAdded hasn't stored the first one, and there is nothing to compare against.
         if (currentAvatar is not { } oldAvatar || oldAvatar.Equals(newAvatar, StringComparison.Ordinal))
             return;
 
@@ -45,8 +44,6 @@ public sealed class UpdatedAvatarEvent(
             });
         await dbContext.SaveChangesAsync();
 
-        // The history is kept either way, but the log downloads the new avatar to re-upload it, so it's built only
-        // when someone will see it (LOG-2).
         await guildLog.SendLogMessageAsync(args.Guild.GetGuildId(), GuildLogType.AvatarUpdated,
             async () => new GuildLogMessageCustomMessage
             {

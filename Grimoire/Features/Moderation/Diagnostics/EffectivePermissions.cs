@@ -8,8 +8,9 @@
 namespace Grimoire.Features.Moderation.Diagnostics;
 
 /// <summary>
-///     Discord's permission resolution order for a hypothetical member holding a given set of roles. A member who
-///     can't view the channel gets no permissions in it, so a hidden channel can't leak.
+///     Discord's permission resolution order for a hypothetical member holding a given set of roles. The held roles'
+///     overwrites are combined: every deny, then every allow, so an allow beats another role's deny. A member who can't
+///     view the channel gets no permissions in it, so a hidden channel can't leak.
 /// </summary>
 public static class EffectivePermissions
 {
@@ -33,8 +34,6 @@ public static class EffectivePermissions
             is { } everyone)
             permissions = (permissions & ~everyone.Denied) | everyone.Allowed;
 
-        // Role overwrites are combined first: every deny is applied, then every allow. So an allow beats a deny
-        // that comes from a different role.
         var held = channel.Overwrites
             .Where(o => o is { Target: OverwriteTarget.Role } && o.Id != guildId && heldRoleIds.Contains(o.Id))
             .ToList();
@@ -43,7 +42,6 @@ public static class EffectivePermissions
 
         var resolved = (permissions & ~deny) | allow;
 
-        // Without View Channel the channel is hidden, and Discord grants nothing else in it.
         return resolved.HasPermission(DiscordPermission.ViewChannel) ? resolved : DiscordPermissions.None;
     }
 }

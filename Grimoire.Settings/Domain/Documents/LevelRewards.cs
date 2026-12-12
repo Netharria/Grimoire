@@ -13,7 +13,7 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>A guild's level rewards, at most one per role (C14, spec 2.5). History is the document's versions.</summary>
+/// <summary>A guild's level rewards, at most one per role. History is the document's versions.</summary>
 public sealed record LevelRewards : IModuleDocument<LevelRewards>
 {
     public Map<RoleId, Reward> Roles { get; init; }
@@ -50,8 +50,7 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
 public sealed record Reward(int Level, RewardMessage? Message = null);
 
 /// <summary>
-///     What <see cref="LevelRewards.Set" /> did, decided against the version it replaced, so a reply can't be wrong
-///     after a race (spec 2.5, UX change 1).
+///     What <see cref="LevelRewards.Set" /> did, decided against the version it replaced.
 /// </summary>
 public abstract record RewardChange
 {

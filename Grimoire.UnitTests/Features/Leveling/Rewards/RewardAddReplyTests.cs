@@ -11,7 +11,7 @@ using Grimoire.Structs;
 
 namespace Grimoire.UnitTests.Features.Leveling.Rewards;
 
-/// <summary>Spec 2.5, UX change 1: <c>/Rewards Add</c> says what it did, and logs only a real change.</summary>
+/// <summary><c>/Rewards Add</c> says what it did, and logs only a real change.</summary>
 public sealed class RewardAddReplyTests
 {
     private static RewardCommandGroup.AddReply Describe(Write<RewardChange> write)
@@ -24,7 +24,7 @@ public sealed class RewardAddReplyTests
                 "@role is now a reward at level 5.",
                 "@mod added @role as a reward at level 5."));
 
-    /// <summary>Rewards are only ever granted, so the reply says members who have the role keep it.</summary>
+    /// <summary>Rewards are only ever granted, and the reply says members who have the role keep it.</summary>
     [Fact]
     public void AMovedReward_SaysFromWhere_AndThatMembersKeepIt()
         => Describe(new Write<RewardChange>.Saved(new RewardChange.Moved(3)))

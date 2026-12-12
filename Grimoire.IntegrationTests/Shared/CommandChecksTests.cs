@@ -10,9 +10,8 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     The shared context checks, section A of <c>docs/testing/01-general-settings.md</c>. A failed check is answered
-///     straight away with an ephemeral error, before the command defers. GEN-08 is covered with <c>/UserInfo</c>
-///     (A-03), and GEN-16 with multi-guild isolation (A-35).
+///     The shared context checks. A failed check is answered straight away with an ephemeral error, before the command
+///     defers.
 /// </summary>
 [Collection("Test collection")]
 public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -41,17 +40,15 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
     private Task<FakeReply> ViewModulesAs(FakeUser user)
         => this._bot.RunSlashCommandAndWaitAsync("modules", user, SlashOption.Subcommand("view"));
 
-    /// <summary>GEN-01: the owner holds no role with ManageGuild, but the owner is always allowed.</summary>
+    /// <summary>The owner holds no role with ManageGuild, but the owner is always allowed.</summary>
     [Fact]
     public async Task Owner_IsAllowed_WithoutAnyRole()
         => ShouldBeModulesView(await this.ViewModulesAs(this.Guild.Owner));
 
-    /// <summary>GEN-02.</summary>
     [Fact]
     public async Task Administrator_IsAllowed_WithoutExplicitManageGuild()
         => ShouldBeModulesView(await this.ViewModulesAs(this.Guild.Admin));
 
-    /// <summary>GEN-03 and GEN-04.</summary>
     [Theory]
     [InlineData("mod")]
     [InlineData("user1")]
@@ -64,7 +61,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         reply.WasDeferred.ShouldBeFalse("checks run before the command body defers");
     }
 
-    /// <summary>GEN-05 and GEN-06: an exact ManageGuild role is enough, and permissions are read live.</summary>
+    /// <summary>An exact ManageGuild role is enough, and permissions are read live.</summary>
     [Fact]
     public async Task ManageGuildRole_Allows_AndRemovingItDeniesAgain()
     {
@@ -75,7 +72,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         (await this.ViewModulesAs(this.Guild.User1)).Description.ShouldBe(PermissionError);
     }
 
-    /// <summary>GEN-07: no command is offered in DMs, so Discord never sends one from a DM.</summary>
+    /// <summary>No command is offered in DMs, so Discord never sends one from a DM.</summary>
     [Fact]
     public void NoCommand_IsAvailableInDirectMessages()
         => this._bot.Rest.RegisteredCommands
@@ -83,10 +80,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
             .Select(command => command.Key)
             .ShouldBeEmpty();
 
-    /// <summary>GEN-10 to GEN-14: one command per gated module, run by an admin so only the module check fails.</summary>
-    /// <remarks>
-    ///     Cases: GEN-10 (moderation), GEN-11 (leveling), GEN-12 (commands), GEN-13 (message log), GEN-14 (user log).
-    /// </remarks>
+    /// <summary>One command per gated module, run by an admin so only the module check fails.</summary>
     [Theory]
     [InlineData("moderation")]
     [InlineData("leveling")]
@@ -111,8 +105,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         reply.IsEphemeral.ShouldBeTrue();
     }
 
-    /// <summary>GEN-10 and GEN-15: enabling a module takes effect straight away, with no restart.</summary>
-    /// <remarks>Cases: XC-90.</remarks>
+    /// <summary>Enabling a module takes effect straight away, with no restart.</summary>
     [Fact]
     public async Task EnablingAModule_UnblocksItsCommandsImmediately()
     {
@@ -127,8 +120,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
     }
 
-    /// <summary>GEN-17 and GEN-86: <c>/Modules</c> is not module gated, so it can't lock a guild out.</summary>
-    /// <remarks>Cases: XC-86.</remarks>
+    /// <summary><c>/Modules</c> is not module gated, so it can't lock a guild out.</summary>
     [Fact]
     public async Task ModulesCommands_WorkWithEveryModuleDisabled()
     {

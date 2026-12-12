@@ -23,15 +23,12 @@ internal sealed class XpHistoryConfiguration : IEntityTypeConfiguration<XpHistor
             .HasValue<ReclaimedXp>("Reclaimed")
             .HasValue<MigratedXp>("Migrated");
 
-        // Map the raw Xp backing column used for DB storage and aggregate queries.
-        // Use the typed Xp property on concrete subtypes; use RawXp for cross-subtype LINQ.
         builder.Property(x => x.RawXp)
             .HasColumnName("Xp")
             .IsRequired();
 
         builder.Property(x => x.TimeOut).IsRequired();
 
-        // For user-specific queries: Filter by UserId + GuildId, then aggregate RawXp
         builder.HasIndex(x => new { x.UserId, x.GuildId, x.RawXp })
             .HasDatabaseName("IX_XpHistory_UserId_GuildId_Xp");
     }
@@ -50,7 +47,6 @@ internal sealed class AwardedXpConfiguration : IEntityTypeConfiguration<AwardedX
 [ExcludeFromCodeCoverage]
 internal sealed class ReclaimedXpConfiguration : IEntityTypeConfiguration<ReclaimedXp>
 {
-    // Shares AwarderId with AwardedXp: main stored the moderator of a reclaim there, and those rows keep it.
     public void Configure(EntityTypeBuilder<ReclaimedXp> builder)
         => builder.Property(x => x.ModeratorId)
             .HasColumnName("AwarderId");

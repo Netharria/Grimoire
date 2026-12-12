@@ -13,10 +13,13 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Sins;
 
-/// <summary>The sin commands' replies, log posts and /SinLog pages (spec 3.6). Pure.</summary>
+/// <summary>
+///     The sin commands' replies, log posts and /SinLog pages. Pure. /Pardon, /Reason and /Forget use one embed for the
+///     reply and the log.
+/// </summary>
 public static class SinEmbeds
 {
-    /// <summary>A page holds at most this many characters, as before the port; a line is never split.</summary>
+    /// <summary>A page holds at most this many characters; a line is never split.</summary>
     public const int PageLength = 2048;
 
     public const string NoLogs = "That user does not have any logs";
@@ -28,8 +31,6 @@ public static class SinEmbeds
 
     /// <summary>The order the summary line counts types in.</summary>
     private static readonly SinType[] _summaryOrder = [SinType.Warn, SinType.Mute, SinType.Ban, SinType.Kick];
-
-    // ----- /SinLog -----
 
     [Pure]
     public static string Title(UserSnapshot target) => $"Sin log for {target.Username.Value}";
@@ -50,7 +51,7 @@ public static class SinEmbeds
         return view.Older.IsEmpty ? lines : lines.Add("\n" + OlderSummary(view.Older));
     }
 
-    /// <summary>One sin, struck through with a note when it no longer counts (UX 2, UX 3, UX 8).</summary>
+    /// <summary>One sin, struck through with a note when it no longer counts.</summary>
     [Pure]
     public static string Line(SinLogEntry entry)
     {
@@ -98,7 +99,7 @@ public static class SinEmbeds
         return toSeq(pages);
     }
 
-    /// <summary>/SinLog type:Mod: the sins a moderator issued, all time, in today's order.</summary>
+    /// <summary>/SinLog type:Mod: the sins a moderator issued, all time: bans, mutes, warns, kicks.</summary>
     [Pure]
     public static DiscordEmbed ModeratorCounts(UserSnapshot moderator, SinCounts counts) =>
         AddCounts(new DiscordEmbedBuilder().WithAuthor($"Moderation log for {moderator.Username.Value}"), counts,
@@ -106,7 +107,7 @@ public static class SinEmbeds
             .WithColor(GrimoireColor.Purple)
             .Build();
 
-    /// <summary>One inline field per type, in the order given (SIN-5): "Bans", "Mutes", "Warns", "Kicks".</summary>
+    /// <summary>One inline field per type, in the order given: "Bans", "Mutes", "Warns", "Kicks".</summary>
     [Pure]
     public static DiscordEmbedBuilder AddCounts(DiscordEmbedBuilder embed, SinCounts counts, params SinType[] shown)
     {
@@ -115,9 +116,7 @@ public static class SinEmbeds
         return embed;
     }
 
-    // ----- /Pardon, /Reason, /Forget (UX 1, UX 4: one embed for the reply and the log) -----
-
-    /// <summary>A first pardon, or a reason added to an existing one (UX 1).</summary>
+    /// <summary>A first pardon, or a reason added to an existing one.</summary>
     [Pure]
     public static DiscordEmbed Pardoned(FoundSin found, ModeratorCall call, ModerationReason reason, bool first) =>
         first
@@ -125,7 +124,7 @@ public static class SinEmbeds
             : WithPrevious(Action("Pardon reason updated", found, call, reason), found.Sin.Pardon.Bind(p => p.Reason))
                 .Build();
 
-    /// <summary>The re-pardon's log: headed "Pardon reason changed", with the old reason and the new (UX 1).</summary>
+    /// <summary>The re-pardon's log: headed "Pardon reason changed", with the old reason and the new.</summary>
     [Pure]
     public static DiscordEmbed PardonChanged(FoundSin found, ModeratorCall call, ModerationReason reason) =>
         WithPrevious(Action("Pardon reason changed", found, call, reason), found.Sin.Pardon.Bind(p => p.Reason))
@@ -135,7 +134,7 @@ public static class SinEmbeds
     public static DiscordEmbed ReasonUpdated(FoundSin found, ModeratorCall call, ModerationReason reason) =>
         WithPrevious(Action("Reason updated", found, call, reason), found.Sin.Reason).Build();
 
-    /// <summary>Says the public post stays when the sin was published (UX 5).</summary>
+    /// <summary>Says the public post stays when the sin was published.</summary>
     [Pure]
     public static DiscordEmbed Forgotten(FoundSin found, ModeratorCall call)
     {
@@ -151,8 +150,6 @@ public static class SinEmbeds
 
     private static DiscordEmbedBuilder WithPrevious(DiscordEmbedBuilder embed, Option<ModerationReason> previous) =>
         embed.AddField("Previous reason", ReasonText(previous));
-
-    // ----- shared wording -----
 
     [Pure]
     public static string ReasonText(Option<ModerationReason> reason) =>

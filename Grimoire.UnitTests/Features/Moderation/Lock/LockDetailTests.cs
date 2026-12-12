@@ -23,8 +23,8 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
 
 /// <summary>
-///     The details the first mutation run left untested (spec 3.5, section 11): telemetry tags and counts, the embeds'
-///     layout and wording, and the branches that only one outcome takes.
+///     The lock details: telemetry tags and counts, the embeds' layout and wording, and the branches that only one
+///     outcome takes.
 /// </summary>
 public sealed class LockDetailTests
 {
@@ -47,8 +47,6 @@ public sealed class LockDetailTests
         this._env.Run(Telemetry<CommandRuntime>.Span(Operation.Event("probe", None), effect));
 
     private Option<object> RootTag(string name) => this._env.Telemetry.Spans.Last().Tagged.Find(name);
-
-    // ── Telemetry ───────────────────────────────────────────────────────────
 
     [Fact]
     public void TheTags_AreBounded()
@@ -90,8 +88,6 @@ public sealed class LockDetailTests
         this.RootTag(TelemetryNames.LockApplication).ShouldBe(Some((object)"queued"));
     }
 
-    // ── LockActions ─────────────────────────────────────────────────────────
-
     /// <summary>A re-lock of an Active lock has nothing to activate: no update is sent.</summary>
     [Fact]
     public async Task SettingAnActiveLock_SendsNoActivate()
@@ -128,8 +124,6 @@ public sealed class LockDetailTests
         (await this._env.Run(LockActions<GrimoireRuntime>.Apply(
                 AChannelLock(new ItemState.Pending(), _end, channel: NewsId), "reason")).ShouldSucceed())
             .ShouldBeOfType<LockApplication.ChannelGone>();
-
-    // ── The processor's branches ───────────────────────────────────────────
 
     [Fact]
     public async Task TheProcessorsApply_UsesItsAuditReason_AndCountsTheActivation()
@@ -282,8 +276,6 @@ public sealed class LockDetailTests
         this.Logs.ShouldBeEmpty();
     }
 
-    // ── /Unlock's branches ─────────────────────────────────────────────────
-
     [Fact]
     public async Task AnUnlockInForce_DoesntReadTheLatestLock_AndCountsTheRemoval()
     {
@@ -298,8 +290,6 @@ public sealed class LockDetailTests
         var removed = this.Transitions("removed").ShouldHaveSingleItem();
         removed.Tags.Find(TelemetryNames.LockVia).ShouldBe(Some((object)"command"));
     }
-
-    // ── Thread enforcement ─────────────────────────────────────────────────
 
     [Fact]
     public async Task AReactionsRemoval_IsCountedAsAReaction()
@@ -351,8 +341,6 @@ public sealed class LockDetailTests
         this._env.BotDeletions.Take(new MessageId(1)).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
     }
 
-    // ── Embeds and wording ──────────────────────────────────────────────────
-
     [Fact]
     public void TheLockEmbed_PutsChannelModeratorAndLengthOnOneRow()
     {
@@ -402,8 +390,6 @@ public sealed class LockDetailTests
         LockEmbeds.EndedUnappliedLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> ended before it could be applied.");
     }
 
-    // ── Small pure pieces ──────────────────────────────────────────────────
-
     /// <summary>A bit at 63 or above can't be a lock bit and doesn't fit a bigint: it's left out.</summary>
     [Fact]
     public void ToBits_LeavesOutBitsThatDontFit() =>
@@ -427,7 +413,7 @@ public sealed class LockDetailTests
         handoff.Take(new MessageId(1)).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
     }
 
-    /// <summary>An old entry is pruned by the next Expect, so the map doesn't grow with failed deletes.</summary>
+    /// <summary>An old entry is pruned by the next Expect: failed deletes don't grow the map.</summary>
     [Fact]
     public void AnOldEntry_IsPrunedByTheNextExpect()
     {

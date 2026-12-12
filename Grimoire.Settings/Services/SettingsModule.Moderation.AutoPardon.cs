@@ -12,7 +12,7 @@ namespace Grimoire.Settings.Services;
 
 public sealed partial class SettingsModule
 {
-    /// <summary>30 years: in practice, sins are never pardoned automatically unless a guild sets a duration.</summary>
+    /// <summary>30 years: sins are not pardoned automatically within it unless a guild sets a duration.</summary>
     public static TimeSpan DefaultAutoPardonDuration { get; } = AutoPardonWindow.Default.Length;
 
     public Task<Fin<TimeSpan>> GetAutoPardonDuration(GuildId guildId,

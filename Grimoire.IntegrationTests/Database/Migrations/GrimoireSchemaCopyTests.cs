@@ -13,10 +13,10 @@ using Npgsql;
 namespace Grimoire.IntegrationTests.Database.Migrations;
 
 /// <summary>
-///     Spec 2.3, section 8: the first deploy's path through the public schema. Each test seeds main's tables on a
-///     database migrated to main's last migration, runs the rest of the chain as the deploy will, and checks the rows
-///     that come out: pardons (Q8), the discriminators and bigint ids in one rewrite (Q9, P-9), the dropped GuildId
-///     (Q11), the rename (TD-9) and the leaderboard view (Q12b, defect 23).
+///     The first deploy's path through the public schema. Each test seeds main's tables on a database migrated to
+///     main's last migration, runs the rest of the chain as the deploy will, and checks the rows that come out:
+///     pardons, the discriminators and bigint ids in one rewrite, the dropped GuildId, the rename and the leaderboard
+///     view.
 /// </summary>
 [Collection("Test collection")]
 public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -87,7 +87,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             """)).ShouldBe([[0L]]);
     }
 
-    /// <summary>Q8 and OQ-1: each pardon keeps its moderator and date; only a non-empty reason becomes history.</summary>
+    /// <summary>Each pardon keeps its moderator and date; only a non-empty reason becomes history.</summary>
     [Fact]
     public async Task Pardons_KeepWhoAndWhen_AndAReasonOnlyWhenTheyHadOne()
     {
@@ -108,7 +108,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
                 SELECT "UserId", "DisplayName" FROM "ServerDisplayNameHistory" ORDER BY "UserId", "Timestamp"
                 """)).ShouldBe([[Alice, "Old"], [Alice, "New"], [Bob, "Nick"], [Bob, null]]));
 
-    /// <summary>Q12b, defect 23 and TD-9: no member at 0, ties by UserId, the latest names.</summary>
+    /// <summary>The leaderboard view: no member at 0, ties by UserId, the latest names.</summary>
     [Fact]
     public async Task TheView_LeavesOutZero_BreaksTies_AndCarriesNames()
         => await this.SeedThenAsync(async () =>
@@ -121,7 +121,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
                 [Large, 3L, 3L, null, null]
             ]));
 
-    /// <summary>P-9 and D-20: every live id is bigint; the legacy tables stay, untouched; no key joins the two.</summary>
+    /// <summary>Every live id is bigint; the legacy tables stay, untouched; no key joins the two.</summary>
     [Fact]
     public async Task LiveIdsAreBigint_TheLegacyTablesStay_AndNoKeyJoinsThem()
         => await this.SeedThenAsync(async () =>

@@ -67,7 +67,6 @@ public sealed class DiagnosticsCommands(SettingsModule settingsModule)
                 .MatchAsync(
                     write => write.Match(
                         saved: added => this.ReportAsync(ctx, guild, added, "now ignored by the diagnostics", skipped),
-                        // Nothing new to ignore: a warning, as when it was a failure. The command words it (DD-10).
                         unchanged: () => ctx.SendWarningResponseAsync("Those roles and members are already ignored.")
                             .AsTask()),
                     error => ctx.SendWarningResponseAsync(error.Message).AsTask());
@@ -110,12 +109,14 @@ public sealed class DiagnosticsCommands(SettingsModule settingsModule)
         private const int MaxFieldLength = 1024;
         private const int MaxFieldsPerPage = 25;
 
-        /// <summary>Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.</summary>
+        /// <summary>
+        ///     Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.
+        /// </summary>
         private const int MaxFieldTextPerPage = 5500;
 
         /// <summary>
-        ///     The ignore list as embed fields: Roles, then Members, each split between mentions into
-        ///     "(continued)" fields, and the fields split into as many pages as they need. KI-62.
+        ///     The ignore list as embed fields: Roles, then Members, each split between mentions into "(continued)"
+        ///     fields, and the fields split into as many pages as they need.
         /// </summary>
         internal static IReadOnlyList<DiscordEmbedBuilder> ViewPages(IReadOnlyCollection<DiagnosticsTarget> items)
             => [
@@ -127,7 +128,9 @@ public sealed class DiagnosticsCommands(SettingsModule settingsModule)
                     (embed, field) => embed.AddField(field.Name, field.Value)))
             ];
 
-        // Mentions never contain a line break, so packing them as lines and joining with spaces keeps each whole.
+        /// <summary>
+        ///     A section's mentions as fields of at most 1024 characters, joined by spaces; a mention is never split.
+        /// </summary>
         private static IEnumerable<(string Name, string Value)> Section(string name, IEnumerable<string> mentions)
             => PagedReplyExtensions.Paginate(mentions, MaxFieldLength)
                 .DefaultIfEmpty("None")

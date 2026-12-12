@@ -15,14 +15,14 @@ using Microsoft.Extensions.Options;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     The order hosted services start in (backlog A-50, XC-28). The host starts them one at a time in registration
+///     The order hosted services start in. The host starts them one at a time in registration
 ///     order, and <c>DiscordStartService</c> applies migrations inside its <c>StartAsync</c>. So a service registered
 ///     before it can run its first database query while a long migration is still going. This reads the order from
-///     <c>AddGrimoire</c> instead of running a slow migration.
+///     <c>AddGrimoire</c>.
 /// </summary>
 public sealed class StartupOrderTests
 {
-    /// <summary>XC-28: services that query the database should start after migrations are applied.</summary>
+    /// <summary>Services that query the database should start after migrations are applied.</summary>
     [Fact(Skip = "Fails: WarningFlushService and DailyWarningReportService are registered before DiscordStartService, so they start before migrations finish. KI-106")]
     public void TheWarningServices_StartAfterMigrations()
     {

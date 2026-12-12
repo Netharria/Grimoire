@@ -10,9 +10,9 @@ using Grimoire.Data.Conventions;
 namespace Grimoire;
 
 /// <summary>
-///     Initializes a new instance of the <see cref="GrimoireDbContext" /> class.
+///     The runtime EF context for the <c>public</c> schema. Its model is built by
+///     <see cref="GrimoireModel.Configure" />.
 /// </summary>
-/// <param name="options"></param>
 public sealed class GrimoireDbContext(DbContextOptions<GrimoireDbContext> options) : DbContext(options)
 {
     public DbSet<AlertOccurrence> AlertOccurrences { get; init; }

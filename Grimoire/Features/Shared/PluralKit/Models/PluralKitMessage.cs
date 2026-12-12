@@ -13,8 +13,7 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.PluralKit.Models;
 
 /// <summary>
-///     The parts of PluralKit's message object the bot reads. Everything else is left out on purpose: each extra
-///     required or typed field is one more way for a change to PluralKit's API to make the lookup fail.
+///     The parts of PluralKit's message object the bot reads.
 /// </summary>
 public sealed record PluralKitMessage(
     [property: JsonPropertyName("id")] string? Id,
@@ -23,9 +22,8 @@ public sealed record PluralKitMessage(
     [property: JsonPropertyName("member")] PluralKitMessage.Entity? Member)
 {
     /// <summary>
-    ///     What this answer means for the message that was deleted (LOG-4, Q37). PluralKit's ids are parsed here, once,
-    ///     at the edge. An answer that can't be read, or that is about another message, is <c>Unavailable</c>, so the
-    ///     delete is logged as usual rather than linked wrongly.
+    ///     What this answer means for the message that was deleted, with PluralKit's ids parsed. An answer that can't
+    ///     be read, or that is about another message, is <c>Unavailable</c>.
     /// </summary>
     public Fin<ProxyLookup> Classify(MessageId deleted)
     {
@@ -41,7 +39,6 @@ public sealed record PluralKitMessage(
     private Fin<ProxyLookup> Replaced(MessageId proxy, MessageId original) =>
         (this.PluralKitSystem?.Id, this.Member?.Id) switch
         {
-            // PluralKit sends no system or member when the member was deleted (Q37).
             (null, _) or (_, null) => new ProxyLookup.ReplacedByProxyOfDeletedMember(proxy),
             var (system, member) =>
                 (from systemId in PluralKitSystemId.Create(system).ToFin()

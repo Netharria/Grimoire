@@ -19,7 +19,6 @@ public sealed class LeaderboardCommandTests(GrimoireCoreFactory factory) : IAsyn
     private static readonly CustomCommandName _greet = CustomCommandName.Create("greet").ShouldSucceed();
     private static readonly CustomCommandName _bye = CustomCommandName.Create("bye").ShouldSucceed();
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -64,8 +63,6 @@ public sealed class LeaderboardCommandTests(GrimoireCoreFactory factory) : IAsyn
         await db.SaveChangesAsync();
     }
 
-    // ── Overall leaderboard ───────────────────────────────────────────────────
-
     [Fact]
     public async Task Overall_NoUsages_ReturnsEmpty()
     {
@@ -95,7 +92,6 @@ public sealed class LeaderboardCommandTests(GrimoireCoreFactory factory) : IAsyn
     [Fact]
     public async Task Overall_UsagesFromMultipleUsers_AggregatedPerCommand()
     {
-        // wave: user1×2 + user2×3 = 5 total; greet: user3×4 = 4 total
         await SeedUsagesAsync(_wave, _user1, 2);
         await SeedUsagesAsync(_wave, _user2, 3);
         await SeedUsagesAsync(_greet, _user3, 4);
@@ -109,7 +105,6 @@ public sealed class LeaderboardCommandTests(GrimoireCoreFactory factory) : IAsyn
         rankings[1].Count.ShouldBe(4);
     }
 
-    /// <remarks>Cases: CC-81.</remarks>
     [Fact]
     public async Task Overall_OtherGuildUsages_NotIncluded()
     {
@@ -133,8 +128,6 @@ public sealed class LeaderboardCommandTests(GrimoireCoreFactory factory) : IAsyn
         rankings.ShouldHaveSingleItem();
         rankings[0].Count.ShouldBe(5);
     }
-
-    // ── Per-command leaderboard ───────────────────────────────────────────────
 
     [Fact]
     public async Task PerCommand_NoUsages_ReturnsEmpty()

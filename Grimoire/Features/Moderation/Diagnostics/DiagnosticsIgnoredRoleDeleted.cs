@@ -13,8 +13,7 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation.Diagnostics;
 
 /// <summary>
-///     Takes a role off the diagnostics ignore list when Discord deletes it. A deleted role can't be picked in
-///     <c>/Diagnostics Ignore Remove</c>, so it would otherwise stay on the list for good (KI-62).
+///     Takes a role off the diagnostics ignore list when Discord deletes it, as a change by the bot, and logs it.
 /// </summary>
 public sealed class DiagnosticsIgnoredRoleDeleted(SettingsModule settingsModule, GuildLog guildLog)
     : IEventHandler<GuildRoleDeletedEventArgs>
@@ -23,7 +22,6 @@ public sealed class DiagnosticsIgnoredRoleDeleted(SettingsModule settingsModule,
     {
         var guildId = args.Guild.GetGuildId();
         if (await settingsModule.RemoveDiagnosticsIgnoredRoleAsync(guildId,
-                // The bot removes it, and a settings version needs a who (spec 2.5).
                 new ModeratorId(sender.CurrentUser.Id), args.Role.GetRoleId())
             is not Fin<Unit>.Succ)
             return;

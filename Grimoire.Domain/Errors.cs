@@ -7,19 +7,16 @@
 
 namespace Grimoire.Domain;
 
-// The error cases (plan C1, spec 1.1). An error is its case plus a message (Q2b). The boundary matches these four;
-// any other Error is a defect.
-
 /// <summary>Bad input, or an action the rules don't allow. Red. The message is shown to the user.</summary>
 public sealed record Invalid(string Message) : Expected(Message, ErrorCase.Invalid, None);
 
 /// <summary>The thing asked for doesn't exist. Yellow. The message is shown to the user.</summary>
 public sealed record NotFound(string Message) : Expected(Message, ErrorCase.NotFound, None);
 
-/// <summary>Discord or a permission check refused. Red. The message names what's missing (TD-12).</summary>
+/// <summary>Discord or a permission check refused. Red. The message names what's missing.</summary>
 /// <param name="Refusal">
-///     Set only when Discord refused the bot for a missing permission in a guild, so a boundary can tell the guild how
-///     to fix it (spec 1.4, section 3.7). A refusal by our own rules, or a member's closed DMs, has none.
+///     Set only when Discord refused the bot for a missing permission in a guild. A refusal by Grimoire's own rules, or
+///     a member's closed DMs, has none.
 /// </param>
 public sealed record Forbidden(string Message, Option<BotRefusal> Refusal = default)
     : Expected(Message, ErrorCase.Forbidden, None);
@@ -36,24 +33,20 @@ public sealed record BotRefusal(
     bool AboutRoleOrder = false);
 
 /// <summary>
-///     A dependency is down: the database, Discord or PluralKit (Q1). The message is for the logs only. From 1.2 the
-///     user sees the generic reply. <paramref name="Inner" /> keeps the exception for the log.
+///     A dependency is down: the database, Discord or PluralKit. The message is for the logs only; the user sees the
+///     generic reply. <paramref name="Inner" /> keeps the exception for the log.
 /// </summary>
 public sealed record Unavailable(string Message, Option<Error> Inner = default)
     : Expected(Message, ErrorCase.Unavailable, Inner)
 {
     /// <summary>An outage caught as an exception at the IO edge. The exception is kept for the log.</summary>
-    /// <remarks>
-    ///     Not <c>Error.New(exception)</c>: that turns a <see cref="TimeoutException" /> or an
-    ///     <see cref="OperationCanceledException" /> into language-ext's own expected error and drops the exception.
-    /// </remarks>
     public static Unavailable From(string message, Exception exception)
         => new(message, New(exception.Message, exception));
 }
 
 /// <summary>
-///     One fixed code per case. This isn't Q2b's per-error code: it exists only because <c>Expected</c> needs one, and
-///     language-ext's <c>Is</c> and <c>@catch</c> compare codes. Grimoire code matches on the type.
+///     One fixed code per case, compared by language-ext's <c>Is</c> and <c>@catch</c>. Grimoire code matches on the
+///     type.
 /// </summary>
 internal static class ErrorCase
 {

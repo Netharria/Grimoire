@@ -10,9 +10,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     <c>/Purge All</c> and <c>/Purge User</c>, section E of <c>docs/testing/01-general-settings.md</c>. The channel's
-///     history is seeded straight into the fake. GEN-139 is enforced by Discord's client, GEN-141, 143 and 146 stay
-///     manual, GEN-147's message-log half is in A-22, and GEN-155 (PluralKit) is in A-34.
+///     <c>/Purge All</c> and <c>/Purge User</c>. The channel's history is seeded straight into the fake.
 /// </summary>
 [Collection("Test collection")]
 public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -32,9 +30,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Purge All ─────────────────────────────────────────────────────────────
-
-    /// <summary>GEN-130: the newest messages go in one bulk delete, with the reply ephemeral and the reason set.</summary>
+    /// <summary>The newest messages go in one bulk delete, with the reply ephemeral and the reason set.</summary>
     [Fact]
     public async Task All_DeletesTheNewestMessagesInOneBulkDelete()
     {
@@ -52,7 +48,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>GEN-131: one message uses the single delete, since bulk delete needs 2 to 100.</summary>
+    /// <summary>One message uses the single delete, since bulk delete needs 2 to 100.</summary>
     [Fact]
     public async Task All_WithCountOne_UsesTheSingleDelete()
     {
@@ -64,7 +60,6 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).ShouldBe(ids[..2]);
     }
 
-    /// <summary>GEN-132, GEN-133 and GEN-134.</summary>
     [Theory]
     [InlineData(3, 50, 3)]
     [InlineData(0, 10, 0)]
@@ -77,7 +72,6 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).Count.ShouldBe(seeded - expected);
     }
 
-    /// <summary>GEN-137.</summary>
     [Fact]
     public async Task All_WithExactlyOneHundred_UsesOneBulkDelete()
     {
@@ -89,7 +83,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).ShouldBeEmpty();
     }
 
-    /// <summary>GEN-135 and GEN-136: more than 100 messages should be deleted in chunks of 100.</summary>
+    /// <summary>More than 100 messages should be deleted in chunks of 100.</summary>
     [Theory]
     [InlineData(250)]
     [InlineData(101)]
@@ -102,7 +96,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).ShouldBeEmpty();
     }
 
-    /// <summary>GEN-138: messages older than 14 days can't be bulk deleted, so they are left alone.</summary>
+    /// <summary>Messages older than 14 days can't be bulk deleted, so they are left alone.</summary>
     [Fact]
     public async Task All_LeavesMessagesOlderThanFourteenDays()
     {
@@ -115,7 +109,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).ShouldBe(old);
     }
 
-    /// <summary>GEN-140: without Manage Messages the bot refuses, and nothing is deleted.</summary>
+    /// <summary>Without Manage Messages the bot refuses, and nothing is deleted.</summary>
     [Fact]
     public async Task All_WhenTheBotLacksManageMessages_IsRefused()
     {
@@ -129,13 +123,12 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).Count.ShouldBe(3);
     }
 
-    /// <summary>GEN-142 and GEN-156: Discord only offers the command to members with Manage Messages.</summary>
+    /// <summary>Discord only offers the command to members with Manage Messages.</summary>
     [Fact]
     public void Purge_IsRegisteredForManageMessagesOnly()
         => this._bot.Rest.RegisteredCommands["purge"]["default_member_permissions"]!.ToString()
             .ShouldBe(FakeGuild.ManageMessagesPermission.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    /// <summary>GEN-145.</summary>
     [Fact]
     public async Task All_WorksInsideAThread()
     {
@@ -148,7 +141,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Guild.PublicThread).ShouldBeEmpty();
     }
 
-    /// <summary>GEN-147: a purge is logged with who did it, how many and where.</summary>
+    /// <summary>A purge is logged with who did it, how many and where.</summary>
     [Fact]
     public async Task All_IsLoggedToTheModLog()
     {
@@ -183,7 +176,6 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>Area 01 code observation 9.</summary>
     [Fact]
     public void Count_HasAMinimumOfOne()
     {
@@ -193,7 +185,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
                 .GetValue<int>().ShouldBe(1);
     }
 
-    /// <summary>Area 01 code observation 8: a message about to pass 14 days could fail its whole bulk delete.</summary>
+    /// <summary>A message about to pass 14 days could fail its whole bulk delete.</summary>
     [Fact]
     public async Task All_LeavesMessagesAboutToPassFourteenDays()
     {
@@ -204,9 +196,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).ShouldBe(old);
     }
 
-    // ── Purge User ────────────────────────────────────────────────────────────
-
-    /// <summary>GEN-150: only the target's newest messages go, and the reason names both members.</summary>
+    /// <summary>Only the target's newest messages go, and the reason names both members.</summary>
     [Fact]
     public async Task User_DeletesOnlyTheTargetsNewestMessages()
     {
@@ -221,7 +211,6 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).ShouldBe(ids.Except(user1Ids[^3..]));
     }
 
-    /// <summary>GEN-151, GEN-152 and GEN-157.</summary>
     [Theory]
     [InlineData(100, 5)]
     [InlineData(1, 1)]
@@ -244,7 +233,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).Count.ShouldBe(4);
     }
 
-    /// <summary>GEN-153 and GEN-154: authors are matched by identity, for users who left and for the bot.</summary>
+    /// <summary>Authors are matched by identity, for users who left and for the bot.</summary>
     [Theory]
     [InlineData("left")]
     [InlineData("bot")]
@@ -258,7 +247,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.HistoryIds(this.Channel).Count.ShouldBe(2);
     }
 
-    /// <summary>GEN-158: the scan stops at the first of the target's messages older than 14 days.</summary>
+    /// <summary>The scan stops at the first of the target's messages older than 14 days.</summary>
     [Fact]
     public async Task User_LeavesTheTargetsMessagesOlderThanFourteenDays()
     {

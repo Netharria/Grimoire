@@ -42,13 +42,13 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 {
     private static readonly TimeSpan _startupTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    ///     Timer-driven background services. They are left out so a test only sees the work its own events cause.
-    ///     A test for one of them can start it explicitly from <see cref="Services" />.
-    /// </summary>
     /// <summary>Added to the second guild's ids. Users are shared between the guilds.</summary>
     public const ulong SecondGuildIdOffset = 1_000_000;
 
+    /// <summary>
+    ///     Timer-driven background services, which the test host leaves out: a test sees only the work its own events
+    ///     cause. A test for one of them can start it explicitly from <see cref="Services" />.
+    /// </summary>
     private static readonly Type[] _scheduledServices =
     [
         typeof(GatewayWatchdogService),
@@ -106,8 +106,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// <param name="database">The shared Postgres fixture. Reset it before starting a bot.</param>
     /// <param name="configureGuild">Changes the fake guild before the bot connects, such as narrower bot permissions.</param>
     /// <param name="unregisteredCommands">
-    ///     Command classes that production forgot to register, added only for this test bot so their logic can be
-    ///     tested. Each use should cite the known issue that tracks the missing registration.
+    ///     Command classes that production does not register, added only to this test bot.
     /// </param>
     public static async Task<GrimoireTestBot> StartAsync(GrimoireCoreFactory database,
         Action<FakeGuild>? configureGuild = null,
@@ -128,30 +127,23 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["token"] = "fake.discord.token",
-            // A test can point the bot at a database of its own, such as an empty one for the startup tests.
             ["ConnectionStrings:Grimoire"] = connectionString ?? database.ConnectionString,
             ["pluralkitApiEndpoint"] = "http://pluralkit.fake.invalid/",
             ["pluralkitUserAgent"] = "Grimoire.Tests",
-            // Read by DiscordImageEmbedService, which the user-log handlers need. Same value as appsettings.json.
             ["validImageExtensions"] = ".jpg,.jpeg,.png,.webp,.gif"
         });
 
         builder.Services.AddGrimoire(builder.Configuration);
-        // The shared container's pool, registered as an instance so disposing this host leaves it open.
         if (connectionString is null)
             builder.Services.Replace(ServiceDescriptor.Singleton(database.DataSource));
-        // Extra configuration or replaced services for one test, such as alert channels or a manual clock.
         configureHost?.Invoke(builder);
 
-        // The two seams: DSharpPlus resolves its websocket transport and its REST HttpClient from DI.
         builder.Services.Replace(ServiceDescriptor.Singleton<ITransportService>(gateway));
         builder.Services.AddHttpClient("DSharpPlus.Rest.HttpClient")
             .ConfigurePrimaryHttpMessageHandler(() => rest);
-        // Image downloads for log embeds go to a fake CDN, so no test touches the real network.
         var cdn = new FakeCdn();
         builder.Services.AddHttpClient("Default").ConfigurePrimaryHttpMessageHandler(() => cdn);
 
-        // The client-side REST throttle only slows startup's ~30 command registrations against a fake.
         builder.Services.Configure<RestClientOptions>(options => options.MaximumConcurrentRestRequests = 1_000);
 
         builder.Services.RemoveAll<ILoggerFactory>();
@@ -172,7 +164,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         var host = builder.Build();
         var bot = new GrimoireTestBot(host, guild, gateway, rest, logs) { Cdn = cdn, SecondGuild = second };
         rest.Dispatch = gateway.Dispatch;
-        // Commands are built from the extension's list when the client starts, so these join the real ones.
         if (unregisteredCommands is { Count: > 0 })
             host.Services.GetRequiredService<CommandsExtension>().AddCommands(unregisteredCommands);
 
@@ -192,8 +183,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Ready means the guild is cached and slash commands are mapped. DSharpPlus logs the mapping once it is
-    ///     built, and that line is the only signal that comes after it.
+    ///     Ready means the guild is cached and slash commands are mapped: it waits for the line DSharpPlus logs once the
+    ///     mapping is built.
     /// </summary>
     private async Task WaitUntilReadyAsync()
     {
@@ -279,7 +270,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         this._startedServices.Add(service);
     }
 
-    /// <summary>The member's mute in force, read with the production statement (spec 3.4).</summary>
+    /// <summary>The member's mute in force, read with the production statement.</summary>
     public async Task<Option<Mute>> MuteInForceAsync(GuildId guild, UserId user)
         => (await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
                 .QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(guild, user))))
@@ -287,8 +278,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     /// <summary>
     ///     A test's setup: an hour's Active mute by <paramref name="by" />, recorded with the production statements (the
-    ///     sin and a Pending mute in one transaction, then Active), without touching the role. Replaces the removed
-    ///     <c>SettingsModule.AddMute</c> bridge (spec 3.7).
+    ///     sin and a Pending mute in one transaction, then Active), without touching the role.
     /// </summary>
     public async Task<Mute> SeedActiveMuteAsync(GuildId guild, UserId user, ModeratorId by, RoleId role)
     {
@@ -351,7 +341,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         });
     }
 
-    /// <summary>The member joins again with no roles, and the gateway tells the bot.</summary>
     /// <summary>
     ///     A member joins with an invite. Its use count goes up, and a single-use invite is used up and disappears,
     ///     as on Discord.
@@ -364,6 +353,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         this.MemberJoins(user);
     }
 
+    /// <summary>The member joins again with no roles, and the gateway tells the bot.</summary>
     public void MemberJoins(FakeUser user)
     {
         this.Guild.Return(user);
@@ -419,7 +409,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public void UnbanFromClient(FakeUser moderator, FakeUser target) => this.Rest.ApplyUnban(moderator, target.Id);
 
     /// <summary>
-    ///     Records a thread lock the way <c>/Lock</c> does (spec 3.5): the production record, which puts it in the
+    ///     Records a thread lock the way <c>/Lock</c> does: the production record, which puts it in the
     ///     index, without going through the command. The duration is in whole minutes.
     /// </summary>
     public Task LockThreadAsync(FakeChannel thread, TimeSpan duration)
@@ -447,8 +437,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), true)).ShouldBeSetOrUnchanged();
 
     /// <summary>
-    ///     Sends a <c>MESSAGE_CREATE</c> and returns the message id. Ids are minted from the current time because the
-    ///     bot dates a message by its snowflake, and the log cleanup purges messages by that date.
+    ///     Sends a <c>MESSAGE_CREATE</c> and returns the message id. Ids are minted from the current time.
     /// </summary>
     public ulong SendMessage(FakeUser author, FakeChannel channel, string content, params string[] attachmentFileNames)
     {
@@ -471,7 +460,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     /// <summary>
     ///     Sends a <c>MESSAGE_CREATE</c> of Discord's message type <paramref name="type" />, such as 6 for "pinned a
-    ///     message" or 7 for a member joining: system messages that carry the member as author (spec 3.7, Q14b).
+    ///     message" or 7 for a member joining: system messages that carry the member as author.
     /// </summary>
     public ulong SendSystemMessage(FakeUser author, FakeChannel channel, int type)
     {
@@ -484,7 +473,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     /// <summary>
     ///     Sends a <c>MESSAGE_CREATE</c> whose <c>mentions</c> array lists <paramref name="mentioned" />, as Discord
-    ///     resolves user mentions for the bot. DSharpPlus reads user mentions from that array, not from the content.
+    ///     resolves user mentions for the bot.
     /// </summary>
     public ulong SendMessageMentioning(FakeUser author, FakeChannel channel, string content, params FakeUser[] mentioned)
     {
@@ -530,7 +519,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             ["channel_id"] = FakeUser.Snowflake(channel.Id),
             ["guild_id"] = FakeUser.Snowflake(guild.Id),
             ["author"] = author.ToJson(),
-            // Webhook authors, such as PluralKit's proxies, aren't members, so Discord sends no member for them.
             ["member"] = guild.Members.Any(member => member.User.Id == author.Id)
             ? FakeGuild.MemberJson(guild.GetMember(author), false)
             : null,
@@ -603,8 +591,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Gateway events are handled in the background, so a test polls until the bot's write is visible.
-    ///     Returns the last value read so the assertion that follows reports what was actually there.
+    ///     Polls until the bot's write is visible. Returns the last value read, so the assertion that follows reports
+    ///     what was actually there.
     /// </summary>
     public static async Task<T> EventuallyAsync<T>(Func<Task<T>> read, Func<T, bool> isDone, TimeSpan? timeout = null)
     {
@@ -632,7 +620,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         var interaction = new FakeInteraction(this.NextSnowflake(), $"fake-interaction-token-{number}");
         var member = guild.GetMember(invoker);
         var memberJson = FakeGuild.MemberJson(member);
-        // Discord resolves both permission fields for the channel the command was run in (H-13).
         memberJson["permissions"] = guild.ChannelPermissionsOf(invoker, channel).ToString(CultureInfo.InvariantCulture);
 
         var resolvedUsers = new JsonObject();
@@ -650,7 +637,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             if (guild.RoleJsonOf(roleId) is { } role)
                 resolvedRoles[FakeUser.Snowflake(roleId)] = role;
 
-        // DSharpPlus reads resolved channels without a null check, so the collection is always sent.
         var resolvedChannels = new JsonObject();
         foreach (var resolvedChannel in options.SelectMany(option => option.ResolvedChannels()).Distinct())
             resolvedChannels[FakeUser.Snowflake(resolvedChannel.Id)] = guild.ChannelJson(resolvedChannel);
@@ -694,7 +680,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     /// <summary>
-    ///     H-11: the original response the member now sees for <paramref name="interaction" />, with its components, or
+    ///     The original response the member now sees for <paramref name="interaction" />, with its components, or
     ///     null before the bot answered or after the message was deleted.
     /// </summary>
     public JsonObject? ResponseMessageOf(FakeInteraction interaction) => this.Rest.OriginalResponseOf(interaction.Token);
@@ -706,11 +692,11 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             .Select(component => component?["custom_id"]?.GetValue<string>())
             .OfType<string>()];
 
-    /// <summary>H-11: <paramref name="user" /> clicks the button <paramref name="customId" /> on a bot message.</summary>
+    /// <summary><paramref name="user" /> clicks the button <paramref name="customId" /> on a bot message.</summary>
     public FakeInteraction ClickButton(FakeUser user, JsonObject message, string customId)
         => this.UseComponent(user, message, customId, ButtonComponentType, null);
 
-    /// <summary>H-11: <paramref name="user" /> picks <paramref name="values" /> in the string select <paramref name="customId" />.</summary>
+    /// <summary><paramref name="user" /> picks <paramref name="values" /> in the string select <paramref name="customId" />.</summary>
     public FakeInteraction ChooseInSelect(FakeUser user, JsonObject message, string customId, params string[] values)
         => this.UseComponent(user, message, customId, StringSelectComponentType, values);
 
@@ -802,7 +788,6 @@ public sealed record FakeReply(JsonNode Message, bool IsEphemeral, bool WasDefer
         if (callback["type"]!.GetValue<int>() != DeferredCallbackType)
             return new FakeReply(data!, isEphemeral, false);
 
-        // An error replaces the deferred response with an ephemeral follow-up, which has its own visibility.
         var response = await rest.WaitForRequestAsync(request => interaction.IsOriginalResponseEdit(request) || interaction.IsFollowup(request));
         return interaction.IsFollowup(response)
             ? new FakeReply(response.Json!, ((response.Json!["flags"]?.GetValue<int>() ?? 0) & EphemeralFlag) != 0, true)

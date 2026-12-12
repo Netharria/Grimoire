@@ -10,17 +10,17 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     The one moderation action embed and DM (MOD-3, spec 3.3 section 3.6). Pure. Mentions are built from ids, and an
-///     embed never pings, so reasons are shown verbatim (MOD-68).
+///     The one moderation action embed and DM. Pure. Mentions are built from ids, and an embed never pings, so reasons
+///     are shown verbatim.
 /// </summary>
 public static class ModerationEmbeds
 {
-    /// <summary>What the reply shows for a ban whose event hasn't recorded it yet (UX 3).</summary>
+    /// <summary>What the reply shows for a ban whose event hasn't recorded it yet.</summary>
     public const string NotRecordedYet = "Not recorded yet: it will appear in the mod log.";
 
     /// <summary>
-    ///     Author, User, Sin Id, Moderator, Reason, Notified, colour and time. A part with no value is left out (OQ-3),
-    ///     except a missing sin when <paramref name="sinMissing" /> says what to show instead.
+    ///     Author, User, Sin Id, Moderator, Reason, Notified, colour and time. A part with no value is left out, except
+    ///     a missing sin when <paramref name="sinMissing" /> says what to show instead.
     /// </summary>
     [Pure]
     public static DiscordEmbedBuilder Action(string title, UserId user, Option<SinId> sin,
@@ -38,7 +38,9 @@ public static class ModerationEmbeds
         return embed.WithColor(colour).WithTimestamp(at);
     }
 
-    /// <summary>What the member is sent. It names the server in bold, since they may share several with the bot.</summary>
+    /// <summary>
+    ///     What the member is sent: the author line, the text and the colour. Callers name the server in bold.
+    /// </summary>
     [Pure]
     public static DiscordEmbed DirectMessage(string author, string text, DiscordColor colour) =>
         new DiscordEmbedBuilder()
@@ -52,7 +54,7 @@ public static class ModerationEmbeds
     public static string ForReason(Option<ModerationReason> reason) =>
         reason.Match(value => $" for {value.Value}", () => string.Empty);
 
-    /// <summary>Whether the member was told (Q3b, spec 3.2 OQ-2).</summary>
+    /// <summary>Whether the member was told.</summary>
     [Pure]
     public static string Notified(DirectMessageOutcome dm) => dm switch
     {
@@ -61,7 +63,6 @@ public static class ModerationEmbeds
         DirectMessageOutcome.Bot => "No: bots can't receive DMs",
         DirectMessageOutcome.Refused => "No: their DMs are closed",
         DirectMessageOutcome.Failed => "No: the DM couldn't be sent",
-        // C# 15 can't prove this switch complete without closed (spec 4.1 Part B).
         _ => throw new UnreachableException($"Unhandled DM outcome {dm}.")
     };
 

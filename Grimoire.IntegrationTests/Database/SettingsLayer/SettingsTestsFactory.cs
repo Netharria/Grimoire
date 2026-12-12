@@ -29,8 +29,6 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
     {
         await this._postgreSqlContainer.StartAsync();
 
-        // The whole chain, both schemas (spec 2.0): Settings' migrations have no chain of their own. Only the
-        // Settings schema is reset between tests.
         await MigrationChain.ApplyAsync(this._postgreSqlContainer.GetConnectionString());
 
         this._dbConnection = new NpgsqlConnection(this._postgreSqlContainer.GetConnectionString());

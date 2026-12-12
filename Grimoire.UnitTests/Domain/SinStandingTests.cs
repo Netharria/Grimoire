@@ -33,7 +33,7 @@ public sealed class SinStandingTests
         standing.Counts.ShouldBeTrue();
     }
 
-    /// <summary>Today's boundary: a sin was listed while SinOn &gt; now - window, so at exactly the window it has lapsed.</summary>
+    /// <summary>A sin counts while SinOn &gt; now - window, so at exactly the window it has lapsed.</summary>
     [Fact]
     public void ExactlyTheWindowOld_HasLapsed_AtThatTime()
     {
@@ -66,7 +66,7 @@ public sealed class SinStandingTests
         standing.Counts.ShouldBeFalse();
     }
 
-    /// <summary>DD-1: a pardon is someone's decision, a lapse only time.</summary>
+    /// <summary>A pardoned sin out of the window is pardoned, not lapsed.</summary>
     [Fact]
     public void PardonedAndOutOfTheWindow_IsPardoned()
     {

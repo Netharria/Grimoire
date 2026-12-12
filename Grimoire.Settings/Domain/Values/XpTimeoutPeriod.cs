@@ -21,8 +21,7 @@ public readonly record struct XpTimeoutPeriod
     public TimeSpan Value { get; }
 
     /// <summary>
-    ///     Stored values are trusted, so a guild keeps its timeout when it's outside today's limits, as main allowed
-    ///     (S-1). Stored as whole seconds (spec 2.2).
+    ///     Wraps a stored timeout, in whole seconds, without checking today's limits.
     /// </summary>
     internal static XpTimeoutPeriod FromDatabase(long seconds) => new(TimeSpan.FromSeconds(seconds));
 

@@ -20,7 +20,7 @@ using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-/// <summary>The pure input checks of /Mute and /Unmute (spec 3.4, section 3.1).</summary>
+/// <summary>The pure input checks of /Mute and /Unmute.</summary>
 public sealed class MuteRequestTests
 {
     private static Validation<Error, MuteRequest> Mute(UserId target, int amount = 5, string? reason = null,
@@ -89,7 +89,7 @@ public sealed class MuteRequestTests
             .ShouldFail();
 }
 
-/// <summary>The whole /Mute effect (spec 3.4, sections 2.1 and 4).</summary>
+/// <summary>The whole /Mute effect.</summary>
 public sealed class MuteMemberTests
 {
     private const string Insert = "db Sins.Insert";
@@ -155,7 +155,7 @@ public sealed class MuteMemberTests
             .ShouldBe("You have been muted in **Test Server** for 10 Minutes by <@30>");
     }
 
-    /// <summary>TD-4: recorded, and applied if they rejoin.</summary>
+    /// <summary>Recorded, and applied if they rejoin.</summary>
     [Fact]
     public async Task AnAbsentUser_IsRecorded_NotRanked_NotDmed_AndWaits()
     {
@@ -198,7 +198,7 @@ public sealed class MuteMemberTests
         this._env.Database.Calls.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-107: Discord would refuse every grant.</summary>
+    /// <summary>Discord would refuse every grant.</summary>
     [Fact]
     public async Task AMuteRoleAboveTheBot_RefusesWithItsRefusal()
     {
@@ -218,7 +218,7 @@ public sealed class MuteMemberTests
         this._env.Journal.Entries.ShouldBe([ReadModeration, GetMember]);
     }
 
-    /// <summary>KI-01: the mute role doesn't rank the target, so a muted member can be muted again.</summary>
+    /// <summary>The mute role doesn't rank the target, so a muted member can be muted again.</summary>
     [Fact]
     public async Task TheMuteRole_DoesntCountTowardsTheTargetsRank() =>
         (await this.Mute(Some(Member(Target, 10, more: (MuteRole, 40))))).ShouldSucceed();
@@ -290,7 +290,7 @@ public sealed class MuteMemberTests
     }
 }
 
-/// <summary>What Stryker found the first tests didn't pin (spec 3.4, section 11).</summary>
+/// <summary>The /Mute details: root span outcomes, the embed's layout, refusals, and the recorded mute.</summary>
 public sealed class MuteMemberDetailTests
 {
     private readonly TestEnv _env = Env();
@@ -328,7 +328,7 @@ public sealed class MuteMemberDetailTests
         this.RootTag.ShouldBe(Some((object)"queued"));
     }
 
-    /// <summary>Owner, 2026-11-21: Length and Notified share the second row, above the Reason.</summary>
+    /// <summary>Length and Notified share the second row, above the Reason.</summary>
     [Fact]
     public async Task LengthAndNotified_ShareARow_AboveTheReason()
     {

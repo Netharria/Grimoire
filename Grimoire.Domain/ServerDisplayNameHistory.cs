@@ -10,8 +10,7 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 /// <summary>
-///     A member's name on a server over time (TD-9; was <c>NicknameHistory</c>). Until 3.11 it records nicknames, as
-///     before; a <c>null</c> means the nickname was cleared.
+///     A member's name on a server over time. It records nicknames; a <c>null</c> means the nickname was cleared.
 /// </summary>
 [UsedImplicitly]
 public sealed record ServerDisplayNameHistory

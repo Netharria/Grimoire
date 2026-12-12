@@ -11,8 +11,8 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     <c>/Commands</c> Learn, Forget, History, Revert, Stats and Leaderboard (backlog A-29). Each Learn saves a new
-///     version, keyed by its creation time. Usage rows are seeded directly; A-30 covers recording them.
+///     <c>/Commands</c> Learn, Forget, History, Revert, Stats and Leaderboard. Each Learn saves a new version, keyed
+///     by its creation time. Usage rows are seeded directly.
 /// </summary>
 [Collection("Test collection")]
 public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -33,9 +33,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Learn ─────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: CC-01.</remarks>
     [Fact]
     public async Task Learn_SavesATextCommand_AndLogsIt()
     {
@@ -51,7 +48,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: CC-02.</remarks>
     [Fact]
     public async Task Learn_WithEmbedAndColor_SavesAnEmbedCommand()
     {
@@ -61,7 +57,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             .EmbedColor!.Value.Value.ShouldBe("FF00AA");
     }
 
-    /// <remarks>Cases: CC-07.</remarks>
     [Fact]
     public async Task Learn_Restricted_SavesItsRoles()
     {
@@ -72,7 +67,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             .Select(role => role.RoleId).ShouldBe([new RoleId(this.Guild.KickerRoleId), new RoleId(this.Guild.BannerRoleId)], ignoreOrder: true);
     }
 
-    /// <remarks>Cases: CC-08.</remarks>
     [Fact]
     public async Task Learn_RestrictedWithoutRoles_IsRejected()
     {
@@ -82,7 +76,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await this.VersionsAsync("secret")).ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: CC-11, CC-40.</remarks>
     [Fact]
     public async Task Learn_AnExistingName_AddsAVersion_ThatHistoryShows()
     {
@@ -100,15 +93,11 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         lines[3].ShouldBe("> first");
     }
 
-    /// <remarks>Cases: CC-41.</remarks>
     [Fact]
     public async Task History_OfAnUnknownCommand_SaysSo()
         => (await this.CommandsAsync("history", SlashOption.String("name", "nope"))).Description
             .ShouldBe("No command named `nope` exists.");
 
-    // ── Forget ────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: CC-30.</remarks>
     [Fact]
     public async Task Forget_DeletesEveryVersionAndItsUsage()
     {
@@ -123,13 +112,11 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await dbContext.CustomCommandUsages.CountAsync(Token)).ShouldBe(0);
     }
 
-    /// <remarks>Cases: CC-31.</remarks>
     [Fact]
     public async Task Forget_AnUnknownCommand_SaysItWasAlreadyForgotten()
         => (await this.CommandsAsync("forget", SlashOption.String("name", "nope"))).Description
             .ShouldBe("Command `nope` was already forgotten.");
 
-    /// <remarks>Cases: CC-30.</remarks>
     [Fact]
     public async Task Forget_IsLoggedWithTheBotsMention()
     {
@@ -141,10 +128,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             == $"{this.Guild.Admin.MemberMention} asked {this.Guild.Bot.MemberMention} to forget command `hello`.");
     }
 
-    // ── Revert ────────────────────────────────────────────────────────────────
-
     /// <summary>Reverting saves the old content, and its roles, as a new current version.</summary>
-    /// <remarks>Cases: CC-50.</remarks>
     [Fact]
     public async Task Revert_SavesTheOldVersionAsTheNewest()
     {
@@ -164,7 +148,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         newest.Roles.OfType<CustomCommandAllowRole>().ShouldHaveSingleItem().RoleId.ShouldBe(new RoleId(this.Guild.KickerRoleId));
     }
 
-    /// <remarks>Cases: CC-53, CC-54.</remarks>
     [Theory]
     [InlineData("abc", "Invalid version selected. Use the autocomplete to pick a version.")]
     [InlineData("12345", "Version not found for command `hello`.")]
@@ -177,9 +160,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await this.VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
-    // ── Stats and Leaderboard ─────────────────────────────────────────────────
-
-    /// <remarks>Cases: CC-65.</remarks>
     [Fact]
     public async Task Stats_CountsUsesByPeriod_AndListsTopUsers()
     {
@@ -195,7 +175,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         Field(embed, "Top Users").ShouldBe($"**1.** {this.Guild.User1.Mention} — 3 uses\n**2.** {this.Guild.Moderator.Mention} — 1 uses");
     }
 
-    /// <remarks>Cases: CC-66.</remarks>
     [Fact]
     public async Task Stats_ForAnUnusedCommand_ShowsZeros()
     {
@@ -208,7 +187,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         Field(embed, "Top Users").ShouldBe("No usage data yet.");
     }
 
-    /// <remarks>Cases: CC-75, CC-76.</remarks>
     [Fact]
     public async Task Leaderboard_RanksCommands_OrUsersOfOneCommand()
     {
@@ -227,14 +205,10 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         forA.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("3 total uses");
     }
 
-    /// <remarks>Cases: CC-77.</remarks>
     [Fact]
     public async Task Leaderboard_WithNoUsage_SaysSo()
         => (await this.CommandsAsync("leaderboard")).Description.ShouldBe("No commands have been used yet.");
 
-    // ── Gates ─────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: CC-22, CC-24.</remarks>
     [Theory]
     [InlineData("permission")]
     [InlineData("module")]
@@ -251,8 +225,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await this.VersionsAsync("hello")).ShouldBeEmpty();
     }
 
-    /// <summary>C-4: Learn says what's wrong with a name or colour, instead of "Failed to parse name."</summary>
-    /// <remarks>Cases: CC-05, CC-06, CC-13.</remarks>
+    /// <summary>Learn says what's wrong with a name or colour.</summary>
     [Theory]
     [InlineData("two words", null, false, "A command name cannot contain spaces.")]
     [InlineData("hello", "not-a-colour", true, "A command embed color must be a 6 character hex color code.")]
@@ -270,8 +243,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await dbContext.CustomCommands.AnyAsync(Token)).ShouldBeFalse();
     }
 
-    /// <summary>C-4: with the name a plain string again, Discord's client enforces its length.</summary>
-    /// <remarks>Cases: CC-14.</remarks>
+    /// <summary>The name is registered as a string of 1 to 24 characters, which Discord's client enforces.</summary>
     [Fact]
     public void Learn_RegistersTheNameLength()
     {
@@ -300,8 +272,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
                                     && (option["required"] == null || !option["required"]!.GetValue<bool>()));
     }
 
-    /// <summary>C-8: forgetting a command that isn't there changes nothing, so the mod log hears nothing.</summary>
-    /// <remarks>Cases: CC-31.</remarks>
+    /// <summary>Forgetting a command that isn't there changes nothing and posts nothing to the mod log.</summary>
     [Fact]
     public async Task Forget_AnUnknownCommand_LogsNothing()
     {
@@ -312,22 +283,19 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, TimeSpan.FromSeconds(2))).ShouldBeFalse();
     }
 
-    /// <summary>C-8: stats for a name that was never created say so, as History does, instead of showing zeros.</summary>
-    /// <remarks>Cases: CC-67.</remarks>
+    /// <summary>Stats for a name that was never created say so, as History does.</summary>
     [Fact]
     public async Task Stats_ForAnUnknownCommand_SaysSo()
         => (await this.CommandsAsync("stats", SlashOption.String("name", "nope"))).Description
             .ShouldBe("No command named `nope` exists.");
 
-    /// <summary>C-8: a name that was never created isn't "not used yet".</summary>
-    /// <remarks>Cases: CC-78.</remarks>
+    /// <summary>The leaderboard of a name that was never created says it doesn't exist, not "not used yet".</summary>
     [Fact]
     public async Task Leaderboard_ForAnUnknownCommand_SaysItDoesNotExist()
         => (await this.CommandsAsync("leaderboard", SlashOption.String("name", "nope"))).Description
             .ShouldBe("No command named `nope` exists.");
 
-    /// <summary>C-8: the footers count everything, not only the fifteen rows shown.</summary>
-    /// <remarks>Cases: CC-80.</remarks>
+    /// <summary>The footers count everything, not only the fifteen rows shown.</summary>
     [Fact]
     public async Task Leaderboard_Footers_CountPastTheFifteenShown()
     {

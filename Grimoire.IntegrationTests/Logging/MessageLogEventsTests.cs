@@ -13,9 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     Message edits, deletes and bulk deletes, and the message-log posts they cause (backlog A-22). The three logs
-///     point at <c>#modlog</c>; posts are told apart by their embed titles. Attachments and PluralKit proxies are in
-///     A-34.
+///     Message edits, deletes and bulk deletes, and the message-log posts they cause. The three logs point at
+///     <c>#modlog</c>; posts are told apart by their embed titles.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -41,10 +40,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Edits ─────────────────────────────────────────────────────────────────
-
     /// <summary>An edit is recorded and logged with the content before and after.</summary>
-    /// <remarks>Cases: LOG-70.</remarks>
     [Fact]
     public async Task Edit_IsRecorded_AndLoggedWithBeforeAndAfter()
     {
@@ -63,7 +59,6 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>An edit of an unlogged message, and the bot's own edits, are ignored.</summary>
-    /// <remarks>Cases: LOG-73 (unlogged), LOG-74 (bot).</remarks>
     [Theory]
     [InlineData("unlogged")]
     [InlineData("bot")]
@@ -79,7 +74,6 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>An edit that only changes letter case isn't logged.</summary>
-    /// <remarks>Cases: LOG-72.</remarks>
     [Fact]
     public async Task Edit_ThatOnlyChangesCase_IsIgnored()
     {
@@ -91,10 +85,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    // ── Deletes ───────────────────────────────────────────────────────────────
-
     /// <summary>A delete is recorded and logged with the author and the last known content.</summary>
-    /// <remarks>Cases: LOG-85.</remarks>
     [Fact]
     public async Task Delete_IsRecorded_AndLoggedWithTheContent()
     {
@@ -110,10 +101,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     L-1: attachments are stored by their full signed URL, so a deleted image is downloaded from it and re-uploaded with
+    ///     Attachments are stored by their full signed URL: a deleted image is downloaded from it and re-uploaded with
     ///     the log, and other files are listed by name.
     /// </summary>
-    /// <remarks>Cases: LOG-91.</remarks>
     [Fact]
     public async Task Delete_WithAttachments_ReuploadsTheImage_AndListsTheOtherFiles()
     {
@@ -144,10 +134,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     I-6: Discord caps a message's embeds at 6,000 characters together. Each image used to carry a full copy of
-    ///     the text, so four images with about 1,500 characters lost the whole log. Only the first embed has it now.
+    ///     A long message with four images fits in one post under Discord's 6,000-character cap on a message's embeds:
+    ///     only the first embed carries the text.
     /// </summary>
-    /// <remarks>Cases: LOG-93.</remarks>
     [Fact]
     public async Task Delete_OfALongMessageWithFourImages_FitsInOnePost()
     {
@@ -163,8 +152,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         embeds.Select(embed => embed!["url"]!.GetValue<string>()).Distinct().ShouldHaveSingleItem("one gallery");
     }
 
-    /// <summary>I-6: a file over the upload limit would make Discord refuse the whole post, so it's listed instead.</summary>
-    /// <remarks>Cases: LOG-92.</remarks>
+    /// <summary>A file over the upload limit is listed instead of uploaded, and the log is still posted.</summary>
     [Fact]
     public async Task Delete_WithAnImageTooLargeToUpload_ListsIt_AndStillLogs()
     {
@@ -179,10 +167,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     I-16: an upper-case extension is still an image, listed once and not also as a non-image. The upload name
+    ///     An upper-case extension is still an image, listed once and not also as a non-image. The upload name
     ///     has one dot, and the signed query string stays out of the names.
     /// </summary>
-    /// <remarks>Cases: LOG-91.</remarks>
     [Fact]
     public async Task Delete_WithAnUpperCaseExtension_TreatsItAsAnImage()
     {
@@ -196,8 +183,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         FieldsOf(post).ShouldContain(("Non-Image Attachments", "**notes.txt**"));
     }
 
-    /// <summary>Rows saved before full URLs were stored hold only a file name. It can't be downloaded, but it's listed.</summary>
-    /// <remarks>Cases: LOG-91.</remarks>
+    /// <summary>An attachment stored by file name only can't be downloaded, but it's listed.</summary>
     [Fact]
     public async Task Delete_WithAnAttachmentStoredByNameOnly_StillLogs()
     {
@@ -229,11 +215,8 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     A log post that gets a 5xx isn't retried (Q25, spec 1.4): the 5xx may come after Discord already posted it,
-    ///     and a retry would post it twice. The log is lost, and the publisher moves straight on. This reverses I-7's
-    ///     retry, which also had to rewind the image uploads.
+    ///     A log post that gets a 5xx isn't retried: the log is lost, and the publisher moves straight on.
     /// </summary>
-    /// <remarks>Cases: LOG-91b.</remarks>
     [Fact]
     public async Task Delete_WithAnImage_WhosePostFails_IsNotPostedTwice()
     {
@@ -252,10 +235,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     The edit log is gated before it looks up the author's avatar (LOG-2, defect 17). The author has left, so the
-    ///     lookup can't be answered from the member cache and shows as a REST request.
+    ///     The edit log is gated before it looks up the author's avatar. The author has left, so the lookup can't be
+    ///     answered from the member cache and shows as a REST request.
     /// </summary>
-    /// <remarks>Cases: LOG-94b.</remarks>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -310,7 +292,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
            + (embed["fields"]?.AsArray().Sum(field => field!["name"]!.GetValue<string>().Length
                                                       + field["value"]!.GetValue<string>().Length) ?? 0);
 
-    /// <summary>I-1: a log post that times out loses that log only; the publisher keeps posting the rest.</summary>
+    /// <summary>A log post that times out loses that log only; the publisher keeps posting the rest.</summary>
     [Fact]
     public async Task AfterALogPostTimesOut_LaterLogsAreStillPosted()
     {
@@ -318,7 +300,6 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         var second = await this.SendLoggedAsync("gets through");
         var timedOut = this._bot.Rest.TimeOutOnce(HttpMethod.Post, $"channels/{this.Guild.ModLog.Id}/messages");
 
-        // One at a time: delete handlers run concurrently, so either log could otherwise take the timeout.
         this._bot.DeleteMessage(first, this.Channel);
         await timedOut.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         this._bot.DeleteMessage(second, this.Channel);
@@ -327,8 +308,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
                                                             && request.Body?.Contains("gets through", StringComparison.Ordinal) == true);
     }
 
-    /// <summary>L-2: the bot's own posts aren't saved, so purging its old log posts logs nothing.</summary>
-    /// <remarks>Cases: LOG-63 (bot).</remarks>
+    /// <summary>The bot's own posts aren't saved: purging its old log posts logs nothing.</summary>
     [Fact]
     public async Task TheBotsOwnMessages_AreNotSaved()
     {
@@ -342,10 +322,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     L-2: a post by the bot saved before it stopped saving them, and too old to be cached, is still recognised
-    ///     by its stored author. Otherwise each purged log post would be logged as deleted.
+    ///     A stored post by the bot, too old to be cached, is recognised by its stored author, and its delete isn't
+    ///     logged.
     /// </summary>
-    /// <remarks>Cases: LOG-97.</remarks>
     [Fact]
     public async Task Delete_OfAnUncachedPostByTheBot_IsIgnored()
     {
@@ -370,8 +349,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>KI-39: when the audit log shows a moderator deleted it, that's recorded and shown.</summary>
-    /// <remarks>Cases: LOG-86.</remarks>
+    /// <summary>When the audit log shows a moderator deleted it, that's recorded and shown.</summary>
     [Fact]
     public async Task Delete_ByAModerator_IsAttributed()
     {
@@ -387,8 +365,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
             .ModeratorId.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
     }
 
-    /// <summary>KI-51: the moderator id used to be mapped to a shadow property, so it was never saved.</summary>
-    /// <remarks>Cases: LOG-86.</remarks>
+    /// <summary>A deleted-by-moderator entry keeps its moderator id.</summary>
     [Fact]
     public async Task DeletedByModeratorEntry_KeepsItsModerator()
     {
@@ -409,7 +386,6 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>Deleting a message the log never saved posts nothing.</summary>
-    /// <remarks>Cases: LOG-96.</remarks>
     [Fact]
     public async Task Delete_OfAnUnloggedMessage_IsIgnored()
     {
@@ -418,10 +394,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         (await this.LoggedWithinAsync("Message deleted", _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    // ── Bulk deletes ──────────────────────────────────────────────────────────
-
     /// <summary>A bulk delete is recorded and logged once, with every message in an attached dump.</summary>
-    /// <remarks>Cases: LOG-110.</remarks>
     [Fact]
     public async Task BulkDelete_IsRecorded_AndLoggedWithADump()
     {
@@ -440,8 +413,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
             (await this.HistoryOfAsync<MessageDeletedEntry>(id)).ShouldHaveSingleItem();
     }
 
-    /// <summary>L-9: the dump names each author, in message order, as a text file needs. A raw mention means nothing there.</summary>
-    /// <remarks>Cases: LOG-110.</remarks>
+    /// <summary>The dump names each author, not a raw mention, in message order.</summary>
     [Fact]
     public async Task BulkDelete_DumpNamesTheAuthors_InMessageOrder()
     {
@@ -459,8 +431,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
                                                             && request.Method == HttpMethod.Get);
     }
 
-    /// <summary>L-7: with the delete log off, the history is still kept, but nothing is downloaded for a log nobody sees.</summary>
-    /// <remarks>Cases: LOG-94.</remarks>
+    /// <summary>With the delete log off, the history is still kept, but nothing is downloaded.</summary>
     [Fact]
     public async Task Delete_WithTheDeleteLogOff_RecordsIt_ButDownloadsNothing()
     {
@@ -476,8 +447,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.Cdn.Downloads.ShouldBeEmpty();
     }
 
-    /// <summary>I-11: a log channel the bot can't post in is reported to the guild, not only logged for us.</summary>
-    /// <remarks>Cases: LOG-79, ALRT-49.</remarks>
+    /// <summary>A log channel the bot can't post in is reported to the guild.</summary>
     [Fact]
     public async Task ALogChannelTheBotCannotPostIn_IsReportedToTheGuild()
     {
@@ -495,8 +465,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
             $"I could not post in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
     }
 
-    /// <summary>R-1: a log channel that was deleted is reported, so the guild can pick another.</summary>
-    /// <remarks>Cases: LOG-80, ALRT-48.</remarks>
+    /// <summary>A log channel that was deleted is reported to the guild.</summary>
     [Fact]
     public async Task ADeletedLogChannel_IsReportedToTheGuild()
     {
@@ -514,8 +483,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         => (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(logType,
             new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new ChannelId(channelId))).ShouldBeSetOrUnchanged();
 
-    /// <summary>L-11: a failed save loses the message from the log, so it's raised, not only written to the log file.</summary>
-    /// <remarks>Cases: LOG-65.</remarks>
+    /// <summary>A failed save is raised as an error.</summary>
     [Fact]
     public async Task AMessageThatCannotBeSaved_IsRaisedAsAnError()
     {
@@ -539,7 +507,6 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>With the message log off, nothing is recorded or posted.</summary>
-    /// <remarks>Cases: LOG-101.</remarks>
     [Fact]
     public async Task WithTheMessageLogOff_EditsAndDeletesAreIgnored()
     {
@@ -554,8 +521,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         (await this.HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldBeEmpty();
     }
 
-    /// <summary>L-3: after a restart the message isn't cached, but the stored author is enough for the mention.</summary>
-    /// <remarks>Cases: LOG-98, XC-119.</remarks>
+    /// <summary>After a restart the message isn't cached, but the stored author is enough for the mention.</summary>
     [Fact]
     public async Task Delete_OfAnUncachedMessage_StillNamesTheAuthor()
     {
@@ -579,10 +545,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     L-5: Discord caps a message's embeds at 6,000 characters together, so a long edit goes out as two posts,
-    ///     one with Before and one with After.
+    ///     A long edit goes out as two posts, one with Before and one with After, to fit Discord's 6,000-character cap
+    ///     on a message's embeds.
     /// </summary>
-    /// <remarks>Cases: LOG-75.</remarks>
     [Fact]
     public async Task Edit_ThatIsLong_SendsBeforeAndAfterInSeparatePosts()
     {

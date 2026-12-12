@@ -17,8 +17,7 @@ public static class DiscordGuildExtensions
     extension(DiscordGuild guild)
     {
         /// <returns>
-        ///     The guild's invites, or <c>null</c> when the bot lacks Manage Server, which listing them needs. That is
-        ///     a normal setup, so it must not stop the caller from handling the guild in other ways.
+        ///     The guild's invites, or <c>null</c> when the bot lacks Manage Server, which listing them needs.
         /// </returns>
         public async Task<GuildInviteDto?> GetGuildInvitesAsync()
             => guild.CurrentMember.Permissions.HasPermission(DiscordPermission.ManageGuild)

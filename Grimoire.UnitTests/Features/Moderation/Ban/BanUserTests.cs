@@ -20,7 +20,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CommandCall;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;
 
-/// <summary>The whole /Ban effect against the fake runtime (spec 3.3, sections 2.1 and 4).</summary>
+/// <summary>The whole /Ban effect against the fake runtime.</summary>
 public sealed class BanUserTests
 {
     private const string GetMember = "discord Discord.GetMember";
@@ -81,7 +81,7 @@ public sealed class BanUserTests
         claim.Reason.ShouldBeSome().Value.ShouldBe("spam");
     }
 
-    /// <summary>MOD-09: no rank check, no settings read and no DM for a user who isn't in the server.</summary>
+    /// <summary>No rank check, no settings read and no DM for a user who isn't in the server.</summary>
     [Fact]
     public async Task AUserNotInTheServer_IsBanned_WithoutARankCheckOrADm()
     {
@@ -91,7 +91,7 @@ public sealed class BanUserTests
         Field(reply.Embed, "Notified").ShouldBe("No: they aren't in the server");
     }
 
-    /// <summary>MOD-20: bots are looked up and ranked, but get no DM.</summary>
+    /// <summary>Bots are looked up and ranked, but get no DM.</summary>
     [Fact]
     public async Task ABot_IsRanked_ButNotDmed()
     {
@@ -114,7 +114,7 @@ public sealed class BanUserTests
         this._env.Journal.Entries.ShouldBe([GetMember, ReadModeration]);
     }
 
-    /// <summary>MOD-11 (defect 8): any failure of the ban cancels its claim, so nothing is pinned on a later ban.</summary>
+    /// <summary>Any failure of the ban cancels its claim, so nothing is pinned on a later ban.</summary>
     [Theory]
     [InlineData("forbidden")]
     [InlineData("outage")]
@@ -156,7 +156,7 @@ public sealed class BanUserTests
         this._env.Discord.Actions.ShouldBeEmpty();
     }
 
-    /// <summary>KI-03: the event didn't record it in time, so the reply says where it will appear.</summary>
+    /// <summary>The event didn't record it in time, so the reply says where it will appear.</summary>
     [Fact]
     public async Task ABanTheEventHasntRecorded_SaysItWillAppearInTheModLog()
     {
@@ -189,7 +189,7 @@ public sealed class BanUserTests
             .ShouldBe(("ban", "not_in_server"));
     }
 
-    // Through the boundary, with the real Validate and Run.
+    /// <summary>Runs /Ban through the boundary, with the real Validate and Run.</summary>
 
     private Task<Fin<CommandOutcome>> RunCommand(UserSnapshot target)
     {
@@ -209,7 +209,7 @@ public sealed class BanUserTests
         (refused.Delivery, refused.Embed.Description).ShouldBe((Delivery.Ephemeral, "You can't ban yourself."));
     }
 
-    /// <summary>Q3: a rank refusal comes after the defer, and is still private.</summary>
+    /// <summary>A rank refusal comes after the defer, and is still private.</summary>
     [Fact]
     public async Task ARankRefusal_IsPrivate_AndRaisesNoGuildIssue()
     {
@@ -243,7 +243,7 @@ public sealed class BanUserTests
     }
 }
 
-/// <summary>The whole /Unban effect (spec 3.3, section 2.2).</summary>
+/// <summary>The whole /Unban effect.</summary>
 public sealed class UnbanUserTests
 {
     private readonly TestEnv _env = new();
@@ -267,7 +267,7 @@ public sealed class UnbanUserTests
             .ShouldBeSome().ShouldBe(new ModeratorId(Moderator.Value));
     }
 
-    /// <summary>MOD-36, KI-10's wording, and the claim cancelled.</summary>
+    /// <summary>Someone not banned is NotFound, with its own wording, and the claim is cancelled.</summary>
     [Fact]
     public async Task SomeoneNotBanned_IsNotFound_AndTheClaimCancelled()
     {
@@ -278,7 +278,7 @@ public sealed class UnbanUserTests
         (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target))).ShouldSucceed().IsNone.ShouldBeTrue();
     }
 
-    /// <summary>MOD-11, defect 8: a refused or failed unban leaves no claim to credit a later outside unban.</summary>
+    /// <summary>A refused or failed unban leaves no claim to credit a later outside unban.</summary>
     [Theory]
     [InlineData("forbidden")]
     [InlineData("outage")]

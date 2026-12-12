@@ -19,7 +19,7 @@ namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary>The mute tests' guild (spec 3.4): ModerationFixture's, with the mute role at 40 and Moderation on.</summary>
+/// <summary>The mute tests' guild: ModerationFixture's, with the mute role at 40 and Moderation on.</summary>
 internal static class MuteFixture
 {
     public const string ReadModeration = "settings.read Moderation";

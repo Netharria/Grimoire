@@ -8,8 +8,8 @@
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
-///     A stored thread lock: one row per lock, which moves through <see cref="ItemState" /> (TD-1, spec 2.2). Its key
-///     is the thread and the time it was set.
+///     A stored thread lock: one row per lock, which moves through <see cref="ItemState" />. Its key is the thread
+///     and the time it was set.
 /// </summary>
 public sealed record ThreadLock(
     GuildId GuildId,
@@ -21,7 +21,7 @@ public sealed record ThreadLock(
     ItemState State)
 {
     /// <summary>
-    ///     Never retried; an Expired lock's failure says its thread was deleted (spec 3.5, OQ-8). None otherwise.
+    ///     Never retried; an Expired lock's failure says its thread was deleted. None otherwise.
     /// </summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 
@@ -38,7 +38,7 @@ public sealed record ThreadLock(
 }
 
 /// <summary>
-///     A thread lock to record. It's recorded Active: nothing is sent to Discord, the bot enforces it from the commit
-///     (spec 3.5, OQ-1). Can't fail (TD-5).
+///     A thread lock to record. It's recorded Active: nothing is sent to Discord, the bot enforces it from the commit.
+///     Can't fail.
 /// </summary>
 public sealed record NewThreadLock(LockOrder Order);

@@ -18,8 +18,8 @@ namespace Grimoire.Functional.Boundary;
 
 /// <summary>
 ///     Where a command's effect meets DSharpPlus. The <c>[Command]</c> method hands over its input and act steps;
-///     nothing runs until this class runs them. It never throws to DSharpPlus (plan C2): <c>CommandErrored</c> is
-///     only raised for failures before the command method runs, such as checks and converters.
+///     nothing runs until this class runs them. It never throws to DSharpPlus: <c>CommandErrored</c> is only raised
+///     for failures before the command method runs, such as checks and converters.
 /// </summary>
 public sealed partial class CommandRunner(
     GrimoireEnv env,
@@ -33,7 +33,7 @@ public sealed partial class CommandRunner(
         => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)), input, act);
 
     /// <summary>
-    ///     A command whose privacy depends on data (TD-11). <paramref name="privacy" /> is read before validation, so a
+    ///     A command whose privacy depends on data. <paramref name="privacy" /> is read before validation, so a
     ///     private command run as text can refuse to run at all. Such a command doesn't carry the attribute.
     /// </summary>
     public Task Run<TIn>(CommandContext ctx,
@@ -54,7 +54,6 @@ public sealed partial class CommandRunner(
     {
         var invocation = InvocationOf(ctx);
         var effect = CommandBoundary<CommandRuntime>.Run(invocation,
-            // Lifted, so a throw while building the privacy effect is a defect, not an exception to DSharpPlus.
             Eff<CommandRuntime, Unit>.Pure(unit).Bind(_ => privacy(invocation)),
             input,
             act,
@@ -64,7 +63,6 @@ public sealed partial class CommandRunner(
         var envIO = linkedEnvIO.Env;
         var result = await effect.RunAsync(new CommandRuntime(env, new LiveCommandIO(ctx)), envIO);
 
-        // The boundary only fails when the run was cancelled before it could report, or a logging call failed.
         var outcome = result.Match(
             Succ: done => done,
             Fail: error =>
@@ -108,7 +106,7 @@ public static class CommandOutcomes
     internal static void Record(CommandContext ctx, CommandOutcome outcome) =>
         _outcomes.AddOrUpdate(ctx, new StrongBox<CommandOutcome>(outcome));
 
-    /// <summary>The recorded outcome; <c>Success</c> for a command that doesn't use the runner yet.</summary>
+    /// <summary>The recorded outcome; <c>Success</c> for a command that doesn't use the runner.</summary>
     public static CommandOutcome Of(CommandContext ctx) =>
         _outcomes.TryGetValue(ctx, out var box) ? box.Value : CommandOutcome.Success;
 }

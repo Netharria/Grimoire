@@ -14,7 +14,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Discord;
 
-/// <summary>Spec 1.4, section 3.6: what Discord&lt;RT&gt; retries, against the fake.</summary>
+/// <summary>What Discord&lt;RT&gt; retries, against the fake.</summary>
 public sealed class DiscordEffectTests
 {
     private static readonly GuildId _guild = new(10);

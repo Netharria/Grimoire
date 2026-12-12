@@ -11,7 +11,7 @@ using Grimoire.Settings.Domain.Documents;
 
 namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
 
-/// <summary>KI-62: <c>/Diagnostics Ignore View</c> must never cut a mention, however long the list is.</summary>
+/// <summary><c>/Diagnostics Ignore View</c> never cuts a mention, however long the list is.</summary>
 public sealed class DiagnosticsIgnoreViewTests
 {
     private static DiagnosticsTarget IgnoredRole(int index)

@@ -11,12 +11,10 @@ using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
-/// <summary>Spec 2.2, section 8: the settings documents, their JSON, and what a missing field means.</summary>
+/// <summary>The settings documents, their JSON, and what a missing field means.</summary>
 public sealed class SettingsDocumentTests
 {
     private static readonly ChannelId _largest = new(long.MaxValue);
-
-    // ── JSON ──────────────────────────────────────────────────────────────────
 
     [Fact]
     public void EachDocument_RoundTripsThroughItsJson()
@@ -69,7 +67,7 @@ public sealed class SettingsDocumentTests
         => SettingsJson.Parse<ModuleStates>("""{"Leveling":true,"SomethingNew":42}""")
             .ShouldBe(new ModuleStates { Leveling = true });
 
-    /// <summary>OQ-3: a JavaScript reader rounds numbers above 2^53, so ids are strings, and exact at 2^63 - 1.</summary>
+    /// <summary>Ids are written as strings, exact at 2^63 - 1.</summary>
     [Fact]
     public void ASnowflake_IsAStringAndExact()
     {
@@ -88,12 +86,10 @@ public sealed class SettingsDocumentTests
             .ShouldBe("""{"XpTimeoutSeconds":180}""");
     }
 
-    /// <summary>Reading a corrupt document as defaults would quietly turn a guild's modules and logs off.</summary>
+    /// <summary>A corrupt document throws; it is never read as defaults.</summary>
     [Fact]
     public void ADocumentThatDoesNotParse_Throws()
         => Should.Throw<JsonException>(() => SettingsJson.Parse<ModuleStates>("""{"Leveling":"yes"}"""));
-
-    // ── ModuleStates ──────────────────────────────────────────────────────────
 
     [Fact]
     public void ModuleStates_TurnsEachModuleOnAndOff()
@@ -118,8 +114,6 @@ public sealed class SettingsDocumentTests
             .Message.ShouldBe("Cannot disable the general module.");
     }
 
-    // ── Log channels ──────────────────────────────────────────────────────────
-
     [Fact]
     public void EachLogType_IsReadAndWrittenInItsDocument()
     {
@@ -142,7 +136,6 @@ public sealed class SettingsDocumentTests
     [Fact]
     public void EachLogType_HasItsOwnField()
     {
-        // Setting every log of a document to a distinct channel must keep them all distinct.
         var userLog = Enum.GetValues<GuildLogType>().Where(type => type.Document() == SettingsDocument.UserLog)
             .Aggregate(UserLogConfig.Empty, (document, type) =>
                 document.WithLogChannel(type, new ChannelId((ulong)type + 1)));
@@ -172,7 +165,7 @@ public sealed class SettingsDocumentTests
             .Message.ShouldBe("The General document holds no channel for the UserJoined log.");
     }
 
-    /// <summary>A snowflake written as a number, by hand or by an older tool, still reads.</summary>
+    /// <summary>A snowflake written as a number still reads.</summary>
     [Fact]
     public void ASnowflakeWrittenAsANumber_StillReads()
         => SettingsJson.Parse<GeneralConfig>("""{"UserCommandChannel":123}""").UserCommandChannel
@@ -188,8 +181,6 @@ public sealed class SettingsDocumentTests
         => new MessageLogConfig { EditLogChannel = new ChannelId(5) }
             .WithLogChannel(GuildLogType.MessageEdited, null)
             .ShouldBe(MessageLogConfig.Empty);
-
-    // ── LevelingConfig ────────────────────────────────────────────────────────
 
     [Fact]
     public void LevelingConfig_Resolve_FillsInTheDefaults()
@@ -219,7 +210,7 @@ public sealed class SettingsDocumentTests
         resolved.XpTimeoutPeriod.Value.ShouldBe(TimeSpan.FromSeconds(444));
     }
 
-    /// <summary>S-1: a stored value outside today's limits keeps the guild's curve.</summary>
+    /// <summary>A stored value outside the current limits keeps the guild's curve.</summary>
     [Fact]
     public void LevelingConfig_Resolve_KeepsAStoredValueOutsideTodaysLimits()
         => new LevelingConfig { LevelScalingBase = LevelScalingBase.FromDatabase(1000) }.Resolve()

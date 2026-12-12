@@ -20,7 +20,6 @@ public sealed class ForgetCommandTests(GrimoireCoreFactory factory) : IAsyncLife
     private static readonly CustomCommandContent _content =
         CustomCommandContent.Create("👋").ShouldSucceed();
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -121,7 +120,6 @@ public sealed class ForgetCommandTests(GrimoireCoreFactory factory) : IAsyncLife
             .ShouldBe(0);
     }
 
-    /// <remarks>Cases: CC-33.</remarks>
     [Fact]
     public async Task ForgetCommand_DoesNotAffectOtherCommands()
     {

@@ -16,7 +16,7 @@ using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
-/// <summary>The live database capability against Postgres (spec 1.3, sections 6 and 8).</summary>
+/// <summary>The live database capability against Postgres.</summary>
 [Collection("Test collection")]
 public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
@@ -137,8 +137,8 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     }
 
     /// <summary>
-    ///     Why SQL takes <c>ToString()</c>: Dapper sends an enum as its number. An insert quietly stores "1" (Postgres
-    ///     casts anything to text on assignment), and a comparison is refused.
+    ///     Dapper sends an enum as its number: an insert into a text column quietly stores "1", and a comparison is
+    ///     refused.
     /// </summary>
     [Fact]
     public async Task AnEnumSentAsItsNumber_IsStoredAsTheNumber_AndRefusedInAComparison()

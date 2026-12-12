@@ -14,9 +14,10 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Telemetry;
 
 /// <summary>
-///     The live telemetry capability (spec 1.6, section 3.4): the only code that starts activities and records
-///     measurements for the effects. A span runs its body inside one async method, because <c>Activity.Current</c> is
-///     an <c>AsyncLocal</c>: it is current for everything that method awaits, and gone for the caller once it returns.
+///     The live telemetry capability: the only code that starts activities and records measurements for the effects.
+///     A span runs its body inside one async method: <c>Activity.Current</c> is current for everything that method
+///     awaits, and gone for the caller once it returns. A root operation starts a trace of its own, whatever is
+///     current.
 /// </summary>
 internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics metrics, TimeProvider time)
     : ITelemetryIO
@@ -27,7 +28,6 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
         IO.liftAsync(async env =>
             {
                 var started = time.GetTimestamp();
-                // A boundary starts a trace of its own, whatever happens to be current.
                 if (operation.IsRoot)
                     Activity.Current = null;
                 using var activity = source.StartActivity(operation.SpanName, operation.ActivityKind,
@@ -67,7 +67,7 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
             return unit;
         });
 
-    /// <summary>The trace id of the current span, or 10 random hex characters outside any span, as before 1.6.</summary>
+    /// <summary>The trace id of the current span, or 10 random hex characters outside any span.</summary>
     internal static string CurrentErrorId() =>
         Activity.Current is { TraceId: var traceId } && traceId != default
             ? traceId.ToHexString()
@@ -91,7 +91,7 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
 }
 
 /// <summary>
-///     Grimoire's instruments on its own <c>Meter</c> (spec 1.6, section 7). Durations are in seconds. Guild, user and
+///     Grimoire's instruments on its own <c>Meter</c>. Durations are in seconds. Guild, user and
 ///     channel ids never go on a metric: only bounded tags.
 /// </summary>
 public sealed class GrimoireMetrics : IDisposable
@@ -216,7 +216,7 @@ public sealed class GrimoireMetrics : IDisposable
         instrument?.Add(1, pairs);
     }
 
-    /// <summary>Every command, ported or not, from where DSharpPlus reports it finished (spec 1.6, section 3.7).</summary>
+    /// <summary>Every command, ported or not, from where DSharpPlus reports it finished.</summary>
     public void RecordCommand(string command, string invocation, string outcome, TimeSpan elapsed) =>
         this._commandDuration.Record(elapsed.TotalSeconds,
             new KeyValuePair<string, object?>(TelemetryNames.Command, command),

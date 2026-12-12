@@ -16,7 +16,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Kick;
 
-/// <summary>The whole /Kick effect (spec 3.3, sections 2.3 and 4).</summary>
+/// <summary>The whole /Kick effect.</summary>
 public sealed class KickMemberTests
 {
     private const string ReadModeration = "settings.read Moderation";
@@ -76,7 +76,7 @@ public sealed class KickMemberTests
         this._env.Database.Calls.ShouldBeEmpty();
     }
 
-    /// <summary>The member is gone with no sin; never retried (Q25).</summary>
+    /// <summary>The member is gone with no sin; never retried.</summary>
     [Fact]
     public async Task AnInsertFailure_AfterTheKick_Fails_WithoutARetry()
     {

@@ -15,8 +15,8 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Features.Shared.Attributes;
 
 /// <summary>
-///     The module gate for commands that haven't been ported yet. Ported commands use <c>[ModuleGate]</c>, which the
-///     runner enforces (spec 3.1, section 2.4). Phase 5 deletes this.
+///     Refuses the command when its module is off in the guild. Commands run through <c>CommandRunner</c> use
+///     <c>[ModuleGate]</c> instead.
 /// </summary>
 internal sealed class RequireModuleEnabledAttribute(Module module) : ContextCheckAttribute
 {
@@ -27,7 +27,10 @@ internal sealed partial class RequireModuleEnabledCheck : IContextCheck<RequireM
 {
     internal const string Disabled = "This module is disabled in this server.";
 
-    /// <summary>KI-105: a failed lookup isn't "disabled". With fail-safe, only a guild not seen since startup gets this.</summary>
+    /// <summary>
+    ///     The reply when the module's setting can't be read; a failed lookup isn't reported as disabled. With the
+    ///     settings cache's fail-safe, only a guild not seen since startup gets it.
+    /// </summary>
     internal const string Unreadable = "Could not load this server's settings. Please try again later.";
 
     public async ValueTask<string?> ExecuteCheckAsync(RequireModuleEnabledAttribute attribute, CommandContext context)

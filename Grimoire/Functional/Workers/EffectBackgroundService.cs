@@ -17,13 +17,14 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Workers;
 
 /// <summary>
-///     The worker boundary (spec 1.2, section 2.3). A worker's work is one <c>Eff</c> tick, repeated on a
-///     <see cref="Schedule" />. A failed tick is reported and absorbed so the next one still runs; a failed item
-///     never stops the others and is never dropped (F-9).
+///     The worker boundary. A worker's work is one <c>Eff</c> tick, repeated on a <see cref="Schedule" />. A failed
+///     tick is reported and absorbed so the next one still runs; a failed item never stops the others and is never
+///     dropped.
 /// </summary>
 /// <remarks>
 ///     All state (consecutive failures, item backoff, the summary counts) is one immutable
-///     <see cref="WorkerState" /> in an <see cref="Atom{A}" />. Logs go under the worker's own category (F-12).
+///     <see cref="WorkerState" /> in an <see cref="Atom{A}" />. Logs go under the worker's own category. The first
+///     tick waits a random delay of up to one interval.
 /// </remarks>
 public abstract class EffectBackgroundService : BackgroundService
 {
@@ -59,7 +60,6 @@ public abstract class EffectBackgroundService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Spreads the workers' first ticks out, so they don't all hit the database at once.
         var delay = TimeSpan.FromTicks(Random.Shared.NextInt64(0, this._interval.Ticks));
         using var linkedEnvIO = LinkedEnvIO.To(stoppingToken);
         var envIO = linkedEnvIO.Env;
@@ -75,13 +75,13 @@ public abstract class EffectBackgroundService : BackgroundService
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Shutdown.
         }
     }
 
     /// <summary>
-    ///     The tick inside its root span (spec 1.6), with any failure reported, inside the span too, and turned into
-    ///     success so the schedule keeps going. The span ends with the tick's own result and the items it attempted.
+    ///     The tick inside its root span, with any failure reported, inside the span too, and turned into success so
+    ///     the schedule keeps going. A failure during shutdown is not reported, and ends the schedule. The span ends
+    ///     with the tick's own result and the items it attempted.
     /// </summary>
     private Eff<GrimoireRuntime, Unit> Supervised() =>
         from start in Clock<GrimoireRuntime>.Timestamp
@@ -90,7 +90,6 @@ public abstract class EffectBackgroundService : BackgroundService
                 Succ: _ => SpanResult.Succeeded(),
                 Fail: error => SpanResult.OfError(error, tick.ShuttingDown)))
         from elapsed in Clock<GrimoireRuntime>.ElapsedSince(start)
-        // Shutdown ends the schedule; there's nothing to report.
         from _ in Effect.When(traced.Result.IsFail && traced.ShuttingDown,
             Eff<GrimoireRuntime, Unit>.Fail(traced.Result.Match(Succ: _ => Errors.Cancelled, Fail: error => error)))
         from now in Clock<GrimoireRuntime>.UtcNow
@@ -132,7 +131,6 @@ public abstract class EffectBackgroundService : BackgroundService
 
     private Eff<GrimoireRuntime, Unit> RecordRun(TimeSpan elapsed, bool failed, DateTimeOffset now)
     {
-        // Ticks run one at a time, so reading then swapping can't interleave with another tick.
         var (stats, summary) = this._state.Value.Stats.Record(elapsed, failed, now);
         return from _ in this.Swap(state => state with { Stats = stats })
                from __ in Effect.ForSome(summary, this.LogSummary)
@@ -169,7 +167,8 @@ public sealed class Items
     /// <summary>
     ///     Runs <paramref name="work" /> for one item unless its backoff says wait. A failure is recorded and reported,
     ///     and the next item still runs, except an outage (<c>Unavailable</c>) or shutdown: those fail the tick, and an
-    ///     outage doesn't count against the item (Q38). <paramref name="key" /> must be the same on every tick.
+    ///     outage doesn't count against the item. A <c>Forbidden</c> failure is logged but sends no alert.
+    ///     <paramref name="key" /> must be the same on every tick.
     /// </summary>
     public Eff<GrimoireRuntime, Unit> Item(string key, Eff<GrimoireRuntime, Unit> work) =>
         from now in Clock<GrimoireRuntime>.UtcNow
@@ -190,7 +189,7 @@ public sealed class Items
     private Eff<GrimoireRuntime, int> CountAttempt =>
         Eff<GrimoireRuntime, int>.Lift(() => this._attempted.Swap(count => count + 1));
 
-    /// <summary>The work inside its item span (spec 1.6); the span counts <c>grimoire.worker.items</c> by outcome.</summary>
+    /// <summary>The work inside its item span; the span counts <c>grimoire.worker.items</c> by outcome.</summary>
     private Eff<GrimoireRuntime, Unit> Attempt(string key, Eff<GrimoireRuntime, Unit> work, DateTimeOffset now) =>
         from counted in this.CountAttempt
         from result in Boundary<GrimoireRuntime>.Attempt(Telemetry<GrimoireRuntime>.Span(
@@ -212,7 +211,6 @@ public sealed class Items
         from __ in Log<GrimoireRuntime>.Warning(this._category, Boundary<GrimoireRuntime>.ExceptionOf(error),
             "Background task {TaskName} could not process {Item} ({Outcome}): {Reason}",
             this._taskName, key, outcome, error.Messages)
-        // A missing permission is expected: the guild hears about it through its issue report instead.
         from ___ in Effect.Unless(outcome is CommandOutcome.Forbidden,
             Alerts<GrimoireRuntime>.Send(new Alert
             {

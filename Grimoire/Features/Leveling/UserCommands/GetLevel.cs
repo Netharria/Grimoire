@@ -51,7 +51,6 @@ public sealed class GetLevel(IDbContextFactory<GrimoireDbContext> dbContextFacto
         var currentLevelXp = levelingSettings.GetXpNeededForLevel(currentLevel);
         var nextLevelXp = levelingSettings.GetXpNeededForLevel(currentLevel, 1);
 
-        // The level is what the member asked for, so a failed rewards lookup only loses the next reward.
         var rewards = await settingsModule.GetLevelingRewardsAsync(guild.GetGuildId());
         var nextReward = rewards.OrDefaultDuringMigration(new System.Collections.Generic.HashSet<RewardEntry>())
             .OrderBy(reward => reward.RewardLevel)

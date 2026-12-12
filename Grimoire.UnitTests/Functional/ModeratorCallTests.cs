@@ -13,7 +13,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Functional;
 
-/// <summary>Where every moderator command starts (spec 3.5b): the call, the acting members, and the bot's rank.</summary>
+/// <summary>Where every moderator command starts: the call, the acting members, and the bot's rank.</summary>
 public sealed class ModeratorCallTests
 {
     private static Validation<Error, ModeratorCall> Of(Invocation? invocation = null, MemberSnapshot? invoker = null) =>
@@ -35,7 +35,7 @@ public sealed class ModeratorCallTests
     [Fact]
     public void TheTime_IsTheInvocations() => Of().ShouldSucceed().At.ShouldBe(At);
 
-    /// <summary>To the microsecond, as Postgres stores it, for every command (spec 3.5b, section 2).</summary>
+    /// <summary>To the microsecond, as Postgres stores it, for every command.</summary>
     [Fact]
     public void TheTime_IsRoundedDownToTheMicrosecond() =>
         Of(Slash("probe") with { CreatedAt = At.AddTicks(7) }).ShouldSucceed().At.ShouldBe(At);

@@ -11,8 +11,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Moderation;
 
 /// <summary>
-///     S-4: the methods that return a <see cref="Result{T}" /> report an outage as a failure instead of throwing, so
-///     callers' failure paths run. Each call goes through a module whose database is down.
+///     The methods that return a <c>Fin</c> report an outage as a failure, never throwing. Each call goes
+///     through a module whose database is down.
 /// </summary>
 [Collection("Settings collection")]
 public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
@@ -33,7 +33,7 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
         => (await this._down.GetAllIgnoredItems(_guildId, Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
-    /// <summary>A failure, not "not ignored": the caller decides what an unknown answer means.</summary>
+    /// <summary>A failure, not "not ignored".</summary>
     [Fact]
     public async Task IsMessageIgnored_Fails()
         => (await this._down.IsMessageIgnored(_guildId, _userId, new HashSet<RoleId>(), _channelId, cancellationToken: Token))

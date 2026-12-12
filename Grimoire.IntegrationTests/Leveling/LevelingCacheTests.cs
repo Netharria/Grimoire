@@ -15,7 +15,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     The leveling cross-checks in <c>06-leveling.md</c> section I (backlog A-47): what the settings cache keeps, and
+///     The leveling cross-checks: what the settings cache keeps, and
 ///     what a command or a module toggle changes straight away. Each test warms the cache with a first message.
 /// </summary>
 [Collection("Test collection")]
@@ -47,8 +47,8 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     }
 
     /// <summary>
-    ///     LVL-170: a setting written straight to the database, bypassing the bot, isn't seen until the bot restarts,
-    ///     because the cached settings are only cleared by the bot's own saves.
+    ///     A setting written straight to the database, bypassing the bot, isn't seen until the bot restarts: the cached
+    ///     settings are only replaced by the bot's own saves.
     /// </summary>
     [Fact]
     public async Task ASettingChangedInTheDatabase_IsOnlySeenAfterARestart()
@@ -71,7 +71,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await this.EarnedAsync(this.Guild.Admin, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(40);
     }
 
-    /// <summary>LVL-171: a value set through <c>/LevelSettings Set</c> applies to the very next message.</summary>
+    /// <summary>A value set through <c>/LevelSettings Set</c> applies to the very next message.</summary>
     [Fact]
     public async Task ASettingSetByCommand_AppliesToTheNextMessage()
     {
@@ -86,7 +86,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
             .ShouldBe(DateTimeOffset.UtcNow.AddMinutes(20), TimeSpan.FromSeconds(30));
     }
 
-    /// <summary>LVL-172: a reward and an ignore added by command both apply to the next XP gain.</summary>
+    /// <summary>A reward and an ignore added by command both apply to the next XP gain.</summary>
     [Fact]
     public async Task ARewardAndAnIgnoreAddedByCommand_BothApplyAtOnce()
     {
@@ -108,7 +108,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     }
 
     /// <summary>
-    ///     LVL-173: after the module is turned off and on again, members earn again, and a timeout from before still
+    ///     After the module is turned off and on again, members earn again, and a timeout from before still
     ///     applies.
     /// </summary>
     [Fact]

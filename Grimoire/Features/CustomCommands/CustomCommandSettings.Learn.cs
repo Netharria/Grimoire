@@ -24,7 +24,6 @@ public sealed partial class CustomCommandSettings
     [Description("Learn a new command or update an existing one")]
     public async Task Learn(
         SlashCommandContext ctx,
-        // A string, not the converter, so the user hears what's wrong with it. The converter only says it failed.
         [MinMaxLength(1, 24)]
         [Parameter("name")]
         [Description("The name that the command will be called. This is used to activate the command.")]
@@ -73,15 +72,14 @@ public sealed partial class CustomCommandSettings
     }
 
     /// <summary>
-    ///     <c>!name</c> runs the bot's own command of that name as a text command, so a custom command can't take it
-    ///     (KI-85).
+    ///     Refuses a name that one of the bot's own commands has.
     /// </summary>
     private static Validation<Error, CustomCommandName> NotABuiltInCommand(CommandsExtension extension, CustomCommandName name)
         => extension.IsBuiltInCommandName(name.Value)
             ? new Invalid($"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it.")
             : Success<Error, CustomCommandName>(name);
 
-    /// <summary>A colour only means something on an embed, so one given without it is refused rather than dropped.</summary>
+    /// <summary>Refuses a colour given without <c>embed</c>.</summary>
     private static Validation<Error, CustomCommandEmbedColor?> ParseEmbedColor(bool embed, string? embedColor)
         => embedColor switch
         {
@@ -94,8 +92,8 @@ public sealed partial class CustomCommandSettings
         => roles.Select(r => r.GetRoleId()).Distinct().ToList();
 
     /// <summary>
-    ///     A restricted command may be used only by its roles, so it needs one. Roles on an unrestricted command are the
-    ///     ones that may not use it, as on <c>main</c>.
+    ///     Splits the roles into allow and deny lists. A restricted command may be used only by its roles and needs at
+    ///     least one; roles on an unrestricted command are the ones that may not use it.
     /// </summary>
     private static Validation<Error, (IReadOnlyList<RoleId> Allow, IReadOnlyList<RoleId> Deny)> SplitRoleIds(
         bool restrictedUse, IReadOnlyList<RoleId> roleIds)

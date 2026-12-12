@@ -26,13 +26,13 @@ public sealed class DatabaseErrorsTests
         DatabaseErrors.Classify(exception, sql ?? _read, false, Server, run?.Token ?? CancellationToken.None);
 
     [Theory]
-    [InlineData("08006")] // connection_failure
-    [InlineData("08001")] // sqlclient_unable_to_establish_sqlconnection
-    [InlineData("53300")] // too_many_connections
-    [InlineData("57P01")] // admin_shutdown
-    [InlineData("57P02")] // crash_shutdown
-    [InlineData("57P03")] // cannot_connect_now
-    [InlineData("57014")] // query_canceled, not by our token: a statement timeout
+    [InlineData("08006")]
+    [InlineData("08001")]
+    [InlineData("53300")]
+    [InlineData("57P01")]
+    [InlineData("57P02")]
+    [InlineData("57P03")]
+    [InlineData("57014")]
     public void OutagesFromPostgres_AreTransientUnavailable(string sqlState)
     {
         var error = Classify(Postgres(sqlState));
@@ -42,8 +42,8 @@ public sealed class DatabaseErrorsTests
     }
 
     [Theory]
-    [InlineData("40001")] // serialization_failure
-    [InlineData("40P01")] // deadlock_detected
+    [InlineData("40001")]
+    [InlineData("40P01")]
     public void SerializationAndDeadlock_AreUnavailable_ButNotRetried(string sqlState)
     {
         var error = Classify(Postgres(sqlState), _write);
@@ -53,14 +53,14 @@ public sealed class DatabaseErrorsTests
     }
 
     [Theory]
-    [InlineData("23505")] // unique_violation
-    [InlineData("23503")] // foreign_key_violation
-    [InlineData("23502")] // not_null_violation
-    [InlineData("23514")] // check_violation
-    [InlineData("42703")] // undefined_column
-    [InlineData("42601")] // syntax_error
-    [InlineData("22001")] // string_data_right_truncation
-    [InlineData("22P02")] // invalid_text_representation
+    [InlineData("23505")]
+    [InlineData("23503")]
+    [InlineData("23502")]
+    [InlineData("23514")]
+    [InlineData("42703")]
+    [InlineData("42601")]
+    [InlineData("22001")]
+    [InlineData("22P02")]
     public void ConstraintSyntaxAndDataErrors_AreDefects(string sqlState)
     {
         var error = Classify(Postgres(sqlState), _write);

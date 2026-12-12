@@ -57,7 +57,7 @@ public sealed record PardonRequest
     public SinId Sin { get; }
     public ModerationReason Reason { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call and a required reason.</summary>
+    /// <summary>Pure and applicative: the call and a required reason.</summary>
     [Pure]
     public static Validation<Error, PardonRequest> Validate(Invocation invocation, PardonInput input) =>
         (ModeratorCall.Of(invocation, input.Call), ModerationChecks.RequiredReason(input.Reason))
@@ -70,7 +70,7 @@ public static class Pardon<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
     public const string Action = "pardon";
 
     /// <summary>
-    ///     The first pardon records who and when; a later one only adds a reason (Q8). The lookup gives the reply its
+    ///     The first pardon records who and when; a later one only adds a reason. The lookup gives the reply its
     ///     previous reason; the write checks the guild again, so a sin forgotten in between is <c>NotFound</c>.
     /// </summary>
     public static Eff<RT, Reply> Run(PardonRequest request) =>

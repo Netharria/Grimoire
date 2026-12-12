@@ -14,7 +14,7 @@ public sealed partial class CustomCommandSettings(
     IDbContextFactory<GrimoireDbContext> dbContextFactory,
     GuildLog guildLog)
 {
-    /// <summary>Saves a new command, or a new version of one: versions are rows, so nothing is ever updated.</summary>
+    /// <summary>Saves a new command, or a new version of one as a new row. Existing rows are never updated.</summary>
     /// <returns>Whether the name was new, or already had a version that this one replaces.</returns>
     private async Task<SaveOutcome> SaveCommandAsync(CustomCommand command)
     {

@@ -15,8 +15,8 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     What happened to a moderation DM (spec 3.2, section 3.4). Never a failure: the action has already happened.
-///     Carries no wording: each command's embed words it (DD-10's rule).
+///     What happened to a moderation DM. Never a failure: the action has already happened. Carries no wording: each
+///     command's embed words it.
 /// </summary>
 public abstract record DirectMessageOutcome
 {
@@ -26,10 +26,10 @@ public abstract record DirectMessageOutcome
 
     public sealed record Sent : DirectMessageOutcome;
 
-    /// <summary>The user isn't in the server, so no DM was tried (MOD-59).</summary>
+    /// <summary>The user isn't in the server, so no DM was tried.</summary>
     public sealed record NotInServer : DirectMessageOutcome;
 
-    /// <summary>Bots can't receive DMs from bots, so none was tried (M-1).</summary>
+    /// <summary>The user is a bot, so no DM was tried.</summary>
     public sealed record Bot : DirectMessageOutcome;
 
     /// <summary>Discord refused (<c>Forbidden</c>): the user's DMs are closed, or they share no server with the bot.</summary>
@@ -40,8 +40,8 @@ public abstract record DirectMessageOutcome
 }
 
 /// <summary>
-///     Tells a user about a moderation action taken against them (spec 3.2, section 3.4). Shared by the moderation
-///     commands as they're ported (3.3–3.5). Unported commands use <c>ModerationDirectMessage</c> until then.
+///     Tells a user about a moderation action taken against them. Shared by the ported moderation commands, the
+///     processors and the spam filter.
 /// </summary>
 public static class ModerationDirectMessages<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>
@@ -49,8 +49,8 @@ public static class ModerationDirectMessages<RT>
     private const string Category = "Grimoire.Moderation";
 
     /// <summary>
-    ///     DMs <paramref name="target" /> when they're a member and not a bot. Never retried (Q25), and never fails,
-    ///     except when the bot is shutting down: every other failure becomes a case, logged by how serious it is.
+    ///     DMs <paramref name="target" /> when they're a member and not a bot. Never retried, and never fails, except
+    ///     when the bot is shutting down: every other failure becomes a case, logged by how serious it is.
     /// </summary>
     /// <param name="action">The action's name, lower case ("warn"), for the log line and the alert.</param>
     public static Eff<RT, DirectMessageOutcome> Send(string action, GuildId guild, UserSnapshot target,

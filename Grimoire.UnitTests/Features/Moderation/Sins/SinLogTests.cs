@@ -42,8 +42,6 @@ public sealed class SinLogTests
         this._env.Run(ShowSinLog<CommandRuntime>.Run(
             SinLogRequest.Validate(invocation ?? AsModerator, input).ShouldSucceed()));
 
-    // ----- the query and the request -----
-
     [Theory]
     [InlineData(SinQueryType.Warn, SinType.Warn)]
     [InlineData(SinQueryType.Mute, SinType.Mute)]
@@ -82,15 +80,13 @@ public sealed class SinLogTests
             .ShouldBe(new UserId(99));
     }
 
-    /// <summary>C11: a member's reply is private, and by DM when run as text.</summary>
+    /// <summary>A member's reply is private, and by DM when run as text.</summary>
     [Fact]
     public void AModeratorsReply_IsPublic_AndAMembers_PrivateByDm()
     {
         SinLogRequest.PrivacyOf(AsModerator).ShouldBe(Privacy.Public);
         SinLogRequest.PrivacyOf(AsMember).ShouldBe(Privacy.PrivateByDirectMessage);
     }
-
-    // ----- what is listed (OQ-3) -----
 
     [Fact]
     public void Recent_ListsOnlyInsideTheWindow_AndCountsTheRest()
@@ -138,8 +134,6 @@ public sealed class SinLogTests
     {
         SinLogView.Of([], _tenDays, At, SinLogRange.Recent).HasAny.ShouldBeFalse();
     }
-
-    // ----- the pipeline -----
 
     [Fact]
     public async Task ALog_ReadsTheWindow_ThenTheSins_AndListsThem()
@@ -245,7 +239,9 @@ public sealed class SinLogTests
         SinLogQuery.Of(type).Tag.ShouldBe(tag);
     }
 
-    /// <summary>C11: a member's text /SinLog runs, and its reply goes by DM; the root span names the query and range.</summary>
+    /// <summary>
+    ///     A member's text /SinLog runs, and its reply goes by DM; the root span names the query and range.
+    /// </summary>
     [Fact]
     public async Task AMembersTextSinLog_IsDelivered_ByDm()
     {

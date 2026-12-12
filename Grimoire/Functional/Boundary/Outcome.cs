@@ -7,7 +7,7 @@
 
 namespace Grimoire.Functional.Boundary;
 
-/// <summary>How a command run ended: for the reply, the "finished" log line and (in section 1.6) the span tag.</summary>
+/// <summary>How a command run ended: for the reply, the "finished" log line and the span tag.</summary>
 public enum CommandOutcome
 {
     Success,
@@ -23,7 +23,6 @@ public enum CommandOutcome
     /// <summary>The bot is shutting down.</summary>
     Cancelled,
 
-    // Set by CommandHandler for failures DSharpPlus reports before the command method runs, or for old commands.
     CheckFailed,
     ParseError,
     BotMissingPermissions
@@ -34,7 +33,7 @@ public static class Outcome
     /// <summary>
     ///     The case of an error. A <c>ManyErrors</c> takes its worst case: Cancelled (shutdown), then Defect, then
     ///     Unavailable, then Forbidden, then Invalid, then NotFound. Any error that isn't one of the four Grimoire cases
-    ///     is a defect (plan C1), including language-ext's <c>Errors.None</c> from an <c>Option</c> bound without
+    ///     is a defect, including language-ext's <c>Errors.None</c> from an <c>Option</c> bound without
     ///     <c>Effect.Require</c>. A cancellation is <c>Cancelled</c> only while the bot shuts down; otherwise it, and a
     ///     timeout, mean a dependency was too slow: <c>Unavailable</c>.
     /// </summary>
@@ -42,14 +41,13 @@ public static class Outcome
     public static CommandOutcome Classify(Error error, bool shuttingDown) =>
         error.AsIterable().Select(single => CaseOf(single, shuttingDown)).ToArray() switch
         {
-            // Some language-ext errors (Errors.None among them) iterate as nothing at all: still a defect.
             [] => CommandOutcome.Defect,
             var cases => cases.MaxBy(Severity)
         };
 
     /// <summary>
     ///     The single error <see cref="Classify" /> takes its case from: for a <c>ManyErrors</c>, its worst. The span's
-    ///     tags are read from it (spec 1.6, section 3.3).
+    ///     tags are read from it.
     /// </summary>
     [Pure]
     public static Error WorstOf(Error error, bool shuttingDown) =>
@@ -73,7 +71,6 @@ public static class Outcome
             Unavailable => CommandOutcome.Unavailable,
             _ when IsCancellation(error) => shuttingDown ? CommandOutcome.Cancelled : CommandOutcome.Unavailable,
             _ when error.Is(Errors.TimedOut) || error.HasException<TimeoutException>() => CommandOutcome.Unavailable,
-            // The defect rule itself, not a hidden case: every other Error is a bug (C1).
             _ => CommandOutcome.Defect
         };
 

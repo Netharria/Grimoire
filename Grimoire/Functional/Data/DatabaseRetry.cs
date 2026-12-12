@@ -9,13 +9,10 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Data;
 
-/// <summary>When a read is tried again (spec 1.3, section 3.3). Writes, transactions and streams never are.</summary>
+/// <summary>When a read is tried again. Writes, transactions and streams never are.</summary>
 public static class DatabaseRetry
 {
-    /// <summary>
-    ///     Three retries, about 100, 200 and 400 ms with jitter: under a second in all. A command's user is waiting,
-    ///     a worker's next tick is its retry, and a longer outage is better reported than hidden.
-    /// </summary>
+    /// <summary>Three retries, about 100, 200 and 400 ms with jitter: under a second in all.</summary>
     public static Schedule Reads =>
         (Schedule.exponential(new LanguageExt.Duration(100)) & Schedule.recurs(3)) | Schedule.jitter(0.1);
 

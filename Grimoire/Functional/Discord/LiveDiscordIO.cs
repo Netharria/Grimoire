@@ -14,13 +14,12 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Discord;
 
 /// <summary>
-///     The live Discord capability (spec 1.4). It resolves ids with DSharpPlus's own lookups, which return the cached
+///     The live Discord capability. It resolves ids with DSharpPlus's own lookups, which return the cached
 ///     entity when DSharpPlus has one and ask REST when it doesn't; Grimoire keeps no cache of its own. Every call runs
 ///     through <see cref="Attempt{A}" />, the one place its exceptions become values (<see cref="DiscordErrors" />).
 /// </summary>
 /// <remarks>
-///     <c>DiscordClient</c> is resolved on first use, as <c>LiveAlertIO</c> does: it depends on the error handler, so
-///     resolving it at construction would be a cycle.
+///     <c>DiscordClient</c> is resolved on first use, not at construction.
 /// </remarks>
 internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
 {
@@ -56,7 +55,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             _ => found.GetMessageAsync(message.Value))
         select MessageSnapshot.From(value);
 
-    /// <summary>Not retried (Q25). Upload streams are read once, so nothing rewinds them.</summary>
+    /// <summary>Not retried. Upload streams are read once; nothing rewinds them.</summary>
     public IO<MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message) =>
         from found in this.Channel(channel)
         from sent in Call(Operation(found, "Discord.SendMessage", $"send a message in <#{channel.Value}>",
@@ -82,7 +81,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             async _ => await found.SendMessageAsync(message))
         select unit;
 
-    /// <summary>A message, or its channel, that's already gone counts as deleted (spec 1.4, section 4).</summary>
+    /// <summary>A message, or its channel, that's already gone counts as deleted.</summary>
     public IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason) =>
         Attempt(ChannelOperation(channel), _ => this.Client.GetChannelAsync(channel.Value)).Bind(found => found.Match(
             Fail: AlreadyGoneIsDone,
@@ -141,8 +140,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             (member, found) => member.RevokeRoleAsync(found, Reason(reason)));
 
     /// <summary>
-    ///     From DSharpPlus's cached channel and member (REST when it has neither). Today's <c>PermissionsFor</c>;
-    ///     DSharpPlus 02621 makes it internal, and plan 4.3 changes this one call to <c>GetPermissionsForMemberAsync</c>.
+    ///     From DSharpPlus's cached channel and member (REST when it has neither), through <c>PermissionsFor</c>.
     /// </summary>
     public IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
         from found in this.Guild(guild)
@@ -229,7 +227,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 Optional(value.UserResponsible).Map(user => new UserId(user.Id)),
                 Optional(value.Reason).Filter(text => text.Length > 0)));
 
-    // DSharpPlus sends no audit-log reason header for null.
+    /// <summary>The reason as DSharpPlus takes it: null for None, which sends no audit-log reason header.</summary>
     private static string Reason(Option<string> reason) => reason.Match(text => text, () => null!);
 
     private IO<DiscordGuild> Guild(GuildId guild) =>

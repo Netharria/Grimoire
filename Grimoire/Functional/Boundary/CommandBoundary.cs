@@ -18,10 +18,10 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>
-///     The command boundary (spec 1.2, section 2.1): privacy, then the module gate (spec 3.1), then validate, then
-///     defer, then act, then render. Every
-///     failure ends here as a reply, a log line and, for outages and defects, an alert. The effect never fails with a
-///     Grimoire case; only a cancelled run can make it fail, which the runner handles.
+///     The command boundary: privacy, then the module gate, then validate, then defer, then act, then render. Every
+///     failure ends here as a reply, a log line and, for outages and defects, an alert; a failure to read the privacy
+///     is answered as for a public command. A throw while building the input or the act is a defect. The effect never
+///     fails with a Grimoire case; only a cancelled run can make it fail, which the runner handles.
 /// </summary>
 public static class CommandBoundary<RT>
     where RT : Has<Eff<RT>, ICommandIO>,
@@ -35,11 +35,11 @@ public static class CommandBoundary<RT>
 {
     private const string Category = "Grimoire.Commands";
 
-    /// <summary>What a ported command whose module is off is refused with (spec 3.1, OQ-6). No guild issue.</summary>
+    /// <summary>What a ported command whose module is off is refused with. No guild issue.</summary>
     public static readonly Forbidden ModuleDisabled = new("This module is disabled in this server.");
 
     /// <summary>
-    ///     The whole run inside the command's root span (spec 1.6), so every call it makes nests under it and the
+    ///     The whole run inside the command's root span, so every call it makes nests under it and the
     ///     generic reply's id is its trace id. <paramref name="gate" /> is the command's <c>[ModuleGate]</c>.
     /// </summary>
     public static Eff<RT, CommandOutcome> Run<TIn>(
@@ -59,16 +59,15 @@ public static class CommandBoundary<RT>
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act) =>
         Boundary<RT>.Attempt(privacy).Bind(read => read.Match(
-            // Nothing is known about the privacy yet: answer publicly. On slash, RefusalDelivery makes it ephemeral.
             Fail: error => Failed(invocation, Delivery.Public, error),
             Succ: chosen => DeliveryRules.For(chosen, invocation.Kind).Match(
                 None: () => PrivateOnText(invocation),
                 Some: delivery => Gate(invocation, delivery, gate, input, act))));
 
     /// <summary>
-    ///     The module gate (spec 3.1, section 2.4): before validation, so a disabled module's command says so whatever
-    ///     its input, and before the defer, so the refusal is the initial response. A failed lookup is a failure like
-    ///     any other: the generic reply and an alert.
+    ///     The module gate: before validation, so a disabled module's command says so whatever its input, and before
+    ///     the defer, so the refusal is the initial response. A failed lookup is a failure like any other: the generic
+    ///     reply and an alert. A gated command run outside a guild is a defect.
     /// </summary>
     private static Eff<RT, CommandOutcome> Gate<TIn>(
         Invocation invocation,
@@ -79,7 +78,6 @@ public static class CommandBoundary<RT>
         gate.Match(
             None: () => Validate(invocation, delivery, input, act),
             Some: module => invocation.Guild.Match(
-                // [ModuleGate] requires [RequireGuild] (a unit test checks), so only a misconfigured command gets here.
                 None: () => Failed(invocation, delivery,
                     Error.New(new InvariantViolationException($"{invocation.Command} is gated on a module outside a guild."))),
                 Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(read => read.Match(
@@ -100,7 +98,6 @@ public static class CommandBoundary<RT>
         Delivery delivery,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act) =>
-        // Lifted, so a throw while building the input is a defect like any other.
         Boundary<RT>.Attempt(Eff<RT, Validation<Error, TIn>>.Lift(() => input(invocation))
                 .Bind(Effect.Validated<RT, TIn>))
             .Bind(valid => valid.Match(
@@ -150,9 +147,9 @@ public static class CommandBoundary<RT>
                 : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                     "Could not send the error reply for {Command}: {Reason}", invocation.Command, error.Message)));
 
+    /// <summary>Sends the reply, then posts the log. A failed reply is reported, never retried.</summary>
     private static Eff<RT, CommandOutcome> Render(Invocation invocation, Delivery delivery, Reply reply) =>
         Boundary<RT>.Attempt(Command<RT>.Reply(delivery, reply.Embed, reply.FollowUps)).Bind(sent => sent.Match(
-            // The act's work is done; nothing is retried (Q25).
             Fail: error => IsDirectMessageClosed(delivery, error)
                 ? DirectMessageClosed(invocation, error)
                 : ReportReplyFailure(invocation, "reply", error).Map(_ => CommandOutcome.Success),
@@ -183,7 +180,7 @@ public static class CommandBoundary<RT>
         };
 
     /// <summary>
-    ///     Every refusal and the generic reply are ephemeral on slash, even for a public command (Q3). A text command
+    ///     Every refusal and the generic reply are ephemeral on slash, even for a public command. A text command
     ///     has no private reply, so it answers the way its replies go: publicly, or by DM.
     /// </summary>
     private static Delivery RefusalDelivery(InvocationKind kind, Delivery delivery) =>
@@ -195,7 +192,7 @@ public static class CommandBoundary<RT>
         from __ in SendRefusal(invocation, delivery, Replies.Refusal(error))
         select unit;
 
-    /// <summary>An outage or a defect: logged and alerted first, because the reply is the step most likely to fail.</summary>
+    /// <summary>An outage or a defect: logged and alerted first, then the reply is sent.</summary>
     private static Eff<RT, Unit> Crashed(Invocation invocation, Delivery delivery, CommandOutcome outcome,
         Error error) =>
         from errorId in Telemetry<RT>.ErrorId

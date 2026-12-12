@@ -7,7 +7,7 @@
 
 namespace Grimoire.Features.Moderation.Kick;
 
-/// <summary>The kick's embeds (spec 3.3, section 3.6). Pure.</summary>
+/// <summary>The kick's embeds. Pure.</summary>
 public static class KickEmbeds
 {
     /// <summary>The reply, and the mod log post.</summary>

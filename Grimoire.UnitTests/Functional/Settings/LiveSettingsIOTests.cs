@@ -23,7 +23,7 @@ namespace Grimoire.UnitTests.Functional.Settings;
 
 /// <summary>
 ///     The live settings capability over the fake database and a real in-memory FusionCache, configured as production
-///     configures it (spec 3.1, section 8).
+///     configures it.
 /// </summary>
 public sealed class LiveSettingsIOTests : IDisposable
 {
@@ -77,8 +77,6 @@ public sealed class LiveSettingsIOTests : IDisposable
     private static Error Outage() => new Unavailable("down");
 
     private static Error Unparsable() => Error.New(new JsonException("not a Modules document"));
-
-    // ── Reads ─────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task AMiss_LoadsOnce_AndTheNextReadIsAHit()
@@ -173,8 +171,6 @@ public sealed class LiveSettingsIOTests : IDisposable
         exception.ShouldBeOfType<JsonException>();
     }
 
-    // ── Writes ────────────────────────────────────────────────────────────────
-
     [Fact]
     public async Task AWrite_StoresTheNextVersion_AndCachesIt()
     {
@@ -209,7 +205,6 @@ public sealed class LiveSettingsIOTests : IDisposable
     [Fact]
     public async Task AWriteThatChangesNothing_StoresNothing_AndCachesWhatItRead()
     {
-        // KI-103's rule: an unchanged write still refreshes the entry, so a direct SQL edit is picked up.
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName);
         await this.Read();
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
@@ -292,8 +287,6 @@ public sealed class LiveSettingsIOTests : IDisposable
 
         (await this.Read()).ShouldSucceed().ShouldBe(new ModuleStates { Commands = true, Leveling = true });
     }
-
-    // ── History ───────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task History_MapsTheRows_AndTheTotal()

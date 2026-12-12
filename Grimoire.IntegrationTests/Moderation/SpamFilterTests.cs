@@ -14,9 +14,8 @@ namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
 ///     The spam filter (<c>SpamEvents</c>, <c>SpamTrackerModule</c>) and <c>/SpamFilter</c> Override and View.
-///     Four identical messages in a row score over the threshold. The filter mutes with a System actor, which can't be
-///     saved (KI-31), so the "is muted" tests are skipped. The "not filtered" tests also assert no errors, because a
-///     flagged message currently logs one.
+///     Four identical messages in a row score over the threshold. The filter mutes with a System actor. The "not
+///     filtered" tests also assert that no error is logged.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -42,10 +41,10 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── The filter ────────────────────────────────────────────────────────────
-
-    /// <summary>A spammer is muted for a minute, their message removed, and everyone told.</summary>
-    /// <remarks>Cases: SPAM-01, SPAM-02.</remarks>
+    /// <summary>
+    ///     A spammer is muted for a minute, their message removed, and everyone told. One burst is one mute, however many
+    ///     of its messages were still being handled.
+    /// </summary>
     [Fact]
     public async Task Spam_MutesTheSpammer_DeletesTheMessage_AndLogs()
     {
@@ -56,7 +55,6 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
                                                             && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
-        // KI-53: one burst is one mute, however many of its messages were still being handled.
         await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.ToListAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem()
@@ -66,10 +64,9 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     M-6: deleting the spam is the step most likely to fail, as without Manage Messages or when PluralKit got
-    ///     there first. It must not cost the member their DM or the mods their log.
+    ///     A failed delete of the spam, as without Manage Messages or when PluralKit got there first, still leaves the
+    ///     member their DM and the mods their log.
     /// </summary>
-    /// <remarks>Cases: SPAM-25.</remarks>
     [Fact]
     public async Task Spam_WhoseMessageCannotBeDeleted_IsStillLoggedAndTold()
     {
@@ -84,10 +81,8 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     Attachments cost the same however many there are, because Discord shows several images as one gallery. Two
-    ///     quick messages of ten images each used to add up to spam.
+    ///     Attachments cost the same however many there are: two quick messages of ten images each are not spam.
     /// </summary>
-    /// <remarks>Cases: SPAM-08.</remarks>
     [Fact]
     public async Task ImagesSharedTogether_AreNotSpam()
     {
@@ -102,8 +97,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldNotBeFilteredAsync();
     }
 
-    /// <summary>GEN-90: with the AntiSpam module off, the filter leaves everyone alone.</summary>
-    /// <remarks>Cases: SPAM-15, XC-84.</remarks>
+    /// <summary>With the AntiSpam module off, the filter leaves everyone alone.</summary>
     [Fact]
     public async Task Spam_WithAntiSpamDisabled_IsIgnored()
     {
@@ -115,7 +109,6 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>A few ordinary messages stay under the threshold.</summary>
-    /// <remarks>Cases: SPAM-07.</remarks>
     [Fact]
     public async Task OrdinaryMessages_AreNotFiltered()
     {
@@ -126,7 +119,6 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>Members with Manage Channels, and the owner, are never filtered.</summary>
-    /// <remarks>Cases: SPAM-12.</remarks>
     [Theory]
     [InlineData("admin")]
     [InlineData("owner")]
@@ -138,7 +130,6 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>A Never override on a channel, or on a thread's parent, turns the filter off there.</summary>
-    /// <remarks>Cases: SPAM-18 (channel), SPAM-19 (parent), XC-96.</remarks>
     [Theory]
     [InlineData("channel")]
     [InlineData("parent")]
@@ -154,9 +145,8 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     /// <summary>
     ///     With Moderation off, or no mute role, there's nothing to mute with: nobody is muted, but the spam is deleted
-    ///     and the mod log says why (KI-107, spec 3.7 OQ-3).
+    ///     and the mod log says why.
     /// </summary>
-    /// <remarks>Cases: SPAM-16 (moderation off), SPAM-17 (no mute role).</remarks>
     [Theory]
     [InlineData("moderation off", "the Moderation module is off.")]
     [InlineData("no mute role", "no mute role is set. Use `/Mutes Create` or `/Mutes Set`.")]
@@ -176,7 +166,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldNotBeFilteredAsync();
     }
 
-    /// <summary>Q14b (defect 15): system messages ("X pinned a message") carry the member as author, but aren't scored.</summary>
+    /// <summary>System messages ("X pinned a message") carry the member as author, but aren't scored.</summary>
     [Fact]
     public async Task SystemMessages_AreNotScored()
     {
@@ -188,8 +178,8 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     Q15: the spam's delete is logged with the bot as the deleter, with no audit-log read, through the handoff, as
-    ///     the thread lock's is (spec 3.5).
+    ///     The spam's delete is logged with the bot as the deleter, with no audit-log read, through the handoff, as the
+    ///     thread lock's is.
     /// </summary>
     [Fact]
     public async Task TheSpamsDelete_IsLoggedWithTheBotAsTheDeleter()
@@ -218,10 +208,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
-    // ── /SpamFilter ───────────────────────────────────────────────────────────
-
     /// <summary>Always and Never are stored and confirmed, and View lists them.</summary>
-    /// <remarks>Cases: SPAM-40, SPAM-41, SPAM-60.</remarks>
     [Fact]
     public async Task Override_StoresTheSetting_AndViewListsIt()
     {
@@ -238,8 +225,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>Inherit clears an override, and should say so.</summary>
-    /// <remarks>Cases: SPAM-42.</remarks>
+    /// <summary>Inherit clears an override, and says so.</summary>
     [Fact]
     public async Task Override_Inherit_ClearsTheOverrideAndSaysSo()
     {
@@ -250,14 +236,13 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>M-10: a thread can be overridden too. The filter honours it, and the reply promises it.</summary>
-    /// <remarks>Cases: SPAM-44.</remarks>
+    /// <summary>A thread can be overridden too. The filter honours it, and the reply promises it.</summary>
     [Fact]
     public async Task Override_OfAThread_IsAccepted()
         => (await this.OverrideAsync(SpamFilterOverrideSetting.Never, this.Guild.PublicThread)).Description
             .ShouldBe($"Will now never filter spam messages from {this.Guild.PublicThread.Mention} and its sub channels/threads.");
 
-    /// <remarks>Cases: SPAM-48 (override), SPAM-65 (view), XC-63.</remarks>
+    /// <summary>Override and View both need Manage Channels.</summary>
     [Theory]
     [InlineData("override")]
     [InlineData("view")]

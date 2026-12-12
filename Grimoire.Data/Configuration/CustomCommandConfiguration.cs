@@ -43,7 +43,6 @@ internal sealed class CustomCommandConfiguration : IEntityTypeConfiguration<Cust
             .HasMaxLength(6)
             .HasConversion(
                 color => color.GetValueOrDefault().Value,
-                // main let a blank colour through. It means no colour, as DiscordColor can't parse it.
                 color => string.IsNullOrWhiteSpace(color) ? null : CustomCommandEmbedColor.FromDatabase(color))
             .IsRequired(false);
     }

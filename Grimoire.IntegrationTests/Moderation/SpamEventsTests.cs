@@ -15,10 +15,9 @@ using LanguageExt;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     The spam filter's events (<c>SpamEvents</c>, <c>SpamTrackerModule</c>), cases SPAM-03 to SPAM-34 in
-///     <c>docs/testing/04-spamfilter-diagnostics.md</c> section A, and XC-83. The cases already in
-///     <c>SpamFilterTests</c> are not repeated. SPAM-14 needs channel-resolved permissions (H-13), and SPAM-31 is
-///     PluralKit's, so neither is here.
+///     The spam filter's events (<c>SpamEvents</c>, <c>SpamTrackerModule</c>): escalation, scoring, who is filtered,
+///     overrides up the channel tree, notifications, refused mutes, where points live, and the module switches. The
+///     cases already in <c>SpamFilterTests</c> are not repeated.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -43,10 +42,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Escalation ────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     SPAM-03, SPAM-04: each spam mute in the last day doubles the next, 1 then 2 then 4 minutes. Between bursts the
+    ///     Each spam mute in the last day doubles the next, 1 then 2 then 4 minutes. Between bursts the
     ///     mute is lifted and the role taken off, as the expiry task would.
     /// </summary>
     [Fact]
@@ -71,7 +68,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-05: a manual mute from an hour ago counts toward the escalation (KI-63, spec 3.7 OQ-2).</summary>
+    /// <summary>A manual mute from an hour ago counts toward the escalation.</summary>
     [Fact]
     public async Task AManualMuteEarlierToday_DoublesTheSpamMute()
     {
@@ -82,7 +79,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.WaitForSpamMuteLogAsync(2);
     }
 
-    /// <summary>SPAM-06: a pardoned spam mute no longer counts toward the escalation (DD-1, KI-63, spec 3.7).</summary>
+    /// <summary>A pardoned spam mute doesn't count toward the escalation.</summary>
     [Fact]
     public async Task APardonedSpamMute_DoesNotDoubleTheNext()
     {
@@ -103,7 +100,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.WaitForSpamMuteLogAsync(1);
     }
 
-    /// <summary>A mute older than a day no longer counts, so the next spam mute is back to one minute.</summary>
+    /// <summary>A mute older than a day doesn't count, so the next spam mute is back to one minute.</summary>
     [Fact]
     public async Task AMuteOlderThanADay_DoesNotCount()
     {
@@ -115,8 +112,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     SPAM-34, spec 3.7 OQ-1: a muted member who can still post somewhere (a leaky channel) gets no second mute,
-    ///     which would have ended the first. The spam is deleted, and the mod log told the mute role leaks there.
+    ///     A muted member who can still post somewhere (a leaky channel) gets no second mute, and the first stays in
+    ///     force. The spam is deleted, and the mod log told the mute role leaks there.
     /// </summary>
     [Fact]
     public async Task SpamWhileStillMuted_IsDeleted_AndTheModLogToldTheMuteLeaks()
@@ -139,9 +136,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await settingsContext.Mutes.SingleAsync(TestContext.Current.CancellationToken)).State.ShouldBe("Active");
     }
 
-    // ── Scoring ───────────────────────────────────────────────────────────────
-
-    /// <summary>SPAM-09: three different messages that each mention six members, about 25 points each, trip on the third.</summary>
+    /// <summary>Three different messages that each mention six members, about 25 points each, trip on the third.</summary>
     [Fact]
     public async Task MessagesFullOfMentions_AreSpamOnTheThird()
     {
@@ -157,7 +152,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldBeSpamAtAsync(ids, 2);
     }
 
-    /// <summary>SPAM-10: six one-word messages are exactly 60 points, which is not over the threshold. The seventh is.</summary>
+    /// <summary>Six one-word messages are exactly 60 points, which is not over the threshold. The seventh is.</summary>
     [Fact]
     public async Task SevenQuickOneWordMessages_AreSpamOnTheSeventh()
     {
@@ -171,7 +166,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldBeSpamAtAsync(ids, 6);
     }
 
-    /// <summary>SPAM-11: a 40-line message is about 39 points, and repeating it at once is spam.</summary>
+    /// <summary>A 40-line message is about 39 points, and repeating it at once is spam.</summary>
     [Fact]
     public async Task ALongMessageRepeated_IsSpamOnTheSecondCopy()
     {
@@ -183,11 +178,9 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldBeSpamAtAsync([first, second], 1);
     }
 
-    // ── Who is filtered ───────────────────────────────────────────────────────
-
     /// <summary>
-    ///     SPAM-13 and SPAM-30: only Manage Channels or ownership exempts. <c>mod</c> (Manage Messages) and <c>higher</c>
-    ///     (ranked above the bot) are muted like anyone, because Discord only checks that the mute role is below the bot.
+    ///     Only Manage Channels or ownership exempts. <c>mod</c> (Manage Messages) and <c>higher</c> (ranked above the
+    ///     bot) are muted like anyone.
     /// </summary>
     [Theory]
     [InlineData("mod")]
@@ -204,7 +197,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken)).UserId.ShouldBe(new UserId(member.Id));
     }
 
-    /// <summary>SPAM-24: a voice channel's text chat is filtered like any channel.</summary>
+    /// <summary>A voice channel's text chat is filtered like any channel.</summary>
     [Fact]
     public async Task SpamInAVoiceChannelsChat_IsFiltered()
     {
@@ -215,10 +208,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
                                                             && request.Path.StartsWith($"channels/{this.Guild.Voice.Id}/messages/", StringComparison.Ordinal));
     }
 
-    // ── Overrides up the channel tree ─────────────────────────────────────────
-
     /// <summary>
-    ///     SPAM-20 to SPAM-23: the walk goes thread, channel, category. The first Always filters, the first Never stops
+    ///     The walk goes thread, channel, category. The first Always filters, the first Never stops
     ///     filtering, and Inherit (or nothing) moves up.
     /// </summary>
     [Theory]
@@ -243,11 +234,9 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty(caseId);
     }
 
-    // ── Telling people ────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     SPAM-26: with DMs closed the member is still muted, and the mod log's embed says the DM failed (KI-16; spec
-    ///     3.7, UX 6: the Notified field, as for /Mute).
+    ///     With DMs closed the member is still muted, and the mod log's embed says the DM failed in its Notified field,
+    ///     as for /Mute.
     /// </summary>
     [Fact]
     public async Task SpamFromAMemberWithClosedDms_IsStillMuted_AndTheModLogTold()
@@ -263,12 +252,10 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ActiveMuteAsync(this.Guild.User1);
     }
 
-    // ── When the mute can't be given (KI-55) ──────────────────────────────────
-
     /// <summary>
-    ///     SPAM-27, SPAM-28, SPAM-29: when the bot can't give the mute role (no Manage Roles, the role above the bot, or
-    ///     the role deleted), nothing is recorded and the mod log is told why (KI-55). The role is granted before the
-    ///     sin and the mute are saved, so the expiry task never "unmutes" a member who was never muted.
+    ///     When the bot can't give the mute role (no Manage Roles, the role above the bot, or the role deleted), nothing
+    ///     is recorded and the mod log is told why. The role is granted before the sin and the mute are saved, so the
+    ///     expiry task never "unmutes" a member who was never muted.
     /// </summary>
     [Theory]
     [InlineData("SPAM-27 no Manage Roles")]
@@ -300,10 +287,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await settingsContext.Mutes.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse(situation);
     }
 
-    // ── Where points live ─────────────────────────────────────────────────────
-
     /// <summary>
-    ///     SPAM-32: points are kept per guild. Five quick messages in each of two guilds are 50 points in each, not 100
+    ///     Points are kept per guild. Five quick messages in each of two guilds are 50 points in each, not 100
     ///     in one. The second guild is set up to mute, so spam there would show.
     /// </summary>
     [Fact]
@@ -322,7 +307,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     SPAM-33: points live in memory, so a restart forgets them. Five quick messages before and five after are not
+    ///     Points live in memory, so a restart forgets them. Five quick messages before and five after are not
     ///     spam, though ten in a row would be.
     /// </summary>
     [Fact]
@@ -337,10 +322,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.ShouldNotBeFilteredAsync();
     }
 
-    // ── Modules ───────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     XC-83, KI-107 (spec 3.7, OQ-3): AntiSpam on and Moderation off, with a mute role set. Nobody is muted, but the
+    ///     AntiSpam on and Moderation off, with a mute role set. Nobody is muted, but the
     ///     spam is deleted and the mod log, in the General module, says why.
     /// </summary>
     [Fact]
@@ -358,8 +341,6 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
                                                                 StringComparison.Ordinal));
         await this.ShouldNotBeFilteredAsync();
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private async Task StartBotAsync(Action<FakeGuild>? configureGuild = null)
     {

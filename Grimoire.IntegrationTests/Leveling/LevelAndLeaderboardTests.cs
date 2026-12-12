@@ -14,9 +14,9 @@ using LeaderboardOption = Grimoire.Features.Leveling.UserCommands.GetLeaderboard
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Level</c>, <c>/Leaderboard</c> and <c>LeaderboardRefreshBackgroundTask</c> (backlog A-26). XP is seeded
-///     directly. The leaderboard reads a materialized view, so tests refresh it after seeding and after the reset,
-///     because Respawn doesn't. With the default settings level 2 starts at 15 XP and level 3 at 23.
+///     <c>/Level</c>, <c>/Leaderboard</c> and <c>LeaderboardRefreshBackgroundTask</c>. XP is seeded directly. The
+///     leaderboard reads a materialized view, which tests refresh after seeding and after the reset. With the default
+///     settings level 2 starts at 15 XP and level 3 at 23.
 /// </summary>
 [Collection("Test collection")]
 public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -43,9 +43,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         await this.RefreshLeaderboardAsync();
     }
 
-    // ── /Level ────────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-50.</remarks>
     [Fact]
     public async Task Level_WithNoXp_ShowsLevelOne()
     {
@@ -59,7 +56,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: LVL-51.</remarks>
     [Fact]
     public async Task Level_ShowsTheMembersXpAndProgress()
     {
@@ -72,7 +68,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         Field(embed, "Progress").ShouldBe("5/8");
     }
 
-    /// <remarks>Cases: LVL-52.</remarks>
     [Fact]
     public async Task Level_ForAnotherUser_ShowsTheirXp()
     {
@@ -88,10 +83,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     ///     The reply is ephemeral for members without Manage Messages outside the user command channel, and public for
     ///     moderators or in that channel.
     /// </summary>
-    /// <remarks>
-    ///     Cases: LVL-54 and GEN-58 (member, no channel), GEN-57 (moderator), LVL-55 and GEN-56 (member, in the
-    ///     channel).
-    /// </remarks>
     [Theory]
     [InlineData("member", false, true)]
     [InlineData("moderator", false, false)]
@@ -109,7 +100,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>The next reward shows its role and the level it's given at.</summary>
-    /// <remarks>Cases: LVL-53.</remarks>
     [Fact]
     public async Task Level_ShowsTheNextRewardAndItsLevel()
     {
@@ -121,7 +111,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>With several rewards ahead, the nearest one is shown.</summary>
-    /// <remarks>Cases: LVL-53.</remarks>
     [Fact]
     public async Task Level_ShowsTheNearestReward()
     {
@@ -134,7 +123,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         Field(embed, "Next Reward").ShouldStartWith($"<@&{this.Guild.KickerRoleId}>");
     }
 
-    /// <remarks>Cases: LVL-59 (level), LVL-74 (leaderboard).</remarks>
     [Theory]
     [InlineData("level")]
     [InlineData("leaderboard")]
@@ -148,9 +136,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
             .Description.ShouldBe("This module is disabled in this server.");
     }
 
-    // ── /Leaderboard ──────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: LVL-60.</remarks>
     [Fact]
     public async Task Leaderboard_Top_RanksMembersByXp()
     {
@@ -167,7 +152,6 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>The user view shows five places above the member and nine below.</summary>
-    /// <remarks>Cases: LVL-62.</remarks>
     [Fact]
     public async Task Leaderboard_User_ShowsTheMembersNeighbourhood()
     {
@@ -182,8 +166,7 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         lines[^1].ShouldStartWith("**20** ");
     }
 
-    /// <summary>X-8: near the bottom, the window shifts up, so fifteen places still show.</summary>
-    /// <remarks>Cases: LVL-63.</remarks>
+    /// <summary>Near the bottom, the window shifts up: fifteen places still show.</summary>
     [Fact]
     public async Task Leaderboard_User_NearTheBottom_StillShowsFifteen()
     {
@@ -197,19 +180,16 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         lines[^1].ShouldBe($"**21** {this.Guild.User1.Mention} **XP:** 1");
     }
 
-    /// <remarks>Cases: LVL-64.</remarks>
     [Fact]
     public async Task Leaderboard_Me_WithNoXp_SaysNotFound()
         => (await this.LeaderboardAsync(LeaderboardOption.Me)).Description.ShouldBe("User not found on the leaderboard");
 
-    /// <remarks>Cases: LVL-65.</remarks>
     [Fact]
     public async Task Leaderboard_UserOptionWithoutAUser_IsRejected()
         => (await this.LeaderboardAsync(LeaderboardOption.User)).Description
             .ShouldBe("You must specify a user when selecting the 'User' option.");
 
     /// <summary>New XP shows on the leaderboard only after the refresh task runs.</summary>
-    /// <remarks>Cases: LVL-69, LVL-70.</remarks>
     [Fact]
     public async Task Leaderboard_PicksUpNewXp_AfterTheRefreshTask()
     {

@@ -80,7 +80,6 @@ public sealed partial class CustomCommandSettings
     private static string FormatEntry(CommandVersion version, int versionNumber, bool isCurrent)
     {
         var content = version.Content.Value;
-        // Re-escape newlines and tabs so the single-line "> " block-quote stays intact.
         var previewContent = content.Replace("\n", @"\n").Replace("\t", @"\t");
         var preview = previewContent.Length > 100
             ? string.Concat(previewContent.AsSpan(0, 100), "…")

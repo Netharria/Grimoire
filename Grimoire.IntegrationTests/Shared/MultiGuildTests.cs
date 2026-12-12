@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Multi-guild isolation (backlog A-35, and MOD-196). The bot is in two guilds, A and B, that share their users
+///     Multi-guild isolation. The bot is in two guilds, A and B, that share their users
 ///     but have their own channels, roles and settings. Nothing done in one should show or act in the other.
 /// </summary>
 [Collection("Test collection")]
@@ -36,11 +36,9 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <remarks>Cases: XC-09.</remarks>
     [Fact]
     public async Task BothGuildsMembers_AreSyncedAtStartup()
     {
-        // The sync runs on GuildDownloadCompleted, in the background: ready doesn't mean it has finished.
         var guilds = await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await using var dbContext = database.CreateDbContext();
@@ -52,7 +50,6 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>A module turned on in A stays off in B.</summary>
-    /// <remarks>Cases: XC-107.</remarks>
     [Fact]
     public async Task ModuleSettings_AreSeparate()
     {
@@ -63,7 +60,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "level", this.A.User1)).Embed!["title"].ShouldNotBeNull();
     }
 
-    /// <summary>MOD-196: banning in B bans only in B, records the sin in B, and logs to B's mod log.</summary>
+    /// <summary>Banning in B bans only in B, records the sin in B, and logs to B's mod log.</summary>
     [Fact]
     public async Task ABanInB_OnlyAffectsB()
     {
@@ -78,7 +75,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse("A's mod log stays quiet");
     }
 
-    /// <summary>MOD-196: muting in B uses B's mute role and records the mute in B.</summary>
+    /// <summary>Muting in B uses B's mute role and records the mute in B.</summary>
     [Fact]
     public async Task AMuteInB_OnlyAffectsB()
     {
@@ -150,7 +147,6 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
                                                             && request.Path == $"channels/{this.B.General.Id}/messages"))
             .Json!["content"]!.GetValue<string>().ShouldBe("from B");
-        // The use is recorded after the post. Waiting keeps it from landing after the next test's reset.
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await using var dbContext = database.CreateDbContext();
@@ -158,7 +154,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         }, count => count == 1)).ShouldBe(1);
     }
 
-    /// <summary>MOD-111: with a mute role only in A, a mute in B says B has none.</summary>
+    /// <summary>With a mute role only in A, a mute in B says B has none.</summary>
     [Fact]
     public async Task AMuteInB_DoesNotUseAsMuteRole()
     {
@@ -169,7 +165,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
             .Description.ShouldBe("The mute role is not configured. Please configure it before using this command.");
     }
 
-    /// <summary>MOD-89: B's /Mutes View shows B's own setting, not A's.</summary>
+    /// <summary>B's /Mutes View shows B's own setting, not A's.</summary>
     [Fact]
     public async Task MutesViewInB_ShowsBsOwnSetting()
     {
@@ -181,7 +177,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
             .GetValue<string>().ShouldBe("None");
     }
 
-    /// <summary>MOD-176: locking A's #general leaves B's #general alone.</summary>
+    /// <summary>Locking A's #general leaves B's #general alone.</summary>
     [Fact]
     public async Task ALockInA_LeavesBAlone()
     {

@@ -12,8 +12,8 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     The sin statements (spec 3.2, section 6). Pure: each builds a <see cref="Sql" /> value. Shared by every
-///     moderation action that records a sin (3.2 Warn; 3.3, 3.4 and 3.7 as they're ported).
+///     The sin statements. Pure: each builds a <see cref="Sql" /> value. Shared by every moderation action that records
+///     or reads a sin.
 /// </summary>
 public static class SinSql
 {
@@ -27,13 +27,13 @@ public static class SinSql
     public const string AddReasonName = "Sins.AddReason";
     public const string ForgetName = "Sins.Forget";
 
-    /// <summary>A sin with its newest reason, its pardon and that pardon's newest reason (spec 3.6, section 6.1).</summary>
+    /// <summary>A sin with its newest reason, its pardon and that pardon's newest reason.</summary>
     private const string SinColumns = """
         s."Id", s."SinType" AS "Type", s."UserId", s."GuildId", s."ModeratorId" AS "ActorId", s."SinOn",
         r."Reason", p."ModeratorId" AS "PardonedBy", p."SetAt" AS "PardonedAt", pr."Reason" AS "PardonReason"
         """;
 
-    /// <summary>Both history tables are keyed (SinId, SetAt), so "newest" has no tie.</summary>
+    /// <summary>Joins a sin's newest reason, its pardon and the pardon's newest reason, by <c>"SetAt"</c>.</summary>
     private const string SinJoins = """
         LEFT JOIN LATERAL (SELECT "Reason" FROM "SinReasonHistory"
                            WHERE "SinId" = s."Id" ORDER BY "SetAt" DESC LIMIT 1) r ON true
@@ -43,13 +43,10 @@ public static class SinSql
         """;
 
     /// <summary>
-    ///     Records the sin, and its first reason when it has one, in one statement, so a failure leaves neither. Returns
-    ///     the id the database assigned (DD-4). Run it with <c>Db.WriteReturning</c>: it is a write, never retried.
+    ///     Records the sin, and its first reason when it has one, in one statement: a failure leaves neither. Returns
+    ///     the id the database assigned. Run it with <c>Db.WriteReturning</c>: it is a write, never retried. The type
+    ///     is sent as its number.
     /// </summary>
-    /// <remarks>
-    ///     <c>"SinType"</c> is an <c>integer</c> column (Q9's string discriminators covered only <c>XpHistory</c> and
-    ///     <c>MessageHistory</c>), so the type goes as its number, not as <c>ToString()</c>.
-    /// </remarks>
     public static Sql Insert(NewSin sin) =>
         Sql.Write(InsertName, """
             WITH sin AS (
@@ -73,8 +70,8 @@ public static class SinSql
         });
 
     /// <summary>
-    ///     The newest ban of a user in a guild, for the unban log (spec 3.3, MOD-42). A read, so it's retried. The id
-    ///     breaks a tie between two bans at the same time.
+    ///     The newest ban of a user in a guild, for the unban log. A read, so it's retried. The id breaks a tie between
+    ///     two bans at the same time.
     /// </summary>
     public static Sql LatestBan(GuildId guild, UserId user) =>
         Sql.Read(LatestBanName, """
@@ -87,7 +84,7 @@ public static class SinSql
 
     /// <summary>
     ///     One sin of this guild, with what the admin commands show and check: the user's newest username and whether
-    ///     the sin's mute is still in force (spec 3.6, section 6.1, OQ-4). A read, so it's retried.
+    ///     the sin's mute is still in force, and whether it was published. A read, so it's retried.
     /// </summary>
     public static Sql Find(GuildId guild, SinId sin) =>
         Sql.Read(FindName, $"""
@@ -104,8 +101,7 @@ public static class SinSql
             """, new { Sin = sin, Guild = guild });
 
     /// <summary>
-    ///     A user's sins in a guild, oldest first, of one type or all (section 6.2). No window: the standing is decided
-    ///     in one place (DD-1), and one user's sins in one guild are few.
+    ///     A user's sins in a guild, oldest first, of one type or all, with no time window.
     /// </summary>
     public static Sql ForUser(GuildId guild, UserId user, Option<SinType> type) =>
         Sql.Read(ForUserName, $"""
@@ -117,9 +113,9 @@ public static class SinSql
             """, new { User = user, Guild = guild, Type = type.Map(value => (int?)(int)value).IfNone((int?)null) });
 
     /// <summary>
-    ///     A user's mute sins in a guild at or after <paramref name="since" />, oldest first, with their pardons, for the
-    ///     spam escalation (spec 3.7, section 6.1). The standing still comes from <c>SinStanding.Of</c> (DD-1). Read
-    ///     as <see cref="SinRow" />s, like <see cref="ForUser" />.
+    ///     A user's mute sins in a guild at or after <paramref name="since" />, oldest first, with their pardons, for
+    ///     the spam escalation. The standing comes from <c>SinStanding.Of</c>, not from this query. Read as
+    ///     <see cref="SinRow" />s, like <see cref="ForUser" />.
     /// </summary>
     public static Sql MutesSince(GuildId guild, UserId user, DateTimeOffset since) =>
         Sql.Read(MutesSinceName, $"""
@@ -130,7 +126,7 @@ public static class SinSql
             ORDER BY s."Id"
             """, new { User = user, Guild = guild, Type = (int)SinType.Mute, Since = since });
 
-    /// <summary>The sins a moderator issued in a guild, counted by type, all time (Q34, section 6.3).</summary>
+    /// <summary>The sins a moderator issued in a guild, counted by type, all time.</summary>
     public static Sql CountsByModerator(GuildId guild, ModeratorId moderator) =>
         Sql.Read(CountsByModeratorName, """
             SELECT "SinType" AS "Type", count(*)::integer AS "Count"
@@ -140,9 +136,9 @@ public static class SinSql
             """, new { Moderator = moderator, Guild = guild });
 
     /// <summary>
-    ///     Pardons the sin, or adds a reason to its pardon (Q8), in one statement that also checks the guild (section
-    ///     6.4). <c>FOR KEY SHARE</c> holds the sin against a concurrent /Forget; if the forget committed first, the
-    ///     row is dropped and nothing is written. Always one row: run it with <c>Db.WriteReturning</c>.
+    ///     Pardons the sin, or adds a reason to its pardon, in one statement that also checks the guild.
+    ///     <c>FOR KEY SHARE</c> holds the sin against a concurrent /Forget; if the forget committed first, the row is
+    ///     dropped and nothing is written. Always one row: run it with <c>Db.WriteReturning</c>.
     /// </summary>
     public static Sql Pardon(GuildId guild, SinId sin, ModeratorId moderator, ModerationReason reason,
         DateTimeOffset at) =>
@@ -162,7 +158,7 @@ public static class SinSql
             SELECT EXISTS (SELECT 1 FROM sin) AS "Found", EXISTS (SELECT 1 FROM pardon) AS "First"
             """, new { Sin = sin, Guild = guild, Moderator = moderator, Reason = reason.Value, At = at });
 
-    /// <summary>Records a new reason for the sin, if it's in this guild (section 6.5). Always one row.</summary>
+    /// <summary>Records a new reason for the sin, if it's in this guild. Always one row.</summary>
     public static Sql AddReason(GuildId guild, SinId sin, ModerationActor actor, ModerationReason reason,
         DateTimeOffset at) =>
         Sql.Write(AddReasonName, """
@@ -177,8 +173,8 @@ public static class SinSql
             """, new { Sin = sin, Guild = guild, Actor = DatabaseColumns.ActorColumn(actor), Reason = reason.Value, At = at });
 
     /// <summary>
-    ///     Deletes the sin; its reasons, pardon, pardon reasons and published-message rows cascade (section 6.6). Run it
-    ///     with <c>Db.Execute</c>: 0 rows means it was already gone.
+    ///     Deletes the sin; its reasons, pardon, pardon reasons and published-message rows cascade. Run it with
+    ///     <c>Db.Execute</c>: 0 rows means it was already gone.
     /// </summary>
     public static Sql Forget(GuildId guild, SinId sin) =>
         Sql.Write(ForgetName, """
@@ -246,12 +242,12 @@ public static class SinSql
 }
 
 /// <summary>
-///     A sin found in the invoker's guild (spec 3.6), with what the admin commands show and check: the user's newest
-///     username, whether its mute is in force (OQ-4) and whether it was published (UX 5).
+///     A sin found in the invoker's guild, with what the admin commands show and check: the user's newest username,
+///     whether its mute is in force and whether it was published.
 /// </summary>
 public sealed record FoundSin(SinRecord Sin, Option<Username> Username, bool MuteInForce, bool Published)
 {
-    /// <summary>The newest username, or the mention when the user has no history (KI-33).</summary>
+    /// <summary>The newest username, or the mention when the user has no history.</summary>
     public string ShownName => this.Username.Match(name => name.Value, () => ModerationEmbeds.Mention(this.Sin.User));
 }
 

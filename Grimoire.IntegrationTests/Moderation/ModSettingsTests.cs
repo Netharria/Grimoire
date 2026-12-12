@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
-/// <summary><c>/ModSettings</c> View, AutoPardon and PublicBanLog, cases SIN-50 to SIN-60 in <c>docs/testing/03-sins.md</c>.</summary>
+/// <summary><c>/ModSettings</c> View, AutoPardon and PublicBanLog.</summary>
 [Collection("Test collection")]
 public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
@@ -32,7 +32,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>SIN-50.</summary>
     [Fact]
     public async Task View_OnAFreshGuild_ShowsTheDefaults_Ephemerally()
     {
@@ -45,7 +44,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SIN-51.</summary>
     [Fact]
     public async Task View_ShowsTheConfiguredValues()
     {
@@ -56,7 +54,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
             .ShouldBe($"**Module Enabled:** True\n**Auto Pardon Duration:** 2 months\n**Ban Log:** {this.Guild.General.Mention}\n");
     }
 
-    /// <summary>SIN-52: each unit converts to days, and the change is logged.</summary>
+    /// <summary>Each unit converts to days, and the change is logged.</summary>
     [Theory]
     [InlineData(Duration.Days, 10, 10)]
     [InlineData(Duration.Months, 3, 90)]
@@ -70,7 +68,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
             == $"{this.Guild.Admin.MemberMention} updated auto pardon to {amount} {unit}");
     }
 
-    /// <summary>SIN-53: zero falls back to the 30-year default.</summary>
+    /// <summary>Zero falls back to the 30-year default.</summary>
     [Fact]
     public async Task AutoPardon_OfZero_FallsBackToTheDefault()
     {
@@ -79,7 +77,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.Settings.GetAutoPardonDuration(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBe(TimeSpan.FromDays(10950));
     }
 
-    /// <summary>SIN-54.</summary>
     [Fact]
     public async Task AutoPardon_TooLongToRepresent_IsRefusedClearly()
     {
@@ -89,7 +86,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SIN-55 and SIN-56.</summary>
     [Fact]
     public async Task PublicBanLog_SetAndOff_StoreAndLogTheChange()
     {
@@ -106,7 +102,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
             == $"{this.Guild.Admin.MemberMention} disabled the public ban log.");
     }
 
-    /// <summary>SIN-57.</summary>
     [Fact]
     public async Task PublicBanLog_WhereTheBotCannotSend_IsRefused()
     {
@@ -120,7 +115,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.BanLogSettingAsync()).ShouldBeNull();
     }
 
-    /// <summary>SIN-58.</summary>
     [Fact]
     public async Task PublicBanLog_SelectChannelWithoutAChannel_IsRejected()
     {
@@ -129,7 +123,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.BanLogSettingAsync()).ShouldBeNull();
     }
 
-    /// <summary>SIN-59.</summary>
     [Theory]
     [InlineData("view")]
     [InlineData("auto_pardon")]
@@ -147,8 +140,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
             .ShouldBe("You do not have the required permissions to use this command.");
     }
 
-    /// <summary>SIN-60: View still runs, so it can say the module is off; changing a setting is refused.</summary>
-    /// <remarks>Cases: XC-71.</remarks>
+    /// <summary>With the module off, View still runs and says so; changing a setting is refused.</summary>
     [Fact]
     public async Task ModSettings_WithModerationDisabled_ViewShowsIt_AndChangesAreRefused()
     {
@@ -162,7 +154,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
             .Description.ShouldBe("This module is disabled in this server.");
     }
 
-    /// <summary>M-10: the description named minutes and hours, but the choices are days, months and years.</summary>
+    /// <summary>The duration type's description names days, months and years, its choices.</summary>
     [Fact]
     public void AutoPardon_DescribesItsUnitsCorrectly()
         => this._bot.Rest.RegisteredCommands["mod_settings"]["options"]!.AsArray()

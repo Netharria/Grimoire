@@ -9,11 +9,6 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Discord;
 
-// Copies of what Discord said at the time of a lookup (spec 1.4, section 3.2). DSharpPlus's entities can't be built in
-// a test (plan C5), so IDiscordIO returns these instead, and pipelines that call Discord run against a fake. A
-// snapshot isn't a domain entity and isn't stored. Each From is the one place its entity is read; a section that needs
-// another field adds it there.
-
 public sealed record ChannelSnapshot(
     ChannelId Id,
     Option<GuildId> Guild,
@@ -46,8 +41,8 @@ public sealed record UserSnapshot(
             user.IsBot);
 }
 
-/// <param name="AvatarUrl">The guild avatar if the member set one, else the user's (SH-4: one lookup, not two).</param>
-/// <param name="TopRolePosition">The highest role's position, for the hierarchy checks of sections 3.3–3.5.</param>
+/// <param name="AvatarUrl">The guild avatar if the member set one, else the user's.</param>
+/// <param name="TopRolePosition">The highest role's position, for the hierarchy checks.</param>
 public sealed record MemberSnapshot(
     GuildId Guild,
     UserSnapshot User,
@@ -60,14 +55,12 @@ public sealed record MemberSnapshot(
     Option<DateTimeOffset> TimedOutUntil)
 {
     /// <summary>
-    ///     Each role's position, for the rank check (spec 3.3). An init property, not a parameter, so a test that doesn't
-    ///     rank anyone needn't build it; empty means "no roles that rank".
+    ///     Each role's position, for the rank check. Empty means "no roles that rank".
     /// </summary>
     public HashMap<RoleId, int> RolePositions { get; init; }
 
     /// <summary>
-    ///     The colour of the member's top coloured role, for /UserInfo (spec 3.6). An init property like
-    ///     <see cref="RolePositions" />; the default (0) is Discord's "no colour".
+    ///     The colour of the member's top coloured role, for /UserInfo. The default (0) is Discord's "no colour".
     /// </summary>
     public DiscordColor Colour { get; init; }
 
@@ -79,13 +72,13 @@ public sealed record MemberSnapshot(
             .Values
             .Fold(0, Math.Max);
 
-    /// <summary>Server nickname, else global display name, else username: TD-9's display name.</summary>
+    /// <summary>Server nickname, else global display name, else username.</summary>
     public string DisplayName =>
         this.Nickname.Filter(name => name.Length > 0)
             .IfNone(() => this.User.GlobalName.IfNone(this.User.Username.Value));
 
     /// <summary>
-    ///     <c>DiscordMember.Hierarchy</c> without its throw (DSP-10): the owner is top, and a role the guild cache doesn't
+    ///     <c>DiscordMember.Hierarchy</c> without its throw: the owner is top, and a role the guild cache doesn't
     ///     hold counts for nothing, so a member whose roles are all uncached is at 0, like a member with none.
     /// </summary>
     [Pure]
@@ -109,7 +102,7 @@ public sealed record MemberSnapshot(
         };
 }
 
-/// <summary>A guild's name and owner (spec 3.4: the mute expiry's DM names the server).</summary>
+/// <summary>A guild's name and owner.</summary>
 public sealed record GuildSnapshot(GuildId Id, string Name, UserId Owner)
 {
     [Pure]
@@ -152,21 +145,21 @@ public sealed record MessageSnapshot(
                 .Where(url => url.Length > 0)));
 }
 
-/// <summary>A ban as Discord holds it (spec 3.3): the reason given when it was made, if any.</summary>
+/// <summary>A ban as Discord holds it: the reason given when it was made, if any.</summary>
 public sealed record BanSnapshot(UserId User, Option<string> Reason);
 
-/// <summary>The newest audit log entry of one kind, when it's about the asked-for target (spec 3.3).</summary>
+/// <summary>The newest audit log entry of one kind, when it's about the asked-for target.</summary>
 /// <param name="Responsible">None when Discord doesn't say who did it.</param>
 public sealed record AuditLogSnapshot(UserId Target, Option<UserId> Responsible, Option<string> Reason);
 
-/// <summary>The audit log entries the ban events look up (spec 3.3).</summary>
+/// <summary>The audit log entries the ban events look up.</summary>
 public enum AuditLogAction
 {
     Ban,
     Unban
 }
 
-/// <summary>Whom a channel permission overwrite is for (spec 3.5).</summary>
+/// <summary>Whom a channel permission overwrite is for.</summary>
 public abstract record OverwriteTarget
 {
     private OverwriteTarget()
@@ -184,7 +177,7 @@ public readonly record struct Overwrite(DiscordPermissions Allowed, DiscordPermi
     public static Overwrite None => new(DiscordPermissions.None, DiscordPermissions.None);
 }
 
-/// <summary>One of a channel's permission overwrites (spec 3.5).</summary>
+/// <summary>One of a channel's permission overwrites.</summary>
 public sealed record OverwriteSnapshot(OverwriteTarget Target, Overwrite Value)
 {
     [Pure]

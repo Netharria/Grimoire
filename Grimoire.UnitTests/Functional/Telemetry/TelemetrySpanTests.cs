@@ -21,7 +21,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Functional.Telemetry;
 
-/// <summary>Spec 1.6, section 3.7: which spans, events and counters each part of the runtime records.</summary>
+/// <summary>Which spans, events and counters each part of the runtime records.</summary>
 public sealed class TelemetrySpanTests
 {
     private static readonly GuildId _guild = new(10);

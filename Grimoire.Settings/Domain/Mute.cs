@@ -8,13 +8,13 @@
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
-///     A stored mute: one row per mute, which moves through <see cref="ItemState" /> (TD-1, spec 2.2). Its key is its
-///     sin: every mute comes from exactly one.
+///     A stored mute: one row per mute, which moves through <see cref="ItemState" />. Its key is its sin: every mute
+///     comes from exactly one.
 /// </summary>
-/// <param name="SetBy">Who set it: a moderator, or the system for the spam filter's mutes (spec 3.7, defect 28).</param>
+/// <param name="SetBy">Who set it: a moderator, or the system for the spam filter's mutes.</param>
 /// <param name="MuteRoleId">
-///     The role given to the member, so it is the one taken off again even if the server's mute role has changed since.
-///     Empty when it wasn't known (a legacy mute): the expiry then uses the server's current role.
+///     The role given to the member, which is the one taken off again even if the server's mute role has changed
+///     since. Empty when it wasn't recorded: the expiry then uses the server's current role.
 /// </param>
 public sealed record Mute(
     GuildId GuildId,
@@ -26,7 +26,7 @@ public sealed record Mute(
     DateTimeOffset EndTime,
     ItemState State)
 {
-    /// <summary>The outbox's progress on it (TD-4, spec 3.4). None for a mute nothing has had to retry.</summary>
+    /// <summary>The outbox's progress on it. None for a mute nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 
     public bool InForce => this.State.InForce;
@@ -40,8 +40,8 @@ public sealed record Mute(
 }
 
 /// <summary>
-///     What a mute is about to be: everything but its sin, which the insert gives it (DD-4, spec 3.4 section 3.3).
-///     The set time is held as Postgres stores it, to the microsecond, so the code's value equals the stored one.
+///     What a mute is about to be: everything but its sin, which the insert gives it. The set time is held as Postgres
+///     stores it, to the microsecond, so the code's value equals the stored one.
 /// </summary>
 public sealed record MuteOrder
 {
@@ -58,13 +58,13 @@ public sealed record MuteOrder
 
     public GuildId Guild { get; }
     public UserId User { get; }
-    /// <summary>A moderator for <c>/Mute</c>; the system for a spam mute (spec 3.7).</summary>
+    /// <summary>A moderator for <c>/Mute</c>; the system for a spam mute.</summary>
     public ModerationActor SetBy { get; }
     public DateTimeOffset SetAt { get; }
     public ModerationDuration Duration { get; }
     public RoleId MuteRole { get; }
 
-    /// <summary>The set time plus the duration (Q31), so it can't come before the set time.</summary>
+    /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
     public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
 }
 
@@ -81,8 +81,7 @@ public sealed record NewMute
     public SinId SinId { get; }
 
     /// <summary>
-    ///     Fails only for a self-mute, which every command's validation refuses first (Q32). A Validation because it can
-    ///     fail (TD-5).
+    ///     Fails with <see cref="Invalid" /> only for a self-mute, which every command's validation refuses first.
     /// </summary>
     public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin)
         => order.SetBy is ModerationActor.Moderator(var moderator) && moderator.Value == order.User.Value

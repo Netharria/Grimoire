@@ -31,7 +31,7 @@ public sealed class SinEmbedsTests
         SinEmbeds.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Active())).ShouldBe(Base());
     }
 
-    /// <summary>UX 2: the pardon's reason is shown under the pardon.</summary>
+    /// <summary>The pardon's reason is shown under the pardon.</summary>
     [Fact]
     public void APardonedSin_IsStruckThrough_WithWhoAndWhen_AndThePardonReason()
     {
@@ -55,7 +55,7 @@ public sealed class SinEmbedsTests
             .ShouldBe($"~~{Base()}~~*Lapsed on <t:{_unix}:f>*\n");
     }
 
-    /// <summary>UX 3, and KI-31's System actor.</summary>
+    /// <summary>A missing reason and the System actor are each said.</summary>
     [Fact]
     public void NoReason_AndNoModerator_AreSaid()
     {

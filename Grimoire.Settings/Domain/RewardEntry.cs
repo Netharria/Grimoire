@@ -12,7 +12,7 @@ namespace Grimoire.Settings.Domain;
 /// <summary>A role given to members once they reach a level, with an optional message sent to them by DM.</summary>
 public sealed record RewardEntry(RoleId RoleId, int RewardLevel, RewardMessage? RewardMessage)
 {
-    /// <summary>The lowest level a reward can be given at (Q41b). Every member is at least level 1.</summary>
+    /// <summary>The lowest level a reward can be given at. Every member is at least level 1.</summary>
     public const int MinimumLevel = 1;
 
     public static Validation<Error, RewardEntry> Create(RoleId roleId, int level, RewardMessage? message)

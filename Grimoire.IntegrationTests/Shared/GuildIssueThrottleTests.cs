@@ -14,9 +14,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Setup problems beyond <see cref="GatewayAndIssueTests" /> (backlog A-49), section C of
-///     <c>docs/testing/08-alerts-health.md</c>: the once-a-day throttle per guild, and what happens when the mod log
-///     is unset or gone. Two guilds, with a manual clock.
+///     Setup problems beyond <see cref="GatewayAndIssueTests" />: the once-a-day throttle per guild, and what happens
+///     when the mod log is unset or gone. Two guilds, with a manual clock.
 /// </summary>
 [Collection("Test collection")]
 public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -39,7 +38,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>ALRT-41: repeats the same day aren't posted again, but each one counts in the warning row.</summary>
+    /// <summary>Repeats the same day aren't posted again, but each one counts in the warning row.</summary>
     [Fact]
     public async Task RepeatsTheSameDay_AreNotPosted_ButAreCounted()
     {
@@ -60,7 +59,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>ALRT-44: the same problem in another guild is posted there; guilds are throttled separately.</summary>
+    /// <summary>The same problem in another guild is posted there; guilds are throttled separately.</summary>
     [Fact]
     public async Task TheSameProblemInAnotherGuild_IsPostedThereToo()
     {
@@ -79,7 +78,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         (await this.PostsWithinAsync(this.Guild.ModLog, first.Summary)).ShouldBe(1);
     }
 
-    /// <summary>ALRT-46: with no mod log set, a setup problem posts nothing; it is only logged and counted.</summary>
+    /// <summary>With no mod log set, a setup problem posts nothing; it is only logged and counted.</summary>
     [Fact]
     public async Task WithoutAModLog_NothingIsPosted_ButTheProblemIsLoggedAndCounted()
     {
@@ -95,7 +94,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>ALRT-46, 47: once a mod log is set, the problem should be shown the same day. KI-96.</summary>
+    /// <summary>Once a mod log is set, the problem should be shown the same day.</summary>
     [Fact(Skip = "Fails: GuildIssueReporter takes the daily throttle before queueing the post, so a post that had nowhere to go hides the problem for a day. KI-96")]
     public async Task AProblemWithNowhereToGo_IsShownOnceAModLogIsSet()
     {
@@ -112,9 +111,9 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     ALRT-51: with the mod log set to a channel that was deleted, a mod log entry is lost and the guild isn't told. The missing log
-    ///     is reported as <c>log.channel-missing:Moderation</c>, whose own post fails the same way and is then
-    ///     throttled, so only the daily warning report shows it.
+    ///     With the mod log set to a channel that was deleted, a mod log entry is lost and the guild isn't told. The
+    ///     missing log is reported as <c>log.channel-missing:Moderation</c>, whose own post fails the same way and is
+    ///     then throttled, so only the daily warning report shows it.
     /// </summary>
     [Fact]
     public async Task ADeletedModLog_IsOnlyInTheDailyReport()

@@ -11,8 +11,7 @@ using Grimoire.Features.Logging.MessageLogging;
 namespace Grimoire.UnitTests.Features.Logging;
 
 /// <summary>
-///     The author fields on a message log embed (backlog A-53). <c>Integration/Logging/PluralKitTests.cs</c> pins a
-///     proxied message end to end; these pin the field layout. A proxy always has its system and member (LOG-3, Q37).
+///     The author fields' layout on a message log embed. A proxy always has its system and member.
 /// </summary>
 public sealed class MessageLogEmbedExtensionsTests
 {

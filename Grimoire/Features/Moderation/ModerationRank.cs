@@ -15,11 +15,10 @@ namespace Grimoire.Features.Moderation;
 public static class ModerationRank
 {
     /// <summary>
-    ///     Whether the invoker may act on <paramref name="target" /> (MOD-2, spec 3.3 section 3.3). Discord refuses the
-    ///     bot for the owner and anyone at or above its top role, so the bot refuses first, with its own message. The
-    ///     invoker is refused for anyone ranked at or above them, unless they own the server. The mute role doesn't count
-    ///     towards the target's rank, because it often sits high and shouldn't protect the muted. Acting on yourself is
-    ///     refused earlier, in each command's validation (Q32), so it has no exemption here.
+    ///     Whether the invoker may act on <paramref name="target" />. The bot refuses, with its own message, the owner
+    ///     and anyone at or above its top role. The invoker is refused for anyone ranked at or above them, unless they
+    ///     own the server. The mute role doesn't count towards the target's rank. Acting on yourself is refused
+    ///     earlier, in each command's validation, so it has no exemption here.
     /// </summary>
     /// <param name="action">The verb, lower case: "ban", "kick".</param>
     [Pure]

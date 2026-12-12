@@ -17,7 +17,7 @@ using UserLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Us
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     I-4: a setting command whose save fails must say so, privately, and not announce the change in the mod log.
+///     A setting command whose save fails must say so, privately, and not announce the change in the mod log.
 ///     The settings tables are made to refuse every insert, while reads, including the mod log lookup, still work.
 /// </summary>
 [Collection("Test collection")]
@@ -70,8 +70,8 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     SPAM-51, spec 3.7: the ported <c>/SpamFilter Override</c> treats a write it can't make as an outage, so the
-    ///     generic reply (and an alert), and no log.
+    ///     <c>/SpamFilter Override</c> treats a write it can't make as an outage: the generic reply (and an alert), and
+    ///     no log.
     /// </summary>
     [Fact]
     public async Task SpamFilterOverride_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog()
@@ -144,7 +144,6 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     private async Task<T> WhileSettingsCannotBeSavedAsync<T>(Func<Task<T>> action)
     {
         await using var refusing = await database.RefuseSettingsInsertsAsync(
-            // Every guild setting, the collections included, is a document in GuildSettings (spec 2.5).
             "GuildSettingRow");
         return await action();
     }

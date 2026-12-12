@@ -24,9 +24,9 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>
-///     The lock outbox's worker (spec 3.5, section 2.4), replacing <c>LockBackgroundTasks</c>. Every 5 seconds it reads
-///     the due locks of the bot's guilds and runs each as its own item: a Pending channel lock is applied, an ended one
-///     restored, an ended thread lock expired. Retries live on the row, so a restart keeps them.
+///     The lock outbox's worker. Every 5 seconds it reads the due locks of the bot's guilds and runs each as its own
+///     item: a Pending channel lock is applied, an ended one restored, an ended thread lock expired. Retries live on
+///     the row, so a restart keeps them. A tick before the guild download, with no guilds joined, does nothing.
 /// </summary>
 internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
     : EffectBackgroundService(env, TimeSpan.FromSeconds(5))
@@ -36,7 +36,6 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
-        // Before the guild download there's nothing the bot can reach: today's "keep for later".
         from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
         select unit;
 
@@ -77,10 +76,9 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
 }
 
 /// <summary>
-///     What the processor does with one due lock, and what it records afterwards (spec 3.5, section 2.4), as
-///     <c>MuteProcessing</c> does for mutes. Expected failures (Discord's refusals) are stored on the row and reported to
-///     the guild, and the item succeeds; a deleted channel ends the lock at once. Only an outage and a defect fail the
-///     item: an outage uses up no try (TD-4), a defect is alerted.
+///     What the processor does with one due lock, and what it records afterwards. Expected failures (Discord's
+///     refusals) are stored on the row and reported to the guild, and the item succeeds; a deleted channel ends the
+///     lock at once. Only an outage and a defect fail the item: an outage uses up no try, a defect is alerted.
 /// </summary>
 public static class LockProcessing<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -100,7 +98,7 @@ public static class LockProcessing<RT>
             _ => Effect.Done<RT>()
         };
 
-    /// <summary>A thread lock's end: Expired, out of the index, then the announcement (spec 3.5, section 2.4).</summary>
+    /// <summary>A thread lock's end: Expired, out of the index, then the announcement.</summary>
     public static Eff<RT, Unit> Expire(ThreadLock threadLock, DateTimeOffset now) =>
         from channel in Effect.OrNone(Discord<RT>.GetChannel(threadLock.ChannelId))
         from rows in Db<RT>.Execute(LockSql.ExpireThread(threadLock, now,
@@ -119,7 +117,6 @@ public static class LockProcessing<RT>
                 from _ in Effect.When(applied.Activated, LockTelemetry<RT>.Transition("activated", Via, Channel))
                 from __ in Log(channelLock.GuildId, now, LockEmbeds.NowInForceLog(channelLock.ChannelId))
                 select unit,
-            // A deleted channel can't be locked, and never will be: the lock ends now.
             LockApplication.ChannelGone =>
                 Expire(channelLock, now, Some(ItemFailure.TargetGone)).Map(_ => unit),
             LockApplication.Queued(var error, var failure) => failure.Match(
@@ -153,7 +150,6 @@ public static class LockProcessing<RT>
                 from expired in Expire(channelLock, now, None)
                 from _ in AfterRestore(channelLock, channel, expired, now)
                 select unit,
-            // MOD-182: nothing to restore, and no one to tell.
             RestoreOutcome.ChannelGone => Expire(channelLock, now, Some(ItemFailure.TargetGone)).Map(_ => unit),
             RestoreOutcome.Failed(var error) => ItemFailures.Of(error).Match(
                 None: () => Eff<RT, Unit>.Fail(error),
@@ -161,7 +157,7 @@ public static class LockProcessing<RT>
             _ => throw new UnreachableException($"Unhandled restore outcome {outcome}.")
         };
 
-    /// <summary>A refused or failed restore: try again at about 1, 5 and 15 minutes, then give up (TD-4).</summary>
+    /// <summary>A refused or failed restore: try again at about 1, 5 and 15 minutes, then give up.</summary>
     private static Eff<RT, Unit> LiftFailed(ChannelLock channelLock, ItemFailure failure, Error error,
         DateTimeOffset now) =>
         from _ in OutboxSchedule.NextLift(channelLock.Retry.Attempts + 1, now).Match(
@@ -181,7 +177,7 @@ public static class LockProcessing<RT>
 
     /// <summary>
     ///     The expiry lost a race: an unlock or a newer lock ended this one first. If a newer lock is in force, this
-    ///     restore may just have unlocked its channel, so it's set again (spec 3.5, section 2.4; 3.4's OQ-5).
+    ///     restore may just have unlocked its channel, so it's set again.
     /// </summary>
     private static Eff<RT, Unit> ReapplyNewer(ChannelLock channelLock, DateTimeOffset now) =>
         from current in Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(
@@ -212,7 +208,7 @@ public static class LockProcessing<RT>
 
     /// <summary>
     ///     "Lock on #x has expired." in the channel and the mod log. A category, a forum or a media channel can't hold
-    ///     messages, so it's the mod log only. The channel post never fails the expiry, and isn't retried (Q25).
+    ///     messages, so it's the mod log only. The channel post never fails the expiry, and isn't retried.
     /// </summary>
     private static Eff<RT, Unit> Announce(GuildId guild, ChannelSnapshot channel, DateTimeOffset now) =>
         from _ in Effect.Unless(channel.Type is DiscordChannelType.Category or DiscordChannelType.GuildForum

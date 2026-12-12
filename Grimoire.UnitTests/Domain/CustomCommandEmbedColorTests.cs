@@ -9,8 +9,6 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class CustomCommandEmbedColorTests
 {
-    // ── Null / empty / whitespace ─────────────────────────────────────────────
-
     [Fact]
     public void Create_Null_IsInvalidWithCorrectMessage()
     {
@@ -29,8 +27,6 @@ public sealed class CustomCommandEmbedColorTests
         => CustomCommandEmbedColor.Create("   ")
             .ShouldFail().ShouldBeOfType<Invalid>();
 
-    // ── Invalid hex ───────────────────────────────────────────────────────────
-
     [Fact]
     public void Create_NonHexCharacters_IsInvalidWithCorrectMessage()
     {
@@ -48,8 +44,6 @@ public sealed class CustomCommandEmbedColorTests
     public void Create_SevenHexChars_IsInvalid()
         => CustomCommandEmbedColor.Create("abc1234")
             .ShouldFail().ShouldBeOfType<Invalid>();
-
-    // ── Happy paths ───────────────────────────────────────────────────────────
 
     [Fact]
     public void Create_LowercaseHex_SucceedsNormalizedToUppercase()

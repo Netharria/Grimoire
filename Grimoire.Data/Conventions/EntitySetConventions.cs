@@ -12,12 +12,9 @@ using Microsoft.EntityFrameworkCore.Metadata;
 namespace Grimoire.Data.Conventions;
 
 /// <summary>
-///     Lets a context without a runtime context's <c>DbSet</c>s build the same model (spec 2.0). EF registers each
-///     <c>DbSet</c>'s entity type and names its table after the property, at convention level, so an explicit
-///     <c>ToTable</c> still wins. The migrations context has no <c>DbSet</c>s, so it does both here, for each runtime
-///     context it covers.
+///     Lets a context without a runtime context's <c>DbSet</c>s build the same model: it registers each <c>DbSet</c>'s
+///     entity type and names its table after the property, as EF does for a context with the <c>DbSet</c>s.
 /// </summary>
-/// <remarks>Linked into Grimoire.Settings and Grimoire.Migrations, which don't reference each other.</remarks>
 internal static class EntitySetConventions
 {
     /// <summary>Registers the entity type of every <c>DbSet</c> property on <paramref name="contextType" />.</summary>
@@ -45,11 +42,8 @@ internal static class EntitySetConventions
 
     /// <summary>
     ///     Names every key, index and foreign key of the entity types <paramref name="include" /> picks explicitly,
-    ///     with the name it has at this point: its configuration's, or else EF's default. EF makes these names unique across the whole model, ignoring schemas,
-    ///     so in the migrations context a Settings table that shares a name with a legacy public table (Mutes, since
-    ///     spec 2.5 dropped the Settings Rewards and SpamFilterOverrides) would get a "1" on one side that the
-    ///     database doesn't have. An explicit
-    ///     name is left alone; and on its own each runtime model has the same names either way. Call last.
+    ///     with the name it has at this point: its configuration's, or else EF's default. An explicit name is left as
+    ///     it is. Call last.
     /// </summary>
     public static ModelBuilder FixConstraintNames(this ModelBuilder modelBuilder, Func<Type, bool> include)
     {
@@ -57,7 +51,6 @@ internal static class EntitySetConventions
                      .Where(entityType => include(entityType.ClrType) && entityType.GetTableName() is not null)
                      .ToList())
         {
-            // Each keeps the name it has now: a configuration's explicit name, or else EF's default.
             foreach (var key in entityType.GetDeclaredKeys())
                 key.SetName(key.GetName()!);
             foreach (var index in entityType.GetDeclaredIndexes())

@@ -13,7 +13,7 @@ public sealed class GatewayHealth(TimeProvider timeProvider)
     private readonly Lock _lock = new();
     private DateTimeOffset? _disconnectedSince;
 
-    /// <summary>Keeps the earliest time if already disconnected, so repeated close events don't reset the clock.</summary>
+    /// <summary>Records the disconnect time. If already disconnected, keeps the earliest time.</summary>
     public void MarkDisconnected()
     {
         lock (this._lock)

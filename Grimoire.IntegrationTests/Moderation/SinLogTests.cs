@@ -12,8 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/SinLog</c>, cases SIN-01 to SIN-15 in <c>docs/testing/03-sins.md</c>. Sins, reasons and pardons are seeded
-///     directly. SIN-15 (two guilds) is in A-35.
+///     <c>/SinLog</c>. Sins, reasons and pardons are seeded directly.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -32,7 +31,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>SIN-01 and SIN-09: every sin is listed with its id, type, newest reason and moderator.</summary>
+    /// <summary>Every sin is listed with its id, type, newest reason and moderator.</summary>
     [Fact]
     public async Task All_ListsEverySin_WithItsNewestReasonAndModerator()
     {
@@ -52,7 +51,6 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SIN-02.</summary>
     [Theory]
     [InlineData(SinQueryType.Warn, "Warn")]
     [InlineData(SinQueryType.Mute, "Mute")]
@@ -69,7 +67,6 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         log.ShouldContain($" : {shown}**");
     }
 
-    /// <summary>SIN-03.</summary>
     [Fact]
     public async Task WithoutAUser_ShowsYourOwnLog()
     {
@@ -79,7 +76,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe("Sin log for mod");
     }
 
-    /// <summary>SIN-04 and SIN-05: members without Manage Messages see only their own log, privately.</summary>
+    /// <summary>Members without Manage Messages see only their own log, privately.</summary>
     [Fact]
     public async Task AMemberWithoutManageMessages_SeesOnlyTheirOwnLog_Privately()
     {
@@ -94,13 +91,12 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         other.Description.ShouldBe("You do not have permission to view other users' logs.");
     }
 
-    /// <summary>SIN-06.</summary>
     [Fact]
     public async Task WithNoSins_SaysSo()
         => (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description
             .ShouldBe("That user does not have any logs");
 
-    /// <summary>SIN-07: sins older than the auto-pardon window are left out.</summary>
+    /// <summary>Sins older than the auto-pardon window are left out, with a count of them at the end.</summary>
     [Fact]
     public async Task SinsOlderThanTheAutoPardonWindow_AreLeftOut()
     {
@@ -113,11 +109,10 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         log.ShouldContain($"**{recent.Id} : Warn**");
         log.ShouldNotContain($"**{old.Id} : Warn**");
-        // OQ-3: the older sins aren't hidden without a trace.
         log.ShouldEndWith("**Older than the auto-pardon window:** 1 warn. Use `show: Full` to list them.");
     }
 
-    /// <summary>OQ-3: show: Full lists every sin, a lapsed one struck through with when it lapsed.</summary>
+    /// <summary>show: Full lists every sin, a lapsed one struck through with when it lapsed.</summary>
     [Fact]
     public async Task ShowFull_ListsTheOlderSins_AsLapsed()
     {
@@ -135,7 +130,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         log.ShouldNotContain("Older than the auto-pardon window");
     }
 
-    /// <summary>OQ-3 as text: !sinlog all @user full, the words read ignoring case.</summary>
+    /// <summary>As text: !sinlog all @user full, the words read ignoring case.</summary>
     [Theory]
     [InlineData("!sinlog all {0} full")]
     [InlineData("!SinLog ALL {0} FULL")]
@@ -165,7 +160,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         show["choices"]!.AsArray().Select(choice => choice!["name"]!.GetValue<string>()).ShouldBe(["Recent", "Full"]);
     }
 
-    /// <summary>SIN-08: a pardoned sin is struck through and says who pardoned it.</summary>
+    /// <summary>A pardoned sin is struck through and says who pardoned it.</summary>
     [Fact]
     public async Task APardonedSin_IsStruckThrough_AndSaysWhoPardonedIt()
     {
@@ -189,8 +184,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     Defect 7 and Q8b: after a re-pardon by someone else, /SinLog still names the first moderator and date. Before
-    ///     spec 2.3 it showed the newest pardon's moderator with the oldest pardon's date.
+    ///     After a re-pardon by someone else, /SinLog still names the first moderator and date.
     /// </summary>
     [Fact]
     public async Task ARePardonedSin_StillNamesTheFirstModeratorAndDate()
@@ -220,7 +214,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldContain($"**Pardoned by: <@{this.Guild.Admin.Id}> on <t:{pardonedAt.ToUnixTimeSeconds()}:f>**");
     }
 
-    /// <summary>SIN-10: a sin without a reason shows a blank reason.</summary>
+    /// <summary>A sin without a reason shows a blank reason.</summary>
     [Fact]
     public async Task ASinWithoutAReason_SaysNoReasonGiven()
     {
@@ -230,7 +224,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldContain($"\tReason: No reason given\n\tModerator: <@{this.Guild.Moderator.Id}>\n");
     }
 
-    /// <summary>SIN-10: a sin with no known moderator shows System.</summary>
+    /// <summary>A sin with no known moderator shows System.</summary>
     [Fact]
     public async Task ASinWithNoKnownModerator_ShowsSystem()
     {
@@ -240,7 +234,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldContain("\tModerator: System\n");
     }
 
-    /// <summary>SIN-11: the invoker's own counts.</summary>
+    /// <summary>The invoker's own counts.</summary>
     [Fact]
     public async Task Mod_CountsTheModeratorsBansMutesWarnsAndKicks()
     {
@@ -256,7 +250,6 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         Fields(embed).ShouldBe([("Bans", "1"), ("Mutes", "0"), ("Warns", "2"), ("Kicks", "1")]);
     }
 
-    /// <summary>SIN-12.</summary>
     [Fact]
     public async Task Mod_ForAnotherModerator_CountsTheirActions()
     {
@@ -266,7 +259,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldContain(("Bans", "1"));
     }
 
-    /// <summary>SIN-13: a log long enough to need several pages should show them all.</summary>
+    /// <summary>A log long enough to need several pages shows them all, each still visible.</summary>
     [Fact]
     public async Task ALongLog_ShowsEveryPage()
     {
@@ -284,13 +277,11 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .Where(request => request.Method == HttpMethod.Post || request.Method == HttpMethod.Patch)
             .Select(request => request.Json?["embeds"]?[0]?["description"]?.ToString() ?? "")
             .ToList();
-        // Every page must still be visible, so the first sin's page can't have been overwritten by a later edit.
         visible.Count(page => page.Contains($"**{first.Id} : Warn**", StringComparison.Ordinal)).ShouldBe(1);
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal))
             .ShouldBeGreaterThan(0, "later pages should be follow-ups, not edits");
     }
 
-    /// <summary>SIN-14.</summary>
     [Fact]
     public async Task WithModerationDisabled_IsRefused()
     {

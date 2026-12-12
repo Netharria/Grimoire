@@ -18,8 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.UnitTests.Functional.PluralKit;
 
 /// <summary>
-///     Spec 1.5, sections 2 and 3.6: PluralKit&lt;RT&gt;'s window, retry and cap, and the delete log's fallback, against
-///     the fake.
+///     PluralKit&lt;RT&gt;'s window, retry and cap, and the delete log's fallback, against the fake.
 /// </summary>
 public sealed class PluralKitEffectTests
 {
@@ -124,8 +123,6 @@ public sealed class PluralKitEffectTests
         PluralKitErrors.ProblemOf((await this.Lookup(this.Fresh)).ShouldFail()).ShouldBeSome()
             .ShouldBe(PluralKitProblem.Unreadable);
     }
-
-    // ── The delete log's fallback (DeletedMessageLookup) ────────────────────────
 
     [Fact]
     public async Task ForADelete_AnOutage_IsLoggedAtInformation_AndAnsweredAsNotProxied()

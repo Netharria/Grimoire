@@ -14,7 +14,7 @@ using Npgsql;
 namespace Grimoire.Functional.Data;
 
 /// <summary>
-///     The live database capability: Dapper over the one pooled <see cref="NpgsqlDataSource" /> (spec 1.3). The only
+///     The live database capability: Dapper over the one pooled <see cref="NpgsqlDataSource" />. The only
 ///     runtime code that touches Npgsql. Every call passes the run's token, so shutdown cancels a running statement.
 /// </summary>
 internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseIO
@@ -61,7 +61,6 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
                         await session.Transaction.CommitAsync(token);
                         return result;
                     })),
-                // Disposing a transaction that wasn't committed rolls it back.
                 session => IO.liftAsync(async () =>
                 {
                     await session.DisposeAsync();

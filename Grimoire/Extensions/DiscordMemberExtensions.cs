@@ -21,8 +21,7 @@ public static class DiscordMemberExtensions
         public Nickname? GetNickname() => Nickname.CreateIfNotEmpty(member.Nickname);
 
         /// <summary>
-        ///     The avatar shown in this guild: the guild avatar if the member set one, else the global one. Avatars are
-        ///     stored per guild, and every writer stores this one form, so comparing them finds only real changes.
+        ///     The avatar shown in this guild: the guild avatar if the member set one, else the global one.
         /// </summary>
         [Pure]
         public AvatarFileName GetAvatarFileName() => AvatarFileName.Create(member.DisplayAvatarUrl);

@@ -15,7 +15,7 @@ public static class UserInfoEmbeds
 {
     public const string NotOnServer = "Not On Server";
 
-    /// <summary>The profile, then each section whose module is on, in today's order and wording.</summary>
+    /// <summary>The profile, then each section whose module is on.</summary>
     [System.Diagnostics.Contracts.Pure]
     public static DiscordEmbed Info(Profile profile, Option<NameHistory> names, Option<LevelSection> level,
         Option<SinCounts> sins)

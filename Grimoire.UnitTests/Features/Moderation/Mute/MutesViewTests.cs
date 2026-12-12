@@ -11,7 +11,7 @@ using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-/// <summary>/Mutes View marks the mutes that aren't on yet (spec 3.4, UX 7, OQ-6).</summary>
+/// <summary>/Mutes View marks the mutes that aren't on yet.</summary>
 public sealed class MutesViewTests
 {
     [Fact]

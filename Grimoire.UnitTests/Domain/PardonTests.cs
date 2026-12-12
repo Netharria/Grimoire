@@ -9,7 +9,7 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class PardonTests
 {
-    /// <summary>A reason's time is part of its key, so it is held as Postgres stores it (spec 2.3, section 3.1).</summary>
+    /// <summary>A reason's time is held as Postgres stores it, to the microsecond.</summary>
     [Fact]
     public void AReasonRow_IsTruncatedToTheMicrosecond()
     {

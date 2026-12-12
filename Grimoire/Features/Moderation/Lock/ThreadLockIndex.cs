@@ -14,9 +14,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>
-///     The locked threads of each guild and when each lock ends (spec 3.5, section 3.6, C6). In memory; the database is
-///     the record. Every writer (<c>/Lock</c>, <c>/Unlock</c>, the processor) updates it, and sharding puts a guild on
-///     one instance, as <c>BanHandoff</c> and the XP cooldown rely on.
+///     The locked threads of each guild and when each lock ends. In memory; the database is the record. Every writer
+///     (<c>/Lock</c>, <c>/Unlock</c>, the processor) updates it.
 /// </summary>
 public interface IThreadLockIO
 {
@@ -90,7 +89,7 @@ public abstract record GuildThreadLocks
         };
 }
 
-/// <summary>The live index: one <see cref="AtomHashMap{K,V}" /> of guilds (C6).</summary>
+/// <summary>The live index: one <see cref="AtomHashMap{K,V}" /> of guilds.</summary>
 public sealed class LiveThreadLockIO : IThreadLockIO
 {
     private readonly AtomHashMap<GuildId, GuildThreadLocks> _guilds = AtomHashMap<GuildId, GuildThreadLocks>();
@@ -115,7 +114,7 @@ public sealed class LiveThreadLockIO : IThreadLockIO
         });
 }
 
-/// <summary>"Is this thread locked?" for the enforcement, and the writers' updates (spec 3.5, section 3.6).</summary>
+/// <summary>"Is this thread locked?" for the enforcement, and the writers' updates.</summary>
 public static class ThreadLocks<RT>
     where RT : Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {

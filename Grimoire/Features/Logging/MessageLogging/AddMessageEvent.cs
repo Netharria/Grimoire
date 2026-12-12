@@ -21,8 +21,6 @@ public sealed partial class AddMessageEvent(
     public async Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
     {
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        // The bot's own posts are mostly logs. Saving them would log their purge as a delete, and that log would be
-        // purged and logged in turn, forever.
         if (args.Guild is null
             || args.Author.Id == sender.CurrentUser.Id
             || args.Message.MessageType is not DiscordMessageType.Default and not DiscordMessageType.Reply)
@@ -49,7 +47,6 @@ public sealed partial class AddMessageEvent(
                     {
                         Id = new AttachmentId(x.Id),
                         MessageId = new MessageId(args.Message.Id),
-                        // The full signed URL: the delete log downloads the file from it and re-uploads it.
                         AttachmentUrl = AttachmentUrl.Create(x.Url!)
                     })
             ],
@@ -72,12 +69,10 @@ public sealed partial class AddMessageEvent(
         {
             await dbContext.SaveChangesAsync();
         }
-        // A message already saved, as when the gateway replays events after a resume. Nothing is lost.
         catch (UniqueConstraintException)
         {
             LogNonUniqueMessage(this._logger);
         }
-        // Rethrown, so the event handler raises the alert a lost message deserves.
         catch (Exception ex)
         {
             LogOriginalMessageForDebugging(this._logger, args.Message.Content, ex);

@@ -20,9 +20,9 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Settings cache invalidation, section F of <c>docs/testing/09-cross-cutting.md</c> (XC-97 to XC-105). Each test
-///     reads a setting once so the cache holds it, changes it through a command, and checks the next read sees the
-///     change. XC-104 and XC-105 edit the database directly, as a SQL edit would.
+///     Settings cache invalidation. Each test reads a setting once so the cache holds it, changes it through a
+///     command, and checks the next read sees the change. The last two tests edit the database directly, as a SQL
+///     edit would.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -47,7 +47,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>XC-97: after the delete log moves, the next delete is logged in the new channel.</summary>
+    /// <summary>After the delete log moves, the next delete is logged in the new channel.</summary>
     [Fact]
     public async Task MovingTheDeleteLog_AppliesToTheNextDelete()
     {
@@ -62,7 +62,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this.WaitForDeleteLogInAsync(this.Guild.ModLog);
     }
 
-    /// <summary>XC-98: after /Mutes Set, both /Mute and the spam filter use the new role.</summary>
+    /// <summary>After /Mutes Set, both /Mute and the spam filter use the new role.</summary>
     [Fact]
     public async Task ChangingTheMuteRole_AppliesToTheNextMuteAndSpamMute()
     {
@@ -92,8 +92,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     }
 
     /// <summary>
-    ///     XC-100: when a thread lock expires, the processor takes it out of the index (spec 3.5, section 3.6), so the
-    ///     next post stays.
+    ///     When a thread lock expires, the processor takes it out of the index, so the next post stays.
     /// </summary>
     [Fact]
     public async Task AnExpiredThreadLock_StopsDeletingPostsAtOnce()
@@ -112,7 +111,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsMessageDelete(thread, second), _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>XC-101: a shorter auto-pardon window applies to the next /SinLog.</summary>
+    /// <summary>A shorter auto-pardon window applies to the next /SinLog.</summary>
     [Fact]
     public async Task ShorteningAutoPardon_HidesOlderSinsInTheNextSinLog()
     {
@@ -128,12 +127,11 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.RunSlashCommandAndWaitAsync("mod_settings", this.Guild.Admin, SlashOption.Subcommand("auto_pardon",
             SlashOption.Enum("duration_type", Duration.Days), SlashOption.Integer("duration_amount", 1)));
 
-        // Spec 3.6, OQ-3: the sin is no longer listed, only counted in the summary line.
         (await this.SinLogAsync()).Description.ShouldBe("Nothing inside the auto-pardon window.\n\n"
             + "**Older than the auto-pardon window:** 1 warn. Use `show: Full` to list them.");
     }
 
-    /// <summary>XC-102: moving the user command channel makes /Level public in the new one and private in the old.</summary>
+    /// <summary>Moving the user command channel makes /Level public in the new one and private in the old.</summary>
     [Fact]
     public async Task MovingTheUserCommandChannel_AppliesToTheNextLevel()
     {
@@ -149,7 +147,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "level", this.Guild.User1)).IsEphemeral.ShouldBeTrue();
     }
 
-    /// <summary>XC-104: a setting changed directly in the database is not seen until the bot restarts.</summary>
+    /// <summary>A setting changed directly in the database is not seen until the bot restarts.</summary>
     [Fact]
     public async Task ADirectDatabaseEdit_IsStaleUntilARestart()
     {
@@ -165,7 +163,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     }
 
     /// <summary>
-    ///     XC-105: after a direct database edit, setting the value the database already holds should still clear the
+    ///     After a direct database edit, setting the value the database already holds should still clear the
     ///     stale cache. Today the write is "not modified", returns before clearing the cache, and the old value stays.
     /// </summary>
     [Fact(Skip = "Fails: a not-modified write returns before RemoveAsync, so the stale cached value stays. KI-103")]

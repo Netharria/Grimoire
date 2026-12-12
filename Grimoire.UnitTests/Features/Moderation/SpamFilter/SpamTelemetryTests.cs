@@ -16,7 +16,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
-/// <summary>The spam filter's bounded tag values (spec 3.7, section 7).</summary>
+/// <summary>The spam filter's bounded tag values.</summary>
 public sealed class SpamTelemetryTests
 {
     [Fact]
@@ -59,7 +59,7 @@ public sealed class SpamTelemetryTests
     }
 }
 
-/// <summary>The spam filter's wording (spec 3.7, UX 2 to 4).</summary>
+/// <summary>The spam filter's wording.</summary>
 public sealed class SpamEmbedsTests
 {
     [Fact]

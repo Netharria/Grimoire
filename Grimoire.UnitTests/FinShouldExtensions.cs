@@ -9,7 +9,7 @@ using LanguageExt;
 
 namespace Grimoire.TestShared;
 
-/// <summary>Assertions on <c>Fin</c>, <c>Validation</c> and settings writes (spec 1.1).</summary>
+/// <summary>Assertions on <c>Fin</c>, <c>Validation</c> and settings writes.</summary>
 public static class FinShouldExtensions
 {
     extension<T>(Fin<T> fin)
@@ -73,7 +73,7 @@ public static class FinShouldExtensions
 
         public T ShouldBeSaved() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Saved>().Value;
 
-        /// <summary>The write found the value already set, so nothing was stored. It carries no wording (DD-10).</summary>
+        /// <summary>The write found the value already set, so nothing was stored. It carries no wording.</summary>
         public void ShouldBeUnchanged() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Unchanged>();
     }
 

@@ -11,8 +11,6 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class ModerationReasonTests
 {
-    // ── Empty / whitespace ────────────────────────────────────────────────────
-
     [Fact]
     public void Create_Empty_IsInvalid()
         => ModerationReason.Create(string.Empty)
@@ -26,8 +24,6 @@ public sealed class ModerationReasonTests
             .ShouldBeOfType<Invalid>().Message.ShouldBe("Reason must be 1\u20131000 non-whitespace characters.");
     }
 
-    // ── Length ────────────────────────────────────────────────────────────────
-
     [Fact]
     public void Create_ExactlyMaxLength_IsValid()
         => ModerationReason.Create(new string('a', 1000))
@@ -40,8 +36,6 @@ public sealed class ModerationReasonTests
         result.ShouldFail()
             .ShouldBeOfType<Invalid>().Message.ShouldBe("Reason must be 1\u20131000 non-whitespace characters.");
     }
-
-    // ── Happy paths ───────────────────────────────────────────────────────────
 
     [Fact]
     public void Create_ValidReason_SucceedsWithTrimmedValue()
@@ -57,13 +51,11 @@ public sealed class ModerationReasonTests
         reason.ToString().ShouldBe("bad behaviour");
     }
 
-    // Trimmed length is still checked — 1000 spaces + 1001 real chars should fail.
+    /// <summary>The length is checked after trimming: 1001 characters with spaces around them are too long.</summary>
     [Fact]
     public void Create_PaddedBeyondMaxLength_IsInvalid()
         => ModerationReason.Create("   " + new string('a', 1001) + "   ")
             .ShouldFail().ShouldBeOfType<Invalid>();
-
-    // ── CreateIfNotNull ───────────────────────────────────────────────────────
 
     [Fact]
     public void CreateIfNotNull_Null_SucceedsWithNoReason()

@@ -44,22 +44,16 @@ public sealed partial class TextCustomCommandProcessor(
                 ? Success<Error, (DiscordMember Member, string[] Args)>((x.Member, parsedArgs))
                 : new Invalid("Message is not a command"))
             .Bind(x => CustomCommandName.Create(x.Args[0]).Map(name => (x.Member, Name: name, x.Args)))
-            // The bot's own command of that name runs instead, as a text command. Learn refuses these names, but a
-            // command saved before that check, or before the bot command existed, must not answer as well (KI-85).
             .Bind(x => commands.IsBuiltInCommandName(x.Name.Value)
                 ? new Invalid("A bot command has this name")
                 : Success<Error, (DiscordMember Member, CustomCommandName Name, string[] Args)>(x))
             .ToFin()
             .BindAsync(x => FetchCommandAsync(x.Member, x.Name, x.Args))
-            // A use counts once the reply is out, so a refused or empty reply isn't counted, and a failed count
-            // can't stop the reply.
             .TapAsync(async cmd =>
             {
                 if (await this.SendCommandResponseAsync(cmd, sender, eventArgs))
                     await dbContextFactory.RecordCommandUsageAsync(cmd.Name, cmd.Member.GetGuildId(), cmd.Member.GetUserId());
             })
-            // Most messages are not commands and fail before the lookup; the lookups worth knowing about are logged
-            // where they fail, in FetchCommandAsync.
             .Match(
                 _ => Task.CompletedTask,
                 _ => Task.CompletedTask);
@@ -109,7 +103,6 @@ public sealed partial class TextCustomCommandProcessor(
                         && cmd.Args.Length > 1
             ? await ResolveSnowflake(cmd.Args[1], sender, eventArgs.Guild)
             : null;
-        // The first word after the name is the mention only if it resolved to one; otherwise it's part of the message.
         var message = string.Join(' ', cmd.Args.Skip(snowflake is not null ? 2 : 1));
         if (GetCustomCommand.RenderContent(cmd.Response, snowflake, message, eventArgs.Guild.Id) is not { } content)
             return false;
@@ -122,7 +115,6 @@ public sealed partial class TextCustomCommandProcessor(
         }
         catch (UnauthorizedException)
         {
-            // Expected when the bot cannot post in that channel: tell the moderators rather than raising an error.
             LogSendForbidden(logger, cmd.Name.Value, eventArgs.Guild.Id, eventArgs.Channel.Id);
             await issueReporter.ReportAsync(GuildIssueCatalog.CannotSendInChannel(
                 new GuildId(eventArgs.Guild.Id), new ChannelId(eventArgs.Channel.Id)));
@@ -131,7 +123,6 @@ public sealed partial class TextCustomCommandProcessor(
         catch (BadRequestException exception) when (exception.Code == EmptyMessageCode
                                                     && cmd.Response is EmbedCustomCommand)
         {
-            // Without Embed Links, Discord drops the embed and refuses the then-empty message (KI-84).
             LogEmbedForbidden(logger, cmd.Name.Value, eventArgs.Guild.Id, eventArgs.Channel.Id);
             await issueReporter.ReportAsync(GuildIssueCatalog.CannotEmbedInChannel(
                 new GuildId(eventArgs.Guild.Id), new ChannelId(eventArgs.Channel.Id)));

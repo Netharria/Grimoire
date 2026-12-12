@@ -11,8 +11,7 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Features.Moderation;
 
 /// <summary>
-///     The ported moderation actions' values (spec 3.3), on <see cref="CallFixture" />'s guild: a target, and the mute
-///     role at 40.
+///     The moderation actions' values, on <see cref="CallFixture" />'s guild: a target, and the mute role at 40.
 /// </summary>
 internal static class ModerationFixture
 {

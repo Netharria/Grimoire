@@ -20,8 +20,8 @@ public sealed record Attachment
 }
 
 /// <summary>
-///     An attachment's full URL, signed by Discord, so the file can be downloaded later. Rows saved before full URLs
-///     were stored hold only the file name.
+///     An attachment's full URL, signed by Discord, from which the file can be downloaded. Some stored rows hold only
+///     the file name.
 /// </summary>
 public readonly record struct AttachmentUrl
 {
@@ -32,9 +32,7 @@ public readonly record struct AttachmentUrl
 
     public string Value { get; }
 
-    /// <summary>
-    ///     Stored rows and Discord's own data are both trusted as they come, so there's nothing to validate.
-    /// </summary>
+    /// <summary>Wraps the value as given, without validating it.</summary>
     public static AttachmentUrl Create(string value) => new(value);
 
     public override string ToString() => Value;

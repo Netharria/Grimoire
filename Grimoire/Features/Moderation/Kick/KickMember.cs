@@ -20,7 +20,7 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.Kick;
 
-/// <summary><c>/Kick</c>: the shell (spec 3.3). It copies what the core needs and hands it to the runner.</summary>
+/// <summary><c>/Kick</c>: the shell. It copies what the core needs and hands it to the runner.</summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequireUserGuildPermissions(DiscordPermission.KickMembers)]
@@ -44,7 +44,7 @@ internal sealed class Kick(CommandRunner runner)
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record KickInput(ModeratorCallInput Call, MemberSnapshot Target, string? Reason);
 
-/// <summary>A kick that may go ahead (spec 3.3, section 3.1). Only <see cref="Validate" /> makes one.</summary>
+/// <summary>A kick that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record KickRequest
 {
     private KickRequest(ModeratorCall call, MemberSnapshot target, Option<ModerationReason> reason)
@@ -58,7 +58,7 @@ public sealed record KickRequest
     public MemberSnapshot Target { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call, not self (Q32), the optional reason (Q30).</summary>
+    /// <summary>Pure and applicative: the call, not self, the optional reason.</summary>
     public static Validation<Error, KickRequest> Validate(Invocation invocation, KickInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.User.Id, "kick"),
@@ -68,8 +68,8 @@ public sealed record KickRequest
 }
 
 /// <summary>
-///     Everything <c>/Kick</c> does, in order (spec 3.3, section 2.3): the rank check, the DM while the bot can still
-///     reach them, the kick, then the sin. The kick comes before the sin, so a refused kick records nothing.
+///     Everything <c>/Kick</c> does, in order: the rank check, the DM while the bot can still reach them, the kick,
+///     then the sin. The kick comes before the sin, so a refused kick records nothing.
 /// </summary>
 public static class KickMember<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,

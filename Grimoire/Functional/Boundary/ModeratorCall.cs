@@ -12,7 +12,7 @@ using LanguageExt;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>
-///     Who is acting, in which guild, and when: where every command a moderator or admin runs starts (spec 3.5b).
+///     Who is acting, in which guild, and when: where every command a moderator or admin runs starts.
 ///     Only <see cref="Of" /> makes one, so a request holding one is in a guild. It doesn't authorize: the command's
 ///     check attributes decide who may run it.
 /// </summary>
@@ -36,12 +36,14 @@ public sealed record ModeratorCall
     public ActingMembers Acting { get; }
 
     /// <summary>
-    ///     The invocation's time, to the microsecond: the row's, the reply's and the log's. Discord's times count
-    ///     milliseconds, so the rounding only matters to a key compared with what Postgres stored.
+    ///     The invocation's time, truncated to the microsecond: the row's, the reply's and the log's.
     /// </summary>
     public DateTimeOffset At { get; }
 
-    /// <summary>The guild: [RequireGuild] makes the failure unreachable; the check keeps each Validate total.</summary>
+    /// <summary>
+    ///     The call in the invocation's guild. Fails with <see cref="Invalid" /> (<see cref="NotInAGuild" />) outside
+    ///     a guild, which <c>[RequireGuild]</c> makes unreachable.
+    /// </summary>
     [Pure]
     public static Validation<Error, ModeratorCall> Of(Invocation invocation, ModeratorCallInput input) =>
         invocation.Guild.Match(
@@ -58,8 +60,8 @@ public sealed record ModeratorCallInput(ActingMembers Acting, string GuildName)
 }
 
 /// <summary>
-///     Who is acting, as a command's shell copied it (spec 3.3, section 3.2): the invoker and the bot as members, and
-///     the guild's owner. All three are in DSharpPlus's cache, so copying them costs no request.
+///     Who is acting, as a command's shell copied it: the invoker and the bot as members, and the guild's owner. All
+///     three are in DSharpPlus's cache: copying them costs no request.
 /// </summary>
 public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, UserId Owner)
 {
@@ -69,7 +71,7 @@ public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, U
     /// <summary>The invoker as a sin's actor.</summary>
     public ModerationActor.Moderator Actor => new(this.Moderator);
 
-    /// <summary>The invoker's username, for an audit-log reason, which shows a mention as a raw id.</summary>
+    /// <summary>The invoker's username, for an audit-log reason.</summary>
     public string ModeratorName => this.Invoker.User.Username.Value;
 
     public static ActingMembers From(CommandContext ctx) =>
@@ -78,7 +80,7 @@ public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, U
             new UserId(ctx.RequiredGuild.OwnerId));
 }
 
-/// <summary>What Discord lets the bot do by its rank (spec 3.5b). Pure.</summary>
+/// <summary>What Discord lets the bot do by its rank. Pure.</summary>
 public static class BotRank
 {
     /// <summary>Discord refuses a role at or above the bot's highest role.</summary>

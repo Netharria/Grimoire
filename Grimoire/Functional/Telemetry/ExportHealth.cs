@@ -14,10 +14,9 @@ using ILogger = Microsoft.Extensions.Logging.ILogger;
 namespace Grimoire.Functional.Telemetry;
 
 /// <summary>
-///     Says when telemetry is being lost (spec 1.6, section 3.10). The OpenTelemetry SDK reports dropped data and
-///     failed exports only through its own EventSources; this listens to their warnings and writes each kind to the
-///     log at most once a minute. The console, and so App Platform's runtime logs, always has it, even while the
-///     export itself is what's failing.
+///     Says when telemetry is being lost. Listens to the warnings of the OpenTelemetry SDK's EventSources, which
+///     report dropped data and failed exports, and writes each kind to the log at most once a minute. The console,
+///     and so App Platform's runtime logs, always has it, even while the export itself is what's failing.
 /// </summary>
 internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimeProvider time)
     : EventListener, IHostedService
@@ -41,7 +40,6 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
 
     protected override void OnEventWritten(EventWrittenEventArgs eventData)
     {
-        // The listener can be called before the primary constructor's parameters are usable.
         if (logger is null || time is null || eventData.Level > EventLevel.Warning)
             return;
 

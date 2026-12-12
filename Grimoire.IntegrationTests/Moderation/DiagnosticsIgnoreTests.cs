@@ -14,8 +14,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Diagnostics Ignore Add|Remove|View</c>, cases DIAG-51 to DIAG-70 in
-///     <c>docs/testing/04-spamfilter-diagnostics.md</c>. The basic add, remove and view cases are in
+///     <c>/Diagnostics Ignore Add|Remove|View</c>. The basic add, remove and view cases are in
 ///     <see cref="DiagnosticsTests" />; these cover the mixed inputs, the gates, the list's limits and failures.
 /// </summary>
 [Collection("Test collection")]
@@ -40,7 +39,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>DIAG-51: one item gets the singular reply, one row and a mod log line.</summary>
+    /// <summary>One item gets the singular reply, one row and a mod log line.</summary>
     [Fact]
     public async Task Add_OfOneItem_SaysIs_AndStoresOneRow()
     {
@@ -56,7 +55,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>DIAG-53: @everyone is skipped, the rest is added, and the reply says how many were skipped.</summary>
+    /// <summary>@everyone is skipped, the rest is added, and the reply says how many were skipped.</summary>
     [Fact]
     public async Task Add_WithEveryoneAmongOthers_SkipsIt_AndSaysSo()
     {
@@ -69,7 +68,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
             .ShouldBe(new RoleId(this.Guild.ModeratorRoleId));
     }
 
-    /// <summary>DIAG-55: only what isn't ignored yet is added and named.</summary>
+    /// <summary>Only what isn't ignored yet is added and named.</summary>
     [Fact]
     public async Task Add_WithOneAlreadyIgnored_AddsAndNamesOnlyTheNewOne()
     {
@@ -83,7 +82,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
             .ShouldBe([this.Guild.User1.Id, this.Guild.Higher.Id], ignoreOrder: true);
     }
 
-    /// <summary>DIAG-56: the same member twice in one call is added once.</summary>
+    /// <summary>The same member twice in one call is added once.</summary>
     [Fact]
     public async Task Add_OfTheSameMemberTwice_AddsItOnce()
     {
@@ -94,7 +93,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await this.StoredAsync()).Count.ShouldBe(1);
     }
 
-    /// <summary>DIAG-57: an Administrator role is accepted and saved, though the report lists it only once.</summary>
+    /// <summary>An Administrator role is accepted and saved, though the report lists it only once.</summary>
     [Fact]
     public async Task Add_OfAnAdministratorRole_IsAccepted()
     {
@@ -104,7 +103,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await this.StoredAsync()).Single().ShouldBeOfType<DiagnosticsTarget.Role>().Id.ShouldBe(new RoleId(this.Guild.AdminRoleId));
     }
 
-    /// <summary>DIAG-60: removing only @everyone is a private warning, with no mod log.</summary>
+    /// <summary>Removing only @everyone is a private warning, with no mod log.</summary>
     [Fact]
     public async Task Remove_OfOnlyEveryone_Warns()
     {
@@ -115,7 +114,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>DIAG-62: an empty list shows None for both.</summary>
+    /// <summary>An empty list shows None for both.</summary>
     [Fact]
     public async Task View_OfAnEmptyList_ShowsNoneForBoth()
     {
@@ -125,7 +124,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         Fields(view).ShouldBe(new Dictionary<string, string> { ["Roles"] = "None", ["Members"] = "None" });
     }
 
-    /// <summary>DIAG-63 and DIAG-64: every Ignore subcommand needs Manage Guild and the Moderation module.</summary>
+    /// <summary>Every Ignore subcommand needs Manage Guild and the Moderation module.</summary>
     [Theory]
     [InlineData("add", "permission")]
     [InlineData("remove", "permission")]
@@ -149,8 +148,8 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     }
 
     /// <summary>
-    ///     DIAG-67 (KI-62): a deleted role can't be picked in Remove, so when Discord deletes an ignored role it is taken
-    ///     off the list, and the mod log is told. Other ignored items stay.
+    ///     When Discord deletes an ignored role it is taken off the list, and the mod log is told. Other ignored items
+    ///     stay.
     /// </summary>
     [Fact]
     public async Task AnIgnoredRoleDeletedInDiscord_IsTakenOffTheList_AndTheModLogTold()
@@ -171,7 +170,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>KI-62: deleting a role that isn't ignored changes nothing and posts nothing.</summary>
+    /// <summary>Deleting a role that isn't ignored changes nothing and posts nothing.</summary>
     [Fact]
     public async Task DeletingARoleThatIsNotIgnored_PostsNothing()
     {
@@ -189,7 +188,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     }
 
     /// <summary>
-    ///     DIAG-68 (KI-62): with more ignored roles than fit in one field, View splits them between mentions into
+    ///     With more ignored roles than fit in one field, View splits them between mentions into
     ///     "Roles (continued)" fields, so every mention is whole and none is left out.
     /// </summary>
     [Fact]
@@ -214,7 +213,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
             .ShouldBe(roles.Cast<DiagnosticsTarget.Role>().Select(role => $"<@&{role.Id.Value}>"), ignoreOrder: true);
     }
 
-    /// <summary>DIAG-69: when the list can't be saved, Add says so privately and logs nothing.</summary>
+    /// <summary>When the list can't be saved, Add says so privately and logs nothing.</summary>
     [Fact]
     public async Task Add_WhenTheListCannotBeSaved_SaysSoPrivately()
     {
@@ -230,7 +229,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await this.StoredAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>DIAG-70: each guild has its own list.</summary>
+    /// <summary>Each guild has its own list.</summary>
     [Fact]
     public async Task View_InAnotherGuild_ShowsThatGuildsList()
     {
@@ -252,7 +251,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         => this._bot.RunSlashCommandAndWaitAsync("diagnostics", this.Guild.Admin,
             SlashOption.Group("ignore", SlashOption.Subcommand(subcommand, items)));
 
-    /// <summary>The ignore list in the stored document, read past the cache (spec 2.5).</summary>
+    /// <summary>The ignore list in the stored document, read past the cache.</summary>
     private async Task<IReadOnlySet<DiagnosticsTarget>> StoredAsync()
     {
         await using var context = database.CreateSettingsDbContext();

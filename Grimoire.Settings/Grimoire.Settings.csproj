@@ -18,7 +18,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared with Grimoire.Data, which this project doesn't reference. -->
     <Compile Include="..\Grimoire.Data\Conventions\StronglyTypedIdConventions.cs" Link="Conventions\StronglyTypedIdConventions.cs"/>
     <Compile Include="..\Grimoire.Data\Conventions\EntitySetConventions.cs" Link="Conventions\EntitySetConventions.cs"/>
   </ItemGroup>

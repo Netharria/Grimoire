@@ -11,8 +11,8 @@ using Grimoire.Functional.Discord;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     A guild for any moderator command's tests (spec 3.5b): an owner, the bot at position 50 and a moderator at 20,
-///     who runs the command. <see cref="Call" /> is what a shell copies.
+///     A guild for any moderator command's tests: an owner, the bot at position 50 and a moderator at 20, who runs
+///     the command. <see cref="Call" /> is what a shell copies.
 /// </summary>
 internal static class CallFixture
 {

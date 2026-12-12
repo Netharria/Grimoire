@@ -46,7 +46,7 @@ public static class Boundary<RT> where RT : Has<Eff<RT>, ILogIO>
             .FirstOrDefault(exception => exception.IsSome);
 }
 
-/// <summary>The guild-issue half of a Discord refusal, shared by the three boundaries (spec 1.4, section 3.7).</summary>
+/// <summary>The guild-issue half of a Discord refusal, shared by the three boundaries.</summary>
 public static class BotRefusals<RT>
     where RT : Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, ITelemetryIO>
 {

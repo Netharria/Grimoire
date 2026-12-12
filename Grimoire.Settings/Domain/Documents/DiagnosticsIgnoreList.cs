@@ -12,7 +12,7 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>A role or member the moderation diagnostics can leave out (DD-8's diagnostics equivalent).</summary>
+/// <summary>A role or member the moderation diagnostics can leave out.</summary>
 public abstract record DiagnosticsTarget
 {
     private DiagnosticsTarget() { }
@@ -24,7 +24,7 @@ public abstract record DiagnosticsTarget
 
 /// <summary>
 ///     The roles and members the moderation diagnostics leave out, for example moderators who are expected to be able
-///     to speak in locked channels (C14, spec 2.5).
+///     to speak in locked channels.
 /// </summary>
 public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreList>
 {
@@ -35,10 +35,7 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
     public static DiagnosticsIgnoreList Empty { get; } = new();
     public static Module Module => Module.Moderation;
 
-    /// <remarks>
-    ///     <c>Enumerable.Select</c>, not <c>Set.Select</c>, which would build another sorted set of targets, and
-    ///     targets have no order.
-    /// </remarks>
+    /// <summary>Every ignored role and member, as an unordered set.</summary>
     [JsonIgnore]
     public IReadOnlySet<DiagnosticsTarget> Targets
         => Enumerable.Select(this.Roles, DiagnosticsTarget (id) => new DiagnosticsTarget.Role(id))

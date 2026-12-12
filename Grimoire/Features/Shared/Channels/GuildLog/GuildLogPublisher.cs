@@ -19,9 +19,8 @@ namespace Grimoire.Features.Shared.Channels.GuildLog;
 
 /// <summary>Posts the messages queued on <see cref="GuildLog" /> to each guild's configured log channel.</summary>
 /// <remarks>
-///     The post goes through the Discord edge (spec 1.4) and isn't retried (Q25): a 502 may come after Discord already
-///     posted it, and a retry would post it twice. So one failed post loses that log only, and the single reader moves
-///     straight on instead of holding every guild's logs for the length of a retry (defect 11).
+///     The post goes through <c>Discord&lt;RT&gt;</c> and isn't retried: one failed post loses that log only, and the
+///     single reader moves straight on.
 /// </remarks>
 public sealed partial class GuildLogPublisher(
     GuildLog queue,
@@ -41,7 +40,6 @@ public sealed partial class GuildLogPublisher(
             {
                 await this.TracedAsync(message, origin, cancellationToken);
             }
-            // Only shutdown may end the loop.
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 break;
@@ -53,7 +51,7 @@ public sealed partial class GuildLogPublisher(
     }
 
     /// <summary>
-    ///     One root span per post, linked to the span that queued it (spec 1.6, section 3.7). Its outcome counts
+    ///     One root span per post, linked to the span that queued it. Its outcome counts
     ///     <c>grimoire.guildlog.posts</c>.
     /// </summary>
     private async Task TracedAsync(GuildLogMessage message, ActivityContext? origin,
@@ -72,7 +70,6 @@ public sealed partial class GuildLogPublisher(
     /// <returns>The post's outcome, for its span: "Success", "Off", or the error's case and tags.</returns>
     private async Task<SpanEnd> PublishAsync(GuildLogMessage message, CancellationToken cancellationToken)
     {
-        // Checked again here: the setting can change while the message waits in the queue.
         if (!await settingsModule.IsModuleEnabled(message.Type.GetLogTypeModule(), message.Guild, cancellationToken)
                 .OrDefaultDuringMigration(false))
             return SpanResult.Succeeded(Off);
@@ -81,8 +78,6 @@ public sealed partial class GuildLogPublisher(
                 .OrNullDuringMigration() is not { } logChannel)
             return SpanResult.Succeeded(Off);
 
-        // No token: DSharpPlus's send can't be cancelled anyway, and registering on the service's stopping token
-        // races the host disposing it at shutdown (ObjectDisposedException). Shutdown is still seen below.
         using var envIO = EnvIO.New();
         var posted = await Discord<GrimoireRuntime>.SendMessage(logChannel, message.Message)
             .RunAsync(new GrimoireRuntime(env), envIO);
@@ -94,8 +89,6 @@ public sealed partial class GuildLogPublisher(
                 break;
             case Fin<MessageId>.Succ:
                 break;
-            // The guild hears why its logs are lost. The daily throttle stops this looping when the channel the bot
-            // can't post in is the mod log itself.
             case Fin<MessageId>.Fail(NotFound):
                 this.Report(GuildIssueCatalog.LogChannelMissing(message.Guild, message.Type, logChannel),
                     cancellationToken);
@@ -122,8 +115,7 @@ public sealed partial class GuildLogPublisher(
     private const string Off = "Off";
 
     /// <summary>
-    ///     Reports without waiting: the report is posted through this same queue, and if the queue were full, waiting
-    ///     for room would wait on this loop, the only reader.
+    ///     Reports the issue without waiting for it to be queued; a failed report is logged.
     /// </summary>
     private void Report(GuildIssue issue, CancellationToken cancellationToken)
         => _ = issueReporter.ReportAsync(issue, cancellationToken).ContinueWith(
@@ -167,7 +159,7 @@ public sealed partial class GuildLogPublisher(
         "A guild log post was stopped by shutdown. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
     private static partial void LogShutdown(ILogger logger, GuildId guildId, GuildLogType guildLogType, string reason);
 
-    /// <summary>Message log posts quote message content, so they are deleted after a while; the rest are kept.</summary>
+    /// <summary>Message log posts are deleted after a while; the rest are kept.</summary>
     private static bool ShouldPurgeMessageAfterInterval(GuildLogType guildLogType)
         => guildLogType is GuildLogType.BulkMessageDeleted or GuildLogType.MessageEdited or GuildLogType.MessageDeleted;
 

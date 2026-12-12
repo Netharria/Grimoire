@@ -18,8 +18,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // ── Phase 1: SinReasonHistory ────────────────────────────────────────────
-            // Create the table BEFORE migrating reasons so the INSERT can reference it.
             migrationBuilder.CreateTable(
                 name: "SinReasonHistory",
                 columns: table => new
@@ -40,7 +38,6 @@ namespace Grimoire.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
-            // Migrate existing non-empty reasons before Sins.Reason is dropped.
             migrationBuilder.Sql("""
                 INSERT INTO "SinReasonHistory" ("SinId", "SetAt", "Reason", "ModeratorId")
                 SELECT "Id", "SinOn", "Reason", "ModeratorId"
@@ -52,10 +49,6 @@ namespace Grimoire.Migrations
                 name: "Reason",
                 table: "Sins");
 
-            // ── Phase 2 (removed by spec 2.3): pardons keep main's key, SinId (Q8). GrimoireSchema adds their
-            // reason history.
-
-            // ── Phase 3: Trackers / Mutes FK ─────────────────────────────────────────
             migrationBuilder.DropForeignKey(
                 name: "FK_Mutes_Sins_SinId",
                 table: "Mutes");
@@ -63,8 +56,6 @@ namespace Grimoire.Migrations
             migrationBuilder.DropTable(
                 name: "Trackers");
 
-            // ── Phase 4: CustomCommands / CustomCommandsRole redesign ─────────────────
-            // Add new columns with safe defaults BEFORE backfilling data.
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "CreatedAt",
                 table: "CustomCommands",
@@ -109,15 +100,12 @@ namespace Grimoire.Migrations
                 nullable: false,
                 defaultValue: "");
 
-            // Backfill CustomCommands from the old IsEmbedded flag.
             migrationBuilder.Sql("""
                 UPDATE "CustomCommands"
                 SET "CreatedAt"   = NOW(),
                     "CommandType" = CASE WHEN "IsEmbedded" THEN 'Embed' ELSE 'Text' END;
                 """);
 
-            // Backfill CustomCommandsRole. A restricted command's roles were the only ones allowed to use it; an
-            // unrestricted command's roles were the ones denied it (main's GetCustomCommand.IsUserAuthorized).
             migrationBuilder.Sql("""
                 UPDATE "CustomCommandsRole" AS ccr
                 SET "Name"      = ccr."CustomCommandName",
@@ -128,8 +116,6 @@ namespace Grimoire.Migrations
                   AND cc."GuildId" = ccr."GuildId";
                 """);
 
-            // Swap PKs and rebuild the FK (order: drop FK → drop PKs → drop stale columns →
-            // add new PKs → add new FK).
             migrationBuilder.DropForeignKey(
                 name: "FK_CustomCommandsRole_CustomCommands_CustomCommandName_GuildId",
                 table: "CustomCommandsRole");
@@ -204,9 +190,6 @@ namespace Grimoire.Migrations
                 principalColumns: new[] { "Name", "GuildId", "CreatedAt" },
                 onDelete: ReferentialAction.Cascade);
 
-            // ── Phase 5: MessageHistory ──────────────────────────────────────────────
-            // Action stays an integer here: GrimoireSchema turns it into the Discriminator strings in the same
-            // rewrite as the bigint ids (Q9, spec 2.3), so the table is written once and never UPDATEd as a whole.
             migrationBuilder.AlterColumn<DateTimeOffset>(
                 name: "TimeStamp",
                 table: "MessageHistory",
@@ -226,8 +209,6 @@ namespace Grimoire.Migrations
                 table: "MessageHistory",
                 newName: "ModeratorId");
 
-            // ── Phase 6: ProxiedMessages NOT NULL enforcement ──────────────────────────
-            // Delete rows with null values BEFORE enforcing the NOT NULL constraint.
             migrationBuilder.Sql("""
                 DELETE FROM "ProxiedMessages"
                 WHERE "SystemId" IS NULL OR "MemberId" IS NULL;
@@ -257,8 +238,6 @@ namespace Grimoire.Migrations
                 oldMaxLength: 256,
                 oldNullable: true);
 
-            // ── Phase 7: XpHistory restructuring ──────────────────────────────────────
-            // Drop FKs that were never removed from the DB but are gone from the model.
             migrationBuilder.DropForeignKey(
                 name: "FK_XpHistory_Guilds_GuildId",
                 table: "XpHistory");
@@ -271,7 +250,6 @@ namespace Grimoire.Migrations
                 name: "FK_XpHistory_Members_UserId_GuildId",
                 table: "XpHistory");
 
-            // Drop indexes that were never removed from the DB but are gone from the model.
             migrationBuilder.DropIndex(
                 name: "IX_XpHistory_AwarderId_GuildId",
                 table: "XpHistory");
@@ -280,9 +258,6 @@ namespace Grimoire.Migrations
                 name: "IX_XpHistory_GuildId",
                 table: "XpHistory");
 
-            // Data cleanup: Type is still INTEGER at this point.
-            // Old enum: 0=Earned, 1=Awarded, 2=Reclaimed, 3=Migrated, 4=Created
-            // Fail fast if any Awarded row is missing its AwarderId.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -297,25 +272,18 @@ namespace Grimoire.Migrations
                 END $$;
                 """);
 
-            // Null out stale AwarderId values on rows that have no moderator. Reclaimed rows keep theirs: main's
-            // ReclaimUserXp stored who took the XP there, and ReclaimedXp.ModeratorId reads it back.
             migrationBuilder.Sql("""
                 UPDATE "XpHistory"
                 SET "AwarderId" = NULL
                 WHERE "Type" NOT IN (1, 2) AND "AwarderId" IS NOT NULL;
                 """);
 
-            // Delete Created rows (zero-XP user-join records, no longer used).
             migrationBuilder.Sql("""DELETE FROM "XpHistory" WHERE "Type" = 4;""");
-
-            // Type stays an integer here, and the index is built after the rewrite: GrimoireSchema converts Type
-            // in the same ALTER TABLE as the bigint ids, so the table is rewritten once (Q9, spec 2.3).
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // ── Phase 7 reversal: XpHistory ───────────────────────────────────────────
             migrationBuilder.CreateIndex(
                 name: "IX_XpHistory_AwarderId_GuildId",
                 table: "XpHistory",
@@ -350,7 +318,6 @@ namespace Grimoire.Migrations
                 principalColumns: new[] { "UserId", "GuildId" },
                 onDelete: ReferentialAction.Cascade);
 
-            // ── Phase 6 reversal: ProxiedMessages ─────────────────────────────────────
             migrationBuilder.AlterColumn<string>(
                 name: "SystemId",
                 table: "ProxiedMessages",
@@ -371,7 +338,6 @@ namespace Grimoire.Migrations
                 oldType: "character varying(256)",
                 oldMaxLength: 256);
 
-            // ── Phase 5 reversal: MessageHistory ──────────────────────────────────────
             migrationBuilder.RenameColumn(
                 name: "ModeratorId",
                 table: "MessageHistory",
@@ -391,7 +357,6 @@ namespace Grimoire.Migrations
                 oldClrType: typeof(DateTimeOffset),
                 oldType: "timestamp with time zone");
 
-            // ── Phase 4 reversal: CustomCommands ──────────────────────────────────────
             migrationBuilder.DropForeignKey(
                 name: "FK_CustomCommandsRole_CustomCommands_Name_GuildId_CreatedAt",
                 table: "CustomCommandsRole");
@@ -516,9 +481,6 @@ namespace Grimoire.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Restrict);
 
-            // ── Phase 3 reversal: nothing (Trackers already recreated above) ──────────
-
-            // ── Phase 1 reversal: SinReasonHistory ───────────────────────────────────
             migrationBuilder.DropTable(
                 name: "SinReasonHistory");
 

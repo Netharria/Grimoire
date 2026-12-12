@@ -12,11 +12,9 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Kick</c> through the real host, cases MOD-43 to MOD-56 in <c>docs/testing/02-moderation-actions.md</c>. Since
-///     spec 3.3 these are the C7 smoke test, the registration and DSharpPlus checks; the rules are unit tests
-///     (<c>KickMemberTests</c>, <c>ModerationRankTests</c>). Kick takes a
-///     <c>DiscordMember</c>, which DSharpPlus resolves from the interaction, so KI-19 doesn't apply. The fake refuses
-///     kicks of anyone ranked at or above the bot, as Discord does. MOD-56 (rejoining) is Discord's behaviour.
+///     <c>/Kick</c> through the real host: the smoke test, the registration and DSharpPlus checks; the rules are unit
+///     tests (<c>KickMemberTests</c>, <c>ModerationRankTests</c>). Kick takes a <c>DiscordMember</c>, which DSharpPlus
+///     resolves from the interaction. The fake refuses kicks of anyone ranked at or above the bot, as Discord does.
 /// </summary>
 [Collection("Test collection")]
 public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -48,7 +46,7 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     The C7 smoke test for <c>/Kick</c> (MOD-43): the kick, the sin, the reply, the same embed in the mod log, and
+    ///     The smoke test for <c>/Kick</c>: the kick, the sin, the reply, the same embed in the mod log, and
     ///     a DM sent before the kick.
     /// </summary>
     [Fact]
@@ -81,13 +79,13 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-45: Discord's client enforces the reason length.</summary>
+    /// <summary>Discord's client enforces the reason length.</summary>
     [Fact]
     public void Kick_ReasonIsRegisteredWithAThousandCharacterLimit()
         => this._bot.Rest.RegisteredCommands["kick"]["options"]!.AsArray()
             .Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!.GetValue<int>().ShouldBe(1000);
 
-    /// <summary>MOD-46 and MOD-47: the gate is Kick Members, so Manage Messages alone is not enough.</summary>
+    /// <summary>The gate is Kick Members: Manage Messages alone is not enough.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -101,7 +99,6 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoSinsOrKicksAsync();
     }
 
-    /// <summary>MOD-48 and MOD-49.</summary>
     [Theory]
     [InlineData("kick members only")]
     [InlineData("mod with kick members")]
@@ -121,8 +118,8 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     MOD-51: the live snapshot carries the role positions the rank check compares; the other rank cases are unit
-    ///     tests (<c>ModerationRankTests</c>). The refusal is private (Q3) and leaves no sin.
+    ///     The live snapshot carries the role positions the rank check compares; the other rank cases are unit tests
+    ///     (<c>ModerationRankTests</c>). The refusal is private and leaves no sin.
     /// </summary>
     [Fact]
     public async Task Kick_OfSomeoneAboveTheBot_IsRefusedPrivately_AndLeavesNoSin()
@@ -134,7 +131,7 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoSinsOrKicksAsync();
     }
 
-    /// <summary>C11 and KI-117: a text kick replies publicly and keeps the whole reason.</summary>
+    /// <summary>A text kick replies publicly and keeps the whole reason.</summary>
     [Fact]
     public async Task Kick_AsText_RepliesPublicly_WithTheWholeReason()
     {
@@ -150,7 +147,6 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.SingleSinAsync()).ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("spamming links");
     }
 
-    /// <summary>MOD-54.</summary>
     [Fact]
     public async Task Kick_WhenTheBotLacksKickMembers_IsRefused()
     {

@@ -13,9 +13,9 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     PluralKit's message lookup (spec 1.5, section 3.11). Answers for either id of a message it knows, and <c>None</c>
-///     for anything else, as PluralKit's 404/20006 does. Every call is in the <see cref="Journal" /> as
-///     <c>pluralkit messages/{id}</c>. Its retry has no delay.
+///     PluralKit's message lookup. Answers for either id of a message it knows, and <c>None</c> for anything else, as
+///     PluralKit's 404/20006 does. Every call is in the <see cref="Journal" /> as <c>pluralkit messages/{id}</c>. Its
+///     retry has no delay.
 /// </summary>
 public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
 {

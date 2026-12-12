@@ -17,10 +17,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // The model has required a moderator on every pardon since ModelRedesign, but the column was left
-            // nullable from 2023. Only /Pardon creates pardons, so a pardon always has a moderator. Older rows
-            // without one cannot be repaired automatically, so stop with a clear message instead of deleting
-            // pardons (which would un-pardon sins) or inventing a moderator.
             migrationBuilder.Sql(
                 """
                 DO $$

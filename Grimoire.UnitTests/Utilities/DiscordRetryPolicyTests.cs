@@ -12,8 +12,8 @@ using Grimoire.Utilities;
 namespace Grimoire.UnitTests.Utilities;
 
 /// <summary>
-///     Which Discord failures are retried (backlog A-53). The policy waits about 3 s before its first retry and its
-///     clock can't be replaced, so a retry is shown by cancelling during that wait instead of sitting through it.
+///     Which Discord failures are retried. The policy waits about 3 s before its first retry, and a retry is shown by
+///     cancelling during that wait.
 /// </summary>
 public sealed class DiscordRetryPolicyTests
 {

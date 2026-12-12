@@ -21,7 +21,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Sins;
 
-/// <summary>/Publish against the fake runtime (spec 3.6, section 2.5).</summary>
+/// <summary>/Publish against the fake runtime.</summary>
 public sealed class PublishSinTests
 {
     private static readonly ChannelId _banLog = new(600);
@@ -84,7 +84,7 @@ public sealed class PublishSinTests
         this._env.Journal.Entries.ShouldNotContain("db PublishedMessages.Remember");
     }
 
-    /// <summary>KI-36: the deleted post is replaced once, and the new one is remembered.</summary>
+    /// <summary>The deleted post is replaced once, and the new one is remembered.</summary>
     [Fact]
     public async Task ADeletedPost_IsReposted_AndTheNewIdRemembered()
     {
@@ -125,7 +125,7 @@ public sealed class PublishSinTests
         this._env.Discord.Sent.ShouldBeEmpty();
     }
 
-    /// <summary>Q8b: the pardon's own date with its newest reason; UX 3 for a legacy pardon with none.</summary>
+    /// <summary>The pardon's own date with its newest reason, and the wording for a legacy pardon with none.</summary>
     [Theory]
     [InlineData("they appealed", "they appealed")]
     [InlineData(null, "No reason given")]
@@ -143,7 +143,7 @@ public sealed class PublishSinTests
         embed.Description.ShouldContain($"<t:{pardonedAt.ToUnixTimeSeconds()}:f>");
     }
 
-    /// <summary>UX 7: a deleted channel gets its own message, before anything is posted.</summary>
+    /// <summary>A deleted channel gets its own message, before anything is posted.</summary>
     [Fact]
     public async Task ADeletedBanLogChannel_SaysSo()
     {

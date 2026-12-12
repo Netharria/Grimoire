@@ -12,7 +12,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;
 
-/// <summary>The pure input checks of /Ban, /Unban and /Kick (spec 3.3, section 3.1).</summary>
+/// <summary>The pure input checks of /Ban, /Unban and /Kick.</summary>
 public sealed class BanRequestTests
 {
     private static Validation<Error, BanRequest> Ban(UserId target, string? reason = null) =>
@@ -28,19 +28,18 @@ public sealed class BanRequestTests
         request.Reason.ShouldBeSome().Value.ShouldBe("spam");
     }
 
-    /// <summary>Q32, MOD-17.</summary>
     [Fact]
     public void BanningYourself_IsRefused() =>
         Ban(Moderator).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("You can't ban yourself.");
 
-    /// <summary>Q30, MOD-02: a blank reason means no reason.</summary>
+    /// <summary>A blank reason means no reason.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
     public void ABlankReason_IsNone(string? reason) => Ban(Target, reason).ShouldSucceed().Reason.IsNone.ShouldBeTrue();
 
-    /// <summary>Defect 21: the trimmed reason is what everything gets.</summary>
+    /// <summary>The trimmed reason is what everything gets.</summary>
     [Fact]
     public void TheReason_IsTrimmed() => Ban(Target, "  spam  ").ShouldSucceed().Reason.ShouldBeSome().Value.ShouldBe("spam");
 
@@ -85,7 +84,6 @@ public sealed class BanRequestTests
         request.Reason.ShouldBeSome().Value.ShouldBe("rude");
     }
 
-    /// <summary>Q32, MOD-50.</summary>
     [Fact]
     public void KickingYourself_IsRefused() =>
         KickRequest.Validate(Slash("Kick"), new KickInput(Call(), TheModerator, null))

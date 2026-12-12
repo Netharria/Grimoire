@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Shared.Alerts;
 
-/// <summary>Persists buffered warnings so the daily report survives restarts.</summary>
+/// <summary>Persists buffered warnings to the database for the daily report.</summary>
 public sealed partial class WarningFlushService(
     IServiceProvider serviceProvider,
     ILogger<WarningFlushService> baseLogger,
@@ -31,7 +31,6 @@ public sealed partial class WarningFlushService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // Drop the batch and only log. Raising an alert here would feed the buffer this service is draining.
             LogFlushFailed(logger, ex, warnings.Count);
         }
     }

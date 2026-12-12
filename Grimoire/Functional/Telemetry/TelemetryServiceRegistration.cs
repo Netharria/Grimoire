@@ -30,10 +30,10 @@ using ILogger = Microsoft.Extensions.Logging.ILogger;
 namespace Grimoire.Functional.Telemetry;
 
 /// <summary>
-///     OpenTelemetry for the bot (spec 1.6, section 3.10). Spans and metrics always run in process, so the error id is
-///     a trace id even in development. They're exported only when <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set: straight
-///     to the home server, since App Platform has no sidecars. The exporters send from background threads with
-///     bounded queues and never block the bot; a full queue drops the newest data (OQ-3).
+///     OpenTelemetry for the bot. Spans and metrics always run in process, so the error id is a trace id even in
+///     development. They're exported only when <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set, straight to that endpoint.
+///     The exporters send from background threads with bounded queues and never block the bot; a full queue drops the
+///     newest data.
 /// </summary>
 internal static class TelemetryServiceRegistration
 {
@@ -112,13 +112,12 @@ internal static class TelemetryServiceRegistration
                 options.Protocol = OtlpProtocol.HttpProtobuf;
                 options.ResourceAttributes = new Dictionary<string, object> { ["service.name"] = ServiceName };
                 options.BatchingOptions.QueueLimit = LogQueue;
-                // The sink's own requests are not Grimoire's work; the sampler drops them anyway.
                 options.OnBeginSuppressInstrumentation = SuppressInstrumentationScope.Begin;
             });
 
     /// <summary>
-    ///     HTTP with protobuf, so the path is the standard /v1/traces under the endpoint and a reverse proxy can route
-    ///     it. The endpoint and the auth header come from the environment.
+    ///     HTTP with protobuf and gzip, at the standard /v1/traces path under the endpoint. The endpoint and the auth
+    ///     header come from the environment.
     /// </summary>
     private static void Configure(OtlpExporterOptions exporter)
     {
@@ -131,9 +130,9 @@ internal static class TelemetryServiceRegistration
 }
 
 /// <summary>
-///     The observable gauges (spec 1.6, section 7). Registered once the host starts, since their sources (the guild
-///     log queue, the PluralKit bucket, the gateway) are singletons resolved on first use. Also says once, at startup,
-///     when nothing is exported.
+///     The observable gauges, registered once the host starts. Their sources (the guild log queue, the PluralKit
+///     bucket, the gateway) are singletons resolved on first use. Also says once, at startup, when nothing is
+///     exported.
 /// </summary>
 internal sealed partial class TelemetryGauges(
     GrimoireMetrics metrics,

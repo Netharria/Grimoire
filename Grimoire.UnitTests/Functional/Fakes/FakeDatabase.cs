@@ -13,10 +13,9 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     A database that answers by statement name (spec 1.3, section 3.11). A statement with no answer fails with its
-///     name, so no pipeline runs against an accidental empty result. Every call is recorded, in order, in the
-///     shared <see cref="Journal" /> as <c>db Name</c>; a transaction adds <c>begin</c> and <c>commit</c> or
-///     <c>rollback</c> around its statements.
+///     A database that answers by statement name. A statement with no answer fails with its name. Every call is
+///     recorded, in order, in the shared <see cref="Journal" /> as <c>db Name</c>; a transaction adds <c>begin</c>
+///     and <c>commit</c> or <c>rollback</c> around its statements.
 /// </summary>
 public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSession
 {

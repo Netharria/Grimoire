@@ -12,10 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     Area 02 cross-checks, MOD-190 to MOD-196 in <c>docs/testing/02-moderation-actions.md</c>. MOD-191 is covered by
-///     the bot-permission tests in each command's class, MOD-192 (reviewing alerts) stays manual, MOD-195 by the expiry
-///     tests, which seed records as a restarted bot finds them, and MOD-196 (two guilds) is in A-35. The bot registers
-///     <c>/Kick</c> itself, because production doesn't (KI-25).
+///     Cross-checks over the moderation actions: one sin per action, a mod log that is off, and a mod log the bot
+///     can't write to.
 /// </summary>
 [Collection("Test collection")]
 public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -48,7 +46,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
         (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(muteRole))).ShouldBeSetOrUnchanged();
     }
 
-    /// <summary>MOD-190: one sin per action, each with its own id and type, and each id shown in its reply.</summary>
+    /// <summary>One sin per action, each with its own id and type, and each id shown in its reply.</summary>
     [Fact]
     public async Task EachAction_RecordsItsOwnSin()
     {
@@ -67,7 +65,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
         replies.Select(reply => SinIdField(reply)).ShouldBe(sins.Select(sin => $"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**"));
     }
 
-    /// <summary>MOD-193: with the mod log off, every action still works and nothing is posted or logged as an error.</summary>
+    /// <summary>With the mod log off, every action still works and nothing is posted or logged as an error.</summary>
     [Fact]
     public async Task WithTheModLogOff_ActionsStillWork_AndNothingIsPosted()
     {
@@ -88,7 +86,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-194: a mod log the bot can't write to doesn't fail the command; the log reports it instead.</summary>
+    /// <summary>A mod log the bot can't write to doesn't fail the command; the log reports it instead.</summary>
     [Fact]
     public async Task WithAModLogTheBotCantWriteTo_TheCommandStillSucceeds()
     {

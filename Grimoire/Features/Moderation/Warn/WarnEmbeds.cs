@@ -6,17 +6,17 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 namespace Grimoire.Features.Moderation.Warn;
 
-/// <summary>The warn's embeds (spec 3.2, section 3.5). Pure.</summary>
+/// <summary>The warn's embeds. Pure.</summary>
 public static class WarnEmbeds
 {
-    /// <summary>The reply, and the mod log post: the shared action embed (MOD-3), always with a reason (C10).</summary>
+    /// <summary>The reply, and the mod log post: the shared action embed, always with a reason.</summary>
     [Pure]
     public static DiscordEmbed Warned(WarnRequest request, SinId sin, DirectMessageOutcome dm) =>
         ModerationEmbeds.Action("Warn", request.Target.Id, sin, request.Call.Acting.Actor,
                 request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
             .Build();
 
-    /// <summary>What the warned member is sent. It names the server, since they may share several with the bot.</summary>
+    /// <summary>What the warned member is sent. It names the server.</summary>
     [Pure]
     public static DiscordEmbed DirectMessage(WarnRequest request, SinId sin) =>
         new DiscordEmbedBuilder()
@@ -27,7 +27,7 @@ public static class WarnEmbeds
             .WithColor(GrimoireColor.Yellow)
             .Build();
 
-    /// <summary>Whether the member was told (Q3b, OQ-2). The wording is shared: <see cref="ModerationEmbeds.Notified" />.</summary>
+    /// <summary>Whether the member was told. The wording is shared: <see cref="ModerationEmbeds.Notified" />.</summary>
     [Pure]
     public static string Notified(DirectMessageOutcome dm) => ModerationEmbeds.Notified(dm);
 

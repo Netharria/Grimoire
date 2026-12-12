@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
-/// <summary><c>/Publish</c> Ban, Unban and Kick, cases SIN-70 to SIN-80 in <c>docs/testing/03-sins.md</c>.</summary>
+/// <summary><c>/Publish</c> Ban, Unban and Kick.</summary>
 [Collection("Test collection")]
 public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
@@ -37,7 +37,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             banLog is null ? null : new ChannelId(banLog.Id))).ShouldBeSetOrUnchanged();
     }
 
-    /// <summary>SIN-70.</summary>
     [Fact]
     public async Task PublishBan_PostsToTheBanLog_RecordsIt_AndLogs()
     {
@@ -60,7 +59,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SIN-71: publishing again edits the same message.</summary>
+    /// <summary>Publishing again edits the same message.</summary>
     [Fact]
     public async Task PublishBan_Again_EditsTheSameMessage()
     {
@@ -77,7 +76,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await dbContext.PublishedMessages.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
-    /// <summary>SIN-72.</summary>
     [Fact]
     public async Task PublishBan_AfterThePostWasDeleted_PostsOnceAndKeepsEditingIt()
     {
@@ -91,7 +89,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.PostsIn(this.BanLog).Count.ShouldBe(1);
     }
 
-    /// <summary>SIN-73.</summary>
     [Fact]
     public async Task PublishBan_OfASinThatIsNotABan_IsNotFound()
     {
@@ -100,7 +97,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.PublishAsync("ban", sin.Id)).Description.ShouldBe("Could not find a ban with that Sin Id.");
     }
 
-    /// <summary>SIN-74, Q33 (spec 3.3, OQ-1): with no ban log configured, the reply says so and names the setting.</summary>
+    /// <summary>With no ban log configured, the reply says so and names the setting.</summary>
     [Fact]
     public async Task PublishBan_WithNoBanLog_SaysNoneIsSet()
     {
@@ -111,7 +108,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             "No public ban log is set. Use `/ModSettings PublicBanLog` to set one.");
     }
 
-    /// <summary>SIN-75: a ban log the bot can't send in is refused by Discord, and the boundary says what it needs.</summary>
+    /// <summary>A ban log the bot can't send in is refused by Discord, and the boundary says what it needs.</summary>
     [Fact]
     public async Task PublishBan_ToAChannelTheBotCantSendIn_ShowsTheMissingPermissionsHelp()
     {
@@ -124,7 +121,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             $"I don't have permission to send a message in <#{this.Guild.Private.Id}>. I need **Send Messages**.");
     }
 
-    /// <summary>SIN-76 and SIN-77: Unban needs a pardon, and then publishes its reason and date.</summary>
+    /// <summary>Unban needs a pardon, and then publishes its reason and date.</summary>
     [Fact]
     public async Task PublishUnban_NeedsAPardon_ThenPublishesIt()
     {
@@ -145,7 +142,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             $"**Date:** <t:{pardon.SetAt.ToUnixTimeSeconds()}:f>\n**User:** user1 ({this.Guild.User1.Id})\n**Reason:** appealed");
     }
 
-    /// <summary>Q8b: after a re-pardon, Unban publishes the latest reason with the first pardon's date.</summary>
+    /// <summary>After a re-pardon, Unban publishes the latest reason with the first pardon's date.</summary>
     [Fact]
     public async Task PublishUnban_AfterARePardon_UsesTheLatestReasonAndTheFirstDate()
     {
@@ -165,7 +162,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe($"**Date:** <t:{pardon.SetAt.ToUnixTimeSeconds()}:f>\n**User:** user1 ({this.Guild.User1.Id})\n**Reason:** appeal accepted");
     }
 
-    /// <summary>OQ-1: a legacy pardon with no reason still publishes, with an empty reason as before.</summary>
+    /// <summary>A pardon with no reason still publishes, saying no reason was given.</summary>
     [Fact]
     public async Task PublishUnban_ForAPardonWithNoReason_SaysNoReasonGiven()
     {
@@ -185,7 +182,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldEndWith("**Reason:** No reason given");
     }
 
-    /// <summary>SIN-78.</summary>
     [Fact]
     public async Task PublishKick_PostsAKickEmbed()
     {
@@ -198,7 +194,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await dbContext.PublishedMessages.SingleAsync(TestContext.Current.CancellationToken)).PublishType.ShouldBe(PublishType.Kick);
     }
 
-    /// <summary>SIN-79.</summary>
     [Fact]
     public async Task PublishBan_ForAUserWithNoUsernameHistory_StillPublishes()
     {
@@ -207,7 +202,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.PublishAsync("ban", sin.Id)).Description.ShouldBe($"Successfully published ban : {sin.Id}");
     }
 
-    /// <summary>SIN-80.</summary>
     [Theory]
     [InlineData("permission")]
     [InlineData("module")]

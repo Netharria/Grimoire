@@ -78,7 +78,6 @@ namespace Grimoire.Settings.Migrations
                     UserId = table.Column<long>(type: "bigint", nullable: false),
                     MuteRoleId = table.Column<long>(type: "bigint", nullable: true),
                     GuildId = table.Column<long>(type: "bigint", nullable: false),
-                    // Null for the system: a spam mute (spec 3.7, OQ-5), as on public."Sins".
                     ModeratorId = table.Column<long>(type: "bigint", nullable: true),
                     SetAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     EndTime = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -172,23 +171,6 @@ namespace Grimoire.Settings.Migrations
                 unique: true,
                 filter: "\"State\" IN ('Pending', 'Active')");
 
-            // ================================================================
-            // DATA MIGRATION (spec 2.2, section 2.5)
-            // Copies main's settings out of the legacy public tables into the documents and state rows. The source
-            // tables stay; a later release drops them (P-7), and the one chain (C12) keeps that drop after this copy.
-            //
-            // Documents: one version-1 document per guild and kind, holding only the values that differ from today's
-            // defaults, so a default stays a default. A document with nothing in it isn't written: a missing document
-            // means all defaults. Ids are strings and durations whole seconds (SettingsJson). A module flag is written
-            // only when it is on.
-            //
-            // Sentinels where the source has no equivalent: SetAt = '0001-01-01T00:00:00Z', SetBy/ModeratorId = 0.
-            //
-            // Each block checks its source tables exist. They always do once main's migrations have run; the guards
-            // stay as cheap insurance.
-            // ================================================================
-
-            // ---- Modules: every guild's module flags, in one document (C13) ----
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -217,7 +199,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- General: the moderation log and the user command channel ----
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -234,7 +215,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- Leveling: defaults are 3 minutes, base 15, modifier 50 and 5 XP ----
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -254,7 +234,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- MessageLog: the three log channels ----
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -272,7 +251,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- Moderation: the public log, auto-pardon (default 10,950 days) and the mute role ----
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -290,7 +268,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- UserLog: the five log channels ----
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -310,13 +287,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- Settings collections as documents (spec 2.5, C14) ----
-            // main's tables are state tables (one row per key; a removal deletes the row), so every row is in force.
-            // Each guild gets one version-1 document per collection it has anything in, with the sentinels above.
-            // Arrays are sorted by id and jsonb sorts object keys, so a copied document equals the one C# writes.
-
-            // ---- Rewards: one object per guild, keyed by role. Level 0 becomes 1 (OQ-3, Q41b): every member is at
-            // least level 1, so the same members get the role. A null message is left out.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -335,8 +305,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- XP exclusions: three sorted arrays per guild, each left out when empty. main created the three
-            // tables in one migration, so one guard covers them.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -357,8 +325,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- Message log overrides: only what is in force (0 AlwaysLog, 1 NeverLog; anything else meant
-            // "inherit", which is no entry).
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -376,7 +342,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- Spam filter overrides: the same, with 0 AlwaysFilter and 1 NeverFilter.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -394,9 +359,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- ChannelLocks (from public.Locks): each one Active ----
-            // The legacy table has no lock time, so the sentinel stands in. Its ModeratorId is nullable (COALESCE to
-            // the sentinel), and its Reason is an empty string when not set (NULLIF maps it to NULL).
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -413,12 +375,6 @@ namespace Grimoire.Settings.Migrations
                 END $$;
                 """);
 
-            // ---- Mutes (from public.Mutes): every one Active, in force or overdue (OQ-2) ----
-            // On main a finished mute is deleted, so each row is one or the other. An overdue one expires on the
-            // first poll, which takes the role off if the member still has it. The moderator and time come from the
-            // mute's sin, and the role from the guild's settings, so the expiry removes the role that was given.
-            // main's IX_Mutes_UserId_GuildId (unique since Init) allows one mute per member, so none collides on
-            // IX_Mutes_InForce.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN

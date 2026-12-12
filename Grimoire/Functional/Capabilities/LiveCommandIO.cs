@@ -16,9 +16,9 @@ namespace Grimoire.Functional.Capabilities;
 ///     The reply capability for one invocation. It holds the invoker's DM channel once opened, in an <c>Atom</c>.
 /// </summary>
 /// <remarks>
-///     Nothing that creates a message is retried: not the initial response or the defer (past Discord's 3-second
-///     window a retry can't succeed), not a follow-up or a DM (a retry could post twice) (Q25). Edits and deletes keep
-///     <see cref="DiscordRetryPolicy" />. Exceptions become error cases through <see cref="DiscordErrors" /> (spec 1.4).
+///     Nothing that creates a message is retried: not the initial response, the defer, a follow-up or a DM. Edits and
+///     deletes keep <see cref="DiscordRetryPolicy" />. Exceptions become error cases through
+///     <see cref="DiscordErrors" />.
 /// </remarks>
 internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 {
@@ -59,6 +59,10 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                     : await ctx.FollowupAsync(page);
         });
 
+    /// <summary>
+    ///     On a slash command already deferred, deletes the deferred response and sends the refusal as an ephemeral
+    ///     follow-up.
+    /// </summary>
     public IO<Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
         this.Call("Discord.Refuse", "reply to this command", async () =>
         {
@@ -67,8 +71,6 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 case (_, Delivery.DirectMessage) when ctx is not SlashCommandContext:
                     await (await this.DirectMessageChannelAsync()).SendMessageAsync(embed);
                     break;
-                // Deferred: a follow-up straight after a defer only edits the deferred response, which keeps the
-                // defer's visibility. So the deferred response is deleted first (KI-21).
                 case (SlashCommandContext
                 {
                     Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged

@@ -7,7 +7,7 @@
 
 namespace Grimoire.Features.Shared.SharedDtos;
 
-/// <summary>The lock commands' end time, until spec 3.5 moves them onto <see cref="ModerationDuration" />.</summary>
+/// <summary>The end time of a duration option, counted from now.</summary>
 public static class DurationTypeExtensions
 {
     extension(DurationType durationType)

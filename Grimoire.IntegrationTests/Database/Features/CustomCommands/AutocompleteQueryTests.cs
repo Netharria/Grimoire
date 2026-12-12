@@ -8,7 +8,7 @@
 namespace Grimoire.IntegrationTests.Database.Features.CustomCommands;
 
 /// <summary>
-///     Tests for <see cref="CustomCommandDatabaseQueryHelpers.GetCustomCommandQuery" /> —
+///     Tests for <see cref="CustomCommandDatabaseQueryHelpers.GetCustomCommandQuery" />:
 ///     the "latest version wins" filter used by both slash-command lookup and
 ///     the text-command processor.
 /// </summary>
@@ -26,7 +26,6 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
     private static readonly CustomCommandContent _v2Content =
         CustomCommandContent.Create("version two — current").ShouldSucceed();
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -71,7 +70,7 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await Task.Delay(10, TestContext.Current.CancellationToken); // distinct CreatedAt
+        await Task.Delay(10, TestContext.Current.CancellationToken);
 
         await using (var db = factory.CreateDbContext())
         {

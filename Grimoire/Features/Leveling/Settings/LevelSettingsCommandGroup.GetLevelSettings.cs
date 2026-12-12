@@ -14,7 +14,6 @@ namespace Grimoire.Features.Leveling.Settings;
 
 public sealed partial class LevelSettingsCommandGroup
 {
-    // No module check: View reports whether the module is enabled, so it has to run while it is off.
     [RequireGuild]
     [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
     [Command("View")]

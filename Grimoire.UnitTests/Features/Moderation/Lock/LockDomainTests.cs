@@ -18,8 +18,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 namespace Grimoire.UnitTests.Features.Moderation.Lock;
 
 /// <summary>
-///     Locking rewrites @everyone's overwrite and unlocking has to put it back exactly, whatever the channel had
-///     before (spec 3.5, section 3.2). Absorbs the round-trip cases of the old <c>PermissionsExtensions</c>.
+///     Locking rewrites @everyone's overwrite and unlocking puts it back exactly, whatever the channel had before.
 /// </summary>
 public sealed class LockPermissionsTests
 {
@@ -70,7 +69,7 @@ public sealed class LockPermissionsTests
         LockPermissions.IsRestored(before, captured, lockSet).ShouldBeTrue();
     }
 
-    /// <summary>A lock copied from an older version stored every bit, not only the lock bits; it restores the same.</summary>
+    /// <summary>A lock that stored every bit, not only the lock bits, restores the same.</summary>
     [Theory]
     [MemberData(nameof(Overwrites))]
     public void Restoring_FromEveryStoredBit_IsTheSame(string _, DiscordPermissions allowed, DiscordPermissions denied,
@@ -83,7 +82,7 @@ public sealed class LockPermissionsTests
         LockPermissions.Restored(LockPermissions.Locked(before, lockSet), everyBit, lockSet).ShouldBe(before);
     }
 
-    /// <summary>MOD-153: a bit changed while locked stays; only the lock bits go back.</summary>
+    /// <summary>A bit changed while locked stays; only the lock bits go back.</summary>
     [Fact]
     public void BitsChangedWhileLocked_AreKept()
     {
@@ -95,7 +94,7 @@ public sealed class LockPermissionsTests
             new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.AttachFiles), DiscordPermissions.None));
     }
 
-    /// <summary>MOD-186: an overwrite deleted by hand during the lock: the captured bits come back on a new one.</summary>
+    /// <summary>An overwrite deleted by hand during the lock: the captured bits come back on a new one.</summary>
     [Fact]
     public void ADeletedOverwrite_GetsTheCapturedBitsBack()
     {
@@ -115,7 +114,7 @@ public sealed class LockPermissionsTests
         captured.DeniedPermissions.ShouldBe(DiscordPermissions.None);
     }
 
-    /// <summary>KI-56: each channel type locks with its set; a category's reaches both kinds of synced channel.</summary>
+    /// <summary>Each channel type locks with its set; a category's reaches both kinds of synced channel.</summary>
     [Theory]
     [InlineData(DiscordChannelType.Text, true, false)]
     [InlineData(DiscordChannelType.GuildForum, true, false)]
@@ -126,7 +125,7 @@ public sealed class LockPermissionsTests
         => LockPermissions.SetFor(type).ShouldBe(
             (text ? TextSet : DiscordPermissions.None) | (voice ? VoiceSet : DiscordPermissions.None));
 
-    /// <summary>MOD-14: the stored form is built from the flags, not parsed from ToString().</summary>
+    /// <summary>The stored form is built from the flags, not parsed from ToString().</summary>
     [Fact]
     public void ToBits_IsTheFlagsAsALong()
     {
@@ -159,7 +158,7 @@ public sealed class LockPermissionsTests
         => LockPermissions.NameOf(permission).ShouldBe(name);
 }
 
-/// <summary>The bot's check before anything is recorded (spec 3.5, section 2.1, OQ-6).</summary>
+/// <summary>The bot's check before anything is recorded.</summary>
 public sealed class BotLacksTests
 {
     private static readonly LockTarget _voiceTarget = LockTarget.Of(Voice).ShouldSucceed();
@@ -253,7 +252,7 @@ public sealed class LockTargetTests
         LockTarget.Of(Text with { Type = type }).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(message);
 }
 
-/// <summary>The text shapes of a channel (spec 3.5, section 2.1.1): only the shape, never a name.</summary>
+/// <summary>The text shapes of a channel: only the shape, never a name.</summary>
 public sealed class ChannelShapeTests
 {
     private const ulong Id = 1_100_000_000_000_000_201;
@@ -291,7 +290,7 @@ public sealed class ChannelShapeTests
         ChannelShape.Parse("12345678901234567890", Guild).ShouldBe(Some(new ChannelId(12345678901234567890)));
 }
 
-/// <summary>Putting a command's target and reason together from either form (spec 3.5, section 2.1.2).</summary>
+/// <summary>Putting a command's target and reason together from either form.</summary>
 public sealed class LockArgumentsTests
 {
     private static readonly ChannelSnapshot _here = Text;
@@ -483,7 +482,7 @@ public sealed class OverwritesTests
     }
 }
 
-/// <summary>The overwrite /Mutes Refresh gives the bot (spec 3.5, section 2.7).</summary>
+/// <summary>The overwrite /Mutes Refresh gives the bot.</summary>
 public sealed class BotOverwriteTests
 {
     [Fact]
@@ -526,7 +525,7 @@ public sealed class ThreadLockRulesTests
         ThreadLockRules.Exempt(new ThreadPoster.Member(Target, false), new DiscordPermissions(permission))
             .ShouldBe(spared);
 
-    /// <summary>KI-12: another bot is a member like any other.</summary>
+    /// <summary>Another bot is a member like any other.</summary>
     [Fact]
     public void ABot_IsNotSparedByBeingABot() =>
         ThreadLockRules.Exempt(new ThreadPoster.Member(Target, true), DiscordPermissions.None).ShouldBeFalse();
@@ -540,7 +539,7 @@ public sealed class ThreadLockRulesTests
     }
 }
 
-/// <summary>The thread lock index's per-guild state (spec 3.5, section 3.6). Pure.</summary>
+/// <summary>The thread lock index's per-guild state. Pure.</summary>
 public sealed class GuildThreadLocksTests
 {
     private static readonly ChannelId _a = new(1);
@@ -595,7 +594,7 @@ public sealed class GuildThreadLocksTests
     }
 }
 
-/// <summary>The bot deletion handoff (Q15, spec 3.5, section 2.6).</summary>
+/// <summary>The bot deletion handoff.</summary>
 public sealed class BotDeletionsTests
 {
     private static readonly MessageId _message = new(900);

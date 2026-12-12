@@ -52,11 +52,6 @@ public sealed record FakeChannel(ulong Id, string Name, int Type = FakeChannel.T
     public bool IsThread => this.Type is PublicThreadType or PrivateThreadType;
 }
 
-/// <summary>
-///     The test guild every integration test starts from. It mirrors the accounts in
-///     <c>docs/testing/00-environment.md</c>: an owner, a moderator with ManageMessages, and a plain user.
-///     All ids are fixed so recorded payloads and assertions stay stable between runs.
-/// </summary>
 /// <summary>An invite to the guild. Uses is mutable: a member joining with it bumps the count, as on Discord.</summary>
 public sealed class FakeInvite(string code, FakeUser? inviter, int uses = 0, int maxUses = 0)
 {
@@ -67,6 +62,10 @@ public sealed class FakeInvite(string code, FakeUser? inviter, int uses = 0, int
     public int MaxUses { get; } = maxUses;
 }
 
+/// <summary>
+///     The test guild every integration test starts from: an owner, a moderator with ManageMessages, and a plain user,
+///     among others. All ids are fixed.
+/// </summary>
 /// <param name="idOffset">
 ///     Added to the guild's own ids (guild, channels and roles) so a second guild can share the same users. The
 ///     default guild uses 0.
@@ -166,7 +165,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
 
     /// <summary>
     ///     The leveling log's channel, kept apart from <see cref="ModLog" /> so a test can tell which log a message went
-    ///     to (review X-6).
+    ///     to.
     /// </summary>
     public FakeChannel LevelLog { get; } = new(1_100_000_000_000_000_210 + idOffset, "levellog");
 
@@ -175,7 +174,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
 
     /// <summary>
     ///     Adds <see cref="Media" /> to the guild. Set it before <c>GrimoireTestBot.StartAsync</c> sends
-    ///     <c>GUILD_CREATE</c>. It is off by default so commands that walk every channel see the usual set.
+    ///     <c>GUILD_CREATE</c>. It is off by default.
     /// </summary>
     public bool HasMediaChannel { get; set; }
 
@@ -185,7 +184,9 @@ public sealed class FakeGuild(ulong idOffset = 0)
     /// </summary>
     public ulong EveryonePermissions { get; set; }
 
-    // #private starts with an overwrite denying the bot's role View Channel and Send Messages.
+    /// <summary>
+    ///     Permission overwrites by channel, then by role or member. <see cref="Private" /> starts with its deny.
+    /// </summary>
     private readonly Dictionary<ulong, Dictionary<ulong, (int Type, ulong Allow, ulong Deny)>> _overwrites = new()
     {
         [1_100_000_000_000_000_204 + idOffset] = new()
@@ -535,7 +536,6 @@ public sealed class FakeGuild(ulong idOffset = 0)
             json["user_limit"] = 0;
         }
 
-        // Discord always sends a forum's tag list, and DSharpPlus throws on a forum update without one.
         if (channel.Type is FakeChannel.ForumType or FakeChannel.MediaType)
             json["available_tags"] = new JsonArray();
 

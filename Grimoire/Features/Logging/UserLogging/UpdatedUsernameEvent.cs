@@ -32,7 +32,6 @@ public sealed class UpdatedUsernameEvent(
 
         var after = Username.Create(args.UsernameAfter);
 
-        // No row yet means MemberAdded hasn't stored the first one, and there is nothing to compare against.
         if (currentUsername is not { } before || before.Equals(after, StringComparison.CurrentCultureIgnoreCase))
             return;
 

@@ -10,8 +10,7 @@ using Grimoire.Settings.Domain.Values;
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
 /// <summary>
-///     The leveling settings' limits and the level curve. Moved from the integration project in spec 3.1 (plan rule 3): these pin rules, not storage, so they
-///     run through the bridge over <c>FakeSettings</c>.
+///     The leveling settings' limits and the level curve. They run through the bridge over <c>FakeSettings</c>.
 /// </summary>
 public sealed class LevelingSettingsRulesTests : IAsyncLifetime
 {
@@ -34,8 +33,7 @@ public sealed class LevelingSettingsRulesTests : IAsyncLifetime
         => new(XpTimeoutPeriod.Default, LevelScalingModifier.Default, LevelScalingBase.Default, XpGainAmount.Default);
 
     /// <summary>
-    ///     X-9: a level is the one whose threshold the XP has reached and whose next threshold it hasn't. A shortcut
-    ///     used to start past the answer for small Base and Modifier, by 24 levels at Base 1 and Modifier 1.
+    ///     A level is the one whose threshold the XP has reached and whose next threshold it hasn't.
     /// </summary>
     [Theory]
     [InlineData(1, 1)]
@@ -75,8 +73,8 @@ public sealed class LevelingSettingsRulesTests : IAsyncLifetime
     }
 
     /// <summary>
-    ///     A huge award, as once froze the old Python bot on every level check, is answered at once. With the
-    ///     smallest settings, counting up would take billions of steps.
+    ///     A huge award is answered at once, even with the smallest settings, where counting up would take billions of
+    ///     steps.
     /// </summary>
     [Theory]
     [InlineData(1, 1)]
@@ -256,8 +254,6 @@ public sealed class LevelingSettingsRulesTests : IAsyncLifetime
             .XpTimeoutPeriod.Value
             .ShouldBe(TimeSpan.FromMinutes(60));
     }
-
-    // ── LevelingSettingEntry math ─────────────────────────────────────────────
 
     [Fact]
     public void GetLevelFromXp_Zero_ReturnsLevel1()

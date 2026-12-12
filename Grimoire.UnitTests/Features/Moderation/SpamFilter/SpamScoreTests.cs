@@ -11,8 +11,7 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     The pure score (spec 3.7, section 2.2). The scoring cases moved here from the harness: SPAM-07 to SPAM-11 and
-///     KI-53.
+///     The pure score.
 /// </summary>
 public sealed class SpamScoreTests
 {
@@ -78,7 +77,7 @@ public sealed class SpamScoreTests
         later.At.ShouldBe(_start.AddSeconds(15));
     }
 
-    /// <summary>SPAM-08: attachments count once, however many, since Discord shows them as one gallery.</summary>
+    /// <summary>Attachments count once, however many, since Discord shows them as one gallery.</summary>
     [Fact]
     public void Attachments_CountOnce()
         => SpamScore.PointsOf(Message(1, content: "", attachments: true)).ShouldBe(10 + SpamScore.AttachmentPoints);
@@ -109,13 +108,13 @@ public sealed class SpamScoreTests
         second.Points.ShouldBe(20, 1e-9);
     }
 
-    /// <summary>SPAM-07: two ordinary messages are nowhere near.</summary>
+    /// <summary>Two ordinary messages are nowhere near.</summary>
     [Fact]
     public void OrdinaryMessages_AreClean()
         => Score(Message(1, content: "hello"), Message(2, 5, content: "how is everyone"))
             .ShouldAllBe(verdict => verdict is SpamVerdict.Clean);
 
-    /// <summary>SPAM-10: 6 × 10 = 60 isn't over the threshold; the seventh is.</summary>
+    /// <summary>6 × 10 = 60 isn't over the threshold; the seventh is.</summary>
     [Fact]
     public void SevenQuickEmptyMessages_AreSpamOnTheSeventh()
     {
@@ -125,14 +124,14 @@ public sealed class SpamScoreTests
         verdicts.Last.ShouldBeSome().ShouldBeOfType<SpamVerdict.Spam>().Points.ShouldBe(70, 1e-9);
     }
 
-    /// <summary>SPAM-09: three messages that each mention six members are about 25 points each.</summary>
+    /// <summary>Three messages that each mention six members are about 25 points each.</summary>
     [Fact]
     public void MessagesFullOfMentions_AreSpamOnTheThird()
         => Score(Message(1, content: "a", mentions: 6), Message(2, content: "b", mentions: 6),
                 Message(3, content: "c", mentions: 6))
             .Map(verdict => verdict is SpamVerdict.Spam).ShouldBe([false, false, true]);
 
-    /// <summary>SPAM-11: a 40-line message repeated at once trips on the second copy.</summary>
+    /// <summary>A 40-line message repeated at once trips on the second copy.</summary>
     [Fact]
     public void ALongMessageRepeated_IsSpamOnTheSecondCopy()
     {
@@ -142,7 +141,7 @@ public sealed class SpamScoreTests
             .Map(verdict => verdict is SpamVerdict.Spam).ShouldBe([false, true]);
     }
 
-    /// <summary>KI-53: a verdict resets the points, so the rest of the burst isn't spam again at once.</summary>
+    /// <summary>A verdict resets the points, so the rest of the burst isn't spam again at once.</summary>
     [Fact]
     public void AVerdict_ResetsThePoints()
     {

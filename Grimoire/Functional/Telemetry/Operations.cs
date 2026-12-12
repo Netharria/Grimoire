@@ -12,9 +12,6 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Telemetry;
 
-// What a span is about, as data. Pure: the live capability turns these into activities and measurements
-// (spec 1.6, section 3.1). Nothing here may hold content, a person's name, SQL text or a user id (defect 9).
-
 public enum OperationKind
 {
     Command,
@@ -46,7 +43,10 @@ public sealed record Tags(Seq<(string Name, object Value)> Items)
         this.Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
 }
 
-/// <summary>What one span is about. Built by the factories, which fix its name, kind and first tags.</summary>
+/// <summary>
+///     What one span is about, as data. Built by the factories, which fix its name, kind and first tags. Never holds
+///     content, a person's name, SQL text or a user id.
+/// </summary>
 public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 {
     /// <summary>
@@ -109,7 +109,7 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     public static Operation WorkerTick(string worker) =>
         new(OperationKind.WorkerTick, worker, Tags.Of((TelemetryNames.Worker, worker)));
 
-    /// <summary>The key goes in a tag, not the name, so span names stay bounded.</summary>
+    /// <summary>The key goes in a tag, not the name.</summary>
     public static Operation WorkerItem(string worker, string key) =>
         new(OperationKind.WorkerItem, worker, Tags.Of(
             (TelemetryNames.Worker, worker),
@@ -135,13 +135,13 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     public static Operation PluralKit() => new(OperationKind.PluralKit, "PluralKit.GetMessage", Tags.Empty);
 
-    /// <summary>"settings Modules.Read" (spec 3.1, section 7). The kind and action are bounded; the guild is a tag.</summary>
+    /// <summary>"settings Modules.Read". The kind and action are bounded; the guild is a tag.</summary>
     public static Operation Settings(SettingsDocument document, SettingsAction action, GuildId guild) =>
         new(OperationKind.Settings, $"{document}.{action}", Tags.Of(
             (TelemetryNames.GuildId, guild.Value.ToString()),
             (TelemetryNames.SettingsDocument, document.ToString())));
 
-    /// <summary>Ids as text: an exporter would otherwise send a ulong past long's range as a double.</summary>
+    /// <summary>Ids as text.</summary>
     private static string? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value.ToString()).OrNull();
 }
 
@@ -168,38 +168,46 @@ public enum Counter
     /// <summary><c>grimoire.guild_issues</c>: a guild issue reported for a refusal.</summary>
     GuildIssues,
 
-    /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe (spec 3.1).</summary>
+    /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe.</summary>
     SettingsStale,
 
-    /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome (spec 3.2).</summary>
+    /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome.</summary>
     ModerationActions,
 
-    /// <summary><c>grimoire.moderation.bans.recorded</c>: a ban sin recorded, by where its attribution came from (spec 3.3).</summary>
+    /// <summary>
+    ///     <c>grimoire.moderation.bans.recorded</c>: a ban sin recorded, by where its attribution came from.
+    /// </summary>
     BansRecorded,
 
-    /// <summary><c>grimoire.moderation.mute.transitions</c>: a mute changing state, and what moved it (spec 3.4).</summary>
+    /// <summary><c>grimoire.moderation.mute.transitions</c>: a mute changing state, and what moved it.</summary>
     MuteTransitions,
 
-    /// <summary><c>grimoire.moderation.mute.restored</c>: a role given back to a member who left during a mute (spec 3.4).</summary>
+    /// <summary>
+    ///     <c>grimoire.moderation.mute.restored</c>: a role given back to a member who left during a mute.
+    /// </summary>
     MutesRestored,
 
-    /// <summary><c>grimoire.moderation.lock.transitions</c>: a channel or thread lock changing state (spec 3.5).</summary>
+    /// <summary><c>grimoire.moderation.lock.transitions</c>: a channel or thread lock changing state.</summary>
     LockTransitions,
 
-    /// <summary><c>grimoire.moderation.thread_lock.enforced</c>: a message or reaction removed from a locked thread (spec 3.5).</summary>
+    /// <summary>
+    ///     <c>grimoire.moderation.thread_lock.enforced</c>: a message or reaction removed from a locked thread.
+    /// </summary>
     ThreadLockEnforced,
 
-    /// <summary><c>grimoire.moderation.spam.caught</c>: spam caught, by what was done about it (spec 3.7).</summary>
+    /// <summary><c>grimoire.moderation.spam.caught</c>: spam caught, by what was done about it.</summary>
     SpamCaught
 }
 
-/// <summary>Every span, tag and instrument name, in one place (spec 1.6, section 7).</summary>
+/// <summary>
+///     Every span, tag and instrument name, in one place: the tags (OpenTelemetry's names where a convention exists),
+///     then the span events, then the instruments.
+/// </summary>
 public static class TelemetryNames
 {
     /// <summary>The <c>ActivitySource</c> and <c>Meter</c> name.</summary>
     public const string Source = "Grimoire";
 
-    // Tags, OpenTelemetry's names where a convention exists.
     public const string Root = "grimoire.root";
     public const string Outcome = "grimoire.outcome";
     public const string ErrorType = "error.type";
@@ -262,7 +270,6 @@ public static class TelemetryNames
     public const string OutboxPhase = "grimoire.outbox.phase";
     public const string OutboxFailure = "grimoire.outbox.failure";
 
-    // Span events.
     public const string RetryEvent = "retry";
     public const string GuildIssueEvent = "guild-issue";
     public const string ConflictEvent = "conflict";
@@ -270,7 +277,6 @@ public static class TelemetryNames
     public const string BanClaimedEvent = "grimoire.ban.claimed";
     public const string OutboxFailedEvent = "outbox.failed";
 
-    // Instruments.
     public const string CommandDuration = "grimoire.command.duration";
     public const string EventDuration = "grimoire.event.duration";
     public const string WorkerTickDuration = "grimoire.worker.tick.duration";
@@ -297,6 +303,6 @@ public static class TelemetryNames
     public const string SpamTracked = "grimoire.spam.tracked";
     public const string OutboxDue = "grimoire.outbox.due";
 
-    /// <summary>Duration buckets in seconds, 5 ms to 30 s (spec 1.6, section 3.10).</summary>
+    /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];
 }

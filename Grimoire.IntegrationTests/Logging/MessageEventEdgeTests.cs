@@ -13,8 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     Edge cases of saving, editing, deleting, bulk deleting and reacting to messages (backlog A-44, area 05
-///     sections E to I and L). The three message logs point at <c>#modlog</c>; posts are told apart by their titles.
+///     Edge cases of saving, editing, deleting, bulk deleting and reacting to messages, and of what the log cleanup
+///     purges. The three message logs point at <c>#modlog</c>; posts are told apart by their titles.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -46,9 +46,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             await this.PointLogAtAsync(logType, this.Guild.ModLog.Id);
     }
 
-    // ── E. Saving ─────────────────────────────────────────────────────────────
-
-    /// <summary>LOG-60: a message is saved with its content even when no log channel is set.</summary>
+    /// <summary>A message is saved with its content even when no log channel is set.</summary>
     [Fact]
     public async Task AMessage_IsSaved_EvenWithNoLogChannelSet()
     {
@@ -67,7 +65,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-61: each attachment is saved by its full signed CDN URL.</summary>
+    /// <summary>Each attachment is saved by its full signed CDN URL.</summary>
     [Fact]
     public async Task EachAttachment_IsSavedWithItsFullUrl()
     {
@@ -85,7 +83,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         urls.ShouldContain(url => url.StartsWith($"https://cdn.discordapp.com/attachments/{this.Channel.Id}/") && url.Contains("/b.txt?ex="));
     }
 
-    /// <summary>LOG-62: a reply is saved with the message it replies to.</summary>
+    /// <summary>A reply is saved with the message it replies to.</summary>
     [Fact]
     public async Task AReply_IsSavedWithTheMessageItRepliesTo()
     {
@@ -98,9 +96,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             TestContext.Current.CancellationToken)).ReferencedMessageId.ShouldBe(new MessageId(original));
     }
 
-    // ── F. Edits ──────────────────────────────────────────────────────────────
-
-    /// <summary>LOG-71: a second edit is compared with the first edit, not with the original.</summary>
+    /// <summary>A second edit is compared with the first edit, not with the original.</summary>
     [Fact]
     public async Task ASecondEdit_ShowsTheFirstEditAsBefore()
     {
@@ -116,7 +112,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             .Select(entry => entry.Content.ToString()).Order().ShouldBe(["after", "third"]);
     }
 
-    /// <summary>LOG-76: an edit that removes all the text of a post with an image is still an edit.</summary>
+    /// <summary>An edit that removes all the text of a post with an image is still an edit.</summary>
     [Fact(Skip = "Fails: an edit with empty content returns before the stored text is compared, so it isn't recorded or logged. KI-69")]
     public async Task AnEditThatRemovesAllTheText_IsLogged()
     {
@@ -131,7 +127,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         (await this.HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldHaveSingleItem();
     }
 
-    /// <summary>LOG-77: Discord adding a link preview sends an update with the same text and no edit time.</summary>
+    /// <summary>Discord adding a link preview sends an update with the same text and no edit time, which isn't logged.</summary>
     [Fact]
     public async Task ALinkPreviewBeingAdded_IsNotLogged()
     {
@@ -147,7 +143,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-78: with the edit log off nothing is posted, but the edit is still recorded.</summary>
+    /// <summary>With the edit log off nothing is posted, but the edit is still recorded.</summary>
     [Fact]
     public async Task WithTheEditLogOff_TheEditIsRecorded_ButNotPosted()
     {
@@ -161,9 +157,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         (await this.LoggedWithinAsync("Message edited", _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    // ── G. Deletes ────────────────────────────────────────────────────────────
-
-    /// <summary>LOG-90: a deleted reply links the message it replied to.</summary>
+    /// <summary>A deleted reply links the message it replied to.</summary>
     [Fact]
     public async Task ADeletedReply_LinksTheMessageItRepliedTo()
     {
@@ -178,7 +172,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         (await this.HistoryOfAsync<MessageDeletedEntry>(reply)).ShouldHaveSingleItem();
     }
 
-    /// <summary>LOG-100: a delete log the bot can't post in is reported, and the delete is still recorded.</summary>
+    /// <summary>A delete log the bot can't post in is reported, and the delete is still recorded.</summary>
     [Fact]
     public async Task ADeleteLogTheBotCannotPostIn_IsReported()
     {
@@ -195,9 +189,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         (await this.HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
     }
 
-    // ── H. Bulk deletes ───────────────────────────────────────────────────────
-
-    /// <summary>LOG-111: the count should be every message purged, not only those the log saved.</summary>
+    /// <summary>The count is every message purged, not only those the log saved.</summary>
     [Fact(Skip = "Fails: \"Message Count\" counts only the saved messages, so a purge of 5 with 2 saved reports 2. KI-70")]
     public async Task BulkDelete_CountsEveryMessagePurged()
     {
@@ -213,7 +205,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith("**Message Count:** 5\n");
     }
 
-    /// <summary>LOG-112: a purge of messages the log never saved posts nothing.</summary>
+    /// <summary>A purge of messages the log never saved posts nothing.</summary>
     [Fact]
     public async Task BulkDelete_OfOnlyUnsavedMessages_PostsNothing()
     {
@@ -223,7 +215,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LOG-113: the dump lists each attachment's URL.</summary>
+    /// <summary>The dump lists each attachment's URL.</summary>
     [Fact]
     public async Task BulkDelete_DumpListsTheAttachments()
     {
@@ -239,7 +231,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         dump[dump.IndexOf($"Id: {plain}", StringComparison.Ordinal)..].ShouldNotContain("Attachments:");
     }
 
-    /// <summary>LOG-114: with the bulk delete log off nothing is posted, but each delete is recorded.</summary>
+    /// <summary>With the bulk delete log off nothing is posted, but each delete is recorded.</summary>
     [Fact]
     public async Task WithTheBulkDeleteLogOff_TheDeletesAreRecorded_ButNotPosted()
     {
@@ -255,8 +247,8 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     LOG-115: Discord refuses the dump (here a 403 on the log channel, standing in for a missing Attach Files),
-    ///     so the guild hears it; the deletes are still recorded.
+    ///     When Discord refuses the dump (here a 403 on the log channel), the guild hears it; the deletes are still
+    ///     recorded.
     /// </summary>
     [Fact]
     public async Task ABulkDeleteLogThatDiscordRefuses_IsReported()
@@ -273,7 +265,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             (await this.HistoryOfAsync<MessageDeletedEntry>(id)).ShouldHaveSingleItem();
     }
 
-    /// <summary>LOG-116: with the message log off, a purge records and posts nothing.</summary>
+    /// <summary>With the message log off, a purge records and posts nothing.</summary>
     [Fact]
     public async Task WithTheMessageLogOff_ABulkDeleteIsIgnored()
     {
@@ -287,9 +279,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             (await this.HistoryOfAsync<MessageDeletedEntry>(id)).ShouldBeEmpty();
     }
 
-    // ── I. Reactions ──────────────────────────────────────────────────────────
-
-    /// <summary>LOG-121: a unicode emoji next to a custom one is a second row.</summary>
+    /// <summary>A unicode emoji next to a custom one is a second row.</summary>
     [Fact]
     public async Task AUnicodeReaction_NextToACustomOne_IsASecondRow()
     {
@@ -304,7 +294,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         rows.ShouldAllBe(reaction => reaction.RemovedAt == null);
     }
 
-    /// <summary>LOG-128: after a restart the message isn't cached, but clearing its reactions still marks them removed.</summary>
+    /// <summary>After a restart the message isn't cached, but clearing its reactions still marks them removed.</summary>
     [Fact]
     public async Task ClearingReactions_OnAMessageFromBeforeARestart_SoftDeletesThem()
     {
@@ -322,9 +312,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         rows.ShouldAllBe(reaction => reaction.RemovedAt != null);
     }
 
-    // ── L. What the cleanup purges ────────────────────────────────────────────
-
-    /// <summary>LOG-187: only message-log posts are queued for purge; join and leave logs are kept.</summary>
+    /// <summary>Only message-log posts are queued for purge; join and leave logs are kept.</summary>
     [Fact]
     public async Task OnlyMessageLogPosts_AreQueuedForPurge()
     {
@@ -348,7 +336,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         queued.ShouldBe([ulong.Parse(editPost["id"]!.GetValue<string>())]);
     }
 
-    /// <summary>LOG-188: the bot's own log posts aren't saved, so purging them logs nothing.</summary>
+    /// <summary>The bot's own log posts aren't saved: purging them logs nothing.</summary>
     [Fact]
     public async Task PurgingTheBotsLogPost_LogsNothing()
     {
@@ -367,8 +355,6 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         (await dbContext.MessageHistory.AnyAsync(entry => entry.MessageId == new MessageId(logPost), TestContext.Current.CancellationToken))
             .ShouldBeFalse();
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private async Task PointLogAtAsync(GuildLogType logType, ulong? channelId)
         => (await this.Settings.SetLogChannelSetting(logType, new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id),

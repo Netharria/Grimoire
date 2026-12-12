@@ -20,7 +20,7 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Shared.Commands;
 
 /// <summary>
-///     <c>/settings</c> (spec 3.1). Not gated on a module: a disabled module's history is still worth seeing.
+///     <c>/settings</c>. Not gated on a module: a disabled module's history is shown too.
 /// </summary>
 [Command("Settings")]
 [RequireGuild]
@@ -39,7 +39,7 @@ internal sealed class SettingsCommands(CommandRunner runner)
             SettingsHistory.Run<CommandRuntime>);
 }
 
-/// <summary>The settings documents, named as the commands that change them name them (spec 3.1, UX 2).</summary>
+/// <summary>The settings documents, named as the commands that change them name them.</summary>
 public enum SettingsHistoryChoice
 {
     [ChoiceDisplayName("Modules")] Modules,
@@ -67,7 +67,7 @@ public sealed record SettingsHistoryRequest
     public ModeratorCall Call { get; }
     public SettingsHistoryChoice Setting { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call (spec 3.5b) and a listed setting.</summary>
+    /// <summary>Pure and applicative: the moderator call and a listed setting.</summary>
     public static Validation<Error, SettingsHistoryRequest> Validate(Invocation invocation, ModeratorCallInput call,
         SettingsHistoryChoice setting) =>
         (ModeratorCall.Of(invocation, call),

@@ -17,6 +17,7 @@ Older documents carry a banner at the top saying what replaced them.
 | Design decisions (FP, performance, schema, feature behaviour) | [`review/design-decisions.md`](review/design-decisions.md) | Read with the plan's part 2. |
 | Branch-review decisions (defect fixes) | [`review/review-decisions.md`](review/review-decisions.md) | |
 | Known issues | [`testing/known-issues.md`](testing/known-issues.md) | Each open KI is assigned to a migration section. |
+| Why specific code is the way it is: reasons, history, quirks and test rationale (formerly code comments) | [`code-notes.md`](code-notes.md) | By project and type. The code holds only XML docs of current behaviour; new reasons go here or in the spec. |
 | Problems in DSharpPlus (suspected and confirmed) | [`upstream/dsharpplus.md`](upstream/dsharpplus.md) | `DSP-` entries for the owner to review, report or fix. The KI links to its entry. |
 | Manual test plan, by feature area | [`testing/README.md`](testing/README.md) | The area docs `01`–`09`. |
 | Errors and results: the four error cases, `Fin`, `Validation`, `Write<T>` | [`architecture.md`](architecture.md), section 3 | The migration bridge (`FinTaskExtensions`) is in spec 1.1. |

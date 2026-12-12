@@ -14,7 +14,7 @@ namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary>Q31, MOD-5: a duration of 1 to 36,500 of one unit (spec 3.4, section 3.2).</summary>
+/// <summary>A duration of 1 to 36,500 of one unit.</summary>
 public sealed class ModerationDurationTests
 {
     [Theory]
@@ -42,7 +42,7 @@ public sealed class ModerationDurationTests
         ModerationDuration.From((DurationType)9, 1).ShouldFail().ShouldBeOfType<Invalid>().Message
             .ShouldBe("Choose minutes, hours or days.");
 
-    /// <summary>UX 3: singular for one.</summary>
+    /// <summary>Singular for one.</summary>
     [Theory]
     [InlineData(DurationType.Minutes, 1, "1 Minute")]
     [InlineData(DurationType.Minutes, 5, "5 Minutes")]
@@ -53,7 +53,7 @@ public sealed class ModerationDurationTests
     public void TheText_NamesTheUnit(DurationType unit, int amount, string text) =>
         ModerationDuration.From(unit, amount).ShouldSucceed().ToString().ShouldBe(text);
 
-    /// <summary>Owner, 2026-11-21: the lengths a moderator types.</summary>
+    /// <summary>The lengths a moderator types.</summary>
     [Theory]
     [InlineData("5m", DurationType.Minutes, 5)]
     [InlineData("5M", DurationType.Minutes, 5)]
@@ -107,7 +107,7 @@ public sealed class ModerationDurationTests
     }
 }
 
-/// <summary>Q31: the end time is the set time plus the duration, so it can't come first.</summary>
+/// <summary>The end time is the set time plus the duration, so it can't come first.</summary>
 public sealed class NewMuteTests
 {
     private static readonly ModerationDuration _tenMinutes =
@@ -140,14 +140,14 @@ public sealed class NewMuteTests
         NewMute.Create(Order(Moderator), SinNumber).ShouldFail().ShouldBeOfType<Invalid>().Message
             .ShouldBe("A moderator cannot mute themselves.");
 
-    /// <summary>Spec 3.7, OQ-5: the spam filter's mute is set by the system, which has no one to be the same as.</summary>
+    /// <summary>The spam filter's mute is set by the system, which has no one to be the same as.</summary>
     [Fact]
     public void ASystemOrder_IsAccepted() =>
         NewMute.Create(new MuteOrder(Guild, Target, new ModerationActor.System(), At, _tenMinutes, MuteRole), SinNumber)
             .ShouldSucceed().Order.SetBy.ShouldBe(new ModerationActor.System());
 }
 
-/// <summary>TD-4's retry times (spec 3.4, section 3.4).</summary>
+/// <summary>The retry times.</summary>
 public sealed class OutboxScheduleTests
 {
     [Theory]
@@ -218,7 +218,7 @@ public sealed class MuteWorkTests
         MuteWork.Decide(Mute(new ItemState.Expired(At), At.AddMinutes(-1)), At).ShouldBeOfType<MuteWork.Nothing>();
 }
 
-/// <summary>Which role a mute gives or takes (replacing MuteRoleResolverTests), and the reply's wording.</summary>
+/// <summary>Which role a mute gives or takes, and the reply's wording.</summary>
 public sealed class MuteRolesTests
 {
     private static readonly RoleId _configured = new(500);

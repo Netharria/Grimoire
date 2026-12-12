@@ -12,7 +12,9 @@ namespace Grimoire.Features.Moderation.SinAdmin.Commands;
 
 internal sealed partial class ModSettings
 {
-    // No module check: View reports whether the module is enabled, so it has to run while it is off.
+    /// <summary>
+    ///     Shows the moderation settings, including whether the module is enabled. Runs while the module is off.
+    /// </summary>
     [Command("View")]
     [Description("View the current moderation settings for this server.")]
     public async Task ViewSettingsAsync(CommandContext ctx)

@@ -7,22 +7,22 @@
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>Who made a version of a settings document (spec 3.1, section 3.8).</summary>
+/// <summary>Who made a version of a settings document.</summary>
 public abstract record Provenance
 {
     private Provenance() { }
 
     /// <summary>
-    ///     Carried over from <c>main</c>'s tables by the legacy copy (specs 2.2 and 2.5), which wrote <c>SetBy</c> 0 and
-    ///     <c>SetAt</c> 0001-01-01 because neither was known.
+    ///     A version copied from the earlier settings tables, stored with <c>SetBy</c> 0 and <c>SetAt</c> 0001-01-01:
+    ///     who made it and when are unknown.
     /// </summary>
     public sealed record Copied : Provenance;
 
     public sealed record SetBy(ModeratorId Moderator, DateTimeOffset At) : Provenance;
 
     /// <summary>
-    ///     Reads the stored pair. The legacy copy's sentinels become <see cref="Copied" /> here and nowhere else, so no
-    ///     other code sees a moderator id of 0 or the year 1 (DD-6).
+    ///     Reads the stored pair. The copied versions' sentinels become <see cref="Copied" /> here and nowhere else, so
+    ///     no other code sees a moderator id of 0 or the year 1.
     /// </summary>
     public static Provenance FromDatabase(ulong setBy, DateTimeOffset setAt)
         => setBy == 0 && setAt == DateTimeOffset.MinValue ? new Copied() : new SetBy(new ModeratorId(setBy), setAt);

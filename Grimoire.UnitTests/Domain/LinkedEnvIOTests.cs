@@ -9,7 +9,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Domain;
 
-/// <summary>The safely linked <c>EnvIO</c> (spec 3.1, section 11).</summary>
+/// <summary>The safely linked <c>EnvIO</c>.</summary>
 public sealed class LinkedEnvIOTests
 {
     [Fact]
@@ -46,8 +46,7 @@ public sealed class LinkedEnvIOTests
     }
 
     /// <summary>
-    ///     The race <c>EnvIO.New(token: …)</c> loses: disposing while the parent cancels on another thread. The parent's
-    ///     <c>Cancel()</c> must never throw.
+    ///     Disposing while the parent cancels on another thread: the parent's <c>Cancel()</c> never throws.
     /// </summary>
     [Fact]
     public async Task DisposingWhileTheParentCancels_NeverThrows()

@@ -15,13 +15,12 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 namespace Grimoire.UnitTests.Database;
 
 /// <summary>
-///     Spec 2.0: one migrations context covers both schemas, and the two runtime contexts query them until Phase 5.
-///     The three must map the same tables, or a query would run against a schema the migrations never built. EF builds
-///     each model without a connection.
+///     The migrations context covers both schemas, and the two runtime contexts query them: the three map the same
+///     tables. EF builds each model without a connection.
 /// </summary>
 public sealed class MigrationModelTests
 {
-    // Never opened: the models are built from the configuration alone.
+    /// <summary>A connection string that is never opened: the models are built from the configuration alone.</summary>
     private const string NoDatabase = "Host=unused";
 
     [Fact]
@@ -44,7 +43,6 @@ public sealed class MigrationModelTests
         var missing = DifferencesToMerged(settings);
 
         missing.ShouldNotBeEmpty();
-        // The public schema's tables, and its fuzzystrmatch extension, which lives on the database.
         missing.Where(operation => !(operation is AlterDatabaseOperation
                                      || (IsCreate(operation) && SchemaOf(operation) == null)))
             .Select(Describe).ShouldBeEmpty();

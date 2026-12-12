@@ -12,9 +12,9 @@ using Npgsql;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Startup and migrations (backlog A-38). On start the bot applies any pending migrations of the one chain that
-///     covers both the main and the settings schema (spec 2.0), then connects. Each test gets a fresh database in the shared container, so the shared
-///     database the other tests use is never touched.
+///     Startup and migrations. On start the bot applies any pending migrations of the one chain that covers both the
+///     main and the settings schema, then connects. Each test gets a fresh database in the shared container, so the
+///     shared database the other tests use is never touched.
 /// </summary>
 [Collection("Test collection")]
 public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -33,7 +33,6 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
         await this.ExecuteOnServerAsync($"DROP DATABASE IF EXISTS {this._name} WITH (FORCE)");
     }
 
-    /// <remarks>Cases: XC-20.</remarks>
     [Fact]
     public async Task OnAnEmptyDatabase_AllMigrationsAreApplied_AndTheBotWorks()
     {
@@ -43,12 +42,10 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
         (await chain.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
         bot.Logs.Events.Count(e => e.RenderMessage(null).StartsWith(MigrationLog, StringComparison.Ordinal)).ShouldBe(1);
         (await bot.RunSlashCommandAndWaitAsync("modules", bot.Guild.Admin, SlashOption.Subcommand("view"))).Embed.ShouldNotBeNull();
-        // EF reads the migration history before the table exists on a fresh database, and logs that as an error.
         bot.Logs.Errors.Where(error => !error.Contains("__EFMigrationsHistory", StringComparison.Ordinal)).ShouldBeEmpty();
     }
 
     /// <summary>A database one migration behind on the chain is brought up to date.</summary>
-    /// <remarks>Cases: XC-21.</remarks>
     [Fact]
     public async Task OnADatabaseOneMigrationBehind_TheLastMigrationIsApplied()
     {
@@ -65,10 +62,8 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     Spec 2.0: in the one chain, Settings <c>Initial</c> (which copies the legacy settings out of
-    ///     <c>public</c>) runs straight after <c>ModelRedesign</c>, and so before every later migration of either
-    ///     schema. 2.0 proved that this order copies the same data as the old one (the whole Grimoire chain first) on a
-    ///     copy of production. A new id that moved <c>Initial</c> needs that check again.
+    ///     In the one chain, Settings <c>Initial</c>, which copies the legacy settings out of <c>public</c>, runs
+    ///     straight after <c>ModelRedesign</c>, and so before every later migration of either schema.
     /// </summary>
     [Fact]
     public void SettingsInitial_RunsStraightAfterModelRedesign()
@@ -83,7 +78,6 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>An up-to-date database starts without migrating.</summary>
-    /// <remarks>Cases: XC-01.</remarks>
     [Fact]
     public async Task OnAnUpToDateDatabase_NothingIsMigrated()
     {

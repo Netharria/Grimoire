@@ -14,7 +14,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>The telemetry the lock effects add (spec 3.5, section 7). Every tag is bounded.</summary>
+/// <summary>The telemetry the lock effects add. Every tag is bounded.</summary>
 public static class LockTelemetry
 {
     public const string ViaCommand = "command";

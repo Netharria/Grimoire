@@ -25,7 +25,7 @@ internal sealed class GetCommandVersionOptions(IDbContextFactory<GrimoireDbConte
             ? BuildChoices(await this.GetVersionsAsync(guild.GetGuildId(), name), guild)
             : [];
 
-    /// <summary>Numbered from every version, as /Commands History does, though only the newest 25 can be offered.</summary>
+    /// <summary>Only the newest 25 versions, numbered among every version as /Commands History numbers them.</summary>
     private static IEnumerable<DiscordAutoCompleteChoice> BuildChoices(
         (int Total, IReadOnlyList<CommandVersionEntry> Newest) versions, DiscordGuild? guild)
     {
@@ -42,8 +42,7 @@ internal sealed class GetCommandVersionOptions(IDbContextFactory<GrimoireDbConte
     }
 
     /// <summary>
-    /// Returns the member's display name from the guild cache if available,
-    /// otherwise falls back to the bare numeric ID.
+    ///     The member's display name from the guild cache if available, otherwise the bare numeric id.
     /// </summary>
     private static string ResolveDisplayName(DiscordGuild? guild, ModeratorId mod)
         => guild?.Members.TryGetValue(mod.Value, out var member) is true

@@ -29,8 +29,8 @@ public sealed partial class InviteEvents(
     }
 
     /// <remarks>
-    ///     A deleted invite is forgotten if it expired or someone deleted it. One that was used up stays, so the join
-    ///     it caused can still be matched to it. Forgetting an invite that was never tracked is fine either way.
+    ///     A deleted invite is forgotten if it expired or someone deleted it. One that was used up stays tracked.
+    ///     Forgetting an invite that was never tracked does nothing.
     /// </remarks>
     public async Task HandleEventAsync(DiscordClient sender, InviteDeletedEventArgs args)
     {

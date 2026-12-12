@@ -20,8 +20,8 @@ public readonly record struct AutoPardonWindow
     public TimeSpan Length { get; }
 
     /// <summary>
-    ///     From the stored setting. <c>/ModSettings AutoPardon</c> refuses more than 100 years. Unset and 0 both mean the
-    ///     default, as today (SIN-53: on <c>main</c> 0 meant "at once"; this branch chose the default).
+    ///     From the stored setting. <c>/ModSettings AutoPardon</c> refuses more than 100 years. Unset, zero and negative
+    ///     settings all mean <see cref="Default" />.
     /// </summary>
     [Pure]
     public static AutoPardonWindow Of(TimeSpan? setting) =>
@@ -36,17 +36,17 @@ public readonly record struct AutoPardonWindow
     public bool Covers(DateTimeOffset at, DateTimeOffset now) => this.LapsesAt(at) > now;
 }
 
-/// <summary>Where a sin stands now (DD-1). Computed, never stored: a change to the window moves it.</summary>
+/// <summary>Where a sin stands now. Computed, never stored: a change to the window moves it.</summary>
 public abstract record SinStanding
 {
     private SinStanding()
     {
     }
 
-    /// <summary>Whether it counts: only an active sin does (Q34, and 3.7's spam escalation).</summary>
+    /// <summary>Whether it counts: only an active sin does.</summary>
     public bool Counts => this is Active;
 
-    /// <summary>The one rule. A pardon wins over a lapse: a pardon is someone's decision, a lapse only time.</summary>
+    /// <summary>The one rule for a sin's standing. A pardon wins over a lapse.</summary>
     [Pure]
     public static SinStanding Of(SinRecord sin, AutoPardonWindow window, DateTimeOffset now) =>
         sin.Pardon.Match<SinStanding>(
@@ -59,11 +59,11 @@ public abstract record SinStanding
     /// <summary>Out of the auto-pardon window since <paramref name="At" />: the sin's time plus the window.</summary>
     public sealed record Lapsed(DateTimeOffset At) : SinStanding;
 
-    /// <summary>Pardoned by a moderator: the first pardon's moderator and time, the newest reason (Q8b).</summary>
+    /// <summary>Pardoned by a moderator: the first pardon's moderator and time, the newest reason.</summary>
     public sealed record Pardoned(ModeratorId By, DateTimeOffset At, Option<ModerationReason> Reason) : SinStanding;
 }
 
-/// <summary>How many sins of each type (SIN-5). The callers choose which sins (Q34); this only counts.</summary>
+/// <summary>How many sins of each type. The callers choose which sins; this only counts.</summary>
 public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
 {
     public static SinCounts Empty { get; } = new(0, 0, 0, 0);

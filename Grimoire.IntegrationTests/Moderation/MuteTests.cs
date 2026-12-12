@@ -14,8 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Mute</c> and <c>/Unmute</c> against the real host (spec 3.4, section 8): the C7 smoke tests, registration,
-///     DSharpPlus's checks, and what only the live edge shows (Discord's 403s, a user outside the server, text). The
+///     <c>/Mute</c> and <c>/Unmute</c> against the real host: the smoke tests, registration, DSharpPlus's checks,
+///     and what only the live edge shows (Discord's 403s, a user outside the server, text). The
 ///     rules are unit-tested in <c>MuteMemberTests</c> and <c>UnmuteMemberTests</c>. Expiry and rejoining are in
 ///     <c>MuteExpiryTests</c>, two guilds in <c>MultiGuildTests</c>.
 /// </summary>
@@ -41,9 +41,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── /Mute ─────────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-90, the C7 smoke test: the DM before the reply (Q3b), the role, the records and the mod log.</summary>
+    /// <summary>The smoke test: the DM before the reply, the role, the records and the mod log.</summary>
     [Fact]
     public async Task Mute_GrantsTheRole_RecordsIt_DmsRepliesAndLogs()
     {
@@ -78,7 +76,6 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         mute.State.ShouldBeOfType<ItemState.Active>();
         mute.SinId.ShouldBe(sin.Id);
         mute.MuteRoleId.ShouldBe(new RoleId(this._muteRoleId));
-        // The set time is truncated to the microsecond, so the end can be a fraction before `before + 2 min`.
         mute.EndTime.ShouldBeInRange(before.AddMinutes(2).AddMilliseconds(-1), DateTimeOffset.UtcNow.AddMinutes(2));
         mute.Retry.NextAttempt.IsNone.ShouldBeTrue("activating clears the lease");
 
@@ -87,7 +84,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>TD-4, OQ-4: a user who isn't in the server is muted for when they return.</summary>
+    /// <summary>A user who isn't in the server is muted for when they return.</summary>
     [Fact]
     public async Task Mute_OfAUserWhoLeft_WaitsForThemToRejoin()
     {
@@ -114,8 +111,8 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     C11, KI-117 and the owner's text form (2026-11-21): <c>!mute @user 5 minutes reason</c> or
-    ///     <c>!mute @user 5m reason</c> replies publicly and keeps the whole reason.
+    ///     <c>!mute @user 5 minutes reason</c> or <c>!mute @user 5m reason</c> replies publicly and keeps the whole
+    ///     reason.
     /// </summary>
     [Theory]
     [InlineData("5 minutes", "5 Minutes")]
@@ -152,7 +149,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         => Field((await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "90m")).Embed!, "Length")
             .ShouldBe("90 Minutes");
 
-    /// <summary>The slash duration box suggests lengths as the moderator types (owner, 2026-11-21).</summary>
+    /// <summary>The slash duration box suggests lengths as the moderator types.</summary>
     [Fact]
     public async Task TheDurationBox_SuggestsLengths()
     {
@@ -172,7 +169,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         return post.Json!["embeds"]![0]!;
     }
 
-    /// <summary>MOD-97: Discord's client enforces the reason's limit; the length is one option before it (owner, 2026-11-21).</summary>
+    /// <summary>Discord's client enforces the reason's limit; the length is one option before it.</summary>
     [Fact]
     public void Mute_IsRegisteredWithTheDurationAndReasonLimits()
     {
@@ -182,7 +179,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         options.Single(o => o!["name"]!.GetValue<string>() == "reason")!["max_length"]!.GetValue<int>().ShouldBe(1000);
     }
 
-    /// <summary>MOD-96: muting again records a second sin and mute, and the newer mute is the active one.</summary>
+    /// <summary>Muting again records a second sin and mute, and the newer mute is the active one.</summary>
     [Fact]
     public async Task Mute_Again_RecordsASecondMute_ThatTakesOver()
     {
@@ -199,7 +196,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(1, "the first mute is replaced");
     }
 
-    /// <summary>MOD-100 to MOD-102: the gate is Manage Messages, with owner and Administrator bypasses.</summary>
+    /// <summary>The gate is Manage Messages, with owner and Administrator bypasses.</summary>
     [Theory]
     [InlineData("none", false)]
     [InlineData("manage messages", true)]
@@ -210,7 +207,6 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         var moderator = who switch { "owner" => this.Guild.Owner, "admin" => this.Guild.Admin, _ => this.Guild.User1 };
         if (who == "manage messages")
             this.Guild.SetRoles(this.Guild.User1, this.Guild.ModeratorRoleId);
-        // Through the gateway, so DSharpPlus's cached member (which the rank check reads) sees it.
         if (allowed)
             this._bot.SetRolesByHand(this.Guild.Moderator, []);
 
@@ -223,7 +219,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             reply.Description ?? reply.Embed?.ToJsonString());
     }
 
-    /// <summary>MOD-105 and MOD-121: DSharpPlus's check of the bot's Manage Roles. The module gate is CommandMatrixTests'.</summary>
+    /// <summary>DSharpPlus's check of the bot's Manage Roles. The module gate is CommandMatrixTests'.</summary>
     [Theory]
     [InlineData("mute", "bot")]
     [InlineData("unmute", "bot")]
@@ -250,7 +246,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.ShouldHaveNoRecordsAsync();
     }
 
-    /// <summary>MOD-107: a mute role at or above the bot's is refused before anything is recorded.</summary>
+    /// <summary>A mute role at or above the bot's is refused before anything is recorded.</summary>
     [Fact]
     public async Task Mute_WithTheRoleAboveTheBot_IsRefused_AndRecordsNothing()
     {
@@ -264,7 +260,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     The live GrantRole's 403 (spec 3.4, section 8): after the pre-checks pass, a refused grant leaves the mute
+    ///     The live GrantRole's 403: after the pre-checks pass, a refused grant leaves the mute
     ///     recorded as Pending for the processor, and the reply says it's queued.
     /// </summary>
     [Fact]
@@ -281,9 +277,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             .State.ShouldBeOfType<ItemState.Pending>();
     }
 
-    // ── /Unmute ───────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-112, the C7 smoke test: the role comes off, the mute is Removed, and the member hears about it.</summary>
+    /// <summary>The smoke test: the role comes off, the mute is Removed, and the member hears about it.</summary>
     [Fact]
     public async Task Unmute_RemovesTheRole_RecordsIt_RepliesDmsAndLogs()
     {
@@ -306,7 +300,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Unmute");
     }
 
-    /// <summary>MOD-119: when Discord refuses the revoke, the mute stays recorded so it can be retried.</summary>
+    /// <summary>When Discord refuses the revoke, the mute stays recorded so it can be retried.</summary>
     [Fact]
     public async Task Unmute_ThatDiscordRefuses_KeepsTheMuteRecorded()
     {
@@ -323,7 +317,6 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await settingsContext.Mutes.Where(mute => mute.State == "Removed").AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
-    /// <summary>MOD-120.</summary>
     [Fact]
     public async Task Unmute_WithoutManageMessages_IsDenied()
         => (await this.UnmuteAsync(this.Guild.User1, this.Guild.Moderator)).Description.ShouldBe(PermissionError);

@@ -10,8 +10,9 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>
-///     The kinds of guild settings document (spec 2.2, TD-6 as amended by C13). Stored by name in
-///     <c>Settings."GuildSettings"."Document"</c>, so a value is never renamed without a migration.
+///     The kinds of guild settings document, one of each per guild. Stored by name in
+///     <c>Settings."GuildSettings"."Document"</c>: renaming a value needs a migration.
+///     <see cref="SettingsDocument.Rewards" /> and the kinds after it are the settings collections.
 /// </summary>
 public enum SettingsDocument
 {
@@ -21,7 +22,6 @@ public enum SettingsDocument
     MessageLog,
     Moderation,
     UserLog,
-    // Spec 2.5 (C14): the settings collections, one document per guild each.
     Rewards,
     XpExclusions,
     MessageLogOverrides,
@@ -41,9 +41,8 @@ public interface ISettingsDocument<TSelf> where TSelf : class, ISettingsDocument
 }
 
 /// <summary>
-///     A document that belongs to a module (spec 3.1, section 3.2), so <c>Settings&lt;RT&gt;.WhenEnabled</c> reads it
-///     only while that module is on, and the module is never passed separately and got wrong. <c>ModuleStates</c> and
-///     <c>GeneralConfig</c> belong to no module.
+///     A document that belongs to a module: <c>Settings&lt;RT&gt;.WhenEnabled</c> reads it only while that module is
+///     on. <c>ModuleStates</c> and <c>GeneralConfig</c> belong to no module.
 /// </summary>
 public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf> where TSelf : class, IModuleDocument<TSelf>
 {

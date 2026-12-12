@@ -21,9 +21,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.IntegrationTests.Shared.Boundary;
 
-// Test-only users of the 1.2 boundaries (spec 1.2, OQ-3). No production code runs through them until Phase 3, so these
-// prove the wiring inside the real host: registration, DSharpPlus's own events, and the fake Discord REST.
-
 /// <summary>Probe commands. <c>mode</c> picks the outcome: ok, invalid, notfound, unavailable or defect.</summary>
 internal sealed class BoundaryProbeCommands(CommandRunner runner)
 {

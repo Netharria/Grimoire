@@ -13,9 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Diagnostics Check</c> gates and what the report says on a real guild cache, cases DIAG-02 to DIAG-41 in
-///     <c>docs/testing/04-spamfilter-diagnostics.md</c>, and the report that follows <c>/Mutes Create</c> and
-///     <c>/Mutes Refresh</c>, DIAG-81 to DIAG-84. The analysis on plain snapshots is unit tested in
+///     <c>/Diagnostics Check</c> gates and what the report says on a real guild cache, and the report that follows
+///     <c>/Mutes Create</c> and <c>/Mutes Refresh</c>. The analysis on plain snapshots is unit tested in
 ///     <c>Features/Moderation/Diagnostics/</c>; these tests read the attached report, so the snapshot builder and the
 ///     cache are covered too.
 /// </summary>
@@ -43,7 +42,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     private const ulong TextLock = SendMessages | SendMessagesInThreads | SendTtsMessages | AddReactions;
     private const ulong VoiceSpeak = Connect | Speak;
 
-    /// <summary>What the mute role denies on voice and stage channels, which have a text chat but no threads (KI-56).</summary>
+    /// <summary>What the mute role denies on voice and stage channels, which have a text chat but no threads.</summary>
     private const ulong VoiceMute = VoiceSpeak | SendMessages | SendTtsMessages | AddReactions;
 
     /// <summary>What @everyone holds in a usual server: it can see, type and talk.</summary>
@@ -66,9 +65,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
             await this._bot.DisposeAsync();
     }
 
-    // ── D. Check: gates ──────────────────────────────────────────────────────
-
-    /// <summary>DIAG-02: the owner and a member whose only power is Manage Guild may run it.</summary>
+    /// <summary>The owner and a member whose only power is Manage Guild may run it.</summary>
     [Fact]
     public async Task Check_IsAllowedForTheOwner_AndAManageGuildMember()
     {
@@ -83,7 +80,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         }
     }
 
-    /// <summary>DIAG-05: Discord never offers it in a DM, so <c>RequireGuild</c> is never reached from one.</summary>
+    /// <summary>Discord never offers the command in a DM, so <c>RequireGuild</c> is never reached from one.</summary>
     [Fact]
     public async Task Diagnostics_IsNotOfferedInDirectMessages()
     {
@@ -93,9 +90,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     DIAG-06, DIAG-07, DIAG-24 and DIAG-25: a bot without Manage Roles or Manage Channels still answers, even
-    ///     from a channel it can't send in. Both permissions are reported, and the mute role sitting above the bot
-    ///     is not, since Manage Roles comes first.
+    ///     A bot without Manage Roles or Manage Channels still answers, even from a channel it can't send in. Both
+    ///     permissions are reported, and the mute role sitting above the bot is not: Manage Roles comes first.
     /// </summary>
     [Fact]
     public async Task Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone()
@@ -112,7 +108,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>DIAG-08: each guild's report covers its own mute role, ignore list and channels.</summary>
+    /// <summary>Each guild's report covers its own mute role, ignore list and channels.</summary>
     [Fact]
     public async Task Check_InEachGuild_ReportsOnlyThatGuild()
     {
@@ -131,7 +127,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         other.ShouldNotContain("Ignored roles");
     }
 
-    /// <summary>DIAG-41: Check reads the cache, so an overwrite changed by hand shows once Discord announces it.</summary>
+    /// <summary>Check reads the cache, so an overwrite changed by hand shows once Discord announces it.</summary>
     [Fact]
     public async Task Check_AfterAnOverwriteIsChangedByHand_ReflectsTheChange()
     {
@@ -149,9 +145,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         ]);
     }
 
-    // ── E. What the report says ──────────────────────────────────────────────
-
-    /// <summary>DIAG-35: announcement channels, categories and threads are never checked, so none is listed.</summary>
+    /// <summary>Announcement channels, categories and threads are never checked, so none is listed.</summary>
     [Fact]
     public async Task Check_SkipsAnnouncementChannels_Categories_AndThreads()
     {
@@ -167,7 +161,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>DIAG-36: forum and media channels use the text set, so both are listed when the mute role isn't denied.</summary>
+    /// <summary>Forum and media channels use the text set, so both are listed when the mute role isn't denied.</summary>
     [Fact]
     public async Task Check_ListsForumAndMediaChannels_WithoutAMuteOverwrite()
     {
@@ -179,7 +173,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         Findings(report, MutesSection, this.Guild.Media).ShouldBe([MuteRoleNotDenied]);
     }
 
-    /// <summary>DIAG-36 (KI-59): <c>/Lock</c> refuses media channels, so they should not get lock findings. Forums do.</summary>
+    /// <summary>Media channels, which <c>/Lock</c> refuses, get no lock findings. Forums do.</summary>
     [Fact]
     public async Task Check_DoesNotLockCheckMediaChannels()
     {
@@ -197,8 +191,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     DIAG-37 (KI-58): the bot's own role often has an allow overwrite, such as Send Messages in the mod log. It
-    ///     should be left out like Administrator roles, not reported as speaking while muted or locked.
+    ///     The bot's own role, which often has an allow overwrite such as Send Messages in the mod log, is left out like
+    ///     Administrator roles, not reported as speaking while muted or locked.
     /// </summary>
     [Fact]
     public async Task Check_LeavesOutTheBotsOwnRole()
@@ -216,7 +210,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     DIAG-37 (KI-58): only roles managed by a bot are left out. A staff role that the bot also holds is held by
+    ///     Only roles managed by a bot are left out. A staff role that the bot also holds is held by
     ///     people too, so its allow overwrite is still reported.
     /// </summary>
     [Fact]
@@ -236,8 +230,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     DIAG-38 (KI-57): a channel @everyone can't see needs no mute overwrite, because no muted member can reach
-    ///     it, so it is not reported.
+    ///     A channel @everyone can't see is not reported for a missing mute overwrite.
     /// </summary>
     [Fact]
     public async Task Check_LeavesOutAChannelThatEveryoneCannotSee()
@@ -252,8 +245,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     DIAG-39 (KI-56): voice and stage channels have a text chat, so the mute role must deny Send Messages, Send
-    ///     TTS Messages and Add Reactions there too, not only Connect and Speak.
+    ///     Voice and stage channels have a text chat, so the mute role denies Send Messages, Send TTS Messages and Add
+    ///     Reactions there too, not only Connect and Speak.
     /// </summary>
     [Fact]
     public async Task MutesCreate_DeniesSendMessagesInVoiceAndStageChat()
@@ -268,8 +261,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     DIAG-39 (KI-56): the diagnostics use the same voice set, so a voice channel whose mute overwrite denies only
-    ///     Connect and Speak (the overwrite made before the fix) is flagged, since muted members can type in its chat.
+    ///     The diagnostics use the same voice set, so a voice channel whose mute overwrite denies only Connect and Speak
+    ///     is flagged: muted members can type in its chat.
     /// </summary>
     [Fact]
     public async Task Check_FlagsAVoiceChannelWhoseChatMutedMembersCanUse()
@@ -282,9 +275,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         Findings(report, MutesSection, this.Guild.Stage).ShouldNotBeEmpty();
     }
 
-    // ── G. The follow-up after /Mutes ────────────────────────────────────────
-
-    /// <summary>DIAG-81: with no allow overwrites, the follow-up uses the new role and finds nothing wrong.</summary>
+    /// <summary>With no allow overwrites, the follow-up uses the new role and finds nothing wrong.</summary>
     [Fact]
     public async Task MutesCreate_FollowUp_UsesTheNewRole_AndFindsNoProblems()
     {
@@ -301,7 +292,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>DIAG-82 and DIAG-83: Refresh's follow-up reports a role allowed to speak, unless it is ignored.</summary>
+    /// <summary>Refresh's follow-up reports a role allowed to speak, unless it is ignored.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -331,7 +322,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         }
     }
 
-    /// <summary>DIAG-84: a channel Create couldn't set is named in the reply, then listed in the follow-up.</summary>
+    /// <summary>A channel Create couldn't set is named in the reply, then listed in the follow-up.</summary>
     [Fact]
     public async Task MutesCreate_FollowUp_ListsAChannelItCouldNotSet()
     {
@@ -346,8 +337,6 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         Findings(report, MutesSection, this.Guild.Private).ShouldBe([MuteRoleNotDenied]);
         Findings(report, MutesSection, this.Guild.General).ShouldBeEmpty();
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     /// <summary>
     ///     Starts the bot on a muted guild (see the class remarks). Channels <paramref name="unmuted" /> picks get no

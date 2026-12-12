@@ -14,8 +14,7 @@ using Npgsql;
 namespace Grimoire.Functional.Data;
 
 /// <summary>
-///     The one place a database exception becomes a value (Q1, spec 1.3 section 3.6). Pure: the live capability
-///     catches, this decides.
+///     The one place a database exception becomes a value. Pure: the live capability catches, this decides.
 /// </summary>
 internal static class DatabaseErrors
 {
@@ -24,7 +23,7 @@ internal static class DatabaseErrors
     /// <summary>
     ///     Cancellation by the run's own token is <c>Errors.Cancelled</c>. An outage is <see cref="Unavailable" />,
     ///     marked transient when retrying a read could help. Anything else is a defect. Both keep a
-    ///     <see cref="DatabaseException" /> that says what failed, without row or parameter values (3.6.1).
+    ///     <see cref="DatabaseException" /> that says what failed, without row or parameter values.
     /// </summary>
     /// <param name="server">"host:port", for a failure to connect. Never the connection string.</param>
     public static Error Classify(Exception exception, Sql sql, bool inTransaction, string server,
@@ -38,25 +37,27 @@ internal static class DatabaseErrors
         return outage ? Unavailable.From(UnavailableMessage, diagnosed) : Error.New(diagnosed);
     }
 
-    /// <summary>Whether an exception is an outage, and whether it's one a retry could get past.</summary>
+    /// <summary>
+    ///     Whether an exception is an outage, and whether it's one a retry could get past. Transient outages: the
+    ///     SQLSTATE classes 08 (connection_exception) and 53 (insufficient_resources), admin_shutdown, crash_shutdown,
+    ///     cannot_connect_now and query_canceled; an <see cref="NpgsqlException" /> Npgsql marks transient; a
+    ///     <see cref="TimeoutException" /> or <see cref="SocketException" />; and an
+    ///     <see cref="OperationCanceledException" /> (the run's own token is checked before this).
+    ///     serialization_failure and deadlock_detected are outages, not transient. Anything else is not an outage.
+    /// </summary>
     internal static (bool Outage, bool Transient) Kind(Exception exception) => exception switch
     {
         PostgresException postgres => postgres.SqlState switch
         {
-            // connection_exception, insufficient_resources
             var state when state.StartsWith("08", StringComparison.Ordinal)
                            || state.StartsWith("53", StringComparison.Ordinal) => (true, true),
-            // admin_shutdown, crash_shutdown, cannot_connect_now, and query_canceled not from our token: a timeout
             PostgresErrorCodes.AdminShutdown or PostgresErrorCodes.CrashShutdown
                 or PostgresErrorCodes.CannotConnectNow or PostgresErrorCodes.QueryCanceled => (true, true),
-            // Only reads are retried, and these need a write or a serializable transaction, which aren't.
             PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected => (true, false),
             _ => (false, false)
         },
-        // Npgsql marks a lost or refused connection and a timeout (an inner socket, IO or timeout exception) transient.
         NpgsqlException { IsTransient: true } => (true, true),
         TimeoutException or SocketException => (true, true),
-        // Cancelled, but not by our token (checked first): Npgsql gave up on its own.
         OperationCanceledException => (true, true),
         _ => (false, false)
     };
@@ -97,7 +98,7 @@ internal static class DatabaseErrors
 
     private static string Plain(string? value) => string.IsNullOrEmpty(value) ? "—" : value.ReplaceLineEndings(" | ");
 
-    /// <summary>Each message down the inner-exception chain, as the socket or timeout says what really failed.</summary>
+    /// <summary>Each distinct message down the inner-exception chain, joined with arrows.</summary>
     private static string Messages(Exception exception)
     {
         var messages = new List<string>();
@@ -137,7 +138,7 @@ internal static class DatabaseErrors
 ///     What went wrong with one statement, wrapping the Npgsql exception. Its <see cref="Exception.Message" /> is
 ///     the short form the alert shows: the statement, the SQLSTATE, Postgres's message, and the objects. Its
 ///     <see cref="ToString" />, which the log writes, adds the hint, position, context, routine and the parameter
-///     names. Neither holds a parameter value or Postgres's <c>Detail</c> (spec 1.3, section 3.6.1).
+///     names. Neither holds a parameter value or Postgres's <c>Detail</c>.
 /// </summary>
 public sealed class DatabaseException : Exception
 {
@@ -154,13 +155,13 @@ public sealed class DatabaseException : Exception
     /// <summary>True when retrying a read could get past it.</summary>
     public bool IsTransient { get; }
 
-    /// <summary>Postgres's SQLSTATE, or null when the failure wasn't Postgres's answer. A span tag (spec 1.6).</summary>
+    /// <summary>Postgres's SQLSTATE, or null when the failure wasn't Postgres's answer. A span tag.</summary>
     public string? SqlState { get; init; }
 
-    /// <summary>The table Postgres named, if any. A span tag (spec 1.6).</summary>
+    /// <summary>The table Postgres named, if any. A span tag.</summary>
     public string? Table { get; init; }
 
-    /// <summary>The constraint Postgres named, if any. A span tag (spec 1.6).</summary>
+    /// <summary>The constraint Postgres named, if any. A span tag.</summary>
     public string? Constraint { get; init; }
 
     public override string ToString() =>

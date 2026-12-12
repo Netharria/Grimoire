@@ -44,7 +44,6 @@ public sealed partial class CustomCommandSettings
     private async Task<Fin<LeaderboardDisplay>> GetOverallLeaderboardAsync(GuildId guildId, DiscordMember member)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        // Commands the member can't run are neither ranked nor counted (KI-86).
         var hiddenNames = HiddenNames(dbContext, guildId, member);
         var usages = dbContext.CustomCommandUsages.Where(x => x.GuildId == guildId && !hiddenNames.Contains(x.Name));
         var rankings = await usages
@@ -53,7 +52,6 @@ public sealed partial class CustomCommandSettings
             .OrderByDescending(x => x.Count)
             .Take(15)
             .ToListAsync();
-        // The footer counts everything, not only the fifteen shown.
         var (commandCount, useCount) =
             (await Queryable.Distinct(usages.Select(x => x.Name)).CountAsync(), await usages.CountAsync());
         return rankings.Count == 0
@@ -68,7 +66,6 @@ public sealed partial class CustomCommandSettings
         CustomCommandName name)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        // A command the member can't run is reported as missing, so its name isn't given away (KI-86).
         if (await HiddenNames(dbContext, guildId, member).ContainsAsync(name))
             return Fin.Fail<LeaderboardDisplay>(CommandNotFound(name));
         var rankings = await dbContext.CustomCommandUsages
@@ -84,7 +81,6 @@ public sealed partial class CustomCommandSettings
                     ? new Invalid($"Command `!{name}` has not been used yet.")
                     : CommandNotFound(name));
 
-        // The footer counts every use, not only those of the fifteen shown.
         var useCount = await dbContext.CustomCommandUsages.CountAsync(x => x.GuildId == guildId && x.Name == name);
         return Fin.Succ(new LeaderboardDisplay(
             string.Join("\n",

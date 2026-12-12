@@ -64,9 +64,7 @@ public sealed class WorkerStateTests
     {
         var full = Enumerable.Range(0, Backoffs.PruneThreshold - 2)
             .Aggregate(Backoffs.Empty, (backoff, index) => backoff.Failed($"old {index}", _now - TimeSpan.FromHours(1)))
-            // Due exactly MaxDelay ago: the oldest entry that is kept.
             .Failed("edge", _now - Backoffs.MaxDelay - Backoffs.FirstDelay)
-            // Due 30 seconds ago: recent, so kept.
             .Failed("recent", _now - TimeSpan.FromMinutes(1));
 
         var pruned = full.Failed("new", _now);
@@ -276,7 +274,6 @@ public sealed class EffectBackgroundServiceTests
         var items = spans.Filter(span => span.Name == "worker.item");
         items.Map(span => span.Outcome).ShouldBe(["NotFound", "Success"]);
         items.ShouldAllBe(span => span.Parent == Some("worker ProbeWorker"));
-        // The item's alert is raised inside the tick's trace, so it carries the trace id.
         this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldContain(FakeTelemetry.Id);
     }
 

@@ -26,7 +26,7 @@ public sealed record SpanEnd(
     Option<string> ErrorType,
     Option<Exception> Exception);
 
-/// <summary>The outcome, status and tags of a finished operation (spec 1.6, section 3.2). Pure.</summary>
+/// <summary>The outcome, status and tags of a finished operation. Pure.</summary>
 public static class SpanResult
 {
     public const string Success = "Success";
@@ -65,8 +65,7 @@ public static class SpanResult
 }
 
 /// <summary>
-///     The tags a failure adds to its span (spec 1.6, section 3.3). Reads typed fields only, never a message: a
-///     refusal's message is shown to the user and may name someone, and Postgres's can quote a value. Pure.
+///     The tags a failure adds to its span. Reads typed fields only, never a message. Pure.
 /// </summary>
 public static class TelemetryTags
 {

@@ -12,15 +12,14 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Grimoire.Data.Conventions;
 
 /// <summary>
-///     Maps every strongly-typed id to its underlying number, once, instead of a <c>HasConversion</c> on each property.
-///     Nullable id properties get the same conversion. Compiled into both <c>Grimoire.Data</c> and
-///     <c>Grimoire.Settings</c>, which share no project, as a linked file.
+///     Maps every strongly-typed id to its underlying number, for every property of that type in the model. Nullable
+///     id properties get the same conversion.
 /// </summary>
 internal static class StronglyTypedIdConventions
 {
     /// <summary>
-    ///     Every id is stored as <c>bigint</c> (P-9, spec 2.3). Snowflakes stay below 2^63 until about 2084, so the cast
-    ///     keeps order and equality. A plain <c>ulong</c> id (a Settings item's) is stored the same way.
+    ///     Every id is stored as <c>bigint</c>; the cast keeps order and equality for snowflakes. A plain <c>ulong</c>
+    ///     id (a Settings item's) is stored the same way.
     /// </summary>
     public static ModelConfigurationBuilder ConfigureStronglyTypedIds(this ModelConfigurationBuilder builder)
     {

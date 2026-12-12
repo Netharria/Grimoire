@@ -21,7 +21,7 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.Sins;
 
-/// <summary>The slash option's choices, unchanged from before the port.</summary>
+/// <summary>The slash option's choices.</summary>
 public enum SinQueryType
 {
     Warn,
@@ -33,9 +33,8 @@ public enum SinQueryType
 }
 
 /// <summary>
-///     How much of the log to list (spec 3.6, OQ-3): <c>Recent</c> lists the sins inside the auto-pardon window and
-///     sums up the rest in one line; <c>Full</c> lists every sin. Text parses it ignoring case
-///     (<c>!sinlog all @user full</c>).
+///     How much of the log to list: <c>Recent</c> lists the sins inside the auto-pardon window and sums up the rest in
+///     one line; <c>Full</c> lists every sin. Text parses it ignoring case (<c>!sinlog all @user full</c>).
 /// </summary>
 public enum SinLogRange
 {
@@ -45,7 +44,7 @@ public enum SinLogRange
 
 /// <summary>
 ///     Open to every member: a moderator's reply is public, a member's private, and a member's text command gets its
-///     log by DM (C11, spec 1.2). A member sees only their own log.
+///     log by DM. A member sees only their own log.
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
@@ -74,7 +73,7 @@ internal sealed class SinLog(CommandRunner runner)
 /// <summary>What the shell copies: the options, and the invoker for a log with no user given.</summary>
 public sealed record SinLogInput(SinQueryType Type, Option<UserSnapshot> User, SinLogRange Range, UserSnapshot Invoker);
 
-/// <summary>What /SinLog asks the database for (SIN-3): a user's sins, or a moderator's counts.</summary>
+/// <summary>What /SinLog asks the database for: a user's sins, or a moderator's counts.</summary>
 public abstract record SinLogQuery
 {
     private SinLogQuery()
@@ -84,7 +83,9 @@ public abstract record SinLogQuery
     /// <summary>The <c>grimoire.sinlog.query</c> tag.</summary>
     public abstract string Tag { get; }
 
-    /// <summary>The one switch over the option. The enum guard arm stays (T-4).</summary>
+    /// <summary>
+    ///     The query for the option. An undefined value throws <see cref="ArgumentOutOfRangeException" />.
+    /// </summary>
     [Pure]
     public static SinLogQuery Of(SinQueryType type) => type switch
     {
@@ -103,7 +104,7 @@ public abstract record SinLogQuery
         public override string Tag => this.Type.Match(type => type.ToString().ToLowerInvariant(), () => "all");
     }
 
-    /// <summary>The sins a moderator issued, counted by type, all time (Q34).</summary>
+    /// <summary>The sins a moderator issued, counted by type, all time.</summary>
     public sealed record ModeratorCounts : SinLogQuery
     {
         public override string Tag => "mod";
@@ -134,7 +135,7 @@ public sealed record SinLogRequest
     /// <summary>The time every standing in the log is computed at, so every line agrees.</summary>
     public DateTimeOffset At { get; }
 
-    /// <summary>A moderator's reply is public; a member's is private, by DM when run as text (C11).</summary>
+    /// <summary>A moderator's reply is public; a member's is private, by DM when run as text.</summary>
     [Pure]
     public static Privacy PrivacyOf(Invocation invocation) =>
         invocation.IsModerator ? Privacy.Public : Privacy.PrivateByDirectMessage;
@@ -161,12 +162,12 @@ public sealed record SinLogRequest
             : Fail<Error, UserId>(new Forbidden(OthersLogsRefused));
 }
 
-/// <summary>What one /SinLog lists, and what it only counts (spec 3.6, OQ-3). Pure.</summary>
+/// <summary>What one /SinLog lists, and what it only counts. Pure.</summary>
 public sealed record SinLogView(Seq<SinLogEntry> Listed, SinCounts Older, bool HasAny)
 {
     /// <summary>
-    ///     <c>Recent</c> lists the sins inside the window, whatever their pardon, and counts the rest by type; <c>Full</c>
-    ///     lists every sin with its standing, so an old pardoned sin shows as pardoned (DD-1).
+    ///     <c>Recent</c> lists the sins inside the window, whatever their pardon, and counts the rest by type;
+    ///     <c>Full</c> lists every sin with its standing, so an old pardoned sin shows as pardoned.
     /// </summary>
     [Pure]
     public static SinLogView Of(Seq<SinRecord> sins, AutoPardonWindow window, DateTimeOffset now, SinLogRange range)

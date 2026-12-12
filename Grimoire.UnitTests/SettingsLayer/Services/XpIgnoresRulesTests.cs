@@ -12,8 +12,7 @@ using LanguageExt;
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
 /// <summary>
-///     Which messages and members the XP exclusions leave out. Moved from the integration project in spec 3.1 (plan rule 3): these pin rules, not storage, so they
-///     run through the bridge over <c>FakeSettings</c>.
+///     Which messages and members the XP exclusions leave out. They run through the bridge over <c>FakeSettings</c>.
 /// </summary>
 public sealed class XpIgnoresRulesTests : IAsyncLifetime
 {

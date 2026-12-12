@@ -8,9 +8,9 @@
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
-///     What a settings write did (spec 1.1, 3.3). Both cases are successes: a write of the value a setting already has
-///     stores nothing, and the caller still treats it as done. Neither case holds wording: each command words an
-///     unchanged write itself (DD-10, spec 3.1).
+///     What a settings write did. Both cases are successes: a write of the value a setting already has stores nothing,
+///     and the caller still treats it as done. Neither case holds wording: each command words an unchanged write
+///     itself.
 /// </summary>
 public abstract record Write<T>
 {

@@ -54,7 +54,6 @@ public sealed class SpamFilterOverrideTests(SettingsTestsFactory factory) : IAsy
             TestContext.Current.CancellationToken))!.Version.ShouldBe(1);
     }
 
-    /// <remarks>Cases: XC-96.</remarks>
     [Fact]
     public async Task NewValue_IsSaved_CacheCleared()
     {

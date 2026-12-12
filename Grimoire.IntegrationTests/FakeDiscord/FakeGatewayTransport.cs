@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.FakeDiscord;
 /// <summary>
 ///     Stands in for the gateway websocket. DSharpPlus's real <c>GatewayClient</c> runs on top of it, so the
 ///     handshake, event parsing, caching and dispatch to Grimoire's handlers are all the production code paths.
-///     Frames are plain JSON: compression lives inside the real transport, which this replaces.
+///     Frames are plain, uncompressed JSON.
 /// </summary>
 public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild = null) : ITransportService
 {

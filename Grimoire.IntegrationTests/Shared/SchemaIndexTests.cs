@@ -10,8 +10,7 @@ using Npgsql;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Indexes in the migrated schema, both the main and the settings one. Every index is written on each insert, so
-///     one that no query needs only slows writes.
+///     Indexes in the migrated schema, both the main and the settings one.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SchemaIndexTests(GrimoireCoreFactory database)
@@ -41,8 +40,9 @@ public sealed class SchemaIndexTests(GrimoireCoreFactory database)
         => (await this.QueryNamesAsync(IndexesRepeatingThePrimaryKey)).ShouldBeEmpty();
 
     /// <summary>
-    ///     The indexes the review found no query for. Most repeat the primary key, which the test above catches, but
-    ///     <c>IX_XpHistory_GuildId_Xp</c> and <c>IX_CustomCommandUsages_GuildId_Name_UserId</c> don't, so they are named.
+    ///     Indexes no query uses. Most repeat the primary key, which the test above catches, but
+    ///     <c>IX_XpHistory_GuildId_Xp</c> and <c>IX_CustomCommandUsages_GuildId_Name_UserId</c> don't, so they are
+    ///     named.
     /// </summary>
     [Fact]
     public async Task TheRedundantIndexesAreDropped()
@@ -52,7 +52,6 @@ public sealed class SchemaIndexTests(GrimoireCoreFactory database)
                     "IX_XpHistory_GuildId_Xp", "IX_Sin_Id_GuildId", "IX_Pardons_SinId_SetAt",
                     "IX_SinReasonHistory_SinId_SetAt", "IX_CustomCommandUsages_GuildId_Name_UserId",
                     "IX_ChannelLocks_ChannelId_GuildId_SetAt", "IX_ThreadLocks_ChannelId_GuildId_SetAt",
-                    // The Settings collection tables' indexes went with their tables (spec 2.5).
                     "IX_Mutes_UserId_GuildId_SetAt"
                 ])))
             .ShouldBeEmpty();

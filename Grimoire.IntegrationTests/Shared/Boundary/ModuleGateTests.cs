@@ -17,8 +17,8 @@ using LanguageExt;
 namespace Grimoire.IntegrationTests.Shared.Boundary;
 
 /// <summary>
-///     A test-only ported command group, gated on its class (spec 3.1, section 8), so the runner has to find the gate
-///     on the subcommand's parent.
+///     A test-only ported command group, gated on its class, so the runner has to find the gate on the subcommand's
+///     parent.
 /// </summary>
 [Command("gate_probe")]
 [RequireGuild]
@@ -33,7 +33,7 @@ internal sealed class ModuleGateProbeCommands(CommandRunner runner)
         => runner.Run(ctx, _ => Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Green, Ran)));
 }
 
-/// <summary>The runner's module gate inside the real host (spec 3.1, sections 2.4 and 8).</summary>
+/// <summary>The runner's module gate inside the real host.</summary>
 [Collection("Test collection")]
 public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifetime
 {

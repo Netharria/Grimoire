@@ -34,10 +34,8 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
     }
 
     /// <summary>
-    ///     S-2: a failed lookup is reported as a failure and isn't cached. Caching the defaults would give the guild
-    ///     the wrong XP amount, timeout and level curve for a day.
+    ///     A failed lookup is reported as a failure and isn't cached.
     /// </summary>
-    /// <remarks>Cases: XC-106.</remarks>
     [Fact]
     public async Task ALookupDuringAnOutage_Fails_AndIsNotCached()
     {
@@ -63,8 +61,8 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
     }
 
     /// <summary>
-    ///     S-1: a value main allowed but today's limits don't, such as a Base of 1000 copied in by the migration,
-    ///     is kept. Rejecting it on read made every lookup fail and stopped leveling for the whole guild.
+    ///     A stored value outside today's limits, such as a Base of 1000 copied in by the migration, is kept on
+    ///     read.
     /// </summary>
     [Fact]
     public async Task ALegacyValueOutsideTodaysLimits_IsKept()
@@ -141,7 +139,6 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
         await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 30,
             TestContext.Current.CancellationToken);
 
-        // Fresh SUT to bypass the cache populated by the second write.
         var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
         var settings = await freshSut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
             .ShouldSucceed();

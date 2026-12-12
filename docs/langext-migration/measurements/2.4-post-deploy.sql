@@ -5,29 +5,12 @@
 -- All rights reserved.
 -- Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
--- Migration spec 2.4, section 6.3: deploy-day maintenance, part 2 of 2, after 2.4-post-deploy-vacuum.sql.
---
--- How to run: open this file in pgAdmin's Query Tool, connected to production's database, and run the whole file
--- (F5). The results are in the Messages tab, tagged M-1 to M-4. Copy the whole Messages tab into
--- docs/langext-migration/measurements/2.4-post-deploy-<date>.out. Read the VERDICT lines first: any STOP is a failed
--- deploy (runbook step 10).
---
--- What it does: ANALYZE gives every table fresh planner statistics; it takes no lock that stops the bot. Then the
--- checks run in one READ ONLY transaction that ends in ROLLBACK. Any 17-to-20-digit number is printed as <id>.
---
--- Only if the pre-flight's F-8 found a table with autovacuum turned off, add before ANALYZE, for each such table:
---     ALTER TABLE "<table>" RESET (autovacuum_enabled);
---
--- KEEP UP TO DATE: M-1 expects the chain's last migration. 2.4-rehearse.sh checks this id against
--- Grimoire.Migrations before every rehearsal, so a later migration can't make it stale unnoticed.
-
 ANALYZE;
 
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5min';
 SET LOCAL lock_timeout = '2s';
 
--- M-1 VERDICT: the whole chain is applied
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; expected constant text := '20261119220145_GrimoireSchema'; last text;
 BEGIN
@@ -41,7 +24,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[M-1] VERDICT STOP -- the whole chain is applied: failed: %', SQLERRM;
 END $$;
 
--- M-2 The pre-flight's F-5 counts in their new shapes: compare them with the pre-flight's output by hand
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -67,7 +49,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[M-2] failed: %', SQLERRM;
 END $$;
 
--- M-3 Maintenance state of the large tables after ANALYZE and the VACUUM
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -86,7 +67,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[M-3] failed: %', SQLERRM;
 END $$;
 
--- M-3 VERDICT: every live table has statistics, and the two message tables were vacuumed
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; missing text;
 BEGIN
@@ -108,7 +88,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[M-3] VERDICT STOP -- statistics and vacuum: failed: %', SQLERRM;
 END $$;
 
--- M-4 VERDICT: autovacuum is on (as the pre-flight's F-8)
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; n bigint;
 BEGIN

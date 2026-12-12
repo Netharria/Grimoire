@@ -55,7 +55,6 @@ public sealed partial class RewardCommandGroup
         => role switch
         {
             { IsManaged: true } => new Invalid("That role is managed by an integration, such as a bot or Server Booster, so it can't be given out."),
-            // Discord needs the bot's top role strictly above the role it grants.
             _ when role.Position >= guild.CurrentMember.Hierarchy => new Invalid($"{guild.CurrentMember.DisplayName} will not be able to apply this " +
                 $"reward role because the role has the same or a higher rank than it does."),
             _ => Success<Error, DiscordRole>(role)
@@ -69,10 +68,7 @@ public sealed partial class RewardCommandGroup
     /// <summary>The reply to <c>/Rewards Add</c>, and the mod log line when something changed.</summary>
     internal sealed record AddReply(DiscordColor Color, string Reply, string? Log);
 
-    /// <summary>
-    ///     Words what <c>/Rewards Add</c> did (spec 2.5, UX change 1). Rewards are only ever granted, so members who
-    ///     already have a moved reward keep it, and the reply says so.
-    /// </summary>
+    /// <summary>Words what <c>/Rewards Add</c> did. For a moved reward, it says members who have it keep it.</summary>
     internal static AddReply DescribeAdd(Write<RewardChange> write, string role, string moderator, int level)
     {
         return write.Match(

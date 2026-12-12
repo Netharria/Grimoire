@@ -11,8 +11,7 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     The spam tracker (spec 3.7): the live one, unless told a verdict with <see cref="Says" />. Journalled as
-///     <c>spam Score</c>.
+///     The spam tracker: the live one, unless told a verdict with <see cref="Says" />. Journalled as <c>spam Score</c>.
 /// </summary>
 public sealed class FakeSpamTracker(Journal journal) : ISpamTrackerIO
 {

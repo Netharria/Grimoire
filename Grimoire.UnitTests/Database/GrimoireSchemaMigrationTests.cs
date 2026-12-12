@@ -12,13 +12,12 @@ using Microsoft.EntityFrameworkCore.Metadata;
 namespace Grimoire.UnitTests.Database;
 
 /// <summary>
-///     Spec 2.3, section 6.2: <c>GrimoireSchema</c> converts main's id columns to bigint by hand, one statement per
-///     table. Its list must be exactly the snowflake columns of the public tables that came from main, read from the
-///     model, so an id column added to one of those tables can't be left numeric.
+///     <c>GrimoireSchema</c> converts main's id columns to bigint, one statement per table. Its list is exactly the
+///     snowflake columns of the public tables that came from main, read from the model.
 /// </summary>
 public sealed class GrimoireSchemaMigrationTests
 {
-    /// <summary>Created after main, already with bigint (ModelRedesign, or GrimoireSchema itself).</summary>
+    /// <summary>Tables created after main, with bigint ids from the start: they are not converted.</summary>
     private static readonly string[] _createdAfterMain = ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory"];
 
     private static readonly Type[] _snowflakes =
@@ -49,7 +48,7 @@ public sealed class GrimoireSchemaMigrationTests
         converted.ShouldBe(expected);
     }
 
-    /// <summary>No id in either schema is numeric any more: public since 2.3, Settings since 2.2 (P-9).</summary>
+    /// <summary>No id column in either schema is numeric.</summary>
     [Fact]
     public void NoColumnInEitherSchema_IsNumeric()
     {
@@ -67,6 +66,6 @@ public sealed class GrimoireSchemaMigrationTests
     private static bool IsSnowflake(IProperty property)
         => _snowflakes.Contains(Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType);
 
-    /// <summary>The migration converts before it renames (TD-9), so it names the table as main did.</summary>
+    /// <summary>The table's name as main had it: the name the migration converts it under.</summary>
     private static string ByMainsName(string table) => table == "ServerDisplayNameHistory" ? "NicknameHistory" : table;
 }

@@ -10,7 +10,7 @@ using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Moderation;
 
-/// <remarks>Cases: XC-103 (the ignore list's cache).</remarks>
+/// <summary>The diagnostics ignore list through the settings module, and its cache.</summary>
 [Collection("Settings collection")]
 public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetime
 {
@@ -87,7 +87,7 @@ public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsy
                 TestContext.Current.CancellationToken))
             .ShouldFail().ShouldBeOfType<NotFound>();
 
-    /// <summary>A role Discord deleted is removed by the bot, in a version with the bot as its author (spec 2.5).</summary>
+    /// <summary>A role Discord deleted is removed by the bot, in a version with the bot as its author.</summary>
     [Fact]
     public async Task ADeletedRole_IsRemovedByTheBot()
     {

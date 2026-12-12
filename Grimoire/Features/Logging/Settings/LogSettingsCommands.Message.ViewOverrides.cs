@@ -23,7 +23,6 @@ public partial class LogSettingsCommands
 
             var guild = ctx.RequiredGuild;
 
-            // A failure gets the error reply, not an empty list, which would look like no overrides (spec 2.5, OQ-4).
             if (await this._settingsModule.GetAllOverriddenChannels(guild.GetGuildId())
                 is not Fin<Map<ChannelId, MessageLogOverrideOption>>.Succ { Value: var overrides })
             {

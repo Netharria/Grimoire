@@ -16,9 +16,8 @@ namespace Grimoire.Features.Moderation.Mute;
 using Mute = Grimoire.Settings.Domain.Mute;
 
 /// <summary>
-///     The mute statements (spec 3.4, section 6.2). Pure: each builds a <see cref="Sql" /> value. Every transition
-///     names the states it moves from, so it only moves forward (TD-1), and a lost race updates no row instead of
-///     raising.
+///     The mute statements. Pure: each builds a <see cref="Sql" /> value. Every transition names the states it moves
+///     from: it only moves forward, and a lost race updates no row and raises nothing.
 /// </summary>
 public static class MuteSql
 {
@@ -40,8 +39,8 @@ public static class MuteSql
         """;
 
     /// <summary>
-    ///     The processor's work: Pending mutes past their lease or retry time, and mutes in force past their end, in the
-    ///     bot's guilds (MOD-6 step 2). IX_Mutes_EndTime's partial scan covers only what is in force.
+    ///     The processor's work: Pending mutes past their lease or retry time, and mutes in force past their end, in
+    ///     the bot's guilds, by end time.
     /// </summary>
     public static Sql Due(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
         Sql.Read(DueName, $"""
@@ -55,7 +54,7 @@ public static class MuteSql
             LIMIT @Limit
             """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
 
-    /// <summary>The member's mute in force, if any (IX_Mutes_InForce). <c>/Unmute</c> and the rejoin read it.</summary>
+    /// <summary>The member's mute in force, if any. <c>/Unmute</c> and the rejoin read it.</summary>
     public static Sql InForce(GuildId guild, UserId user) =>
         Sql.Read(InForceName, $"""
             SELECT {Columns}
@@ -63,7 +62,7 @@ public static class MuteSql
             WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
             """, new { Guild = guild, User = user });
 
-    /// <summary>The startup check's mutes (spec 3.4, section 2.5): Active, with the end still ahead.</summary>
+    /// <summary>The startup check's mutes: Active, with the end still ahead.</summary>
     public static Sql ActiveInGuilds(Seq<GuildId> guilds, DateTimeOffset now) =>
         Sql.Read(ActiveInGuildsName, $"""
             SELECT {Columns}
@@ -72,10 +71,9 @@ public static class MuteSql
             """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds) });
 
     /// <summary>
-    ///     Records the sin and a Pending mute in one transaction (spec 3.4, section 2.1): the sin first, for its id
-    ///     (DD-4), then the member's mute in force is replaced, Removed by <paramref name="replacedBy" />, then the new
-    ///     one is inserted, leased to the command so the processor leaves the first try to it. Never retried. Returns
-    ///     the new mute.
+    ///     Records the sin and a Pending mute in one transaction: the sin first, for its id, then the member's mute in
+    ///     force is replaced, Removed by <paramref name="replacedBy" />, then the new one is inserted, leased to the
+    ///     command so the processor leaves the first try to it. Never retried. Returns the new mute.
     /// </summary>
     public static Func<IDatabaseSession, IO<Mute>> Record(NewSin sin, MuteOrder order, ModeratorId replacedBy) =>
         session =>
@@ -86,10 +84,10 @@ public static class MuteSql
             select Recorded(mute);
 
     /// <summary>
-    ///     The spam filter's record (spec 3.7, section 6.2): the sin and a Pending mute, unless the member has a mute in
-    ///     force, which is never replaced (OQ-1). The read comes first, so the usual case writes nothing and uses up no
-    ///     sin id; the insert's <c>ON CONFLICT</c> closes the race with a <c>/Mute</c> that commits in between, by
-    ///     failing the body with <see cref="InForceMeanwhile" />, which rolls the sin back. Never retried.
+    ///     The spam filter's record: the sin and a Pending mute, unless the member has a mute in force, which is never
+    ///     replaced. It reads first: with a mute in force, nothing is written. A mute that comes into force between the
+    ///     read and the insert fails the body with <see cref="InForceMeanwhile" />, which rolls the sin back. Never
+    ///     retried.
     /// </summary>
     public static Func<IDatabaseSession, IO<MuteRecording>> RecordUnlessInForce(NewSin sin, MuteOrder order) =>
         session =>
@@ -105,7 +103,7 @@ public static class MuteSql
             select recorded;
 
     /// <summary>
-    ///     The body's failure when a mute in force appeared between the read and the insert. Private to the record:
+    ///     The body's failure when a mute in force appeared between the read and the insert. Only the record raises it;
     ///     <c>MuteActions.RecordUnlessMuted</c> turns it into "already muted".
     /// </summary>
     public static readonly Error InForceMeanwhile = new Invalid("A mute came into force while this one was recorded.");
@@ -128,8 +126,8 @@ public static class MuteSql
             """, PendingParameters(mute));
 
     /// <summary>
-    ///     <see cref="InsertPending" />, unless a mute is in force: then no row. The <c>WHERE</c> is
-    ///     <c>IX_Mutes_InForce</c>'s filter exactly, or Postgres can't infer the index.
+    ///     <see cref="InsertPending" />, unless a mute is in force: then no row. The conflict target is
+    ///     <c>IX_Mutes_InForce</c>.
     /// </summary>
     public static Sql InsertPendingUnlessInForce(NewMute mute) =>
         Sql.Write(InsertPendingUnlessInForceName, """
@@ -161,8 +159,8 @@ public static class MuteSql
             """, new { Sin = sin, At = at });
 
     /// <summary>
-    ///     In force → Expired. <paramref name="gaveUp" /> is the failure when the expiry couldn't do its work (TD-4).
-    ///     0 rows: removed meanwhile.
+    ///     In force → Expired. <paramref name="gaveUp" /> is the failure when the expiry couldn't do its work. 0 rows:
+    ///     removed meanwhile.
     /// </summary>
     public static Sql Expire(SinId sin, DateTimeOffset at, Option<ItemFailure> gaveUp) =>
         Sql.Write(ExpireName, """
@@ -187,7 +185,7 @@ public static class MuteSql
             WHERE "SinId" = @Sin AND "State" = @State
             """, new { Sin = mute.SinId, Next = next, Failure = failure.ToString(), State = mute.State.Name });
 
-    /// <summary>An absent member's Pending mute waits; no try is used (TD-4).</summary>
+    /// <summary>An absent member's Pending mute waits; no try is used.</summary>
     public static Sql Park(SinId sin, DateTimeOffset next) =>
         Sql.Write(ParkName, """
             UPDATE "Settings"."Mutes" SET "NextAttemptAt" = @Next WHERE "SinId" = @Sin AND "State" = 'Pending'

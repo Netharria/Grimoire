@@ -13,7 +13,7 @@ using LanguageExt;
 namespace Grimoire.Functional.Settings;
 
 /// <summary>
-///     The settings statements (spec 3.1, section 6). Pure: each builds a <see cref="Sql" /> value. All three use the
+///     The settings statements. Pure: each builds a <see cref="Sql" /> value. All three use the
 ///     primary key ("GuildId", "Document", "Version").
 /// </summary>
 public static class SettingsSql
@@ -33,8 +33,8 @@ public static class SettingsSql
             """, new { Guild = guild, Document = document.ToString() });
 
     /// <summary>
-    ///     Inserts version <paramref name="expected" /> + 1, only if <paramref name="expected" /> is still the latest
-    ///     (spec 2.2). One row: stored. None: another write got there first, by the version check or, for two inserts
+    ///     Inserts version <paramref name="expected" /> + 1, only if <paramref name="expected" /> is still the
+    ///     latest. One row: stored. None: another write got there first, by the version check or, for two inserts
     ///     that both passed it, the primary key.
     /// </summary>
     public static Sql InsertNextVersion<T>(GuildId guild, SettingsDocument document, int expected, T value,
@@ -84,10 +84,7 @@ public static class SettingsSql
     public static SettingsHistory<T> ToHistory<T>(Seq<HistoryRow<T>> rows) =>
         new(rows.Map(row => row.ToVersion()), rows.Head.Map(row => (int)row.Total).IfNone(0));
 
-    /// <summary>
-    ///     Every settings document type. A unit test checks it against every <c>ISettingsDocument</c> in
-    ///     Grimoire.Settings, so a new kind can't be left unregistered.
-    /// </summary>
+    /// <summary>Every settings document type: every <c>ISettingsDocument</c> in Grimoire.Settings.</summary>
     internal static readonly Type[] _documentTypes =
     [
         typeof(ModuleStates), typeof(GeneralConfig), typeof(LevelingConfig), typeof(MessageLogConfig),

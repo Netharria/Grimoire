@@ -18,13 +18,12 @@ public interface IDiscordImageEmbedService
 }
 
 /// <summary>
-///     Re-uploads a message's images with its log. Discord caps a message at 10 embeds and 6,000 characters across
-///     them, so only the first embed carries the log's text and fields, and every list goes there too. The rest only
-///     add an image. Embeds sharing a URL show as one gallery of up to four.
+///     Re-uploads a message's images with its log. Only the first embed carries the log's text, fields and lists; the
+///     rest only add an image. Embeds sharing a URL show as one gallery of up to four.
 /// </summary>
 public sealed partial class DiscordImageEmbedService : IDiscordImageEmbedService
 {
-    /// <summary>Discord's upload limit for a server without boosts. A larger file is refused, losing the whole log.</summary>
+    /// <summary>Discord's upload limit for a server without boosts.</summary>
     internal const long MaxFileSize = 10 * 1024 * 1024;
 
     private readonly HttpClient _httpClient;
@@ -69,7 +68,6 @@ public sealed partial class DiscordImageEmbedService : IDiscordImageEmbedService
                 .WithUrl($"https://discord.com/users/{userId}/{4 * (index / 4)}")
                 .WithImageUrl($"attachment://{fileName}");
             messageBuilder.AddEmbed(imageEmbed);
-            // Reset after sending, so the log publisher's retry uploads the image again.
             messageBuilder.AddFile(fileName, image.Content!, AddFileOptions.ResetStream);
         }
 
@@ -83,12 +81,11 @@ public sealed partial class DiscordImageEmbedService : IDiscordImageEmbedService
         => string.Join("\n", files.Select(file => $"**{file.Name}**"));
 
     /// <summary>
-    ///     Downloads the whole image now, while its signed URL is fresh, into memory, so it can be uploaded again on a
-    ///     retry. Too large a file counts as failed: Discord would refuse the whole message.
+    ///     Downloads the whole image into memory now. A file stored without a URL, or larger than
+    ///     <see cref="MaxFileSize" />, counts as failed.
     /// </summary>
     private async Task<ImageDownloadResult> GetImage(AttachmentRef file)
     {
-        // Rows saved before full URLs were stored hold only the file name, which can't be downloaded.
         if (file.Uri is not { } uri)
             return new ImageDownloadResult(file, null);
         try
@@ -102,7 +99,6 @@ public sealed partial class DiscordImageEmbedService : IDiscordImageEmbedService
             var content = new MemoryStream();
             var buffer = new byte[81920];
             int read;
-            // Stops one buffer past the limit, so a body sent without a length can't fill memory.
             while (content.Length <= MaxFileSize && (read = await body.ReadAsync(buffer)) > 0)
                 content.Write(buffer, 0, read);
             if (content.Length > MaxFileSize)
@@ -124,7 +120,7 @@ public sealed partial class DiscordImageEmbedService : IDiscordImageEmbedService
 /// <summary>A stored attachment: its file name, and its URL unless only the name was stored.</summary>
 internal sealed record AttachmentRef(string Name, Uri? Uri)
 {
-    /// <summary>The name comes from the path, so the signed query string Discord adds to attachment URLs is left out.</summary>
+    /// <summary>Parses a stored attachment. The name comes from the URL's path, without its query string.</summary>
     public static AttachmentRef Parse(string stored)
         => Uri.TryCreate(stored, UriKind.Absolute, out var uri)
             ? new AttachmentRef(Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), uri)

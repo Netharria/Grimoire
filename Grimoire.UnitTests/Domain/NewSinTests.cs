@@ -9,7 +9,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Domain;
 
-/// <summary>DD-4: a sin to record, with no id until the database assigns one (spec 3.2, section 3.1).</summary>
+/// <summary>A sin to record, with no id until the database assigns one.</summary>
 public sealed class NewSinTests
 {
     private static readonly UserId _user = new(100UL);

@@ -11,7 +11,7 @@ using static Grimoire.UnitTests.Features.Moderation.Warn.WarnFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Warn;
 
-/// <summary>The pure validation step of /Warn (spec 3.2, section 3.3).</summary>
+/// <summary>The pure validation step of /Warn.</summary>
 public sealed class WarnRequestTests
 {
     private static Seq<string> Messages(Error error) => toSeq(error.AsIterable().Select(single => single.Message));
@@ -72,7 +72,7 @@ public sealed class WarnRequestTests
         => WarnRequest.Validate(Slash with { CreatedAt = At.AddSeconds(-3) }, Input(User(Target))).ShouldSucceed()
             .Call.At.ShouldBe(At.AddSeconds(-3));
 
-    /// <summary>MOD-65 and MOD-66: no hierarchy or bot checks. Anyone but yourself can be warned, bots included.</summary>
+    /// <summary>No hierarchy or bot checks. Anyone but yourself can be warned, bots included.</summary>
     [Theory]
     [InlineData(1UL, false)]
     [InlineData(31UL, false)]

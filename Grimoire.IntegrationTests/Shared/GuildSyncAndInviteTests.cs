@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     <c>GuildAdded</c>, <c>UpdateAllGuilds</c>, <c>MemberAdded</c> and invite tracking (backlog A-33). At startup
+///     <c>GuildAdded</c>, <c>UpdateAllGuilds</c>, <c>MemberAdded</c> and invite tracking. At startup
 ///     the bot stores every member's username, nickname and avatar and snapshots the invites. When someone joins, it
 ///     compares invite use counts to tell which invite they used. The user log points at <c>#modlog</c>.
 /// </summary>
@@ -44,15 +44,10 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
             (await settings.SetLogChannelSetting(logType, new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id),
                 new ChannelId(this.Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
 
-        // Ready doesn't wait for the startup sync, which stores the invites and then the history. A join before then
-        // has no invites to match against (KI-52).
         await GrimoireTestBot.EventuallyAsync(this.HistoryAsync,
             history => history.Usernames.Count >= this.Guild.Members.Count);
     }
 
-    // ── Startup sync ──────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: GLD-01.</remarks>
     [Fact]
     public async Task Startup_StoresEveryMembersUsernameNicknameAndAvatar()
     {
@@ -67,10 +62,9 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     I-2: without Manage Server the bot can't list invites. That must not stop the startup sync, or the join
-    ///     log, which then shows no invite. The bot doesn't ask for invites it can't list.
+    ///     Without Manage Server the bot can't list invites. The startup sync still runs, and the join log shows no
+    ///     invite. The bot doesn't ask for invites it can't list.
     /// </summary>
-    /// <remarks>Cases: GLD-05, GLD-46.</remarks>
     [Fact]
     public async Task WithoutManageServer_StartupStillSyncs_AndJoinsAreLoggedWithNoInvite()
     {
@@ -94,10 +88,9 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     I-10: without View Audit Log the bot can't tell who deleted an invite. That's a setup problem for the guild
-    ///     to hear about, not an urgent alert for us. The invite is kept, as if used up.
+    ///     Without View Audit Log the bot can't tell who deleted an invite. It reports a setup problem to the guild, not
+    ///     an urgent alert. The invite is kept, as if used up.
     /// </summary>
-    /// <remarks>Cases: GLD-48, ALRT-40 (the invite trigger).</remarks>
     [Fact]
     public async Task AnInviteDeleted_WithoutViewAuditLog_IsReportedToTheGuild_NotRaisedAsAnError()
     {
@@ -119,7 +112,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>Discord leaves out the inviter for some invites; the join log still shows the invite.</summary>
-    /// <remarks>Cases: GLD-44.</remarks>
     [Fact]
     public async Task AJoin_WithAnInviteThatHasNoInviter_ShowsItsCreatorAsUnknown()
     {
@@ -135,7 +127,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>Restarting on the same data adds no rows.</summary>
-    /// <remarks>Cases: GLD-02, XC-11.</remarks>
     [Fact]
     public async Task Restarting_DoesNotDuplicateHistory()
     {
@@ -150,9 +141,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
             .ShouldBe((before.Usernames.Count, before.Nicknames.Count, before.Avatars.Count));
     }
 
-    // ── Invites ───────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: GLD-40.</remarks>
     [Fact]
     public async Task AJoin_ShowsTheInviteThatWasUsed()
     {
@@ -167,7 +155,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>A single-use invite disappears when it's used; the bot works out it was that one.</summary>
-    /// <remarks>Cases: GLD-41, LOG-141.</remarks>
     [Fact]
     public async Task AJoin_WithASingleUseInvite_ShowsIt()
     {
@@ -182,7 +169,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         inviteUsed.ShouldEndWith("\n**Created By:** admin");
     }
 
-    /// <remarks>Cases: GLD-41, LOG-141.</remarks>
     [Fact]
     public async Task AJoin_WithASingleUseInvite_CountsTheUse()
     {
@@ -196,7 +182,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>Two joins in a row are each matched to their own invite.</summary>
-    /// <remarks>Cases: GLD-43.</remarks>
     [Fact]
     public async Task ConsecutiveJoins_AreMatchedToTheirOwnInvites()
     {
@@ -214,10 +199,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         Field(await this.WaitForJoinLogAsync(this.Guild.Higher), "Invite Used").ShouldStartWith("https://discord.gg/second ");
     }
 
-    // ── MemberAdded ───────────────────────────────────────────────────────────
-
     /// <summary>A rejoining member's next profile event shouldn't read as an avatar change.</summary>
-    /// <remarks>Cases: GLD-61, LOG-172.</remarks>
     [Fact]
     public async Task ARejoin_DoesNotCauseAFalseAvatarChange()
     {
@@ -234,7 +216,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>A member the bot has never seen gets history rows when they join.</summary>
-    /// <remarks>Cases: GLD-60.</remarks>
     [Fact]
     public async Task ANewMember_GetsHistoryWhenTheyJoin()
     {

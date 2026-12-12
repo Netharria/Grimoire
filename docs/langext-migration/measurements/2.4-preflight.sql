@@ -5,27 +5,10 @@
 -- All rights reserved.
 -- Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
--- Migration spec 2.4: the pre-flight check. READ-ONLY. Run it before the rehearsal's backup, and again on deploy day
--- before the bot is stopped (runbook, docs/operations/first-deploy.md, step 3).
---
--- How to run: open this file in pgAdmin's Query Tool, connected to production's database, and run the whole file
--- (F5). The results are in the Messages tab, one line per row, each tagged with its check (F-0 to F-9, see
--- docs/langext-migration/specs/2.4-rebuild-and-rehearse.md, section 6.1). Copy the whole Messages tab into
--- docs/langext-migration/measurements/2.4-preflight-<date>.out.
---
--- Read the VERDICT lines first. "VERDICT STOP" ends the deploy (spec section 4); "VERDICT DECIDE" needs the owner's
--- decision before it; "VERDICT OK" is a pass.
---
--- Safety: everything runs in one READ ONLY transaction that ends in ROLLBACK, so any write is refused. Each check is
--- limited to 5 minutes and waits at most 2 s for a lock. A check that times out or fails prints so and the rest still
--- run. Any 17-to-20-digit number (a Discord id) is printed as <id>.
---
-
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5min';
 SET LOCAL lock_timeout = '2s';
 
--- F-0 Migration history: the last three (expect 20250705185227_SpamFilterOverrides first)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -40,7 +23,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-0] failed: %', SQLERRM;
 END $$;
 
--- F-0 VERDICT: Nothing after main has run here (Q6, C9)
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; last text;
 BEGIN
@@ -57,7 +39,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-0] VERDICT STOP -- Nothing after main has run here (Q6, C9): failed: %', SQLERRM;
 END $$;
 
--- F-1 Server, database size and settings
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -75,7 +56,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-1] failed: %', SQLERRM;
 END $$;
 
--- F-2 Exact rows and sizes of the large tables (2.1's P-2 and P-5 shape)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -98,7 +78,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-2] failed: %', SQLERRM;
 END $$;
 
--- F-2 Every other table together
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -116,7 +95,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-2] failed: %', SQLERRM;
 END $$;
 
--- F-3 The whole-table XP aggregate (2.1's P-4a), for the hardware ratio k
 DO $$
 DECLARE line text;
 BEGIN
@@ -133,7 +111,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-3] failed: %', SQLERRM;
 END $$;
 
--- F-4 The chain's four guards (each must be 0)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -151,7 +128,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-4] failed: %', SQLERRM;
 END $$;
 
--- F-4 VERDICT: No guard would stop the deploy
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; n bigint;
 BEGIN
@@ -160,7 +136,6 @@ BEGIN
     IF n > 0 THEN outcome := 'STOP'; reason := reason || n || ' awarded XP row(s) with no awarder (ModelRedesign). '; END IF;
     SELECT count(*) INTO n FROM "Pardons" WHERE "ModeratorId" IS NULL;
     IF n > 0 THEN outcome := 'STOP'; reason := reason || n || ' pardon(s) with no moderator (RequirePardonModerator). '; END IF;
-    -- Type 4 is the join record ModelRedesign deletes before GrimoireSchema's guard reads the rest.
     SELECT count(*) INTO n FROM "XpHistory" WHERE "Type" NOT IN (0, 1, 2, 3, 4);
     IF n > 0 THEN outcome := 'STOP'; reason := reason || n || ' XP row(s) with an unknown Type (GrimoireSchema). '; END IF;
     SELECT count(*) INTO n FROM "MessageHistory" WHERE "Action" NOT IN (0, 1, 2);
@@ -172,7 +147,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-4] VERDICT STOP -- No guard would stop the deploy: failed: %', SQLERRM;
 END $$;
 
--- F-5 Mutes, locks and pardons the data steps move (2.2 OQ-2, 2.3 OQ-1)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -192,7 +166,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-5] failed: %', SQLERRM;
 END $$;
 
--- F-5 XpHistory by Type (Type 4 is deleted)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -207,7 +180,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-5] failed: %', SQLERRM;
 END $$;
 
--- F-5 MessageHistory by Action, and whether a moderator deleted it
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -223,7 +195,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-5] failed: %', SQLERRM;
 END $$;
 
--- F-6 Rewards at level 0, which the copy makes level 1 (2.5 OQ-3)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -239,7 +210,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-6] failed: %', SQLERRM;
 END $$;
 
--- F-7 Channel overrides that meant inherit, which the copy leaves out (2.5)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -255,7 +225,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-7] failed: %', SQLERRM;
 END $$;
 
--- F-8 Autovacuum settings (2.1: statistics were reset)
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -273,7 +242,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-8] failed: %', SQLERRM;
 END $$;
 
--- F-8 Tables with autovacuum turned off
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -290,7 +258,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-8] failed: %', SQLERRM;
 END $$;
 
--- F-8 Maintenance state of the large tables
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -309,7 +276,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-8] failed: %', SQLERRM;
 END $$;
 
--- F-8 VERDICT: Autovacuum is on
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; n bigint;
 BEGIN
@@ -330,7 +296,6 @@ EXCEPTION
     WHEN OTHERS THEN RAISE NOTICE '[F-8] VERDICT STOP -- Autovacuum is on: failed: %', SQLERRM;
 END $$;
 
--- F-9 Extensions installed (the restore and the chain need the same ones)
 DO $$
 DECLARE result_row record;
 BEGIN

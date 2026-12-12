@@ -11,8 +11,6 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class CustomCommandContentTests
 {
-    // ── Null / empty / whitespace ─────────────────────────────────────────────
-
     [Fact]
     public void Create_Null_IsInvalidWithCorrectMessage()
     {
@@ -31,8 +29,6 @@ public sealed class CustomCommandContentTests
         => CustomCommandContent.Create("   ")
             .ShouldFail().ShouldBeOfType<Invalid>();
 
-    // ── Length ────────────────────────────────────────────────────────────────
-
     [Fact]
     public void Create_ExactlyMaxLength_IsValid()
         => CustomCommandContent.Create(new string('a', 2000))
@@ -46,13 +42,9 @@ public sealed class CustomCommandContentTests
             .ShouldBeOfType<Invalid>().Message.ShouldBe("Command content cannot exceed 2000 characters.");
     }
 
-    // ── Happy paths ───────────────────────────────────────────────────────────
-
     [Fact]
     public void Create_ValidContent_NoEscapes_ValuePreservedAsIs()
     {
-        // Plain content without escape sequences is stored exactly as provided
-        // (not trimmed, not otherwise modified).
         const string input = "  hello world  ";
         var content = CustomCommandContent.Create(input).ShouldSucceed();
         content.Value.ShouldBe(input);
@@ -70,8 +62,6 @@ public sealed class CustomCommandContentTests
     public void Create_SingleCharacter_IsValid()
         => CustomCommandContent.Create("x").ShouldBeOfType<Validation<Error, CustomCommandContent>.Success>();
 
-    // ── Escape sequences ──────────────────────────────────────────────────────
-
     [Fact]
     public void Create_BackslashN_UnescapesToNewline()
     {
@@ -82,7 +72,6 @@ public sealed class CustomCommandContentTests
     [Fact]
     public void Create_BackslashT_IsKeptAsTyped()
     {
-        // C-5: only "\n" is unescaped. A backslash elsewhere is usually meant, as in C:\temp.
         var content = CustomCommandContent.Create(@"col1\tcol2").ShouldSucceed();
         content.Value.ShouldBe(@"col1\tcol2");
     }
@@ -114,7 +103,6 @@ public sealed class CustomCommandContentTests
     [Fact]
     public void Create_LengthCheckedAfterUnescaping()
     {
-        // 1999 'a's + "\n" = 2001 raw chars, but 2000 after unescaping — should pass.
         var input = new string('a', 1999) + @"\n";
         var content = CustomCommandContent.Create(input).ShouldSucceed();
         content.Value.Length.ShouldBe(2000);

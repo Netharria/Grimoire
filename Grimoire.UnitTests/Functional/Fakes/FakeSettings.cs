@@ -11,11 +11,10 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     Guild settings in memory (spec 3.1, section 8), so a feature test seeds settings as records, not SQL rows. Each
-///     document keeps its versions with who and when. A write applies the same pure plan as the live store
-///     (<see cref="DocumentWrite.Plan{T,R}" />), so <c>Unchanged</c> means the same thing here. Every call is in the
-///     <see cref="Journal" /> as <c>settings.read {Kind}</c>, <c>settings.write {Kind}</c> or
-///     <c>settings.history {Kind}</c>. It has no cache: what the cache does is <c>LiveSettingsIO</c>'s, tested there.
+///     Guild settings in memory, seeded as records. Each document keeps its versions with who and when. A write
+///     applies the same pure plan as the live store (<see cref="DocumentWrite.Plan{T,R}" />), so <c>Unchanged</c>
+///     means the same thing here. Every call is in the <see cref="Journal" /> as <c>settings.read {Kind}</c>,
+///     <c>settings.write {Kind}</c> or <c>settings.history {Kind}</c>. It has no cache.
 /// </summary>
 public sealed class FakeSettings(Journal journal) : ISettingsIO
 {

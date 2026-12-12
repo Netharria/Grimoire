@@ -8,8 +8,7 @@
 namespace Grimoire.UnitTests.Domain;
 
 /// <summary>
-///     The optional reason a sin starts with. The [Obsolete] <c>Sin.For…</c> bridge these tests used to cover went with
-///     its last caller, the spam filter (spec 3.7); a sin is recorded as a <see cref="NewSin" />: see
+///     The optional reason a sin starts with. Recording a sin as a <see cref="NewSin" /> is covered by
 ///     <see cref="NewSinTests" />.
 /// </summary>
 public sealed class SinTests

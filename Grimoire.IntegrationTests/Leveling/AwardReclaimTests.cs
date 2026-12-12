@@ -14,9 +14,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Award</c> and <c>/Reclaim</c> cases from <c>06-leveling.md</c> section H that
-///     <see cref="IgnoreAndAwardTests" /> doesn't cover (backlog A-47). The leveling log points at <c>#modlog</c>, so
-///     level-ups and rewards show there.
+///     <c>/Award</c> and <c>/Reclaim</c> cases that <see cref="IgnoreAndAwardTests" /> doesn't cover. The leveling log
+///     points at <c>#modlog</c>, so level-ups and rewards show there.
 /// </summary>
 [Collection("Test collection")]
 public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -43,10 +42,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── /Award ────────────────────────────────────────────────────────────────
-
     /// <summary>
-    ///     LVL-141 and LVL-44: an award posts no level-up and grants no reward; the reward comes with the member's next
+    ///     An award posts no level-up and grants no reward; the reward comes with the member's next
     ///     earned message. From 10 XP, 100 more is level 5, and the next message's 5 XP stays on level 5.
     /// </summary>
     [Fact]
@@ -64,9 +61,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     LVL-141: the doc expects the next earned message to post the level-up too. It doesn't: the handler compares
-    ///     the level before and after that message's XP, and the award already moved the member to level 5, so the
-    ///     level reached through <c>/Award</c> is never announced.
+    ///     The next earned message after an award posts the level-up to the level the award reached.
     /// </summary>
     [Fact(Skip = "Fails: a level reached through /Award is never announced; the next message stays on that level. KI-109")]
     public async Task Award_LevelUpIsAnnouncedOnTheNextEarnedMessage()
@@ -89,7 +84,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         Field(await this.LevelEmbedAsync(), "Level").ShouldBe("5");
     }
 
-    /// <summary>LVL-143: there is no maximum, and two maximum awards still add up and still show in <c>/Level</c>.</summary>
+    /// <summary>There is no maximum: two maximum awards still add up and still show in <c>/Level</c>.</summary>
     [Fact]
     public async Task Award_TheMaximumTwice_AddsUp_AndLevelStillAnswers()
     {
@@ -104,7 +99,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-144: there is no rank check, so a moderator can award themselves and members above them.</summary>
+    /// <summary>There is no rank check: a moderator can award themselves and members above them.</summary>
     [Fact]
     public async Task Award_HasNoRankCheck()
     {
@@ -116,7 +111,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
             .ShouldBe([this.Guild.Moderator.Id, this.Guild.Admin.Id, this.Guild.Higher.Id], ignoreOrder: true);
     }
 
-    /// <summary>LVL-145: <c>/Award</c> needs a member, so a user who left gets an argument error and nothing is saved.</summary>
+    /// <summary><c>/Award</c> needs a member: a user who left gets an argument error and nothing is saved.</summary>
     [Fact]
     public async Task Award_ToAUserWhoLeft_IsRefused_AndNothingIsSaved()
     {
@@ -130,7 +125,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
-    /// <summary>LVL-146: ignoring a member only stops earning; they can still be awarded XP.</summary>
+    /// <summary>Ignoring a member only stops earning; they can still be awarded XP.</summary>
     [Fact]
     public async Task Award_ToAnIgnoredMember_IsAccepted()
     {
@@ -144,9 +139,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(30);
     }
 
-    // ── /Reclaim ──────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-153: taking all XP leaves the member's reward roles, and <c>/Level</c> drops to level 1.</summary>
+    /// <summary>Taking all XP leaves the member's reward roles, and <c>/Level</c> drops to level 1.</summary>
     [Fact]
     public async Task ReclaimAll_KeepsTheRewardRoles_AndTheLevelDropsToOne()
     {
@@ -166,7 +159,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
             && request.Path.Contains("/roles/", StringComparison.Ordinal), _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>LVL-154: <c>/Reclaim</c> takes any user, so XP can be taken from someone who left.</summary>
+    /// <summary><c>/Reclaim</c> takes any user: XP can be taken from someone who left.</summary>
     [Fact]
     public async Task Reclaim_FromAUserWhoLeft_Works()
     {
@@ -182,9 +175,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
-    // ── Gates ─────────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-156: with Leveling off, both commands are refused and nothing is saved.</summary>
+    /// <summary>With Leveling off, both commands are refused and nothing is saved.</summary>
     [Theory]
     [InlineData("award")]
     [InlineData("reclaim")]

@@ -19,7 +19,6 @@ public sealed class LearnCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     private static readonly CustomCommandContent _content =
         CustomCommandContent.Create("Hello %Mention! %Message").ShouldSucceed();
 
-    // Reset before too: the harness classes in this collection reset before they run and leave their rows behind.
     public async ValueTask InitializeAsync() => await factory.ResetDatabase();
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -63,7 +62,6 @@ public sealed class LearnCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
         embed.EmbedColor!.Value.Value.ShouldBe("FF5500");
     }
 
-    /// <remarks>Cases: CC-03.</remarks>
     [Fact]
     public async Task LearnEmbedCommand_WithoutColor_Saved_EmbedColorIsNull()
     {
@@ -115,7 +113,7 @@ public sealed class LearnCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await Task.Delay(10, TestContext.Current.CancellationToken); // ensure distinct CreatedAt
+        await Task.Delay(10, TestContext.Current.CancellationToken);
 
         var content2 = CustomCommandContent.Create("Updated content").ShouldSucceed();
         var cmd2 = TextCustomCommand.Create(_name, _guildId, content2, [], [], _moderatorId, DateTimeOffset.UtcNow);

@@ -25,8 +25,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     The spam filter's shell (spec 3.7, section 2.1): it skips what isn't a member's own message, copies what the
-///     core needs (C5) and hands the effect to the runner. It replaces the old handler of the same name and <c>SpamTrackerModule</c>.
+///     The spam filter's shell: it skips what isn't a member's own message, copies what the core needs and hands the
+///     effect to the runner.
 /// </summary>
 [JetBrains.Annotations.UsedImplicitly]
 internal sealed class SpamEvents(EventRunner runner) : IEventHandler<MessageCreatedEventArgs>
@@ -38,7 +38,7 @@ internal sealed class SpamEvents(EventRunner runner) : IEventHandler<MessageCrea
             : Task.CompletedTask;
 }
 
-/// <summary>A message the spam filter looks at, as the shell copied it (spec 3.7, section 3.1).</summary>
+/// <summary>A message the spam filter looks at, as the shell copied it.</summary>
 /// <param name="Parents">The channel's tree, each channel to its parent, for the overrides' walk.</param>
 /// <param name="Bot">The bot as a member, from DSharpPlus's cache, for the rank check without a REST call.</param>
 public sealed record SpamMessage(
@@ -52,12 +52,11 @@ public sealed record SpamMessage(
     MemberSnapshot Bot)
 {
     /// <summary>
-    ///     None for anything but a member's own regular message or reply: no system messages (Q14b, defect 15), no bots,
-    ///     no webhooks such as PluralKit's proxies (SPAM-31).
+    ///     None for anything but a member's own regular message or reply: no system messages, no bots, no webhooks such
+    ///     as PluralKit's proxies.
     /// </summary>
     public static SpamMessage? From(MessageCreatedEventArgs args)
     {
-        // DSharpPlus hasn't finished its nullable notations.
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (args.Guild is null
             || args.Message.MessageType is not DiscordMessageType.Default and not DiscordMessageType.Reply
@@ -87,19 +86,19 @@ public sealed record SpamMessage(
     }
 }
 
-/// <summary>Why caught spam was deleted without a mute (spec 3.7, section 3.3).</summary>
+/// <summary>Why caught spam was deleted without a mute.</summary>
 public enum NotMutedBecause
 {
-    /// <summary>The Moderation module is off (KI-107, OQ-3).</summary>
+    /// <summary>The Moderation module is off.</summary>
     ModerationOff,
 
-    /// <summary>No mute role is set (OQ-3).</summary>
+    /// <summary>No mute role is set.</summary>
     NoMuteRole,
 
-    /// <summary>The configured role no longer exists (SPAM-29): a guild issue.</summary>
+    /// <summary>The configured role doesn't exist: a guild issue.</summary>
     MuteRoleMissing,
 
-    /// <summary>The bot lacks Manage Roles, or the role is at or above it (SPAM-27, 28): a guild issue.</summary>
+    /// <summary>The bot lacks Manage Roles, or the role is at or above it: a guild issue.</summary>
     CannotGiveRole
 }
 
@@ -114,7 +113,7 @@ public abstract record SpamOutcome
     public sealed record Muted(MuteNotice Notice, DirectMessageOutcome Dm, MuteApplication Application)
         : SpamOutcome;
 
-    /// <summary>The member already has a mute in force, which stands (OQ-1). Nothing recorded.</summary>
+    /// <summary>The member already has a mute in force, which stands. Nothing recorded.</summary>
     public sealed record AlreadyMuted(Settings.Domain.Mute InForce) : SpamOutcome;
 
     /// <summary>Deleted only.</summary>
@@ -122,9 +121,9 @@ public abstract record SpamOutcome
 }
 
 /// <summary>
-///     The spam filter (spec 3.7, section 2.1): the cheap checks first (the cached module flag, the exemption, the
-///     cached overrides, the in-memory score), then for a verdict the mute through <c>/Mute</c>'s steps (Q35,
-///     SIN-12), the mod log, and the delete last (M-6), handed to the delete log first (Q15).
+///     The spam filter: the cheap checks first (the cached module flag, the exemption, the cached overrides, the
+///     in-memory score), then for a verdict the mute through <c>/Mute</c>'s steps, the mod log, and the delete last,
+///     announced to the delete log first.
 /// </summary>
 public static class CatchSpam<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -139,7 +138,7 @@ public static class CatchSpam<RT>
 
     private const string Category = "Grimoire.Moderation.SpamFilter";
 
-    /// <summary>Every spam mute's reason (SIN-10): one value, not a string turned back into a reason.</summary>
+    /// <summary>Every spam mute's reason.</summary>
     public static readonly ModerationReason Reason = ModerationReason.Create("Auto mod: Spam detected.").Match(
         Succ: reason => reason,
         Fail: _ => throw new UnreachableException("The spam reason is a valid reason."));
@@ -161,13 +160,13 @@ public static class CatchSpam<RT>
         from __ in WhenSpam(message, verdict)
         select unit;
 
-    /// <summary>Its own method, not a pattern test in the query, so the query's <c>SelectMany</c> is plain to Rider.</summary>
+    /// <summary>Catches the message when the verdict is <see cref="SpamVerdict.Spam" />.</summary>
     private static Eff<RT, Unit> WhenSpam(SpamMessage message, SpamVerdict verdict) =>
         Effect.When(verdict is SpamVerdict.Spam, Caught(message));
 
     /// <summary>
     ///     A verdict: act, tell the mod log, then delete. Nothing after the record fails the handler before the delete:
-    ///     the log is only queued, its enqueue is caught, and the DM and the grant never fail (section 2.1).
+    ///     the log is only queued, its enqueue is caught, and the DM and the grant never fail.
     /// </summary>
     private static Eff<RT, Unit> Caught(SpamMessage message) =>
         from at in Clock<RT>.UtcNow
@@ -178,7 +177,7 @@ public static class CatchSpam<RT>
         from ___ in SpamTelemetry<RT>.Caught(outcome)
         select unit;
 
-    /// <summary>The checks that need no write first, so a setup problem records nothing (SPAM-27 to 29).</summary>
+    /// <summary>The checks that need no write first: a setup problem records nothing.</summary>
     private static Eff<RT, SpamOutcome> Act(SpamMessage message, DateTimeOffset at) =>
         from moderation in Settings<RT>.WhenEnabled<ModerationConfig>(message.Guild)
         from outcome in WithConfig(message, at, moderation)
@@ -203,7 +202,7 @@ public static class CatchSpam<RT>
                     NotMutedBecause.CannotGiveRole))
         select outcome;
 
-    /// <summary>The escalation (OQ-2, DD-1), then the record, which never replaces a mute in force (OQ-1).</summary>
+    /// <summary>The escalation, then the record, which never replaces a mute in force.</summary>
     private static Eff<RT, SpamOutcome> Mute(SpamMessage message, DateTimeOffset at, ModerationConfig config,
         RoleId role) =>
         from recent in Db<RT>.Query<SinSql.SinRow>(
@@ -226,7 +225,7 @@ public static class CatchSpam<RT>
             _ => throw new UnreachableException($"Unhandled mute recording {recording}.")
         };
 
-    /// <summary><c>/Mute</c>'s order after the record (spec 3.4): the first try at the role, then the DM (Q3b).</summary>
+    /// <summary><c>/Mute</c>'s order after the record: the first try at the role, then the DM.</summary>
     private static Eff<RT, SpamOutcome> Muted(SpamMessage message, Settings.Domain.Mute mute, RoleId role,
         ModerationDuration duration) =>
         from application in MuteActions<RT>.Give(mute, message.Author, role, Reason.Value)
@@ -247,7 +246,7 @@ public static class CatchSpam<RT>
     private static Eff<RT, SpamOutcome> NotMuted(NotMutedBecause why) =>
         Eff<RT, SpamOutcome>.Pure(new SpamOutcome.NotMuted(why));
 
-    /// <summary>The mod log post: <c>/Mute</c>'s embed for a mute (SIN-12, UX 1), a yellow line otherwise (UX 3, 4).</summary>
+    /// <summary>The mod log post: <c>/Mute</c>'s embed for a mute, a yellow line otherwise.</summary>
     [Pure]
     private static GuildLogMessage LogOf(SpamMessage message, SpamOutcome outcome, DateTimeOffset at) =>
         outcome switch
@@ -262,9 +261,9 @@ public static class CatchSpam<RT>
         };
 
     /// <summary>
-    ///     Last, so a refusal can't cost the DM or the log (M-6), and told to the delete log first (Q15). A message
-    ///     already gone is done (<c>Discord.DeleteMessage</c>); a refusal is the guild's setup (UX 5); anything else, an
-    ///     outage, fails the handler, after everything else is done.
+    ///     Deletes the message, announced to the delete log first. A message already gone is done
+    ///     (<c>Discord.DeleteMessage</c>); a refusal is reported as a guild issue; anything else, an outage, fails the
+    ///     handler, after everything else is done.
     /// </summary>
     private static Eff<RT, Unit> Delete(SpamMessage message) =>
         from _ in BotDeletions<RT>.Expect(message.Facts.Id, BotDeletionReason.Spam)

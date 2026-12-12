@@ -13,7 +13,7 @@ using Module = Grimoire.Settings.Enums.Module;
 
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
-/// <summary>Rules every settings document follows (spec 3.1, sections 3.2 and 8).</summary>
+/// <summary>Rules every settings document follows.</summary>
 public sealed class ModuleDocumentTests
 {
     private static readonly Type[] _allDocuments = typeof(ModuleStates).Assembly.GetTypes()
@@ -56,7 +56,7 @@ public sealed class ModuleDocumentTests
 
     public static TheoryData<string> Kinds => new(Enum.GetNames<SettingsDocument>());
 
-    /// <summary>Write-through (OQ-1) is right only if what is cached equals what a re-read would return.</summary>
+    /// <summary>What a write caches equals what a re-read would return.</summary>
     [Theory]
     [MemberData(nameof(Kinds))]
     public void EveryKind_RoundTripsThroughJson_PopulatedAndEmpty(string kind)

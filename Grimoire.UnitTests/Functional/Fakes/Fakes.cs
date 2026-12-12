@@ -17,9 +17,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Functional.Fakes;
 
-// Recording fakes for every capability. Tests build the production runtime records (GrimoireRuntime, CommandRuntime)
-// from these, so the code under test is the same code production runs.
-
 /// <summary>A clock that only moves when a test moves it.</summary>
 public sealed class FakeClock(DateTimeOffset start) : ITimeIO
 {

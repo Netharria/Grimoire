@@ -24,8 +24,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Ban;
 
 /// <summary>
-///     <c>/Ban</c>: the shell (spec 3.3). It copies what the core needs and hands it to the runner. The message-deletion
-///     options went (owner, 2026-11-20): a ban deletes none of the user's messages, which was the default.
+///     <c>/Ban</c>: the shell. It copies what the core needs and hands it to the runner. A ban deletes none of the
+///     user's messages.
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
@@ -53,7 +53,7 @@ internal sealed class Ban(CommandRunner runner)
 /// <summary>The command's arguments, as the shell copied them from DSharpPlus. Unchecked.</summary>
 public sealed record BanInput(ModeratorCallInput Call, UserSnapshot Target, string? Reason);
 
-/// <summary>A ban that may go ahead (spec 3.3, section 3.1). Only <see cref="Validate" /> makes one.</summary>
+/// <summary>A ban that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record BanRequest
 {
     private BanRequest(ModeratorCall call, UserSnapshot target, Option<ModerationReason> reason)
@@ -69,7 +69,7 @@ public sealed record BanRequest
     public UserSnapshot Target { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call, not self (Q32), the optional reason (Q30).</summary>
+    /// <summary>Pure and applicative: the call, not self, the optional reason.</summary>
     public static Validation<Error, BanRequest> Validate(Invocation invocation, BanInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.Id, "ban"),
@@ -79,9 +79,9 @@ public sealed record BanRequest
 }
 
 /// <summary>
-///     Everything <c>/Ban</c> does, in order (spec 3.3, section 2.1): the member lookup, the rank check for a member, the
-///     DM, the claim, the ban, then the wait for the event to record the sin. The event posts the mod log, so the reply
-///     isn't logged.
+///     Everything <c>/Ban</c> does, in order: the member lookup, the rank check for a member, the DM, the claim, the
+///     ban, then the wait for the event to record the sin. The event posts the mod log, so the reply isn't logged. A
+///     user who isn't in the server is still banned, with no rank check; a bot is looked up and rank-checked too.
 /// </summary>
 public static class BanUser<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>,
@@ -89,12 +89,10 @@ public static class BanUser<RT>
 {
     public const string Action = "ban";
 
-    /// <summary>How long the reply waits for the gateway event to record the sin (KI-03).</summary>
+    /// <summary>How long the reply waits for the gateway event to record the sin.</summary>
     public static readonly TimeSpan RecordTimeout = TimeSpan.FromSeconds(5);
 
     public static Eff<RT, Reply> Run(BanRequest request) =>
-        // None for a user who isn't in the server: Discord can still ban them, and nobody's rank protects them. Bots
-        // are looked up too, since a bot the bot can't outrank is refused (MOD-20).
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from _ in Effect.ForSome(member, found => Ranked(request, found))
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
@@ -112,7 +110,7 @@ public static class BanUser<RT>
             ModerationRank.Check(request.Call.Acting, member, Optional(config.MuteRole), Action)
                 .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail));
 
-    /// <summary>The ban, cancelling the claim on any failure, so it can't be pinned on a later outside ban (MOD-11).</summary>
+    /// <summary>The ban, cancelling the claim on any failure, so it can't be pinned on a later outside ban.</summary>
     private static Eff<RT, Unit> Banned(BanRequest request) =>
         Boundary<RT>.Attempt(Discord<RT>.Ban(request.Call.Guild, request.Target.Id,
                 request.Reason.Map(reason => reason.Value)))

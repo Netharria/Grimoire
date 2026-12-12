@@ -49,7 +49,6 @@ public sealed class DailyWarningReportService(
         var open = await AlertOccurrenceStore.GetOpenAsync(db, cancellationToken);
         if (open.Count > 0)
         {
-            // A missing channel is retried next tick and the rows stay open.
             if (await channels.GetAsync(AlertSeverity.Warning) is not { } channel) return;
 
             await channel.SendMessageAsync(WarningReportFormatter.BuildMessage(open, today));

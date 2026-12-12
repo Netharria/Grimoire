@@ -5,23 +5,10 @@
 -- All rights reserved.
 -- Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
--- Migration spec 2.4, section 6.2: the equivalence checks. Writes nothing lasting (one transaction, rolled back).
--- NOT FOR PRODUCTION OR PGADMIN: it prints ids, and 2.4-rehearse.sh runs it against the rehearsal clones only.
---
---   psql -X -At -v side=base -d grimoire_24_base -f 2.4-equivalence.sql | sort > base.out
---   psql -X -At -v side=new  -d grimoire_24_new  -f 2.4-equivalence.sql | sort > new.out
---
--- base is a clone migrated by the chain as 2.0 committed it (94d2809): the state before 2.2, 2.3 and 2.5. new is a
--- clone migrated by the current chain, through the bot. Every line is "<label>|<fields>".
---
--- E-n lines are printed by both sides in the same shape, and the runner compares them per label: both sides must
--- print the same set of lines. N-n lines are printed by the new side only; each ends in a count of violations, which
--- must be 0, except lines marked "info", which are counts for the results document.
-
 \set ON_ERROR_STOP on
 SET TimeZone = 'UTC';
 SET statement_timeout = 0;
-BEGIN;   -- rolled back at the end; only the temporary views and table below are written
+BEGIN;
 
 SELECT :'side' = 'new' AS is_new, :'side' = 'base' AS is_base \gset
 \if :is_new
@@ -31,12 +18,10 @@ SELECT :'side' = 'new' AS is_new, :'side' = 'base' AS is_base \gset
     \quit
 \endif
 
--- E-1 (2.2) Guild settings, as (guild, key, value) with durations in seconds.
 \if :is_base
 SELECT DISTINCT ON ("GuildId", "Type")
        concat_ws('|', 'E-1', "GuildId", "Type",
            CASE WHEN "Type" IN ('XpTimeoutPeriod', 'SinAutoPardonDuration') THEN
-               -- A .NET TimeSpan, [d.]hh:mm:ss[.fffffff], in whole seconds.
                (coalesce(substring("Value" FROM '^(\d+)\.')::bigint, 0) * 86400
                 + split_part(regexp_replace("Value", '^\d+\.', ''), ':', 1)::bigint * 3600
                 + split_part(regexp_replace("Value", '^\d+\.', ''), ':', 2)::bigint * 60
@@ -63,7 +48,6 @@ SELECT concat_ws('|', 'E-1', l."GuildId",
 FROM latest l, jsonb_each(l."Value") p;
 \endif
 
--- E-2 (2.2) Mutes and locks in force: who or what, and until when; locks with their captured permissions.
 \if :is_base
 SELECT concat_ws('|', 'E-2', 'mute', "GuildId", "UserId", "EndTime")
 FROM "Settings"."Mutes" WHERE "EventType" = 'Added' AND "ClosedAt" IS NULL
@@ -83,7 +67,6 @@ UNION ALL
 SELECT concat_ws('|', 'E-2', 'thread lock', "GuildId", "ChannelId", "EndTime")
 FROM "Settings"."ThreadLocks" WHERE "State" IN ('Pending', 'Active');
 
--- N-2 (2.2 OQ-2) Every copied mute is Active, with its sin's moderator and time and the guild's mute role.
 SELECT concat_ws('|', 'N-2', 'mutes not Active', count(*)) FROM "Settings"."Mutes" WHERE "State" <> 'Active';
 SELECT concat_ws('|', 'N-2', 'mutes whose moderator or time differ from their sin', count(*))
 FROM "Settings"."Mutes" m JOIN public."Sins" s ON s."Id" = m."SinId"
@@ -98,17 +81,10 @@ LEFT JOIN LATERAL (SELECT ("Value" ->> 'MuteRole')::bigint AS role FROM "Setting
 WHERE m."MuteRoleId" IS DISTINCT FROM d.role;
 \endif
 
--- E-4 (2.3) XP: every member's total, the rows of each type, and the message history's discriminators.
 SELECT concat_ws('|', 'E-4', 'total', "GuildId", "UserId", sum("Xp")) FROM public."XpHistory" GROUP BY "GuildId", "UserId";
 SELECT concat_ws('|', 'E-4', 'xp type', "Type", count(*)) FROM public."XpHistory" GROUP BY "Type";
 SELECT concat_ws('|', 'E-4', 'message history', "Discriminator", count(*)) FROM public."MessageHistory" GROUP BY "Discriminator";
 
--- E-5 (2.3) Every public table both sides have, as a row count and an order-independent hash of its rows. Every
--- column is compared as text, so numeric(20,0) and bigint ids compare equal. Left out: the history table, which
--- differs by design; the columns 2.3 dropped (MessageHistory.GuildId, Pardons.GuildId; Pardons.Reason is E-6);
--- PardonReasonHistory, which only new has (E-6); and CustomCommands.CreatedAt with CustomCommandsRole.CreatedAt, which
--- key on it: main has no creation time, so ModelRedesign stamps every command with now(), and the two clones ran it at
--- different moments (2.0 found the same 507 rows). NicknameHistory is compared with ServerDisplayNameHistory (TD-9).
 SELECT format(
     $q$SELECT concat_ws('|', 'E-5', %L, count(*), coalesce(sum(hashtextextended(concat_ws('|', %s), 0)::numeric), 0)) FROM public.%I$q$,
     t.label, string_agg(format('coalesce(%I::text, ''<null>'')', t.attname), ', ' ORDER BY t.mapped), t.relname)
@@ -130,7 +106,6 @@ GROUP BY t.relname, t.label
 SELECT concat_ws('|', 'E-5', 'info', 'distinct CustomCommands.CreatedAt (1: the migration''s now())',
                  count(DISTINCT "CreatedAt")) FROM public."CustomCommands";
 
--- E-6 (2.3) Each pardon's moderator and date, and its reason when it had one (OQ-1: an empty reason gets no row).
 \if :is_base
 SELECT concat_ws('|', 'E-6', "SinId", "ModeratorId", "SetAt",
                  CASE WHEN trim(coalesce("Reason", '')) <> '' THEN "Reason" ELSE '<none>' END)
@@ -143,7 +118,6 @@ LEFT JOIN LATERAL (SELECT "Reason" FROM public."PardonReasonHistory" h WHERE h."
 SELECT concat_ws('|', 'N-6', 'pardons with more than one copied reason', count(*))
 FROM (SELECT 1 FROM public."PardonReasonHistory" GROUP BY "SinId" HAVING count(*) > 1) x;
 
--- N-7 (2.3) The leaderboard: no member at 0 or below, one rank per place, and exactly the members with XP.
 SELECT concat_ws('|', 'N-7', 'view rows at 0 XP or below', count(*)) FROM public.leaderboard_view WHERE "TotalXp" <= 0;
 SELECT concat_ws('|', 'N-7', 'ranks held twice', count(*))
 FROM (SELECT 1 FROM public.leaderboard_view GROUP BY "GuildId", "Rank" HAVING count(*) > 1) x;
@@ -154,7 +128,6 @@ FROM ((SELECT "GuildId", "UserId", sum("Xp") AS total FROM public."XpHistory" GR
       (SELECT "GuildId", "UserId", "TotalXp" FROM public.leaderboard_view
        EXCEPT SELECT "GuildId", "UserId", sum("Xp") FROM public."XpHistory" GROUP BY 1, 2 HAVING sum("Xp") > 0)) x;
 
--- N-8 (2.5) The collection documents against main's tables, which the clone still holds (P-7 drops them later).
 CREATE TEMP VIEW doc AS
 SELECT DISTINCT ON ("GuildId", "Document") "GuildId", "Document", "Value"
 FROM "Settings"."GuildSettings" ORDER BY "GuildId", "Document", "Version" DESC;
@@ -198,10 +171,6 @@ SELECT concat_ws('|', 'N-8', 'info', 'overrides that meant inherit, left out',
                  (SELECT count(*) FROM public."MessagesLogChannelOverrides" WHERE "ChannelOption" NOT IN (0, 1))
                + (SELECT count(*) FROM public."SpamFilterOverrides" WHERE "ChannelOption" NOT IN (0, 1)));
 
--- N-9 (2.0, 2.3) No numeric id in a live table, no key between a live table and a legacy one, the legacy tables
--- still there, and the whole chain applied. The live public tables are GrimoireSchema.BigintColumns' 15 (with
--- NicknameHistory under its new name) and the three 2.3 creates, as GrimoireSchemaCopyTests counts them; every other
--- public table is legacy and untouched until P-7.
 CREATE TEMP TABLE live(name text);
 INSERT INTO live VALUES ('Attachments'), ('Avatars'), ('CustomCommands'), ('CustomCommandsRole'), ('MessageHistory'),
     ('Messages'), ('ServerDisplayNameHistory'), ('OldLogMessages'), ('Pardons'), ('ProxiedMessages'),

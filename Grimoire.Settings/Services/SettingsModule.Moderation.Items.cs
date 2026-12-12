@@ -13,8 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimoire.Settings.Services;
 
 /// <summary>
-///     What the state tables' bridge reads share (TD-1, spec 2.2, section 2.4). The state changes moved to the ported
-///     SQL (specs 3.4, 3.5); the last, the spam filter's <c>AddMute</c>, went in spec 3.7.
+///     What the EF reads of the state tables share: the in-force filter.
 /// </summary>
 public sealed partial class SettingsModule
 {

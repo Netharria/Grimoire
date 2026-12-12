@@ -13,8 +13,7 @@ namespace Grimoire.Settings.Services;
 public sealed partial class SettingsModule
 {
     /// <summary>
-    ///     The channel's own override. <c>None</c> means it follows its parent. Only the tests read it: the spam filter
-    ///     and <c>/SpamFilter View</c> read the document through <c>Settings&lt;RT&gt;</c> since spec 3.7.
+    ///     The channel's own override. <c>None</c> means it follows its parent. Only the tests read it.
     /// </summary>
     internal Task<Fin<Option<SpamFilterOverrideOption>>> GetSpamFilterOverrideAsync(
         GuildId guildId,
@@ -25,8 +24,8 @@ public sealed partial class SettingsModule
             cancellationToken);
 
     /// <summary>
-    ///     Every channel with an override. A failure is returned, not an empty map (spec 2.5, OQ-4). Only the tests read
-    ///     it since spec 3.7.
+    ///     Every channel with an override. A failed read is returned as a failure, never as an empty map. Only the
+    ///     tests read it.
     /// </summary>
     internal Task<Fin<Map<ChannelId, SpamFilterOverrideOption>>> GetAllSpamFilterOverrideAsync(GuildId guildId,
         CancellationToken cancellationToken = default)

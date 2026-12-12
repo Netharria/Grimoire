@@ -9,7 +9,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Domain;
 
-/// <summary>The error cases and the language-ext behaviour Grimoire relies on (spec 1.1).</summary>
+/// <summary>The error cases and the language-ext behaviour Grimoire relies on.</summary>
 public sealed class ErrorTests
 {
     [Fact]
@@ -30,7 +30,6 @@ public sealed class ErrorTests
 
         error.Message.ShouldBe("Could not load the settings.");
         error.Inner.IsSome.ShouldBeTrue();
-        // A timeout is the case that matters: Error.New(exception) alone would drop it.
         error.Inner.Bind(inner => inner.Exception).Map(e => ReferenceEquals(e, exception)).ShouldBe(Some(true));
     }
 
@@ -82,8 +81,7 @@ public sealed class ErrorTests
         => new Invalid("only").Messages.ShouldBe("only");
 
     /// <summary>
-    ///     Pins that this language-ext version accepts a <c>null</c> success (v4 threw). Grimoire uses
-    ///     <c>Option</c> for absent values instead, so a stray <c>null</c> is a bug, but it fails in a known way.
+    ///     Pins that this language-ext version accepts a <c>null</c> success.
     /// </summary>
     [Fact]
     public void A_null_success_is_accepted()

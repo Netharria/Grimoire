@@ -12,7 +12,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
 ///     <c>/Commands</c> Forget, History, Revert, Stats and Leaderboard cases past what
-///     <see cref="CustomCommandSettingsTests" /> covers (backlog A-48, area 07 sections B to F).
+///     <see cref="CustomCommandSettingsTests" /> covers.
 /// </summary>
 [Collection("Test collection")]
 public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -35,9 +35,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Forget ────────────────────────────────────────────────────────────────
-
-    /// <summary>CC-32: forgetting a restricted command removes its roles too.</summary>
+    /// <summary>Forgetting a restricted command removes its roles too.</summary>
     [Fact]
     public async Task Forget_ARestrictedCommand_RemovesItsRoles()
     {
@@ -52,7 +50,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>CC-34: a forgotten command no longer runs from text.</summary>
+    /// <summary>A forgotten command doesn't run from text.</summary>
     [Fact]
     public async Task Forget_ThenTheTextTrigger_PostsNothing()
     {
@@ -66,15 +64,13 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
             _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>CC-35: Forget's name goes through the name converter, so a space is a DSharpPlus parse error.</summary>
+    /// <summary>A space in Forget's name is a DSharpPlus parse error.</summary>
     [Fact]
     public async Task Forget_ANameWithASpace_IsAParseError()
         => (await this.CommandsAsync("forget", SlashOption.String("name", "two words"))).Description
             .ShouldBe("Failed to parse name.");
 
-    // ── History ───────────────────────────────────────────────────────────────
-
-    /// <summary>CC-42: previews over 100 characters are cut with an ellipsis.</summary>
+    /// <summary>Previews over 100 characters are cut with an ellipsis.</summary>
     [Fact]
     public async Task History_CutsLongPreviews()
     {
@@ -85,7 +81,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         lines[1].ShouldBe("> " + new string('a', 100) + "…");
     }
 
-    /// <summary>CC-44: a legacy version with no moderator shows no "by" part.</summary>
+    /// <summary>A legacy version with no moderator shows no "by" part.</summary>
     [Fact]
     public async Task History_OfALegacyVersionWithoutAModerator_LeavesOutBy()
     {
@@ -103,9 +99,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         lines[1].ShouldBe("> legacy");
     }
 
-    // ── Gates ─────────────────────────────────────────────────────────────────
-
-    /// <summary>CC-36, CC-46, CC-60: Forget, History and Revert need Manage Guild, which <c>mod</c> lacks.</summary>
+    /// <summary>Forget, History and Revert need Manage Guild, which <c>mod</c> lacks.</summary>
     [Theory]
     [InlineData("forget")]
     [InlineData("history")]
@@ -120,7 +114,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         (await this.VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
-    /// <summary>CC-37, CC-46, CC-60, CC-69, CC-82: every subcommand needs the Commands module.</summary>
+    /// <summary>Every subcommand needs the Commands module.</summary>
     [Theory]
     [InlineData("forget")]
     [InlineData("history")]
@@ -137,9 +131,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         (await this.VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
-    // ── Revert ────────────────────────────────────────────────────────────────
-
-    /// <summary>CC-55: a hand-typed version out of DateTimeOffset's range should be "not found", not an exception. KI-83.</summary>
+    /// <summary>A hand-typed version out of DateTimeOffset's range is "not found", not an exception.</summary>
     [Theory]
     [InlineData("9000000000000000000")]
     [InlineData("-1")]
@@ -152,7 +144,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>CC-56: a version value belongs to one command, so another command's is not found.</summary>
+    /// <summary>A version value belongs to one command: another command's is not found.</summary>
     [Fact]
     public async Task Revert_WithAnotherCommandsVersion_IsNotFound()
     {
@@ -164,7 +156,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         (await this.VersionsAsync("bye")).Count.ShouldBe(1);
     }
 
-    /// <summary>CC-57: reverting to an embed version brings the embed and its colour back.</summary>
+    /// <summary>Reverting to an embed version brings the embed and its colour back.</summary>
     [Fact]
     public async Task Revert_ToAnEmbedVersion_RestoresTheEmbed()
     {
@@ -182,7 +174,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         await GrimoireTestBot.EventuallyAsync(this.UseCountAsync, count => count == 1);
     }
 
-    /// <summary>CC-58: reverting to the current version still adds a version with the same content.</summary>
+    /// <summary>Reverting to the current version still adds a version with the same content.</summary>
     [Fact]
     public async Task Revert_ToTheCurrentVersion_AddsACopy()
     {
@@ -194,14 +186,12 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         (await this.VersionsAsync("hello")).Select(version => version.Content.Value).ShouldBe(["only", "only"]);
     }
 
-    /// <summary>CC-59: reverting a command that doesn't exist says the version isn't found.</summary>
+    /// <summary>Reverting a command that doesn't exist says the version isn't found.</summary>
     [Fact]
     public async Task Revert_AnUnknownCommand_IsNotFound()
         => (await this.RevertAsync("nope", "12345")).Description.ShouldBe("Version not found for command `nope`.");
 
-    // ── Stats and Leaderboard ─────────────────────────────────────────────────
-
-    /// <summary>CC-68: a member who can't run a restricted command shouldn't see its stats. KI-86.</summary>
+    /// <summary>A member who can't run a restricted command doesn't see its stats.</summary>
     [Fact]
     public async Task Stats_OfARestrictedCommand_AreHiddenFromMembersWhoCannotRunIt()
     {
@@ -216,7 +206,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     }
 
     /// <summary>
-    ///     KI-86: the leaderboard leaves out a restricted command for a member who can't run it, overall and by name, but
+    ///     The leaderboard leaves out a restricted command for a member who can't run it, overall and by name, but
     ///     a member with Manage Guild still sees it.
     /// </summary>
     [Fact]
@@ -246,7 +236,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         (await this.CommandsAsync("leaderboard")).Description.ShouldNotBeNull().ShouldContain("`!secret`");
     }
 
-    /// <summary>CC-79: the leaderboard of a command nobody has used says so.</summary>
+    /// <summary>The leaderboard of a command nobody has used says so.</summary>
     [Fact]
     public async Task Leaderboard_OfAnUnusedCommand_SaysSo()
     {

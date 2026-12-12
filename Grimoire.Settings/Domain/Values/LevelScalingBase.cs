@@ -25,8 +25,8 @@ public readonly record struct LevelScalingBase
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     Stored values are trusted, so a guild keeps its curve when its value is outside today's limits, as main
-    ///     allowed (S-1). A missing value is the default, which the settings document decides, not this.
+    ///     Wraps a stored value without checking today's limits. A missing value is the default, which the settings
+    ///     document decides, not this.
     /// </summary>
     internal static LevelScalingBase FromDatabase(int value) => new(value);
 

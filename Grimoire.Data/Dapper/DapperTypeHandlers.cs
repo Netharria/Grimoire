@@ -17,28 +17,23 @@ using static LanguageExt.Prelude;
 namespace Grimoire.Data.Dapper;
 
 /// <summary>
-///     Dapper's type handlers for the domain's value types (spec 1.3, section 3.7). They live here, not in the bot,
-///     because the domain's <c>FromDatabase</c> factories are internal to it and visible to this project.
+///     Dapper's type handlers for the domain's value types. Ids are sent as <c>bigint</c>.
 /// </summary>
 /// <remarks>
-///     Not covered by handlers, on purpose: enums (Dapper sends their number and ignores handlers for them, so SQL
-///     takes <c>ToString()</c>), <see cref="ModerationActor" /> (Dapper never hands a <c>NULL</c> to a class's
-///     handler, so it's read as <c>long?</c> through <see cref="DatabaseColumns" />), and arrays (handlers don't
-///     apply to elements, so <c>= ANY(@ids)</c> takes <see cref="DatabaseColumns" />' <c>long[]</c>).
+///     Enums, <see cref="ModerationActor" /> and arrays have no handler: SQL takes an enum's <c>ToString()</c>, an
+///     actor is read and written as <c>long?</c> through <see cref="DatabaseColumns" />, and <c>= ANY(@ids)</c> takes
+///     <see cref="DatabaseColumns" />' <c>long[]</c>.
 /// </remarks>
 public static class DapperTypeHandlers
 {
     private static int _registered;
 
-    /// <summary>Registers every handler once. Dapper's handler table is process-wide, so later calls do nothing.</summary>
+    /// <summary>Registers every handler in Dapper's process-wide table. Only the first call does anything.</summary>
     public static void Register()
     {
         if (Interlocked.Exchange(ref _registered, 1) == 1)
             return;
 
-        // Ids are sent as bigint even while the columns are numeric(20,0): Postgres casts the parameter, so the
-        // index is still used, and P-9's change to bigint needs no change here. Snowflakes stay below 2^63 until
-        // about 2084, so the cast is exact.
         AddWithOption(new SnowflakeHandler<GuildId>(id => id.Value, value => new GuildId(value)));
         AddWithOption(new SnowflakeHandler<UserId>(id => id.Value, value => new UserId(value)));
         AddWithOption(new SnowflakeHandler<ChannelId>(id => id.Value, value => new ChannelId(value)));
@@ -72,7 +67,7 @@ public static class DapperTypeHandlers
     }
 
     /// <summary>
-    ///     Registers the handler for one <c>jsonb</c> document type (TD-6). Unknown fields are ignored and missing
+    ///     Registers the handler for one <c>jsonb</c> document type. Unknown fields are ignored and missing
     ///     ones take the record's defaults, which is System.Text.Json's behaviour with <paramref name="options" />'
     ///     defaults. A document that doesn't parse is a defect.
     /// </summary>
@@ -136,7 +131,10 @@ public static class DapperTypeHandlers
         public override T Parse(object value) => wrap((string)value);
     }
 
-    /// <summary>Npgsql refuses a <c>timestamptz</c> with an offset other than zero, and reads one as a UTC <c>DateTime</c>.</summary>
+    /// <summary>
+    ///     Sends a <c>timestamptz</c>, which Npgsql accepts only with a zero offset, and reads Npgsql's UTC
+    ///     <c>DateTime</c> back with a zero offset.
+    /// </summary>
     internal sealed class DateTimeOffsetHandler : ValueHandler<DateTimeOffset>
     {
         public override DbType DbType => DbType.DateTimeOffset;
@@ -156,8 +154,9 @@ public static class DapperTypeHandlers
     }
 
     /// <summary>
-    ///     <c>None</c> is <c>NULL</c>. Dapper passes a <c>NULL</c> to <see cref="Parse" /> when the option is the whole
-    ///     row, and leaves the member at its default (which is <c>None</c>) when it's a column of a row record.
+    ///     <c>None</c> is <c>NULL</c>, sent with the inner type's <c>DbType</c>. Dapper passes a <c>NULL</c> to
+    ///     <see cref="Parse" /> when the option is the whole row, and leaves the member at its default (which is
+    ///     <c>None</c>) when it's a column of a row record.
     /// </summary>
     internal sealed class OptionHandler<T>(ValueHandler<T> inner) : SqlMapper.TypeHandler<Option<T>>
     {
@@ -169,7 +168,6 @@ public static class DapperTypeHandlers
                 return;
             }
 
-            // Still give the parameter the inner type, so Postgres doesn't have to guess the type of a NULL.
             parameter.DbType = inner.DbType;
             parameter.Value = DBNull.Value;
         }

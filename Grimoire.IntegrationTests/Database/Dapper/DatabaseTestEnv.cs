@@ -34,10 +34,9 @@ public sealed record DatabaseRuntime(IDatabaseIO Database) :
 }
 
 /// <summary>
-///     Runs production <c>Sql</c> values against the test container through the live capability (spec 1.3, section
-///     8). Every <see cref="Sql.IsRead" /> statement goes to a connection whose transactions are read-only, so a
-///     statement marked as a read that writes fails its test (with <c>25006</c>, a defect). Transactions use a
-///     normal connection.
+///     Runs production <c>Sql</c> values against the test container through the live capability. Every
+///     <see cref="Sql.IsRead" /> statement goes to a connection whose transactions are read-only, so a statement marked
+///     as a read that writes fails its test with <c>25006</c>. Transactions use a normal connection.
 /// </summary>
 public sealed class DatabaseTestEnv : IAsyncDisposable
 {

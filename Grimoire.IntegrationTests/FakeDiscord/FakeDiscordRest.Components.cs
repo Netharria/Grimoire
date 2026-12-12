@@ -12,10 +12,9 @@ using System.Text.RegularExpressions;
 namespace Grimoire.IntegrationTests.FakeDiscord;
 
 /// <summary>
-///     H-11: the messages an interaction's webhook owns (its original response and follow-ups), kept so that a test
-///     can read their components and click one. Discord keeps one id per message, so editing the original response
-///     changes that message rather than making a new one. A component interaction's own <c>@original</c> is the
-///     message the component sits on.
+///     The messages an interaction's webhook owns (its original response and follow-ups), kept so that a test can
+///     read their components and click one. Editing the original response changes that message and keeps its id. A
+///     component interaction's own <c>@original</c> is the message the component sits on.
 /// </summary>
 public sealed partial class FakeDiscordRest
 {
@@ -73,7 +72,6 @@ public sealed partial class FakeDiscordRest
         lock (this._lock)
         {
             if (type == DeferredChannelMessageCallback)
-                // The defer decides whether the response is ephemeral; the later edit doesn't repeat the flag.
                 this._deferredFlagsOfToken[token] = data?["flags"]?.DeepClone();
             else if (type == ChannelMessageCallback)
                 this._originalOfToken[token] = this.StoreWebhookMessage(token, data);
@@ -99,7 +97,6 @@ public sealed partial class FakeDiscordRest
 
             if (request.Method == HttpMethod.Patch)
             {
-                // A deferred response has no message until its first edit.
                 if (stored is null && which == "@original")
                 {
                     this._originalOfToken[token] = this.StoreWebhookMessage(token, request.Json as JsonObject);
@@ -114,7 +111,6 @@ public sealed partial class FakeDiscordRest
 
             if (request.Method == HttpMethod.Delete)
             {
-                // Deleting a deferred response that never got its message is accepted, as it always was here.
                 if (stored is null && which != "@original")
                     return Error(HttpStatusCode.NotFound, 10008, "Unknown Message");
                 if (id is { } deleted)

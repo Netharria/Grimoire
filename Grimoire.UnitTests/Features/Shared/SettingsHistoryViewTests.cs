@@ -12,7 +12,7 @@ using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.UnitTests.Features.Shared;
 
-/// <summary>The <c>/settings history</c> page (spec 3.1, section 3.8).</summary>
+/// <summary>The <c>/settings history</c> page.</summary>
 public sealed class SettingsHistoryViewTests
 {
     private static readonly DateTimeOffset _at = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
@@ -22,8 +22,6 @@ public sealed class SettingsHistoryViewTests
         new(version, document, by ?? _byMod);
 
     private static string Page(Reply reply) => reply.Embed.Description!;
-
-    // ── The page ──────────────────────────────────────────────────────────────
 
     [Fact]
     public void NoVersions_SaysNothingWasChanged()
@@ -97,8 +95,6 @@ public sealed class SettingsHistoryViewTests
             page.ShouldStartWith("**v");
         }
     }
-
-    // ── The describers ────────────────────────────────────────────────────────
 
     [Fact]
     public void AField_SetChangedAndCleared()

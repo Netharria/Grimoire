@@ -13,16 +13,15 @@ namespace Grimoire.Settings;
 
 /// <summary>
 ///     The <c>Settings</c> schema's model, built the same way for <see cref="SettingsDbContext" /> and for the
-///     migrations context, so the two can't drift apart (spec 2.0).
+///     migrations context.
 /// </summary>
 public static class SettingsModel
 {
     public const string Schema = "Settings";
 
     /// <summary>
-    ///     Builds the settings entities and puts each of their tables in <see cref="Schema" /> explicitly, since the
-    ///     migrations context's default schema is <c>public</c>. Settings has no sequences or owned types, the other
-    ///     things a default schema would place.
+    ///     Builds the settings entities and puts each of their tables in <see cref="Schema" /> explicitly, whatever the
+    ///     context's default schema.
     /// </summary>
     public static void Configure(ModelBuilder modelBuilder)
     {

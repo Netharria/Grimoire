@@ -22,7 +22,10 @@ using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.UserInfo;
 
-/// <summary>No module gate: each section checks its own module, so the profile shows with every module off.</summary>
+/// <summary>
+///     <c>/UserInfo</c>: a user's profile, then a section for each module that is on. It has no module gate: the
+///     profile shows with every module off.
+/// </summary>
 [RequireGuild]
 [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
 internal sealed class UserInfoCommand(CommandRunner runner)
@@ -61,7 +64,7 @@ public sealed record UserInfoRequest
             .Map(call => new UserInfoRequest(call, input.Target, input.BannerColour));
 }
 
-/// <summary>What the embed's header shows (SIN-15). A member's comes from the guild; anyone else's from their account.</summary>
+/// <summary>What the embed's header shows. A member's comes from the guild; anyone else's from their account.</summary>
 public sealed record Profile(DiscordColor Colour, string Name, string AvatarUrl, Option<DateTimeOffset> JoinedAt,
     Seq<RoleId> Roles)
 {
@@ -81,8 +84,7 @@ public sealed record Profile(DiscordColor Colour, string Name, string AvatarUrl,
 public sealed record NameHistory(Seq<Username> Usernames, Seq<Nickname> Nicknames);
 
 /// <summary>
-///     The Leveling section. <c>CanGainXp</c> is None when the exclusions couldn't be read: "Unknown", not a guess
-///     (I-5). The level is today's formula until 3.15 brings DD-7's <c>LevelCurve</c> (OQ-2).
+///     The Leveling section. <c>CanGainXp</c> is None when the exclusions couldn't be read, and shows as "Unknown".
 /// </summary>
 public sealed record LevelSection(int Level, Option<bool> CanGainXp, Seq<RoleId> EarnedRewards);
 
@@ -110,8 +112,8 @@ public static class ShowUserInfo<RT>
             : Eff<RT, Option<NameHistory>>.Pure(None));
 
     /// <summary>
-    ///     None with Leveling off, and when the rewards can't be read: the rest of the profile is still worth showing,
-    ///     so a failed lookup only leaves out the level fields (I-5).
+    ///     None with Leveling off, and when the rewards can't be read: a failed lookup leaves out only the level
+    ///     fields.
     /// </summary>
     private static Eff<RT, Option<LevelSection>> Level(UserInfoRequest request, Option<MemberSnapshot> member) =>
         Settings<RT>.WhenEnabled<LevelingConfig>(request.Call.Guild).Bind(config => config.Match(
@@ -137,7 +139,7 @@ public static class ShowUserInfo<RT>
             Fail: _ => Option<LevelSection>.None);
     }
 
-    /// <summary>The sins the user received that still count: pardoned and lapsed ones are left out (Q34, DD-1).</summary>
+    /// <summary>The sins the user received that still count: pardoned and lapsed ones are left out.</summary>
     private static Eff<RT, Option<SinCounts>> Sins(UserInfoRequest request) =>
         Settings<RT>.IsEnabled(request.Call.Guild, Module.Moderation).Bind(enabled => enabled
             ? from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)

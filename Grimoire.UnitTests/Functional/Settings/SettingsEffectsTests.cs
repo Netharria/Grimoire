@@ -13,7 +13,7 @@ using Grimoire.UnitTests.Functional.Fakes;
 
 namespace Grimoire.UnitTests.Functional.Settings;
 
-/// <summary><c>Settings&lt;RT&gt;</c> against <see cref="FakeSettings" /> (spec 3.1, section 3.2).</summary>
+/// <summary><c>Settings&lt;RT&gt;</c> against <see cref="FakeSettings" />.</summary>
 public sealed class SettingsEffectsTests
 {
     private static readonly GuildId _guild = new(10);
@@ -75,7 +75,7 @@ public sealed class SettingsEffectsTests
             .ShouldBe(new Provenance.SetBy(_moderator, this._env.Clock.Now));
     }
 
-    /// <summary>Spec 3.5b: a moderator command passes its call, and the version is the call's moderator's.</summary>
+    /// <summary>A moderator command passes its call, and the version is the call's moderator's.</summary>
     [Fact]
     public async Task AnUpdate_WithACall_IsAVersionByTheCallsModerator()
     {

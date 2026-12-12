@@ -11,7 +11,7 @@ using Grimoire.Functional.PluralKit;
 
 namespace Grimoire.UnitTests.Features.Shared.PluralKit;
 
-/// <summary>Spec 1.5, section 3.2: what PluralKit's answer means for the deleted message (LOG-4, Q37).</summary>
+/// <summary>What PluralKit's answer means for the deleted message.</summary>
 public sealed class PluralKitMessageTests
 {
     private static readonly MessageId _original = new(100);

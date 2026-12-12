@@ -20,7 +20,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CommandCall;
 
 namespace Grimoire.UnitTests.Features.Moderation.Warn;
 
-/// <summary>The whole /Warn effect against the fake runtime (spec 3.2, sections 2 and 4).</summary>
+/// <summary>The whole /Warn effect against the fake runtime.</summary>
 public sealed class WarnUserTests
 {
     private const string GetMember = "discord Discord.GetMember";
@@ -90,7 +90,6 @@ public sealed class WarnUserTests
         Value(parameters, "Reason").ShouldBe("be nice");
     }
 
-    /// <summary>MOD-59.</summary>
     [Fact]
     public async Task AUserNotInTheServer_IsWarned_WithoutADm()
     {
@@ -101,7 +100,7 @@ public sealed class WarnUserTests
         this.DmTag.ShouldBe("not_in_server");
     }
 
-    /// <summary>M-1: no lookup and no DM for a bot, and nothing logged or alerted about it.</summary>
+    /// <summary>No lookup and no DM for a bot, and nothing logged or alerted about it.</summary>
     [Fact]
     public async Task ABot_IsWarned_WithNoLookup_AndNoDm()
     {
@@ -117,7 +116,7 @@ public sealed class WarnUserTests
         this.DmTag.ShouldBe("bot");
     }
 
-    /// <summary>MOD-58: closed DMs are the member's choice, so no alert and no guild issue.</summary>
+    /// <summary>Closed DMs are the member's choice, so no alert and no guild issue.</summary>
     [Fact]
     public async Task ClosedDms_StillWarn_AndSaySo()
     {
@@ -148,7 +147,7 @@ public sealed class WarnUserTests
         this.DmTag.ShouldBe("failed");
     }
 
-    /// <summary>OQ-4: once the step catches a defect the boundary never sees it, so the step alerts.</summary>
+    /// <summary>The step alerts on a defect it catches, which the boundary never sees.</summary>
     [Fact]
     public async Task ADmDefect_StillWarns_WithAnErrorLog_AndAWarningAlert()
     {
@@ -201,7 +200,7 @@ public sealed class WarnUserTests
         tags.Find(TelemetryNames.ModerationAction).ShouldBeSome().ShouldBe("warn");
     }
 
-    // Through the boundary, with the real Validate and Run (spec 3.2, section 8).
+    /// <summary>Runs /Warn through the boundary, with the real Validate and Run.</summary>
 
     private Task<Fin<CommandOutcome>> RunCommand(Invocation invocation, WarnInput input) =>
         this._env.Run(CommandBoundary<CommandRuntime>.Run(invocation, Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
@@ -229,7 +228,7 @@ public sealed class WarnUserTests
         root.Tagged.Find(TelemetryNames.ModerationDm).ShouldBeSome().ShouldBe("sent");
     }
 
-    /// <summary>M-7: refused before the defer, so nothing is recorded.</summary>
+    /// <summary>Refused before the defer, so nothing is recorded.</summary>
     [Fact]
     public async Task ABlankReason_IsRefusedBeforeTheDefer()
     {
@@ -255,7 +254,7 @@ public sealed class WarnUserTests
         this._env.Discord.DirectMessages.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-67: the gate runs before validation, so only its message is shown.</summary>
+    /// <summary>The gate runs before validation, so only its message is shown.</summary>
     [Fact]
     public async Task WithModerationOff_OnlyTheGatesRefusalIsShown()
     {

@@ -22,7 +22,6 @@ public static class GuildIssueCatalog
             ["Kick"] = "Kick Members",
             ["Ban"] = "Ban Members",
             ["Unban"] = "Ban Members",
-            // Changing a channel's permission overwrites takes Manage Roles (KI-102).
             ["Lock"] = "Manage Roles",
             ["Unlock"] = "Manage Roles",
             ["Purge"] = "Manage Messages"
@@ -42,12 +41,11 @@ public static class GuildIssueCatalog
     }
 
     /// <summary>
-    ///     A permission Discord refused ported code (spec 1.4, section 3.7). Names the channel when the refusal was
-    ///     channel-specific, so a moderator fixes the overwrite and not the role.
+    ///     A permission Discord refused a <c>Discord&lt;RT&gt;</c> call. Names the channel, and asks to check its
+    ///     overwrites, when the refusal was channel-specific.
     /// </summary>
     public static GuildIssue BotMissingPermission(BotRefusal refusal)
     {
-        // Some operations already name their channel ("send a message in <#1>"); the rest get it added.
         var where = refusal.Channel
             .Filter(_ => !refusal.Operation.Contains("<#", StringComparison.Ordinal))
             .Match(channel => $" in <#{channel.Value}>", () => string.Empty);
@@ -69,8 +67,7 @@ public static class GuildIssueCatalog
             "Give my role the **Manage Roles** permission and move it above the reward roles in Server Settings > Roles.");
 
     /// <remarks>
-    ///     The code names the roles, so each removal is shown, even a second one on the same day. Each reward is only
-    ///     removed once, so this can't repeat.
+    ///     The code names the roles, so each removal is shown, even a second one on the same day.
     /// </remarks>
     public static GuildIssue RewardsForDeletedRolesRemoved(GuildId guildId, IReadOnlyCollection<RewardEntry> rewards)
         => new(guildId,
@@ -101,13 +98,13 @@ public static class GuildIssueCatalog
             + "15 minutes, then leave it for you: run `/Unlock` on it.",
             ManageRolesFix);
 
-    /// <summary>A queued lock the processor couldn't apply (spec 3.5).</summary>
+    /// <summary>A queued lock the processor couldn't apply.</summary>
     public static GuildIssue CannotLockChannel(GuildId guildId, ChannelId channelId)
         => new(guildId, $"lock.cannot-lock:{channelId}",
             $"I could not lock <#{channelId}>. The lock is recorded, and I will keep trying until it ends.",
             ManageRolesFix);
 
-    /// <summary>The bot lost Manage Messages in a locked thread, so posts there stay (spec 3.5).</summary>
+    /// <summary>The bot lost Manage Messages in a locked thread, so posts there stay.</summary>
     public static GuildIssue CannotEnforceThreadLock(GuildId guildId, ChannelId threadId)
         => new(guildId, $"lock.cannot-enforce:{threadId}",
             $"<#{threadId}> is locked, but I could not remove a post in it.",
@@ -139,7 +136,7 @@ public static class GuildIssueCatalog
             $"I caught spam but could not give the mute role {RoleExtensions.Mention(roleId)}, so nobody was muted.",
             "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.");
 
-    /// <summary>The spam filter couldn't delete what it caught (spec 3.7, UX 5). Once a day per channel.</summary>
+    /// <summary>The spam filter couldn't delete what it caught. Once a day per channel.</summary>
     public static GuildIssue CannotDeleteSpam(GuildId guildId, ChannelId channelId)
         => new(guildId, $"spam.cannot-delete:{channelId.Value}",
             $"I caught spam in {ChannelExtensions.Mention(channelId)} but could not delete it.",

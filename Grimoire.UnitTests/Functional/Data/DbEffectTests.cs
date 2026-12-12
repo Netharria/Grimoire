@@ -151,8 +151,6 @@ public sealed class DbEffectTests
         (await this._env.Run(Db<CommandRuntime>.QuerySingle<long>(_read))).ShouldSucceed().ShouldBe(7L);
     }
 
-    // WriteReturning (spec 3.2, section 3.7)
-
     [Fact]
     public async Task WriteReturning_RunsTheWriteOnce_AndReturnsItsRow()
     {
@@ -209,7 +207,6 @@ public sealed class DatabaseRetryTests
         delays[1].ShouldBeInRange(180, 220);
         delays[2].ShouldBeInRange(360, 440);
         delays.Sum().ShouldBeLessThan(1000);
-        // Jittered, so retries from many runs don't arrive together: exact powers of two would mean no jitter.
         delays.ShouldNotBe([100d, 200d, 400d]);
     }
 

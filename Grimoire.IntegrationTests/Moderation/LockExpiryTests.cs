@@ -13,11 +13,10 @@ using Grimoire.Settings.Rows;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     Lock expiry through <c>LockProcessor</c> (spec 3.5, section 2.4), cases MOD-178 to MOD-189 in
-///     <c>docs/testing/02-moderation-actions.md</c>: the C7 smoke test, the thread announcement, a deleted channel, a
+///     Lock expiry through <c>LockProcessor</c>: the smoke test, the thread announcement, a deleted channel, a
 ///     refusal's persisted retry, and the left-guild filter. The other cases are <c>LockProcessorTests</c>' (unit).
 ///     Tests run one tick on demand; expired locks are made with <c>/Lock</c> and an end moved into the past, or seeded
-///     straight into the settings database, which also stands in for MOD-187 (the bot starting after a lock's end).
+///     straight into the settings database, which also stands in for the bot starting after a lock's end.
 /// </summary>
 [Collection("Test collection")]
 public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -40,8 +39,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>MOD-178 and MOD-189, the C7 smoke test: reverted, announced in the channel and the mod log, Expired.</summary>
-    /// <remarks>Cases: XC-114 (a lock made before a restart).</remarks>
+    /// <summary>The smoke test: reverted, announced in the channel and the mod log, Expired.</summary>
     [Fact]
     public async Task ExpiredChannelLock_IsReverted_Announced_AndClosed()
     {
@@ -62,7 +60,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-179: an expired thread lock is lifted and announced in the thread and the mod log.</summary>
+    /// <summary>An expired thread lock is lifted and announced in the thread and the mod log.</summary>
     [Fact]
     public async Task ExpiredThreadLock_IsLifted_AndAnnounced()
     {
@@ -78,7 +76,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this.SingleThreadUnlockAsync()).State.ShouldBe("Expired");
     }
 
-    /// <summary>MOD-182 and MOD-183: a deleted channel or thread is Expired with TargetGone, and nothing is posted.</summary>
+    /// <summary>A deleted channel or thread is Expired with TargetGone, and nothing is posted.</summary>
     [Theory]
     [InlineData("channel")]
     [InlineData("thread")]
@@ -105,8 +103,8 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     MOD-184: without Manage Roles the restore is refused: a guild issue, and the try recorded on the row, so a
-    ///     second tick before its next try sends nothing (TD-4). The give-up after the third try is unit-tested.
+    ///     Without Manage Roles the restore is refused: a guild issue, and the try recorded on the row, so a second tick
+    ///     before its next try sends nothing. The give-up after the third try is unit-tested.
     /// </summary>
     [Fact]
     public async Task ExpiredLock_ThatCannotBeReverted_ReportsAnIssue_AndBacksOffOnTheRow()
@@ -135,7 +133,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this.OverwritePuts().ShouldBe(puts);
     }
 
-    /// <summary>MOD-188: a lock in a guild the bot isn't in is kept, and Discord isn't asked about it.</summary>
+    /// <summary>A lock in a guild the bot isn't in is kept, and Discord isn't asked about it.</summary>
     [Fact]
     public async Task ExpiredLock_InAGuildTheBotLeft_IsKept()
     {
@@ -201,7 +199,6 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         await settingsContext.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>The one lock row, which the expiry has ended (spec 2.2: Expired, where it was an unlock event).</summary>
     /// <summary>The one channel lock row, in whatever state.</summary>
     private async Task<ChannelLockRow> SingleChannelUnlockAsync()
     {

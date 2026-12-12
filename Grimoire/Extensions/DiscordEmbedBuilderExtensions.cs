@@ -33,8 +33,6 @@ public static partial class DiscordEmbedBuilderExtensions
                 splitContent = content.Chunk(1024).Select(x => string.Concat(x)).ToList();
             }
 
-            // A match keeps the whitespace it split on, so a full one is 1025 long until that's trimmed off. A chunk
-            // that is only whitespace, as a long run of spaces gives, would make AddField throw and lose the log.
             splitContent = splitContent
                 .Select(x => x.Length > 1024 ? x.TrimEnd() : x)
                 .Where(x => !string.IsNullOrWhiteSpace(x))

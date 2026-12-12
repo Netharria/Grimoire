@@ -11,8 +11,7 @@ using NSubstitute;
 namespace Grimoire.UnitTests.Features.CustomCommands;
 
 /// <summary>
-///     The custom command <c>name</c> converter (backlog A-53). Name rules are unit-tested in
-///     <c>Grimoire.Domain.Test.Unit/CustomCommandNameTests.cs</c>; this checks that the converter applies them.
+///     The custom command <c>name</c> converter applies the name rules.
 /// </summary>
 public sealed class CommandNameArgumentConverterTests
 {

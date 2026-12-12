@@ -14,10 +14,9 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>GainUserXp</c> cases from <c>06-leveling.md</c> section A that <see cref="GainXpTests" /> doesn't cover
-///     (backlog A-46): timeouts ending, reply and system messages, several levels at once, the leveling log off,
-///     separate members and guilds, webhooks, and ignored channels with threads or categories (KI-73). An ended timeout
-///     is simulated by seeding or backdating the newest row, since the shortest timeout is a minute.
+///     <c>GainUserXp</c> cases that <see cref="GainXpTests" /> doesn't cover: timeouts ending, reply and system
+///     messages, several levels at once, the leveling log off, separate members and guilds, webhooks, and ignored
+///     channels with threads or categories. An ended timeout is simulated by seeding or backdating the newest row.
 /// </summary>
 [Collection("Test collection")]
 public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -52,9 +51,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
             new ChannelId(this.Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
     }
 
-    // ── Timeouts ──────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-03: once the newest row's timeout has passed, the next message earns again.</summary>
+    /// <summary>Once the newest row's timeout has passed, the next message earns again.</summary>
     [Fact]
     public async Task AMessage_AfterTheTimeoutHasPassed_EarnsAgain()
     {
@@ -67,7 +64,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     LVL-04: with the timeout set to one minute, a row's timeout is a minute after it was earned. Messages in that
+    ///     With the timeout set to one minute, a row's timeout is a minute after it was earned. Messages in that
     ///     minute earn nothing, and the first message after it earns the second row.
     /// </summary>
     [Fact]
@@ -87,9 +84,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.WaitForEarnedAsync(this.Guild.User1, 2)).Count.ShouldBe(2);
     }
 
-    // ── Message kinds ─────────────────────────────────────────────────────────
-
-    /// <summary>LVL-06: a reply counts like an ordinary message.</summary>
+    /// <summary>A reply counts like an ordinary message.</summary>
     [Fact]
     public async Task AReply_EarnsXp()
     {
@@ -101,7 +96,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     LVL-07: a system message, such as "pinned a message" (type 6), earns nothing, and neither does running a
+    ///     A system message, such as "pinned a message" (type 6), earns nothing, and neither does running a
     ///     slash command, which isn't a message at all.
     /// </summary>
     [Fact]
@@ -112,14 +107,13 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         (await this.WaitForEarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
 
-        // The same member's ordinary message still earns, so the check above isn't passing on a broken handler.
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
     }
 
     /// <summary>
-    ///     LVL-20 without PluralKit: the proxied copy is posted by a webhook, which has no member, so it earns
-    ///     nothing. The member's own message earns once. A-50 covers the PluralKit lookup itself.
+    ///     Without PluralKit lookups, the proxied copy posted by a webhook, which has no member, earns nothing. The
+    ///     member's own message earns once.
     /// </summary>
     [Fact]
     public async Task AWebhookCopyOfAMessage_EarnsNothing_TheOriginalEarnsOnce()
@@ -133,9 +127,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.WaitForEarnedAsync(proxy, 1, _nothingHappensWindow)).ShouldBeEmpty();
     }
 
-    // ── Levels and the log ────────────────────────────────────────────────────
-
-    /// <summary>LVL-16: one message that jumps from level 1 to level 5 posts one level-up, for level 5 only.</summary>
+    /// <summary>One message that jumps from level 1 to level 5 posts one level-up, for level 5 only.</summary>
     [Fact]
     public async Task JumpingSeveralLevels_PostsOneLevelUp_ForTheNewLevel()
     {
@@ -150,7 +142,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(100);
     }
 
-    /// <summary>LVL-17: with the leveling log off, a level-up is posted nowhere, and the XP is still saved.</summary>
+    /// <summary>With the leveling log off, a level-up is posted nowhere, and the XP is still saved.</summary>
     [Fact]
     public async Task WithTheLevelingLogOff_ALevelUpIsPostedNowhere_ButTheXpIsSaved()
     {
@@ -165,9 +157,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
             _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    // ── Separate members and guilds ───────────────────────────────────────────
-
-    /// <summary>LVL-18: two members earn separately: one member's timeout doesn't hold back the other.</summary>
+    /// <summary>Two members earn separately: one member's timeout doesn't hold back the other.</summary>
     [Fact]
     public async Task TwoMembers_EachEarnTheirOwnXp()
     {
@@ -180,7 +170,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     LVL-21: XP is kept per guild. A member still in their timeout in one guild earns in another, and the first
+    ///     XP is kept per guild. A member still in their timeout in one guild earns in another, and the first
     ///     guild's total doesn't change.
     /// </summary>
     [Fact]
@@ -199,9 +189,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
             .ShouldBe(XpGainAmount.Default.Value);
     }
 
-    // ── Ignored channels (KI-73) ──────────────────────────────────────────────
-
-    /// <summary>LVL-11, review X-12: a thread under an ignored channel is ignored too.</summary>
+    /// <summary>A thread under an ignored channel is ignored too.</summary>
     [Fact]
     public async Task AThreadUnderAnIgnoredChannel_EarnsNothing()
     {
@@ -213,9 +201,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     LVL-131 (and LVL-12): <c>/Ignore Add</c> accepts a category with the usual "now ignored" reply, but ignoring
-    ///     it does nothing for the channels in it. It should refuse the category or say so. The fake guild has no
-    ///     channel inside a category, so LVL-12's XP check stays manual.
+    ///     <c>/Ignore Add</c> refuses a category, or warns that ignoring it does nothing for the channels in it.
     /// </summary>
     [Fact(Skip = "Fails: /Ignore Add accepts a category as if it worked, though a category doesn't cover its channels. KI-73")]
     public async Task IgnoringACategory_IsRefusedOrWarned()
@@ -226,11 +212,9 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         reply.Description.ShouldNotBe($"{this.Guild.Category.Mention} are now ignored for xp gain.");
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
     /// <summary>
     ///     Sends a <c>MESSAGE_CREATE</c> of a given Discord message type, such as 19 (reply) or 6 (pinned message),
-    ///     which <see cref="GrimoireTestBot.SendMessage" /> can't.
+    ///     optionally replying to <paramref name="replyTo" />.
     /// </summary>
     private void DispatchMessage(FakeUser author, FakeChannel channel, string content, int type, ulong? replyTo = null)
         => this._bot.Gateway.Dispatch("MESSAGE_CREATE", new JsonObject

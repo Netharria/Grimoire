@@ -10,12 +10,11 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     The input checks the moderation commands share (spec 3.3, section 3.1). Pure. The guild is checked by
-///     <see cref="ModeratorCall.Of" /> (spec 3.5b).
+///     The input checks the moderation commands share. Pure. The guild is checked by <see cref="ModeratorCall.Of" />.
 /// </summary>
 public static class ModerationChecks
 {
-    /// <summary>Acting on yourself is always refused (Q32), with today's "You can't {action} yourself.".</summary>
+    /// <summary>Acting on yourself is always refused, with "You can't {action} yourself.".</summary>
     [Pure]
     public static Validation<Error, UserId> NotSelf(Invocation invocation, UserId target, string action) =>
         target == invocation.User
@@ -23,8 +22,8 @@ public static class ModerationChecks
             : Success<Error, UserId>(target);
 
     /// <summary>
-    ///     A blank reason means no reason (Q30). Anything else is trimmed and checked: slash caps it at 1000, text
-    ///     doesn't, so a longer one gets ModerationReason's own message.
+    ///     A blank reason means no reason. Anything else is trimmed and checked: slash caps it at 1000, text doesn't,
+    ///     so a longer one gets ModerationReason's own message.
     /// </summary>
     [Pure]
     public static Validation<Error, Option<ModerationReason>> OptionalReason(string? reason) =>
@@ -34,7 +33,7 @@ public static class ModerationChecks
     public const string EmptyReason = "The reason can't be empty.";
 
     /// <summary>
-    ///     A reason that must be given: /Warn (C10), /Pardon and /Reason. Blank is refused, not taken as none (M-7).
+    ///     A reason that must be given: /Warn, /Pardon and /Reason. Blank is refused with <see cref="EmptyReason" />.
     ///     Slash caps it at 1000; text doesn't, so a longer one gets ModerationReason's own message.
     /// </summary>
     [Pure]

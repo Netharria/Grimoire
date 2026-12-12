@@ -10,7 +10,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation;
 
-/// <summary>The slash <c>duration</c> box's suggestions (owner, 2026-11-21).</summary>
+/// <summary>The slash <c>duration</c> box's suggestions.</summary>
 public sealed class DurationSuggestionsTests
 {
     private static Seq<string> Names(string? typed) => DurationSuggestions.For(typed).Map(choice => choice.Name);

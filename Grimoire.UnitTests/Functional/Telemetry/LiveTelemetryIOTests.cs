@@ -16,9 +16,8 @@ using LanguageExt;
 namespace Grimoire.UnitTests.Functional.Telemetry;
 
 /// <summary>
-///     Spec 1.6, section 3.4: the live capability against a real <c>ActivitySource</c> and <c>Meter</c>, each named for
-///     this test only, so tests running in parallel never see each other's spans. The nesting tests guard the design's
-///     main risk: that <c>Activity.Current</c> flows from a span into everything its body awaits.
+///     The live capability against a real <c>ActivitySource</c> and <c>Meter</c>, each named for this test only. The
+///     nesting tests check that <c>Activity.Current</c> flows from a span into everything its body awaits.
 /// </summary>
 public sealed class LiveTelemetryIOTests : IDisposable
 {
@@ -41,7 +40,6 @@ public sealed class LiveTelemetryIOTests : IDisposable
         this._listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == this._name,
-            // The production rule: drop a parentless span unless it's one of our roots.
             Sample = (ref ActivityCreationOptions<ActivityContext> options) =>
                 GrimoireSampler.Decide(options.Parent, options.Tags)
                     ? ActivitySamplingResult.AllDataAndRecorded
@@ -75,8 +73,8 @@ public sealed class LiveTelemetryIOTests : IDisposable
     }
 
     /// <summary>
-    ///     An <c>EnvIO</c> for one run, cancelled with the test (xUnit1051) through <see cref="LinkedEnvIO" />, never
-    ///     <c>EnvIO.New(token:)</c> (spec 3.1). Disposed with the test class.
+    ///     An <c>EnvIO</c> for one run, cancelled with the test through <see cref="LinkedEnvIO" />. Disposed with the
+    ///     test class.
     /// </summary>
     private EnvIO NewEnv()
     {
@@ -225,7 +223,6 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task ACallsDuration_IsRecorded_EvenWhenItsSpanIsNotSampled()
     {
-        // No parent: the sampler drops the span, as for a bridge's call.
         await this.Span(Call, IO.fail<int>(new NotFound("gone"))).Try().Run().RunAsync(this.NewEnv());
 
         this._ended.ShouldBeEmpty();

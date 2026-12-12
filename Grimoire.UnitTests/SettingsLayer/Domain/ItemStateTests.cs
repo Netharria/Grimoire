@@ -8,8 +8,8 @@
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
 /// <summary>
-///     TD-1: mutes and locks move only forward, Pending → Active, and Pending or Active → Expired or Removed. The
-///     tables' check constraints hold the same rules (spec 2.2, section 6.1).
+///     Mutes and locks move only forward, Pending → Active, and Pending or Active → Expired or Removed. The tables'
+///     check constraints hold the same rules.
 /// </summary>
 public sealed class ItemStateTests
 {
@@ -53,7 +53,7 @@ public sealed class ItemStateTests
         Expired.Remove(_moderator, null, _at).ShouldFail().Message.ShouldBe("An item that is Expired can't be removed.");
     }
 
-    /// <summary>A lock's set time is part of its key, so it is held to the microsecond, as Postgres stores it.</summary>
+    /// <summary>A lock's set time is held to the microsecond, as Postgres stores it.</summary>
     [Fact]
     public void Stored_TruncatesToTheMicrosecond()
     {

@@ -11,13 +11,10 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Workers;
 
-// A worker's in-memory state, as immutable values with pure transitions. EffectBackgroundService holds one
-// WorkerState in an Atom (plan C6). The rules are GenericBackgroundService's and RetryBackoff's, unchanged.
-
 /// <summary>How often one item has failed in a row, and when it may next be tried.</summary>
 public sealed record ItemBackoff(int Failures, DateTimeOffset NextAttempt);
 
-/// <summary>Spaces out retries of an item that keeps failing, so a permanent problem isn't retried every tick.</summary>
+/// <summary>Spaces out retries of an item that keeps failing.</summary>
 public sealed record Backoffs(HashMap<string, ItemBackoff> Entries)
 {
     public const int PruneThreshold = 1000;
@@ -35,7 +32,6 @@ public sealed record Backoffs(HashMap<string, ItemBackoff> Entries)
     public Backoffs Failed(string key, DateTimeOffset now)
     {
         var failures = this.Entries.Find(key).Match(entry => entry.Failures + 1, () => 1);
-        // The exponent is capped so it can't overflow.
         var delay = TimeSpan.FromTicks(Math.Min(
             FirstDelay.Ticks * (1L << Math.Min(failures - 1, 20)),
             MaxDelay.Ticks));
@@ -98,8 +94,8 @@ public sealed record WorkerState(int ConsecutiveFailures, RunStats Stats, Backof
     public WorkerState TickFailed() => this with { ConsecutiveFailures = this.ConsecutiveFailures + 1 };
 
     /// <summary>
-    ///     A single failed tick is a warning. From the third in a row the task is effectively down, so it's urgent,
-    ///     unless the cause is <c>NotFound</c>: a guild or channel is gone, which is expected.
+    ///     A single failed tick is a warning. From the third in a row it's urgent, unless the cause is
+    ///     <c>NotFound</c> (a guild or channel is gone).
     /// </summary>
     [Pure]
     public static AlertSeverity SeverityFor(int consecutiveFailures, CommandOutcome outcome) =>

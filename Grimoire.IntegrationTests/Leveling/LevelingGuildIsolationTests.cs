@@ -11,7 +11,7 @@ using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     Leveling command cases from <c>06-leveling.md</c> sections F to H that need two guilds (backlog A-47): rewards,
+///     Leveling command cases that need two guilds: rewards,
 ///     ignores and reclaimed XP stay in the guild they belong to. Guild A is <c>Test-A</c>, B is <c>Test-B</c>.
 /// </summary>
 [Collection("Test collection")]
@@ -35,7 +35,7 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>LVL-118: rewards added in B don't show in A's View.</summary>
+    /// <summary>Rewards added in B don't show in A's View.</summary>
     [Fact]
     public async Task RewardsInB_DoNotShowInA()
     {
@@ -47,7 +47,7 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
             .Description.ShouldBe("This server does not have any rewards.");
     }
 
-    /// <summary>LVL-134: a member ignored in A still earns in B.</summary>
+    /// <summary>A member ignored in A still earns in B.</summary>
     [Fact]
     public async Task AMemberIgnoredInA_StillEarnsInB()
     {
@@ -61,7 +61,7 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
         (await this.EarnedRowsAsync(this.A, count => count >= 1, TimeSpan.FromSeconds(2))).ShouldBe(0);
     }
 
-    /// <summary>LVL-157: Reclaim All in A only takes A's XP.</summary>
+    /// <summary>Reclaim All in A only takes A's XP.</summary>
     [Fact]
     public async Task ReclaimAllInA_OnlyCountsAsXp()
     {

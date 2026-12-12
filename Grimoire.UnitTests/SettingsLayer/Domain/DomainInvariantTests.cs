@@ -17,14 +17,7 @@ public sealed class DomainInvariantTests
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ChannelId _channelId = new(200UL);
 
-    // ── RewardEntry ───────────────────────────────────────────────────────────
-
     private static readonly RoleId _roleId = new(300UL);
-
-    // NewChannelLock and NewThreadLock lost their "end before start" rule with Q31 (spec 3.5): LockOrder computes the
-    // end from a ModerationDuration, so it can't come first. NewMute's cases moved to NewMuteTests (spec 3.4).
-
-    // ── ModerationReason ──────────────────────────────────────────────────────
 
     [Fact]
     public void ModerationReason_WhitespaceInput_IsInvalidWithErrorCode()
@@ -41,7 +34,7 @@ public sealed class DomainInvariantTests
         RewardEntry.Create(_roleId, -1, null).ShouldFail().ShouldBeOfType<Invalid>();
     }
 
-    /// <summary>Q41b (spec 2.5, OQ-3): the lowest reward level is 1, since every member is at least level 1.</summary>
+    /// <summary>The lowest reward level is 1.</summary>
     [Fact]
     public void ARewardAtLevelOne_IsValid()
         => RewardEntry.Create(_roleId, 1, null).ShouldSucceed().ShouldBe(new RewardEntry(_roleId, 1, null));
@@ -52,8 +45,6 @@ public sealed class DomainInvariantTests
         var msg = RewardMessage.Create("Congratulations!").ShouldSucceed();
         RewardEntry.Create(_roleId, 10, msg).ShouldSucceed().RewardMessage.ShouldBe(msg);
     }
-
-    // ── What the factories hold ───────────────────────────────────────────────
 
     [Fact]
     public void ALockOrder_HoldsWhatItWasGiven_AndEndsADurationAfterItsSetTime()

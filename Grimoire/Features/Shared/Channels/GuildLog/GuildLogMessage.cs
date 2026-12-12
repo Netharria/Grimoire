@@ -10,11 +10,10 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Features.Shared.Channels.GuildLog;
 
 /// <summary>
-///     One guild log post (Q26, SH-10; spec 1.4, section 3.8). <see cref="At" /> is when the event happened, never when
-///     the post goes out, so a backed-up queue doesn't make the log late (defect 27).
+///     One guild log post. <see cref="At" /> is when the event happened, never when the post goes out.
 /// </summary>
 /// <remarks>
-///     The builder is mutable, which the record can't prevent. It's built once by a factory and never changed after.
+///     The builder is mutable. It's built once by a factory and never changed after.
 /// </remarks>
 public sealed record GuildLogMessage(GuildId Guild, GuildLogType Type, DateTimeOffset At, DiscordMessageBuilder Message)
 {
@@ -57,21 +56,22 @@ public sealed record GuildLogMessage(GuildId Guild, GuildLogType Type, DateTimeO
         embed.Timestamp is null ? new DiscordEmbedBuilder(embed).WithTimestamp(at).Build() : embed;
 }
 
-// The bridge for code not yet ported (spec 1.4, OQ-1). GuildLog converts these with ToMessage when they're queued,
-// stamping the time then. Each Phase 3 section moves its sites to GuildLogMessage's factories; Phase 5 deletes these.
-
+/// <summary>
+///     A guild log post built by its own message builder. <see cref="GuildLog" /> converts it with
+///     <see cref="ToMessage" /> when it's queued, stamping the time then.
+/// </summary>
 public abstract record GuildLogMessageBase
 {
     public required GuildId GuildId { get; init; }
     public required GuildLogType GuildLogType { get; init; }
     public abstract DiscordMessageBuilder GetMessageBuilder(DateTimeOffset queuedAt);
 
-    /// <summary>The message as the new record, stamped with the time it was queued.</summary>
+    /// <summary>The message as a <see cref="GuildLogMessage" />, stamped with the time it was queued.</summary>
     public GuildLogMessage ToMessage(DateTimeOffset queuedAt) =>
         GuildLogMessage.Of(this.GuildId, this.GuildLogType, queuedAt, this.GetMessageBuilder(queuedAt));
 }
 
-/// <summary>The old text log post. Was <c>GuildLogMessage</c> before the record took the name.</summary>
+/// <summary>A text log post: one embed with a title, description, footer, colour and timestamp.</summary>
 public record GuildLogTextMessage : GuildLogMessageBase
 {
     public string Title { get; init; } = string.Empty;

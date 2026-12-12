@@ -7,8 +7,6 @@
 
 namespace Grimoire.Features.Moderation.Diagnostics;
 
-// Plain data copied out of DSharpPlus entities, so the checks can be tested without a Discord connection.
-
 public enum OverwriteTarget
 {
     Role,
@@ -29,9 +27,8 @@ public sealed record OverwriteSnapshot(
     DiscordPermissions Denied);
 
 /// <param name="IsBotRole">
-///     Managed by a bot integration (tagged with the bot's id), this bot's included. Bots need their own permissions
-///     in channels, and nobody is muted or locked out through such a role, so the checks leave it out. A role a bot
-///     merely holds, such as a staff role, is still checked, and so are other managed roles such as Server Booster.
+///     Managed by a bot integration (tagged with the bot's id), this bot's included. The checks leave it out. A role a
+///     bot merely holds, such as a staff role, is still checked, and so are other managed roles such as Server Booster.
 /// </param>
 public sealed record RoleSnapshot(ulong Id, string Name, DiscordPermissions Permissions, bool IsBotRole = false);
 

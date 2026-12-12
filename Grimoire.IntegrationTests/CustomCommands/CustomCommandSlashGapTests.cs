@@ -11,8 +11,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     <c>/Command</c> cases past what <see cref="CustomCommandUseTests" /> covers (backlog A-48, area 07 section G),
-///     and the ping behaviour decided in review C-3.
+///     <c>/Command</c> cases past what <see cref="CustomCommandUseTests" /> covers, and who a reply pings.
 /// </summary>
 [Collection("Test collection")]
 public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -32,7 +31,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>CC-87: an embed command with no colour sends an embed with none, so Discord's default shows.</summary>
+    /// <summary>An embed command with no colour sends an embed with none, and Discord's default shows.</summary>
     [Fact]
     public async Task AnEmbedCommand_WithoutAColour_SendsNoColour()
     {
@@ -47,7 +46,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>CC-89: a role as the mention shows the role's mention.</summary>
+    /// <summary>A role as the mention shows the role's mention.</summary>
     [Fact]
     public async Task ARoleAsTheMention_ShowsTheRole()
     {
@@ -59,7 +58,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-89: the @everyone role as the mention never becomes a mass ping.</summary>
+    /// <summary>The @everyone role as the mention never becomes a mass ping.</summary>
     [Fact]
     public async Task TheEveryoneRoleAsTheMention_DoesNotPingEveryone()
     {
@@ -75,7 +74,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-90: without a mention or message, both placeholders are removed.</summary>
+    /// <summary>Without a mention or message, both placeholders are removed.</summary>
     [Fact]
     public async Task WithoutMentionOrMessage_ThePlaceholdersAreRemoved()
     {
@@ -85,7 +84,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-21 (slash path): <c>@everyone</c> in the content shows, and pings nobody.</summary>
+    /// <summary><c>@everyone</c> in the content shows, and pings nobody.</summary>
     [Fact]
     public async Task EveryoneInTheContent_PingsNobody()
     {
@@ -98,7 +97,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-88, as decided in review C-3: the member given as the mention is pinged, and nobody else.</summary>
+    /// <summary>The member given as the mention is pinged, and nobody else.</summary>
     [Fact]
     public async Task TheMentionedMember_IsPinged()
     {
@@ -108,15 +107,13 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
             SlashOption.String("message", $"and {this.Guild.Admin.Mention}"));
 
         var allowed = reply.Message["allowed_mentions"]!;
-        // DSharpPlus writes these ids as JSON numbers, not strings.
         allowed["users"]!.AsArray().Select(user => user!.ToString()).ShouldBe([FakeUser.Snowflake(this.Guild.Moderator.Id)]);
         (allowed["parse"]?.AsArray() ?? []).ShouldBeEmpty();
         await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
-    ///     CC-91, as decided in review C-3: the message is left as typed, since the sanitiser goes, and a role or
-    ///     <c>@here</c> in it pings nobody.
+    ///     The message is left as typed, and a role or <c>@here</c> in it pings nobody.
     /// </summary>
     [Fact]
     public async Task MentionsInTheMessage_AreLeftAsTyped_AndPingNobody()
@@ -131,7 +128,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-95: a reply over Discord's 2000 characters is cut, ending in an ellipsis.</summary>
+    /// <summary>A reply over Discord's 2000 characters is cut, ending in an ellipsis.</summary>
     [Fact]
     public async Task ALongReply_IsCutTo2000Characters()
     {
@@ -145,7 +142,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-96: a name with a space fails the name converter, so DSharpPlus reports a parse error.</summary>
+    /// <summary>A name with a space fails the name converter, and DSharpPlus reports a parse error.</summary>
     [Fact]
     public async Task ANameWithASpace_IsAParseError()
     {
@@ -155,7 +152,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         (await this.UsesAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>CC-97: with the Commands module off, /Command says so and records nothing.</summary>
+    /// <summary>With the Commands module off, /Command says so and records nothing.</summary>
     [Fact]
     public async Task WithTheModuleDisabled_SaysSo()
     {
@@ -166,7 +163,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         (await this.UsesAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>CC-98: an interaction reply works in a channel the bot can't view or post in.</summary>
+    /// <summary>An interaction reply works in a channel the bot can't view or post in.</summary>
     [Fact]
     public async Task InAChannelTheBotCannotPostIn_TheReplyStillWorks()
     {
@@ -179,7 +176,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-99: a command learned only in another guild isn't found here.</summary>
+    /// <summary>A command learned only in another guild isn't found here.</summary>
     [Fact]
     public async Task ACommandFromAnotherGuild_IsNotFound()
     {

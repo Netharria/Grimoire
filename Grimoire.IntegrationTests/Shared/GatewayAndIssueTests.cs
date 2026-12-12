@@ -17,7 +17,7 @@ namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
 ///     <c>GuildIssueReporter</c> and its once-a-day throttle, <c>GatewayWatchdogService</c>, and <c>GatewayEvents</c>
-///     through the fake transport (backlog A-32). Urgent alerts go to <c>#general</c>; a manual clock replaces the
+///     through the fake transport. Urgent alerts go to <c>#general</c>; a manual clock replaces the
 ///     system one.
 /// </summary>
 [Collection("Test collection")]
@@ -48,10 +48,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Guild issues ──────────────────────────────────────────────────────────
-
     /// <summary>An issue posts to the mod log once a day; repeats are counted in the next post and every time in the warnings.</summary>
-    /// <remarks>Cases: ALRT-40, ALRT-41, ALRT-42.</remarks>
     [Fact]
     public async Task AnIssue_PostsOncePerDay_AndCountsRepeats()
     {
@@ -76,7 +73,6 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         (await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken)).Count.ShouldBe(4);
     }
 
-    /// <remarks>Cases: ALRT-43.</remarks>
     [Fact]
     public async Task DifferentIssues_AreThrottledSeparately()
     {
@@ -89,10 +85,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("The configured mute role no longer exists", StringComparison.Ordinal) == true);
     }
 
-    // ── Gateway ───────────────────────────────────────────────────────────────
-
     /// <summary>When Discord asks for a reconnect, the bot resumes its session and keeps handling commands.</summary>
-    /// <remarks>Cases: ALRT-66.</remarks>
     [Fact]
     public async Task AReconnectRequest_IsResumed_AndCommandsStillWork()
     {
@@ -105,7 +98,6 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>A resume after known downtime is recorded as a warning.</summary>
-    /// <remarks>Cases: ALRT-63.</remarks>
     [Fact(Skip = "Fails: DSharpPlus 5.0.0-nightly-02611's resume loop consumes the RESUMED payload without forwarding " +
                  "it, so SessionResumed never fires after a resume. KI-48")]
     public async Task AResumeAfterDowntime_IsRecordedAsAWarning()
@@ -124,7 +116,6 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>The watchdog posts an urgent alert once the gateway has been down for two minutes, and not before.</summary>
-    /// <remarks>Cases: ALRT-61 (the watchdog part).</remarks>
     [Fact]
     public async Task TheWatchdog_AlertsAfterTwoMinutesDown()
     {
@@ -141,7 +132,6 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>When Discord drops the connection, the bot should know it's down so the watchdog can alert.</summary>
-    /// <remarks>Cases: ALRT-61 (the detection).</remarks>
     [Fact(Skip = "Fails: DSharpPlus 5.0.0-nightly-02611 never dispatches SocketClosed or Zombied, so GatewayEvents " +
                  "never marks the gateway down and the watchdog can't alert. KI-48")]
     public async Task ADroppedConnection_IsNoticed()

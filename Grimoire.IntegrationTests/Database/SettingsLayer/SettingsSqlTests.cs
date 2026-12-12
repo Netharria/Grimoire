@@ -17,7 +17,7 @@ using static LanguageExt.Prelude;
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 
 /// <summary>
-///     The settings statements (spec 3.1, section 6), as production builds them, against Postgres. Reads run on a
+///     The settings statements, as production builds them, against Postgres. Reads run on a
 ///     read-only connection, so a statement marked as a read that writes fails here.
 /// </summary>
 [Collection("Settings collection")]
@@ -59,8 +59,6 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
 
     private Task<Fin<int>> Raw(string sql) =>
         this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed", sql)), Token);
-
-    // ── LatestDocument ────────────────────────────────────────────────────────
 
     [Fact]
     public async Task Latest_OfNothing_IsNoRow()
@@ -113,8 +111,6 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
         error.Message.ShouldContain(SettingsSql.LatestDocumentName);
     }
 
-    // ── InsertNextVersion ─────────────────────────────────────────────────────
-
     [Fact]
     public async Task Insert_AtTheExpectedVersion_StoresOneRow_WithWhoAndWhen()
     {
@@ -145,8 +141,6 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
         results.Select(result => result.ShouldSucceed()).Sum().ShouldBe(1);
         (await this.History(11)).ShouldSucceed().Count.ShouldBe(1);
     }
-
-    // ── History ───────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task History_OfNothing_IsEmpty_WithATotalOfNothing()

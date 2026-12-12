@@ -41,7 +41,6 @@ public sealed class AutoPardonTests(SettingsTestsFactory factory) : IAsyncLifeti
     [Fact]
     public async Task ZeroDurationInDb_ReturnsDefault()
     {
-        // Store a zero duration directly to simulate a corrupt/zero stored value.
         await using var db = factory.CreateDbContext();
         db.GuildSettings.Add(SettingsRows.Document(_guildId, new ModerationConfig { AutoPardonAfter = TimeSpan.Zero },
             setBy: _modId));

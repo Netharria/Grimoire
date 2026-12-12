@@ -38,7 +38,6 @@ internal sealed partial class GatewayEvents(
     {
         var downtime = health.MarkConnected();
         LogSessionCreated(logger, eventArgs.GuildIds.Count, downtime?.TotalSeconds);
-        // A new session after downtime means the previous one could not be resumed, so events in the gap were missed.
         if (downtime is { } value)
             alerts.Send(Reconnected("GatewaySessionRecreated",
                 $"Gateway reconnected with a new session after {value.TotalSeconds:F0}s; events during the gap were missed."));

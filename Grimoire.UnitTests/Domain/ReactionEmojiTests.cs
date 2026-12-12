@@ -9,8 +9,6 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class ReactionEmojiTests
 {
-    // ── Custom ────────────────────────────────────────────────────────────────
-
     [Theory]
     [InlineData(false, "<:pepe:555>")]
     [InlineData(true, "<a:pepe:555>")]
@@ -38,8 +36,6 @@ public sealed class ReactionEmojiTests
         => ReactionEmoji.Custom.Create(new EmojiId(555), name, false)
             .ShouldFail()
             .ShouldBeOfType<Invalid>().Message.ShouldBe("A custom emoji name must be 2 to 32 letters, digits or underscores.");
-
-    // ── Standard ──────────────────────────────────────────────────────────────
 
     [Theory]
     [InlineData("👍")]
@@ -70,8 +66,6 @@ public sealed class ReactionEmojiTests
         => ReactionEmoji.Standard.Create(emoji)
             .ShouldFail()
             .ShouldBeOfType<Invalid>().Message.ShouldBe("A standard emoji cannot contain markup or spaces.");
-
-    // ── Equality ──────────────────────────────────────────────────────────────
 
     [Fact]
     public void SameEmoji_AreEqual_SoTheyMatchAsPartOfTheReactionKey()

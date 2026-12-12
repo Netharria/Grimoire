@@ -11,8 +11,7 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation.Mute;
 
 /// <summary>
-///     What a mute's embeds show, whether <c>/Mute</c> or the spam filter recorded it (SIN-12, spec 3.7 section 3.5),
-///     so both build the same embed.
+///     What a mute's embeds show, whether <c>/Mute</c> or the spam filter recorded it: both build the same embed.
 /// </summary>
 public sealed record MuteNotice(
     GuildId Guild,
@@ -30,7 +29,7 @@ public sealed record MuteNotice(
             request.Duration, request.Reason, request.Call.At);
 }
 
-/// <summary>The mute's embeds (spec 3.4, section 3.7). Pure.</summary>
+/// <summary>The mute's embeds. Pure.</summary>
 public static class MuteEmbeds
 {
     /// <inheritdoc cref="Muted(MuteNotice, DirectMessageOutcome, MuteApplication, Option{ChannelId})" />
@@ -41,8 +40,8 @@ public static class MuteEmbeds
 
     /// <summary>
     ///     The reply, and the mod log post: User, Sin Id and Moderator on the first row (no Moderator for the system),
-    ///     Length and Notified on the second (owner, 2026-11-21), the Channel the spam was in for a spam mute (spec
-    ///     3.7, UX 1), then the Reason, and a Status only when the role isn't on yet (UX 2).
+    ///     Length and Notified on the second, the Channel the spam was in for a spam mute, then the Reason, and a
+    ///     Status only when the role isn't on yet.
     /// </summary>
     [Pure]
     public static DiscordEmbed Muted(MuteNotice notice, DirectMessageOutcome dm, MuteApplication application,
@@ -58,7 +57,7 @@ public static class MuteEmbeds
         return embed.Build();
     }
 
-    /// <summary>What the muted member is sent (UX 4: the server in bold).</summary>
+    /// <summary>What the muted member is sent, with the server's name in bold.</summary>
     [Pure]
     public static DiscordEmbed DirectMessage(MuteRequest request) =>
         ModerationEmbeds.DirectMessage("Muted",
@@ -66,36 +65,36 @@ public static class MuteEmbeds
             + $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
             GrimoireColor.Red);
 
-    /// <summary>What the member is sent when the mute ends (UX 4).</summary>
+    /// <summary>What the member is sent when the mute ends.</summary>
     [Pure]
     public static DiscordEmbed Ended(string guildName) =>
         ModerationEmbeds.DirectMessage("Mute ended", $"Your mute in **{guildName}** has ended.", GrimoireColor.Green);
 
-    /// <summary>The mod log's line for an expiry (today's text).</summary>
+    /// <summary>The mod log's line for an expiry.</summary>
     [Pure]
     public static string ExpiredLog(UserId user) => $"Mute on {ModerationEmbeds.Mention(user)} has expired.";
 
-    /// <summary>A queued or waiting mute that's now in force (UX 5).</summary>
+    /// <summary>A queued or waiting mute that's now in force.</summary>
     [Pure]
     public static string NowInForceLog(UserId user) => $"Mute on {ModerationEmbeds.Mention(user)} is now in force.";
 
-    /// <summary>A Pending mute that ran out before it could be applied (UX 5).</summary>
+    /// <summary>A Pending mute that ran out before it could be applied.</summary>
     [Pure]
     public static string EndedUnappliedLog(UserId user) =>
         $"Mute on {ModerationEmbeds.Mention(user)} ended before it could be applied.";
 
-    /// <summary>An expiry that gave up (TD-4): the role may still be on the member.</summary>
+    /// <summary>An expiry that gave up: the role may still be on the member.</summary>
     [Pure]
     public static string GaveUpLog(UserId user, ItemFailure failure) =>
         $"Mute on {ModerationEmbeds.Mention(user)} ended, but I couldn't take the mute role off: "
         + $"{GaveUpWhy(failure)}. Remove it by hand.";
 
-    /// <summary>A member who rejoined during their mute (UX 5).</summary>
+    /// <summary>A member who rejoined during their mute.</summary>
     [Pure]
     public static string RejoinedLog(UserId user) =>
         $"{ModerationEmbeds.Mention(user)} rejoined while muted; the mute role is back on.";
 
-    /// <summary>The startup check's restore (spec 3.4, section 2.5).</summary>
+    /// <summary>The startup check's restore.</summary>
     [Pure]
     public static string RestoredLog(UserId user) =>
         $"{ModerationEmbeds.Mention(user)} rejoined while I was offline; the mute role is back on.";
@@ -111,10 +110,10 @@ public static class MuteEmbeds
     };
 }
 
-/// <summary>The unmute's embeds (spec 3.4, section 3.7). Pure.</summary>
+/// <summary>The unmute's embeds. Pure.</summary>
 public static class UnmuteEmbeds
 {
-    /// <summary>The reply and the log: green, or yellow with the explanation when no role was left (MOD-118).</summary>
+    /// <summary>The reply and the log: green, or yellow with the explanation when no role was left.</summary>
     [Pure]
     public static DiscordEmbed Unmuted(UnmuteRequest request, DirectMessageOutcome dm, Option<string> explanation)
     {

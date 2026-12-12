@@ -18,9 +18,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Area 01 cases left over after A-01 to A-04 (backlog A-39): the user command channel bypass, purging a pinned
-///     message, and how general settings and module states survive a restart, a direct database edit, the bot leaving
-///     and rejoining, and two writes at once.
+///     The user command channel bypass, purging a pinned message, and how general settings and module states survive
+///     a restart, a direct database edit, the bot leaving and rejoining, and two writes at once.
 /// </summary>
 [Collection("Test collection")]
 public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -45,7 +44,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.ConfigureModerationAsync();
     }
 
-    /// <summary>GEN-57: Manage Messages bypasses the user command channel, so a moderator's /Level elsewhere is public.</summary>
+    /// <summary>Manage Messages bypasses the user command channel, so a moderator's /Level elsewhere is public.</summary>
     [Fact]
     public async Task Level_ByAModerator_OutsideTheUserCommandChannel_IsPublic()
     {
@@ -58,7 +57,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
             .ShouldBeTrue("a member outside the user command channel gets a private reply");
     }
 
-    /// <summary>GEN-144: purge has no pin exclusion, so a pinned message in range is deleted with the rest.</summary>
+    /// <summary>Purge has no pin exclusion, so a pinned message in range is deleted with the rest.</summary>
     [Fact]
     public async Task PurgeAll_DeletesPinnedMessagesToo()
     {
@@ -75,7 +74,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Rest.HistoryIds(this.Guild.General).ShouldBeEmpty();
     }
 
-    /// <summary>GEN-170: general settings and module states set by command are unchanged after a restart.</summary>
+    /// <summary>General settings and module states set by command are unchanged after a restart.</summary>
     [Fact]
     public async Task GeneralSettingsAndModules_SurviveARestart()
     {
@@ -96,7 +95,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     GEN-171: a setting edited straight in the database isn't seen while the old value is cached, and is seen
+    ///     A setting edited straight in the database isn't seen while the old value is cached, and is seen
     ///     after a restart.
     /// </summary>
     [Fact]
@@ -120,7 +119,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         (await this.ModulesViewAsync()).ShouldContain("**Leveling Enabled:** False");
     }
 
-    /// <summary>GEN-172: after the bot leaves a guild and is added back, /Modules View works and shows the old state.</summary>
+    /// <summary>After the bot leaves a guild and is added back, /Modules View works and shows the old state.</summary>
     [Fact]
     public async Task AfterTheBotLeavesAndRejoins_ModulesViewStillWorks()
     {
@@ -136,7 +135,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>
-    ///     GEN-173: two admins setting the same module at once both get an answer, nothing errors, and the module ends
+    ///     Two admins setting the same module at once both get an answer, nothing errors, and the module ends
     ///     in the state of the newest stored row.
     /// </summary>
     [Fact]
@@ -146,7 +145,6 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         var disable = this._bot.RunSlashCommand("modules", this.Guild.Owner, SetOptions(ModuleArgument.Leveling, false));
 
         (await FakeReply.WaitForAsync(this._bot.Rest, enable)).Description.ShouldBe("Enabled Leveling");
-        // A disable that runs before the enable is stored finds Leveling off already (spec 2.2: a missing flag is off).
         (await FakeReply.WaitForAsync(this._bot.Rest, disable)).Description
             .ShouldBeOneOf("Disabled Leveling", "The setting was already set to that value.");
 

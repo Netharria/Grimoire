@@ -9,7 +9,7 @@ using LanguageExt;
 
 namespace Grimoire.Functional.PluralKit;
 
-/// <summary>How long a PluralKit lookup may take (spec 1.5, section 3.6).</summary>
+/// <summary>How long a PluralKit lookup may take.</summary>
 public static class PluralKitRetry
 {
     /// <summary>Two retries, about 0.5 and 1 s with jitter. Each attempt takes its own token from the bucket.</summary>

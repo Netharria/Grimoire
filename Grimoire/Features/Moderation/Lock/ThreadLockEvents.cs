@@ -20,14 +20,13 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>The thread lock's event shells: they copy the ids and hand the effect to the runner (C5).</summary>
+/// <summary>The thread lock's event shells: they copy the ids and hand the effect to the runner.</summary>
 [JetBrains.Annotations.UsedImplicitly]
 internal sealed class ThreadLockEvents(EventRunner runner)
     : IEventHandler<MessageCreatedEventArgs>, IEventHandler<MessageReactionAddedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
     {
-        // DSharpPlus hasn't finished its nullable notations.
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (args.Guild is null || !args.Channel.IsThread || args.Author.Id == sender.CurrentUser.Id)
             return Task.CompletedTask;
@@ -64,21 +63,21 @@ internal sealed class ThreadLockEvents(EventRunner runner)
     }
 }
 
-/// <summary>Who posted or reacted in a thread, as the lock needs to know (spec 3.5, section 2.5).</summary>
+/// <summary>Who posted or reacted in a thread, as the lock needs to know.</summary>
 public abstract record ThreadPoster
 {
     private ThreadPoster()
     {
     }
 
-    /// <summary>A member, a bot's included (KI-12): exempt only with Manage Messages there.</summary>
+    /// <summary>A member, a bot's included: exempt only with Manage Messages there.</summary>
     public sealed record Member(UserId User, bool IsBot) : ThreadPoster;
 
-    /// <summary>A webhook, such as a PluralKit proxy (KI-112): never exempt (OQ-3).</summary>
+    /// <summary>A webhook, such as a PluralKit proxy: never exempt.</summary>
     public sealed record Webhook : ThreadPoster;
 }
 
-/// <summary>Who a thread lock spares (spec 3.5, section 2.5). Pure.</summary>
+/// <summary>Who a thread lock spares. Pure.</summary>
 public static class ThreadLockRules
 {
     /// <summary>Staff keep posting: Manage Messages (or Administrator) in the thread. A webhook is never spared.</summary>
@@ -99,9 +98,9 @@ public static class ThreadLockRules
 }
 
 /// <summary>
-///     A message or reaction in a locked thread is removed (spec 3.5, section 2.5), replacing
-///     <c>LockedThreadEvents</c>. The cheap checks first: the cached module flag, then the in-memory index; only a post
-///     in a locked thread costs a permission lookup. A message's delete tells the delete log first (Q15).
+///     A message or reaction in a locked thread is removed. The cheap checks first: the cached module flag, then the
+///     in-memory index; only a post in a locked thread costs a permission lookup. A message's delete is announced to
+///     the delete log first.
 /// </summary>
 public static class ThreadLockEnforcement<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -149,8 +148,8 @@ public static class ThreadLockEnforcement<RT>
             : Eff<RT, DiscordPermissions>.Pure(DiscordPermissions.None);
 
     /// <summary>
-    ///     The bot lost Manage Messages in the thread: the post stays, and the guild is told once a day. It's the
-    ///     guild's setup, not the bot's failure, so the handler succeeds.
+    ///     Removes the post. When the bot lacks Manage Messages in the thread, the post stays, the guild is told once a
+    ///     day, and the handler succeeds; any other failure fails it.
     /// </summary>
     private static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
         Eff<RT, Unit> remove) =>

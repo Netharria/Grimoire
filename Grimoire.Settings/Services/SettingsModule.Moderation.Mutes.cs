@@ -22,7 +22,9 @@ public sealed partial class SettingsModule
         => GetDocument<ModerationConfig>(guildId, cancellationToken)
             .MapFin(moderation => Optional(moderation.MuteRole));
 
-    /// <summary>No command turns the mute role off; the integration tests use this to reach the unset state.</summary>
+    /// <summary>
+    ///     Turns the mute role off. No command does; the integration tests use it to reach the unset state.
+    /// </summary>
     internal Task<Fin<Write<GuildId>>> DisableMuteRole(
         GuildId guildId,
         ModeratorId moderatorId,

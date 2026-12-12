@@ -68,15 +68,11 @@ public sealed class UpdateMessageEvent(
         }
         catch (ReferenceConstraintException)
         {
-            // ignored
         }
 
-        // The history is kept either way, but the log looks up the author's avatar, so it's built only when someone
-        // will see it (LOG-2, defect 17). It can be two messages, so it asks the gate itself.
         if (!await guildLog.IsLoggedAsync(args.Guild.GetGuildId(), GuildLogType.MessageEdited))
             return;
 
-        // As in the delete log: the avatar is optional, and a proxied message shows the member behind it.
         var avatarUrl = await sender.GetUserAvatar(message.Proxy?.OriginalUserId ?? message.UserId, args.Guild);
 
         var embed = new DiscordEmbedBuilder()
@@ -91,8 +87,6 @@ public sealed class UpdateMessageEvent(
 
         embed.AddMessageAuthorFields(message.UserId, message.Proxy);
 
-        // Discord caps a message's embeds at 6,000 characters together, so a long edit sends Before and After
-        // separately. The copy is taken first, so it carries only one of them.
         List<DiscordEmbedBuilder> embeds = message.Content.ToString()?.Length + args.Message.Content.Length >= 5000
             ?
             [

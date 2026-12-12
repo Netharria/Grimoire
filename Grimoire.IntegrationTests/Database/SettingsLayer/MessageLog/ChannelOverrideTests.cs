@@ -36,7 +36,6 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
         result.ShouldBeFalse();
     }
 
-    /// <remarks>Cases: LOG-26.</remarks>
     [Fact]
     public async Task RedundantWrite_ReturnsUnchanged_NoNewVersion()
     {
@@ -92,7 +91,6 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
         overrides.Keys.ShouldBe([_channelId, neverChannel]);
     }
 
-    /// <remarks>Cases: LOG-26.</remarks>
     [Fact]
     public async Task SetChannelLogOverride_NotModified_HasCorrectErrorCode()
     {
@@ -134,7 +132,6 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
         result.ShouldBeTrue();
     }
 
-    /// <remarks>Cases: LOG-33.</remarks>
     [Fact]
     public async Task GetAllOverriddenChannels_ExcludesOtherGuild()
     {
@@ -155,7 +152,7 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
 
     /// <summary>
     ///     A version written straight to the database (as an edit by hand would be) is what a fresh module reads: the
-    ///     latest version decides, not the newest row per channel (spec 2.5).
+    ///     latest version decides, not the newest row per channel.
     /// </summary>
     [Fact]
     public async Task TheLatestVersion_Decides()
@@ -178,8 +175,7 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     }
 
     /// <summary>
-    ///     KI-103 (spec 2.5): an unchanged write still refreshes the cache, so a direct edit becomes visible. Since spec
-    ///     3.1 it stores the version it read (write-through) rather than clearing the entry.
+    ///     An unchanged write still refreshes the cache with the version it read, so a direct edit becomes visible.
     /// </summary>
     [Fact]
     public async Task AnUnchangedWrite_StillRefreshesTheCache()

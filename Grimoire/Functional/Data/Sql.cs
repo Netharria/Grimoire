@@ -12,11 +12,10 @@ namespace Grimoire.Functional.Data;
 
 /// <summary>
 ///     A statement and its parameters, as a value. Built by pure functions in a feature's SQL module; only
-///     <c>IDatabaseIO</c> runs it (spec 1.3, section 3.1).
+///     <c>IDatabaseIO</c> runs it.
 /// </summary>
 /// <remarks>
-///     Whether it only reads is part of the value because the method can't say: an <c>INSERT … RETURNING</c> goes
-///     through <c>Query</c>, and retrying it would insert twice. Only reads are retried.
+///     Only reads are retried. An <c>INSERT … RETURNING</c> is a write, though it goes through <c>Query</c>.
 /// </remarks>
 public sealed record Sql
 {
@@ -34,8 +33,8 @@ public sealed record Sql
     }
 
     /// <summary>
-    ///     "Feature.Statement". The fake database answers by it, error logs name it, and 1.6 makes it the span name.
-    ///     Never the SQL text, which may carry values.
+    ///     "Feature.Statement". The fake database answers by it, error logs name it, and it is the span name. Never
+    ///     the SQL text, which may carry values.
     /// </summary>
     public string Name { get; }
 

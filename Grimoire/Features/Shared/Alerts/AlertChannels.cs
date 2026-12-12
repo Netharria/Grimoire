@@ -12,8 +12,8 @@ namespace Grimoire.Features.Shared.Alerts;
 public sealed class AlertChannels(DiscordClient client, IConfiguration configuration)
 {
     /// <summary>
-    ///     <c>channelId</c> stays the urgent channel so existing deployments keep working;
-    ///     <c>warningChannelId</c> is optional.
+    ///     The configured channel for the severity: <c>channelId</c> for urgent alerts, the optional
+    ///     <c>warningChannelId</c> for warnings.
     /// </summary>
     public ChannelId? ConfiguredId(AlertSeverity severity) => ChannelId.TryParse(configuration[severity switch
     {

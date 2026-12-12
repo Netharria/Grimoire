@@ -16,8 +16,7 @@ using static LanguageExt.Prelude;
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
 /// <summary>
-///     The sin insert (spec 3.2, section 6), as production builds it, against Postgres. The EF readers (/SinLog,
-///     /Publish, /UserInfo) still read sins until 3.6, so a row inserted here must read back through EF as before.
+///     The sin insert, as production builds it, against Postgres. A row inserted here also reads back through EF.
 /// </summary>
 [Collection("Test collection")]
 public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
@@ -122,7 +121,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             .ShouldHaveSingleItem().Reason.Value.ShouldBe(text);
     }
 
-    /// <summary>The statement writes, so marking it a read (and retrying it) would be wrong: the read-only connection says so.</summary>
+    /// <summary>The statement writes: run as a read, it is refused by the read-only connection.</summary>
     [Fact]
     public async Task TheStatement_FailsOnAReadOnlyConnection()
     {
@@ -135,8 +134,6 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             .ShouldContain("25006 read_only_sql_transaction");
     }
 
-    // ── Sins.LatestBan (spec 3.3, section 6) ─────────────────────────────────
-
     private Task<Fin<Option<LatestBan>>> LatestBan(GuildId guild, UserId user) =>
         this._env.Run(Db<DatabaseRuntime>.QueryOptional<SinSql.LatestBanRow>(SinSql.LatestBan(guild, user))
             .Map(row => row.Map(found => found.ToLatestBan())), Token);
@@ -144,7 +141,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     private Task<Fin<SinId>> Ban(ModerationActor actor, DateTimeOffset at, UserId? user = null, GuildId? guild = null) =>
         this.Insert(NewSin.Ban(actor, user ?? _user, guild ?? _guild, at, None));
 
-    /// <summary>MOD-42: the newer ban, not a later warn. Runs on the read-only connection, since it's a read.</summary>
+    /// <summary>The newer ban, not a later warn, read on the read-only connection.</summary>
     [Fact]
     public async Task LatestBan_IsTheNewerBan_WithWhoBanned()
     {
@@ -184,7 +181,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await this.LatestBan(_guild, _user)).ShouldSucceed().ShouldBeSome().Sin.ShouldBe(second);
     }
 
-    /// <summary>The EF readers (/SinLog, /Publish) see a kick inserted here as a kick.</summary>
+    /// <summary>A kick inserted here reads back through EF as a kick.</summary>
     [Fact]
     public async Task AKick_ReadsBackThroughEf_AsAKick()
     {

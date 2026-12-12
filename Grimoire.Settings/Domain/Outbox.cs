@@ -8,9 +8,8 @@
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
-///     Why the outbox couldn't do an item's work (TD-4, spec 3.4 section 3.3). Stored as its name in
-///     <c>LastFailure</c>. An outage is never one: it doesn't use up a try and isn't the item's fault. Shared with the
-///     locks (3.5).
+///     Why the outbox couldn't do a mute's or lock's work. Stored as its name in <c>LastFailure</c>. An outage is never
+///     one: it doesn't use up a try.
 /// </summary>
 public enum ItemFailure
 {
@@ -28,7 +27,7 @@ public enum ItemFailure
 }
 
 /// <summary>
-///     How the outbox's work on an item is going (TD-4): the tries used in its current phase (applying it, or lifting
+///     How the outbox's work on an item is going: the tries used in its current phase (applying it, or lifting
 ///     it), when it may next be tried, and what last went wrong. Reset when the item becomes Active. On an Expired item a
 ///     failure means the expiry gave up: it couldn't do its work.
 /// </summary>
@@ -37,11 +36,11 @@ public sealed record OutboxRetry(int Attempts, Option<DateTimeOffset> NextAttemp
     public static OutboxRetry None { get; } = new(0, Option<DateTimeOffset>.None, Option<ItemFailure>.None);
 }
 
-/// <summary>Which errors use up an outbox try, and as what (spec 3.4 section 3.4, spec 3.5 section 3.4). Pure.</summary>
+/// <summary>Which errors use up an outbox try, and as what. Pure.</summary>
 public static class ItemFailures
 {
     /// <summary>
-    ///     The stored failure for an error that uses up a try. None for an outage, which doesn't (TD-4). A 404 is the
+    ///     The stored failure for an error that uses up a try. None for an outage, which doesn't. A 404 is the
     ///     target gone (a member who left, a deleted channel); a 403 a refusal; anything else a defect.
     /// </summary>
     [System.Diagnostics.Contracts.Pure]
@@ -54,10 +53,12 @@ public static class ItemFailures
     };
 }
 
-/// <summary>When the outbox tries an item again (TD-4, spec 3.4 section 3.4). Pure.</summary>
+/// <summary>When the outbox tries an item again. Pure.</summary>
 public static class OutboxSchedule
 {
-    /// <summary>The lease a command holds on the item it just recorded, so the processor leaves the first try to it.</summary>
+    /// <summary>
+    ///     The lease a command holds on the item it just recorded: the processor leaves the first try to it.
+    /// </summary>
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(30);
 
     /// <summary>How long an absent member's Pending mute waits before the processor looks again.</summary>

@@ -13,8 +13,8 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Rewards</c> Add, Remove and View (backlog A-28). Reward changes are logged to the leveling log, which
-///     points at <c>#modlog</c>.
+///     <c>/Rewards</c> Add, Remove and View. Reward changes are posted to the mod log, which is <c>#modlog</c>; the
+///     leveling log points there too.
 /// </summary>
 [Collection("Test collection")]
 public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -37,7 +37,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <remarks>Cases: LVL-100.</remarks>
     [Fact]
     public async Task Add_StoresTheReward_AndLogsIt()
     {
@@ -47,15 +46,13 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
         var reward = (await this.RewardsAsync()).ShouldHaveSingleItem();
         (reward.RoleId, reward.RewardLevel, reward.RewardMessage?.Value).ShouldBe((new RoleId(this.Guild.KickerRoleId), 3, "well done"));
-        // Review X-6: reward changes go to the mod log, not the leveling log, and say who made them.
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.Admin.MemberMention} added <@&{this.Guild.KickerRoleId}> as a reward at level 3.");
         this._bot.Rest.Requests.ShouldNotContain(request => this._bot.IsLevelLogPost(request));
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>Spec 2.5, UX change 1: moving a reward says from where, and that members who have it keep it.</summary>
-    /// <remarks>Cases: LVL-101.</remarks>
+    /// <summary>Moving a reward says from where, and that members who have it keep it.</summary>
     [Fact]
     public async Task Add_ForARoleThatIsAlreadyAReward_MovesIt_AndSaysSo()
     {
@@ -70,8 +67,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
             == $"{this.Guild.Admin.MemberMention} moved the <@&{this.Guild.KickerRoleId}> reward from level 3 to level 7.");
     }
 
-    /// <summary>Spec 2.5, UX change 1: the same level with a new message is a message change.</summary>
-    /// <remarks>Cases: LVL-101.</remarks>
+    /// <summary>The same level with a new message is a message change.</summary>
     [Fact]
     public async Task Add_WithANewMessage_AtTheSameLevel_SaysTheMessageChanged()
     {
@@ -83,8 +79,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.RewardsAsync()).ShouldHaveSingleItem().RewardMessage?.Value.ShouldBe("new");
     }
 
-    /// <summary>Spec 2.5, UX change 1: adding the reward already set says so in yellow and logs nothing.</summary>
-    /// <remarks>Cases: LVL-101.</remarks>
+    /// <summary>Adding the reward already set says so in yellow and logs nothing.</summary>
     [Fact]
     public async Task Add_OfTheRewardAlreadySet_SaysSo_AndLogsNothing()
     {
@@ -99,7 +94,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(modLogPosts);
     }
 
-    /// <remarks>Cases: LVL-103.</remarks>
     [Fact]
     public async Task Add_ARoleAboveTheBot_IsRefused()
     {
@@ -110,8 +104,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.RewardsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>X-11: Discord needs the bot's top role strictly above the role, so a role level with it is refused.</summary>
-    /// <remarks>Cases: LVL-104.</remarks>
+    /// <summary>A role level with the bot's top role is refused: the bot's top role must be strictly above it.</summary>
     [Fact]
     public async Task Add_ARoleLevelWithTheBot_IsRefused()
     {
@@ -124,8 +117,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.RewardsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>X-11: a managed role, such as Server Booster, can't be granted by anyone, so it can't be a reward.</summary>
-    /// <remarks>Cases: LVL-105.</remarks>
+    /// <summary>A managed role, such as Server Booster, can't be a reward.</summary>
     [Fact]
     public async Task Add_AManagedRole_IsRefused()
     {
@@ -138,7 +130,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.RewardsAsync()).ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: LVL-110.</remarks>
     [Fact]
     public async Task View_ListsEveryReward()
     {
@@ -153,7 +144,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
             ignoreOrder: true);
     }
 
-    /// <remarks>Cases: LVL-114.</remarks>
     [Fact]
     public async Task Remove_DeletesTheReward_AndLogsIt()
     {
@@ -168,17 +158,14 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     }
 
     /// <summary>
-    ///     <c>/Rewards</c> is registered for everyone, so each subcommand must check Manage Guild itself. Add and View
-    ///     do.
+    ///     <c>/Rewards</c> is registered for everyone; each subcommand checks Manage Guild itself.
     /// </summary>
-    /// <remarks>Cases: LVL-116.</remarks>
     [Fact]
     public async Task Add_ByAMemberWithoutManageGuild_IsRefused()
         => (await this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Moderator, SlashOption.Subcommand("add",
                 SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 3))))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
-    /// <remarks>Cases: LVL-116.</remarks>
     [Fact]
     public async Task Remove_ByAMemberWithoutManageGuild_IsRefused()
     {
@@ -190,7 +177,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.RewardsAsync()).ShouldHaveSingleItem();
     }
 
-    /// <remarks>Cases: LVL-117.</remarks>
     [Theory]
     [InlineData("add")]
     [InlineData("view")]
@@ -204,7 +190,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
             .Description.ShouldBe("This module is disabled in this server.");
     }
 
-    /// <remarks>Cases: LVL-117.</remarks>
     [Fact]
     public async Task Remove_NeedsTheModule()
     {
@@ -216,10 +201,9 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     }
 
     /// <summary>
-    ///     I-9: only "not found" means a role is gone. /Level looks up the next reward's role, and during an outage it
-    ///     used to show "None" as if the role were deleted. Now the command fails, and is reported.
+    ///     Only "not found" means a role is gone: during an outage, /Level's lookup of the next reward's role fails the
+    ///     command, and the failure is reported.
     /// </summary>
-    /// <remarks>Cases: LVL-58.</remarks>
     [Fact]
     public async Task Level_DuringADiscordOutage_FailsInsteadOfShowingTheRewardAsMissing()
     {
@@ -233,8 +217,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         reply.Description.ShouldNotBeNull().ShouldStartWith("Encountered exception while executing");
     }
 
-    /// <summary>X-10: a deleted role is listed by its id, with no lookup.</summary>
-    /// <remarks>Cases: LVL-112.</remarks>
+    /// <summary>A deleted role is listed by its id, with no lookup.</summary>
     [Fact]
     public async Task View_ListsADeletedRoleByItsId()
     {
@@ -244,17 +227,14 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.RewardsCommandAsync("view")).Description.ShouldBe($"Level:2 Role:<@&{deletedRole}>");
     }
 
-    /// <summary>X-10: an empty list says so, instead of a blank embed.</summary>
-    /// <remarks>Cases: LVL-111.</remarks>
+    /// <summary>An empty list says so, not a blank embed.</summary>
     [Fact]
     public async Task View_WithNoRewards_SaysSo()
         => (await this.RewardsCommandAsync("view")).Description.ShouldBe("This server does not have any rewards.");
 
     /// <summary>
-    ///     X-10: two 3,000-character messages don't fit one embed, so the list is paged, and each message is shown
-    ///     whole. It used to fail outright.
+    ///     Two 3,000-character messages don't fit one embed: the list is paged, and each message is shown whole.
     /// </summary>
-    /// <remarks>Cases: LVL-113.</remarks>
     [Fact]
     public async Task View_WithLongRewardMessages_IsPaged_WithEachMessageWhole()
     {
@@ -267,8 +247,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Page 1 of 2");
     }
 
-    /// <summary>X-7: a role that isn't a reward can't be removed, and nothing is recorded or logged.</summary>
-    /// <remarks>Cases: LVL-115.</remarks>
+    /// <summary>A role that isn't a reward can't be removed, and nothing is recorded or logged.</summary>
     [Fact]
     public async Task Remove_OfARoleThatIsNotAReward_IsRefused()
     {

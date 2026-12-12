@@ -11,8 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Rewards Add</c> cases from <c>06-leveling.md</c> section F that <see cref="RewardCommandsTests" /> doesn't
-///     cover (backlog A-47): a level-0 reward and a blank message.
+///     <c>/Rewards Add</c> cases that <see cref="RewardCommandsTests" /> doesn't cover: a level-0 reward and a blank message.
 /// </summary>
 [Collection("Test collection")]
 public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -34,9 +33,9 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     LVL-102, Q41b (spec 2.5, OQ-3): the lowest reward level is 1, since every member is at least level 1. The
-    ///     option is registered with that minimum, so Discord's client refuses 0, and a request that sends it anyway
-    ///     fails DSharpPlus's own check before the command runs. Nothing is stored either way.
+    ///     The lowest reward level is 1. The option is registered with that minimum, so Discord's client refuses 0, and
+    ///     a request that sends it anyway fails DSharpPlus's own check before the command runs. Nothing is stored
+    ///     either way.
     /// </summary>
     [Fact]
     public async Task Add_AtLevelZero_IsRefused()
@@ -51,10 +50,9 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
 
         (await this.Settings.GetLevelingRewardsAsync(this.GuildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeEmpty();
-        // DSharpPlus's failed parameter check is logged by the command error handler, as for any out-of-range option.
     }
 
-    /// <summary>LVL-108: a message of only spaces is refused, and nothing is stored.</summary>
+    /// <summary>A message of only spaces is refused, and nothing is stored.</summary>
     [Fact]
     public async Task Add_WithABlankMessage_IsRefused()
     {

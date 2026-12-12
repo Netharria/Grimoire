@@ -10,8 +10,7 @@ using Grimoire.Utilities;
 namespace Grimoire.UnitTests.Utilities;
 
 /// <summary>
-///     Mention parsing for a custom command's text-trigger argument (backlog A-53). The integration tests only send
-///     the plain <c>&lt;@id&gt;</c> form.
+///     Mention parsing for a custom command's text-trigger argument.
 /// </summary>
 public sealed class DiscordRegexTests
 {
@@ -49,20 +48,15 @@ public sealed class DiscordRegexTests
     }
 
     /// <summary>
-    ///     Only ASCII digits count. ECMAScript mode keeps <c>\d</c> from matching other scripts' digits, which
-    ///     <c>ulong.Parse</c> would reject.
+    ///     Only ASCII digits count.
     /// </summary>
     [Fact]
     public void Non_ascii_digits_are_not_an_id()
         => DiscordRegex.GetUserMentions("<@١٢٣>").ShouldBeEmpty();
 
     /// <summary>
-    ///     Discord still sends the nickname form <c>&lt;@!id&gt;</c> from some clients and bots, and
-    ///     <c>FakeUser.MemberMention</c> renders a member that way. The regex only knows <c>&lt;@id&gt;</c>, so
-    ///     <c>!hug &lt;@!id&gt;</c> leaves <c>%Mention</c> empty and keeps the raw mention in <c>%Message</c>
-    ///     (<c>TextCustomCommandProcessor.ResolveSnowflake</c>).
+    ///     The nickname form <c>&lt;@!id&gt;</c>, which Discord still sends from some clients and bots, gives its id.
     /// </summary>
-    /// <remarks>Covers KI-114.</remarks>
     [Fact]
     public void A_nickname_mention_gives_its_id()
         => DiscordRegex.GetUserMentions("<@!123>").ShouldBe([123UL]);

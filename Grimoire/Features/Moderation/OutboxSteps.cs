@@ -15,7 +15,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     The outbox's shared steps (specs 3.4 and 3.5): an apply or a lift never fails its caller, it settles into a
+///     The outbox's shared steps for mutes and locks: an apply or a lift never fails its caller, it settles into a
 ///     value the caller turns into a retry or a reply. Shutdown still stops it, so a stopping bot records no false
 ///     failure.
 /// </summary>

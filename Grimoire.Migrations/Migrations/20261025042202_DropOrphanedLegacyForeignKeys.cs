@@ -17,11 +17,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // DomainRemodel dropped these, but ModelRedesign replaced it without those drops, so they
-            // survived in the database while the model snapshot forgot them (see also
-            // DropOrphanedCustomCommandGuildFKs). They point at the obsolete Guilds, Members, Users,
-            // Channels, Roles and Messages tables, which nothing writes to any more, so every insert for
-            // a guild or member that joined after the redesign failed. The tables and indexes stay.
             migrationBuilder.DropForeignKey(
                 name: "FK_Avatars_Members_UserId_GuildId",
                 table: "Avatars");

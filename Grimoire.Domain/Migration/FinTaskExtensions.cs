@@ -8,10 +8,8 @@
 namespace Grimoire.Domain.Migration;
 
 /// <summary>
-///     Bridge for the language-ext migration (spec 1.1, 3.4): the chain methods that <c>Task&lt;Result&lt;T&gt;&gt;</c>
-///     had, on <c>Task&lt;Fin&lt;T&gt;&gt;</c> and <c>Fin&lt;T&gt;</c>, so the callers of the <c>Task</c>-based
-///     settings services change only their types. Every member is obsolete, so each use is a build warning to burn
-///     down. The Phase 3 ports replace them with <c>Eff</c> pipelines, and Phase 5 deletes this class.
+///     Chain methods on <c>Task&lt;Fin&lt;T&gt;&gt;</c> and <c>Fin&lt;T&gt;</c> for the callers of the
+///     <c>Task</c>-based settings services. Every member is obsolete, so each use is a build warning.
 /// </summary>
 public static class FinTaskExtensions
 {
@@ -48,7 +46,7 @@ public static class FinTaskExtensions
         public Task MatchAsync(Func<T, Task> onSuccess, Func<Error, Task> onFail)
             => fin.Match(onSuccess, onFail);
 
-        /// <summary>The value, or <paramref name="fallback" /> on any failure. Replaces <c>GetOrElse</c>.</summary>
+        /// <summary>The value, or <paramref name="fallback" /> on any failure.</summary>
         [Obsolete(DefaultBridge)]
         public T OrDefaultDuringMigration(T fallback)
             => fin.Match(value => value, _ => fallback);
@@ -57,8 +55,8 @@ public static class FinTaskExtensions
     extension<T>(Fin<Option<T>> fin) where T : struct
     {
         /// <summary>
-        ///     The value, or <c>null</c> when there is none or on any failure. Replaces <c>GetOrElse(() =&gt; null)</c>
-        ///     for code that still uses <c>null</c> for an absent id.
+        ///     The value, or <c>null</c> when there is none or on any failure, for code that uses <c>null</c> for an
+        ///     absent id.
         /// </summary>
         [Obsolete(DefaultBridge)]
         public T? OrNullDuringMigration()
@@ -96,8 +94,8 @@ public static class FinTaskExtensions
             => (await task).Match(onSuccess, onFail);
 
         /// <summary>
-        ///     For handlers that return a <c>Task</c>: awaits the handler too. Without this overload the generic one
-        ///     returns a <c>Task&lt;Task&gt;</c>, and <c>await</c> would finish before the handler does.
+        ///     For handlers that return a <c>Task</c>: awaits the handler too, so the returned task finishes when the
+        ///     handler does.
         /// </summary>
         [Obsolete(Bridge)]
         public async Task Match(Func<T, Task> onSuccess, Func<Error, Task> onFail)

@@ -13,16 +13,15 @@ namespace Grimoire.Features.Moderation;
 
 /// <summary>
 ///     A moderation length as typed, unparsed: "5m", "2 hours". The command's validation parses it with
-///     <see cref="ModerationDuration.Parse" />, so a bad length gets Grimoire's own red message, not DSharpPlus's
-///     parse error.
+///     <see cref="ModerationDuration.Parse" />, so a bad length gets Grimoire's own error message.
 /// </summary>
 public readonly record struct DurationText(string Value);
 
 /// <summary>
-///     Reads a <see cref="DurationText" /> (owner, 2026-11-21). Slash sends it as one string. Text gives a converter one
-///     word, so "5 minutes" arrives as "5": when the word is a bare number and the next word is a unit, that word is
-///     taken too. The next word is only looked at, never taken otherwise, so <c>!mute @x 5 spamming</c> keeps its
-///     reason whole and fails validation for its missing unit.
+///     Reads a <see cref="DurationText" />. Slash sends it as one string. Text gives a converter one word, so "5
+///     minutes" arrives as "5": when the word is a bare number and the next word is a unit, that word is taken too. The
+///     next word is only looked at, never taken otherwise, so <c>!mute @x 5 spamming</c> keeps its reason whole and
+///     fails validation for its missing unit.
 /// </summary>
 public sealed class DurationArgumentConverter
     : ITextArgumentConverter<DurationText>, ISlashArgumentConverter<DurationText>
@@ -41,7 +40,7 @@ public sealed class DurationArgumentConverter
 
     /// <summary>
     ///     A length starting at <paramref name="word" />, the current word: a bare number takes the next word too when
-    ///     it's a unit. Shared with <c>/Lock</c>'s converter (spec 3.5, section 2.1.2).
+    ///     it's a unit. Shared with <c>/Lock</c>'s converter.
     /// </summary>
     internal static string ReadLength(TextConverterContext text, string word) =>
         word.Length > 0 && word.All(char.IsAsciiDigit)

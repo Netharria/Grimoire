@@ -26,9 +26,9 @@ public static class CustomCommandDatabaseQueryHelpers
             .Where(command => command.GuildId == guildId && command.Name == commandName);
 
     /// <summary>
-    ///     The commands <paramref name="member" /> may know about (KI-86): all of them for a member with Manage Guild, who
-    ///     manages them, otherwise only those the member may run. Apply it to <see cref="LatestVersions" />, since the
-    ///     newest version's roles are the ones that apply.
+    ///     The commands <paramref name="member" /> may know about: all of them for a member with Manage Guild,
+    ///     otherwise only those the member may run. Apply it to <see cref="LatestVersions" />: only the newest
+    ///     version's roles apply.
     /// </summary>
     public static IQueryable<CustomCommand> VisibleTo(this IQueryable<CustomCommand> customCommands,
         DiscordMember member)
@@ -50,9 +50,8 @@ public static class CustomCommandDatabaseQueryHelpers
         => [.. member.Roles.Select(static role => role.GetRoleId())];
 
     /// <summary>
-    ///     The SQL form of <c>GetCustomCommand.IsUserAuthorized</c>, so the policy in
-    ///     <c>spec-custom-command-role-policy.md</c> can filter before paging: no allow roles means everyone may, and a
-    ///     deny role always wins.
+    ///     The SQL form of <c>GetCustomCommand.IsUserAuthorized</c>: no allow roles means everyone may, and a deny role
+    ///     always wins.
     /// </summary>
     private static Expression<Func<CustomCommand, bool>> RunnableBy(IReadOnlyList<RoleId> memberRoleIds)
         => command =>

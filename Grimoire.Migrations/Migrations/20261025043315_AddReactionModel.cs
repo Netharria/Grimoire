@@ -18,11 +18,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // The legacy "Reaction" table already exists, so it is converted in place instead of created.
-            // Its key (MessageId, EmojiId) let only one member react with each emoji, and EmojiId 0 stood for
-            // every standard emoji. The new key is (MessageId, UserId, Emoji), where Emoji is Discord's markup
-            // for a custom emoji and the emoji itself for a standard one. Old rows are unique under the old key,
-            // so they stay unique under the new one.
             migrationBuilder.DropPrimaryKey(
                 name: "PK_Reaction",
                 table: "Reaction");
@@ -71,8 +66,6 @@ namespace Grimoire.Migrations
                 name: "ImageUrl",
                 table: "Reactions");
 
-            // Legacy rows never recorded when the reaction happened; the message's creation time is the
-            // closest known value.
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "ReactedAt",
                 table: "Reactions",
@@ -119,9 +112,6 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Lossy: the old key allows one row per (MessageId, EmojiId), and every standard emoji has
-            // EmojiId 0, so only one reaction per message and emoji id survives the rollback. The old table
-            // could only hold reactions that are present, so soft-deleted ones are dropped.
             migrationBuilder.DropForeignKey(
                 name: "FK_Reactions_Messages_MessageId",
                 table: "Reactions");

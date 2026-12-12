@@ -19,7 +19,7 @@ using Npgsql;
 namespace Grimoire.IntegrationTests.Database.Migrations;
 
 /// <summary>
-///     Spec 2.2, sections 2.5 and 8: Settings <c>Initial</c> copies main's legacy settings into the documents and
+///     Settings <c>Initial</c> copies main's legacy settings into the documents and
 ///     state rows. Each test seeds main's tables on a database migrated to the step before <c>Initial</c>, runs the
 ///     rest of the chain as the first deploy will, and reads the result back through the settings module, so it pins
 ///     what the bot sees, not only the rows.
@@ -32,7 +32,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     private const long Moderator = 9;
     private const long MuteRole = 17;
 
-    /// <summary>Above 2^53, where a JavaScript reader would round it: copied exactly (OQ-3).</summary>
+    /// <summary>Above 2^53, where a double would round it: copied exactly.</summary>
     private const long LargeChannel = 1_234_567_890_123_456_789;
 
     private static readonly DateTimeOffset _sinOn = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -139,8 +139,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     OQ-2: every legacy mute is Active, in force or overdue, with its sin's moderator and time. Spec 3.4: the
-    ///     outbox's retry columns start empty.
+    ///     Every legacy mute is Active, in force or overdue, with its sin's moderator and time. The outbox's retry
+    ///     columns start empty.
     /// </summary>
     [Fact]
     public async Task EveryLegacyMute_IsActive_WithItsSinsModeratorAndTime_AndTheMuteRole()
@@ -167,12 +167,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         inForce.MuteRoleId.ShouldBe(new RoleId(MuteRole));
         inForce.Retry.ShouldBe(OutboxRetry.None);
 
-        // The overdue one is Active too; the processor expires it on its first tick.
         var overdue = copied.Single(mute => mute.UserId == new UserId(101));
         overdue.State.ShouldBeOfType<ItemState.Active>();
         overdue.EndTime.ShouldBeLessThan(DateTimeOffset.UtcNow);
 
-        // A mute whose sin is missing gets the sentinels, and a guild with no mute role none.
         var orphan = (await settings.GetAllMutes(new GuildId(Untouched), Token).ToListAsync(Token)).ShouldHaveSingleItem();
         orphan.SetBy.ShouldBe(new ModerationActor.Moderator(new ModeratorId(0)));
         orphan.SetAt.ShouldBe(DateTimeOffset.MinValue);
@@ -203,8 +201,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     Spec 2.5, section 6.3: main's collection tables become one version-1 document per guild and collection,
-    ///     keeping only what is in force. A reward at level 0 becomes level 1 (OQ-3), an override that meant "inherit"
+    ///     Main's collection tables become one version-1 document per guild and collection, keeping only what is in
+    ///     force. A reward at level 0 becomes level 1, an override that meant "inherit"
     ///     is left out, and a guild with nothing in a collection gets no document.
     /// </summary>
     [Fact]
@@ -250,15 +248,14 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
             ]));
 
         await using var dbContext = this.SettingsContext();
-        // Guild 3's only override meant "inherit", and guild 2 has nothing: no documents for them.
         (await SettingsRows.LatestDocument(dbContext, new GuildId(3), SettingsDocument.SpamFilterOverrides, Token))
             .ShouldBeNull();
         (await dbContext.GuildSettings.AnyAsync(row => row.GuildId == new GuildId(Untouched), Token)).ShouldBeFalse();
     }
 
     /// <summary>
-    ///     A copied document is exactly what C# writes for the same content (spec 2.5, section 3.7), so an unchanged
-    ///     write after the deploy is seen as unchanged, and the equivalence check's EXCEPT is exact.
+    ///     A copied document is exactly what C# writes for the same content, so an unchanged write after the deploy is
+    ///     seen as unchanged, and the equivalence check's EXCEPT is exact.
     /// </summary>
     [Fact]
     public async Task ACopiedCollection_IsWhatTheBotWouldWrite()
@@ -288,7 +285,6 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         ]).Document;
         SettingsJson.Parse<XpExclusions>(exclusions.ShouldNotBeNull().Value).ShouldBe(written);
 
-        // The same text as C# writes, once both go through jsonb's normal form.
         var normalised = await dbContext.Database
             .SqlQuery<string>($"SELECT CAST(CAST({SettingsJson.Serialize(written)} AS jsonb) AS text) AS \"Value\"")
             .SingleAsync(Token);

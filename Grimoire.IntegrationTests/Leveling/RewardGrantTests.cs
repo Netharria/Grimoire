@@ -14,11 +14,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     Reward roles on XP gain, from <c>06-leveling.md</c> section B, beyond <see cref="GainXpTests" /> (backlog A-46):
-///     several rewards at once, rewards without a message or with DMs closed, rewards already held or removed by hand,
-///     a bot without Manage Roles, rewards reached through <c>/Award</c>, and <c>@everyone</c> as a reward (KI-75), plus
-///     the <c>/Rewards Add</c> checks LVL-106 and LVL-107. The leveling log points at <c>#modlog</c>. With an amount of
-///     15, one message reaches level 2; with 100, level 5.
+///     Reward roles on XP gain, beyond <see cref="GainXpTests" />: several rewards at once, rewards without a message
+///     or with DMs closed, rewards already held or removed by hand, a bot without Manage Roles, rewards reached through
+///     <c>/Award</c>, and <c>@everyone</c> as a reward, plus the matching <c>/Rewards Add</c> checks. The leveling log
+///     points at <c>#modlog</c>. With an amount of 15, one message reaches level 2; with 100, level 5.
 /// </summary>
 [Collection("Test collection")]
 public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -57,9 +56,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
             new ChannelId(this.Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
     }
 
-    // ── Granting ──────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-32: two rewards reached by one message are both granted, and logged together in one line.</summary>
+    /// <summary>Two rewards reached by one message are both granted, and logged together in one line.</summary>
     [Fact]
     public async Task TwoRewardsReachedAtOnce_AreBothGranted_AndLoggedInOneLine()
     {
@@ -80,7 +77,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-33: a reward without a message is granted and logged, and no DM is sent.</summary>
+    /// <summary>A reward without a message is granted and logged, and no DM is sent.</summary>
     [Fact]
     public async Task ARewardWithoutAMessage_IsGranted_WithoutADm()
     {
@@ -95,7 +92,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     LVL-34: with the member's DMs closed, the reward is still granted and logged. The failed DM is an
+    ///     With the member's DMs closed, the reward is still granted and logged. The failed DM is an
     ///     information log, not an error.
     /// </summary>
     [Fact]
@@ -115,7 +112,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-35: a member who already holds the reward role gets no grant and no log line.</summary>
+    /// <summary>A member who already holds the reward role gets no grant and no log line.</summary>
     [Fact]
     public async Task ARewardTheMemberAlreadyHolds_IsNotGrantedOrLoggedAgain()
     {
@@ -132,7 +129,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Rest.Requests.ShouldNotContain(request => this.IsDmTo(this.Guild.User1)(request));
     }
 
-    /// <summary>LVL-36: a reward role removed by hand is granted again on the member's next earned message.</summary>
+    /// <summary>A reward role removed by hand is granted again on the member's next earned message.</summary>
     [Fact]
     public async Task ARewardRoleRemovedByHand_IsGrantedAgain_OnTheNextGain()
     {
@@ -144,7 +141,6 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.SetRolesByHand(this.Guild.User1);
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.MemberRoleCountInTheBotsCache(this.Guild.User1)), count => count == 0);
         await this.BackdateTimeoutsAsync(this.Guild.User1, TimeSpan.FromMinutes(10));
-        // 15 to 16 XP stays on level 2, so the grant comes from the retry, not from a level-up.
         await this.SetAmountAsync(1);
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "again");
 
@@ -152,7 +148,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this.Guild.KickerRoleId);
     }
 
-    /// <summary>LVL-38: without Manage Roles, the reward isn't granted and the moderators are told.</summary>
+    /// <summary>Without Manage Roles, the reward isn't granted and the moderators are told.</summary>
     [Fact]
     public async Task ARewardWhileTheBotLacksManageRoles_IsReported()
     {
@@ -169,7 +165,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     LVL-44: XP from <c>/Award</c> doesn't grant a reward by itself; the role comes with the member's next earned
+    ///     XP from <c>/Award</c> doesn't grant a reward by itself; the role comes with the member's next earned
     ///     message.
     /// </summary>
     [Fact]
@@ -189,12 +185,9 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this.Guild.KickerRoleId);
     }
 
-    // ── @everyone and setup checks ────────────────────────────────────────────
-
     /// <summary>
-    ///     LVL-43: Discord refuses to grant <c>@everyone</c>. That refusal isn't Unauthorized, so it escapes the grant
-    ///     loop: the other reward reached at the same level should still be granted and logged, without an error.
-    ///     The fake answers 400 code 50028; Discord's exact answer isn't documented.
+    ///     Discord refuses to grant <c>@everyone</c> (the fake answers 400 code 50028). The other reward reached at the
+    ///     same level is still granted and logged, without an error.
     /// </summary>
     [Fact(Skip = "Fails: the grant loop only catches UnauthorizedException, so the refused @everyone grant throws out of the handler and the 'has earned' log is skipped. KI-75")]
     public async Task AnEveryoneReward_DoesNotStopTheOtherRewards()
@@ -210,7 +203,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-106: <c>@everyone</c> can't be granted, so <c>/Rewards Add</c> should refuse it.</summary>
+    /// <summary><c>/Rewards Add</c> refuses <c>@everyone</c>, which can't be granted.</summary>
     [Fact(Skip = "Fails: /Rewards Add checks only managed roles and rank, so @everyone is stored as a reward. KI-75")]
     public async Task AddingEveryoneAsAReward_IsRefused()
     {
@@ -220,7 +213,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.Settings.GetLevelingRewardsAsync(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeEmpty();
     }
 
-    /// <summary>LVL-107: when the bot lacks Manage Roles, <c>/Rewards Add</c> should warn that it can't grant the role.</summary>
+    /// <summary>When the bot lacks Manage Roles, <c>/Rewards Add</c> warns that it can't grant the role.</summary>
     [Fact(Skip = "Fails: /Rewards Add doesn't check Manage Roles; the reward is accepted and fails only when reached. KI-76")]
     public async Task AddingARewardWhileTheBotLacksManageRoles_Warns()
     {
@@ -230,8 +223,6 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         reply.Description.ShouldNotBeNull().ShouldContain("Manage Roles");
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private Task<FakeReply> AddRewardCommandAsync(ulong roleId)
         => this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand("add",

@@ -11,21 +11,20 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared;
 
-/// <summary>Why the bot deleted a message (Q15). The delete log names it.</summary>
+/// <summary>Why the bot deleted a message. The delete log names it.</summary>
 public enum BotDeletionReason
 {
-    /// <summary>Posted in a locked thread (spec 3.5).</summary>
+    /// <summary>Posted in a locked thread.</summary>
     ThreadLocked,
 
-    /// <summary>Caught by the spam filter (spec 3.7).</summary>
+    /// <summary>Caught by the spam filter.</summary>
     Spam
 }
 
 /// <summary>
-///     The bot's own deletes, handed to the delete log (Q15, HOT-4 part 2; spec 3.5, section 2.6), as
-///     <c>BanHandoff</c> hands a ban to its event. The deleting code expects the message before the delete, so the
-///     gateway event can't arrive first; the delete log takes it, and then skips PluralKit and the audit log and
-///     records the bot as the deleter. In memory: one instance holds every event of a guild.
+///     The bot's own deletes, handed to the delete log. The deleting code expects the message before the delete; the
+///     delete log takes it, and then skips PluralKit and the audit log and records the bot as the deleter. In
+///     memory: one instance holds every event of a guild.
 /// </summary>
 public interface IBotDeletionIO
 {
@@ -35,10 +34,10 @@ public interface IBotDeletionIO
     IO<Option<BotDeletionReason>> Take(MessageId message);
 }
 
-/// <summary>The live handoff: an <see cref="AtomHashMap{K,V}" /> of message ids to why and when (C6).</summary>
+/// <summary>The live handoff: an <see cref="AtomHashMap{K,V}" /> of message ids to why and when.</summary>
 public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
 {
-    /// <summary>A delete's event comes within seconds; an entry older than this belongs to a delete that failed.</summary>
+    /// <summary>How long an expected delete is kept; an older entry is treated as a delete that failed.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(1);
 
     private readonly AtomHashMap<MessageId, (BotDeletionReason Reason, DateTimeOffset At)> _expected =

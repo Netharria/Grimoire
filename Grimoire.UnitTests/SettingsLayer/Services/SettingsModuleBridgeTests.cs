@@ -12,7 +12,7 @@ using Grimoire.UnitTests.Functional.Fakes;
 
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
-/// <summary>The bridge for unported callers (spec 3.1, section 2.5), over <see cref="FakeSettings" />.</summary>
+/// <summary>The <c>SettingsModule</c> bridge, over <see cref="FakeSettings" />.</summary>
 public sealed class SettingsModuleBridgeTests
 {
     private static readonly GuildId _guild = new(10);
@@ -58,7 +58,6 @@ public sealed class SettingsModuleBridgeTests
     [Fact]
     public async Task ADefect_BecomesUnavailable_WithTheBridgesMessage()
     {
-        // The old reply helpers show an error's message; a defect's is an exception's.
         this._settings.Fails(Error.New(new JsonException("bad document")));
 
         var error = (await this._module.GetAutoPardonDuration(_guild, Token)).ShouldFail().ShouldBeOfType<Unavailable>();

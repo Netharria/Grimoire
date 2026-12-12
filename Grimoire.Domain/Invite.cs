@@ -25,9 +25,7 @@ public readonly record struct InviteCode
 
     public string Value { get; }
 
-    /// <summary>
-    ///     Stored rows and Discord's own data are both trusted as they come, so there's nothing to validate.
-    /// </summary>
+    /// <summary>Wraps the value as given, without validating it.</summary>
     public static InviteCode Create(string value) => new(value);
 
     public override string ToString() => Value;
@@ -42,9 +40,7 @@ public readonly record struct InviteUrl
 
     public string Value { get; }
 
-    /// <summary>
-    ///     Stored rows and Discord's own data are both trusted as they come, so there's nothing to validate.
-    /// </summary>
+    /// <summary>Wraps the value as given, without validating it.</summary>
     public static InviteUrl Create(string value) => new(value);
 
     public override string ToString() => Value;

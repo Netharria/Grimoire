@@ -59,8 +59,6 @@ public abstract partial class GenericBackgroundService(
                 }, cancellationToken);
                 this._consecutiveFailures = 0;
             }
-            // Only this service's own token means shutdown. A timed-out HttpClient request throws
-            // TaskCanceledException too, and that is an ordinary failure.
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 this._failures++;
@@ -74,8 +72,9 @@ public abstract partial class GenericBackgroundService(
     }
 
     /// <summary>
-    ///     Runs the work for one item so that a failure does not stop the remaining items. An item that fails is not
-    ///     retried straight away but after a growing delay. <paramref name="item" /> must be the same on every tick.
+    ///     Runs the work for one item; a failure does not stop the remaining items. An item that fails is retried after
+    ///     a growing delay. <paramref name="item" /> must be the same on every tick. A failure other than
+    ///     <c>UnauthorizedException</c> raises a warning alert.
     /// </summary>
     protected async Task ProcessItemAsync(string item, Func<Task> work, CancellationToken cancellationToken)
     {
@@ -93,7 +92,6 @@ public abstract partial class GenericBackgroundService(
             this._backoff.RecordFailure(item);
             LogItemError(logger, ex, this.TaskName, item);
 
-            // Missing permissions are expected and are reported to the guild by the work itself.
             if (ex is not UnauthorizedException)
                 serviceProvider.GetService<IAlertSender>()?.Send(new Alert
                 {
@@ -107,8 +105,7 @@ public abstract partial class GenericBackgroundService(
     }
 
     /// <summary>
-    ///     Runs the work inside a span (spec 1.6, OQ-6): the tick is a root, so the old workers' EF and Discord calls
-    ///     show up as traces before Phase 3 ports them. The exception passes through unchanged.
+    ///     Runs the work inside a span; the tick's span is a root. The exception passes through unchanged.
     /// </summary>
     private async Task TracedAsync(Operation operation, Func<Task> work, CancellationToken cancellationToken)
     {
@@ -131,8 +128,6 @@ public abstract partial class GenericBackgroundService(
     private void RaiseFailureAlert(Exception ex)
         => serviceProvider.GetService<IAlertSender>()?.Send(new Alert
         {
-            // A single failure is a warning; repeated failures mean the task is effectively down. A NotFound from
-            // Discord means a guild or channel is gone, which is expected and never urgent.
             Severity = this._consecutiveFailures >= UrgentAfterConsecutiveFailures && ex is not NotFoundException
                 ? AlertSeverity.Urgent
                 : AlertSeverity.Warning,

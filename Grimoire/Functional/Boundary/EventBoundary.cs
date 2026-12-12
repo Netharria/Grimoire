@@ -19,7 +19,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>
-///     The event boundary (spec 1.2, section 2.2): runs a handler's effect and reports a failure by its case. The
+///     The event boundary: runs a handler's effect and reports a failure by its case. The
 ///     effect never fails with a Grimoire case, so nothing reaches DSharpPlus's <c>IClientErrorHandler</c>.
 /// </summary>
 public static class EventBoundary<RT>
@@ -27,7 +27,7 @@ public static class EventBoundary<RT>
 {
     private const string Category = "Grimoire.Events";
 
-    /// <summary>The handler's effect inside its root span (spec 1.6); a failure is reported inside it too.</summary>
+    /// <summary>The handler's effect inside its root span; a failure is reported inside it too.</summary>
     public static Eff<RT, CommandOutcome> Run(string handler, Option<GuildId> guild, Eff<RT, Unit> effect) =>
         Telemetry<RT>.Root(Operation.Event(handler, guild),
             Boundary<RT>.Attempt(effect).Bind(result => result.Match(
@@ -46,7 +46,6 @@ public static class EventBoundary<RT>
         CommandOutcome outcome) =>
         outcome switch
         {
-            // The thing was deleted while the handler ran: nothing to do, and nothing to report.
             CommandOutcome.NotFound => Log<RT>.Debug(Category,
                 "Event handler {HandlerName} found nothing to act on in guild {GuildId}: {Reason}",
                 handler, GuildOf(guild), error.Messages),
@@ -85,7 +84,7 @@ public static class EventBoundary<RT>
 
 /// <summary>
 ///     Where a handler's effect meets DSharpPlus. The handler builds its effect from a Grimoire record copied out of the
-///     event args (C5) and hands it here; a throw while building it is caught and reported as a defect.
+///     event args and hands it here; a throw while building it is caught and reported as a defect.
 /// </summary>
 public sealed partial class EventRunner(GrimoireEnv env, IHostApplicationLifetime lifetime, ILogger<EventRunner> logger)
 {

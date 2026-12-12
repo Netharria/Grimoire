@@ -25,7 +25,6 @@ public partial class MuteAdminCommands
             .Where(mute => mute.EndTime > now)
             .Select(mute => DescribeMutedUserAsync(guild, mute))
             .ToArrayAsync());
-        // Every page shows the mute role; the muted users are listed below it, as many pages as they need.
         await ctx.ReplyPagedAsync(
             new DiscordEmbedBuilder().AddField("Mute Role", role?.Mention ?? "None"),
             ["**Muted Users**", .. users.Length == 0 ? ["None"] : users],
@@ -36,8 +35,8 @@ public partial class MuteAdminCommands
         => Describe(mute, (await guild.GetMemberOrDefaultAsync(mute.UserId))?.Mention);
 
     /// <summary>
-    ///     One line of the list. A Pending mute isn't on the member yet (spec 3.4, UX 7): it waits for them to rejoin,
-    ///     or the processor is retrying it.
+    ///     One line of the list. A Pending mute isn't on the member yet: it waits for them to rejoin, or the processor
+    ///     is retrying it.
     /// </summary>
     [Pure]
     internal static string Describe(Settings.Domain.Mute mute, string? mention)

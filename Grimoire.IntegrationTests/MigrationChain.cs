@@ -10,7 +10,7 @@ using Grimoire.Migrations;
 namespace Grimoire.IntegrationTests;
 
 /// <summary>
-///     The one migration chain of both schemas (spec 2.0), for tests that build or step a database. The runtime
+///     The one migration chain of both schemas, for tests that build or step a database. The runtime
 ///     contexts have no migrations, so this is the only way a test database gets its schema.
 /// </summary>
 internal static class MigrationChain

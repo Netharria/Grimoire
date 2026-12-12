@@ -42,7 +42,6 @@ public sealed class DiagnosticsReportFormatterTests
             .ShouldBeLessThan(text.IndexOf("No problems found.", StringComparison.Ordinal));
     }
 
-    /// <remarks>KI-58</remarks>
     [Fact]
     public void Bot_roles_are_listed_with_the_excluded_roles()
     {
@@ -76,7 +75,6 @@ public sealed class DiagnosticsReportFormatterTests
         text.ShouldContain("Fix:");
     }
 
-    /// <remarks>Cases: DIAG-40.</remarks>
     [Fact]
     public void Embed_summarizes_channel_counts_and_stays_within_the_description_limit()
     {

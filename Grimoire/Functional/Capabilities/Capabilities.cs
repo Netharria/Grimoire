@@ -20,11 +20,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Functional.Capabilities;
 
-// Capabilities are the side effects the bot is allowed to have. Each is an interface whose methods return IO<A>, a
-// description of the effect rather than its result, so nothing happens until a runtime runs it. A runtime
-// (GrimoireRuntime, CommandRuntime) holds one implementation of each, and code asks for the ones it needs through
-// Has<Eff<RT>, ...> constraints. Unit tests swap in recording fakes. Spec: docs/langext-migration/specs/1.2.
-
 public interface ITimeIO
 {
     IO<DateTimeOffset> UtcNow { get; }
@@ -53,12 +48,12 @@ public interface IAlertIO
     IO<Unit> Send(Alert alert);
 }
 
-/// <summary>The guild log queue (spec 1.4, section 3.9). Features post through <c>GuildLogs&lt;RT&gt;.Post</c>.</summary>
+/// <summary>The guild log queue. Features post through <c>GuildLogs&lt;RT&gt;.Post</c>.</summary>
 public interface IGuildLogIO
 {
     /// <summary>
     ///     Whether a log of this type would be posted: its module is on and it has a channel. A cache hit. A failed
-    ///     settings lookup counts as no, since the publisher would drop the log too.
+    ///     settings lookup counts as no.
     /// </summary>
     IO<bool> IsLogged(GuildId guild, GuildLogType type);
 
@@ -68,15 +63,14 @@ public interface IGuildLogIO
 /// <summary>Setup problems shown to the guild's moderators, once a day each (GuildIssueReporter).</summary>
 public interface IGuildIssueIO
 {
-    /// <summary>Starts the report and returns: it posts through the guild log queue, which mustn't wait on itself.</summary>
+    /// <summary>Starts the report and returns without waiting for it.</summary>
     IO<Unit> Report(GuildIssue issue);
 }
 
 /// <summary>
-///     Discord through DSharpPlus (spec 1.4). Takes ids and returns snapshots, so pipelines run against a fake. Every
-///     exception becomes an error case in one place (<c>DiscordErrors</c>): <c>NotFound</c> only when Discord says
-///     the thing doesn't exist. <c>Discord&lt;RT&gt;</c> adds the retry for reads and idempotent calls, so it is the
-///     API features use.
+///     Discord through DSharpPlus. Takes ids and returns snapshots. Every exception becomes an error case in one place
+///     (<c>DiscordErrors</c>): <c>NotFound</c> only when Discord says the thing doesn't exist. <c>Discord&lt;RT&gt;</c>
+///     adds the retry for reads and idempotent calls; it is the API features use.
 /// </summary>
 public interface IDiscordIO
 {
@@ -87,62 +81,60 @@ public interface IDiscordIO
     IO<RoleSnapshot> GetRole(GuildId guild, RoleId role);
     IO<MessageSnapshot> GetMessage(ChannelId channel, MessageId message);
 
-    /// <summary>Creates a message. Never retried (Q25): a 502 may come after Discord already posted it.</summary>
+    /// <summary>Creates a message. Never retried.</summary>
     IO<MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message);
 
     /// <summary>
-    ///     Replaces a message's content and embeds (spec 3.6). Idempotent, so it's retried. <c>NotFound</c> when the
+    ///     Replaces a message's content and embeds. Idempotent, so it's retried. <c>NotFound</c> when the
     ///     message, or its channel, is gone.
     /// </summary>
     IO<Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content);
 
     /// <summary>
     ///     Opens the user's DM channel and posts. Never retried. Closed DMs are <c>Forbidden</c> with no
-    ///     <c>BotRefusal</c>: that's the user's setting, not the guild's.
+    ///     <c>BotRefusal</c>.
     /// </summary>
     IO<Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message);
 
     /// <summary>Idempotent, so it's retried. A message that's already gone counts as deleted.</summary>
     IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason);
 
-    /// <summary>Gives a member a role (spec 3.4). Idempotent: giving a role they hold changes nothing, so it's retried.</summary>
+    /// <summary>Gives a member a role. Idempotent: giving a role they hold changes nothing, so it's retried.</summary>
     IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason);
 
-    /// <summary>Takes a role off a member (spec 3.4). Idempotent, so it's retried.</summary>
+    /// <summary>Takes a role off a member. Idempotent, so it's retried.</summary>
     IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason);
 
     /// <summary>
-    ///     What <paramref name="user" /> may do in the channel, overwrites included (spec 3.5). A thread answers for its
-    ///     parent, as Discord does. The one place Grimoire asks for a channel's permissions, so DSharpPlus 02621's
-    ///     change (plan 4.3) is made here only.
+    ///     What <paramref name="user" /> may do in the channel, overwrites included. A thread answers for its parent,
+    ///     as Discord does. The one place Grimoire asks for a channel's permissions.
     /// </summary>
     IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user);
 
-    /// <summary>The channel's permission overwrites, as DSharpPlus holds them (spec 3.5). None for a thread.</summary>
+    /// <summary>The channel's permission overwrites, as DSharpPlus holds them. None for a thread.</summary>
     IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel);
 
     /// <summary>
-    ///     Sets @everyone's overwrite on the channel to exactly <paramref name="overwrite" /> (spec 3.5). Idempotent:
-    ///     the value is computed before the call, so a retry sends the same one.
+    ///     Sets @everyone's overwrite on the channel to exactly <paramref name="overwrite" />. Idempotent: the value is
+    ///     computed before the call, so a retry sends the same one.
     /// </summary>
     IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason);
 
-    /// <summary>Removes one user's reaction (spec 3.5). Idempotent: an already removed reaction counts as removed.</summary>
+    /// <summary>Removes one user's reaction. Idempotent: an already removed reaction counts as removed.</summary>
     IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user, string reason);
 
-    /// <summary>The guilds in DSharpPlus's cache: none until the guild download (spec 3.4, MOD-6). No request.</summary>
+    /// <summary>The guilds in DSharpPlus's cache: none until the guild download. No request.</summary>
     IO<Seq<GuildId>> JoinedGuilds { get; }
 
     /// <summary>
-    ///     Bans the user, deleting none of their messages (owner, 2026-11-20: the delete options went). Never retried
-    ///     (spec 3.3): a moderation action the moderator sees. Works for a user who isn't a member.
+    ///     Bans the user, deleting none of their messages. Never retried. Works for a user who isn't a member.
     /// </summary>
     IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason);
 
-    /// <summary>Lifts a ban. <c>NotFound</c> when the user isn't banned. Never retried (spec 3.3).</summary>
+    /// <summary>Lifts a ban. <c>NotFound</c> when the user isn't banned. Never retried.</summary>
     IO<Unit> Unban(GuildId guild, UserId user);
 
-    /// <summary>Removes the member from the server. Never retried (spec 3.3).</summary>
+    /// <summary>Removes the member from the server. Never retried.</summary>
     IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason);
 
     /// <summary>The user's ban, with its reason. <c>NotFound</c> when they aren't banned.</summary>
@@ -159,9 +151,9 @@ public interface IDiscordIO
 }
 
 /// <summary>
-///     PluralKit's message lookup (spec 1.5). Every answer becomes a value in one place (<c>PluralKitErrors</c>):
+///     PluralKit's message lookup. Every answer becomes a value in one place (<c>PluralKitErrors</c>):
 ///     <c>None</c> for a message PluralKit doesn't know (404/20006), <c>Unavailable</c> for anything that went wrong.
-///     <c>PluralKit&lt;RT&gt;</c> adds the 60-second window, the retry and the cap, so it is the API features use.
+///     <c>PluralKit&lt;RT&gt;</c> adds the 60-second window, the retry and the cap; it is the API features use.
 /// </summary>
 public interface IPluralKitIO
 {
@@ -182,10 +174,10 @@ public interface IPluralKitIO
 }
 
 /// <summary>
-///     Spans, span events and counters (spec 1.6). One capability, because a span and its duration metric share the
-///     outcome. The live implementation is the only code that touches <c>ActivitySource</c> and <c>Meter</c>.
-///     Features use it through <c>Telemetry&lt;RT&gt;</c>, and get their spans from <c>Db</c>, <c>Discord</c> and
-///     <c>PluralKit</c> without asking.
+///     Spans, span events and counters; a span and its duration metric share the outcome. The live implementation is
+///     the only code that touches <c>ActivitySource</c> and <c>Meter</c>. Features use it through
+///     <c>Telemetry&lt;RT&gt;</c>, and get their spans from <c>Db</c>, <c>Discord</c> and <c>PluralKit</c> without
+///     asking.
 /// </summary>
 public interface ITelemetryIO
 {
@@ -221,7 +213,7 @@ public enum Delivery
 }
 
 /// <summary>
-///     The reply side of one command invocation. Only <c>CommandRuntime</c> has one, so an event handler or a worker
+///     The reply side of one command invocation. Only <c>CommandRuntime</c> has one: an event handler or a worker
 ///     that tries to reply doesn't compile.
 /// </summary>
 public interface ICommandIO
@@ -238,7 +230,7 @@ public interface ICommandIO
 
     /// <summary>
     ///     A refusal or the generic error. Slash, not yet acknowledged: an ephemeral initial response. Slash, deferred:
-    ///     deletes the deferred response and follows up ephemerally (KI-21). Text: a public reply, or a DM for
+    ///     deletes the deferred response and follows up ephemerally. Text: a public reply, or a DM for
     ///     <see cref="Delivery.DirectMessage" />.
     /// </summary>
     IO<Unit> Refuse(Delivery delivery, DiscordEmbed embed);
@@ -248,9 +240,9 @@ public interface ICommandIO
 }
 
 /// <summary>
-///     Postgres through Dapper (spec 1.3). Each call opens a pooled connection and closes it when done. Exceptions
+///     Postgres through Dapper. Each call opens a pooled connection and closes it when done. Exceptions
 ///     become <c>Unavailable</c>, <c>Errors.Cancelled</c> or a defect in one place (<c>DatabaseErrors</c>).
-///     <c>Db&lt;RT&gt;</c> adds the read retry, so it is the API features use.
+///     <c>Db&lt;RT&gt;</c> adds the read retry; it is the API features use.
 /// </summary>
 public interface IDatabaseIO
 {
@@ -274,9 +266,9 @@ public interface IDatabaseIO
         where A : notnull;
 
     /// <summary>
-    ///     Streams the rows through a pure fold, holding the connection only while it runs (Q28). Never retried; a
-    ///     failure part way drops the partial state. Work that calls Discord per row reads bounded pages with
-    ///     <see cref="Query{A}" /> instead, so no reader stays open across it (P-15).
+    ///     Streams the rows through a pure fold, holding the connection only while it runs. Never retried; a failure
+    ///     part way drops the partial state. Work that calls Discord per row reads bounded pages with
+    ///     <see cref="Query{A}" />: no reader stays open across a Discord call.
     /// </summary>
     IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step);
 

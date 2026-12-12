@@ -13,19 +13,17 @@ using Npgsql;
 
 namespace Grimoire.Migrations;
 
-/// <summary>Applies the migration chain at startup (spec 2.0).</summary>
+/// <summary>Applies the migration chain at startup.</summary>
 public static partial class MigrationRunner
 {
     /// <summary>
-    ///     How long one migration statement may run. A migration can rewrite a large table in one statement, which
-    ///     Npgsql's default of 30 seconds can't fit, and a timeout rolls the migration back (P-3). 2.1 measured the
-    ///     longest at about 2 minutes on production.
+    ///     How long one migration statement may run: 30 minutes. A timeout rolls the migration back.
     /// </summary>
     public static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    ///     Registers the migrations context over the host's <see cref="NpgsqlDataSource" />. No retrying execution
-    ///     strategy: a failed migration is rolled back and the host stops, and retrying it would change nothing.
+    ///     Registers the migrations context over the host's <see cref="NpgsqlDataSource" />, with no retrying
+    ///     execution strategy.
     /// </summary>
     public static IServiceCollection AddMigrations(this IServiceCollection services)
         => services.AddDbContextFactory<GrimoireMigrationsDbContext>((provider, options) =>

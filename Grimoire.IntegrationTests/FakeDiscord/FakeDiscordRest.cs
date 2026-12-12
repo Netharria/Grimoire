@@ -26,8 +26,7 @@ public sealed record RecordedRequest(
     IReadOnlyDictionary<string, string>? Attachments = null)
 {
     /// <summary>
-    ///     The span that was current when the request was sent: the parent a real HttpClient span would get. The fake
-    ///     handler replaces the socket handler, where .NET creates that span, so the tests check nesting with this.
+    ///     The span that was current when the request was sent: the parent a real HttpClient span would get.
     /// </summary>
     public System.Diagnostics.ActivityContext? SentFrom { get; init; }
 
@@ -172,7 +171,9 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     }
     private readonly FakeGuild _primary = guild;
 
-    // The guild the request in flight is about, picked from its path. Responses read it through _guild.
+    /// <summary>
+    ///     The guild the request in flight is about, picked from its path. Responses read it through <c>Guild</c>.
+    /// </summary>
     private readonly AsyncLocal<FakeGuild?> _current = new();
 
     /// <summary>A second guild. Requests whose path names its id or one of its channels act on it.</summary>
@@ -418,10 +419,8 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                     [.. request.Json!["messages"]!.AsArray().Select(id => ulong.Parse(id!.ToString()))]),
             _ when Reaction().IsMatch(request.Path) && request.Method == HttpMethod.Delete
                 => new HttpResponseMessage(HttpStatusCode.NoContent),
-            // The bot reacting to a message, such as the 🔒 on a private command run as text.
             _ when OwnReaction().IsMatch(request.Path) && request.Method == HttpMethod.Put
                 => new HttpResponseMessage(HttpStatusCode.NoContent),
-            // A deferred text command shows "is typing" in its channel.
             _ when Typing().IsMatch(request.Path) && post => new HttpResponseMessage(HttpStatusCode.NoContent),
             _ when ChannelMessages().Match(request.Path) is { Success: true } match && get
                 => Json(this.HistoryPage(ulong.Parse(match.Groups[1].Value), request)),
@@ -523,8 +522,6 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
             return Error(HttpStatusCode.NotFound, 10011, "Unknown Role");
         if (!this.Guild.BotCanManageRole(roleId) || this.Guild.IsManaged(roleId))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
-        // Every member holds @everyone (its id is the guild id), so Discord refuses to grant it. The exact answer
-        // isn't documented; this is a plausible one, a 400 that is neither Forbidden nor NotFound.
         if (grant && roleId == this.Guild.Id)
             return Error(HttpStatusCode.BadRequest, 50028, "Invalid Role");
 
@@ -811,8 +808,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     }
 
     /// <summary>
-    ///     DSharpPlus keeps its command-id map in a static field, so ids must not change between test hosts in
-    ///     the same process. Deriving them from the name keeps every host's map identical.
+    ///     A command's id, derived from its name, so every test host in the process gives a command the same id.
     /// </summary>
     private static ulong StableCommandId(string name)
     {

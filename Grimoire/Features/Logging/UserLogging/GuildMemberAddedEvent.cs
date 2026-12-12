@@ -21,7 +21,6 @@ internal sealed class GuildMemberAddedEvent(
     {
         if (!await settingsModule.IsModuleEnabled(Module.UserLog, args.Guild.GetGuildId()).OrDefaultDuringMigration(false))
             return;
-        // Without Manage Server the invites can't be listed, so the join is logged with no invite.
         var invites = await args.Guild.GetGuildInvitesAsync();
         var inviteUsed = invites is null ? null : inviteService.CalculateInviteUsed(invites);
         string? inviteUsedText;

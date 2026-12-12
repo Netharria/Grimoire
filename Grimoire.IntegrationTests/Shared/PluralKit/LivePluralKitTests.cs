@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared.PluralKit;
 
 /// <summary>
-///     Spec 1.5: the live capability, its HttpClient and its rate limiter, against <see cref="FakePluralKit" />. No
+///     The live PluralKit capability, its HttpClient and its rate limiter, against <see cref="FakePluralKit" />. No
 ///     database or bot: only the registration <c>AddGrimoire</c> uses.
 /// </summary>
 public sealed class LivePluralKitTests : IAsyncDisposable
@@ -146,7 +146,6 @@ public sealed class LivePluralKitTests : IAsyncDisposable
         var results = await Task.WhenAll(Enumerable.Range(1, 20).Select(id => this.GetAsync((ulong)id)));
 
         results.ShouldAllBe(result => result.IsSucc);
-        // The burst plus a second's refills: 7, under PluralKit's published 10.
         var limits = LivePluralKitIO.Limits;
         var mostInASecond = limits.TokenLimit
                             + limits.TokensPerPeriod * (int)(TimeSpan.FromSeconds(1) / limits.ReplenishmentPeriod);
@@ -157,7 +156,6 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     [Fact]
     public async Task AFullQueue_RefusesAtOnce()
     {
-        // A few more than the burst and the queue hold, so a token refilled while they start can't make room.
         var limits = LivePluralKitIO.Limits;
         var lookups = Enumerable.Range(1, limits.TokenLimit + limits.QueueLimit + 5)
             .Select(id => this.GetAsync((ulong)id)).ToList();

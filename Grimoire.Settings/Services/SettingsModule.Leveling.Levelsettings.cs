@@ -15,8 +15,8 @@ namespace Grimoire.Settings.Services;
 public sealed partial class SettingsModule
 {
     /// <summary>
-    ///     The leveling curve and timeout, with defaults for what the guild hasn't set. S-1: stored values are
-    ///     trusted, so a legacy value outside today's limits keeps the guild's curve.
+    ///     The leveling curve and timeout, with defaults for what the guild hasn't set. A stored value outside today's
+    ///     limits is used as stored.
     /// </summary>
     public Task<Fin<LevelingSettingEntry>> GetLevelingSettings(
         GuildId guildId,

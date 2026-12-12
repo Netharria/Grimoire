@@ -19,8 +19,8 @@ internal sealed class CleanupLogsBackgroundTask(
     : GenericBackgroundService(serviceProvider, logger, TimeSpan.FromMinutes(1))
 {
     /// <summary>
-    ///     The history trim scans every member's avatars, nicknames and usernames, and little changes between ticks,
-    ///     so it runs once a day rather than every minute.
+    ///     How often the avatar, nickname and username history trim runs: once a day, while the other cleanup runs
+    ///     every minute.
     /// </summary>
     private static readonly TimeSpan _historyTrimInterval = TimeSpan.FromDays(1);
 

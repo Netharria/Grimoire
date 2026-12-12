@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     PluralKit proxies in the message log (backlog A-34). PluralKit deletes a member's message and reposts it
+///     PluralKit proxies in the message log. PluralKit deletes a member's message and reposts it
 ///     through a webhook. The bot asks PluralKit about deleted messages under a minute old. When the deleted one was
 ///     an original, it links it to the proxy instead of logging a delete. A later delete of the proxy is logged with
 ///     the original author and the system and member ids. Leveling and the spam filter don't use PluralKit.
@@ -48,7 +48,6 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>When PluralKit deletes the original it proxied, that's linked, not logged as a delete.</summary>
-    /// <remarks>Cases: XC-30, LOG-99.</remarks>
     [Fact]
     public async Task TheOriginalBeingReplacedByAProxy_IsLinked_NotLogged()
     {
@@ -64,8 +63,8 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     Q37: PluralKit confirms the proxy but sends no system or member, because the member was deleted. The
-    ///     original's delete is PluralKit's, so it isn't logged, and no link is saved.
+    ///     PluralKit confirms the proxy but sends no system or member, as when the member was deleted. The original's
+    ///     delete is PluralKit's: it isn't logged, and no link is saved.
     /// </summary>
     [Fact]
     public async Task AProxyOfADeletedMember_IsNotLoggedOrLinked()
@@ -83,7 +82,6 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>Deleting the proxy afterwards is logged against the member who wrote it.</summary>
-    /// <remarks>Cases: XC-31, LOG-99.</remarks>
     [Fact]
     public async Task DeletingTheProxy_IsLoggedWithTheOriginalAuthorAndSystem()
     {
@@ -101,7 +99,6 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>A message PluralKit doesn't know is deleted and logged as usual.</summary>
-    /// <remarks>Cases: XC-33.</remarks>
     [Fact]
     public async Task AMessagePluralKitDoesNotKnow_IsLoggedAsUsual()
     {
@@ -114,8 +111,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.LinksAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>L-11: editing a proxy shows the member behind it, as the delete log does, not the webhook.</summary>
-    /// <remarks>Cases: XC-34, LOG-81.</remarks>
+    /// <summary>Editing a proxy shows the member behind it, as the delete log does, not the webhook.</summary>
     [Fact]
     public async Task EditingAProxy_ShowsTheOriginalAuthorsAvatar()
     {
@@ -134,8 +130,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         embed["thumbnail"]!["url"]!.GetValue<string>().ShouldContain(hash);
     }
 
-    /// <summary>L-8: a delete of a message that was never logged asks PluralKit nothing.</summary>
-    /// <remarks>Cases: XC-38, LOG-96.</remarks>
+    /// <summary>A delete of a message that was never logged asks PluralKit nothing.</summary>
     [Fact]
     public async Task DeletingAnUnloggedMessage_AsksPluralKitNothing()
     {
@@ -146,10 +141,9 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     I-3: the lookup is optional, so a PluralKit failure must not cost the delete log. A refused token, a reply
-    ///     that isn't JSON, and one whose shape changed each make it fail differently.
+    ///     A PluralKit failure doesn't cost the delete log: a refused token, a reply that isn't JSON, and one whose
+    ///     shape changed each still log the delete.
     /// </summary>
-    /// <remarks>Cases: XC-35.</remarks>
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, "")]
     [InlineData(HttpStatusCode.OK, "<html>Service unavailable</html>")]
@@ -165,8 +159,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
             "Author").ShouldBe(this.Guild.User1.Mention);
     }
 
-    /// <summary>I-3 and SH-2: a burst of deletes waits its turn in the rate limiter's queue, and every one is logged.</summary>
-    /// <remarks>Cases: XC-36.</remarks>
+    /// <summary>A burst of deletes waits its turn in the rate limiter's queue, and every one is logged.</summary>
     [Fact]
     public async Task ABurstOfDeletes_IsAllLogged()
     {
@@ -182,8 +175,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         logged.ShouldBe(messageIds.Length);
     }
 
-    /// <summary>I-15: without PluralKit configured, the bot says so once, not on every delete.</summary>
-    /// <remarks>Cases: XC-06.</remarks>
+    /// <summary>Without PluralKit configured, the bot says so once, not on every delete.</summary>
     [Fact]
     public async Task WithoutPluralKitConfigured_TheWarningIsLoggedOnce()
     {

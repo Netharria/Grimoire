@@ -17,13 +17,13 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Paged replies (backlog A-52). <c>ReplyPagedAsync</c> backs <c>/Ignore View</c>, <c>/Rewards View</c>,
+///     Paged replies. <c>ReplyPagedAsync</c> backs <c>/Ignore View</c>, <c>/Rewards View</c>,
 ///     <c>/Mutes View</c> and <c>/Log Message ViewOverrides</c>: DSharpPlus Interactivity edits
 ///     the deferred response to page 1 with five buttons (<c>leftskip</c>, <c>left</c>, <c>stop</c>, <c>right</c>,
 ///     <c>rightskip</c>), and answers each click on them with a deferred update (callback type 6) and an edit of the
 ///     message. Clicks from anyone but the invoker are acknowledged and do nothing. <c>/Commands History</c>,
-///     <c>/SinLog</c> and (since spec 3.7) <c>/SpamFilter View</c> page without buttons, as an edit followed by follow-ups (SIN-13 is
-///     <c>SinLogTests.ALongLog_ShowsEveryPage</c>). Neither leaderboard is paged: both show 15 rows.
+///     <c>/SinLog</c> and <c>/SpamFilter View</c> page without buttons, as an edit followed by follow-ups. Neither
+///     leaderboard is paged: both show 15 rows.
 /// </summary>
 [Collection("Test collection")]
 public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -50,9 +50,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── The buttons ───────────────────────────────────────────────────────────
-
-    /// <summary>LVL-130: the invoker moves forward, back and to either end, and every item is on some page.</summary>
+    /// <summary>The invoker moves forward, back and to either end, and every item is on some page.</summary>
     [Fact]
     public async Task IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd()
     {
@@ -76,7 +74,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>SPAM-64, MOD-143: another member's click is acknowledged and changes nothing; the invoker's still works.</summary>
+    /// <summary>Another member's click is acknowledged and changes nothing; the invoker's still works.</summary>
     [Fact]
     public async Task Buttons_WorkForTheInvokerOnly()
     {
@@ -126,9 +124,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         reply["embeds"]![0]!["footer"].ShouldBeNull();
     }
 
-    // ── Each paged command ────────────────────────────────────────────────────
-
-    /// <summary>SPAM-64: overrides on 150 channels are paged, and every channel is on some page.</summary>
+    /// <summary>Overrides on 150 channels are paged, and every channel is on some page.</summary>
     [Fact]
     public async Task SpamFilterView_With150Overrides_IsPaged()
     {
@@ -142,7 +138,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
 
-        // Spec 3.7: the reply is page 1, and each later page a follow-up, as /SinLog's (Reply.Pages).
         var pages = this._bot.Rest.Requests.Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal)
                                                              && request.Json?["embeds"] is not null).ToList();
         followUp.Json!["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
@@ -153,7 +148,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-143: the ephemeral mute list pages too, and every page keeps the Mute Role field.</summary>
+    /// <summary>The ephemeral mute list pages too, and every page keeps the Mute Role field.</summary>
     [Fact]
     public async Task MutesView_EphemeralList_PagesForTheInvoker()
     {
@@ -178,7 +173,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             everyPage.ShouldContain($"`{userId}` (left the server)");
     }
 
-    /// <summary>LVL-113: the second page holds the next reward, its message whole.</summary>
+    /// <summary>The second page holds the next reward, its message whole.</summary>
     [Fact]
     public async Task RewardsView_SecondPage_ShowsTheNextRewardWhole()
     {
@@ -192,7 +187,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         Description(second).ShouldBe($"Level:4 Role:<@&{this.Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}");
     }
 
-    /// <summary>05-logging section C: a long override list is paged with buttons, every channel listed.</summary>
+    /// <summary>A long override list is paged with buttons, every channel listed.</summary>
     [Fact]
     public async Task LogMessageViewOverrides_LongList_IsPaged()
     {
@@ -213,9 +208,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     CC-43: thirty long versions take several pages, and every page should stay visible, with the versions
-    ///     running from 30 down to 1, each once. KI-113: each page used to edit the deferred response, so only the last
-    ///     was left; now the first page is the response and the rest are follow-ups.
+    ///     Thirty long versions take several pages, and every page should stay visible, with the versions
+    ///     running from 30 down to 1, each once. The first page is the response and the rest are follow-ups.
     /// </summary>
     [Fact]
     public async Task CommandsHistory_ThirtyLongVersions_ShowsEveryPage()
@@ -227,7 +221,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var interaction = this._bot.RunSlashCommand("commands", this.Guild.Admin,
             SlashOption.Subcommand("history", SlashOption.String("name", "hello")));
-        // The oldest version is on the last page, however the pages are sent.
         await this._bot.Rest.WaitForRequestAsync(request =>
             (interaction.IsOriginalResponseEdit(request) || interaction.IsFollowup(request))
             && request.Body!.Contains("**v1** — ", StringComparison.Ordinal));
@@ -242,8 +235,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         versions.ShouldBe(Enumerable.Range(1, 30).Reverse());
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private async Task<(FakeInteraction Command, JsonObject Message)> RunPagedAsync(FakeUser invoker, string command,
         params SlashOption[] options)

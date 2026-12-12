@@ -24,7 +24,7 @@ internal static class ChannelSettingCommand
     /// <param name="name">The setting as the reply names it, such as "the moderation log".</param>
     /// <param name="save">Saves the chosen channel, or null for off.</param>
     /// <param name="isModerationLog">
-    ///     The moderation log itself: turning it off isn't logged, because the entry would go to the log just turned off.
+    ///     The moderation log itself: turning it off isn't logged.
     /// </param>
     /// <param name="botNeeds">
     ///     What the bot needs in the channel, <see cref="LogPermissions" /> unless given. With none, any channel will do.
@@ -72,8 +72,7 @@ internal static class ChannelSettingCommand
     }
 
     /// <summary>
-    ///     Refuses a channel the bot can't post these logs in. A wrong choice would otherwise only show up as a setup
-    ///     problem once the first log fails.
+    ///     Refuses a channel the bot can't post these logs in.
     /// </summary>
     private static Validation<Error, DiscordChannel> CheckCanPost(DiscordGuild guild, DiscordChannel channel,
         DiscordPermission[] botNeeds)

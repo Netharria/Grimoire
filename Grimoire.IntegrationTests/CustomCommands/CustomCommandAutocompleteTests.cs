@@ -10,7 +10,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     The two autocomplete providers (backlog A-48, area 07 sections D and H), driven through
+///     The two autocomplete providers, driven through
 ///     <c>INTERACTION_CREATE</c> type 4: <c>GetCustomCommandOptions</c> for command names, and
 ///     <c>GetCommandVersionOptions</c> for <c>/Commands Revert version</c>.
 /// </summary>
@@ -32,9 +32,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── Version autocomplete (/Commands Revert) ──────────────────────────────
-
-    /// <summary>CC-51: newest first, numbered from the full count, with the date and who made each version.</summary>
+    /// <summary>Newest first, numbered from the full count, with the date and who made each version.</summary>
     [Fact]
     public async Task VersionChoices_AreNewestFirst_WithTheirNumberDateAndModerator()
     {
@@ -70,7 +68,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
             .Content.Value.ShouldBe("content 1");
     }
 
-    /// <summary>CC-52: only 25 fit, so 30 versions offer v30 down to v6, numbered as History numbers them.</summary>
+    /// <summary>Only 25 fit: 30 versions offer v30 down to v6, numbered as History numbers them.</summary>
     [Fact]
     public async Task ThirtyVersions_OfferTheNewest25_NumberedFromTheFullCount()
     {
@@ -87,9 +85,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task VersionChoices_ForAnUnknownName_AreEmpty()
         => (await this.VersionChoicesAsync("nope")).ShouldBeEmpty();
 
-    // ── Name autocomplete ─────────────────────────────────────────────────────
-
-    /// <summary>CC-100: with nothing typed, the first five by name, and placeholders shown in the label.</summary>
+    /// <summary>With nothing typed, the first five by name, and placeholders shown in the label.</summary>
     [Fact]
     public async Task NameChoices_WithNothingTyped_AreTheFirstFiveByName_WithPlaceholderHints()
     {
@@ -107,7 +103,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>CC-101: a typo still finds the command, by edit distance.</summary>
+    /// <summary>A typo still finds the command, by edit distance.</summary>
     [Fact]
     public async Task NameChoices_ForATypo_PutTheClosestNameFirst()
     {
@@ -120,7 +116,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
         choices[0].Value.ShouldBe("hug");
     }
 
-    /// <summary>CC-102: levenshtein refuses input over 255 characters, so a long word is cut before the query.</summary>
+    /// <summary>A word over 255 characters is cut before the query, and choices still appear.</summary>
     [Fact]
     public async Task NameChoices_ForA300CharacterWord_StillAppear()
     {
@@ -144,7 +140,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
             .ShouldBe([new FakeChoice("hello", "hello")]);
     }
 
-    /// <summary>CC-34: a forgotten command is no longer offered.</summary>
+    /// <summary>A forgotten command isn't offered.</summary>
     [Fact]
     public async Task NameChoices_LeaveOutAForgottenCommand()
     {
@@ -160,7 +156,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["bye"]);
     }
 
-    /// <summary>CC-103: a member who can't run a restricted command shouldn't be offered it. KI-86.</summary>
+    /// <summary>A member who can't run a restricted command isn't offered it.</summary>
     [Fact]
     public async Task NameChoices_LeaveOutRestrictedCommands_TheMemberCannotRun()
     {
@@ -172,7 +168,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["hello"]);
     }
 
-    /// <summary>CC-104: another guild's commands are never offered.</summary>
+    /// <summary>Another guild's commands are never offered.</summary>
     [Fact]
     public async Task NameChoices_LeaveOutOtherGuildsCommands()
     {

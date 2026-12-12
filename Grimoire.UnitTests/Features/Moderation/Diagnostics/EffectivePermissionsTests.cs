@@ -49,12 +49,11 @@ public sealed class EffectivePermissionsTests
         For(channel, AdminRole).HasAllPermissions(Speak).ShouldBeTrue();
     }
 
-    /// <remarks>KI-57: without View Channel, Discord grants nothing else in the channel.</remarks>
+    /// <remarks>Without View Channel, Discord grants nothing else in the channel.</remarks>
     [Fact]
     public void A_channel_the_member_cannot_see_grants_nothing()
         => For(Channel(overwrites: Role(TestGuild, deny: See))).ShouldBe(DiscordPermissions.None);
 
-    /// <remarks>KI-57</remarks>
     [Fact]
     public void A_role_that_may_see_a_hidden_channel_gets_its_permissions()
     {

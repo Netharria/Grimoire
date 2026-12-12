@@ -28,7 +28,7 @@ internal enum DiscordFailureKind
     /// <summary>The request never got an answer: a timeout, a lost or refused connection.</summary>
     NoResponse,
 
-    /// <summary>A NullReferenceException thrown inside DSharpPlus's REST client (KI-54, DSP-4).</summary>
+    /// <summary>A NullReferenceException thrown inside DSharpPlus's REST client.</summary>
     LibraryFault,
 
     /// <summary>Anything else: a bug.</summary>
@@ -37,7 +37,7 @@ internal enum DiscordFailureKind
 
 /// <summary>A Discord failure as data. <see cref="Read" /> is the only code that looks inside DSharpPlus's exceptions.</summary>
 /// <param name="Code">Discord's JSON error code (50013, 10008, …), or 0 when the body has none.</param>
-/// <param name="Message">Discord's top-level JSON <c>message</c>. Never its <c>errors</c>, which can echo our content.</param>
+/// <param name="Message">Discord's top-level JSON <c>message</c>. Never its <c>errors</c>.</param>
 internal sealed record DiscordFailure(
     DiscordFailureKind Kind,
     Option<HttpStatusCode> Status = default,
@@ -106,10 +106,10 @@ public sealed class DiscordCallException : Exception
     /// <summary>A 5xx or no answer at all: worth retrying for a read or an idempotent call.</summary>
     public bool IsTransient { get; }
 
-    /// <summary>The HTTP status Discord answered with; null when there was no answer. A span tag (spec 1.6).</summary>
+    /// <summary>The HTTP status Discord answered with; null when there was no answer. A span tag.</summary>
     public int? Status { get; }
 
-    /// <summary>Discord's JSON error code; null when it sent none. A span tag (spec 1.6).</summary>
+    /// <summary>Discord's JSON error code; null when it sent none. A span tag.</summary>
     public int? Code { get; }
 }
 
@@ -120,7 +120,7 @@ internal static class DiscordErrors
     private const int CannotSendToUser = 50007;
     private const int MissingPermissions = 50013;
 
-    /// <summary>The one place a Discord or HTTP exception becomes a value (spec 1.4, section 3.5).</summary>
+    /// <summary>The one place a Discord or HTTP exception becomes a value.</summary>
     public static Error Classify(Exception exception, DiscordOperation operation, CancellationToken token) =>
         token.IsCancellationRequested
             ? Errors.Cancelled
@@ -150,14 +150,16 @@ internal static class DiscordErrors
         error is Unavailable unavailable
         && unavailable.Inner.Bind(inner => inner.Exception).Case is DiscordCallException { IsTransient: true };
 
+    /// <summary>
+    ///     A 404, or a 403 with Missing Access or Unknown Guild, on the guild lookup means the bot isn't in the guild:
+    ///     <see cref="NotFound" />, with no <see cref="BotRefusal" />.
+    /// </summary>
     private static Error FromStatus(HttpStatusCode status, DiscordFailure failure, DiscordOperation operation,
         Exception exception) =>
         (status, failure.Code) switch
         {
             (HttpStatusCode.NotFound, _) when operation.IsGuildLookup => GuildGone(),
             (HttpStatusCode.NotFound, _) => new NotFound($"{Capitalised(operation.Target)} no longer exists."),
-            // Provisional until OQ-9's check against real Discord: a 403 on the guild lookup means the bot isn't in
-            // it, so it gets no BotRefusal and no guild issue goes to a guild the bot can't post in.
             (HttpStatusCode.Forbidden, MissingAccess or UnknownGuild) when operation.IsGuildLookup => GuildGone(),
             (HttpStatusCode.Forbidden, CannotSendToUser) =>
                 new Forbidden("The member doesn't accept direct messages from me."),
@@ -175,11 +177,11 @@ internal static class DiscordErrors
 
     /// <summary>
     ///     "I don't have permission to ban that member. I need **Ban Members**, and my role must be above theirs."
-    ///     The refusal is attached only when the call names a permission and a guild (spec 1.4, section 3.7).
+    ///     Missing Access without a named permission names <c>View Channel</c>. The refusal is attached only when the
+    ///     call names a permission and a guild.
     /// </summary>
     private static Forbidden MissingPermission(DiscordFailure failure, DiscordOperation operation)
     {
-        // Missing Access without a named permission means the bot can't see the channel.
         var permission = operation.BotPermission.IsSome
             ? operation.BotPermission
             : failure.Code is MissingAccess ? Some("View Channel") : Option<string>.None;
@@ -194,9 +196,8 @@ internal static class DiscordErrors
     }
 
     /// <summary>
-    ///     A bug, keeping a <see cref="DiscordCallException" /> that names the call. language-ext rethrows an
-    ///     exceptional error's exception while an effect runs and rebuilds the error from it, so the description has to
-    ///     be the exception's own message to survive.
+    ///     A bug, keeping a <see cref="DiscordCallException" /> that names the call. The description is the
+    ///     exception's own message.
     /// </summary>
     private static Error Defect(DiscordOperation operation, string outcome, Exception exception,
         DiscordFailure failure) =>

@@ -23,11 +23,9 @@ internal sealed class SinConfiguration : IEntityTypeConfiguration<Sin>
         builder.Property(sin => sin.SinOn)
             .HasDefaultValueSql("now()");
 
-        // Primary query pattern: Filter by UserId + GuildId, order by SinOn
         builder.HasIndex(sin => new { sin.UserId, sin.GuildId, sin.SinOn })
             .HasDatabaseName("IX_Sin_UserId_GuildId_SinOn");
 
-        // For moderator stats: GroupBy SinType after filtering Actor + GuildId
         builder.HasIndex(sin => new { sin.Actor, sin.GuildId, sin.SinType })
             .HasDatabaseName("IX_Sin_ModeratorId_GuildId_SinType");
 

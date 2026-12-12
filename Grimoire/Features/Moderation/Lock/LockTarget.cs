@@ -12,7 +12,7 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>What a lock acts on (spec 3.5, section 3.2). Only <see cref="Of" /> makes one, from the channel's type.</summary>
+/// <summary>What a lock acts on. Only <see cref="Of" /> makes one, from the channel's type.</summary>
 public abstract record LockTarget
 {
     private LockTarget()
@@ -24,7 +24,7 @@ public abstract record LockTarget
     /// <summary>A text, voice, stage, forum or category channel: locked through @everyone's overwrite.</summary>
     public sealed record Channel(ChannelSnapshot Snapshot, DiscordPermissions LockSet) : LockTarget;
 
-    /// <summary>A public or private thread: locked by deleting what's posted (KI-20).</summary>
+    /// <summary>A public or private thread: locked by deleting what's posted.</summary>
     public sealed record Thread(ChannelSnapshot Snapshot) : LockTarget;
 
     [Pure]
@@ -49,7 +49,7 @@ public abstract record LockTarget
     };
 }
 
-/// <summary>The lock bits of @everyone's overwrite from before a lock, as stored (spec 3.5, section 3.2).</summary>
+/// <summary>The lock bits of @everyone's overwrite from before a lock, as stored.</summary>
 public readonly record struct CapturedOverwrite(
     PreviouslyAllowedPermissions Allowed,
     PreviouslyDeniedPermissions Denied)
@@ -63,14 +63,14 @@ public readonly record struct CapturedOverwrite(
 }
 
 /// <summary>
-///     The lock's permission rules (spec 3.5, section 3.2). Pure. A lock changes only @everyone's overwrite, and only
-///     the lock set's bits in it: every other bit, before, during and after, stays as the server has it (MOD-153).
+///     The lock's permission rules. Pure. A lock changes only @everyone's overwrite, and only the lock set's bits in
+///     it: every other bit, before, during and after, stays as the server has it.
 /// </summary>
 public static class LockPermissions
 {
     /// <summary>
-    ///     What a lock denies on a channel of this type: the voice set on voice and stage channels (KI-56), both sets on
-    ///     a category, whose overwrite reaches the text and voice channels synced to it, and the text set otherwise.
+    ///     What a lock denies on a channel of this type: the voice set on voice and stage channels, both sets on a
+    ///     category, whose overwrite reaches the text and voice channels synced to it, and the text set otherwise.
     /// </summary>
     [Pure]
     public static DiscordPermissions SetFor(DiscordChannelType type) => type switch
@@ -80,7 +80,7 @@ public static class LockPermissions
         _ => PermissionValues.LockPermissions
     };
 
-    /// <summary>The overwrite's lock bits, which the unlock puts back. Every other bit is left out: it isn't the lock's.</summary>
+    /// <summary>The overwrite's lock bits, which the unlock puts back. Every other bit is left out.</summary>
     [Pure]
     public static CapturedOverwrite Capture(Overwrite current, DiscordPermissions lockSet) =>
         new(new PreviouslyAllowedPermissions(ToBits(current.Allowed & lockSet)),
@@ -97,7 +97,7 @@ public static class LockPermissions
         new((current.Allowed & ~lockSet) | (before.AllowedPermissions & lockSet),
             (current.Denied & ~lockSet) | (before.DeniedPermissions & lockSet));
 
-    /// <summary>Already locked: setting it again would change nothing, so no request is sent.</summary>
+    /// <summary>Already locked: setting it again would change nothing.</summary>
     [Pure]
     public static bool IsLocked(Overwrite current, DiscordPermissions lockSet) => Locked(current, lockSet) == current;
 
@@ -107,24 +107,24 @@ public static class LockPermissions
         Restored(current, before, lockSet) == current;
 
     /// <summary>
-    ///     Discord checks the moderator only in the channel the command is run in, so without this a moderator of one
-    ///     channel could lock any other (M-4). Channel-level on purpose: channel moderators may lock their own.
+    ///     Whether the moderator may lock or unlock the target: true with Administrator or Manage Messages in the
+    ///     target channel itself.
     /// </summary>
     [Pure]
     public static bool ModeratorCan(DiscordPermissions inTarget) =>
         inTarget.HasPermission(DiscordPermission.Administrator)
         || inTarget.HasPermission(DiscordPermission.ManageMessages);
 
-    /// <summary>The moderator's refusal (M-4).</summary>
+    /// <summary>The moderator's refusal.</summary>
     [Pure]
     public static Forbidden ModeratorRefusal(ChannelId channel) =>
         new($"You need **Manage Messages** in <#{channel.Value}> to lock or unlock it.");
 
     /// <summary>
-    ///     The permission the bot lacks to lock or unlock the target, or None (spec 3.5, section 2.1, OQ-6). Discord:
-    ///     "Only permissions your bot has in the guild or parent channel (if applicable) can be allowed/denied (unless
-    ///     your bot has a MANAGE_ROLES overwrite in the channel)", and an administrator bypasses overwrites. A thread
-    ///     needs Manage Messages, since its lock deletes what's posted.
+    ///     The permission the bot lacks to lock or unlock the target, or None. An administrator lacks nothing.
+    ///     Otherwise the bot needs View Channel in the target; a thread then needs Manage Messages; a channel needs
+    ///     Manage Roles, and each lock bit in the server or the parent category unless the bot's own overwrites in the
+    ///     target allow Manage Roles.
     /// </summary>
     /// <param name="inTarget">The bot's permissions in the target, overwrites included.</param>
     /// <param name="inServer">The bot's permissions from its roles, with no channel's overwrites.</param>
@@ -155,8 +155,8 @@ public static class LockPermissions
     }
 
     /// <summary>
-    ///     The bot's refusal: the missing-permission reply and the guild issue (spec 1.4), naming the permission and
-    ///     <c>/Mutes Refresh</c>, which gives the bot what a lock needs on every channel (spec 3.5, section 2.7).
+    ///     The bot's refusal: the missing-permission reply and the guild issue, naming the permission and
+    ///     <c>/Mutes Refresh</c>, which gives the bot what a lock needs on every channel.
     /// </summary>
     [Pure]
     public static Forbidden BotRefusal(GuildId guild, ChannelId channel, DiscordPermission missing)
@@ -169,8 +169,8 @@ public static class LockPermissions
     }
 
     /// <summary>
-    ///     A permission's name as Discord's settings show it: "Manage Roles", "Send Messages in Threads". DSharpPlus's
-    ///     own names are the enum's ("ViewChannel"), so the ones a lock can name are spelled out; any other is split.
+    ///     A permission's name as Discord's settings show it: "Manage Roles", "Send Messages in Threads". The names a
+    ///     lock can report are spelled out; any other enum name is split into words.
     /// </summary>
     [Pure]
     public static string NameOf(DiscordPermission permission) => permission switch
@@ -188,8 +188,8 @@ public static class LockPermissions
     };
 
     /// <summary>
-    ///     The stored form of a lock's bits (MOD-14): built from the flags, not by parsing <c>ToString()</c>. Every lock
-    ///     bit is below 63, so it fits a <c>bigint</c>; anything higher is left out, as it can't be a lock bit.
+    ///     The stored form of a lock's bits, built from the flags. Bits from 63 up are left out, so the result fits a
+    ///     <c>bigint</c>.
     /// </summary>
     [Pure]
     public static long ToBits(DiscordPermissions permissions) =>
@@ -198,8 +198,7 @@ public static class LockPermissions
 }
 
 /// <summary>
-///     Where a text command points (spec 3.5, section 2.1.1): a channel the shell already holds, or an id the core
-///     looks up.
+///     Where a text command points: a channel the shell already holds, or an id the core looks up.
 /// </summary>
 public abstract record TargetInput
 {
@@ -215,12 +214,13 @@ public abstract record TargetInput
 }
 
 /// <summary>
-///     The text shapes of a channel (spec 3.5, section 2.1.1). Pure. Only the shape counts, never a name: DSharpPlus's
-///     own converter matches names ignoring case, which would turn a reason starting with "spam" into a lock of #spam.
+///     The text shapes of a channel: a mention, a link or a bare id. Pure. A channel name is never matched.
 /// </summary>
 public static partial class ChannelShape
 {
-    /// <summary>The channel's id when <paramref name="word" /> is a mention, a link to this server, or a bare id.</summary>
+    /// <summary>
+    ///     The channel's id when <paramref name="word" /> is a mention, a link to this server, or a bare id.
+    /// </summary>
     [Pure]
     public static Option<ChannelId> Parse(string word, GuildId guild)
     {
@@ -239,7 +239,6 @@ public static partial class ChannelShape
             ? new ChannelId(id)
             : None;
 
-    // A snowflake has 17 to 20 digits; a length has at most 6 (ModerationDuration.Parse), so the two can't be confused.
     [GeneratedRegex(@"^<#(\d{17,20})>$", RegexOptions.CultureInvariant)]
     private static partial Regex MentionPattern();
 
@@ -252,16 +251,12 @@ public static partial class ChannelShape
 }
 
 /// <summary>
-///     The overwrite <c>/Mutes Refresh</c> and <c>/Mutes Create</c> give the bot itself on each channel (spec 3.5,
-///     section 2.7, OQ-10). Pure.
+///     The overwrite <c>/Mutes Refresh</c> and <c>/Mutes Create</c> give the bot itself on each channel. Pure.
 /// </summary>
 public static class BotOverwrite
 {
     /// <summary>
-    ///     Manage Roles: Discord's exception, so the bot may deny Connect and Speak in a lock (and the mute role's
-    ///     overwrite) without holding them. View Channel: it sees what it locks. Send Messages, Embed Links and Add
-    ///     Reactions: a lock's @everyone deny applies to the bot too. Manage Messages: threads take their parent's
-    ///     overwrites, so a thread lock can delete.
+    ///     Manage Roles, View Channel, Send Messages, Embed Links, Add Reactions and Manage Messages.
     /// </summary>
     public static DiscordPermissions Allows =>
         new(DiscordPermission.ManageRoles, DiscordPermission.ViewChannel, DiscordPermission.SendMessages,

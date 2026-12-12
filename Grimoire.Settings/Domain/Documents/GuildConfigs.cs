@@ -12,9 +12,7 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>
-///     Which modules are on (C13): one document for all six, so the check every gated command and event makes reads
-///     one small document, and a disabled module's own document is never loaded. A missing flag is off. General has
-///     no flag: it is always on.
+///     Which modules are on: one document for all six. A missing flag is off. General has no flag: it is always on.
 /// </summary>
 public sealed record ModuleStates : ISettingsDocument<ModuleStates>
 {
@@ -143,7 +141,7 @@ public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>, I
     [JsonPropertyName("AutoPardonAfterSeconds")]
     public TimeSpan? AutoPardonAfter { get; init; }
 
-    /// <summary>The window a sin counts for, with the default for no setting or 0 (spec 3.6, DD-1).</summary>
+    /// <summary>The window a sin counts for, with the default for no setting or 0.</summary>
     [JsonIgnore]
     public AutoPardonWindow AutoPardon => AutoPardonWindow.Of(this.AutoPardonAfter);
 

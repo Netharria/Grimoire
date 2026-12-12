@@ -9,9 +9,8 @@
 namespace Grimoire.IntegrationTests;
 
 /// <summary>
-///     Sin rows for seeding the database through EF, for the tests of the readers that still use EF (/SinLog, /Publish,
-///     /UserInfo, until 3.6). The domain no longer makes a <see cref="Sin" /> (DD-4, spec 3.2); a test that needs one
-///     in the database builds the row here.
+///     Sin rows for seeding the database through EF. The domain doesn't make a <see cref="Sin" />; a test that needs
+///     one in the database builds the row here.
 /// </summary>
 internal static class SinRows
 {

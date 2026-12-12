@@ -19,7 +19,7 @@ using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-/// <summary>Spec 3.4, section 3.5's table, row by row.</summary>
+/// <summary>What /Unmute does in each case of a mute and the member's role.</summary>
 public sealed class UnmuteCaseTests
 {
     private static readonly Settings.Domain.Mute _mute = AMute(new ItemState.Active(At), At.AddHours(1));
@@ -36,7 +36,7 @@ public sealed class UnmuteCaseTests
     public void NoMute_NoRole_IsNotMuted() =>
         UnmuteCase.Of(None, Some(Muted()), None).ShouldBeOfType<UnmuteCase.NotMuted>();
 
-    /// <summary>MOD-115: a role added by hand still comes off.</summary>
+    /// <summary>A role added by hand still comes off.</summary>
     [Fact]
     public void NoMute_AMemberHoldingTheRole_TakesItOff() =>
         UnmuteCase.Of(None, Some(Muted()), Some(MuteRole)).ShouldBeOfType<UnmuteCase.RoleToTakeOff>().Mute.IsNone
@@ -57,13 +57,12 @@ public sealed class UnmuteCaseTests
     public void AMute_AnAbsentMember_EndsOnlyTheRecord(bool roleExists) =>
         UnmuteCase.Of(_mute, None, roleExists ? Some(MuteRole) : None).ShouldBeOfType<UnmuteCase.RecordOnly>();
 
-    /// <summary>MOD-118.</summary>
     [Fact]
     public void AMute_AMember_NoRoleLeft_IsExplained() =>
         UnmuteCase.Of(_mute, Some(Muted()), None).ShouldBeOfType<UnmuteCase.NoRoleLeft>();
 }
 
-/// <summary>The whole /Unmute effect (spec 3.4, section 2.2).</summary>
+/// <summary>The whole /Unmute effect.</summary>
 public sealed class UnmuteMemberTests
 {
     private const string Remove = "db Mutes.Remove";
@@ -99,7 +98,7 @@ public sealed class UnmuteMemberTests
             .ShouldBe("You have been unmuted in **Test Server** by <@30>");
     }
 
-    /// <summary>MOD-119: the mute stays, so the command can be run again.</summary>
+    /// <summary>The mute stays, so the command can be run again.</summary>
     [Fact]
     public async Task ARefusedRevoke_EndsNothing()
     {
@@ -126,7 +125,7 @@ public sealed class UnmuteMemberTests
         this._env.Journal.Entries.ShouldNotContain(Remove);
     }
 
-    /// <summary>MOD-116: the recorded role, not the newly configured one.</summary>
+    /// <summary>The recorded role, not the newly configured one.</summary>
     [Fact]
     public async Task TheRecordedRole_IsTheOneTakenOff()
     {
@@ -138,7 +137,6 @@ public sealed class UnmuteMemberTests
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(recorded);
     }
 
-    /// <summary>MOD-117.</summary>
     [Fact]
     public async Task ADeletedRecordedRole_FallsBackToTheConfiguredOne()
     {
@@ -147,7 +145,6 @@ public sealed class UnmuteMemberTests
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(MuteRole);
     }
 
-    /// <summary>MOD-118.</summary>
     [Fact]
     public async Task NoRoleLeft_ClearsTheMute_AndExplains()
     {

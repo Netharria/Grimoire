@@ -18,7 +18,7 @@ namespace Grimoire.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary>What happened when a mute's role was to be given (spec 3.4, section 3.4). Never a failure.</summary>
+/// <summary>What happened when a mute's role was to be given. Never a failure.</summary>
 public abstract record MuteApplication
 {
     private MuteApplication()
@@ -28,12 +28,12 @@ public abstract record MuteApplication
     /// <summary>The role is on. <paramref name="Activated" /> is false when the Active update itself failed.</summary>
     public sealed record Applied(DateTimeOffset At, bool Activated = true) : MuteApplication;
 
-    /// <summary>They aren't in the server: the mute applies if they rejoin before it ends (TD-4).</summary>
+    /// <summary>They aren't in the server: the mute applies if they rejoin before it ends.</summary>
     public sealed record AwaitingRejoin : MuteApplication;
 
     /// <summary>
     ///     Not applied yet; the processor retries. The error says why; <paramref name="Failure" /> is what a retry
-    ///     stores, None for an outage, which doesn't use up a try (TD-4).
+    ///     stores, None for an outage, which doesn't use up a try.
     /// </summary>
     public sealed record Queued(Error Error, Option<ItemFailure> Failure) : MuteApplication
     {
@@ -41,7 +41,7 @@ public abstract record MuteApplication
     }
 }
 
-/// <summary>What recording a mute unless one is in force came to (spec 3.7, section 3.6).</summary>
+/// <summary>What recording a mute unless one is in force came to.</summary>
 public abstract record MuteRecording
 {
     private MuteRecording()
@@ -51,11 +51,11 @@ public abstract record MuteRecording
     /// <summary>The sin and a Pending mute are written.</summary>
     public sealed record Recorded(Mute Mute) : MuteRecording;
 
-    /// <summary>The member already has a mute in force; nothing was written (spec 3.7, OQ-1).</summary>
+    /// <summary>The member already has a mute in force; nothing was written.</summary>
     public sealed record AlreadyMuted(Mute InForce) : MuteRecording;
 }
 
-/// <summary>What lifting an ended mute came to (spec 3.4, section 2.3).</summary>
+/// <summary>What lifting an ended mute came to.</summary>
 public abstract record LiftOutcome
 {
     private LiftOutcome()
@@ -72,7 +72,7 @@ public abstract record LiftOutcome
     public sealed record Failed(Error Error) : LiftOutcome;
 }
 
-/// <summary>What the processor does with a due mute (spec 3.4, section 3.4).</summary>
+/// <summary>What the processor does with a due mute.</summary>
 public abstract record MuteWork
 {
     private MuteWork()
@@ -97,10 +97,10 @@ public abstract record MuteWork
     };
 }
 
-/// <summary>Which role a mute gives or takes, and whether the bot can (spec 3.4). Pure.</summary>
+/// <summary>Which role a mute gives or takes, and whether the bot can. Pure.</summary>
 public static class MuteRoles
 {
-    /// <summary>The recorded role first, so a changed setting doesn't strand it (MOD-116, MOD-138), then the configured one.</summary>
+    /// <summary>The recorded role first, then the configured one, without duplicates.</summary>
     [Pure]
     public static Seq<RoleId> Candidates(Option<RoleId> recorded, Option<RoleId> configured) =>
         (recorded.ToSeq() + configured.ToSeq()).Distinct();
@@ -108,7 +108,7 @@ public static class MuteRoles
     [Pure]
     public static bool Holds(MemberSnapshot member, RoleId role) => member.Roles.Exists(held => held == role);
 
-    /// <summary>The reply's and the log's wording for a mute that isn't on yet (UX 2). None once it's applied.</summary>
+    /// <summary>The reply's and the log's wording for a mute that isn't on yet. None once it's applied.</summary>
     [Pure]
     public static Option<string> Status(MuteApplication application) => application switch
     {
@@ -118,7 +118,7 @@ public static class MuteRoles
         _ => throw new UnreachableException($"Unhandled mute application {application}.")
     };
 
-    /// <summary>Why the role couldn't be given or taken, from the error's case (DD-10: the error carries no wording).</summary>
+    /// <summary>Why the role couldn't be given or taken, worded from the error's case.</summary>
     [Pure]
     public static string Why(Error error) => error switch
     {
@@ -130,9 +130,8 @@ public static class MuteRoles
 }
 
 /// <summary>
-///     The one way to record, give and take a mute (spec 3.4, KI-55's order): record first, as Pending, then apply.
-///     Used by <c>/Mute</c>, the processor, the rejoin handler and the startup check, and by the spam filter from 3.7
-///     (Q35).
+///     The one way to record, give and take a mute: record first, as Pending, then apply. Used by <c>/Mute</c>, the
+///     processor, the rejoin handler, the startup check and the spam filter.
 /// </summary>
 public static class MuteActions<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -149,8 +148,8 @@ public static class MuteActions<RT>
 
     /// <summary>
     ///     The sin and a Pending mute, in one transaction, unless the member has a mute in force: that one stands and
-    ///     nothing is written (spec 3.7, OQ-1). Never replaces, so a System order never ends a moderator's mute. A
-    ///     mute that came into force during the transaction rolls it back, and is read again. Never retried.
+    ///     nothing is written. Never replaces, so a System order never ends a moderator's mute. A mute that came into
+    ///     force during the transaction rolls it back, and is read again. Never retried.
     /// </summary>
     public static Eff<RT, MuteRecording> RecordUnlessMuted(NewSin sin, MuteOrder order) =>
         Boundary<RT>.Attempt(Db<RT>.Transaction(MuteSql.RecordUnlessInForce(sin, order)))
@@ -164,8 +163,8 @@ public static class MuteActions<RT>
                     : Eff<RT, MuteRecording>.Fail(error)));
 
     /// <summary>
-    ///     The first of <paramref name="recorded" /> and <paramref name="configured" /> that still exists. A deleted role
-    ///     is skipped; any other failure (an outage) fails.
+    ///     The first of <paramref name="recorded" /> and <paramref name="configured" /> that still exists. A deleted
+    ///     role is skipped; any other failure (an outage) fails.
     /// </summary>
     public static Eff<RT, Option<RoleId>> ResolveRole(GuildId guild, Option<RoleId> recorded,
         Option<RoleId> configured) =>
@@ -177,8 +176,8 @@ public static class MuteActions<RT>
 
     /// <summary>
     ///     Finds the member and the role, then <see cref="Give" />s it. Never fails: an absent member is
-    ///     <see cref="MuteApplication.AwaitingRejoin" />, and any other failure is <see cref="MuteApplication.Queued" />,
-    ///     which the processor retries. Shutdown still stops it.
+    ///     <see cref="MuteApplication.AwaitingRejoin" />, and any other failure is
+    ///     <see cref="MuteApplication.Queued" />, which the processor retries. Shutdown still stops it.
     /// </summary>
     public static Eff<RT, MuteApplication> Apply(Mute mute, Option<RoleId> configured, string auditReason) =>
         Settled(
@@ -195,8 +194,8 @@ public static class MuteActions<RT>
             select application);
 
     /// <summary>
-    ///     Gives <paramref name="member" /> the role and, for a Pending mute, makes it Active (TD-1). For callers that
-    ///     already hold the member and the role, as <c>/Mute</c> does. Never fails, as <see cref="Apply" />.
+    ///     Gives <paramref name="member" /> the role and, for a Pending mute, makes it Active. For callers that already
+    ///     hold the member and the role, as <c>/Mute</c> does. Never fails, as <see cref="Apply" />.
     /// </summary>
     public static Eff<RT, MuteApplication> Give(Mute mute, MemberSnapshot member, RoleId role, string auditReason) =>
         Settled(
@@ -208,8 +207,7 @@ public static class MuteActions<RT>
             select (MuteApplication)new MuteApplication.Applied(at, activated));
 
     /// <summary>
-    ///     A Pending mute becomes Active; an Active one (a rejoin) has nothing to activate. Its own method, not a
-    ///     conditional in the query, so the query's <c>SelectMany</c> overload is plain to Rider as well as Roslyn.
+    ///     A Pending mute becomes Active; an Active one (a rejoin) has nothing to activate and counts as activated.
     /// </summary>
     private static Eff<RT, bool> ActivateIfPending(Mute mute, DateTimeOffset at) =>
         mute.State is ItemState.Pending ? Activate(mute, at) : Eff<RT, bool>.Pure(true);
@@ -222,13 +220,11 @@ public static class MuteActions<RT>
         Settled(
             from member in Discord<RT>.FindMember(mute.GuildId, mute.UserId)
             from outcome in member.Match(
-                // OQ-2: they have no roles to take off, and the mute is over anyway.
                 None: () => Eff<RT, LiftOutcome>.Pure(new LiftOutcome.NothingToLift(ItemFailure.TargetGone)),
                 Some: present =>
                     from role in ResolveRole(mute.GuildId, Optional(mute.MuteRoleId), configured)
                     from lifted in role.Match(
                         None: () => Eff<RT, LiftOutcome>.Pure(new LiftOutcome.NothingToLift(ItemFailure.RoleGone)),
-                        // A moderator may already have taken the role off by hand (MOD-126).
                         Some: found => MuteRoles.Holds(present, found)
                             ? Discord<RT>.RevokeRole(mute.GuildId, mute.UserId, found, Some("Mute expired"))
                                 .Map(_ => (LiftOutcome)new LiftOutcome.Lifted(present))
@@ -238,8 +234,9 @@ public static class MuteActions<RT>
             error => new LiftOutcome.Failed(error));
 
     /// <summary>
-    ///     The role is on, so a failed update doesn't undo the mute: the row stays Pending, and the processor gives the
-    ///     role again (a no-op) and activates it.
+    ///     Marks the mute Active, true when that worked. A failed update is logged as a warning and returns false: the
+    ///     row stays Pending, and the processor gives the role again (a no-op) and activates it. Fails only at
+    ///     shutdown.
     /// </summary>
     private static Eff<RT, bool> Activate(Mute mute, DateTimeOffset at) =>
         Boundary<RT>.Attempt(Db<RT>.Execute(MuteSql.Activate(mute.SinId, at)))
@@ -258,6 +255,6 @@ public static class MuteActions<RT>
     private static Eff<RT, A> Settled<A>(Eff<RT, A> work, Func<Error, A> settle) =>
         OutboxSteps<RT>.Settled(work, settle);
 
-    /// <summary>Fails with <paramref name="error" /> at shutdown, so a stopping bot doesn't record a false failure.</summary>
+    /// <summary>Fails with <paramref name="error" /> at shutdown; succeeds otherwise.</summary>
     private static Eff<RT, Unit> Rethrow<A>(Error error) => OutboxSteps<RT>.RethrowAtShutdown(error);
 }

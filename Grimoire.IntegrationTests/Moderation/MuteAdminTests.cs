@@ -15,10 +15,9 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Mutes</c> View, Set, Create and Refresh, cases MOD-69 to MOD-89 in
-///     <c>docs/testing/02-moderation-actions.md</c>. After a public defer, each progress reply edits the same original
-///     response, so tests read the sequence of edits. The diagnostics follow-up's contents are in A-20, and MOD-89
-///     (two guilds) in A-35.
+///     <c>/Mutes</c> View, Set, Create and Refresh. After a public defer, each progress reply edits the same original
+///     response, so tests read the sequence of edits. The diagnostics follow-up's contents are in
+///     <c>DiagnosticsFindingsTests</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -49,9 +48,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── View ──────────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-69.</summary>
     [Fact]
     public async Task View_WithNothingConfigured_ShowsNoneForBoth_Ephemerally()
     {
@@ -64,7 +60,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-70, MOD-71 and MOD-76: the gate is Manage Guild, with owner and Administrator bypasses.</summary>
+    /// <summary>The gate is Manage Guild, with owner and Administrator bypasses.</summary>
     [Theory]
     [InlineData("mod", "view", false)]
     [InlineData("mod", "set", false)]
@@ -84,7 +80,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone.ShouldBeTrue();
     }
 
-    /// <summary>MOD-72.</summary>
     [Fact]
     public async Task Mutes_WithModerationDisabled_IsRefused()
     {
@@ -93,7 +88,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.MutesAsync(this.Guild.Admin, "view")).Description.ShouldBe("This module is disabled in this server.");
     }
 
-    /// <summary>MOD-74.</summary>
     [Fact]
     public async Task View_ShowsTheConfiguredRole()
     {
@@ -103,7 +97,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         Field((await this.MutesAsync(this.Guild.Admin, "view")).Embed!, "Mute Role").ShouldBe($"<@&{roleId}>");
     }
 
-    /// <summary>MOD-78: a configured role deleted in Discord shows as None.</summary>
+    /// <summary>A configured role deleted in Discord shows as None.</summary>
     [Fact]
     public async Task View_WithTheConfiguredRoleDeleted_ShowsNone()
     {
@@ -116,7 +110,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         mutesRole.ShouldBe("None");
     }
 
-    /// <summary>KI-14 area: an active mute should be listed.</summary>
+    /// <summary>An active mute is listed.</summary>
     [Fact]
     public async Task View_ListsMutedMembers()
     {
@@ -125,7 +119,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.MutesAsync(this.Guild.Admin, "view")).Description.ShouldBe($"**Muted Users**\n{this.Guild.User1.MemberMention}");
     }
 
-    /// <summary>MOD-141: a mute past its end time is only waiting for the expiry task.</summary>
+    /// <summary>A mute past its end time is only waiting for the expiry task.</summary>
     [Fact]
     public async Task View_LeavesOutExpiredMutes()
     {
@@ -134,7 +128,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.MutesAsync(this.Guild.Admin, "view")).Description.ShouldBe("**Muted Users**\nNone");
     }
 
-    /// <summary>MOD-142: someone who left is still muted, and comes back muted.</summary>
+    /// <summary>Someone who left is still muted, and comes back muted.</summary>
     [Fact]
     public async Task View_ShowsMembersWhoLeftById()
     {
@@ -144,7 +138,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.MutesAsync(this.Guild.Admin, "view")).Description.ShouldBe($"**Muted Users**\n`{left}` (left the server)");
     }
 
-    /// <summary>MOD-143: a long list is paged, every user listed, instead of cut off with "too many to list".</summary>
+    /// <summary>A long list is paged, with every user listed.</summary>
     [Fact]
     public async Task View_PagesALongList()
     {
@@ -169,9 +163,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         await settingsContext.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    // ── Set ───────────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-73.</summary>
     [Fact]
     public async Task Set_SavesTheRoleAndLogsIt()
     {
@@ -186,7 +177,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             == $"{this.Guild.Admin.MemberMention} updated the mute role to <@&{roleId}>");
     }
 
-    /// <summary>MOD-75: a role the bot can't give to anyone would break every later mute.</summary>
+    /// <summary>A role the bot can't give to anyone is refused.</summary>
     [Theory]
     [InlineData("everyone", "@everyone can't be the mute role.")]
     [InlineData("higher", null)]
@@ -201,7 +192,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone.ShouldBeTrue();
     }
 
-    /// <summary>MOD-77 and MOD-88: every subcommand needs the bot to hold Manage Roles.</summary>
+    /// <summary>Every subcommand needs the bot to hold Manage Roles.</summary>
     [Theory]
     [InlineData("set")]
     [InlineData("create")]
@@ -223,10 +214,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             .ShouldBe(0);
     }
 
-    // ── Create ────────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-79 and MOD-80: the role, the setting, the overwrites on each channel type, the log and diagnostics.</summary>
-    /// <remarks>Cases: DIAG-80.</remarks>
+    /// <summary>The role, the setting, the overwrites on each channel type, the log and diagnostics.</summary>
     [Fact]
     public async Task Create_MakesTheRole_SavesIt_DeniesEachChannel_AndFollowsUpWithDiagnostics()
     {
@@ -257,7 +245,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             == $"{this.Guild.Admin.MemberMention} created <@&{roleId}> to use as a mute role.");
     }
 
-    /// <summary>MOD-81: a channel the bot can't see should be listed, without failing the whole command.</summary>
+    /// <summary>A channel the bot can't see is listed, without failing the whole command.</summary>
     [Fact]
     public async Task Create_ListsChannelsItCouldNotSet()
     {
@@ -274,7 +262,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsSome.ShouldBeTrue();
     }
 
-    /// <summary>MOD-83: a second Create keeps the configured role and points at Refresh.</summary>
+    /// <summary>A second Create keeps the configured role and points at Refresh.</summary>
     [Fact]
     public async Task Create_WithARoleAlreadyConfigured_KeepsItAndSaysToRefresh()
     {
@@ -292,9 +280,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     private int RolesCreated()
         => this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path.EndsWith("/roles", StringComparison.Ordinal));
 
-    // ── Refresh ───────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-84 and MOD-85.</summary>
     [Theory]
     [InlineData(false, "No mute role is configured.")]
     [InlineData(true, "Could not find configured mute role.")]
@@ -311,7 +296,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.MutesAsync(this.Guild.Admin, "refresh")).Description.ShouldBe(expected);
     }
 
-    /// <summary>MOD-82 and MOD-86: Refresh fixes an existing overwrite, keeps unrelated bits, and covers new channels.</summary>
+    /// <summary>Refresh fixes an existing overwrite, keeps unrelated bits, and covers new channels.</summary>
     [Fact]
     public async Task Refresh_FixesExistingOverwrites_AndKeepsUnrelatedBits()
     {

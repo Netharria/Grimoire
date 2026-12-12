@@ -15,7 +15,7 @@ using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Discord;
 
-/// <summary>Spec 1.4, section 3.5: one test per row of the error table.</summary>
+/// <summary>How each Discord failure is read into an error, one test per case.</summary>
 public sealed class DiscordErrorsTests
 {
     private static readonly GuildId _guild = new(10);
@@ -260,9 +260,6 @@ public sealed class DiscordErrorsTests
         delays.Sum().ShouldBeLessThan(4000);
         delays.ShouldNotBe([500d, 1000d, 2000d]);
     }
-
-    // DiscordFailure.Read, against DSharpPlus's real exceptions. Their constructors are internal, so they're built by
-    // reflection: if a DSharpPlus upgrade changes them, these fail first.
 
     [Fact]
     public void Read_TakesTheStatusAndCode_FromTheBody()

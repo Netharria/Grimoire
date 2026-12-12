@@ -16,9 +16,9 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Features.Shared.PluralKit;
 
 /// <summary>
-///     The delete log's use of PluralKit (spec 1.5, section 2.2). The lookup is optional: whatever goes wrong, the
-///     delete is still logged (I-3), so a failure is logged by its problem and answered as
-///     <see cref="ProxyLookup.NotProxied" />. Only cancellation gets through.
+///     The delete log's use of PluralKit. A failure is logged by its problem and answered as
+///     <see cref="ProxyLookup.NotProxied" />, and refused, unexpected and unclassified failures also raise a warning
+///     alert. Only cancellation gets through.
 /// </summary>
 public static class DeletedMessageLookup<RT>
     where RT : Has<Eff<RT>, IPluralKitIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>,
@@ -48,7 +48,6 @@ public static class DeletedMessageLookup<RT>
                 _ => LogLevel.Warning
             },
             () => LogLevel.Error);
-        // A refusal or a bug won't fix itself, so someone is told; the daily warning report collects repeats.
         var alert = problem.Match(found => found is PluralKitProblem.Refused or PluralKitProblem.Unexpected, true);
 
         return from _ in Log<RT>.Write(new LogEntry(level, Category,

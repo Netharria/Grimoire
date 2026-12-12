@@ -17,10 +17,9 @@ using Serilog.Events;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Urgent alerts and the daily report beyond <see cref="AlertTests" /> (backlog A-49), sections A and B of
-///     <c>docs/testing/08-alerts-health.md</c>. Urgent alerts go to <c>#general</c>, the report to <c>#news</c>. The
-///     restart cases dispose the bot and start a new one on the same database and the same manual clock. Failed posts
-///     are 403s, never timeouts, because of KI-54.
+///     Urgent alerts and the daily report beyond <see cref="AlertTests" />. Urgent alerts go to <c>#general</c>, the
+///     report to <c>#news</c>. The restart cases dispose the bot and start a new one on the same database and the same
+///     manual clock. Failed posts are 403s, never timeouts.
 /// </summary>
 [Collection("Test collection")]
 public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -62,9 +61,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         });
     }
 
-    // ── A. Urgent alerts ──────────────────────────────────────────────────────
-
-    /// <summary>ALRT-02: a command that fails raises an urgent alert naming the command and the guild.</summary>
+    /// <summary>A command that fails raises an urgent alert naming the command and the guild.</summary>
     [Fact]
     public async Task ACommandThatFails_RaisesAnUrgentAlert_WithTheCommandAndGuild()
     {
@@ -90,7 +87,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         }
     }
 
-    /// <summary>ALRT-08: an urgent channel that no longer exists should say so in the log. KI-92.</summary>
+    /// <summary>An urgent channel that no longer exists should say so in the log.</summary>
     [Fact(Skip = "Fails: AlertService returns quietly when the urgent channel can't be found, so the alert is lost with nothing logged. KI-92")]
     public async Task AMissingUrgentChannel_IsLogged()
     {
@@ -105,7 +102,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this.WarningLogCount().ShouldBeGreaterThan(warningsBefore, "the lost alert should be logged");
     }
 
-    /// <summary>ALRT-09: an urgent post Discord refuses is logged as an error, and nothing alerts about the alert.</summary>
+    /// <summary>An urgent post Discord refuses is logged as an error, and nothing alerts about the alert.</summary>
     [Fact]
     public async Task AnUrgentPostThatIsRefused_IsLogged_AndNotAlertedAbout()
     {
@@ -122,7 +119,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(1, "only the refused post, with no alert about it");
     }
 
-    /// <summary>ALRT-09: after a refused post, the next repeat should be posted, not held back by the cooldown. KI-91.</summary>
+    /// <summary>After a refused post, the next repeat should be posted, not held back by the cooldown.</summary>
     [Fact(Skip = "Fails: AlertService takes the cooldown before posting, so a refused post holds back repeats for five minutes. KI-91")]
     public async Task AfterARefusedPost_TheNextRepeatIsPosted()
     {
@@ -137,7 +134,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.PostedWithinAsync(this.Guild.General, "retried", TimeSpan.FromSeconds(5))).ShouldBeTrue();
     }
 
-    /// <summary>ALRT-10: the cooldown is in memory, so after a restart the same problem posts at once with no count.</summary>
+    /// <summary>The cooldown is in memory, so after a restart the same problem posts at once with no count.</summary>
     [Fact]
     public async Task AfterARestart_TheCooldownStartsEmpty()
     {
@@ -153,7 +150,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe($"**[URGENT]** TestAlert `disc` (guild {this.Guild.Id})\nafter");
     }
 
-    /// <summary>ALRT-13: when the queue holds 256 alerts, new ones are dropped; the queued ones still go through.</summary>
+    /// <summary>When the queue holds 256 alerts, new ones are dropped; the queued ones still go through.</summary>
     [Fact]
     public async Task AFullQueue_DropsNewAlerts_AndKeepsTheQueuedOnes()
     {
@@ -170,7 +167,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().Count.ShouldBe(256, "the ten over capacity were dropped");
     }
 
-    /// <summary>ALRT-13: each dropped alert should log the "Dropped alert" warning. KI-110.</summary>
+    /// <summary>Each dropped alert should log the "Dropped alert" warning.</summary>
     [Fact(Skip = "Fails: with BoundedChannelFullMode.DropWrite, TryWrite returns true and drops the alert, so the drop warning is never logged. KI-110")]
     public async Task AFullQueue_LogsEachDroppedAlert()
     {
@@ -204,9 +201,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         return release;
     }
 
-    // ── B. Warnings and the daily report ──────────────────────────────────────
-
-    /// <summary>ALRT-21, 22: repeats in two guilds add to one row, and the report shows the count and both guilds.</summary>
+    /// <summary>Repeats in two guilds add to one row, and the report shows the count and both guilds.</summary>
     [Fact]
     public async Task RepeatsInTwoGuilds_AddToOneRow_AndTheReportShowsBoth()
     {
@@ -239,7 +234,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>ALRT-25: a report with more than 15 types shows 15 and says how many more are in the file.</summary>
+    /// <summary>A report with more than 15 types shows 15 and says how many more are in the file.</summary>
     [Fact]
     public async Task ALongReport_SaysHowManyMoreAreInTheFile()
     {
@@ -257,7 +252,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     ALRT-26: without a warning channel the day is still marked done. The once-a-day pruning shows it: a row
+    ///     Without a warning channel the day is still marked done. The once-a-day pruning shows it: a row
     ///     past retention survives a second tick the same day and is deleted on the next day's tick.
     /// </summary>
     [Fact]
@@ -283,7 +278,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.OccurrencesAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>ALRT-27: a warning channel that no longer exists posts nothing; the rows stay open and it is retried each tick.</summary>
+    /// <summary>A warning channel that no longer exists posts nothing; the rows stay open and it is retried each tick.</summary>
     [Fact]
     public async Task AMissingWarningChannel_KeepsRowsOpen_AndIsRetried()
     {
@@ -300,7 +295,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.PostedWithinAsync(null, "Daily warning report", _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>ALRT-27: a missing warning channel should say so in the log. KI-92.</summary>
+    /// <summary>A missing warning channel should say so in the log.</summary>
     [Fact(Skip = "Fails: DailyWarningReportService returns quietly when the warning channel can't be found, every tick, with nothing logged. KI-92")]
     public async Task AMissingWarningChannel_IsLogged()
     {
@@ -315,8 +310,8 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     ALRT-28, in part: a warning channel Discord refuses makes each tick fail, and the rows stay open. The urgent
-    ///     alert after three failed ticks comes from the real timer loop, which <c>RunBackgroundTickAsync</c> bypasses.
+    ///     A warning channel Discord refuses makes each tick fail, and the rows stay open. The urgent alert after three
+    ///     failed ticks is not checked: it comes from the real timer loop, which <c>RunBackgroundTickAsync</c> bypasses.
     /// </summary>
     [Fact]
     public async Task ARefusedWarningChannel_FailsEachTick_AndKeepsRowsOpen()
@@ -337,7 +332,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
     }
 
-    /// <summary>ALRT-29: a flushed warning survives a restart and is in the report.</summary>
+    /// <summary>A flushed warning survives a restart and is in the report.</summary>
     [Fact]
     public async Task AFlushedWarning_SurvivesARestart()
     {
@@ -351,7 +346,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldStartWith("**1×** TestWarning (before restart)");
     }
 
-    /// <summary>ALRT-30: a warning not yet flushed when the bot stops should still be in the next report. KI-94.</summary>
+    /// <summary>A warning not yet flushed when the bot stops should still be in the next report.</summary>
     [Fact(Skip = "Fails: nothing flushes the warning buffer on shutdown, so warnings from the last 30 seconds are lost. KI-94")]
     public async Task AnUnflushedWarning_SurvivesACleanRestart()
     {
@@ -364,7 +359,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().AlertType.ShouldBe("TestWarning (before restart)");
     }
 
-    /// <summary>ALRT-31: after today's report, a restart should not post a second report the same day. KI-95.</summary>
+    /// <summary>After today's report, a restart should not post a second report the same day.</summary>
     [Fact(Skip = "Fails: the reported-today date is kept in memory, so a restart posts a second report the same day. KI-95")]
     public async Task AfterTodaysReport_ARestartDoesNotPostASecondOne()
     {
@@ -382,8 +377,6 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.PostedWithinAsync(this.Guild.Announcements, "Daily warning report", _nothingHappensWindow)).ShouldBeFalse();
         (await this.OccurrencesAsync()).Single(row => row.AlertType == "TestWarning (second)").ReportedAt.ShouldBeNull();
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private static Alert Urgent(string discriminator, string message) => new()
     {

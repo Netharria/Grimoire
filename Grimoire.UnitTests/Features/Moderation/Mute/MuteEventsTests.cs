@@ -21,7 +21,7 @@ namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary>A member joins (spec 3.4, section 2.4): leaving and rejoining doesn't escape a mute.</summary>
+/// <summary>A member joins: leaving and rejoining doesn't escape a mute.</summary>
 public sealed class MuteRejoinedTests
 {
     private const string InForce = "db Mutes.InForce";
@@ -38,7 +38,7 @@ public sealed class MuteRejoinedTests
         return this._env.Run(MuteRejoined<GrimoireRuntime>.Handle(Guild, Target));
     }
 
-    /// <summary>MOD-128: the role is back; the mute stays as it was.</summary>
+    /// <summary>The role is back; the mute stays as it was.</summary>
     [Fact]
     public async Task AnActiveMute_GivesTheRoleBack()
     {
@@ -53,7 +53,7 @@ public sealed class MuteRejoinedTests
             && count.Tags.Find(TelemetryNames.MuteVia) == Some((object)"rejoin"));
     }
 
-    /// <summary>TD-4: a mute waiting for them applies now.</summary>
+    /// <summary>A mute waiting for them applies now.</summary>
     [Fact]
     public async Task APendingMute_IsAppliedAndActivated()
     {
@@ -65,7 +65,7 @@ public sealed class MuteRejoinedTests
             .ShouldBe("Mute on <@40> is now in force.");
     }
 
-    /// <summary>MOD-129, MOD-130: past its end, it's the processor's to close.</summary>
+    /// <summary>Past its end, it's the processor's to close.</summary>
     [Fact]
     public async Task AMutePastItsEnd_GivesNothing()
     {
@@ -90,7 +90,7 @@ public sealed class MuteRejoinedTests
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-133, MOD-10: the gate comes before the query.</summary>
+    /// <summary>The gate comes before the query.</summary>
     [Fact]
     public async Task ModerationOff_DoesntEvenLook()
     {
@@ -101,7 +101,6 @@ public sealed class MuteRejoinedTests
         this._env.Journal.Entries.ShouldNotContain(InForce);
     }
 
-    /// <summary>MOD-132.</summary>
     [Fact]
     public async Task ADeletedRecordedRole_GivesTheConfiguredOne()
     {
@@ -140,7 +139,7 @@ public sealed class MuteRejoinedTests
     }
 }
 
-/// <summary>The startup check (spec 3.4, section 2.5).</summary>
+/// <summary>The startup check.</summary>
 public sealed class MuteRestoreTests
 {
     private static readonly UserId _other = new(41);

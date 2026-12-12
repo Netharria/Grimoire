@@ -13,7 +13,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.UnitTests.Functional.Fakes;
 
 /// <summary>
-///     The thread lock index over the live one (spec 3.5), with every call in the shared <see cref="Journal" /> as
+///     The thread lock index over the live one, with every call in the shared <see cref="Journal" /> as
 ///     <c>index Name</c>. <see cref="Has" /> loads a guild without a query.
 /// </summary>
 public sealed class FakeThreadLocks(Journal journal) : IThreadLockIO

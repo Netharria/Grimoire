@@ -13,12 +13,12 @@ public static class AlertMessageFormatter
 {
     private const int DiscordMessageLimit = 2000;
 
-    /// <summary>The setting holding a Grimoire link with <c>{traceId}</c> in it (spec 1.6, OQ-9).</summary>
+    /// <summary>The setting holding a trace link with <c>{traceId}</c> in it.</summary>
     public const string TraceUrlSetting = "telemetryTraceUrl";
 
     /// <summary>
     ///     "[View trace](&lt;url&gt;)" for an alert that carries a trace id, when a trace link is configured. A random
-    ///     error id (raised outside any span) isn't a trace, so it gets no link.
+    ///     error id (raised outside any span) gets no link.
     /// </summary>
     public static string? TraceLink(Alert alert, string? traceUrlTemplate) =>
         alert.TraceId is { Length: 32 } traceId && !string.IsNullOrWhiteSpace(traceUrlTemplate)

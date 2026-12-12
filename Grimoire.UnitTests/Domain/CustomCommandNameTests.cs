@@ -11,8 +11,6 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class CustomCommandNameTests
 {
-    // ── Null / empty / whitespace ─────────────────────────────────────────────
-
     [Fact]
     public void Create_Null_IsInvalidWithCorrectMessage()
     {
@@ -31,8 +29,6 @@ public sealed class CustomCommandNameTests
         => CustomCommandName.Create("   ")
             .ShouldFail().ShouldBeOfType<Invalid>();
 
-    // ── Internal spaces ───────────────────────────────────────────────────────
-
     [Fact]
     public void Create_ContainsInternalSpace_IsInvalidWithCorrectMessage()
     {
@@ -43,11 +39,8 @@ public sealed class CustomCommandNameTests
 
     [Fact]
     public void Create_LeadingAndTrailingSpacesAroundSpacedName_IsInvalidAfterTrim()
-        // After trimming "  a b  " becomes "a b", which still has an internal space.
         => CustomCommandName.Create("  a b  ")
             .ShouldFail().ShouldBeOfType<Invalid>();
-
-    // ── Length ────────────────────────────────────────────────────────────────
 
     [Fact]
     public void Create_ExactlyMaxLength_IsValid()
@@ -61,8 +54,6 @@ public sealed class CustomCommandNameTests
         result.ShouldFail()
             .ShouldBeOfType<Invalid>().Message.ShouldBe("A command name cannot be more than 24 characters in length.");
     }
-
-    // ── Happy paths ───────────────────────────────────────────────────────────
 
     [Fact]
     public void Create_ValidName_SucceedsWithTrimmedValue()

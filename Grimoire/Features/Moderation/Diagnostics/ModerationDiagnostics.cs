@@ -60,6 +60,9 @@ public static class ModerationDiagnostics
             yield return new GuildFinding(GuildFindingKind.BotMissingManageChannels);
     }
 
+    /// <summary>
+    ///     The channel's mute findings. When the mute role alone leaves the channel usable, that is the one finding.
+    /// </summary>
     private static IEnumerable<ChannelFinding> CheckMutes(GuildSnapshot guild, ChannelSnapshot channel,
         IReadOnlyList<RoleSnapshot> candidates, bool muteRoleExists, IReadOnlySet<ulong> ignoredMemberIds)
     {
@@ -70,7 +73,6 @@ public static class ModerationDiagnostics
 
         if (EffectivePermissions.For(guild.Roles, guild.GuildId, channel, muted).HasAnyPermission(relevant))
         {
-            // Every other role would leak too, so one finding is enough.
             yield return new ChannelFinding(channel, ChannelFindingKind.MuteRoleNotDenied, []);
             yield break;
         }
@@ -88,10 +90,12 @@ public static class ModerationDiagnostics
             yield return new ChannelFinding(channel, ChannelFindingKind.MemberCanSpeakWhenMuted, leakingMembers);
     }
 
+    /// <summary>
+    ///     The channel's lock findings; none for a channel <c>/Lock</c> refuses, such as a media channel.
+    /// </summary>
     private static IEnumerable<ChannelFinding> CheckLocks(GuildSnapshot guild, ChannelSnapshot channel,
         IReadOnlyList<RoleSnapshot> candidates, IReadOnlySet<ulong> ignoredMemberIds)
     {
-        // Media channels can't be locked: /Lock refuses them.
         if (!channel.CanBeLocked) yield break;
 
         if (!channel.BotCanManage)
@@ -139,7 +143,9 @@ public static class ModerationDiagnostics
     private static DiscordPermissions RelevantPermissions(ChannelSnapshot channel)
         => channel.Kind is ChannelKind.Text ? PermissionValues.LockPermissions : PermissionValues.VoiceLockPermissions;
 
-    // Administrator implies every permission.
+    /// <summary>
+    ///     Whether <paramref name="permissions" /> include <paramref name="permission" />; Administrator includes all.
+    /// </summary>
     private static bool HasPermission(DiscordPermissions permissions, DiscordPermission permission)
         => permissions.HasPermission(DiscordPermission.Administrator) || permissions.HasPermission(permission);
 }

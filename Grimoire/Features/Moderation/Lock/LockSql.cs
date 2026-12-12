@@ -14,10 +14,10 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>
-///     The channel and thread lock statements (spec 3.5, section 6.2). Pure: each builds a <see cref="Sql" /> value.
-///     Every transition names the states it moves from, so it only moves forward (TD-1), and a lost race updates no
-///     row instead of raising. A lock's key is its guild, channel and set time, so the single-row statements name all
-///     three, with the set time as stored (to the microsecond).
+///     The channel and thread lock statements. Pure: each builds a <see cref="Sql" /> value. Every transition names the
+///     states it moves from: it only moves forward, and a lost race updates no row and raises nothing. A lock's key is
+///     its guild, channel and set time, so the single-row statements name all three, with the set time as stored (to
+///     the microsecond).
 /// </summary>
 public static class LockSql
 {
@@ -49,7 +49,7 @@ public static class LockSql
 
     /// <summary>
     ///     The processor's channel work: Pending locks past their lease or retry time, and locks in force past their
-    ///     end, in the bot's guilds (MOD-6 step 2). IX_ChannelLocks_EndTime's partial scan covers only what's in force.
+    ///     end, in the bot's guilds, by end time.
     /// </summary>
     public static Sql ChannelDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
         Sql.Read(ChannelDueName, $"""
@@ -63,7 +63,7 @@ public static class LockSql
             LIMIT @Limit
             """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
 
-    /// <summary>Thread locks past their end, in the bot's guilds. A thread lock is never Pending (OQ-1).</summary>
+    /// <summary>Thread locks past their end, in the bot's guilds. A thread lock is never Pending.</summary>
     public static Sql ThreadDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
         Sql.Read(ThreadDueName, $"""
             SELECT {ItemColumns}
@@ -73,7 +73,7 @@ public static class LockSql
             LIMIT @Limit
             """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
 
-    /// <summary>The channel's lock in force, if any (IX_ChannelLocks_InForce).</summary>
+    /// <summary>The channel's lock in force, if any.</summary>
     public static Sql ChannelInForce(GuildId guild, ChannelId channel) =>
         Sql.Read(ChannelInForceName, $"""
             SELECT {ChannelColumns}
@@ -81,7 +81,7 @@ public static class LockSql
             WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "State" IN ('Pending', 'Active')
             """, new { Guild = guild, Channel = channel });
 
-    /// <summary>The thread's lock in force, if any (IX_ThreadLocks_InForce).</summary>
+    /// <summary>The thread's lock in force, if any.</summary>
     public static Sql ThreadInForce(GuildId guild, ChannelId thread) =>
         Sql.Read(ThreadInForceName, $"""
             SELECT {ItemColumns}
@@ -89,7 +89,9 @@ public static class LockSql
             WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "State" IN ('Pending', 'Active')
             """, new { Guild = guild, Channel = thread });
 
-    /// <summary>The channel's newest lock, whatever its state: <c>/Unlock</c> finishes an expiry that gave up (OQ-7).</summary>
+    /// <summary>
+    ///     The channel's newest lock, whatever its state: <c>/Unlock</c> finishes an expiry that gave up.
+    /// </summary>
     public static Sql ChannelLatest(GuildId guild, ChannelId channel) =>
         Sql.Read(ChannelLatestName, $"""
             SELECT {ChannelColumns}
@@ -99,7 +101,7 @@ public static class LockSql
             LIMIT 1
             """, new { Guild = guild, Channel = channel });
 
-    /// <summary>The guild's locked threads and when each lock ends: the index's load (spec 3.5, section 3.6).</summary>
+    /// <summary>The guild's locked threads and when each lock ends: the index's load.</summary>
     public static Sql ThreadsInForce(GuildId guild, DateTimeOffset now) =>
         Sql.Read(ThreadsInForceName, """
             SELECT "ChannelId", "EndTime"
@@ -108,10 +110,10 @@ public static class LockSql
             """, new { Guild = guild, Now = now });
 
     /// <summary>
-    ///     Records a channel lock in one transaction (spec 3.5, section 2.1): the lock in force on the channel is
-    ///     replaced (Removed, by this lock's moderator, at its time), and the new one is inserted Pending, leased to
-    ///     the command so the processor leaves the first try to it. The new lock keeps the replaced one's captured
-    ///     overwrite (MOD-151), so an unlock after two locks restores the state from before the first. Never retried.
+    ///     Records a channel lock in one transaction: the lock in force on the channel is replaced (Removed, by this
+    ///     lock's moderator, at its time), and the new one is inserted Pending, leased to the command so the processor
+    ///     leaves the first try to it. The new lock keeps the replaced one's captured overwrite, so an unlock after two
+    ///     locks restores the state from before the first. Never retried.
     /// </summary>
     public static Func<IDatabaseSession, IO<ChannelLock>> RecordChannel(NewChannelLock channelLock) =>
         session =>
@@ -126,7 +128,9 @@ public static class LockSql
             from _ in session.Execute(InsertChannel(kept))
             select RecordedChannel(kept);
 
-    /// <summary>Records a thread lock in one transaction: the thread's lock in force replaced, the new one Active.</summary>
+    /// <summary>
+    ///     Records a thread lock in one transaction: the thread's lock in force replaced, the new one Active.
+    /// </summary>
     public static Func<IDatabaseSession, IO<ThreadLock>> RecordThread(NewThreadLock threadLock) =>
         session =>
             from _ in session.Execute(ReplaceThread(threadLock.Order))
@@ -168,7 +172,7 @@ public static class LockSql
             WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "State" IN ('Pending', 'Active')
             """, new { order.Guild, order.Channel, order.SetAt, order.SetBy });
 
-    /// <summary>A thread lock is Active from its commit: nothing is sent to Discord (OQ-1).</summary>
+    /// <summary>A thread lock is Active from its commit: nothing is sent to Discord.</summary>
     public static Sql InsertThread(NewThreadLock threadLock) =>
         Sql.Write(ThreadInsertName, """
             INSERT INTO "Settings"."ThreadLocks"
@@ -193,8 +197,8 @@ public static class LockSql
             """, new { Guild = channelLock.GuildId, Channel = channelLock.ChannelId, channelLock.SetAt, At = at });
 
     /// <summary>
-    ///     In force → Expired. <paramref name="gaveUp" /> is why when the expiry couldn't do its work (TD-4).
-    ///     0 rows: removed meanwhile.
+    ///     In force → Expired. <paramref name="gaveUp" /> is why when the expiry couldn't do its work. 0 rows: removed
+    ///     meanwhile.
     /// </summary>
     public static Sql ExpireChannel(ChannelLock channelLock, DateTimeOffset at, Option<ItemFailure> gaveUp) =>
         Expire(ChannelExpireName, "ChannelLocks", channelLock.GuildId, channelLock.ChannelId, channelLock.SetAt, at,
@@ -205,7 +209,9 @@ public static class LockSql
         Expire(ThreadExpireName, "ThreadLocks", threadLock.GuildId, threadLock.ChannelId, threadLock.SetAt, at,
             gaveUp);
 
-    /// <summary><c>/Unlock</c>: in force → Removed, with the reason (UX 4). 0 rows: nothing in force, which counts as done.</summary>
+    /// <summary>
+    ///     <c>/Unlock</c>: in force → Removed, with the reason. 0 rows: nothing in force, which counts as done.
+    /// </summary>
     public static Sql RemoveChannel(GuildId guild, ChannelId channel, ModeratorId by, Option<ModerationReason> reason,
         DateTimeOffset at) =>
         Remove(ChannelRemoveName, "ChannelLocks", guild, channel, by, reason, at);
@@ -287,7 +293,9 @@ public static class LockSql
         public ChannelId Channel => new(unchecked((ulong)this.ChannelId));
     }
 
-    /// <summary>A channel lock row as Dapper reads it: ids as the stored <c>bigint</c>, states as their names.</summary>
+    /// <summary>
+    ///     A channel lock row as Dapper reads it: ids as the stored <c>bigint</c>, states as their names.
+    /// </summary>
     public sealed record ChannelLockRecord(
         long GuildId,
         long ChannelId,

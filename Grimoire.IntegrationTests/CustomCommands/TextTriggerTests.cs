@@ -12,7 +12,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     The <c>!name</c> text trigger's parsing and edge cases (backlog A-48, area 07 section I), past what
+///     The <c>!name</c> text trigger's parsing and edge cases, past what
 ///     <see cref="CustomCommandUseTests" /> covers.
 /// </summary>
 [Collection("Test collection")]
@@ -35,7 +35,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>CC-120: leading spaces after the <c>!</c> are dropped.</summary>
+    /// <summary>Leading spaces after the <c>!</c> are dropped.</summary>
     [Fact]
     public async Task ASpaceAfterTheBang_StillRuns()
     {
@@ -47,7 +47,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-121: names are case-sensitive, so <c>!Hello</c> doesn't run <c>hello</c>. KI-87 asks whether that's wanted.</summary>
+    /// <summary>Names are case-sensitive: <c>!Hello</c> doesn't run <c>hello</c>.</summary>
     [Fact]
     public async Task ADifferentlyCasedName_DoesNotRun()
     {
@@ -58,7 +58,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.PostsWithinWindowAsync()).ShouldBeFalse();
     }
 
-    /// <summary>CC-122: only spaces split words, so a newline makes the first word an invalid name.</summary>
+    /// <summary>Only spaces split words: a newline makes the first word an invalid name.</summary>
     [Fact]
     public async Task ANewlineAfterTheName_DoesNotRun()
     {
@@ -69,7 +69,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.PostsWithinWindowAsync()).ShouldBeFalse();
     }
 
-    /// <summary>CC-123: repeated spaces in the message collapse to one.</summary>
+    /// <summary>Repeated spaces in the message collapse to one.</summary>
     [Fact]
     public async Task RepeatedSpaces_InTheMessage_Collapse()
     {
@@ -81,7 +81,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-114: a mention of a user Discord doesn't know isn't resolved, so it stays in the message.</summary>
+    /// <summary>A mention of a user Discord doesn't know isn't resolved, and stays in the message.</summary>
     [Fact]
     public async Task AnUnknownUserMention_StaysInTheMessage()
     {
@@ -93,7 +93,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-124: a reply to another message counts as a trigger.</summary>
+    /// <summary>A reply to another message counts as a trigger.</summary>
     [Fact]
     public async Task AReplyMessage_Runs()
     {
@@ -107,7 +107,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     CC-125: PluralKit reposts a proxied message through a webhook. The webhook copy has no member, so only the
+    ///     PluralKit reposts a proxied message through a webhook. The webhook copy has no member, and only the
     ///     original runs the command.
     /// </summary>
     [Fact]
@@ -125,7 +125,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.UsesAsync()).Count.ShouldBe(1);
     }
 
-    /// <summary>CC-20: a name may start with <c>!</c>, and is then triggered with two.</summary>
+    /// <summary>A name may start with <c>!</c>, and is then triggered with two.</summary>
     [Fact]
     public async Task ANameStartingWithABang_IsTriggeredWithTwo()
     {
@@ -137,7 +137,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.WaitForUsesAsync(1)).ShouldBe([(this.Guild.User1.Id, "!hello")]);
     }
 
-    /// <summary>CC-21 (text path): content with <c>@everyone</c> shows the text and pings nobody.</summary>
+    /// <summary>Content with <c>@everyone</c> shows the text and pings nobody.</summary>
     [Fact]
     public async Task EveryoneInTheContent_PingsNobody()
     {
@@ -151,7 +151,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>CC-113, as decided in review C-3: a role given as the mention fills %Mention and is pinged.</summary>
+    /// <summary>A role given as the mention fills %Mention and is pinged.</summary>
     [Fact]
     public async Task ARoleMention_FillsMention_AndPingsThatRole()
     {
@@ -161,15 +161,13 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         var post = await this.WaitForPostAsync();
         post["content"]!.GetValue<string>().ShouldBe($"<@&{this.Guild.ModeratorRoleId}> gets a hug: hi");
-        // DSharpPlus writes these ids as JSON numbers, not strings.
         post["allowed_mentions"]!["roles"]!.AsArray().Select(role => role!.ToString())
             .ShouldBe([FakeUser.Snowflake(this.Guild.ModeratorRoleId)]);
         await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
-    ///     CC-113, as decided in review C-3: <c>@everyone</c> typed as the message is left as typed, since the sanitiser
-    ///     goes, and pings nobody because allowed mentions never include it.
+    ///     <c>@everyone</c> typed as the message is left as typed, and pings nobody: allowed mentions never include it.
     /// </summary>
     [Fact]
     public async Task EveryoneInTheMessage_IsLeftAsTyped_AndPingsNobody()
@@ -185,8 +183,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     CC-119: without Embed Links, Discord drops the embed and refuses the then-empty message with a 400. That
-    ///     should be reported like a channel the bot can't post in, not raised as an error on every use. KI-84.
+    ///     Without Embed Links, Discord drops the embed and refuses the then-empty message with a 400. That is reported
+    ///     like a channel the bot can't post in, not raised as an error.
     /// </summary>
     [Fact]
     public async Task AnEmbedCommand_WithoutEmbedLinks_IsReported_NotRaised()
@@ -206,8 +204,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     CC-126 (KI-85): the bot's own commands run as text commands with the same <c>!</c> prefix, so Learn refuses
-    ///     a custom command named like one.
+    ///     Learn refuses a custom command named like one of the bot's own commands, which run as text commands with the
+    ///     same <c>!</c> prefix.
     /// </summary>
     [Theory]
     [InlineData("leaderboard")]
@@ -224,7 +222,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     CC-126 (KI-85): a custom command saved under a bot command's name before Learn refused it doesn't answer.
+    ///     A custom command stored under a bot command's name doesn't answer.
     ///     <c>!leaderboard</c> runs <c>/Leaderboard</c> as a text command, with Top as its default option, and only that
     ///     replies.
     /// </summary>
@@ -240,8 +238,6 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
             await seed.SaveChangesAsync(Token);
         }
 
-        // A member without Manage Messages gets no text reply outside the user command channel, as /Leaderboard
-        // would answer them privately, so the moderator asks.
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "!leaderboard");
 
         var post = await this.WaitForPostAsync();
@@ -253,8 +249,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     KI-85: the custom command settings that take only a name also run as text commands. Learn and Revert stay
-    ///     slash-only: Learn has too many options to type, and Revert's version is picked from the autocomplete.
+    ///     The custom command settings that take only a name (Stats, History, Forget) also run as text commands. Learn
+    ///     and Revert are slash-only.
     /// </summary>
     [Fact]
     public async Task StatsHistoryAndForget_RunAsTextCommands()

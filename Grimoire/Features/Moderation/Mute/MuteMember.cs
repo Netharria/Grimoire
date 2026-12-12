@@ -24,8 +24,8 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 /// <summary>
-///     <c>/Mute</c>: the shell (spec 3.4). It copies what the core needs and hands it to the runner. It takes any user,
-///     not only a member, so someone who left can be muted for when they return (TD-4, OQ-4).
+///     <c>/Mute</c>: the shell. It copies what the core needs and hands it to the runner. It takes any user, not only a
+///     member, so someone who left can be muted for when they return.
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
@@ -39,7 +39,6 @@ internal sealed class MuteCommand(CommandRunner runner)
     public Task MuteAsync(CommandContext ctx,
         [Parameter("user")] [Description("The user to mute.")]
         DiscordUser user,
-        // One length for slash and text (owner, 2026-11-21): "5m", "2h", "7d" or "5 minutes".
         [SlashAutoCompleteProvider<DurationAutoCompleteProvider>]
         [Parameter("duration")]
         [Description("How long the mute lasts, such as 10m, 2h or 7d (up to 36500 of a unit).")]
@@ -53,10 +52,10 @@ internal sealed class MuteCommand(CommandRunner runner)
 }
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
-/// <param name="Duration">The length as typed: "5m", "2 hours" (owner, 2026-11-21). Validation parses it.</param>
+/// <param name="Duration">The length as typed: "5m", "2 hours". Validation parses it.</param>
 public sealed record MuteInput(ModeratorCallInput Call, UserSnapshot Target, string Duration, string? Reason);
 
-/// <summary>A mute that may go ahead (spec 3.4, section 3.1). Only <see cref="Validate" /> makes one.</summary>
+/// <summary>A mute that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record MuteRequest
 {
     private MuteRequest(ModeratorCall call, UserSnapshot target, ModerationDuration duration,
@@ -75,7 +74,7 @@ public sealed record MuteRequest
     public ModerationDuration Duration { get; }
     public Option<ModerationReason> Reason { get; }
 
-    /// <summary>Pure and applicative (Q2a): the call, not self (Q32), the duration (Q31), the reason (Q30).</summary>
+    /// <summary>Pure and applicative: the call, not self, the duration, the reason.</summary>
     public static Validation<Error, MuteRequest> Validate(Invocation invocation, MuteInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.Id, "mute"),
@@ -86,9 +85,9 @@ public sealed record MuteRequest
 }
 
 /// <summary>
-///     Everything <c>/Mute</c> does, in order (spec 3.4, section 2.1): the setup checks that can refuse before anything
-///     is recorded, the record (the sin and a Pending mute, in one transaction), the first try at giving the role, the
-///     DM, then the reply. The processor retries anything this try couldn't do.
+///     Everything <c>/Mute</c> does, in order: the setup checks that can refuse before anything is recorded, the record
+///     (the sin and a Pending mute, in one transaction), the first try at giving the role, the DM, then the reply. The
+///     processor retries anything this try couldn't do.
 /// </summary>
 public static class MuteMember<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -131,8 +130,8 @@ public static class MuteMember<RT>
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>
-    ///     The mute role at or above the bot's highest role (MOD-107): Discord would refuse every grant, so nothing is
-    ///     recorded. The refusal renders the missing-permission help and raises the guild issue (spec 1.4).
+    ///     The mute role at or above the bot's highest role: Discord would refuse every grant, so nothing is recorded.
+    ///     The refusal renders the missing-permission help and raises the guild issue.
     /// </summary>
     public static Forbidden RoleAboveTheBot(GuildId guild) =>
         new("I can't give the mute role: it's at or above my highest role. I need **Manage Roles**, and my role "

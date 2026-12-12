@@ -13,7 +13,7 @@ namespace Grimoire.Settings.Services;
 
 public sealed partial class SettingsModule
 {
-    /// <summary>Turns a module on or off. Only the Modules document changes, so the module's settings stay (C13).</summary>
+    /// <summary>Turns a module on or off. Only the Modules document changes, so the module's settings stay.</summary>
     public Task<Fin<Write<bool>>> SetModuleState(
         Module moduleType,
         GuildId guildId,

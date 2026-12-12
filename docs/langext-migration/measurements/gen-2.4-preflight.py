@@ -5,7 +5,6 @@
 # All rights reserved.
 # Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-# Generates 2.4-preflight.sql (spec 2.4, section 6.1): python3 -I gen-2.4-preflight.py > 2.4-preflight.sql
 """Writes docs/langext-migration/measurements/2.4-preflight.sql in 2.1-production.sql's shape."""
 import sys
 
@@ -15,22 +14,6 @@ HEADER = """-- This file is part of the Grimoire Project.
 --
 -- All rights reserved.
 -- Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
-
--- Migration spec 2.4: the pre-flight check. READ-ONLY. Run it before the rehearsal's backup, and again on deploy day
--- before the bot is stopped (runbook, docs/operations/first-deploy.md, step 3).
---
--- How to run: open this file in pgAdmin's Query Tool, connected to production's database, and run the whole file
--- (F5). The results are in the Messages tab, one line per row, each tagged with its check (F-0 to F-9, see
--- docs/langext-migration/specs/2.4-rebuild-and-rehearse.md, section 6.1). Copy the whole Messages tab into
--- docs/langext-migration/measurements/2.4-preflight-<date>.out.
---
--- Read the VERDICT lines first. "VERDICT STOP" ends the deploy (spec section 4); "VERDICT DECIDE" needs the owner's
--- decision before it; "VERDICT OK" is a pass.
---
--- Safety: everything runs in one READ ONLY transaction that ends in ROLLBACK, so any write is refused. Each check is
--- limited to 5 minutes and waits at most 2 s for a lock. A check that times out or fails prints so and the rest still
--- run. Any 17-to-20-digit number (a Discord id) is printed as <id>.
---
 
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5min';
@@ -45,7 +28,6 @@ ROLLBACK;
 def rows(label, title, query):
     lit = title.replace("'", "''")
     return f"""
--- {label} {title}
 DO $$
 DECLARE result_row record;
 BEGIN
@@ -65,7 +47,6 @@ END $$;
 def explain(label, title, query):
     lit = title.replace("'", "''")
     return f"""
--- {label} {title}
 DO $$
 DECLARE line text;
 BEGIN
@@ -88,7 +69,6 @@ def verdict(label, title, declare, body):
     """body sets 'outcome' ('OK', 'STOP' or 'DECIDE') and 'reason'."""
     lit = title.replace("'", "''")
     return f"""
--- {label} VERDICT: {title}
 DO $$
 DECLARE outcome text := 'OK'; reason text := ''; {declare}
 BEGIN
@@ -155,7 +135,6 @@ parts.append(verdict("F-4", "No guard would stop the deploy", "n bigint;", """
     IF n > 0 THEN outcome := 'STOP'; reason := reason || n || ' awarded XP row(s) with no awarder (ModelRedesign). '; END IF;
     SELECT count(*) INTO n FROM "Pardons" WHERE "ModeratorId" IS NULL;
     IF n > 0 THEN outcome := 'STOP'; reason := reason || n || ' pardon(s) with no moderator (RequirePardonModerator). '; END IF;
-    -- Type 4 is the join record ModelRedesign deletes before GrimoireSchema's guard reads the rest.
     SELECT count(*) INTO n FROM "XpHistory" WHERE "Type" NOT IN (0, 1, 2, 3, 4);
     IF n > 0 THEN outcome := 'STOP'; reason := reason || n || ' XP row(s) with an unknown Type (GrimoireSchema). '; END IF;
     SELECT count(*) INTO n FROM "MessageHistory" WHERE "Action" NOT IN (0, 1, 2);

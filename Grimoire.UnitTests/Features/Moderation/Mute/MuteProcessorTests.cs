@@ -22,7 +22,7 @@ namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary>What the processor does with each due mute (spec 3.4, sections 2.3 and 4).</summary>
+/// <summary>What the processor does with each due mute.</summary>
 public sealed class MuteProcessorTests
 {
     private const string Activate = "db Mutes.Activate";
@@ -48,8 +48,6 @@ public sealed class MuteProcessorTests
 
     private object? Next => Parameter(this._env, MuteSql.FailedName, "Next");
 
-    // ── Applying a Pending mute ──────────────────────────────────────────────
-
     [Fact]
     public async Task APendingMute_IsGiven_Activated_AndLogged()
     {
@@ -63,7 +61,7 @@ public sealed class MuteProcessorTests
             && count.Tags.Find(TelemetryNames.MuteVia) == Some((object)"processor"));
     }
 
-    /// <summary>TD-4: an absent member's mute waits an hour, and no try is used.</summary>
+    /// <summary>An absent member's mute waits an hour, and no try is used.</summary>
     [Fact]
     public async Task AnAbsentMembersMute_IsParked()
     {
@@ -95,7 +93,7 @@ public sealed class MuteProcessorTests
         this.Next.ShouldBe(_now.AddHours(1));
     }
 
-    /// <summary>TD-4: an outage uses up no try; the item fails, which fails the tick and alerts.</summary>
+    /// <summary>An outage uses up no try; the item fails, which fails the tick and alerts.</summary>
     [Fact]
     public async Task AnOutage_FailsTheItem_WithoutUsingATry()
     {
@@ -126,8 +124,6 @@ public sealed class MuteProcessorTests
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("mute.role-missing");
     }
 
-    // ── Lifting an ended mute ────────────────────────────────────────────────
-
     [Fact]
     public async Task AnEndedMute_LosesItsRole_Expires_Dms_AndLogs()
     {
@@ -143,7 +139,6 @@ public sealed class MuteProcessorTests
             && count.Tags.Find(TelemetryNames.MuteTransition) == Some((object)"expired"));
     }
 
-    /// <summary>MOD-126.</summary>
     [Fact]
     public async Task ARoleTakenOffByHand_IsNotRevokedAgain()
     {
@@ -154,7 +149,7 @@ public sealed class MuteProcessorTests
         this._env.Discord.DirectMessages.ShouldHaveSingleItem();
     }
 
-    /// <summary>OQ-2: absent at the end, the mute is over; nothing to take off.</summary>
+    /// <summary>Absent at the end, the mute is over; nothing to take off.</summary>
     [Fact]
     public async Task AnAbsentMember_IsExpiredAtOnce_WithTargetGone()
     {
@@ -165,7 +160,6 @@ public sealed class MuteProcessorTests
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-136, MOD-137.</summary>
     [Theory]
     [InlineData(true, 1)]
     [InlineData(false, 0)]
@@ -196,7 +190,7 @@ public sealed class MuteProcessorTests
             span.Events.Exists(e => e.Name == TelemetryNames.OutboxFailedEvent));
     }
 
-    /// <summary>TD-4: after about 15 minutes, close it and say the role may still be on.</summary>
+    /// <summary>After about 15 minutes, close it and say the role may still be on.</summary>
     [Fact]
     public async Task AFourthRefusal_GivesUp()
     {
@@ -235,7 +229,7 @@ public sealed class MuteProcessorTests
         this.Logged.ShouldBe("Mute on <@40> has expired.");
     }
 
-    /// <summary>UX 5: a mute that never reached its member ends quietly, with its own line.</summary>
+    /// <summary>A mute that never reached its member ends quietly, with its own line.</summary>
     [Fact]
     public async Task APendingMuteAtItsEnd_EndsWithoutADm()
     {
@@ -255,7 +249,7 @@ public sealed class MuteProcessorTests
         this.Logged.ShouldBe("Mute on <@40> ended before it could be applied.");
     }
 
-    /// <summary>OQ-5: a newer mute replaced this one while the role came off, so the newer one is given again.</summary>
+    /// <summary>A newer mute replaced this one while the role came off, so the newer one is given again.</summary>
     [Fact]
     public async Task ALostRace_WithANewerMute_ReappliesIt()
     {
@@ -289,7 +283,7 @@ public sealed class MuteProcessorTests
     }
 }
 
-/// <summary>The branches Stryker found untested in the first run (spec 3.4, section 11).</summary>
+/// <summary>The processor's edge branches: races, defects, give-ups, and its logs and DMs.</summary>
 public sealed class MuteProcessorEdgeTests
 {
     private static readonly DateTimeOffset _now = At.AddMinutes(1);
@@ -427,7 +421,7 @@ public sealed class MuteProcessorEdgeTests
     }
 }
 
-/// <summary>The worker's own tick: the guild filter, the items and the backlog (spec 3.4, section 2.3).</summary>
+/// <summary>The worker's own tick: the guild filter, the items and the backlog.</summary>
 public sealed class MuteProcessorTickTests
 {
     private readonly TestEnv _env = Env();

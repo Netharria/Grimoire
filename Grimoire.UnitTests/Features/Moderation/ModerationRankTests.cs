@@ -13,7 +13,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation;
 
-/// <summary>The pure rank check (MOD-2, spec 3.3 section 3.3). It replaces the integration rank theories.</summary>
+/// <summary>The pure rank check.</summary>
 public sealed class ModerationRankTests
 {
     private const string BotRefusal = "I do not have permissions to ban that user.";
@@ -22,7 +22,7 @@ public sealed class ModerationRankTests
     private static Fin<Unit> Check(MemberSnapshot target, ActingMembers? acting = null) =>
         ModerationRank.Check(acting ?? Acting(), target, MuteRole, "ban");
 
-    /// <summary>MOD-18 to MOD-20 and MOD-51, MOD-52: the bot's rule comes first, for every invoker.</summary>
+    /// <summary>The bot's rule comes first, for every invoker.</summary>
     [Theory]
     [InlineData("owner")]
     [InlineData("level with the bot")]
@@ -42,12 +42,12 @@ public sealed class ModerationRankTests
         Check(target).ShouldFail().ShouldBeOfType<Forbidden>().Message.ShouldBe(BotRefusal);
     }
 
-    /// <summary>The owner may act on anyone the bot can (KI-01's exemption).</summary>
+    /// <summary>The owner may act on anyone the bot can.</summary>
     [Fact]
     public void TheOwner_MayActOnAnyoneBelowTheBot() =>
         Check(Member(Target, 49), Acting(TheOwner)).ShouldSucceed();
 
-    /// <summary>MOD-21, MOD-53: at or above the moderator is refused; below is allowed.</summary>
+    /// <summary>At or above the moderator is refused; below is allowed.</summary>
     [Theory]
     [InlineData(10, true)]
     [InlineData(19, true)]
@@ -66,7 +66,7 @@ public sealed class ModerationRankTests
     [Fact]
     public void ATargetWithNoRoles_RanksZero() => Check(Member(Target, 0)).ShouldSucceed();
 
-    /// <summary>KI-01: the mute role, high as it often sits, doesn't protect the muted from the moderator.</summary>
+    /// <summary>The mute role, high as it often sits, doesn't protect the muted from the moderator.</summary>
     [Fact]
     public void TheMuteRole_DoesNotCountTowardsTheTargetsRank() =>
         Check(Member(Target, 10, more: (MuteRole, 40))).ShouldSucceed();
@@ -86,7 +86,7 @@ public sealed class ModerationRankTests
             .ShouldBe("You can't kick someone ranked at or above you.");
 }
 
-/// <summary>The member's rank without one role (spec 3.3, section 3.3).</summary>
+/// <summary>The member's rank without one role.</summary>
 public sealed class MemberSnapshotRankTests
 {
     [Fact]

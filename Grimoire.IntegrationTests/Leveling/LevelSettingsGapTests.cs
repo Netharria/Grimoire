@@ -15,8 +15,7 @@ using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.Lev
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/LevelSettings</c> cases from <c>06-leveling.md</c> section E that <see cref="LevelSettingsTests" /> doesn't
-///     cover (backlog A-47): a deleted log channel, repeating a value, the new values taking effect, and the LogSet
+///     <c>/LevelSettings</c> cases that <see cref="LevelSettingsTests" /> doesn't cover: a deleted log channel, repeating a value, the new values taking effect, and the LogSet
 ///     channel checks.
 /// </summary>
 [Collection("Test collection")]
@@ -48,9 +47,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         await this._bot.SetModuleAsync(Module.Leveling, true);
     }
 
-    // ── View ──────────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-82: a log channel that was deleted should still show something, not a blank line.</summary>
+    /// <summary>A log channel that was deleted still shows its id or says it is gone, not a blank line.</summary>
     [Fact(Skip = "Fails: View shows \"**Log-Channel:** \" blank when the channel was deleted. KI-78")]
     public async Task View_WithADeletedLogChannel_ShowsItsIdOrSaysItIsGone()
     {
@@ -67,9 +64,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         line.ShouldContain(this.Guild.Announcements.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    // ── Set ───────────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-88: setting the value it already has still replies and logs again.</summary>
+    /// <summary>Setting the value it already has still replies and logs again.</summary>
     [Fact]
     public async Task Set_TheSameValueAgain_StillRepliesAndLogs()
     {
@@ -84,7 +79,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>LVL-89: a TextTime of 10 gives a 10-minute timeout, and a second message inside it earns nothing.</summary>
+    /// <summary>A TextTime of 10 gives a 10-minute timeout, and a second message inside it earns nothing.</summary>
     [Fact]
     public async Task Set_TextTime_GivesThatTimeout()
     {
@@ -98,7 +93,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         (await this.EarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
     }
 
-    /// <summary>LVL-90: with Base 30, a member at 20 XP is level 1 with 20/30 progress.</summary>
+    /// <summary>With Base 30, a member at 20 XP is level 1 with 20/30 progress.</summary>
     [Fact]
     public async Task Set_Base_ChangesTheLevelCurve()
     {
@@ -116,9 +111,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         Field(embed, "Progress").ShouldBe("20/30");
     }
 
-    // ── LogSet ────────────────────────────────────────────────────────────────
-
-    /// <summary>LVL-92: Current Channel uses the channel the command was run in.</summary>
+    /// <summary>Current Channel uses the channel the command was run in.</summary>
     [Fact]
     public async Task LogSet_CurrentChannel_UsesTheChannelItRanIn()
     {
@@ -131,7 +124,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
             == $"{this.Guild.Admin.MemberMention} updated the level log to {this.Guild.Announcements.Mention}.");
     }
 
-    /// <summary>LVL-93: Off clears the log and says so in the mod log.</summary>
+    /// <summary>Off clears the log and says so in the mod log.</summary>
     [Fact]
     public async Task LogSet_Off_IsLogged()
     {
@@ -144,7 +137,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
             == $"{this.Guild.Admin.MemberMention} disabled the level log.");
     }
 
-    /// <summary>LVL-94: Select Channel without a channel is refused.</summary>
+    /// <summary>Select Channel without a channel is refused.</summary>
     [Fact]
     public async Task LogSet_SelectChannel_WithoutAChannel_IsRefused()
     {
@@ -155,7 +148,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         (await this.LogChannelAsync()).ShouldBeNull();
     }
 
-    /// <summary>LVL-96: a channel where the bot can send but not embed links is refused, since every log is an embed.</summary>
+    /// <summary>A channel where the bot can send but not embed links is refused.</summary>
     [Fact]
     public async Task LogSet_WhereTheBotCannotEmbedLinks_IsRefused()
     {
@@ -166,7 +159,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         (await this.LogChannelAsync()).ShouldBeNull();
     }
 
-    /// <summary>LVL-97: a category or a forum can't hold messages.</summary>
+    /// <summary>A category or a forum can't hold messages.</summary>
     [Theory]
     [InlineData("category")]
     [InlineData("forum")]

@@ -30,7 +30,6 @@ public sealed class UpdatedNicknameEvent(
 
         var after = Nickname.CreateIfNotEmpty(args.NicknameAfter);
 
-        // A row with no nickname is a member without one; only a missing row means there's no history yet.
         if (latest is not { DisplayName: var currentNickname }
             || currentNickname == after
             || (currentNickname.HasValue && after.HasValue

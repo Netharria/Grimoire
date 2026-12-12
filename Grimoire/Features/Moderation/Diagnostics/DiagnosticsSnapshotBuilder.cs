@@ -28,7 +28,10 @@ public static class DiagnosticsSnapshotBuilder
             [.. guild.Channels.Values.Select(channel => ToSnapshot(channel, bot)).OfType<ChannelSnapshot>()]);
     }
 
-    // Announcement channels are moderator only and threads inherit from their parent, so neither is checked.
+    /// <summary>
+    ///     The channel's snapshot, or null for a channel the checks skip, such as an announcement channel or a thread.
+    ///     The bot's own member overwrite is left out.
+    /// </summary>
     private static ChannelSnapshot? ToSnapshot(DiscordChannel channel, DiscordMember bot)
         => (channel.Type switch
         {
@@ -44,8 +47,6 @@ public static class DiagnosticsSnapshotBuilder
                 [
                     .. channel.PermissionOverwrites
                         .Where(o => o.Type is DiscordOverwriteType.Role or DiscordOverwriteType.Member)
-                        // The bot's own overwrite, which /Mutes Refresh sets so locks and mutes work (spec 3.5,
-                        // section 2.7), is meant to keep its permissions, so it isn't a member escaping the mute.
                         .Where(o => !(o.Type is DiscordOverwriteType.Member && o.Id == bot.Id))
                         .Select(o => new OverwriteSnapshot(
                             o.Id,

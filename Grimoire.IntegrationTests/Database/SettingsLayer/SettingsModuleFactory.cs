@@ -34,8 +34,8 @@ internal static class SettingsModuleFactory
     }
 
     /// <summary>
-    ///     The module as production builds it: documents through the live capability (Dapper, the settings cache), the
-    ///     remaining mute methods through EF.
+    ///     The module as production builds it: documents through the live capability (Dapper, the settings cache), its
+    ///     mute methods through EF.
     /// </summary>
     /// <param name="isDown">While it returns true, every database call fails, as in an outage.</param>
     internal static SettingsModule Create(string connectionString, Func<bool>? isDown = null)

@@ -21,14 +21,13 @@ internal sealed class DiscordStartService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await ApplyDatabaseMigrations(cancellationToken);
-        //connect client
         await discordClient.ConnectAsync();
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
         => discordClient.DisconnectAsync();
 
-    /// <summary>Applies the one migration chain of both schemas before the bot connects (spec 2.0).</summary>
+    /// <summary>Applies the one migration chain of both schemas before the bot connects.</summary>
     private Task ApplyDatabaseMigrations(CancellationToken cancellationToken)
         => MigrationRunner.ApplyPendingAsync(migrationsContextFactory, this._logger, cancellationToken);
 }

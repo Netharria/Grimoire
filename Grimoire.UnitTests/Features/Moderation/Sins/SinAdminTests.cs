@@ -19,7 +19,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Sins;
 
-/// <summary>/Pardon, /Reason and /Forget against the fake runtime (spec 3.6, sections 2.2 to 2.4).</summary>
+/// <summary>/Pardon, /Reason and /Forget against the fake runtime.</summary>
 public sealed class SinAdminTests
 {
     private const string FindCall = "db Sins.Find";
@@ -36,8 +36,6 @@ public sealed class SinAdminTests
     private Task<Fin<Reply>> Forget() =>
         this._env.Run(Forget<CommandRuntime>.Run(ForgetRequest.Validate(Slash("Forget"),
             new ForgetInput(Call(), SinNumber)).ShouldSucceed()));
-
-    // ----- validation -----
 
     [Theory]
     [InlineData("")]
@@ -65,8 +63,6 @@ public sealed class SinAdminTests
         ForgetRequest.Validate(invocation, new ForgetInput(Call(), SinNumber)).ShouldFail().ShouldBeOfType<Invalid>();
     }
 
-    // ----- /Pardon -----
-
     [Fact]
     public async Task AFirstPardon_IsWritten_RepliedAndLogged_WithTheSameEmbed()
     {
@@ -88,7 +84,7 @@ public sealed class SinAdminTests
             && count.Tags.Find(TelemetryNames.ModerationAction) == Some((object)"pardon"));
     }
 
-    /// <summary>UX 1: a re-pardon says so; the log is headed "Pardon reason changed" with both reasons.</summary>
+    /// <summary>A re-pardon says so; the log is headed "Pardon reason changed" with both reasons.</summary>
     [Fact]
     public async Task ARePardon_SaysTheReasonWasUpdated_AndLogsTheChange()
     {
@@ -144,8 +140,6 @@ public sealed class SinAdminTests
         this._env.Journal.Entries.Count(entry => entry == "db Sins.Pardon").ShouldBe(1);
     }
 
-    // ----- /Reason -----
-
     [Fact]
     public async Task AReason_IsWritten_AndShowsTheOldOne()
     {
@@ -176,8 +170,6 @@ public sealed class SinAdminTests
         (await this.UpdateReason()).ShouldFail().ShouldBeOfType<NotFound>();
     }
 
-    // ----- /Forget -----
-
     [Fact]
     public async Task AForget_Deletes_RepliesAndLogs()
     {
@@ -193,7 +185,7 @@ public sealed class SinAdminTests
         reply.Log.IsSome.ShouldBeTrue();
     }
 
-    /// <summary>UX 5: the public post isn't removed, and the reply says so.</summary>
+    /// <summary>The public post isn't removed, and the reply says so.</summary>
     [Fact]
     public async Task ForgettingAPublishedSin_SaysThePostStays()
     {
@@ -203,7 +195,7 @@ public sealed class SinAdminTests
             .ShouldBe("Its post in the public ban log stays; delete it there if needed.");
     }
 
-    /// <summary>OQ-4: a mute in force would be lifted later under a sin that no longer exists.</summary>
+    /// <summary>A sin whose mute is still in force can't be forgotten, and nothing is deleted.</summary>
     [Fact]
     public async Task AMuteStillInForce_IsRefused_AndNothingIsDeleted()
     {
@@ -230,7 +222,7 @@ public sealed class SinAdminTests
         Found(username: null).ToFound().ShownName.ShouldBe("<@40>");
     }
 
-    /// <summary>Through the boundary, so the root span carries the tag (spec 3.6, section 7).</summary>
+    /// <summary>Through the boundary, so the root span carries the tag.</summary>
     [Theory]
     [InlineData(true, "true")]
     [InlineData(false, "false")]

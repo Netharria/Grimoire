@@ -11,7 +11,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Grimoire.UnitTests.Features.Shared.PluralKit;
 
-/// <summary>Spec 1.5, section 3.8 (KI-101): PluralKit is on only when every key is set.</summary>
+/// <summary>PluralKit is on only when every key is set.</summary>
 public sealed class PluralKitOptionsTests
 {
     private static Either<Seq<string>, PluralKitOptions> From(string? endpoint = "https://api.pluralkit.me/v2/",

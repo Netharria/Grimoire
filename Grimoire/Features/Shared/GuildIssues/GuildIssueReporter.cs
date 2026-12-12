@@ -22,7 +22,7 @@ public sealed partial class GuildIssueReporter(
 
     /// <summary>
     ///     Logs the problem and counts it in the daily warning report every time, but only posts to the guild's
-    ///     Moderation log once a day per problem so a repeating failure does not spam it.
+    ///     Moderation log once a day per problem.
     /// </summary>
     public async Task ReportAsync(GuildIssue issue, CancellationToken cancellationToken = default)
     {

@@ -21,7 +21,7 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary><c>/Unlock</c>: the shell (spec 3.5). Text reads <c>!unlock [#channel] [reason]</c>.</summary>
+/// <summary><c>/Unlock</c>: the shell. Text reads <c>!unlock [#channel] [reason]</c>.</summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequirePermissions([DiscordPermission.ManageChannels, DiscordPermission.ManageRoles], [DiscordPermission.ManageMessages])]
@@ -50,7 +50,7 @@ internal sealed class UnlockCommand(CommandRunner runner)
             UnlockChannel<CommandRuntime>.Run);
 }
 
-/// <summary>The command's arguments, as the shell copied them (spec 3.5, section 3.1). Unchecked.</summary>
+/// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record UnlockInput(ModeratorCallInput Call, TargetInput Target, string? Reason);
 
 /// <summary>An unlock that may go ahead. Only <see cref="Validate" /> makes one.</summary>
@@ -66,12 +66,12 @@ public sealed record UnlockRequest
     public ModeratorCall Call { get; }
     public TargetInput Target { get; }
 
-    /// <summary>The optional reason (UX 4), stored in the row's <c>RemoveReason</c> (TD-2).</summary>
+    /// <summary>The optional reason, stored in the row's <c>RemoveReason</c>.</summary>
     public Option<ModerationReason> Reason { get; }
 
     public string AuditReason => LockChecks.AuditReason("Unlocked", this.Call.Acting.ModeratorName, this.Reason);
 
-    /// <summary>Pure and applicative (Q2a): the call, the target's kind, the reason.</summary>
+    /// <summary>Pure and applicative: the call, the target's kind, the reason.</summary>
     public static Validation<Error, UnlockRequest> Validate(Invocation invocation, UnlockInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
             LockChecks.KindOf(input.Target),
@@ -80,7 +80,7 @@ public sealed record UnlockRequest
         .As();
 }
 
-/// <summary>What <c>/Unlock</c> has to do, from what it found (spec 3.5, section 3.5). Pure: <see cref="Of" />.</summary>
+/// <summary>What <c>/Unlock</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
 public abstract record UnlockCase
 {
     private UnlockCase()
@@ -95,7 +95,7 @@ public abstract record UnlockCase
     /// <summary>In force: Removed, and out of the index.</summary>
     public sealed record Thread(ThreadLock Lock) : UnlockCase;
 
-    /// <summary>The expiry gave up and the channel may still be locked (OQ-7): restore only; the lock did end.</summary>
+    /// <summary>The expiry gave up and the channel may still be locked: restore only; the lock did end.</summary>
     public sealed record GaveUp(ChannelLock Lock) : UnlockCase;
 
     [Pure]
@@ -115,8 +115,8 @@ public abstract record UnlockCase
 }
 
 /// <summary>
-///     Everything <c>/Unlock</c> does, in order (spec 3.5, section 2.3): the target, the moderator's check, the case,
-///     then the overwrite before the record, so a refusal leaves the lock in force to try again.
+///     Everything <c>/Unlock</c> does, in order: the target, the moderator's check, the case, then the overwrite before
+///     the record, so a refusal leaves the lock in force to try again.
 /// </summary>
 public static class UnlockChannel<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -134,7 +134,7 @@ public static class UnlockChannel<RT>
                 request.Call.At))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
-    /// <summary>The overwrite before the record, so a refusal leaves the lock in force to try again (2.3).</summary>
+    /// <summary>The overwrite before the record, so a refusal leaves the lock in force to try again.</summary>
     private static Eff<RT, Unit> Unlock(UnlockRequest request, LockTarget target, UnlockCase found) =>
         found switch
         {
@@ -169,7 +169,7 @@ public static class UnlockChannel<RT>
               from latest in LatestUnlessInForce(guild, target, inForce)
               select UnlockCase.Of(target, inForce.Map(row => row.ToLock()), None, latest.Map(row => row.ToLock()));
 
-    /// <summary>The latest lock, read only when none is in force: it may be an expiry that gave up (OQ-7).</summary>
+    /// <summary>The latest lock, read only when none is in force: it may be an expiry that gave up.</summary>
     private static Eff<RT, Option<LockSql.ChannelLockRecord>> LatestUnlessInForce(GuildId guild, LockTarget target,
         Option<LockSql.ChannelLockRecord> inForce) =>
         inForce.IsSome

@@ -10,8 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Grimoire.UnitTests.Database;
 
 /// <summary>
-///     P-9 (spec 2.3): ids are stored as bigint. Read from the model, so the test sees the converter EF actually
-///     uses for each kind of id, not a copy.
+///     Ids are stored as bigint. Each converter is read from the model: the one EF uses for that kind of id.
 /// </summary>
 public sealed class IdConverterTests
 {
@@ -60,8 +59,6 @@ public sealed class IdConverterTests
 
     private static ValueConverter Converter<TEntity>(string property)
     {
-        // No service provider caching: EF caches a built model per context type for the whole process, and a fresh
-        // model is what proves the convention (mutation testing changes it under a running process).
         using var context = new GrimoireDbContext(
             new DbContextOptionsBuilder<GrimoireDbContext>().UseNpgsql("Host=unused")
                 .EnableServiceProviderCaching(false).Options);

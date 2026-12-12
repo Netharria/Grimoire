@@ -16,7 +16,7 @@ using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.Lev
 
 namespace Grimoire.IntegrationTests.Shared;
 
-/// <summary>Spec 3.1 in the real host: <c>/settings history</c> (C7's smoke test) and the one settings cache.</summary>
+/// <summary><c>/settings history</c> and the one settings cache, in the real host.</summary>
 [Collection("Test collection")]
 public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
@@ -67,7 +67,10 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
         reply.Description.ShouldBe("Nothing has been changed in the reward settings yet.");
     }
 
-    /// <summary>Old and new code share one cache (plan rule 2): a write through either is seen by the other at once.</summary>
+    /// <summary>
+    ///     <c>SettingsModule</c> and <c>Settings&lt;RT&gt;</c> share one cache: a write through either is seen by the
+    ///     other at once.
+    /// </summary>
     [Fact]
     public async Task AWriteThroughTheBridge_IsSeenByTheEffect_AndTheReverse()
     {

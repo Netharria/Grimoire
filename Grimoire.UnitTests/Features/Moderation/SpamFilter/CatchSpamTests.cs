@@ -24,7 +24,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
-/// <summary>The whole spam filter against the fake runtime (spec 3.7, sections 2.1 and 4).</summary>
+/// <summary>The whole spam filter against the fake runtime.</summary>
 public sealed class CatchSpamTests
 {
     private const string DeleteMessage = "discord Discord.DeleteMessage";
@@ -77,8 +77,6 @@ public sealed class CatchSpamTests
         new(id, (int)SinType.Mute, (long)Target.Value, (long)Guild.Value, null, at, None,
             pardoned ? Some(new ModeratorId(9)) : None, pardoned ? Some(at) : None, None);
 
-    // ── Before the score ──────────────────────────────────────────────────────
-
     [Fact]
     public async Task WithAntiSpamOff_NothingIsScored()
     {
@@ -121,9 +119,7 @@ public sealed class CatchSpamTests
                                                            || entry.StartsWith("discord ", StringComparison.Ordinal));
     }
 
-    // ── A spam mute ───────────────────────────────────────────────────────────
-
-    /// <summary>SPAM-01, Q35: /Mute's order, as the System, and the delete last, handed to the delete log first.</summary>
+    /// <summary>/Mute's order, as the System, and the delete last, handed to the delete log first.</summary>
     [Fact]
     public async Task Spam_IsMutedLoggedAndDeleted_InThatOrder()
     {
@@ -164,7 +160,7 @@ public sealed class CatchSpamTests
                       + "messages too quickly.");
     }
 
-    /// <summary>OQ-2: every active mute in the last day doubles the next; DD-1: a pardoned one doesn't count.</summary>
+    /// <summary>Every active mute in the last day doubles the next; a pardoned one doesn't count.</summary>
     [Fact]
     public async Task TheLength_DoublesForEachActiveMute_ButNotForAPardonedOne()
     {
@@ -199,8 +195,6 @@ public sealed class CatchSpamTests
         this._env.Journal.Entries.ShouldNotContain(DeleteMessage);
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
-
-    // ── Already muted (OQ-1) ──────────────────────────────────────────────────
 
     [Theory]
     [InlineData(true)]
@@ -257,9 +251,7 @@ public sealed class CatchSpamTests
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
 
-    // ── No mute possible ──────────────────────────────────────────────────────
-
-    /// <summary>KI-107, OQ-3: with Moderation off the spam is deleted and the mod log told; nothing is recorded.</summary>
+    /// <summary>With Moderation off the spam is deleted and the mod log told; nothing is recorded.</summary>
     [Fact]
     public async Task WithModerationOff_TheSpamIsDeleted_AndTheLogSaysWhy()
     {
@@ -284,7 +276,7 @@ public sealed class CatchSpamTests
         Description(this.TheLog).ShouldEndWith("no mute role is set. Use `/Mutes Create` or `/Mutes Set`.");
     }
 
-    /// <summary>SPAM-29: a deleted role is a guild issue; nothing recorded, the spam still deleted.</summary>
+    /// <summary>A deleted role is a guild issue; nothing recorded, the spam still deleted.</summary>
     [Fact]
     public async Task AMissingMuteRole_IsAGuildIssue()
     {
@@ -297,7 +289,7 @@ public sealed class CatchSpamTests
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
     }
 
-    /// <summary>SPAM-27, SPAM-28: no Manage Roles, or the role at or above the bot.</summary>
+    /// <summary>No Manage Roles, or the role at or above the bot.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -313,9 +305,7 @@ public sealed class CatchSpamTests
         Description(this.TheLog).ShouldEndWith("Nobody was muted: I can't give the mute role.");
     }
 
-    // ── The delete ────────────────────────────────────────────────────────────
-
-    /// <summary>UX 5: a refused delete is the guild's setup, so the handler succeeds after telling it.</summary>
+    /// <summary>A refused delete is the guild's setup, so the handler succeeds after telling it.</summary>
     [Fact]
     public async Task ARefusedDelete_IsAGuildIssue_AndTheHandlerSucceeds()
     {
@@ -338,7 +328,7 @@ public sealed class CatchSpamTests
         this._env.GuildLog.Sent.ShouldHaveSingleItem();
     }
 
-    /// <summary>Q15: the delete log learns it was the spam filter before the delete can arrive.</summary>
+    /// <summary>The delete log learns it was the spam filter before the delete can arrive.</summary>
     [Fact]
     public async Task TheDelete_IsExpectedAsSpam()
     {
@@ -347,7 +337,7 @@ public sealed class CatchSpamTests
         this._env.BotDeletions.Take(_message).Run().ShouldBe(Some(BotDeletionReason.Spam));
     }
 
-    /// <summary>Section 2.1: a log that can't be queued doesn't stop the delete.</summary>
+    /// <summary>A log that can't be queued doesn't stop the delete.</summary>
     [Fact]
     public async Task ALogThatCantBeQueued_StillDeletes()
     {

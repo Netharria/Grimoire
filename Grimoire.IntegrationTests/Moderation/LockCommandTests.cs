@@ -18,8 +18,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Lock</c> and <c>/Unlock</c> through the real host (spec 3.5): the C7 smoke tests, the live Discord
-///     operations, the registration and the text forms. The rules are unit-tested (<c>LockChannelTests</c>,
+///     <c>/Lock</c> and <c>/Unlock</c> through the real host: the smoke tests, the live Discord operations, the
+///     registration and the text forms. The rules are unit-tested (<c>LockChannelTests</c>,
 ///     <c>LockPermissionsTests</c>, <c>UnlockChannelTests</c>). A channel lock edits the <c>@everyone</c> overwrite,
 ///     whose id is the guild's. Thread enforcement is in <c>ThreadLockTests</c>, expiry in <c>LockExpiryTests</c>.
 /// </summary>
@@ -52,9 +52,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── /Lock ─────────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-144, the C7 smoke test: the lock bits denied to @everyone, an Active lock, the reply and the log.</summary>
+    /// <summary>The smoke test: the lock bits denied to @everyone, an Active lock, the reply and the log.</summary>
     [Fact]
     public async Task Lock_DeniesTheLockPermissions_RecordsAndLogsIt()
     {
@@ -66,7 +64,6 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         this.EveryoneOverwrite(this.Guild.General).ShouldBe((0UL, TextLock));
         var channelLock = (await this.InForceAsync(this.Guild.General)).ShouldBeSome();
         channelLock.State.ShouldBeOfType<ItemState.Active>();
-        // The set time is the invocation's (its snowflake's), so the end is two minutes after it (Q31).
         channelLock.EndTime.ShouldBe(channelLock.SetAt.AddMinutes(2));
         (channelLock.PreviouslyAllowed.Permissions, channelLock.PreviouslyDenied.Permissions).ShouldBe((0L, 0L));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Lock");
@@ -74,7 +71,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>MOD-148, MOD-149 and MOD-153: unlock restores the lock bits exactly and leaves everything else alone.</summary>
+    /// <summary>Unlock restores the lock bits exactly and leaves everything else alone.</summary>
     [Fact]
     public async Task Unlock_RestoresThePreLockState_AndKeepsLaterUnrelatedChanges()
     {
@@ -93,7 +90,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Unlock");
     }
 
-    /// <summary>MOD-151 and MOD-152: locking again keeps the original pre-lock state, so unlock restores that.</summary>
+    /// <summary>Locking again keeps the original pre-lock state, so unlock restores that.</summary>
     [Fact]
     public async Task LockingTwice_KeepsTheOriginalState_ForTheUnlock()
     {
@@ -109,8 +106,8 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     MOD-154 and MOD-155: categories and forums are locked the same way. A category's overwrite reaches the voice
-    ///     channels synced to it too, so it also denies the voice set.
+    ///     Categories and forums are locked the same way. A category lock also denies the voice set, which reaches the
+    ///     voice channels synced to it.
     /// </summary>
     [Theory]
     [InlineData("category")]
@@ -136,7 +133,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         this.EveryoneOverwrite(this.Guild.Category).ShouldBe((SendMessages | Connect, AttachFiles));
     }
 
-    /// <summary>MOD-156: the voice set, through the live overwrite.</summary>
+    /// <summary>A voice channel lock denies the voice set, through the live overwrite.</summary>
     [Fact]
     public async Task Lock_OfAVoiceChannel_DeniesTheVoiceSet()
     {
@@ -145,7 +142,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         this.EveryoneOverwrite(this.Guild.Voice).ShouldBe((0UL, VoiceLock));
     }
 
-    /// <summary>M-8: a thread lock deletes what's posted, so the bot needs Manage Messages there; refused before recording.</summary>
+    /// <summary>A thread lock is refused before recording when the bot lacks Manage Messages in the thread.</summary>
     [Fact]
     public async Task Lock_OfAThread_WithoutManageMessages_IsRefused()
     {
@@ -160,7 +157,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         (await settingsContext.ThreadLocks.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
-    /// <summary>M-4: Discord checks the moderator only where the command is run, so the core checks the target.</summary>
+    /// <summary>The moderator's permissions are checked in the target channel, not only where the command is run.</summary>
     [Fact]
     public async Task Lock_OfAChannelTheModeratorCantManage_IsRefused()
     {
@@ -174,8 +171,8 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     MOD-173 and MOD-174: a channel the bot can't see is refused before anything is recorded or sent (OQ-6), with
-    ///     the missing permission named.
+    ///     A channel the bot can't see is refused before anything is recorded or sent, with the missing permission
+    ///     named.
     /// </summary>
     [Fact]
     public async Task Lock_OfAChannelTheBotCantSee_IsRefusedBeforeAnythingIsRecorded()
@@ -190,8 +187,8 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     OQ-6: the bot can only deny what it holds, so a voice lock without Connect is refused, naming it; after
-    ///     <c>/Mutes Refresh</c> gives the bot its Manage Roles overwrite there (spec 3.5, section 2.7), it works.
+    ///     A voice lock without Connect is refused, naming it; after <c>/Mutes Refresh</c> gives the bot its Manage
+    ///     Roles overwrite there, it works.
     /// </summary>
     [Fact]
     public async Task Lock_OfAVoiceChannel_WithoutConnect_IsRefused_UntilMutesRefresh()
@@ -218,8 +215,8 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     MOD-173: a permission removed after the checks: Discord refuses the overwrite. The lock is recorded Pending,
-    ///     the reply says it's queued, and the processor retries (spec 3.5, section 2.1).
+    ///     A permission removed after the checks: Discord refuses the overwrite. The lock is recorded Pending, the reply
+    ///     says it's queued, and the processor retries.
     /// </summary>
     [Fact]
     public async Task Lock_ThatDiscordRefusesAnyway_IsQueued()
@@ -234,8 +231,10 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.InForceAsync(this.Guild.General)).ShouldBeSome().State.ShouldBeOfType<ItemState.Pending>();
     }
 
-    /// <summary>The registration: one length box with suggestions, Discord's channel picker, the reason.</summary>
-    /// <remarks>Cases: MOD-157, MOD-158 and MOD-169 (the length is now checked by validation, not Discord).</remarks>
+    /// <summary>
+    ///     The registration: one length box with suggestions, Discord's channel picker, the reason. The length is
+    ///     checked by validation, not by Discord.
+    /// </summary>
     [Fact]
     public void LockAndUnlock_AreRegisteredWithTheirOptions()
     {
@@ -267,7 +266,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         choices.ShouldBe([new FakeChoice("5 Minutes", "5m"), new FakeChoice("5 Hours", "5h"), new FakeChoice("5 Days", "5d")]);
     }
 
-    /// <summary>MOD-171: owner and Administrator can lock; Discord gates everyone else on Manage Messages.</summary>
+    /// <summary>Owner and Administrator can lock; Discord gates everyone else on Manage Messages.</summary>
     [Theory]
     [InlineData("owner")]
     [InlineData("admin")]
@@ -279,7 +278,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
             SlashOption.String("duration", "2m"))).Embed!).ShouldBe("Lock");
     }
 
-    /// <summary>MOD-172: DSharpPlus's gate, for both commands.</summary>
+    /// <summary>DSharpPlus's Manage Channels gate, for both commands.</summary>
     [Theory]
     [InlineData("lock")]
     [InlineData("unlock")]
@@ -295,7 +294,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         this.EveryoneOverwrite(this.Guild.General).ShouldBeNull();
     }
 
-    /// <summary>MOD-177 and KI-102: overwrites need Manage Roles, so both commands are stopped by the gate.</summary>
+    /// <summary>Both commands are stopped by the Manage Roles gate.</summary>
     [Theory]
     [InlineData("lock")]
     [InlineData("unlock")]
@@ -311,9 +310,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         this.EveryoneOverwrite(this.Guild.General).ShouldBeNull();
     }
 
-    // ── Threads ───────────────────────────────────────────────────────────────
-
-    /// <summary>MOD-159, MOD-163 and MOD-164, the C7 smoke test for a thread: Active at once, then Removed.</summary>
+    /// <summary>The smoke test for a thread: Active at once, then Removed.</summary>
     [Fact]
     public async Task ThreadLockAndUnlock_ReplyAndRecord()
     {
@@ -329,9 +326,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         (again.Description, again.IsEphemeral).ShouldBe(($"{thread.Mention} is not locked.", true));
     }
 
-    // ── Text (C11, KI-117; target first, owner 2026-11-21) ────────────────────
-
-    /// <summary>Section 2.1.1's text forms: the target only as the first word, and only by its shape.</summary>
+    /// <summary>The text forms: the target only as the first word, and only by its shape.</summary>
     [Theory]
     [InlineData("{general} 2h raid", "general", "raid", "2 Hours")]
     [InlineData("2h raid in progress", "here", "raid in progress", "2 Hours")]
@@ -391,15 +386,13 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         Field(embed, "Reason").ShouldBe(reason);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
     private string Expand(string text) => text
         .Replace("{generalLink}", $"https://discord.com/channels/{this.Guild.Id}/{this.Guild.General.Id}",
             StringComparison.Ordinal)
         .Replace("{generalId}", this.Guild.General.Id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
         .Replace("{general}", this.Guild.General.Mention, StringComparison.Ordinal);
 
-    /// <summary>A text command's public reply (C11): the bot's first embed post in that channel.</summary>
+    /// <summary>A text command's public reply: the bot's first embed post in that channel.</summary>
     private async Task<JsonNode> TextAsync(FakeChannel channel, string content)
     {
         this._bot.SendMessage(this.Guild.Moderator, channel, content);

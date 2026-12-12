@@ -10,7 +10,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     Using custom commands (backlog A-30): <c>/Command</c>, and <c>!name</c> text triggers through
+///     Using custom commands: <c>/Command</c>, and <c>!name</c> text triggers through
 ///     <c>MESSAGE_CREATE</c>. Commands are learned through <c>/Commands Learn</c>. <c>%Mention</c> and
 ///     <c>%Message</c> are filled from the options or the words after the name, and every use is recorded.
 /// </summary>
@@ -34,9 +34,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    // ── /Command ──────────────────────────────────────────────────────────────
-
-    /// <remarks>Cases: CC-85.</remarks>
     [Fact]
     public async Task SlashCommand_RepliesWithTheContent_AndRecordsTheUse()
     {
@@ -45,12 +42,10 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         var reply = await this._bot.RunSlashCommandAndWaitAsync("command", this.Guild.User1, SlashOption.String("command_name", "hello"));
 
         reply.Message["content"]!.GetValue<string>().ShouldBe("Hello there!");
-        // The use is recorded after the reply.
         (await this.WaitForUsesAsync(1)).ShouldBe([(this.Guild.User1.Id, "hello")]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: CC-88.</remarks>
     [Fact]
     public async Task SlashCommand_FillsMentionAndMessage_AndLeavesEveryoneAsTyped()
     {
@@ -64,7 +59,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         await this.WaitForUsesAsync(1);
     }
 
-    /// <remarks>Cases: CC-86.</remarks>
     [Fact]
     public async Task SlashCommand_AnEmbedCommand_RepliesWithAnEmbed()
     {
@@ -78,7 +72,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>A restricted command works for a member with one of its roles, and silently does nothing otherwise.</summary>
-    /// <remarks>Cases: CC-92.</remarks>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -102,7 +95,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         }
     }
 
-    /// <remarks>Cases: CC-93.</remarks>
     [Fact]
     public async Task SlashCommand_ThatDoesNotExist_DeletesTheResponse()
     {
@@ -111,9 +103,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseDelete);
     }
 
-    // ── !name text triggers ───────────────────────────────────────────────────
-
-    /// <remarks>Cases: CC-110.</remarks>
     [Fact]
     public async Task TextTrigger_PostsTheContent_AndRecordsTheUse()
     {
@@ -125,7 +114,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         (await GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count == 1)).ShouldBe([(this.Guild.User1.Id, "hello")]);
     }
 
-    /// <remarks>Cases: CC-111.</remarks>
     [Fact]
     public async Task TextTrigger_FillsMentionFromTheFirstWord_AndMessageFromTheRest()
     {
@@ -138,8 +126,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         await this.WaitForUsesAsync(1);
     }
 
-    /// <summary>C-8: when the first word isn't a mention, it's part of the message, not dropped.</summary>
-    /// <remarks>Cases: CC-112.</remarks>
+    /// <summary>When the first word isn't a mention, it's part of the message, not dropped.</summary>
     [Fact]
     public async Task TextTrigger_WithoutAMention_KeepsTheWholeMessage()
     {
@@ -152,10 +139,8 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     D-1: main let a blank embed colour through. Stored data is trusted now, so such a row loads, and the embed
-    ///     goes out with no colour, instead of the row throwing for every query that loads it.
+    ///     A stored command with a blank embed colour loads, and its embed goes out with no colour.
     /// </summary>
-    /// <remarks>Cases: CC-115.</remarks>
     [Fact]
     public async Task ALegacyCommandWithABlankColour_StillRuns()
     {
@@ -176,7 +161,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>Unknown names, messages from bots, restricted commands and a disabled module post nothing.</summary>
-    /// <remarks>Cases: CC-116.</remarks>
     [Theory]
     [InlineData("unknown")]
     [InlineData("bot")]
@@ -199,7 +183,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         (await this.UsesAsync()).ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: CC-117.</remarks>
     [Fact]
     public async Task TextTrigger_WhereTheBotCannotPost_IsReported()
     {
@@ -216,10 +199,9 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     C-1: a command made only of %Message renders empty when called without one. Discord refuses an empty
-    ///     message, and that error raised an urgent alert on every use. C-7: nothing was sent, so no use counts.
+    ///     A command made only of %Message renders empty when called without one: nothing is sent, and no use is
+    ///     recorded.
     /// </summary>
-    /// <remarks>Cases: CC-118.</remarks>
     [Fact]
     public async Task TextTrigger_ThatRendersEmpty_PostsNothing_AndRecordsNoUse()
     {
@@ -234,7 +216,6 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <remarks>Cases: CC-94.</remarks>
     [Fact]
     public async Task SlashCommand_ThatRendersEmpty_DeletesTheResponse_AndRecordsNoUse()
     {
@@ -247,8 +228,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         (await this.UsesAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>C-7: a reply the bot isn't allowed to post isn't a use.</summary>
-    /// <remarks>Cases: CC-117.</remarks>
+    /// <summary>A reply the bot isn't allowed to post isn't recorded as a use.</summary>
     [Fact]
     public async Task TextTrigger_WhereTheBotCannotPost_RecordsNoUse()
     {
@@ -272,10 +252,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         => (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
                                                                && request.Path == $"channels/{channel.Id}/messages")).Json!;
 
-    /// <summary>
-    ///     A use is recorded after the reply, so a test that ends on the reply must wait for it. Otherwise the write
-    ///     can land after the next test has reset the database.
-    /// </summary>
+    /// <summary>Waits until at least <paramref name="count" /> uses are recorded, and returns them.</summary>
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count >= count);
 

@@ -20,7 +20,7 @@ public sealed partial class SettingsModule
             cancellationToken);
 
     /// <summary>
-    ///     Adds the reward, or replaces the role's reward, and says which (spec 2.5, UX change 1). Unchanged when the
+    ///     Adds the reward, or replaces the role's reward, and says which. Unchanged when the
     ///     role already has exactly this reward.
     /// </summary>
     public Task<Fin<Write<RewardChange>>> SetRewardAsync(

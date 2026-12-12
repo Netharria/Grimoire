@@ -11,8 +11,7 @@ namespace Grimoire.Settings.Domain.Documents;
 public sealed record StoredDocument<T>(int Version, T Document);
 
 /// <summary>
-///     What a write does, decided from the latest version (spec 3.1, section 3.3). Pure, so the write loop's only
-///     effects are SQL.
+///     What a write does, decided from the latest version. Pure: the write loop's only effects are SQL.
 /// </summary>
 public abstract record WritePlan<T, R>
 {
@@ -29,8 +28,8 @@ public static class DocumentWrite
 {
     /// <summary>
     ///     Applies the change to the latest version, or to <c>T.Empty</c> when there is none. A failed change fails the
-    ///     plan. Equality is <see cref="EqualityComparer{T}.Default" />: on a generic <c>T</c>, <c>==</c> compares
-    ///     references, so every write would count as a change (the bug spec 2.2 found).
+    ///     plan. A change that leaves the document equal by <see cref="EqualityComparer{T}.Default" /> plans a
+    ///     <see cref="WritePlan{T, R}.Keep" />.
     /// </summary>
     public static Fin<WritePlan<T, R>> Plan<T, R>(Option<StoredDocument<T>> latest, Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T>

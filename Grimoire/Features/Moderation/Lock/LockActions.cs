@@ -16,7 +16,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>What happened when a channel's overwrite was to be set (spec 3.5, section 3.4). Never a failure.</summary>
+/// <summary>What happened when a channel's overwrite was to be set. Never a failure.</summary>
 public abstract record LockApplication
 {
     private LockApplication()
@@ -28,7 +28,7 @@ public abstract record LockApplication
 
     /// <summary>
     ///     Not applied yet; the processor retries. <paramref name="Failure" /> is what a retry stores, None for an
-    ///     outage, which doesn't use up a try (TD-4).
+    ///     outage, which doesn't use up a try.
     /// </summary>
     public sealed record Queued(Error Error, Option<ItemFailure> Failure) : LockApplication
     {
@@ -39,7 +39,7 @@ public abstract record LockApplication
     public sealed record ChannelGone : LockApplication;
 }
 
-/// <summary>What restoring an ended channel lock came to (spec 3.5, section 3.4).</summary>
+/// <summary>What restoring an ended channel lock came to.</summary>
 public abstract record RestoreOutcome
 {
     private RestoreOutcome()
@@ -56,7 +56,7 @@ public abstract record RestoreOutcome
     public sealed record Failed(Error Error) : RestoreOutcome;
 }
 
-/// <summary>What the processor does with a due channel lock (spec 3.5, section 3.4).</summary>
+/// <summary>What the processor does with a due channel lock.</summary>
 public abstract record LockWork
 {
     private LockWork()
@@ -81,7 +81,7 @@ public abstract record LockWork
     };
 }
 
-/// <summary>The words for a lock that isn't on yet, from the error's case (DD-10: errors carry no wording). Pure.</summary>
+/// <summary>The words for a lock that isn't on yet, from the error's case. Pure.</summary>
 public static class LockWording
 {
     [Pure]
@@ -102,7 +102,7 @@ public static class LockWording
     };
 }
 
-/// <summary>The overwrites' parts a lock reads (spec 3.5, section 2.1). Pure.</summary>
+/// <summary>The overwrites' parts a lock reads. Pure.</summary>
 public static class Overwrites
 {
     /// <summary>@everyone's overwrite (the role whose id is the guild's); None/None when the channel has none.</summary>
@@ -112,7 +112,7 @@ public static class Overwrites
             .Map(entry => entry.Value)
             .IfNone(Overwrite.None);
 
-    /// <summary>What the bot's own overwrites allow: its member's and its roles' (Discord's Manage Roles exception).</summary>
+    /// <summary>What the bot's own overwrites allow: its member's and its roles'.</summary>
     [Pure]
     public static DiscordPermissions BotAllows(Seq<OverwriteSnapshot> overwrites, MemberSnapshot bot) =>
         overwrites
@@ -126,8 +126,8 @@ public static class Overwrites
 }
 
 /// <summary>
-///     The one way to record, lock and restore a channel or thread (spec 3.5, KI-55's order): record first, then
-///     apply. Used by <c>/Lock</c>, <c>/Unlock</c> and the processor, beside <c>MuteActions</c>.
+///     The one way to record, lock and restore a channel or thread: record first, then apply. Used by <c>/Lock</c>,
+///     <c>/Unlock</c> and the processor.
 /// </summary>
 public static class LockActions<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -153,7 +153,7 @@ public static class LockActions<RT>
         Discord<RT>.GetOverwrites(guild, channel).Map(overwrites => Overwrites.Everyone(overwrites, guild));
 
     /// <summary>
-    ///     Denies the lock set on <paramref name="current" /> and, for a Pending lock, makes it Active (TD-1). For callers
+    ///     Denies the lock set on <paramref name="current" /> and, for a Pending lock, makes it Active. For callers
     ///     that already hold the overwrite, as <c>/Lock</c> does. Never fails: a deleted channel is
     ///     <see cref="LockApplication.ChannelGone" />, any other failure <see cref="LockApplication.Queued" />.
     /// </summary>
@@ -176,7 +176,6 @@ public static class LockActions<RT>
                 Succ: target => target is LockTarget.Channel locked
                     ? EveryoneOf(channelLock.GuildId, channelLock.ChannelId)
                         .Bind(current => Set(channelLock, locked.LockSet, current, auditReason))
-                    // Only a channel lock can be Pending; a thread has no overwrite to set (OQ-9).
                     : Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()),
                 Fail: _ => Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()))
             select application,
@@ -184,8 +183,8 @@ public static class LockActions<RT>
 
     /// <summary>
     ///     Puts the lock set's bits back as they were before the lock; every other bit stays as it is now. No request
-    ///     when there's nothing to restore, or when the channel is a thread (a legacy lock, OQ-9). Fails on Discord's
-    ///     failures: <c>/Unlock</c> refuses, and the processor's <see cref="Lift" /> settles them.
+    ///     when there's nothing to restore, or when the channel is a thread. Fails on Discord's failures:
+    ///     <c>/Unlock</c> refuses, and the processor's <see cref="Lift" /> settles them.
     /// </summary>
     public static Eff<RT, Unit> Restore(ChannelLock channelLock, ChannelSnapshot channel, string auditReason)
     {
@@ -217,8 +216,9 @@ public static class LockActions<RT>
         channelLock.State is ItemState.Pending ? Activate(channelLock, at) : Eff<RT, bool>.Pure(true);
 
     /// <summary>
-    ///     The overwrite is set, so a failed update doesn't undo the lock: the row stays Pending, and the processor
-    ///     reads the overwrite, finds it locked, sends nothing, and activates it.
+    ///     Marks the lock Active, true when that worked. A failed update is logged as a warning and returns false: the
+    ///     row stays Pending, and the processor reads the overwrite, finds it locked, sends nothing, and activates it.
+    ///     Fails only at shutdown.
     /// </summary>
     private static Eff<RT, bool> Activate(ChannelLock channelLock, DateTimeOffset at) =>
         Boundary<RT>.Attempt(Db<RT>.Execute(LockSql.ActivateChannel(channelLock, at)))

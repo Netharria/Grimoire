@@ -13,7 +13,7 @@ using Grimoire.UnitTests.Functional.Fakes;
 
 namespace Grimoire.UnitTests.Features.Moderation.Warn;
 
-/// <summary>A guild, a moderator and a target for the /Warn tests (spec 3.2).</summary>
+/// <summary>A guild, a moderator and a target for the /Warn tests.</summary>
 internal static class WarnFixture
 {
     public const string GuildName = CallFixture.GuildName;

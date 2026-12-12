@@ -14,13 +14,12 @@ namespace Grimoire.Features.Moderation;
 internal static class ModerationDirectMessage
 {
     /// <summary>
-    ///     Tells a member about an action taken against them. Members can close their DMs, so a failure goes to the
-    ///     mod log instead of failing the command.
+    ///     Tells a member about an action taken against them. Nothing is sent to a bot. A failure goes to the mod log
+    ///     and never fails the command.
     /// </summary>
     public static async ValueTask DirectMessageAsync(this GuildLog guildLog, DiscordMember member, DiscordEmbed embed,
         string action)
     {
-        // Bots can't DM each other. DSharpPlus throws ArgumentException before sending, which would stop the action.
         if (member.IsBot)
             return;
 

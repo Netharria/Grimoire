@@ -18,8 +18,7 @@ namespace Grimoire.Functional.Runtime;
 
 /// <summary>
 ///     The capabilities every runtime shares. Production builds it once from DI; a unit test builds one from fakes.
-///     Sections 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6 (telemetry, renamed from trace), 3.1 (settings), 3.3 (the ban handoff) and 3.5 (the thread lock index, the bot deletion handoff) and 3.7 (the spam tracker) each added a field here and a <c>Has</c> per
-///     runtime.
+///     Each capability is a field here and a <c>Has</c> on each runtime.
 /// </summary>
 public sealed record GrimoireEnv(
     ITimeIO Time,
@@ -39,7 +38,7 @@ public sealed record GrimoireEnv(
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
-///     capability, which is what lets <c>Clock&lt;RT&gt;</c> and the other modules work with any runtime that has it.
+///     capability: <c>Clock&lt;RT&gt;</c> and the other modules work with any runtime that has it.
 /// </summary>
 public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, ITimeIO>,
@@ -99,7 +98,7 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
 
 /// <summary>
 ///     The runtime for one command invocation: everything in <see cref="GrimoireRuntime" /> plus the reply capability.
-///     It's built per invocation, because the reply belongs to that interaction.
+///     It's built per invocation: the reply belongs to that interaction.
 /// </summary>
 public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, ITimeIO>,

@@ -9,7 +9,7 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Ban;
 
-/// <summary>The ban and unban embeds (spec 3.3, section 3.6). Pure.</summary>
+/// <summary>The ban and unban embeds. Pure.</summary>
 public static class BanEmbeds
 {
     /// <summary>The reply. The event's log for the same ban is the same embed with the recorded sin.</summary>
@@ -38,7 +38,6 @@ public static class BanEmbeds
                 reason, None, GrimoireColor.Red, at),
             BanAttribution.Unattributed(var reason) => ModerationEmbeds.Action("Banned", user, sin, None, reason,
                 None, GrimoireColor.Red, at),
-            // C# 15 can't prove this switch complete without closed (spec 4.1 Part B).
             _ => throw new UnreachableException($"Unhandled ban attribution {attribution}.")
         }).Build();
 
@@ -49,7 +48,7 @@ public static class BanEmbeds
                 None, None, GrimoireColor.Green, request.Call.At)
             .Build();
 
-    /// <summary>The unban's mod log post (KI-09): the ban's sin, who banned and who unbanned, each when known.</summary>
+    /// <summary>The unban's mod log post: the ban's sin, who banned and who unbanned, each when known.</summary>
     [Pure]
     public static DiscordEmbed UnbanLogged(UserId user, LatestBan ban, Option<ModeratorId> unbannedBy,
         DateTimeOffset at)

@@ -33,7 +33,7 @@ public sealed partial class SettingsModule
             exclusions => exclusions.ExcludesMember(userId, userRoleIds),
             cancellationToken);
 
-    /// <remarks>A failure is returned, not an empty set, so a caller can't mistake an outage for "nothing ignored".</remarks>
+    /// <remarks>A failed read is returned as a failure, never as an empty set.</remarks>
     public Task<Fin<IReadOnlySet<XpTarget>>> GetAllIgnoredItems(
         GuildId guildId,
         CancellationToken cancellationToken = default)
@@ -42,8 +42,8 @@ public sealed partial class SettingsModule
             cancellationToken);
 
     /// <summary>
-    ///     Leaves the targets out of XP gain. Saved holds only the ones that weren't already left out (X-12); Unchanged
-    ///     when none, so nothing is saved and nothing is reported as changed.
+    ///     Leaves the targets out of XP gain. Saved holds only the ones that weren't already left out; Unchanged when
+    ///     none, and then nothing is saved.
     /// </summary>
     public Task<Fin<Write<IReadOnlySet<XpTarget>>>> IgnoreXpAsync(
         GuildId guildId,

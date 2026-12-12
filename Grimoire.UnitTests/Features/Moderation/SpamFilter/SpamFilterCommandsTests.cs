@@ -17,7 +17,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
-/// <summary><c>/SpamFilter Override</c> (spec 3.7, section 2.4, OQ-4): SPAM-40 to SPAM-52.</summary>
+/// <summary><c>/SpamFilter Override</c>.</summary>
 public sealed class SetSpamFilterOverrideTests
 {
     private static readonly ChannelSnapshot _general =
@@ -33,7 +33,7 @@ public sealed class SetSpamFilterOverrideTests
     private Task<Fin<Reply>> Run(SpamFilterOverrideSetting setting) =>
         this._env.Run(SetSpamFilterOverride<CommandRuntime>.Run(Request(setting).ShouldSucceed()));
 
-    /// <summary>SPAM-52: a text command can name another server's channel.</summary>
+    /// <summary>A text command can name another server's channel.</summary>
     [Fact]
     public void AnotherServersChannel_IsRefused()
         => Request(SpamFilterOverrideSetting.Never, _general with { Guild = new GuildId(99) })
@@ -69,7 +69,7 @@ public sealed class SetSpamFilterOverrideTests
             .ShouldBe($"<@{Moderator.Value}> set the spam filter override of <#20> to Never.");
     }
 
-    /// <summary>SPAM-46, SPAM-47, DD-10: an unchanged write replies the same, and isn't logged.</summary>
+    /// <summary>An unchanged write replies the same, and isn't logged.</summary>
     [Fact]
     public async Task AnUnchangedWrite_RepliesTheSame_WithNoLog()
     {
@@ -81,7 +81,7 @@ public sealed class SetSpamFilterOverrideTests
     }
 }
 
-/// <summary><c>/SpamFilter View</c> (spec 3.7, section 2.4): SPAM-60 to SPAM-64.</summary>
+/// <summary><c>/SpamFilter View</c>.</summary>
 public sealed class ViewSpamFilterOverridesTests
 {
     private readonly TestEnv _env = new();
@@ -131,7 +131,7 @@ public sealed class ViewSpamFilterOverridesTests
         (await this.View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
 
-    /// <summary>SPAM-64: many overrides are paged, the first page the reply and the rest follow-ups.</summary>
+    /// <summary>Many overrides are paged, the first page the reply and the rest follow-ups.</summary>
     [Fact]
     public async Task ManyOverrides_ArePaged()
     {

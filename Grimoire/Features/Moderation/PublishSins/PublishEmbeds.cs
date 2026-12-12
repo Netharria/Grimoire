@@ -13,7 +13,7 @@ public static class PublishEmbeds
 {
     /// <summary>
     ///     The public entry. A ban or kick shows the sin's date and newest reason; an unban the pardon's date and
-    ///     newest reason (Q8b). The user is shown by name and id: a mention of someone who left shows nothing useful.
+    ///     newest reason. The user is shown by name and id, never as a mention.
     /// </summary>
     [Pure]
     public static DiscordEmbed Public(FoundSin found, PublishType what)

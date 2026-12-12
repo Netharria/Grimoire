@@ -11,9 +11,8 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     What the three state tables' Dapper records share (TD-1, specs 3.4 and 3.5): the state from its columns, and
-///     the outbox's retry columns. Pure. The check constraints guarantee each state's fields, so a missing one is an
-///     invariant violation, not an input error.
+///     What the three state tables' Dapper records share: the state from its columns, and the outbox's retry columns.
+///     Pure. A field missing for its state throws <c>InvariantViolationException</c>.
 /// </summary>
 public static class ItemRecords
 {
@@ -33,7 +32,7 @@ public static class ItemRecords
     public static OutboxRetry Retry(int attempts, DateTimeOffset? nextAttemptAt, string? lastFailure) =>
         new(attempts, Optional(nextAttemptAt), Optional(lastFailure).Map(Enum.Parse<ItemFailure>));
 
-    /// <summary>Stored by a check that already passed, so a failure here can't happen; it reads as no reason.</summary>
+    /// <summary>A stored reason; one that fails the check reads as no reason.</summary>
     [Pure]
     public static ModerationReason? Reason(string? stored) =>
         ModerationReason.CreateIfNotBlank(stored).ToFin()

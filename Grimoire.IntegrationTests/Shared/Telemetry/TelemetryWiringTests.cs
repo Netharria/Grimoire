@@ -26,7 +26,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.IntegrationTests.Shared.Telemetry;
 
 /// <summary>
-///     Spec 1.6, section 8: the telemetry wiring inside the real host, exported to in-memory exporters. Other test
+///     The telemetry wiring inside the real host, exported to in-memory exporters. Other test
 ///     classes run their own hosts in parallel and also use the "Grimoire" source, so every assertion picks its spans
 ///     by trace id, never by "the only span".
 /// </summary>
@@ -42,7 +42,6 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        // The host's own pool, built by AddGrimoire as production does, so its name is checked too.
         this._bot = await GrimoireTestBot.StartAsync(database,
             unregisteredCommands: [typeof(BoundaryProbeCommands)],
             connectionString: database.ConnectionString,
@@ -89,8 +88,6 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         item.ParentSpanId.ShouldBe(tick.SpanId);
         var db = spans.Single(span => span.DisplayName == "db Probe.Select");
         db.ParentSpanId.ShouldBe(item.SpanId);
-        // Npgsql 10 traces the command, and a connect when the pool has to open one, under the statement's span. (The
-        // guild log gate's settings read, still EF, has its own Npgsql span directly under the item.)
         spans.Where(span => span.Source.Name == "Npgsql" && span.ParentSpanId == db.SpanId)
             .Select(span => span.DisplayName)
             .ShouldContain("postgresql", Describe(spans));
@@ -98,7 +95,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
 
     /// <summary>
     ///     DSharpPlus sends the REST call on our flow, so in production HttpClient's span nests under the Discord span
-    ///     (spec 1.6, section 4). Checked by the span current when the fake REST received the request.
+    ///     Checked by the span current when the fake REST received the request.
     /// </summary>
     [Fact]
     public async Task DiscordsRestCall_IsSentFromInsideTheDiscordSpan()
@@ -131,7 +128,6 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task NpgsqlsSpans_AreNeverRoots()
     {
-        // Startup and the guild sync run unported EF queries with no Grimoire span around them.
         await this._bot.RunEffectTickAsync<TelemetryProbeWorker>();
         await WaitFor(() => this._spans.LastOrDefault(span => span.DisplayName == "worker TelemetryProbeWorker"));
 
@@ -234,7 +230,7 @@ internal sealed record TelemetryProbe(Func<GuildId> Guild, Func<ChannelId> ModLo
 
 /// <summary>
 ///     One item that reads through Dapper, posts in the mod log through the Discord edge, and queues a guild log: one of
-///     each kind of span (spec 1.6, section 8).
+///     each kind of span.
 /// </summary>
 internal sealed class TelemetryProbeWorker(GrimoireEnv env, TelemetryProbe probe)
     : EffectBackgroundService(env, TimeSpan.FromHours(1))

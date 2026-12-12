@@ -23,7 +23,7 @@ namespace Grimoire.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary><c>/Unmute</c>: the shell (spec 3.4). It takes any user, so a waiting mute can be cancelled (OQ-4).</summary>
+/// <summary><c>/Unmute</c>: the shell. It takes any user, so a waiting mute can be cancelled.</summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
@@ -45,7 +45,7 @@ internal sealed class UnmuteCommand(CommandRunner runner)
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record UnmuteInput(ModeratorCallInput Call, UserSnapshot Target);
 
-/// <summary>An unmute that may go ahead (spec 3.4, section 3.1). Only <see cref="Validate" /> makes one.</summary>
+/// <summary>An unmute that may go ahead. Only <see cref="Validate" /> makes one.</summary>
 public sealed record UnmuteRequest
 {
     private UnmuteRequest(ModeratorCall call, UserSnapshot target)
@@ -59,14 +59,14 @@ public sealed record UnmuteRequest
 
     public UserSnapshot Target { get; }
 
-    /// <summary>Only the call: unmuting is never harmful, so there's no rank or self check (today's rule).</summary>
+    /// <summary>Only the call: there's no rank or self check.</summary>
     public static Validation<Error, UnmuteRequest> Validate(Invocation invocation, UnmuteInput input) =>
         ModeratorCall.Of(invocation, input.Call)
             .Map(call => new UnmuteRequest(call, input.Target))
             .As();
 }
 
-/// <summary>What <c>/Unmute</c> has to do, from what it found (spec 3.4, section 3.5). Pure: <see cref="Of" />.</summary>
+/// <summary>What <c>/Unmute</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
 public abstract record UnmuteCase
 {
     private UnmuteCase()
@@ -76,13 +76,13 @@ public abstract record UnmuteCase
     /// <summary>No mute in force, and no mute role held.</summary>
     public sealed record NotMuted : UnmuteCase;
 
-    /// <summary>A member holding the role: take it off, then end the mute if one is in force (MOD-115: none).</summary>
+    /// <summary>A member holding the role: take it off, then end the mute if one is in force.</summary>
     public sealed record RoleToTakeOff(MemberSnapshot Member, RoleId Role, Option<Mute> Mute) : UnmuteCase;
 
     /// <summary>A mute in force with no role to take off: an absent member's, or one whose role is already off.</summary>
     public sealed record RecordOnly(Mute Mute) : UnmuteCase;
 
-    /// <summary>A member's mute whose role no longer exists anywhere (MOD-118): clear it and explain.</summary>
+    /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
     public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
 
     [Pure]
@@ -100,8 +100,8 @@ public abstract record UnmuteCase
 }
 
 /// <summary>
-///     Everything <c>/Unmute</c> does (spec 3.4, section 2.2): find what there is, take the role off first, then end
-///     the mute. If Discord refuses the role, the mute stays in force so the command can be run again (MOD-119).
+///     Everything <c>/Unmute</c> does: find what there is, take the role off first, then end the mute. If Discord
+///     refuses the role, the mute stays in force so the command can be run again.
 /// </summary>
 public static class UnmuteMember<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -123,7 +123,7 @@ public static class UnmuteMember<RT>
         from reply in UnmuteFor(request, UnmuteCase.Of(mute, member, role), member)
         select reply;
 
-    /// <summary>The role first, then the record: a refused role leaves the mute in force (MOD-119).</summary>
+    /// <summary>The role first, then the record: a refused role leaves the mute in force.</summary>
     private static Eff<RT, Reply> UnmuteFor(UnmuteRequest request, UnmuteCase what, Option<MemberSnapshot> member) =>
         what switch
         {
