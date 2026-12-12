@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using System.Text;
+using Grimoire.Utilities;
 
 namespace Grimoire.Features.Shared.Alerts;
 
@@ -22,16 +23,16 @@ public static class WarningReportFormatter
     private const int MoreLineLength = 64;
 
     /// <summary>
-    ///     The report as a message: the embed, and when it couldn't show every warning, a text file with all of them in
-    ///     full.
+    ///     The report as a message: the embed, and when it couldn't show every warning, a Markdown file with all of them
+    ///     in full.
     /// </summary>
     public static DiscordMessageBuilder BuildMessage(IReadOnlyList<AlertOccurrence> occurrences, DateOnly date)
     {
         var (embed, shown) = BuildEmbed(occurrences);
         var message = new DiscordMessageBuilder().AddEmbed(embed);
         return shown < occurrences.Count
-            ? message.AddFile($"warning-report-{date:yyyy-MM-dd}.txt",
-                new MemoryStream(Encoding.UTF8.GetBytes(BuildFullReport(occurrences))))
+            ? message.AddFile($"warning-report-{date:yyyy-MM-dd}.md",
+                new MemoryStream(Encoding.UTF8.GetBytes(BuildFullReport(occurrences, date))))
             : message;
     }
 
@@ -61,20 +62,24 @@ public static class WarningReportFormatter
             .WithFooter($"{ordered.Count} warning types, {ordered.Sum(x => x.Count)} occurrences"), shown);
     }
 
-    /// <summary>Every warning, most frequent first, with its whole sample message and every guild.</summary>
-    internal static string BuildFullReport(IReadOnlyList<AlertOccurrence> occurrences)
+    /// <summary>
+    ///     Every warning, most frequent first, as Markdown: a heading with its count and type, its times and guilds as a
+    ///     list, and its whole sample message in a code block, shown exactly as written.
+    /// </summary>
+    internal static string BuildFullReport(IReadOnlyList<AlertOccurrence> occurrences, DateOnly date)
     {
-        var report = new StringBuilder();
+        var report = new StringBuilder($"# Daily warning report, {date:yyyy-MM-dd}\n\n");
         foreach (var occurrence in occurrences.OrderByDescending(x => x.Count))
         {
-            report.Append(occurrence.Count).Append("× ").Append(occurrence.AlertType);
-            if (occurrence.ExceptionType is not null) report.Append(" (").Append(occurrence.ExceptionType).Append(')');
-            report.Append('\n')
-                .Append("First seen: ").Append(occurrence.FirstSeen.ToString("u", CultureInfo.InvariantCulture))
-                .Append("   Last seen: ").Append(occurrence.LastSeen.ToString("u", CultureInfo.InvariantCulture)).Append('\n');
+            report.Append("## ").Append(occurrence.Count).Append("× ").Append(MarkdownText.Escape(occurrence.AlertType));
+            if (occurrence.ExceptionType is not null)
+                report.Append(" (`").Append(occurrence.ExceptionType).Append("`)");
+            report.Append("\n\n")
+                .Append("- First seen: ").Append(occurrence.FirstSeen.ToString("u", CultureInfo.InvariantCulture)).Append('\n')
+                .Append("- Last seen: ").Append(occurrence.LastSeen.ToString("u", CultureInfo.InvariantCulture)).Append('\n');
             if (occurrence.GuildIds.Length > 0)
-                report.Append("Guilds: ").AppendJoin(", ", occurrence.GuildIds).Append('\n');
-            report.Append(occurrence.SampleMessage).Append("\n\n");
+                report.Append("- Guilds: ").AppendJoin(", ", occurrence.GuildIds).Append('\n');
+            report.Append('\n').Append(MarkdownText.Fence(occurrence.SampleMessage)).Append('\n');
         }
 
         return report.ToString();

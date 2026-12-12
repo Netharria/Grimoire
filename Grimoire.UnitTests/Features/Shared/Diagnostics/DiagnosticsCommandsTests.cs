@@ -61,7 +61,7 @@ public sealed class CheckDiagnosticsTests
         env.Command.ProgressEdits.Map(embed => embed.Description).ShouldBe([
             DiagnosticsEmbeds.Reading, "Step 2 of 3: checking 1 channel and 2 roles…", DiagnosticsEmbeds.Planning
         ]);
-        reply.File.ShouldBeSome().Name.ShouldBe("server-diagnostics.txt");
+        reply.File.ShouldBeSome().Name.ShouldBe("server-diagnostics.md");
         reply.Embed.Description.ShouldStartWith("### Moderation\n");
         reply.Embed.Description.ShouldNotContain("is off");
         reply.Log.IsNone.ShouldBeTrue();

@@ -408,7 +408,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
             .ShouldBe($"**Message Count:** 3\n**Channel:** {this.Channel.Mention}\nFull message dump attached.");
         var dump = post.Files.ShouldHaveSingleItem().Value;
         foreach (var (id, content) in ids.Zip(["one", "two", "three"]))
-            dump.ShouldContain($"Id: {id}\nContent: {content}\n");
+            dump.ShouldContain($"message `{id}`\n\n```\n{content}\n```\n");
         foreach (var id in ids)
             (await this.HistoryOfAsync<MessageDeletedEntry>(id)).ShouldHaveSingleItem();
     }
@@ -424,9 +424,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         var post = await this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
                                                                       && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete");
         var dump = post.Files.ShouldHaveSingleItem().Value;
-        dump.ShouldContain($"Author: user1 ({this.Guild.User1.Id})\nId: {ids[0]}\n");
-        dump.IndexOf("Content: one", StringComparison.Ordinal).ShouldBeLessThan(dump.IndexOf("Content: two", StringComparison.Ordinal));
-        dump.IndexOf("Content: two", StringComparison.Ordinal).ShouldBeLessThan(dump.IndexOf("Content: three", StringComparison.Ordinal));
+        dump.ShouldContain($"**user1** (`{this.Guild.User1.Id}`) · message `{ids[0]}`\n");
+        dump.IndexOf("```\none\n", StringComparison.Ordinal).ShouldBeLessThan(dump.IndexOf("```\ntwo\n", StringComparison.Ordinal));
+        dump.IndexOf("```\ntwo\n", StringComparison.Ordinal).ShouldBeLessThan(dump.IndexOf("```\nthree\n", StringComparison.Ordinal));
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path.StartsWith($"guilds/{this.Guild.Id}/members/", StringComparison.Ordinal)
                                                             && request.Method == HttpMethod.Get);
     }

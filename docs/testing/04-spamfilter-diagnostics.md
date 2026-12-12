@@ -155,12 +155,12 @@ module's checks while that module is on, and says which it skipped (spec 3.8, OQ
 Moderation (section F). Everyone sees the command. Check reads the guild through DSharpPlus, which answers from its
 cache, so after changing permissions by hand wait a few seconds. While it runs it edits its reply at three
 milestones, and on a server with more than 100 channels with "Checked 200 of 512 channels…" at most once a second.
-The reply is ephemeral: a "Server diagnostics" embed with the full report attached as `server-diagnostics.txt`. Run
+The reply is ephemeral: a "Server diagnostics" embed with the full report attached as `server-diagnostics.md`, a Markdown file Discord renders. Run
 as text, it only reacts 🔒.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| DIAG-01 | Preflight done, `@Muted` refreshed, no allow overwrites in the guild | `admin` runs `/Diagnostics Check` **[auto]** `DiagnosticsTests.Check_RepliesPrivately_WithTheReportAttached` | "Step 1 of 3: reading this server's settings, channels and roles…", "Step 2 of 3: checking N channels and M roles…", "Step 3 of 3: working out what /Diagnostics Fix can do…", then an ephemeral embed titled "Server diagnostics" with `server-diagnostics.txt` attached. Under "Moderation": the roles left out, then green "No problems found.", and, if Fix would still change something, "`/Diagnostics Fix` would still add …" | none |
+| DIAG-01 | Preflight done, `@Muted` refreshed, no allow overwrites in the guild | `admin` runs `/Diagnostics Check` **[auto]** `DiagnosticsTests.Check_RepliesPrivately_WithTheReportAttached` | "Step 1 of 3: reading this server's settings, channels and roles…", "Step 2 of 3: checking N channels and M roles…", "Step 3 of 3: working out what /Diagnostics Fix can do…", then an ephemeral embed titled "Server diagnostics" with `server-diagnostics.md` attached. Under "Moderation": the roles left out, then green "No problems found.", and, if Fix would still change something, "`/Diagnostics Fix` would still add …" | none |
 | DIAG-02 | none | `owner` runs it; then a member with Manage Guild only **[auto]** `DiagnosticsFindingsTests.Check_IsAllowedForTheOwner_AndAManageGuildMember` | Allowed | none |
 | DIAG-03 | none | `mod` (no Manage Guild) runs it **[auto]** `DiagnosticsTests.Diagnostics_NeedsManageGuild` | "You do not have the required permissions to use this command." | none |
 | DIAG-04 | Moderation disabled | `admin` runs it **[auto]** `DiagnosticsTests.WithModerationOff_CheckSkipsIt_AndIgnoreIsRefused` | Runs: green "Moderation is off, so its checks were skipped." (changed by spec 3.8: it used to be refused) | none |
@@ -202,12 +202,13 @@ channels" one line per kind of finding with its channel count and *Automatic*, *
 paragraph on what Fix can fix and what's left to people. It's yellow with problems, green without, cut to 4000
 characters. The Fix paragraph says how many problems Fix fixes, then lists what it would update so mutes and locks
 keep working: "block muted members from posting in N channels" and "make sure I can lock N channels and still reply
-in them once they're locked" (spec 3.8, UX 11). The file starts "Server diagnostics" and a line of `=`,
-then the same summary as plain text, then, grouped by issue (UX 12): "Mutes may not work" and "Locks may not work",
-each issue headed "<issue> (N channels)", then "  Fix (automatic): run /Diagnostics Fix." or "  Fix (by hand): …"
-and its channels under it ("    #general: Moderator", or three to a row in columns when there's no detail); then
-"What /Diagnostics Fix would change" by purpose ("Block muted members from posting" says in how many muted members
-already can't post); then "Fix can't change these channels" by the permission to grant.
+in them once they're locked" (spec 3.8, UX 11). The file is Markdown (spec 3.8, UX 13): "# Server
+diagnostics", then the same summary with names for mentions, then, grouped by issue (UX 12): "### Mutes may not
+work" and "### Locks may not work", each issue in bold with "(N channels)", then "*Fix (automatic):* run
+`/Diagnostics Fix`." or "*Fix (by hand):* …" and its channels under it (a list item each with a detail, "- #general:
+Moderator", or a table three wide without); then "### What /Diagnostics Fix would change" by purpose ("Block muted
+members from posting" says in how many muted members already can't post); then "### Fix can't change these channels"
+by the permission to grant. Names are escaped, so a channel or role name can't change the formatting.
 
 Run `/Diagnostics Check` as `admin` for each case, then undo the setup.
 

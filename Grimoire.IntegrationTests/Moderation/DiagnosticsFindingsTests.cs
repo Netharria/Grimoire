@@ -26,7 +26,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    internal const string ReportFile = "server-diagnostics.txt";
+    internal const string ReportFile = "server-diagnostics.md";
     internal const string MutesSection = "Mutes may not work";
     internal const string LocksSection = "Locks may not work";
 
@@ -76,7 +76,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         {
             var (reply, report) = await this.CheckAsync(member);
             reply.Embed!["title"]!.GetValue<string>().ShouldBe("Server diagnostics", member.Username);
-            report.ShouldStartWith("Server diagnostics");
+            report.ShouldStartWith("# Server diagnostics");
         }
     }
 
@@ -306,7 +306,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         var (embed, report) = await this.MutesFollowUpAsync("create");
 
         report.ShouldNotContain("No mute role");
-        report.ShouldStartWith("Server diagnostics\n==================\n## Moderation\nAdministrator roles (excluded): ");
+        report.ShouldStartWith("# Server diagnostics\n\n## Moderation\nAdministrator roles (excluded): ");
         report.ShouldContain("\n\nNo problems found.");
         report.ShouldNotContain("may not work");
         embed["description"]!.GetValue<string>().ShouldContain("\n\nNo problems found.");
@@ -405,41 +405,37 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     }
 
     /// <summary>
-    ///     The issues listed for <paramref name="channel" /> in one section of the report file, as "issue" or "issue:
-    ///     detail". The file groups by issue, then lists the channels under each fix, one per line with a detail or in
-    ///     columns without.
+    ///     The issues listed for <paramref name="channel" /> in one section of the Markdown report, as "issue" or "issue:
+    ///     detail". The file groups by issue (a bold line), then lists the channels under each fix: a list item each
+    ///     with a detail, or a table without.
     /// </summary>
     internal static List<string> Findings(string report, string section, FakeChannel channel)
     {
         List<string> found = [];
-        var lines = report.Split('\n');
         var inSection = false;
         string? issue = null;
-        for (var index = 0; index < lines.Length; index++)
-        {
-            var line = lines[index];
-            var isHeading = index + 1 < lines.Length && lines[index + 1].StartsWith("---", StringComparison.Ordinal);
-            if (isHeading)
+        foreach (var line in report.Split('\n'))
+            if (line.StartsWith("### ", StringComparison.Ordinal))
             {
                 if (inSection)
                     break;
-                inSection = line == section;
-                index++;
+                inSection = line[4..] == section;
             }
             else if (!inSection || line.Length == 0)
             {
             }
-            else if (!line.StartsWith(' '))
-                issue = System.Text.RegularExpressions.Regex.Replace(line, @" \(\d+ channels?\)$", "");
-            else if (line.StartsWith("    ", StringComparison.Ordinal))
+            else if (line.StartsWith("**", StringComparison.Ordinal))
+                issue = System.Text.RegularExpressions.Regex.Match(line, @"^\*\*(.+?)\*\*").Groups[1].Value;
+            else if (line.StartsWith("- ", StringComparison.Ordinal))
             {
-                var entry = line.Trim();
+                var entry = line[2..];
                 var colon = entry.IndexOf(": ", StringComparison.Ordinal);
-                var names = colon < 0 ? System.Text.RegularExpressions.Regex.Split(entry, " {2,}") : [entry[..colon]];
-                if (names.Any(name => IsChannel(name, channel)))
+                if (IsChannel(colon < 0 ? entry : entry[..colon], channel))
                     found.Add(colon < 0 ? issue! : $"{issue}{entry[colon..]}");
             }
-        }
+            else if (line.StartsWith("| #", StringComparison.Ordinal)
+                     && line.Trim('|').Split('|').Select(cell => cell.Trim()).Any(cell => IsChannel(cell, channel)))
+                found.Add(issue!);
 
         return found;
     }

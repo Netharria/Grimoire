@@ -8,6 +8,7 @@
 
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Functional.Discord;
+using Grimoire.Utilities;
 using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
@@ -27,12 +28,16 @@ public sealed record TextStyle(
         text => $"### {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
         channel => $"<#{channel.Value}>", role => $"<@&{role.Id.Value}>", member => $"<@{member.Value}>");
 
-    /// <summary>For the attached text file: names, since a file can't render mentions, and members' ids.</summary>
+    /// <summary>
+    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, since a file can't render
+    ///     mentions, escaped so a name can't change the formatting; members by id.
+    /// </summary>
     [Pure]
-    public static TextStyle Plain(GuildLayout layout) => new(
-        text => $"## {text}", text => text, text => text, text => text,
-        channel => "#" + layout.Channel(channel).Map(found => found.Channel.Name).IfNone(channel.Value.ToString()),
-        role => role.Name, member => member.Value.ToString());
+    public static TextStyle File(GuildLayout layout) => new(
+        text => $"## {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
+        channel => "#" + MarkdownText.Escape(layout.Channel(channel).Map(found => found.Channel.Name)
+            .IfNone(channel.Value.ToString())),
+        role => MarkdownText.Escape(role.Name), member => member.Value.ToString());
 }
 
 /// <summary>Which kind of overwrite a leak is, for the wording of its fix.</summary>

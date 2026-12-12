@@ -9,6 +9,7 @@ using System.Text;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
+using Grimoire.Utilities;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
@@ -24,7 +25,7 @@ public static class ModerationDiagnosticsEmbeds
     /// <summary>The section for the embed and for the file.</summary>
     [Pure]
     public static ModuleDiagnosis Module(GuildLayout layout, DiagnosticsResult result, FixPlan plan) =>
-        new(Section(result, plan, TextStyle.Markdown), Section(result, plan, TextStyle.Plain(layout)));
+        new(Section(result, plan, TextStyle.Markdown), Section(result, plan, TextStyle.File(layout)));
 
     [Pure]
     public static DiagnosticsSection Section(DiagnosticsResult result, FixPlan plan, TextStyle style)
@@ -182,7 +183,7 @@ public static class ModerationDiagnosticsEmbeds
         if (findings.IsEmpty)
             return string.Empty;
 
-        var text = new StringBuilder(DiagnosticsEmbeds.Heading($"{affects} may not work", '-'));
+        var text = new StringBuilder(DiagnosticsEmbeds.Heading($"{affects} may not work"));
         foreach (var kind in Enum.GetValues<FindingKind>())
         {
             var ofKind = findings.Filter(finding => finding.Kind == kind);
@@ -190,16 +191,14 @@ public static class ModerationDiagnosticsEmbeds
                 continue;
 
             var channels = ofKind.Map(finding => finding.Channel.Id).Distinct().Count;
-            text.Append($"{Title(kind)} ({DiagnosticsEmbeds.Count(channels, "channel")})\n");
+            text.Append($"{style.Bold(Title(kind))} ({DiagnosticsEmbeds.Count(channels, "channel")})\n\n");
             foreach (var group in ofKind.GroupBy(finding => FixKey(finding.Remedy)))
             {
                 var grouped = toSeq(group);
-                text.Append("  ").Append(FixLine(grouped.Head.Map(finding => finding.Remedy).IfNone(new Remedy.Automatic()),
-                    kind)).Append('\n');
-                text.Append(Entries(grouped, style));
+                text.Append(FixLine(grouped.Head.Map(finding => finding.Remedy).IfNone(new Remedy.Automatic()), kind,
+                    style)).Append("\n\n");
+                text.Append(Entries(grouped, style)).Append('\n');
             }
-
-            text.Append('\n');
         }
 
         return text.ToString();
@@ -232,13 +231,14 @@ public static class ModerationDiagnosticsEmbeds
 
     /// <summary>The fix line for a group of findings, worded for every channel listed under it.</summary>
     [Pure]
-    public static string FixLine(Remedy remedy, FindingKind kind) => remedy switch
+    public static string FixLine(Remedy remedy, FindingKind kind, TextStyle style) => remedy switch
     {
-        Remedy.Automatic => "Fix (automatic): run /Diagnostics Fix.",
-        Remedy.GrantIn(_, var permission) => $"Fix (by hand): {Grant(permission)}.",
+        Remedy.Automatic => $"{style.Italic("Fix (automatic):")} run {style.Code("/Diagnostics Fix")}.",
+        Remedy.GrantIn(_, var permission) => $"{style.Italic("Fix (by hand):")} {Grant(permission)}.",
         Remedy.AllowOrIgnore => kind is FindingKind.MembersLeakWhenMuted or FindingKind.MembersLeakWhenLocked
-            ? "Fix (by hand): remove their overwrite in the channel, or ignore them."
-            : "Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.",
+            ? $"{style.Italic("Fix (by hand):")} remove their overwrite in the channel, or ignore them."
+            : $"{style.Italic("Fix (by hand):")} remove the allow for those roles in the channel, or ignore the roles if "
+              + "that's intended.",
         _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
     };
 
@@ -248,16 +248,16 @@ public static class ModerationDiagnosticsEmbeds
         + "it away";
 
     /// <summary>
-    ///     The channels of a group: one line each when they carry details (roles, members, a permission), otherwise
-    ///     one wrapped, comma-separated list. A channel fixed at its category says so.
+    ///     The channels of a group: a list item each when they carry details (roles, members, a permission), otherwise
+    ///     a table three wide. A channel fixed at its category says so.
     /// </summary>
     [Pure]
     private static string Entries(Seq<ChannelFinding> findings, TextStyle style)
     {
         var entries = findings.Map(finding => (Name: Where(finding, style), Detail: Detail(finding, style)));
         return entries.Exists(entry => entry.Detail.Length > 0)
-            ? string.Concat(entries.Map(entry => $"    {entry.Name}{entry.Detail}\n"))
-            : Columns(entries.Map(entry => entry.Name), "    ");
+            ? string.Concat(entries.Map(entry => $"- {entry.Name}{entry.Detail}\n"))
+            : MarkdownText.Table(entries.Map(entry => entry.Name), 3);
     }
 
     [Pure]
@@ -294,22 +294,21 @@ public static class ModerationDiagnosticsEmbeds
         if (plan.Edits.IsEmpty)
             return string.Empty;
 
-        var text = new StringBuilder(DiagnosticsEmbeds.Heading("What /Diagnostics Fix would change", '-'));
+        var text = new StringBuilder(DiagnosticsEmbeds.Heading("What /Diagnostics Fix would change"));
         foreach (var purpose in Seq(FixPurpose.MuteRoleDeny, FixPurpose.BotOverwrite))
         {
             var edits = plan.Edits.Filter(edit => edit.Purpose == purpose);
             if (edits.IsEmpty)
                 continue;
 
-            text.Append($"{Purpose(purpose)} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n");
-            text.Append(Columns(toSeq(edits.GroupBy(edit => edit.FixedAt)
+            text.Append($"{style.Bold(Purpose(purpose))} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n\n");
+            text.Append(MarkdownText.Table(edits.GroupBy(edit => edit.FixedAt)
                 .SelectMany(group => group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id))
-                .Select(channel => Named(channel, style))), "  "));
+                .Select(channel => Named(channel, style)), 3)).Append('\n');
             var preventive = plan.Preventive(result);
             if (purpose is FixPurpose.MuteRoleDeny && preventive > 0)
-                text.Append($"  In {preventive} of these, muted members already can't post; the deny keeps it that way if "
-                            + "permissions change later.\n");
-            text.Append('\n');
+                text.Append($"In {preventive} of these, muted members already can't post; the deny keeps it that way if "
+                            + "permissions change later.\n\n");
         }
 
         return text.ToString();
@@ -331,30 +330,20 @@ public static class ModerationDiagnosticsEmbeds
         if (plan.Blocked.IsEmpty)
             return string.Empty;
 
-        var text = new StringBuilder(DiagnosticsEmbeds.Heading("Fix can't change these channels", '-'));
+        var text = new StringBuilder(DiagnosticsEmbeds.Heading("Fix can't change these channels"));
         foreach (var byRemedy in plan.Blocked.GroupBy(blocked => FixKey(blocked.Remedy)))
         {
             var blocked = toSeq(byRemedy);
             var grant = blocked.Head.Map(entry => entry.Remedy is Remedy.GrantIn(_, var permission)
                 ? Grant(permission)
                 : FixKey(entry.Remedy)).IfNone(string.Empty);
-            text.Append(char.ToUpperInvariant(grant[0])).Append(grant[1..]).Append('\n');
-            text.Append(Columns(toSeq(blocked.GroupBy(entry => entry.FixedAt)
+            text.Append(style.Bold(char.ToUpperInvariant(grant[0]) + grant[1..])).Append("\n\n");
+            text.Append(MarkdownText.Table(blocked.GroupBy(entry => entry.FixedAt)
                 .SelectMany(group => group.Select(entry => entry.Channel))
-                .Select(channel => Named(channel, style))), "  "));
+                .Select(channel => Named(channel, style)), 3)).Append('\n');
         }
 
-        return text.Append('\n').ToString();
-    }
-
-    /// <summary>Names in rows of three, each column as wide as the longest name and two spaces, each row indented.</summary>
-    [Pure]
-    private static string Columns(Seq<string> names, string indent)
-    {
-        var width = names.Fold(0, (widest, name) => Math.Max(widest, name.Length)) + 2;
-        return string.Concat(names.Chunk(3).Select(row =>
-            indent + string.Concat(row.Select((name, index) => index < row.Length - 1 ? name.PadRight(width) : name))
-                   + "\n"));
+        return text.ToString();
     }
 
     [Pure]

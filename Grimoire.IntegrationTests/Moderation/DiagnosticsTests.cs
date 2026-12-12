@@ -19,7 +19,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string ReportFile = "server-diagnostics.txt";
+    private const string ReportFile = "server-diagnostics.md";
 
     private GrimoireTestBot _bot = null!;
 

@@ -21,7 +21,7 @@ namespace Grimoire.Features.Shared.Diagnostics;
 public static class DiagnosticsEmbeds
 {
     public const string Title = "Server diagnostics";
-    public const string FileName = "server-diagnostics.txt";
+    public const string FileName = "server-diagnostics.md";
     public const string IgnoreTitle = "Ignored by the diagnostics";
     public const int MaxDescriptionLength = 4000;
 
@@ -70,12 +70,12 @@ public static class DiagnosticsEmbeds
             .Build();
     }
 
-    /// <summary>The attached report: the same summary as plain text, then each module's details.</summary>
+    /// <summary>The attached Markdown report: the same summary, with names for mentions, then each module's details.</summary>
     [Pure]
     public static string Text(Diagnosis diagnosis)
     {
         var sections = diagnosis.Modules.Map(module => module.File);
-        return (Heading(Title, '=') + Body(diagnosis, sections, TextStyle.Plain(diagnosis.Layout)) + "\n\n"
+        return ($"# {Title}\n\n" + Body(diagnosis, sections, TextStyle.File(diagnosis.Layout)) + "\n\n"
                 + string.Concat(sections.Map(section => section.Details))).TrimEnd('\n') + "\n";
     }
 
@@ -87,9 +87,9 @@ public static class DiagnosticsEmbeds
     [Pure]
     public static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
-    /// <summary>A plain-text heading, underlined.</summary>
+    /// <summary>A section's heading in the attached Markdown file.</summary>
     [Pure]
-    public static string Heading(string title, char underline) => $"{title}\n{new string(underline, title.Length)}\n";
+    public static string Heading(string title) => $"### {title}\n\n";
 
     /// <summary>The reply to Add or Remove that changed the list: the changed targets, and how many were skipped.</summary>
     [Pure]

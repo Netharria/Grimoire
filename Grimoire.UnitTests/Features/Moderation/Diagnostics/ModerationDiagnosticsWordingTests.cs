@@ -47,14 +47,15 @@ public sealed class ModerationDiagnosticsWordingTests
     [Fact]
     public void Each_fix_line_is_worded_for_every_channel_under_it()
     {
-        ModerationDiagnosticsEmbeds.FixLine(new Remedy.Automatic(), FindingKind.MuteRoleNotDenied)
-            .ShouldBe("Fix (automatic): run /Diagnostics Fix.");
-        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, DiscordPermission.ManageRoles), FindingKind.BotCannotLock)
-            .ShouldBe("Fix (by hand): give my role Manage Roles in the channel's permissions, or remove the deny that takes it away.");
-        ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.RolesLeakWhenLocked)
-            .ShouldBe("Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.");
-        ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.MembersLeakWhenMuted)
-            .ShouldBe("Fix (by hand): remove their overwrite in the channel, or ignore them.");
+        var style = TextStyle.Markdown;
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.Automatic(), FindingKind.MuteRoleNotDenied, style)
+            .ShouldBe("*Fix (automatic):* run `/Diagnostics Fix`.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, DiscordPermission.ManageRoles), FindingKind.BotCannotLock, style)
+            .ShouldBe("*Fix (by hand):* give my role Manage Roles in the channel's permissions, or remove the deny that takes it away.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.RolesLeakWhenLocked, style)
+            .ShouldBe("*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.MembersLeakWhenMuted, style)
+            .ShouldBe("*Fix (by hand):* remove their overwrite in the channel, or ignore them.");
     }
 
     [Theory]

@@ -103,7 +103,7 @@ beyond that are dropped, existing keys still count). Every 30 s, `WarningFlushSe
 The report is a yellow embed titled "Daily warning report". Each entry is `**N×** <Type>`, then the exception type in
 backticks if any, then `Last <relative time>` and `· K guild(s)`, then `> ` and the sample message cut to 150
 characters. At most 15 entries fit. When some don't, the last line is "…and N more warning types, in the attached
-file." and `warning-report-YYYY-MM-DD.txt` lists every warning in full. The footer is "N warning types, M occurrences".
+file." and `warning-report-YYYY-MM-DD.md` (Markdown, which Discord renders) lists every warning in full: a heading per warning with its count and type, its times and servers as a list, and the sample message in a code block. The footer is "N warning types, M occurrences".
 A warning's type in the report includes its discriminator, for example `GuildIssue (audit-log.forbidden)`.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
@@ -113,7 +113,7 @@ A warning's type in the report includes its discriminator, for example `GuildIss
 | ALRT-22 | ALRT-21 done | Wait for the report time **[auto]** `AlertGapTests.RepeatsInTwoGuilds_AddToOneRow_AndTheReportShowsBoth` | `#warnings` gets "Daily warning report" with "**3×** GuildIssue (audit-log.forbidden)", "· 2 guild(s)" and the summary as the sample. Footer "1 warning types, 3 occurrences" | `ReportedAt` set on the row |
 | ALRT-23 | ALRT-22 done | Raise the warning again and wait 5 min | No second report today | A new open row for the same key, `Count` 1. It goes in tomorrow's report |
 | ALRT-24 | `warningReportTimeUtc` an hour ahead | Raise a warning, wait a few minutes | No report before that time | Row stays open |
-| ALRT-25 | 16 or more distinct warning types open | Wait for the report **[auto]** `AlertGapTests.ALongReport_SaysHowManyMoreAreInTheFile` | Up to 15 entries, then "…and N more warning types, in the attached file.", and a `warning-report-<date>.txt` attachment with every type | Every open row is marked reported, shown or not |
+| ALRT-25 | 16 or more distinct warning types open | Wait for the report **[auto]** `AlertGapTests.ALongReport_SaysHowManyMoreAreInTheFile` | Up to 15 entries, then "…and N more warning types, in the attached file.", and a `warning-report-<date>.md` attachment with every type | Every open row is marked reported, shown or not |
 | ALRT-26 | `warningChannelId` empty, restart | Raise a warning, pass the report time **[auto]** `AlertGapTests.WithoutAWarningChannel_TheDayIsStillMarkedDone` | No report | Row stays open. The day is marked done, so it is not retried until tomorrow |
 | ALRT-27 | `warningChannelId` set to a deleted channel | Raise a warning, pass the report time **[auto]** `AlertGapTests.AMissingWarningChannel_KeepsRowsOpen_AndIsRetried`, `AMissingWarningChannel_IsLogged` (skipped, KI-92) | No report | Row stays open. Retried every minute with no log line. Rows still open after 30 days are deleted unreported |
 | ALRT-28 | `warningChannelId` set to `#private` (bot can't send) | Raise a warning, pass the report time **[auto]** `AlertGapTests.ARefusedWarningChannel_FailsEachTick_AndKeepsRowsOpen` (in part: the urgent escalation needs the real one-minute timer) | After three failed minutes, `#alerts` gets `**[URGENT]** BackgroundTaskFailure` `` `DailyWarningReportService` `` "DailyWarningReportService failed 3 time(s) in a row: ...". Then one post every 5 min with a repeat count | Error log every minute. Rows stay open |

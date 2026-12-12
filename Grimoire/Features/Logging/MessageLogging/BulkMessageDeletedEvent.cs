@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text;
+using Grimoire.Utilities;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
@@ -78,29 +79,35 @@ public sealed class BulkMessageDeletedEvent(
                                          $"**Channel:** {args.Channel.Mention}\n" +
                                          "Full message dump attached.")
                         .WithColor(GrimoireColor.Red))
-                    .AddFile($"{DateTime.UtcNow:r}.txt", BuildBulkMessageLogFile(messages))
+                    .AddFile($"{DateTime.UtcNow:r}.md", BuildBulkMessageLogFile(messages))
             }));
     }
 
-    /// <summary>A text dump in message order, naming each author from username history without lookups.</summary>
-    private static MemoryStream BuildBulkMessageLogFile(IEnumerable<MessageDto> messages)
+    /// <summary>
+    ///     A Markdown dump in message order, naming each author from username history without lookups. Each message's
+    ///     text is in a code block, so it's shown exactly as written and can't change the file's formatting.
+    /// </summary>
+    private static MemoryStream BuildBulkMessageLogFile(IReadOnlyCollection<MessageDto> messages)
+        => new(Encoding.UTF8.GetBytes(BulkMessageLogFile(messages)));
+
+    internal static string BulkMessageLogFile(IReadOnlyCollection<MessageDto> messages)
     {
-        var stringBuilder = new StringBuilder();
+        var text = new StringBuilder("# Bulk message delete\n\n")
+            .Append(messages.Count).Append(messages.Count == 1 ? " message\n\n" : " messages\n\n");
         foreach (var msg in messages)
         {
-            stringBuilder.Append("Author: ").Append(msg.Username?.Value ?? "Unknown User")
-                .Append(" (").Append(msg.UserId).Append(")\n")
-                .Append("Id: ").Append(msg.MessageId).Append('\n')
-                .Append("Content: ").Append(msg.Content).Append('\n');
+            text.Append("**").Append(MarkdownText.Escape(msg.Username?.Value ?? "Unknown User")).Append("** (`")
+                .Append(msg.UserId).Append("`) · message `").Append(msg.MessageId).Append("`\n\n")
+                .Append(MarkdownText.Fence(msg.Content?.Content ?? string.Empty));
             if (msg.Attachments.Length > 0)
-                stringBuilder.Append("Attachments: ").Append(string.Join("\n", msg.Attachments)).Append('\n');
-            stringBuilder.AppendLine();
+                text.Append("\nAttachments:\n\n").AppendJoin(string.Empty, msg.Attachments.Select(url => $"- <{url}>\n"));
+            text.Append('\n');
         }
 
-        return new MemoryStream(Encoding.UTF8.GetBytes(stringBuilder.ToString()));
+        return text.ToString();
     }
 
-    private sealed record MessageDto
+    internal sealed record MessageDto
     {
         public required UserId UserId { get; init; }
         public required Username? Username { get; init; }

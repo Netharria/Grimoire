@@ -106,12 +106,14 @@ public sealed class WarningReportFormatterTests
         var message = WarningReportFormatter.BuildMessage(occurrences, new DateOnly(2026, 11, 8));
 
         var file = message.Files.ShouldHaveSingleItem();
-        file.FileName.ShouldBe("warning-report-2026-11-08.txt");
+        file.FileName.ShouldBe("warning-report-2026-11-08.md");
         var text = new StreamReader(file.Stream).ReadToEnd();
         foreach (var i in Enumerable.Range(0, occurrences.Count))
             text.ShouldContain($"Type{i:D2}");
         text.ShouldContain("sample 0 " + new string('x', 500));
         text.ShouldContain("Guilds: 1");
         text.IndexOf("Type00", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("Type17", StringComparison.Ordinal));
+        text.ShouldStartWith("# Daily warning report, 2026-11-08\n\n## 100× Type00");
+        text.ShouldContain("```\nsample 0 ");
     }
 }

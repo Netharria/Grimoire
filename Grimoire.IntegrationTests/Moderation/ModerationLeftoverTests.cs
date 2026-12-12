@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string ReportFile = "server-diagnostics.txt";
+    private const string ReportFile = "server-diagnostics.md";
 
     private GrimoireTestBot _bot = null!;
 
@@ -54,6 +54,7 @@ public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsy
 
         followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Server diagnostics");
         var report = followUp.Files[ReportFile];
-        report.ShouldContain($"Roles can still post while muted (1 channel)\n  Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.\n    #{this.Guild.General.Name}: Higher\n");
+        report.ShouldContain("**Roles can still post while muted** (1 channel)\n\n");
+        report.ShouldContain($"- #{this.Guild.General.Name}: Higher\n");
     }
 }

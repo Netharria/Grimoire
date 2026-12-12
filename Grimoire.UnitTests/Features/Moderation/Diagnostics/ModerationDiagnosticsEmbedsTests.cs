@@ -10,6 +10,7 @@ using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Utilities;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
@@ -21,6 +22,8 @@ public sealed class ModerationDiagnosticsEmbedsTests
     private static readonly ChannelId Second = new(101);
     private static readonly ChannelId Category = new(200);
     private static readonly ChannelId Inside = new(201);
+
+    private static string Table(params string[] cells) => MarkdownText.Table(cells, 3);
 
     private static ModuleDiagnosis Module(GuildLayout layout, DiagnosticsIgnoreList? ignores = null)
     {
@@ -81,56 +84,52 @@ public sealed class ModerationDiagnosticsEmbedsTests
 
     [Fact]
     public void The_details_group_by_issue_then_by_how_each_channel_is_fixed()
-        => Module(Guild([
+    {
+        const string grantView = "give my role View Channel in the channel's permissions, or remove the deny that takes it away.";
+
+        Module(Guild([
                 Channel(overwrites: Role(MemberRole, allow: Speak)),
                 Channel(Second, DiscordChannelType.Text, None, Role(BotRole, deny: See)),
                 Channel(new ChannelId(102), DiscordChannelType.Text, None)
             ], bot: Lockable)).File.Details.ShouldStartWith(
-                "Mutes may not work\n------------------\n"
-                + "The mute role doesn't stop muted members posting (3 channels)\n"
-                + "  Fix (automatic): run /Diagnostics Fix.\n"
-                + "    #c100  #c102\n"
-                + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
-                + "    #c101\n\n"
-                + "Locks may not work\n------------------\n"
-                + "I can't lock these channels (1 channel)\n"
-                + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
-                + "    #c101: needs View Channel\n\n"
-                + "I can't lock threads in these channels (1 channel)\n"
-                + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
-                + "    #c101: needs View Channel\n\n"
-                + "I couldn't reply in these channels once they're locked (2 channels)\n"
-                + "  Fix (automatic): run /Diagnostics Fix.\n"
-                + "    #c100: would lose Send Messages\n"
-                + "    #c102: would lose Send Messages\n\n"
-                + "Roles can still post once these channels are locked (1 channel)\n"
-                + "  Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.\n"
-                + "    #c100: Member\n\n");
+                "### Mutes may not work\n\n"
+                + "**The mute role doesn't stop muted members posting** (3 channels)\n\n"
+                + "*Fix (automatic):* run `/Diagnostics Fix`.\n\n" + Table("#c100", "#c102") + "\n"
+                + $"*Fix (by hand):* {grantView}\n\n" + Table("#c101") + "\n"
+                + "### Locks may not work\n\n"
+                + "**I can't lock these channels** (1 channel)\n\n"
+                + $"*Fix (by hand):* {grantView}\n\n- #c101: needs View Channel\n\n"
+                + "**I can't lock threads in these channels** (1 channel)\n\n"
+                + $"*Fix (by hand):* {grantView}\n\n- #c101: needs View Channel\n\n"
+                + "**I couldn't reply in these channels once they're locked** (2 channels)\n\n"
+                + "*Fix (automatic):* run `/Diagnostics Fix`.\n\n"
+                + "- #c100: would lose Send Messages\n- #c102: would lose Send Messages\n\n"
+                + "**Roles can still post once these channels are locked** (1 channel)\n\n"
+                + "*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended.\n\n"
+                + "- #c100: Member\n\n");
+    }
 
     [Fact]
-    public void The_details_list_what_fix_would_change_by_purpose_in_columns_with_a_category_then_its_synced_channels()
+    public void The_details_list_what_fix_would_change_by_purpose_with_a_category_then_its_synced_channels()
         => Module(Guild([
                 Channel(Category, DiscordChannelType.Category, None),
                 Channel(Inside, DiscordChannelType.Text, Some(Category)),
                 Channel(Second, DiscordChannelType.Text, None, BotMember(BotOverwrite()))
             ], Roles(See), Lockable)).File.Details.ShouldContain(
-                "What /Diagnostics Fix would change\n----------------------------------\n"
-                + "Block muted members from posting (3 channels)\n"
-                + "  #c200 (category)  #c201             #c101\n"
-                + "  In 2 of these, muted members already can't post; the deny keeps it that way if permissions change later.\n\n"
-                + "Make sure I can lock channels and still reply in them once they're locked (2 channels)\n"
-                + "  #c200 (category)  #c201\n");
+                "### What /Diagnostics Fix would change\n\n"
+                + "**Block muted members from posting** (3 channels)\n\n"
+                + Table("#c200 (category)", "#c201", "#c101") + "\n"
+                + "In 2 of these, muted members already can't post; the deny keeps it that way if permissions change later.\n\n"
+                + "**Make sure I can lock channels and still reply in them once they're locked** (2 channels)\n\n"
+                + Table("#c200 (category)", "#c201") + "\n");
 
     [Fact]
-    public void Channel_lists_run_three_to_a_row_in_columns_as_wide_as_the_longest_name()
+    public void Channel_lists_fill_a_table_three_to_a_row()
         => Module(Guild(Enumerable.Range(0, 5).Select(index => Channel(new ChannelId(110 + (ulong)index),
-                DiscordChannelType.Text, None)).Append(Channel(new ChannelId(1_000), DiscordChannelType.Text, None)),
-                bot: Lockable)).File.Details
-            .ShouldStartWith("Mutes may not work\n------------------\n"
-                             + "The mute role doesn't stop muted members posting (6 channels)\n"
-                             + "  Fix (automatic): run /Diagnostics Fix.\n"
-                             + "    #c110   #c111   #c112\n"
-                             + "    #c113   #c114   #c1000\n");
+                DiscordChannelType.Text, None)), bot: Lockable)).File.Details
+            .ShouldStartWith("### Mutes may not work\n\n**The mute role doesn't stop muted members posting** (5 channels)\n\n"
+                             + "*Fix (automatic):* run `/Diagnostics Fix`.\n\n"
+                             + "|   |   |   |\n|---|---|---|\n| #c110 | #c111 | #c112 |\n| #c113 | #c114 |  |\n\n");
 
     [Fact]
     public void A_channel_fixed_at_its_category_says_so()
@@ -141,15 +140,24 @@ public sealed class ModerationDiagnosticsEmbedsTests
                 Channel(Category, DiscordChannelType.Category, None, hidden),
                 Channel(Inside, DiscordChannelType.Text, Some(Category), hidden)
             ], bot: Lockable)).File.Details
-            .ShouldContain("    #c201 (fixed at #c200)\n");
+            .ShouldContain("| #c201 (fixed at #c200) |");
     }
 
     [Fact]
     public void The_details_list_the_channels_fix_cant_change_by_what_to_grant()
         => Module(Guild([Channel(overwrites: Role(BotRole, deny: Only(DiscordPermission.ManageRoles)))], bot: Lockable))
-            .File.Details.ShouldEndWith("Fix can't change these channels\n-------------------------------\n"
-                                        + "Give my role Manage Roles in the channel's permissions, or remove the deny "
-                                        + "that takes it away\n  #c100\n\n");
+            .File.Details.ShouldEndWith("### Fix can't change these channels\n\n"
+                                        + "**Give my role Manage Roles in the channel's permissions, or remove the deny "
+                                        + "that takes it away**\n\n" + Table("#c100") + "\n");
+
+    [Fact]
+    public void Names_in_the_file_are_escaped_so_they_cant_change_its_formatting()
+    {
+        var layout = Guild([new ChannelLayout(new ChannelSnapshot(General, Some(TestGuild), "a|b*c", DiscordChannelType.Text, None), [])],
+            bot: Lockable);
+
+        ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), FixPlan.Empty).File.Details.ShouldContain(@"#a\|b\*c");
+    }
 
     [Fact]
     public void The_section_counts_its_problems_and_names_their_kinds()

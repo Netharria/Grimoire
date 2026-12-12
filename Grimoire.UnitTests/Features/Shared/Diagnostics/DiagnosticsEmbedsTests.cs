@@ -147,11 +147,10 @@ public sealed class DiagnosticsEmbedsTests
     }
 
     [Fact]
-    public void The_file_has_the_plain_summary_then_the_details()
+    public void The_markdown_file_has_the_summary_then_the_details()
         => DiagnosticsEmbeds.Report(Of(Section(1, 0, "lines"))).File.ShouldBeSome()
-            .ShouldBe(new ReplyFile("server-diagnostics.txt",
-                "Server diagnostics\n==================\n## Moderation\nlines\n\nThey need you: see the attached "
-                + "report.\n\nDetails\n"));
+            .ShouldBe(new ReplyFile("server-diagnostics.md",
+                "# Server diagnostics\n\n## Moderation\nlines\n\nThey need you: see the attached report.\n\nDetails\n"));
 
     [Fact]
     public void A_long_summary_is_cut()

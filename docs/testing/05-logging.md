@@ -227,9 +227,11 @@ and `PluralKitTests` (`TheOriginalBeingReplacedByAProxy_IsLinked_NotLogged`, `De
 ## H. Bulk deletes (`BulkMessageDeletedEvent`)
 
 Looks up the saved messages among those deleted, writes a deleted entry for each, and posts an embed titled "Bulk
-Message Delete" with "**Message Count:** n", "**Channel:** #channel" and "Full message dump attached.", plus a text file
-named after the current time in RFC 1123 form. Each dump entry has "Author: <newest username> (id)", "Id:",
-"Content:" and, if any, "Attachments:", in message order. There is no moderator attribution.
+Message Delete" with "**Message Count:** n", "**Channel:** #channel" and "Full message dump attached.", plus a Markdown
+file named after the current time in RFC 1123 form, ending `.md`, which Discord renders. It opens "# Bulk message
+delete" and the count; each message, in order, is "**<newest username>** (`id`) · message `id`", then its text in a
+code block, exactly as written (a message containing backticks gets a longer fence), then, if any, "Attachments:" as
+a list of links. Names are escaped, so a username can't change the formatting. There is no moderator attribution.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
