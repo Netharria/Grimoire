@@ -27,7 +27,7 @@ namespace Grimoire.Features.Shared.Diagnostics;
 public sealed record DiagnosticsSection(Module Module, int Problems, int Automatic, Seq<string> Kinds, string Summary,
     string Details)
 {
-    /// <summary>What <c>/Diagnostics Fix</c> would change for the module, as phrases: "the mute role's deny on 20 channels".</summary>
+    /// <summary>What <c>/Diagnostics Fix</c> would do for the module, by purpose: "stop muted members posting in 20 channels".</summary>
     public Seq<string> FixChanges { get; init; }
 
     /// <summary>The distinct channels Fix would change for the module.</summary>

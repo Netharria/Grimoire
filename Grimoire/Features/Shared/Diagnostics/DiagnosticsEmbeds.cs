@@ -158,9 +158,9 @@ public static class DiagnosticsEmbeds
             ? string.Empty
             : automatic > 0
                 ? $"{style.Bold($"{fix} can fix {automatic} of {Count(diagnosis.Problems, "problem")},")} by changing "
-                  + $"{Count(diagnosis.FixChannels, "channel")}: {string.Join(", ", changes)}."
-                : $"{fix} can't fix these problems, but would change {Count(diagnosis.FixChannels, "channel")}: "
-                  + $"{string.Join(", ", changes)}.";
+                  + $"{Count(diagnosis.FixChannels, "channel")}: it would {string.Join(", and ", changes)}."
+                : $"{fix} can't fix these problems, but would change {Count(diagnosis.FixChannels, "channel")}: it "
+                  + $"would {string.Join(", and ", changes)}.";
         var also = string.Concat(sections.Map(section => section.Also.Length > 0 ? " " + section.Also : string.Empty));
         var rest = byHand == 0
             ? " The attached report lists every channel."
@@ -177,8 +177,8 @@ public static class DiagnosticsEmbeds
         var changes = sections.Bind(section => section.FixChanges);
         return changes.IsEmpty
             ? string.Empty
-            : $"{style.Code("/Diagnostics Fix")} would still add {string.Join(" and ", changes)}, so later changes "
-              + "can't open a leak.";
+            : $"{style.Code("/Diagnostics Fix")} would still {string.Join(" and ", changes)}, so a later change can't "
+              + "open a leak.";
     }
 
     [Pure]

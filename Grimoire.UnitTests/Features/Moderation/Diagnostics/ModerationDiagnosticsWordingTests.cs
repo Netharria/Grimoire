@@ -18,8 +18,6 @@ namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
 /// <summary>Every piece of Moderation's wording, pinned exactly.</summary>
 public sealed class ModerationDiagnosticsWordingTests
 {
-    private static readonly ChannelSnapshot General_ = Channel().Channel;
-
     [Theory]
     [InlineData(GuildFinding.MuteRoleNotConfigured, "No mute role is set.",
         "run `/Mutes Create` to make one, or `/Mutes Set` to choose an existing role.")]
@@ -34,28 +32,36 @@ public sealed class ModerationDiagnosticsWordingTests
     public void Each_setup_problem_and_its_fix(GuildFinding finding, string problem, string fix)
         => ModerationDiagnosticsEmbeds.Describe(finding, TextStyle.Markdown).ShouldBe((problem, fix));
 
-    [Fact]
-    public void Each_channel_finding_says_what_it_is()
-    {
-        var remedy = new Remedy.Automatic();
-        var role = RoleOf(MemberRole, "Member", 2, DiscordPermissions.None);
-        string Describe(ChannelFinding finding) => ModerationDiagnosticsEmbeds.Describe(finding, TextStyle.Markdown);
+    [Theory]
+    [InlineData(FindingKind.MuteRoleNotDenied, "The mute role doesn't stop muted members posting")]
+    [InlineData(FindingKind.RolesLeakWhenMuted, "Roles can still post while muted")]
+    [InlineData(FindingKind.MembersLeakWhenMuted, "Members' own permissions let them post while muted")]
+    [InlineData(FindingKind.BotCannotLock, "I can't lock these channels")]
+    [InlineData(FindingKind.BotCannotLockThreads, "I can't lock threads in these channels")]
+    [InlineData(FindingKind.CannotReplyWhenLocked, "I couldn't reply in these channels once they're locked")]
+    [InlineData(FindingKind.RolesLeakWhenLocked, "Roles can still post once these channels are locked")]
+    [InlineData(FindingKind.MembersLeakWhenLocked, "Members' own permissions let them post once these channels are locked")]
+    public void Each_kind_has_its_title(FindingKind kind, string title)
+        => ModerationDiagnosticsEmbeds.Title(kind).ShouldBe(title);
 
-        Describe(new ChannelFinding.RolesLeak(General_, Affects.Mutes, [role, role], remedy))
-            .ShouldBe($"Members with these roles can still post or speak while muted: <@&{MemberRole.Value}>, <@&{MemberRole.Value}>.");
-        Describe(new ChannelFinding.MembersLeak(General_, Affects.Locks, [new UserId(7), new UserId(8)], remedy))
-            .ShouldBe("These members' own permission overwrites let them post or speak while it's locked (user IDs): <@7>, <@8>.");
-        Describe(new ChannelFinding.BotCannotLock(General_, DiscordPermission.ManageRoles, remedy))
-            .ShouldBe("I can't lock this channel: I need **Manage Roles** here.");
-        Describe(new ChannelFinding.BotCannotLockThreads(General_, DiscordPermission.ManageMessages, remedy))
-            .ShouldBe("I can't lock threads in this channel: I need **Manage Messages** here.");
+    [Fact]
+    public void Each_fix_line_is_worded_for_every_channel_under_it()
+    {
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.Automatic(), FindingKind.MuteRoleNotDenied)
+            .ShouldBe("Fix (automatic): run /Diagnostics Fix.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, DiscordPermission.ManageRoles), FindingKind.BotCannotLock)
+            .ShouldBe("Fix (by hand): give my role Manage Roles in the channel's permissions, or remove the deny that takes it away.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.RolesLeakWhenLocked)
+            .ShouldBe("Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.MembersLeakWhenMuted)
+            .ShouldBe("Fix (by hand): remove their overwrite in the channel, or ignore them.");
     }
 
-    [Fact]
-    public void A_members_leak_is_fixed_by_removing_their_overwrite()
-        => ModerationDiagnosticsEmbeds.FixLine(new ChannelFinding.MembersLeak(General_, Affects.Mutes, [new UserId(7)],
-                new Remedy.AllowOrIgnore(General)), TextStyle.Markdown)
-            .ShouldBe("Fix (by hand): remove their overwrite in this channel, or ignore them.");
+    [Theory]
+    [InlineData(FixPurpose.MuteRoleDeny, "Stop muted members posting")]
+    [InlineData(FixPurpose.BotOverwrite, "Make sure I can lock channels and still reply in them once they're locked")]
+    public void Each_change_is_named_by_what_it_is_for(FixPurpose purpose, string name)
+        => ModerationDiagnosticsEmbeds.Purpose(purpose).ShouldBe(name);
 
     [Fact]
     public void Every_kind_has_its_summary_line()
@@ -108,8 +114,7 @@ public sealed class ModerationDiagnosticsWordingTests
         var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
 
         ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.Also.ShouldBe(
-            "It would also add the mute role's deny on 2 channels where nobody muted can post yet, so a later change "
-            + "can't open them.");
+            "2 of them have no leak yet; the deny keeps a later change from opening one.");
         ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), FixPlan.Empty).Embed.Also.ShouldBeEmpty();
     }
 

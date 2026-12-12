@@ -27,11 +27,11 @@ namespace Grimoire.IntegrationTests.Moderation;
 public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     internal const string ReportFile = "server-diagnostics.txt";
-    internal const string MutesSection = "Mutes may not work in these channels";
-    internal const string LocksSection = "Locks may not work in these channels";
+    internal const string MutesSection = "Mutes may not work";
+    internal const string LocksSection = "Locks may not work";
 
     private const string MuteRoleNotDenied =
-        "The mute role doesn't deny the needed permissions here, so muted members can still post or speak.";
+        "The mute role doesn't stop muted members posting";
 
     private const ulong SendMessages = 1UL << 11;
     private const ulong SendTtsMessages = 1UL << 12;
@@ -140,7 +140,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         var report = await GrimoireTestBot.EventuallyAsync(async () => (await this.CheckAsync(this.Guild.Admin)).Report,
             text => Findings(text, MutesSection, this.Guild.General).Count > 0);
         Findings(report, MutesSection, this.Guild.General).ShouldBe([
-            "Members with these roles can still post or speak while muted: Moderator."
+            "Roles can still post while muted: Moderator"
         ]);
     }
 
@@ -211,7 +211,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         report.ShouldContain("Bot roles (excluded): Grimoire");
         Findings(report, MutesSection, this.Guild.ModLog).ShouldBeEmpty();
         Findings(report, LocksSection, this.Guild.ModLog)
-            .ShouldNotContain(finding => finding.StartsWith("Members with these roles", StringComparison.Ordinal));
+            .ShouldNotContain(finding => finding.StartsWith("Roles can still post", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -263,7 +263,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
         Findings(report, LocksSection, this.Guild.General)
-            .ShouldContain("Once it's locked, I can't reply here: I'd lose Send Messages.");
+            .ShouldContain("I couldn't reply in these channels once they're locked: would lose Send Messages");
     }
 
     /// <summary>
@@ -337,9 +337,9 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         else
         {
             Findings(report, MutesSection, this.Guild.General)
-                .ShouldBe(["Members with these roles can still post or speak while muted: Moderator."]);
+                .ShouldBe(["Roles can still post while muted: Moderator"]);
             Findings(report, LocksSection, this.Guild.General)
-                .ShouldBe(["Members with these roles can still post or speak while it's locked: Moderator."]);
+                .ShouldBe(["Roles can still post once these channels are locked: Moderator"]);
         }
     }
 
@@ -404,23 +404,46 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         return (followUp.Json!["embeds"]![0]!, followUp.Files[ReportFile]);
     }
 
-    /// <summary>The "  - " lines listed for <paramref name="channel" /> in one section of the report file.</summary>
+    /// <summary>
+    ///     The issues listed for <paramref name="channel" /> in one section of the report file, as "issue" or "issue:
+    ///     detail". The file groups by issue, then lists the channels under each fix, one per line with a detail or
+    ///     comma-separated without.
+    /// </summary>
     internal static List<string> Findings(string report, string section, FakeChannel channel)
     {
         List<string> found = [];
+        var lines = report.Split('\n');
         var inSection = false;
-        string? current = null;
-        foreach (var line in report.Split('\n'))
-            if (line == section)
-                inSection = true;
-            else if (!inSection || line.StartsWith("---", StringComparison.Ordinal))
-                continue;
-            else if (line.Length == 0)
-                break;
-            else if (line.StartsWith('#'))
-                current = line[1..];
-            else if (current == channel.Name && line.StartsWith("  - ", StringComparison.Ordinal))
-                found.Add(line[4..]);
+        string? issue = null;
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index];
+            var isHeading = index + 1 < lines.Length && lines[index + 1].StartsWith("---", StringComparison.Ordinal);
+            if (isHeading)
+            {
+                if (inSection)
+                    break;
+                inSection = line == section;
+                index++;
+            }
+            else if (!inSection || line.Length == 0)
+            {
+            }
+            else if (!line.StartsWith(' '))
+                issue = System.Text.RegularExpressions.Regex.Replace(line, @" \(\d+ channels?\)$", "");
+            else if (line.StartsWith("    ", StringComparison.Ordinal))
+            {
+                var entry = line.Trim();
+                var colon = entry.IndexOf(": ", StringComparison.Ordinal);
+                var names = colon < 0 ? entry.Split(", ") : [entry[..colon]];
+                if (names.Any(name => IsChannel(name, channel)))
+                    found.Add(colon < 0 ? issue! : $"{issue}{entry[colon..]}");
+            }
+        }
+
         return found;
     }
+
+    private static bool IsChannel(string name, FakeChannel channel)
+        => name == $"#{channel.Name}" || name.StartsWith($"#{channel.Name} (", StringComparison.Ordinal);
 }

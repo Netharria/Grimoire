@@ -80,40 +80,65 @@ public sealed class ModerationDiagnosticsEmbedsTests
                            + "*By hand:* in Server Settings > Roles, drag my role above it.");
 
     [Fact]
-    public void The_details_mark_each_fix_automatic_or_by_hand()
-    {
-        var details = Module(Guild([Channel(overwrites: Role(MemberRole, allow: Speak))], bot: Lockable)).File.Details;
+    public void The_details_group_by_issue_then_by_how_each_channel_is_fixed()
+        => Module(Guild([
+                Channel(overwrites: Role(MemberRole, allow: Speak)),
+                Channel(Second, DiscordChannelType.Text, None, Role(BotRole, deny: See)),
+                Channel(new ChannelId(102), DiscordChannelType.Text, None)
+            ], bot: Lockable)).File.Details.ShouldStartWith(
+                "Mutes may not work\n------------------\n"
+                + "The mute role doesn't stop muted members posting (3 channels)\n"
+                + "  Fix (automatic): run /Diagnostics Fix.\n"
+                + "    #c100, #c102\n"
+                + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
+                + "    #c101\n\n"
+                + "Locks may not work\n------------------\n"
+                + "I can't lock these channels (1 channel)\n"
+                + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
+                + "    #c101: needs View Channel\n\n"
+                + "I can't lock threads in these channels (1 channel)\n"
+                + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
+                + "    #c101: needs View Channel\n\n"
+                + "I couldn't reply in these channels once they're locked (2 channels)\n"
+                + "  Fix (automatic): run /Diagnostics Fix.\n"
+                + "    #c100: would lose Send Messages\n"
+                + "    #c102: would lose Send Messages\n\n"
+                + "Roles can still post once these channels are locked (1 channel)\n"
+                + "  Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.\n"
+                + "    #c100: Member\n\n");
 
-        details.ShouldContain("Mutes may not work in these channels\n------------------------------------\n#c100\n"
-                              + "  - The mute role doesn't deny the needed permissions here, so muted members can still "
-                              + "post or speak.\n    Fix (automatic): run /Diagnostics Fix.\n");
-        details.ShouldContain("  - Members with these roles can still post or speak while it's locked: Member.\n"
-                              + "    Fix (by hand): remove the allow for those roles in this channel, or ignore the "
-                              + "roles if that is intended.\n");
-        details.ShouldContain("  - Once it's locked, I can't reply here: I'd lose Send Messages.\n"
-                              + "    Fix (automatic): run /Diagnostics Fix.\n");
+    [Fact]
+    public void The_details_list_what_fix_would_change_by_purpose_with_synced_channels_under_their_category()
+        => Module(Guild([
+                Channel(Category, DiscordChannelType.Category, None),
+                Channel(Inside, DiscordChannelType.Text, Some(Category)),
+                Channel(Second, DiscordChannelType.Text, None, BotMember(BotOverwrite()))
+            ], Roles(See), Lockable)).File.Details.ShouldContain(
+                "What /Diagnostics Fix would change\n----------------------------------\n"
+                + "Stop muted members posting (3 channels)\n"
+                + "  #c200 (category) and its 1 synced channel, #c101\n"
+                + "  2 of these have no leak yet; the deny keeps a later change from opening one.\n\n"
+                + "Make sure I can lock channels and still reply in them once they're locked (2 channels)\n"
+                + "  #c200 (category) and its 1 synced channel\n");
+
+    [Fact]
+    public void A_channel_fixed_at_its_category_says_so()
+    {
+        var hidden = Role(BotRole, deny: See);
+
+        Module(Guild([
+                Channel(Category, DiscordChannelType.Category, None, hidden),
+                Channel(Inside, DiscordChannelType.Text, Some(Category), hidden)
+            ], bot: Lockable)).File.Details
+            .ShouldContain("    #c201 (fixed at #c200)\n");
     }
 
     [Fact]
-    public void The_details_list_what_fix_would_change_with_synced_channels_under_their_category()
-    {
-        var details = Module(Guild([
-            Channel(Category, DiscordChannelType.Category, None),
-            Channel(Inside, DiscordChannelType.Text, Some(Category)),
-            Channel(Second, DiscordChannelType.Text, None, BotMember(BotOverwrite())),
-        ], Roles(See), Lockable)).File.Details;
-
-        details.ShouldContain("What /Diagnostics Fix would change\n----------------------------------\n"
-                              + "- #c200 (category) and its 1 synced channel: mute role deny, my permissions "
-                              + "(prevents a later leak)\n- #c101: mute role deny (prevents a later leak)\n");
-    }
-
-    [Fact]
-    public void The_details_list_the_channels_fix_cant_change_and_what_to_grant()
+    public void The_details_list_the_channels_fix_cant_change_by_what_to_grant()
         => Module(Guild([Channel(overwrites: Role(BotRole, deny: Only(DiscordPermission.ManageRoles)))], bot: Lockable))
-            .File.Details.ShouldContain("Fix can't change these channels\n-------------------------------\n"
-                                        + "- #c100: give my role Manage Roles in #c100's permissions, or remove the "
-                                        + "deny that takes it away.\n");
+            .File.Details.ShouldEndWith("Fix can't change these channels\n-------------------------------\n"
+                                        + "Give my role Manage Roles in the channel's permissions, or remove the deny "
+                                        + "that takes it away\n  #c100\n\n");
 
     [Fact]
     public void The_section_counts_its_problems_and_names_their_kinds()
@@ -123,7 +148,8 @@ public sealed class ModerationDiagnosticsEmbedsTests
         section.Problems.ShouldBe(2);
         section.Automatic.ShouldBe(2);
         section.Kinds.ShouldBe(["mute_role_not_denied", "cannot_reply_when_locked"]);
-        section.FixChanges.ShouldBe(["the mute role's deny on 1 channel", "my own permissions on 1 channel"]);
+        section.FixChanges.ShouldBe(["stop muted members posting in 1 channel",
+            "make sure I can lock 1 channel and still reply in it once it's locked"]);
         section.FixChannels.ShouldBe(1);
     }
 

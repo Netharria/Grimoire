@@ -93,28 +93,30 @@ public sealed class DiagnosticsEmbedsTests
     public void A_healthy_report_says_what_fix_would_still_add()
         => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with
             {
-                FixChanges = ["the mute role's deny on 8 channels", "my own permissions on 3 channels"]
+                FixChanges = ["stop muted members posting in 8 channels",
+                    "make sure I can lock 3 channels and still reply in them once they're locked"]
             }))
-            .Description.ShouldEndWith("`/Diagnostics Fix` would still add the mute role's deny on 8 channels and my "
-                                       + "own permissions on 3 channels, so later changes can't open a leak.");
+            .Description.ShouldEndWith("`/Diagnostics Fix` would still stop muted members posting in 8 channels and make "
+                                       + "sure I can lock 3 channels and still reply in them once they're locked, so a "
+                                       + "later change can't open a leak.");
 
     [Fact]
     public void Problems_make_it_yellow_and_say_what_fix_can_do_and_what_is_left()
     {
         var embed = DiagnosticsEmbeds.Summary(Of(Section(16, 11, "lines") with
         {
-            FixChanges = ["the mute role's deny on 20 channels", "my own permissions on 9 channels"],
+            FixChanges = ["stop muted members posting in 20 channels",
+                "make sure I can lock 9 channels and still reply in them once they're locked"],
             FixChannels = 23,
-            Also = "It would also add the mute role's deny on 8 channels where nobody muted can post yet, so a later "
-                   + "change can't open them."
+            Also = "8 of them have no leak yet; the deny keeps a later change from opening one."
         }));
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 11 of 16 problems,** by "
-                                   + "changing 23 channels: the mute role's deny on 20 channels, my own permissions on "
-                                   + "9 channels. It would also add the mute role's deny on 8 channels where nobody "
-                                   + "muted can post yet, so a later change can't open them. The other 5 need you: "
-                                   + "see the attached report.");
+                                   + "changing 23 channels: it would stop muted members posting in 20 channels, and "
+                                   + "make sure I can lock 9 channels and still reply in them once they're locked. 8 "
+                                   + "of them have no leak yet; the deny keeps a later change from opening one. The "
+                                   + "other 5 need you: see the attached report.");
     }
 
     [Fact]
@@ -126,21 +128,22 @@ public sealed class DiagnosticsEmbedsTests
     public void Problems_fix_cant_resolve_with_changes_it_would_still_make_say_both()
         => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with
             {
-                FixChanges = ["my own permissions on 1 channel"], FixChannels = 1,
+                FixChanges = ["make sure I can lock 1 channel and still reply in it once it's locked"], FixChannels = 1,
                 Also = "Also this."
             }))
             .Description.ShouldBe("### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems, but would change "
-                                  + "1 channel: my own permissions on 1 channel. Also this. They need you: see the "
-                                  + "attached report.");
+                                  + "1 channel: it would make sure I can lock 1 channel and still reply in it once it's "
+                                  + "locked. Also this. They need you: see the attached report.");
 
     [Fact]
     public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
         => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with
             {
-                FixChanges = ["the mute role's deny on 1 channel"], FixChannels = 1
+                FixChanges = ["stop muted members posting in 1 channel"], FixChannels = 1
             }))
             .Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 1 problem,** by changing 1 "
-                                  + "channel: the mute role's deny on 1 channel. The attached report lists every channel.");
+                                  + "channel: it would stop muted members posting in 1 channel. The attached report "
+                                  + "lists every channel.");
 
     [Fact]
     public void A_summary_of_exactly_the_limit_is_not_cut()

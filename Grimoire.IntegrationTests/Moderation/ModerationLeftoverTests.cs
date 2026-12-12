@@ -54,6 +54,6 @@ public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsy
 
         followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Server diagnostics");
         var report = followUp.Files[ReportFile];
-        report.ShouldContain($"#{this.Guild.General.Name}\n  - Members with these roles can still post or speak while muted: Higher.");
+        report.ShouldContain($"Roles can still post while muted (1 channel)\n  Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended.\n    #{this.Guild.General.Name}: Higher\n");
     }
 }
