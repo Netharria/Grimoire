@@ -192,7 +192,7 @@ through `Settings<RT>` (spec 3.1); a ported event handler or worker reads a modu
 
 **Mutation testing:** Stryker runs against `Grimoire.UnitTests` only. Each Phase 3 spec records the area's score before and after (`dotnet stryker --since:main`), and surviving mutants in the pure core are treated as missing tests.
 
-A port counts as done when every behaviour pinned by the old integration tests is covered by a unit test or a kept
+A port counts as done when every behavior pinned by the old integration tests is covered by a unit test or a kept
 integration test. Each spec lists that mapping.
 
 ## 5. Documentation
@@ -223,7 +223,7 @@ Steps:
 1. **Scope:** the files, and the decision and KI IDs it covers.
 2. **Flow:** the steps from input to the reply or log, as a list or diagram. Mark which steps are pure and which are effects.
 3. **Types:** new records and unions, their smart constructors, and the error cases.
-4. **Edge cases:** a table of each case, what happens, and the error case and colour it gets.
+4. **Edge cases:** a table of each case, what happens, and the error case and color it gets.
 5. **UX suggestions:** wording, ephemerality, embed layout and option changes, each marked "suggested", for the owner to accept or reject.
 6. **SQL:** each statement and its test.
 7. **Telemetry:** the spans, tags and metrics the section adds, and what a failure looks like in a trace.

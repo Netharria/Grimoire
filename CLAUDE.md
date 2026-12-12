@@ -83,17 +83,7 @@ Seven projects in the solution:
 
 ## Feature Organization
 
-Inside `Grimoire/Features/`, features are organized into modules:
-
-- `CustomCommands/` — User-created text commands
-- `Leveling/` — XP system, leaderboards, rewards
-- `Logging/` — Message logs, user logs (avatar/username/nickname changes) and their settings
-- `Moderation/` — Bans, kicks, mutes, channel locks, warnings, sins, publishing, Moderation's diagnostics checks,
-  spam filter
-- `LogCleanup/` — Background cleanup of old log entries
-- `Shared/` — Cross-cutting concerns: the command error handler, alerts, guild issues, gateway health, PluralKit,
-  guild sync and invites, shared commands (modules, purge, user info), and `/Diagnostics` (spec 3.8: the report
-  joined from each module's checks, remedies, the ignore list)
+Features live in `Grimoire/Features/<Module>/`; cross-cutting ones (diagnostics, alerts, guild sync…) in `Shared/`.
 
 General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Utilities` and
 `Grimoire/DatabaseQueryHelpers`. The language-ext runtime (capabilities, runtimes, effects, boundaries, workers) is in
@@ -170,7 +160,6 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   `GuildLogMessage` record stamped with the event's time. A suspected DSharpPlus bug goes in
   `docs/upstream/dsharpplus.md` as a `DSP-` entry, for the owner to report or fix. See `docs/architecture.md`
   section 6.
-- **Strongly-typed IDs**: Domain entities use custom value types for IDs (e.g., `UserId`, `GuildId`) to prevent accidental ID misuse.
 - **Settings (section 3.1)**: ported code reads guild settings through `Settings<RT>`: `Read<T>`, `IsEnabled`,
   `WhenEnabled<T>` (a module's documents, in events and workers; it never loads a disabled module's document),
   `Update<T>` (a pure change; `Write<T>.Unchanged` carries no wording, the command words it, DD-10) and `History<T>`.
@@ -191,27 +180,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
 ## Configuration
 
 `Grimoire/appsettings.json` is committed with placeholder values; put real secrets in environment variables or user
-secrets rather than in that file. Keys the code reads:
-
-```json
-{
-  "token": "<Discord bot token>",
-  "ConnectionStrings": {
-    "Grimoire": "<PostgreSQL connection string>"
-  },
-  "ConnectionProperties": {
-    "Hostname": "...", "Port": "...", "DbName": "...", "Username": "...", "Password": "..."
-  },
-  "validImageExtensions": "<comma-separated, required: the image embed service throws without it>",
-  "channelId": "<urgent alert channel ID, optional>",
-  "warningChannelId": "<warning alert channel ID, optional>",
-  "warningReportTimeUtc": "<time of the daily warning report, optional>",
-  "pluralkitToken": "<optional; PluralKit lookups are off unless all three PluralKit keys are set>",
-  "pluralkitUserAgent": "<optional>",
-  "pluralkitApiEndpoint": "<optional, an absolute URL such as https://api.pluralkit.me/v2/>",
-  "telemetryTraceUrl": "<optional: a Grafana link with {traceId} in it, added to urgent alerts>"
-}
-```
+secrets rather than in that file (its keys are the ones the code reads). `validImageExtensions` is required: the image
+embed service throws without it. PluralKit lookups are off unless all three `pluralkit*` keys are set.
 
 Telemetry export uses the standard environment variables `OTEL_EXPORTER_OTLP_ENDPOINT` and
 `OTEL_EXPORTER_OTLP_HEADERS` (the basic-auth header); without the endpoint nothing is exported.
@@ -228,7 +198,6 @@ Environment variables use `__` as separator (e.g., `ConnectionStrings__Grimoire`
 The `.editorconfig` sets strict rules, which the build and IDE analyzers check (there is no CI pipeline yet). Notable
 requirements:
 
-- File headers: AGPL-3.0 license boilerplate on every source file
 - Comments: the license header and XML docs (`///`) are the only comments allowed, in every file type (C#, SQL inside
   strings or `.sql` files, csproj, YAML, scripts), except `.editorconfig`, `.gitignore` and `docker-compose.yml`,
   which may keep comments. XML docs describe what a type or
@@ -239,7 +208,6 @@ requirements:
 - Nullable reference types enabled; violations are errors
 - `this.` qualifier required for instance members. Primary-constructor parameters are used directly: no `this.` and
   no copying them into `readonly` fields
-- LF line endings (`.editorconfig` and `.gitattributes`), 4-space indentation
 - C# 15 (`net11.0`, SDK pinned in `global.json`). New sum types stay `abstract record` with a private constructor and
   a `_ =>` arm until spec 4.1's Part B, which adds `closed`. Stryker 5.2.0, the pinned tool, compiles `closed` with no
   `LangVersion` setting (checked 2026-12-12); 5.1.0 needed `<LangVersion>preview</LangVersion>`, so don't add it
@@ -253,36 +221,5 @@ requirements:
 
 ## Testing
 
-Two projects, split by what a test touches:
-
-- **Unit** (`Grimoire.UnitTests`): logic that runs in-process with nothing outside it. This is where core logic tests
-  go, and the only project Stryker mutates against.
-- **Integration** (`Grimoire.IntegrationTests`): anything that needs Postgres or the fake-Discord harness. Database
-  tests use the shared container fixture (`"Test collection"` or `"Settings collection"`) and reset with Respawn
-  between tests. Harness tests start the real host through `GrimoireTestBot`.
-
-Effects are unit-tested against the fake runtime in `Grimoire.UnitTests/Functional/Fakes` (`TestEnv`): the production
-runtime records built from recording fakes, each of which can be told to fail. `FakeDatabase` answers by statement
-name (`Returns`, `Affects`, `Fails`). `FakeDiscord` is a small in-memory guild (`Has(snapshot)`; anything it doesn't
-hold is `NotFound`; `Fails(operation, error)`, with `FakeDiscord.Outage()` and `FakeDiscord.MissingPermission(…)`),
-and `FakeGuildIssues` records guild issue reports. `FakeSettings` holds settings documents as records with versions
-(`Has(guild, document)`, `Fails<T>(error)`, `Versions<T>(guild)`), and `BridgeModules.Create()` builds a
-`SettingsModule` over it for the bridge's rule tests. `FakeTelemetry` records spans (with their parents), events and
-counters in its own lists, not the `Journal`. `FakePluralKitIO` answers for the messages it `Knows` and can
-`Fail`; the integration tests' `FakePluralKit` stands behind the real HttpClient. Integration tests drive an `EffectBackgroundService` with
-`GrimoireTestBot.RunEffectTickAsync<T>()`. Telemetry tests export the host's spans to an in-memory exporter and pick
-them by trace id: other test hosts share the `Grimoire` source. SQL tests run the production `Sql` values through `DatabaseTestEnv`
-(`Grimoire.IntegrationTests/Database/Dapper`), which sends every `Sql.Read` to a read-only connection.
-
-Shared helpers (`FinShouldExtensions`, `AlertTestHelpers`) live in the unit project under the `Grimoire.TestShared`
-namespace and are linked into the integration project as files. Assert a failure by its case and message:
-`result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(...)`; a settings write with `ShouldBeSaved()` or
-`ShouldBeUnchanged()`.
-
-Test code must not write to the console: the bot's logs go to the test output through `TestOutputSink`. Console
-writes captured by xunit deadlocked under vstest and Stryker (see `docs/langext-migration/specs/0.4-test-project-split.md`).
-
-A test runs an effect against xunit's token through `LinkedEnvIO.To(TestContext.Current.CancellationToken)` and
-`linked.Env`, never `EnvIO.New(token: …)`, which is what Rider offers for xUnit1051: in language-ext beta-78,
-disposing that `EnvIO` while the token is being cancelled throws (spec 3.1,
-`Grimoire.Domain/LinkedEnvIO.cs`).
+Test-project conventions (fakes, fixtures, assertions, no console writes, `LinkedEnvIO`) are in
+[`.claude/rules/testing.md`](.claude/rules/testing.md), loaded when working in the test projects.
