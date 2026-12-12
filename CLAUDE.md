@@ -234,9 +234,8 @@ requirements:
   no copying them into `readonly` fields
 - LF line endings (`.editorconfig` and `.gitattributes`), 4-space indentation
 - C# 15 (`net11.0`, SDK pinned in `global.json`). New sum types stay `abstract record` with a private constructor and
-  a `_ =>` arm until spec 4.1's Part B. Stryker 5.1.0 can compile `closed`, but its bundled Roslyn treats it as
-  preview, so code with `closed` needs `<LangVersion>preview</LangVersion>` in the projects for Stryker to run (its own
-  `language-version` option is ignored); how to set it is open (spec 3.3, OQ-5)
+  a `_ =>` arm until spec 4.1's Part B, which adds `closed`. Stryker 5.2.0, the pinned tool, compiles `closed` with no
+  `LangVersion` setting (checked 2026-12-12); 5.1.0 needed `<LangVersion>preview</LangVersion>`, so don't add it
 - Runtime async is on for every project (`Directory.Build.props`, spec 4.1 Part A2): async methods compile to
   runtime-suspended methods, not state machines. Nothing in the code may depend on state-machine types or frames
 - Class initializers and collection/object initializers preferred over imperative assignment
