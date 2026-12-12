@@ -88,10 +88,12 @@ Inside `Grimoire/Features/`, features are organized into modules:
 - `CustomCommands/` — User-created text commands
 - `Leveling/` — XP system, leaderboards, rewards
 - `Logging/` — Message logs, user logs (avatar/username/nickname changes) and their settings
-- `Moderation/` — Bans, kicks, mutes, channel locks, warnings, sins, publishing, diagnostics, spam filter
+- `Moderation/` — Bans, kicks, mutes, channel locks, warnings, sins, publishing, Moderation's diagnostics checks,
+  spam filter
 - `LogCleanup/` — Background cleanup of old log entries
 - `Shared/` — Cross-cutting concerns: the command error handler, alerts, guild issues, gateway health, PluralKit,
-  guild sync and invites, shared commands (modules, purge, user info)
+  guild sync and invites, shared commands (modules, purge, user info), and `/Diagnostics` (spec 3.8: the report
+  joined from each module's checks, remedies, the ignore list)
 
 General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Utilities` and
 `Grimoire/DatabaseQueryHelpers`. The language-ext runtime (capabilities, runtimes, effects, boundaries, workers) is in
@@ -120,7 +122,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
   never throwing to DSharpPlus. Commands call `CommandRunner.Run(ctx, input, act)` (privacy from `[PrivateReply]`, or
   a privacy function); event handlers call `EventRunner.Run(name, guild, () => effect)`; workers derive from
-  `EffectBackgroundService` and run items through `Items.Item(key, work)`. New code doesn't call `TryDeferAsync` or
+  `EffectBackgroundService` and run items through `Items.Item(key, work)`. A reply can carry one text file
+  (`Reply.WithFile`), and a long command shows its progress with `Command<RT>.Progress` (milestones at once, counted
+  updates at most once a second; a failed edit never fails the command; spec 3.8). New code doesn't call `TryDeferAsync` or
   the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported
   command is gated on its module with `[ModuleGate(Module.X)]` (method or class), which the runner enforces before
   validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1). `/Warn`
@@ -158,7 +162,10 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   `DeleteReaction` (spec 3.5) and `EditMessage` (spec 3.6). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
   `PermissionsFor`. For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
-  failure still fails). Guild logs are
+  failure still fails). A whole guild's roles, channels and overwrites, with the bot, come from
+  `Discord<RT>.GetLayout` (a `GuildLayout`, through `GetGuildAsync`, spec 3.8). Live code calls DSharpPlus's API
+  methods (`GetGuildAsync`, `GetChannelAsync`, `GetMemberAsync`), which check its cache first; it reads the cache
+  directly only with a reason in `docs/code-notes.md` (`JoinedGuilds`). Guild logs are
   posted through `GuildLogs<RT>.Post(guild, type, build)`, which builds only when the log is on, as one
   `GuildLogMessage` record stamped with the event's time. A suspected DSharpPlus bug goes in
   `docs/upstream/dsharpplus.md` as a `DSP-` entry, for the owner to report or fix. See `docs/architecture.md`

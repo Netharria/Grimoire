@@ -65,7 +65,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         { "mute", Module.Moderation }, { "unmute", Module.Moderation }, { "mutes view", Module.Moderation },
         { "lock", Module.Moderation }, { "unlock", Module.Moderation }, { "publish ban", Module.Moderation },
         { "forget", Module.Moderation }, { "pardon", Module.Moderation }, { "reason", Module.Moderation },
-        { "sin_log", Module.Moderation }, { "mod_settings auto_pardon", Module.Moderation }, { "diagnostics check", Module.Moderation },
+        { "sin_log", Module.Moderation }, { "mod_settings auto_pardon", Module.Moderation },
         { "level", Module.Leveling }, { "leaderboard", Module.Leveling }, { "award", Module.Leveling },
         { "reclaim", Module.Leveling }, { "rewards add", Module.Leveling }, { "rewards view", Module.Leveling },
         { "ignore add", Module.Leveling }, { "ignore remove", Module.Leveling }, { "ignore view", Module.Leveling },

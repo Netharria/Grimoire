@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Discord;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -215,14 +216,21 @@ public sealed class BotLacksTests
     }
 
     [Fact]
-    public void TheRefusal_NamesThePermission_AndRefresh_AndCarriesTheBotRefusal()
+    public void TheRefusal_NamesThePermission_AndDiagnosticsFix_WhenFixCanDoIt_AndCarriesTheBotRefusal()
     {
-        var refusal = LockPermissions.BotRefusal(Guild, VoiceId, DiscordPermission.Connect);
+        var refusal = LockPermissions.BotRefusal(Guild, Voice, DiscordPermission.Connect, new Remedy.Automatic());
 
         refusal.Message.ShouldBe($"I can't lock or unlock <#{VoiceId.Value}>: I need **Connect** there. "
-                                 + "`/Mutes Refresh` gives me what locks need on every channel.");
+                                 + "Fix: run `/Diagnostics Fix`.");
         refusal.Refusal.ShouldBe(Some(new BotRefusal(Guild, Some(VoiceId), "Connect", $"lock or unlock <#{VoiceId.Value}>")));
     }
+
+    [Fact]
+    public void TheRefusal_SaysWhatToGrant_WhenFixCantDoIt()
+        => LockPermissions.BotRefusal(Guild, Voice, DiscordPermission.ManageRoles,
+                new Remedy.GrantIn(VoiceId, DiscordPermission.ManageRoles))
+            .Message.ShouldBe($"I can't lock or unlock <#{VoiceId.Value}>: I need **Manage Roles** there. Fix: give my "
+                              + "role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");
 }
 
 public sealed class LockTargetTests

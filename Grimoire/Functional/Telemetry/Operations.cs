@@ -196,7 +196,12 @@ public enum Counter
     ThreadLockEnforced,
 
     /// <summary><c>grimoire.moderation.spam.caught</c>: spam caught, by what was done about it.</summary>
-    SpamCaught
+    SpamCaught,
+
+    /// <summary>
+    ///     <c>grimoire.moderation.diagnostics.findings</c>: a problem <c>/Diagnostics Check</c> found, by its kind.
+    /// </summary>
+    DiagnosticsFindings
 }
 
 /// <summary>
@@ -266,6 +271,15 @@ public static class TelemetryNames
     public const string SpamVerdict = "grimoire.spam.verdict";
     public const string SpamOutcome = "grimoire.spam.outcome";
     public const string SpamPoints = "grimoire.spam.points";
+    public const string DiagnosticsSetup = "grimoire.diagnostics.setup";
+    public const string DiagnosticsMuteChannels = "grimoire.diagnostics.mute_channels";
+    public const string DiagnosticsLockChannels = "grimoire.diagnostics.lock_channels";
+    public const string DiagnosticsAutomatic = "grimoire.diagnostics.automatic";
+    public const string DiagnosticsByHand = "grimoire.diagnostics.by_hand";
+    public const string DiagnosticsFixChannels = "grimoire.diagnostics.fix_channels";
+    public const string DiagnosticsKind = "grimoire.diagnostics.kind";
+    public const string ProgressStep = "grimoire.progress.step";
+    public const string ProgressShown = "grimoire.progress.shown";
     public const string OutboxKind = "grimoire.outbox.kind";
     public const string OutboxPhase = "grimoire.outbox.phase";
     public const string OutboxFailure = "grimoire.outbox.failure";
@@ -276,6 +290,7 @@ public static class TelemetryNames
     public const string FailSafeEvent = "fail-safe";
     public const string BanClaimedEvent = "grimoire.ban.claimed";
     public const string OutboxFailedEvent = "outbox.failed";
+    public const string ProgressEvent = "progress";
 
     public const string CommandDuration = "grimoire.command.duration";
     public const string EventDuration = "grimoire.event.duration";
@@ -301,6 +316,7 @@ public static class TelemetryNames
     public const string ThreadLockEnforced = "grimoire.moderation.thread_lock.enforced";
     public const string SpamCaught = "grimoire.moderation.spam.caught";
     public const string SpamTracked = "grimoire.spam.tracked";
+    public const string DiagnosticsFindings = "grimoire.moderation.diagnostics.findings";
     public const string OutboxDue = "grimoire.outbox.due";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>

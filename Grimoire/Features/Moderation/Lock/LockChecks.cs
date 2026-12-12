@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
@@ -81,7 +82,8 @@ public static class LockChecks<RT>
         from _ in LockPermissions.BotLacks(target, inTarget, bot.Permissions, inParent,
                 Overwrites.BotAllows(overwrites, bot))
             .Match(
-                Some: missing => Eff<RT, Unit>.Fail(LockPermissions.BotRefusal(guild, target.Snapshot.Id, missing)),
+                Some: missing => Eff<RT, Unit>.Fail(LockPermissions.BotRefusal(guild, target.Snapshot, missing,
+                    Remedies.ForBot([(target.Snapshot.Id, inTarget)]))),
                 None: Effect.Done<RT>)
         select overwrites;
 

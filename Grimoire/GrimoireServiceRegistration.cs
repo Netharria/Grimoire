@@ -26,6 +26,7 @@ using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.Mute.Commands;
@@ -125,7 +126,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<MuteEventHandlers>()
                         .AddEventHandlers<ThreadLockEvents>()
                         .AddEventHandlers<SpamEvents>()
-                        .AddEventHandlers<DiagnosticsIgnoredRoleDeleted>()
+                        .AddEventHandlers<IgnoredRoleDeletedHandler>()
                         .AddEventHandlers<GatewayEvents>()
                         .AddEventHandlers<GuildAdded>()
                         .AddEventHandlers<InviteEvents>()

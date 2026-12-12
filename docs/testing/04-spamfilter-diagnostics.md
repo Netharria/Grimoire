@@ -150,100 +150,130 @@ Automated in `Grimoire.IntegrationTests/Moderation/SpamFilterTests.cs` and
 
 ## D. `/Diagnostics Check`
 
-Gates (on the group, so they apply to every subcommand): `RequireGuild`, `RequireModuleEnabled(Moderation)`, and Manage
-Guild checked by the bot. Everyone sees the command. Check makes no Discord calls of its own. It reads the bot's cache
-of roles, channels and overwrites, so after changing permissions by hand wait a few seconds. The slash reply is
-ephemeral: a "Moderation diagnostics" embed with the full report attached as `moderation-diagnostics.txt`.
+Gates: `RequireGuild` and Manage Guild, checked by the bot, on the whole group. Check has no module gate: it runs each
+module's checks while that module is on, and says which it skipped (spec 3.8, OQ-12). The Ignore group is gated on
+Moderation (section F). Everyone sees the command. Check reads the guild through DSharpPlus, which answers from its
+cache, so after changing permissions by hand wait a few seconds. While it runs it edits its reply at three
+milestones, and on a server with more than 100 channels with "Checked 200 of 512 channels…" at most once a second.
+The reply is ephemeral: a "Server diagnostics" embed with the full report attached as `server-diagnostics.txt`. Run
+as text, it only reacts 🔒.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| DIAG-01 | Preflight done, `@Muted` refreshed, no allow overwrites in the guild | `admin` runs `/Diagnostics Check` **[auto]** `DiagnosticsTests.Check_RepliesPrivately_WithTheReportAttached` | Ephemeral embed titled "Moderation diagnostics" with `moderation-diagnostics.txt` attached. Green "No problems found." if nothing is wrong (the Administrator line, if any, comes first) | none |
+| DIAG-01 | Preflight done, `@Muted` refreshed, no allow overwrites in the guild | `admin` runs `/Diagnostics Check` **[auto]** `DiagnosticsTests.Check_RepliesPrivately_WithTheReportAttached` | "Step 1 of 3: reading this server's settings, channels and roles…", "Step 2 of 3: checking N channels and M roles…", "Step 3 of 3: working out what /Diagnostics Fix can do…", then an ephemeral embed titled "Server diagnostics" with `server-diagnostics.txt` attached. Under "Moderation": the roles left out, then green "No problems found.", and, if Fix would still change something, "`/Diagnostics Fix` would still add …" | none |
 | DIAG-02 | none | `owner` runs it; then a member with Manage Guild only **[auto]** `DiagnosticsFindingsTests.Check_IsAllowedForTheOwner_AndAManageGuildMember` | Allowed | none |
-| DIAG-03 | none | `mod` (no Manage Guild) runs it **[auto]** `DiagnosticsTests.Diagnostics_NeedsManageGuildAndTheModule("permission")` | "You do not have the required permissions to use this command." | none |
-| DIAG-04 | Moderation disabled | `admin` runs it **[auto]** `DiagnosticsTests.Diagnostics_NeedsManageGuildAndTheModule("module")` | "This module is disabled in this server." | none |
+| DIAG-03 | none | `mod` (no Manage Guild) runs it **[auto]** `DiagnosticsTests.Diagnostics_NeedsManageGuild` | "You do not have the required permissions to use this command." | none |
+| DIAG-04 | Moderation disabled | `admin` runs it **[auto]** `DiagnosticsTests.WithModerationOff_CheckSkipsIt_AndIgnoreIsRefused` | Runs: green "Moderation is off, so its checks were skipped." (changed by spec 3.8: it used to be refused) | none |
 | DIAG-05 | none | Run it in a DM with the bot **[auto]** `DiagnosticsFindingsTests.Diagnostics_IsNotOfferedInDirectMessages` | Refused by `RequireGuild` | none |
 | DIAG-06 | Remove Manage Roles and Manage Channels from the bot | Run it **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | Runs, and reports both as setup problems (DIAG-23, DIAG-25) | none |
 | DIAG-07 | Bot can't send in `#private` | Run it in `#private` **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | Works: an interaction reply needs no channel permission | none |
 | DIAG-08 | Different setups in Test-A and Test-B | Run it in each **[auto]** `DiagnosticsFindingsTests.Check_InEachGuild_ReportsOnlyThatGuild` | Each report covers only its own guild | none |
+| DIAG-09 | none | `admin` sends `!diagnostics check` **[auto]** `DiagnosticsTests.Check_AsText_ReactsWithALock_AndSendsNothing` | 🔒 on the message; nothing posted | none |
+| DIAG-10 | A server with more than 100 channels | Check | Counted updates between steps 2 and 3, at most one a second **[auto]** `CheckDiagnosticsTests.A_large_server_gets_a_counted_update_per_batch_when_a_second_has_passed` | none |
 
-Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs`.
+Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs` and `DiagnosticsFindingsTests.cs`, and in
+`Grimoire.UnitTests/Features/Shared/Diagnostics/`.
 
 ## E. What the report says
 
-Same report for `/Diagnostics Check` and the `/Mutes` follow-up. Checked channels: text, forum and media use the text
-set (Send Messages, Send Messages in Threads, Send TTS, Add Reactions); voice and stage use the voice set (Connect,
-Speak). Announcement channels, categories and threads are skipped. Only text-like channels are lock-checked. Roles with
-Administrator, ignored roles, the mute role and @everyone are never reported as leaking. A role or member "leaks" if
-it keeps any one permission of the set.
+Same report for `/Diagnostics Check` and the `/Mutes` follow-up. Moderation's checks, by channel type:
 
-The embed lists the excluded roles, then each setup problem as "- <problem> **Fix:** <fix>", then "Mutes may not work in
-**N** channel(s). Locks may not work in **M** channel(s). See the attached report for details." It is yellow when
-there are findings, green when not, and cut to 4000 characters. The file starts "Moderation diagnostics" and a line of
-`=`, then the excluded roles, then "Setup problems", "Mutes may not work in these channels" and "Locks may not work in
-these channels" sections, each with "#channel" and "  - <finding>" lines.
+| Channel | Mute checks | Lock leak checks | Bot checks |
+|---|---|---|---|
+| Text | text set | text set | lock it; lock its threads; reply once locked |
+| Forum | text set | text set | lock it; lock its threads |
+| Voice, stage | voice set | voice set | lock it; reply once locked |
+| Media | text set | none: `/Lock` refuses it | lock its threads |
+| Category | none | none | lock it |
+| Announcement, threads | none | none | none |
+
+The text set is Send Messages, Send Messages in Threads, Send TTS and Add Reactions; the voice set is Connect, Speak,
+Send Messages, Send TTS and Add Reactions. Roles with Administrator, bot roles, ignored roles, the mute role and
+@everyone are never reported as leaking. A role or member leaks if it keeps any one permission of the set. The bot
+checks ask `/Lock`'s own question (`LockPermissions.BotLacks`), and are skipped for an Administrator bot and for a bot
+without Manage Roles in the server, which is a setup problem instead. "Reply once locked" is asked only where the bot
+can lock the channel.
+
+Every finding has a fix: automatic, when `/Diagnostics Fix` can change the channel (the bot can see it and has Manage
+Roles there, and in every channel synced with it), or by hand, saying what to grant or remove and where. A channel
+synced with its category is fixed at the category. The embed's Moderation section lists the roles left out, the setup
+problems ("- <problem> *By hand:* <fix>"), then under "Mutes may not work in N channels" and "Locks may not work in N
+channels" one line per kind of finding with its channel count and *Automatic*, *By hand*, or "N automatic". Last, a
+paragraph on what Fix can fix and what's left to people. It's yellow with problems, green without, cut to 4000
+characters. The file starts "Server diagnostics" and a line of `=`, then the same summary as plain text, then
+"Mutes/Locks may not work in these channels" with "#channel", "  - <finding>" and "    Fix (automatic): run
+/Diagnostics Fix." or "    Fix (by hand): …", then "What /Diagnostics Fix would change" (each channel, or a category
+"and its N synced channels", with "mute role deny", "my permissions", and "(prevents a later leak)") and "Fix can't
+change these channels".
 
 Run `/Diagnostics Check` as `admin` for each case, then undo the setup.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| DIAG-20 | No mute role set **[auto]** `ModerationDiagnosticsTests.Without_a_mute_role_no_channel_mute_findings_are_produced` | Check | Setup problem "No mute role is configured." Fix "run /Mutes Create to make one, or /Mutes Set to choose an existing role." No mute channel findings; lock findings still appear | none |
-| DIAG-21 | Mute role set, then deleted in Discord **[auto]** `ModerationDiagnosticsTests.Configured_mute_role_that_no_longer_exists_is_reported` | Check | "The configured mute role no longer exists." Fix "run /Mutes Create to make a new one, or /Mutes Set to choose another role." | none |
-| DIAG-22 | `@Muted` dragged above the bot's role **[auto]** `ModerationDiagnosticsTests.Mute_role_at_or_above_the_bots_top_role_is_reported` | Check | "The mute role is at or above the bot's highest role, so the bot cannot assign it." Fix "in Server Settings > Roles, drag the bot's role above the mute role." | none |
-| DIAG-23 | Bot lacks Manage Roles **[auto]** `ModerationDiagnosticsTests.Bot_without_manage_roles_is_reported` | Check | "The bot does not have the Manage Roles permission, so it cannot mute or unmute anyone." Fix "give the bot's role Manage Roles." The role-position check is skipped | none |
+| DIAG-20 | No mute role set **[auto]** `ModerationDiagnosticsTests.Without_a_mute_role_no_channel_mute_findings_are_produced` | Check | Setup problem "No mute role is set." *By hand:* "run `/Mutes Create` to make one, or `/Mutes Set` to choose an existing role." No mute channel findings; lock findings still appear | none |
+| DIAG-21 | Mute role set, then deleted in Discord **[auto]** `ModerationDiagnosticsTests.Configured_mute_role_that_no_longer_exists_is_reported` | Check | "The mute role no longer exists." *By hand:* "run `/Mutes Create` to make a new one, or `/Mutes Set` to choose another role." | none |
+| DIAG-22 | `@Muted` dragged above the bot's role **[auto]** `ModerationDiagnosticsTests.Mute_role_at_or_above_the_bots_top_role_is_reported` | Check | "The mute role is at or above my highest role, so I can't give it." *By hand:* "in Server Settings > Roles, drag my role above it." | none |
+| DIAG-23 | Bot lacks Manage Roles **[auto]** `ModerationDiagnosticsTests.Bot_without_manage_roles_is_reported_once_and_no_channel_bot_checks_run` | Check | "I don't have Manage Roles, so I can't mute, unmute or lock." *By hand:* "give my role Manage Roles." No role-position check and no per-channel bot checks | none |
 | DIAG-24 | Bot lacks Manage Roles and `@Muted` is above it | Check **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | Only the Manage Roles problem is shown | none |
-| DIAG-25 | Bot lacks Manage Channels | Check **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | "The bot does not have the Manage Channels permission, so it cannot lock channels." Fix "give the bot's role Manage Channels." | none |
-| DIAG-26 | A new text channel `#fresh` made after `/Mutes Refresh` **[auto]** `ModerationDiagnosticsTests.Channel_without_a_mute_role_overwrite_is_reported_once` | Check | Embed counts `#fresh` once under mutes. File, under "Mutes may not work in these channels": "#fresh" then "The mute role does not deny the needed permissions here, so muted members can still use this channel. Fix: run /Mutes Refresh." No per-role findings for that channel | none |
-| DIAG-27 | `#fresh` but @everyone is denied Send Messages, Send in Threads, TTS and Add Reactions there **[auto]** `ModerationDiagnosticsTests.Channel_where_everyone_cannot_speak_needs_no_mute_overwrite` | Check | `#fresh` not listed under mutes | none |
-| DIAG-28 | `mod` role has an allow Send Messages overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Role_with_an_allow_overwrite_is_reported_as_speaking_while_muted` and `Role_with_an_allow_overwrite_keeps_speaking_in_a_locked_channel` | Check | File, under both mutes and locks for `#general`: "Members with these roles can still use this channel while muted: mod. Fix: remove the explicit allow for those roles in this channel, or ignore the roles if that is intended." and the "while it is locked" version | none |
-| DIAG-29 | `mod` role has Send Messages at role level only, no overwrite **[auto]** `ModerationDiagnosticsTests.Lock_is_fine_when_only_role_level_permissions_allow_speaking` | Check | Not reported: the lock's @everyone deny and the mute role's deny both win | none |
+| DIAG-25 | Bot lacks Manage Channels | Check **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | "I don't have Manage Channels, so `/Lock` refuses." *By hand:* "give my role Manage Channels." | none |
+| DIAG-26 | A new text channel `#fresh` made after `/Mutes Refresh` **[auto]** `ModerationDiagnosticsTests.Channel_without_a_mute_role_overwrite_is_reported_once` | Check | Embed "- 1 channel: the mute role doesn't stop muted members there. *Automatic*". File under "#fresh": "The mute role doesn't deny the needed permissions here, so muted members can still post or speak." then "Fix (automatic): run /Diagnostics Fix." No per-role findings for that channel | none |
+| DIAG-27 | `#fresh` but @everyone is denied Send Messages, Send in Threads, TTS and Add Reactions there **[auto]** `ModerationDiagnosticsTests.Channel_where_everyone_cannot_speak_needs_no_mute_overwrite` | Check | `#fresh` not listed under mutes; Fix's plan lists its mute deny "(prevents a later leak)" | none |
+| DIAG-28 | `mod` role has an allow Send Messages overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Role_with_an_allow_overwrite_is_reported_as_speaking_while_muted` and `Role_with_an_allow_overwrite_keeps_speaking_in_a_locked_channel` | Check | File, for `#general`: "Members with these roles can still post or speak while muted: mod." and "…while it's locked: mod.", each with "Fix (by hand): remove the allow for those roles in this channel, or ignore the roles if that is intended." | none |
+| DIAG-29 | `mod` role has Send Messages at role level only, no overwrite **[auto]** `ModerationDiagnosticsTests.Channel_where_the_mute_role_is_denied_is_fine` | Check | Not reported: the lock's @everyone deny and the mute role's deny both win | none |
 | DIAG-30 | @everyone has an allow Send Messages overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Existing_everyone_allow_is_replaced_by_the_lock` | Check | No lock finding: the lock replaces that allow | none |
-| DIAG-31 | `user2` has a member allow Send Messages overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Member_overwrite_that_allows_speaking_is_reported` | Check | Under mutes: "These members have their own permission overwrite that overrides the mute (user IDs): <user2 id>. Fix: remove their overwrite in this channel." Under locks: "...that overrides a lock (user IDs): <user2 id>..." | none |
-| DIAG-32 | The `admin` role has Administrator and an allow overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Administrator_roles_are_not_reported_and_are_listed_separately` | Check | "Administrator roles (excluded, Administrator ignores channel permissions): admin" in embed and file; `admin` not reported for `#general` | none |
-| DIAG-33 | A role overwrite on a voice channel allows Speak **[auto]** `ModerationDiagnosticsTests.Voice_channels_are_checked_with_voice_permissions` and `ModerationDiagnosticsTests.Voice_channels_are_lock_checked_with_voice_permissions` | Check | Reported under mutes and under locks for that voice channel. `/Lock` accepts voice and stage channels since 2026-11-10, so they are lock-checked with the voice set | none |
-| DIAG-34 | The bot's role has an explicit deny Manage Channels overwrite in `#locktest` **[auto]** `ModerationDiagnosticsTests.Bot_without_manage_channels_in_a_channel_cannot_lock_it` | Check | Under locks for `#locktest`: "The bot does not have Manage Channels in this channel, so it cannot lock it. Fix: check this channel's permission overwrites for the bot's role." | none |
-| DIAG-35 | An announcement channel, a category and a thread, none with a mute overwrite | Check **[auto]** `DiagnosticsFindingsTests.Check_SkipsAnnouncementChannels_Categories_AndThreads` | None of them are listed | none |
-| DIAG-36 | A forum and a media channel without a mute overwrite | Check **[auto]** `DiagnosticsFindingsTests.Check_ListsForumAndMediaChannels_WithoutAMuteOverwrite` and `DiagnosticsFindingsTests.Check_DoesNotLockCheckMediaChannels` | Both listed under mutes. Only the forum is checked for locks: `/Lock` refuses media channels (fixed, KI-59) | none |
-| DIAG-37 | The bot's role has an allow Send Messages overwrite in `#modlog` (common setup); separately, a plain `Staff` role the bot also holds | Check **[auto]** `DiagnosticsFindingsTests.Check_LeavesOutTheBotsOwnRole` and `DiagnosticsFindingsTests.Check_StillReportsARoleTheBotHolds_ThatIsNotManaged` | The bot's role, and any role managed by a bot, is left out and listed as "Bot roles (excluded, bots need their own channel permissions)" (fixed, KI-58). `Staff` is still reported: only bot-managed roles are left out | none |
-| DIAG-38 | `#private`: @everyone denied View Channel only; Send Messages left default | Check **[auto]** `DiagnosticsFindingsTests.Check_LeavesOutAChannelThatEveryoneCannotSee` | Not reported, since no one but `admin` can see it (fixed, KI-57) | none |
-| DIAG-39 | `user1` muted; a voice channel with default permissions | `user1` types, reacts or sends TTS in the voice channel's text chat **[auto]** `DiagnosticsFindingsTests.MutesCreate_DeniesSendMessagesInVoiceAndStageChat` and `DiagnosticsFindingsTests.Check_FlagsAVoiceChannelWhoseChatMutedMembersCanUse` | Refused while muted: on voice and stage channels the mute denies Connect, Speak, Send Messages, Send TTS Messages and Add Reactions (fixed, KI-56). A voice overwrite made before the fix (Connect and Speak only) is flagged until `/Mutes Refresh` | none |
-| DIAG-40 | 40+ channels with findings | Check | Embed description cut to 4000 characters ending "..."; the file has everything **[auto]** `DiagnosticsReportFormatterTests.Embed_summarizes_channel_counts_and_stays_within_the_description_limit` | none |
+| DIAG-31 | `user2` has a member allow Send Messages overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Member_overwrite_that_allows_speaking_is_reported_for_mutes_and_locks` | Check | "These members' own permission overwrites let them post or speak while muted (user IDs): <id>." and the "while it's locked" version, each "Fix (by hand): remove their overwrite in this channel, or ignore them." | none |
+| DIAG-32 | The `admin` role has Administrator and an allow overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Administrator_roles_are_not_reported_and_are_listed_separately` | Check | "Administrator roles (excluded): admin"; `admin` not reported for `#general` | none |
+| DIAG-33 | A role overwrite on a voice channel allows Speak **[auto]** `ModerationDiagnosticsTests.Voice_channels_are_checked_with_voice_permissions` | Check | Reported under mutes and locks for that voice channel | none |
+| DIAG-34 | The bot's role has an explicit deny Manage Roles overwrite in `#locktest` **[auto]** `ModerationDiagnosticsTests.A_bot_without_manage_roles_in_a_channel_cannot_lock_it` | Check | "I can't lock this channel: I need Manage Roles here." with "Fix (by hand): give my role Manage Roles in this channel's permissions, or remove the deny that takes it away." (changed by spec 3.8: it used to ask for Manage Channels) | none |
+| DIAG-35 | An announcement channel, a category and a thread, none with a mute overwrite | Check **[auto]** `DiagnosticsFindingsTests.Check_SkipsAnnouncementChannels_AndThreads_AndCategoriesGetOnlyTheBotChecks` | The announcement channel and the thread are never named. The category gets only the bot checks (changed by spec 3.8) | none |
+| DIAG-36 | A forum and a media channel without a mute overwrite | Check **[auto]** `DiagnosticsFindingsTests.Check_ListsForumAndMediaChannels_WithoutAMuteOverwrite` and `DiagnosticsFindingsTests.Check_DoesNotLockCheckMediaChannels` | Both listed under mutes. Only the forum gets lock leak checks: `/Lock` refuses media channels (KI-59) | none |
+| DIAG-37 | The bot's role has an allow Send Messages overwrite in `#modlog`; separately, a plain `Staff` role the bot also holds | Check **[auto]** `DiagnosticsFindingsTests.Check_LeavesOutTheBotsOwnRole` and `DiagnosticsFindingsTests.Check_StillReportsARoleTheBotHolds_ThatIsNotManaged` | The bot's role, and any role managed by a bot, is listed as "Bot roles (excluded)" (KI-58). `Staff` is still reported | none |
+| DIAG-38 | `#private`: @everyone denied View Channel only | Check **[auto]** `DiagnosticsFindingsTests.Check_LeavesOutAChannelThatEveryoneCannotSee` | No finding for it (KI-57) | none |
+| DIAG-39 | `user1` muted; a voice channel with default permissions | `user1` types, reacts or sends TTS in the voice channel's text chat **[auto]** `DiagnosticsFindingsTests.MutesCreate_DeniesSendMessagesInVoiceAndStageChat` and `DiagnosticsFindingsTests.Check_FlagsAVoiceChannelWhoseChatMutedMembersCanUse` | Refused while muted (KI-56). A voice overwrite denying only Connect and Speak is flagged | none |
+| DIAG-40 | 40+ channels with findings | Check | One line per kind keeps the embed short; past 4000 characters it's cut with "..."; the file has everything **[auto]** `DiagnosticsEmbedsTests.A_long_summary_is_cut` | none |
 | DIAG-41 | Change an overwrite by hand | Run Check straight away, then again 5 s later **[auto]** `DiagnosticsFindingsTests.Check_AfterAnOverwriteIsChangedByHand_ReflectsTheChange` | The second run reflects the change. Note if the first run is stale | none |
+| DIAG-42 | The bot (not Administrator) can lock `#general` but has no overwrite of its own there | Check **[auto]** `DiagnosticsFindingsTests.Check_FlagsAChannelTheBotCannotReplyInOnceLocked` | "Once it's locked, I can't reply here: I'd lose Send Messages." Fix (automatic) | none |
+| DIAG-43 | The bot lacks Manage Messages in a text, forum or media channel | Check **[auto]** `ModerationDiagnosticsTests.A_bot_without_manage_messages_cannot_lock_threads_in_text_forum_and_media_but_voice_is_fine` | "I can't lock threads in this channel: I need Manage Messages here." | none |
+| DIAG-44 | The bot has Administrator | Check **[auto]** `ModerationDiagnosticsTests.An_administrator_bot_gets_no_bot_checks` | No bot findings anywhere | none |
+| DIAG-45 | `#inside` synced with a category where the bot's role is denied View Channel | Check **[auto]** `ModerationDiagnosticsTests.A_synced_channels_remedy_is_made_at_its_category` | Its findings' fix names the category: "give my role View Channel in #category's permissions… This channel is synced with it." The file lists both under "Fix can't change these channels" | none |
 
-Automated in `Grimoire.UnitTests/Features/Moderation/Diagnostics/` (`ModerationDiagnosticsTests`,
-`EffectivePermissionsTests`, `DiagnosticsReportFormatterTests`). These run on plain snapshots, not on a guild, so
-DIAG-41 and how the cache is read are manual only.
+Automated in `Grimoire.UnitTests/Features/Moderation/Diagnostics/` (`ModerationDiagnosticsTests`, `FixPlanTests`,
+`ModerationDiagnosticsEmbedsTests`) and `Grimoire.UnitTests/Features/Shared/Diagnostics/` (`EffectivePermissionsTests`,
+`RemediesTests`, `DiagnosticsEmbedsTests`). These run on layouts, not on a guild, so DIAG-41 and how the cache is read
+are manual only.
 
 ## F. `/Diagnostics Ignore Add|Remove|View`
 
-Gates: the group's gates from section D. The ignore subcommands are a nested group. Only Check is automated for the
-gates, so check DIAG-63 and DIAG-64 by hand. `items` takes one or more roles or members (`items_0`, `items_1`, ...).
-@everyone is skipped. Any user can be added, in the guild or not. Add and Remove reply publicly in green and post
-"@admin: <same text>" to the mod log. Their warnings are ephemeral and yellow, with no mod log. View is public. The
-list is the guild's `DiagnosticsIgnores` document in `Settings."GuildSettings"` (spec 2.5); each change is a new
-version with who made it, and a role Discord deletes is removed in a version by the bot.
+Gates: section D's, plus the Moderation module on the Ignore group (spec 3.8, section 0). `items` takes one or more
+roles or members (`items_0`, `items_1`, ...). @everyone is skipped. Any user can be added, in the guild or not. Add and
+Remove reply publicly in green and post "@admin: <same text>" to the mod log. When nothing changed they reply publicly
+in yellow, with no mod log; with no role or member given they refuse in red, ephemeral. View is public and leaves out
+roles Discord has deleted. A save that fails gets the generic reply and an alert. The list is the guild's
+`DiagnosticsIgnores` document in `Settings."GuildSettings"` (spec 2.5); each change is a new version with who made it,
+and a role Discord deletes is removed in a version by the bot, while Moderation is on.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
 | DIAG-50 | Empty list | `admin` runs `/Diagnostics Ignore Add items_0:@mod items_1:@user1` **[auto]** `DiagnosticsTests.IgnoreAdd_StoresRolesAndMembers_AndLogs` | "@mod @user1 are now ignored by the diagnostics." | Two `DiagnosticsIgnoredItems` rows (role, member) with `SetBy` admin. `#modlog` dark purple "@admin: @mod @user1 are now ignored by the diagnostics." |
 | DIAG-51 | Empty list | Add one item only **[auto]** `DiagnosticsIgnoreTests.Add_OfOneItem_SaysIs_AndStoresOneRow` | "<mention> is now ignored by the diagnostics." | One row |
-| DIAG-52 | none | Add `items_0:@everyone` only **[auto]** `DiagnosticsTests.IgnoreAdd_OfOnlyEveryone_Warns` | Ephemeral "Only roles and members can be ignored. Administrator roles are always left out and @everyone cannot be." | No row, no `#modlog` |
+| DIAG-52 | none | Add `items_0:@everyone` only **[auto]** `IgnoreRequestTests.No_targets_is_invalid_with_each_commands_wording` | Red, ephemeral "Only roles and members can be ignored. Administrator roles are always left out and @everyone cannot be." (red since spec 3.8) | none |
 | DIAG-53 | none | Add `@everyone` and `@mod` **[auto]** `DiagnosticsIgnoreTests.Add_WithEveryoneAmongOthers_SkipsIt_AndSaysSo` | "@mod is now ignored by the diagnostics." then "Skipped 1 item(s) that are not roles or members." | One row |
-| DIAG-54 | `@user1` already ignored **[auto]** `DiagnosticsTests.IgnoreAddAgain_AndRemoveOfSomethingNotIgnored_Explain` | Add `@user1` again | Ephemeral "Those roles and members are already ignored." | No new row |
+| DIAG-54 | `@user1` already ignored **[auto]** `IgnoreListCommandsTests.Add_of_what_is_already_ignored_is_a_yellow_reply_without_a_log` | Add `@user1` again | Public yellow "Those roles and members are already ignored." (public since spec 3.8) | No new version, no mod log |
 | DIAG-55 | `@user1` already ignored | Add `@user1` and `@user2` **[auto]** `DiagnosticsIgnoreTests.Add_WithOneAlreadyIgnored_AddsAndNamesOnlyTheNewOne` | Only "@user2 is now ignored by the diagnostics." | One new row |
 | DIAG-56 | none | Add `@user1` twice in one call **[auto]** `DiagnosticsIgnoreTests.Add_OfTheSameMemberTwice_AddsItOnce` | "@user1 is now ignored..." once | One row |
 | DIAG-57 | none | Add the `admin` role (Administrator) **[auto]** `DiagnosticsIgnoreTests.Add_OfAnAdministratorRole_IsAccepted` | Accepted: "@admin is now ignored by the diagnostics." The report still lists it only under Administrator roles (`ModerationDiagnosticsTests.Ignoring_an_administrator_role_does_not_list_it_twice`) | Row saved |
 | DIAG-58 | `@mod` and `@user1` ignored **[auto]** `DiagnosticsTests.IgnoreRemove_TakesThemOff_AndViewShowsTheList` | `/Diagnostics Ignore Remove items_0:@user1` | "@user1 is no longer ignored by the diagnostics." | Row deleted; `#modlog` line |
-| DIAG-59 | `@mod` not ignored **[auto]** `DiagnosticsTests.IgnoreAddAgain_AndRemoveOfSomethingNotIgnored_Explain` | Remove `@mod` | Ephemeral "None of those roles or members are ignored." | none |
-| DIAG-60 | none | Remove `@everyone` only **[auto]** `DiagnosticsIgnoreTests.Remove_OfOnlyEveryone_Warns` | Ephemeral "Only roles and members can be on the ignore list." | none |
+| DIAG-59 | `@mod` not ignored **[auto]** `IgnoreListCommandsTests.Remove_takes_off_what_was_ignored_and_says_when_nothing_was` | Remove `@mod` | Public yellow "None of those roles or members are ignored." (public since spec 3.8) | none |
+| DIAG-60 | none | Remove `@everyone` only **[auto]** `IgnoreRequestTests.No_targets_is_invalid_with_each_commands_wording` | Red, ephemeral "Only roles and members can be on the ignore list." | none |
 | DIAG-61 | As DIAG-58 after the remove **[auto]** same test | `/Diagnostics Ignore View` | Embed "Ignored by the diagnostics": Roles "@mod", Members "None" | none |
 | DIAG-62 | Empty list | View **[auto]** `DiagnosticsIgnoreTests.View_OfAnEmptyList_ShowsNoneForBoth` | Roles "None", Members "None" | none |
-| DIAG-63 | none | `mod` (no Manage Guild) runs Ignore Add, Remove and View **[auto]** `DiagnosticsIgnoreTests.Ignore_NeedsManageGuildAndTheModule` | "You do not have the required permissions to use this command." for each | No rows |
-| DIAG-64 | Moderation disabled | `admin` runs Ignore Add, Remove and View **[auto]** `DiagnosticsIgnoreTests.Ignore_NeedsManageGuildAndTheModule` | "This module is disabled in this server." for each | No rows |
+| DIAG-63 | none | `mod` (no Manage Guild) runs Ignore Add, Remove and View **[auto]** `DiagnosticsIgnoreTests.Ignore_NeedsManageGuildAndTheModule` | "You do not have the required permissions to use this command." | none |
+| DIAG-64 | Moderation disabled | `admin` runs Ignore Add, Remove and View **[auto]** `DiagnosticsIgnoreTests.Ignore_NeedsManageGuildAndTheModule` | "This module is disabled in this server." for each | none |
 | DIAG-65 | `@mod` ignored, `@mod` has an allow overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Ignored_roles_are_not_reported_and_are_listed` | `/Diagnostics Check` | `mod` not reported. "Ignored roles (excluded on request): mod" in embed and file | none |
 | DIAG-66 | `user2` ignored, with a member overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Ignored_members_are_not_reported_and_are_listed` | Check | `user2` not reported. "Ignored members (excluded on request, user IDs): <id>" | none |
-| DIAG-67 | An ignored role, then deleted in Discord | View **[auto]** `DiagnosticsIgnoreTests.AnIgnoredRoleDeletedInDiscord_IsTakenOffTheList_AndTheModLogTold` | The role is taken off the list when Discord deletes it. `#modlog`: "The role **name** (`id`) was deleted, so it is no longer ignored by the diagnostics." (fixed, KI-62). A role deleted while the bot is offline stays on the list | Row removed |
-| DIAG-68 | 60+ roles ignored (SQL; restart the bot) | View **[auto]** `DiagnosticsIgnoreTests.View_OfALongList_SplitsBetweenMentions_AndShowsThemAll` | Every item is shown. Mentions are split between fields of up to 1024 characters ("Roles (continued)"), never mid-mention; a list too long for one embed is paged with buttons (fixed, KI-62) | none |
-| DIAG-69 | Settings DB unreachable | Add **[auto]** `DiagnosticsIgnoreTests.Add_WhenTheListCannotBeSaved_SaysSoPrivately` | Ephemeral "Could not save the diagnostics ignore list." | none |
+| DIAG-67 | An ignored role, then deleted in Discord, Moderation on **[auto]** `DiagnosticsIgnoreTests.AnIgnoredRoleDeletedInDiscord_IsTakenOffTheList_AndTheModLogTold`; with Moderation off, `IgnoredRoleDeletedTests.With_moderation_off_it_reads_and_writes_nothing` | View | Taken off the list by the bot, and the mod log says so. With Moderation off nothing happens, and View never shows the deleted role | A version by the bot |
+| DIAG-68 | 60+ roles ignored | View **[auto]** `DiagnosticsEmbedsTests.A_long_list_splits_between_mentions_into_continued_fields_and_pages` | Every role that still exists is shown, split between mentions into "Roles (continued)" fields and pages | none |
+| DIAG-69 | Settings DB unreachable | Add **[auto]** `DiagnosticsIgnoreTests.Add_WhenTheListCannotBeSaved_GivesTheGenericReplyPrivately` | The generic reply with an ID, ephemeral, and an Urgent alert (changed by spec 3.8) | none |
 | DIAG-70 | `@mod` ignored in Test-A | View in Test-B **[auto]** `DiagnosticsIgnoreTests.View_InAnotherGuild_ShowsThatGuildsList` | Test-B's own list | none |
 
 Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs` and
@@ -255,7 +285,8 @@ Gates: those of `/Mutes` (area 02). After setting the overwrites and replying, t
 gateway to update the cache, then posts the same report as Check as a **public** follow-up message (a new message,
 not an edit). It uses the new or refreshed role and the guild's ignore list. If Discord refuses the follow-up, it is
 only logged as a warning, "Could not publish moderation diagnostics for guild <id>". There is no follow-up when the
-command stops early.
+command stops early. Since spec 3.8 the follow-up is the "Server diagnostics" report of section E, through a bridge,
+until 3.8b replaces Refresh with `/Diagnostics Fix` and has Create run it.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|

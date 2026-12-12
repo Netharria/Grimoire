@@ -1,0 +1,221 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using System.Text;
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Boundary;
+using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Enums;
+using LanguageExt;
+
+namespace Grimoire.Features.Shared.Diagnostics;
+
+/// <summary>
+///     The diagnostics' shared wording: the report joined from each module's section, the progress, and the ignore
+///     list's replies, pages and log lines. Pure.
+/// </summary>
+public static class DiagnosticsEmbeds
+{
+    public const string Title = "Server diagnostics";
+    public const string FileName = "server-diagnostics.txt";
+    public const string IgnoreTitle = "Ignored by the diagnostics";
+    public const int MaxDescriptionLength = 4000;
+
+    public const string Reading = "Step 1 of 3: reading this server's settings, channels and roles…";
+    public const string Planning = "Step 3 of 3: working out what /Diagnostics Fix can do…";
+
+    public const string NothingToIgnore =
+        "Only roles and members can be ignored. Administrator roles are always left out and @everyone cannot be.";
+
+    public const string NothingToStopIgnoring = "Only roles and members can be on the ignore list.";
+    public const string AlreadyIgnored = "Those roles and members are already ignored.";
+    public const string NotIgnored = "None of those roles or members are ignored.";
+
+    private const int MaxFieldLength = 1024;
+    private const int MaxFieldsPerPage = 25;
+
+    /// <summary>Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.</summary>
+    private const int MaxFieldTextPerPage = 5500;
+
+    [Pure]
+    public static string Checking(int channels, int roles) =>
+        $"Step 2 of 3: checking {Count(channels, "channel")} and {Count(roles, "role")}…";
+
+    [Pure]
+    public static string Checked(int done, int total) => $"Checked {done} of {total} channels…";
+
+    /// <summary>The reply: the summary embed, with the whole report attached.</summary>
+    [Pure]
+    public static Reply Report(Diagnosis diagnosis) =>
+        Reply.Of(Summary(diagnosis)).WithFile(FileName, Text(diagnosis));
+
+    /// <summary>
+    ///     The summary: each module's section under its heading, the modules skipped, and what <c>/Diagnostics Fix</c>
+    ///     would do. Yellow with problems, green without.
+    /// </summary>
+    [Pure]
+    public static DiscordEmbed Summary(Diagnosis diagnosis)
+    {
+        var description = Body(diagnosis, diagnosis.Modules.Map(module => module.Embed), TextStyle.Markdown);
+        return new DiscordEmbedBuilder()
+            .WithColor(diagnosis.Problems > 0 ? GrimoireColor.Yellow : GrimoireColor.Green)
+            .WithTitle(Title)
+            .WithDescription(description.Length <= MaxDescriptionLength
+                ? description
+                : description[..(MaxDescriptionLength - 3)] + "...")
+            .Build();
+    }
+
+    /// <summary>The attached report: the same summary as plain text, then each module's details.</summary>
+    [Pure]
+    public static string Text(Diagnosis diagnosis)
+    {
+        var sections = diagnosis.Modules.Map(module => module.File);
+        return (Heading(Title, '=') + Body(diagnosis, sections, TextStyle.Plain(diagnosis.Layout)) + "\n\n"
+                + string.Concat(sections.Map(section => section.Details))).TrimEnd('\n') + "\n";
+    }
+
+    /// <summary>The line for a module whose checks were skipped because it's off.</summary>
+    [Pure]
+    public static string Skipped(Module module) => $"{module} is off, so its checks were skipped.";
+
+    /// <summary>"1 channel", "12 channels".</summary>
+    [Pure]
+    public static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    /// <summary>A plain-text heading, underlined.</summary>
+    [Pure]
+    public static string Heading(string title, char underline) => $"{title}\n{new string(underline, title.Length)}\n";
+
+    /// <summary>The reply to Add or Remove that changed the list: the changed targets, and how many were skipped.</summary>
+    [Pure]
+    public static string Changed(Seq<DiagnosticsTarget> changed, bool ignored, int skipped) =>
+        $"{string.Join(' ', changed.Map(Mention))} {(changed.Count == 1 ? "is" : "are")} "
+        + $"{(ignored ? "now" : "no longer")} ignored by the diagnostics."
+        + (skipped > 0 ? $"\nSkipped {skipped} item(s) that are not roles or members." : string.Empty);
+
+    /// <summary>The green reply to Add or Remove naming the changed targets, posted to the mod log with who changed them.</summary>
+    [Pure]
+    public static Reply Saved(IgnoreRequest request, Seq<DiagnosticsTarget> changed, bool ignored)
+    {
+        var text = Changed(changed, ignored, request.Skipped);
+        return Reply.Of(GrimoireColor.Green, text).Logged(Logged(request.Call, text));
+    }
+
+    /// <summary>The mod log line for a change to the list: who changed it, and the reply.</summary>
+    [Pure]
+    public static GuildLogMessage Logged(ModeratorCall call, string changed) =>
+        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+            $"<@{call.Acting.Moderator.Value}>: {changed}", GrimoireColor.DarkPurple);
+
+    /// <summary>The mod log line when Discord deletes an ignored role.</summary>
+    [Pure]
+    public static string RoleDeleted(RoleId role, string name) =>
+        $"The role **{name}** (`{role.Value}`) was deleted, so it is no longer ignored by the diagnostics.";
+
+    /// <summary>
+    ///     The ignore list as embed fields: Roles, then Members, each split between mentions into "(continued)"
+    ///     fields, and the fields split into as many pages as they need.
+    /// </summary>
+    [Pure]
+    public static Reply View(Seq<RoleId> roles, Seq<UserId> members)
+    {
+        var pages = toSeq(PackFields([
+                .. Section("Roles", roles.Map(role => $"<@&{role.Value}>")),
+                .. Section("Members", members.Map(member => $"<@{member.Value}>"))
+            ])
+            .Select(fields => fields.Aggregate(
+                    new DiscordEmbedBuilder().WithTitle(IgnoreTitle).WithColor(GrimoireColor.Purple),
+                    (embed, field) => embed.AddField(field.Name, field.Value))
+                .Build()));
+        return new Reply(pages.Head.IfNone(() => new DiscordEmbedBuilder().WithTitle(IgnoreTitle).Build()),
+            pages.Tail, None);
+    }
+
+    [Pure]
+    private static string Body(Diagnosis diagnosis, Seq<DiagnosticsSection> sections, TextStyle style)
+    {
+        var parts = sections.Map(section => $"{style.Heading(section.Module.ToString())}\n{section.Summary}")
+                    + diagnosis.Skipped.Map(Skipped);
+        var closing = diagnosis.Problems > 0 ? CanDo(diagnosis, sections, style) : StillWould(sections, style);
+        return string.Join("\n\n", closing.Length > 0 ? parts.Add(closing) : parts).Trim();
+    }
+
+    /// <summary>What <c>/Diagnostics Fix</c> would do about the problems, and how many are left to people.</summary>
+    [Pure]
+    private static string CanDo(Diagnosis diagnosis, Seq<DiagnosticsSection> sections, TextStyle style)
+    {
+        var automatic = diagnosis.Automatic;
+        var byHand = diagnosis.Problems - automatic;
+        var changes = sections.Bind(section => section.FixChanges);
+        var fix = style.Code("/Diagnostics Fix");
+
+        var what = changes.IsEmpty
+            ? string.Empty
+            : automatic > 0
+                ? $"{style.Bold($"{fix} can fix {automatic} of {Count(diagnosis.Problems, "problem")},")} by changing "
+                  + $"{Count(diagnosis.FixChannels, "channel")}: {string.Join(", ", changes)}."
+                : $"{fix} can't fix these problems, but would change {Count(diagnosis.FixChannels, "channel")}: "
+                  + $"{string.Join(", ", changes)}.";
+        var also = string.Concat(sections.Map(section => section.Also.Length > 0 ? " " + section.Also : string.Empty));
+        var rest = byHand == 0
+            ? " The attached report lists every channel."
+            : automatic > 0
+                ? $" The other {byHand} need you: see the attached report."
+                : " They need you: see the attached report.";
+        return (what + also + rest).Trim();
+    }
+
+    /// <summary>With no problems: what Fix would still change, so a later change can't open a leak.</summary>
+    [Pure]
+    private static string StillWould(Seq<DiagnosticsSection> sections, TextStyle style)
+    {
+        var changes = sections.Bind(section => section.FixChanges);
+        return changes.IsEmpty
+            ? string.Empty
+            : $"{style.Code("/Diagnostics Fix")} would still add {string.Join(" and ", changes)}, so later changes "
+              + "can't open a leak.";
+    }
+
+    [Pure]
+    private static string Mention(DiagnosticsTarget target) => target switch
+    {
+        DiagnosticsTarget.Role(var role) => $"<@&{role.Value}>",
+        DiagnosticsTarget.Member(var member) => $"<@{member.Value}>",
+        _ => throw new UnreachableException($"Unhandled diagnostics target {target}.")
+    };
+
+    [Pure]
+    private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>
+        PagedReplyExtensions.Paginate(mentions, MaxFieldLength)
+            .DefaultIfEmpty("None")
+            .Select((text, index) => (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' ')));
+
+    [Pure]
+    private static IEnumerable<IReadOnlyList<(string Name, string Value)>> PackFields(
+        IEnumerable<(string Name, string Value)> fields)
+    {
+        List<(string Name, string Value)> page = [];
+        var length = 0;
+        foreach (var field in fields)
+        {
+            var size = field.Name.Length + field.Value.Length;
+            if (page.Count > 0 && (page.Count == MaxFieldsPerPage || length + size > MaxFieldTextPerPage))
+            {
+                yield return page;
+                page = [];
+                length = 0;
+            }
+
+            page.Add(field);
+            length += size;
+        }
+
+        if (page.Count > 0)
+            yield return page;
+    }
+}

@@ -1,0 +1,122 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+
+using Grimoire.Features.Moderation.Lock;
+using Grimoire.Functional.Discord;
+using LanguageExt;
+
+namespace Grimoire.Features.Shared.Diagnostics;
+
+/// <summary>How the report names things: Discord markdown and mentions, or plain text with names.</summary>
+public sealed record TextStyle(
+    Func<string, string> Heading,
+    Func<string, string> Bold,
+    Func<string, string> Italic,
+    Func<string, string> Code,
+    Func<ChannelId, string> Channel,
+    Func<RoleSnapshot, string> Role,
+    Func<UserId, string> Member)
+{
+    /// <summary>For an embed or a reply: bold, italics, code and mentions.</summary>
+    public static TextStyle Markdown { get; } = new(
+        text => $"### {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
+        channel => $"<#{channel.Value}>", role => $"<@&{role.Id.Value}>", member => $"<@{member.Value}>");
+
+    /// <summary>For the attached text file: names, since a file can't render mentions, and members' ids.</summary>
+    [Pure]
+    public static TextStyle Plain(GuildLayout layout) => new(
+        text => $"## {text}", text => text, text => text, text => text,
+        channel => "#" + layout.Channel(channel).Map(found => found.Channel.Name).IfNone(channel.Value.ToString()),
+        role => role.Name, member => member.Value.ToString());
+}
+
+/// <summary>Which kind of overwrite a leak is, for the wording of its fix.</summary>
+public enum LeakOf
+{
+    Roles,
+    Members
+}
+
+/// <summary>What resolves a finding. The wording is the renderer's.</summary>
+public abstract record Remedy
+{
+    private Remedy()
+    {
+    }
+
+    /// <summary><c>/Diagnostics Fix</c> can do it.</summary>
+    public sealed record Automatic : Remedy;
+
+    /// <summary>
+    ///     The bot's role needs <paramref name="Permission" /> in <paramref name="Where" />: granted there, or a deny
+    ///     there removed. <paramref name="Where" /> is the category for a channel synced with it.
+    /// </summary>
+    public sealed record GrantIn(ChannelId Where, DiscordPermission Permission) : Remedy;
+
+    /// <summary>
+    ///     A role's or member's allow overwrite in <paramref name="Where" />: remove it, or ignore them if it's
+    ///     intended. Never automatic.
+    /// </summary>
+    public sealed record AllowOrIgnore(ChannelId Where) : Remedy;
+}
+
+/// <summary>Who can make a fix, and its wording. Pure.</summary>
+public static class Remedies
+{
+    /// <summary>
+    ///     A fix the bot would make by editing the overwrites of <paramref name="edited" />: the channel alone, or a
+    ///     category and every channel synced with it, category first. If the bot can see each of them and has Manage
+    ///     Roles in each, <c>/Diagnostics Fix</c> can do it: it gives its own overwrite Manage Roles first, which lets it
+    ///     allow or deny any other bit there. Otherwise the moderators must grant the first of those two it lacks, in
+    ///     the first place it lacks it.
+    /// </summary>
+    [Pure]
+    public static Remedy ForBot(Seq<(ChannelId Channel, DiscordPermissions BotIn)> edited) =>
+        edited.Choose(Lacks).Head.Match(
+            Some: Remedy (lacking) => lacking,
+            None: () => new Remedy.Automatic());
+
+    [Pure]
+    private static Option<Remedy> Lacks((ChannelId Channel, DiscordPermissions BotIn) edited) =>
+        !edited.BotIn.HasPermission(DiscordPermission.ViewChannel)
+            ? new Remedy.GrantIn(edited.Channel, DiscordPermission.ViewChannel)
+            : !edited.BotIn.HasPermission(DiscordPermission.ManageRoles)
+                ? new Remedy.GrantIn(edited.Channel, DiscordPermission.ManageRoles)
+                : Option<Remedy>.None;
+
+    /// <summary>
+    ///     What resolves a finding in <paramref name="subject" />, from "run /Diagnostics Fix." to what to grant or
+    ///     remove by hand. Without a subject, every channel is named.
+    /// </summary>
+    [Pure]
+    public static string Text(Remedy remedy, Option<ChannelSnapshot> subject, TextStyle style,
+        LeakOf leak = LeakOf.Roles)
+    {
+        bool IsSubject(ChannelId where) => subject.Exists(channel => channel.Id == where);
+        string Place(ChannelId where) => IsSubject(where) ? "this channel" : style.Channel(where);
+        string Synced(ChannelId where) => subject.Filter(channel => channel.Id != where).Match(
+            channel => channel.Parent == Some(where)
+                ? " This channel is synced with it."
+                : " It's synced with this channel's category, so I'd change it too.",
+            () => string.Empty);
+
+        return remedy switch
+        {
+            Remedy.Automatic => $"run {style.Code("/Diagnostics Fix")}.",
+            Remedy.GrantIn(var where, var permission) =>
+                $"give my role {style.Bold(LockPermissions.NameOf(permission))} in "
+                + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions, or remove the "
+                + $"deny that takes it away.{Synced(where)}",
+            Remedy.AllowOrIgnore(var where) => leak is LeakOf.Members
+                ? $"remove their overwrite in {Place(where)}, or ignore them.{Synced(where)}"
+                : $"remove the allow for those roles in {Place(where)}, or ignore the roles if that is intended."
+                  + Synced(where),
+            _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
+        };
+    }
+}

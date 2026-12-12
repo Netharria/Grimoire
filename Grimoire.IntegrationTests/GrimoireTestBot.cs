@@ -793,6 +793,19 @@ public sealed record FakeReply(JsonNode Message, bool IsEphemeral, bool WasDefer
             ? new FakeReply(response.Json!, ((response.Json!["flags"]?.GetValue<int>() ?? 0) & EphemeralFlag) != 0, true)
             : new FakeReply(response.Json!, isEphemeral, true);
     }
+
+    /// <summary>
+    ///     The reply of a command that shows its progress first: the edit of the deferred response that matches
+    ///     <paramref name="isFinal" />, such as the one carrying a file.
+    /// </summary>
+    public static async Task<FakeReply> WaitForFinalAsync(FakeDiscordRest rest, FakeInteraction interaction,
+        Func<RecordedRequest, bool> isFinal)
+    {
+        var callback = (await rest.WaitForRequestAsync(interaction.IsCallback)).Json!;
+        var isEphemeral = ((callback["data"]?["flags"]?.GetValue<int>() ?? 0) & EphemeralFlag) != 0;
+        var response = await rest.WaitForRequestAsync(request => interaction.IsOriginalResponseEdit(request) && isFinal(request));
+        return new FakeReply(response.Json!, isEphemeral, true);
+    }
 }
 
 /// <summary>

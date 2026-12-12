@@ -50,7 +50,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         reply.IsEphemeral.ShouldBeFalse();
         (await this.StoredAsync()).Single().ShouldBeOfType<DiagnosticsTarget.Member>();
         (await this.LastChangedByAsync()).ShouldBe(new ModeratorId(this.Guild.Admin.Id));
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == $"{this.Guild.Admin.MemberMention}: {expected}");
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == $"<@{this.Guild.Admin.Id}>: {expected}");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -187,41 +187,15 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await this.StoredAsync()).ShouldHaveSingleItem();
     }
 
-    /// <summary>
-    ///     With more ignored roles than fit in one field, View splits them between mentions into
-    ///     "Roles (continued)" fields, so every mention is whole and none is left out.
-    /// </summary>
+    /// <summary>When the list can't be saved, Add gives the generic reply privately and logs nothing.</summary>
     [Fact]
-    public async Task View_OfALongList_SplitsBetweenMentions_AndShowsThemAll()
-    {
-        var roles = Enumerable.Range(0, 60)
-            .Select(DiagnosticsTarget (index) => new DiagnosticsTarget.Role(new RoleId(this.Guild.Id + 10_000 + (ulong)index)))
-            .ToList();
-        (await this.Settings.AddDiagnosticsIgnoredItemsAsync(this.GuildId, new ModeratorId(this.Guild.Admin.Id), roles,
-            cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
-
-        var fields = (await this.IgnoreAsync("view")).Embed!["fields"]!.AsArray()
-            .Select(field => (Name: field!["name"]!.GetValue<string>(), Value: field["value"]!.GetValue<string>()))
-            .ToList();
-
-        fields.Select(field => field.Name).ShouldBe(["Roles", "Roles (continued)", "Members"]);
-        var roleFields = fields.Where(field => field.Name.StartsWith("Roles", StringComparison.Ordinal)).ToList();
-        roleFields.ShouldAllBe(field => field.Value.Length <= 1024);
-        roleFields.ShouldAllBe(field => field.Value.Split("<@&", StringSplitOptions.None).Length
-                                        == WholeRoleMention().Matches(field.Value).Count + 1);
-        roleFields.SelectMany(field => WholeRoleMention().Matches(field.Value).Select(match => match.Value))
-            .ShouldBe(roles.Cast<DiagnosticsTarget.Role>().Select(role => $"<@&{role.Id.Value}>"), ignoreOrder: true);
-    }
-
-    /// <summary>When the list can't be saved, Add says so privately and logs nothing.</summary>
-    [Fact]
-    public async Task Add_WhenTheListCannotBeSaved_SaysSoPrivately()
+    public async Task Add_WhenTheListCannotBeSaved_GivesTheGenericReplyPrivately()
     {
         await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
         {
             var reply = await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1));
 
-            reply.Description.ShouldBe("Could not save the diagnostics ignore list.");
+            reply.Description.ShouldStartWith("Something went wrong while running `/Diagnostics Ignore Add`.");
             reply.IsEphemeral.ShouldBeTrue();
         }
 

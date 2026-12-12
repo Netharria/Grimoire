@@ -165,7 +165,9 @@ commands follow as they're ported:
    lookup (KI-105); a command never has both, and `[ModuleGate]` needs `[RequireGuild]` (unit tests check both).
 4. **Validate**: pure. A failure is refused at once, with no defer.
 5. **Defer** with the delivery.
-6. **Act**: the command's `Eff`, returning a `Reply` (an embed, follow-up pages, and an optional guild log post).
+6. **Act**: the command's `Eff`, returning a `Reply` (an embed, follow-up pages, an optional guild log post, and
+   since spec 3.8 an optional text file, `Reply.WithFile`). A long command shows its progress with
+   `Command<RT>.Progress`: milestones at once, counted updates at most once a second; a failed edit never fails it.
    The gate has passed, so it reads its module's documents with `Settings<RT>.Read`.
 7. **Render**: the reply, then the log post; or the refusal; or, for an outage or a defect, a log line and an
    Urgent alert first, then the generic "[ID …]" reply.
@@ -395,6 +397,9 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   action, target, guild, channel, the permission it needs) and the call through `Call`/`Attempt`, with no
   try/catch; in `Discord<RT>`, retried or not; the same in `FakeDiscord`; integration tests for success, 404,
   403/50013 and 500.
+- **A whole guild** (spec 3.8): `Discord<RT>.GetLayout(guild)` returns a `GuildLayout` (every role, every channel with
+  its overwrites, the bot as a member) through `GetGuildAsync` and `GetMemberAsync`, cache first. Its `Groups()`
+  says which channels are synced with their category.
 
 **Errors** (`DiscordErrors.Classify`, the one place a Discord exception becomes a value). `DiscordFailure.Read` reads
 the exception once (the status, which DSharpPlus keeps on `UnauthorizedException` for both 401 and 403, and the JSON

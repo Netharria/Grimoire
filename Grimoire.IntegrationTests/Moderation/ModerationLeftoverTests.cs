@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string ReportFile = "moderation-diagnostics.txt";
+    private const string ReportFile = "server-diagnostics.txt";
 
     private GrimoireTestBot _bot = null!;
 
@@ -52,8 +52,8 @@ public sealed class ModerationLeftoverTests(GrimoireCoreFactory database) : IAsy
                                                                            && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal),
             TimeSpan.FromSeconds(15));
 
-        followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Moderation diagnostics");
+        followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Server diagnostics");
         var report = followUp.Files[ReportFile];
-        report.ShouldContain($"#{this.Guild.General.Name}\n  - Members with these roles can still use this channel while muted: Higher.");
+        report.ShouldContain($"#{this.Guild.General.Name}\n  - Members with these roles can still post or speak while muted: Higher.");
     }
 }

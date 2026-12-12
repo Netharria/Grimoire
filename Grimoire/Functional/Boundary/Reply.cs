@@ -11,12 +11,21 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Boundary;
 
+/// <summary>A text file sent with a command's reply, as its name and its text.</summary>
+public sealed record ReplyFile(string Name, string Text);
+
 /// <summary>
 ///     What a command shows on success. Later pages go out as follow-ups with the reply's visibility.
 ///     <see cref="Log" />, if set, is posted after the reply.
 /// </summary>
 public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Option<GuildLogMessage> Log)
 {
+    /// <summary>A text file sent with the reply, never with its follow-ups.</summary>
+    public Option<ReplyFile> File { get; init; }
+
+    [Pure]
+    public Reply WithFile(string name, string text) => this with { File = new ReplyFile(name, text) };
+
     [Pure]
     public static Reply Of(DiscordEmbed embed) => new(embed, [], None);
 

@@ -40,21 +40,25 @@ internal static class SettingsModuleFactory
     /// <param name="isDown">While it returns true, every database call fails, as in an outage.</param>
     internal static SettingsModule Create(string connectionString, Func<bool>? isDown = null)
     {
-        var services = new ServiceCollection();
-        services.AddSettingsCache();
-        var caches = services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
-
         var mockFactory = Substitute.For<IDbContextFactory<SettingsDbContext>>();
         mockFactory.CreateDbContextAsync(Arg.Any<CancellationToken>())
             .Returns(_ => isDown?.Invoke() == true
                 ? Task.FromException<SettingsDbContext>(new NpgsqlException("The database is down."))
                 : Task.FromResult(CreateDbContext(connectionString)));
 
+        return new SettingsModule(CreateSettings(connectionString, isDown), mockFactory,
+            NullLogger<SettingsModule>.Instance);
+    }
+
+    /// <summary>The live settings capability alone, with a cache of its own, as the bot builds it.</summary>
+    internal static LiveSettingsIO CreateSettings(string connectionString, Func<bool>? isDown = null)
+    {
+        var services = new ServiceCollection();
+        services.AddSettingsCache();
+        var caches = services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
         var database = new OutageDatabase(
             new NpgsqlDatabaseIO(_sources.GetOrAdd(connectionString, NpgsqlDataSource.Create)), isDown);
-        var settings = new LiveSettingsIO(database, DatabaseRuntime._telemetry, caches,
-            NullLogger<LiveSettingsIO>.Instance);
-        return new SettingsModule(settings, mockFactory, NullLogger<SettingsModule>.Instance);
+        return new LiveSettingsIO(database, DatabaseRuntime._telemetry, caches, NullLogger<LiveSettingsIO>.Instance);
     }
 
     private static SettingsDbContext CreateDbContext(string connectionString)

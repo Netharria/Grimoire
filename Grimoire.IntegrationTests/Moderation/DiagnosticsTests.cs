@@ -19,7 +19,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection("Test collection")]
 public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string ReportFile = "moderation-diagnostics.txt";
+    private const string ReportFile = "server-diagnostics.txt";
 
     private GrimoireTestBot _bot = null!;
 
@@ -42,11 +42,17 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("check"));
 
-        var reply = await FakeReply.WaitForAsync(this._bot.Rest, interaction);
+        var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
+            request => request.Files.ContainsKey(ReportFile));
 
         reply.IsEphemeral.ShouldBeTrue();
-        reply.Embed!["title"]!.GetValue<string>().ShouldBe("Moderation diagnostics");
-        this._bot.Rest.Requests.Single(interaction.IsOriginalResponseEdit).Files[ReportFile].ShouldNotBeNullOrWhiteSpace();
+        reply.Embed!["title"]!.GetValue<string>().ShouldBe("Server diagnostics");
+        var edits = this._bot.Rest.Requests.Where(interaction.IsOriginalResponseEdit).ToList();
+        var steps = edits.Select(edit => edit.Json!["embeds"]![0]!["description"]!.GetValue<string>()).Take(3).ToList();
+        steps[0].ShouldBe("Step 1 of 3: reading this server's settings, channels and roles…");
+        steps[1].ShouldStartWith("Step 2 of 3: checking ");
+        steps[2].ShouldBe("Step 3 of 3: working out what /Diagnostics Fix can do…");
+        edits.Last().Files[ReportFile].ShouldNotBeNullOrWhiteSpace();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -61,7 +67,7 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
                                                                            && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal),
             TimeSpan.FromSeconds(15));
 
-        followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Moderation diagnostics");
+        followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Server diagnostics");
         followUp.Files[ReportFile].ShouldNotBeNullOrWhiteSpace();
     }
 
@@ -77,7 +83,7 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
         var stored = await this.StoredIgnoresAsync();
         stored.OfType<DiagnosticsTarget.Role>().Select(role => role.Id).ShouldBe([new RoleId(this.Guild.ModeratorRoleId)]);
         stored.OfType<DiagnosticsTarget.Member>().Select(member => member.Id).ShouldBe([new UserId(this.Guild.User1.Id)]);
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == $"{this.Guild.Admin.MemberMention}: {expected}");
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == $"<@{this.Guild.Admin.Id}>: {expected}");
     }
 
     /// <summary>@everyone can't be ignored, and with nothing else given there's nothing to do.</summary>
@@ -119,22 +125,40 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
         fields["Members"].ShouldBe("None");
     }
 
-    /// <summary>Every subcommand needs Manage Guild and the Moderation module.</summary>
-    [Theory]
-    [InlineData("permission")]
-    [InlineData("module")]
-    public async Task Diagnostics_NeedsManageGuildAndTheModule(string missing)
+    /// <summary>Every subcommand needs Manage Guild; the Ignore group also needs Moderation.</summary>
+    [Fact]
+    public async Task Diagnostics_NeedsManageGuild()
+        => (await this._bot.RunSlashCommandAndWaitAsync("diagnostics", this.Guild.Moderator, SlashOption.Subcommand("check")))
+            .Description.ShouldBe("You do not have the required permissions to use this command.");
+
+    /// <summary>With Moderation off, Check runs and says it skipped Moderation; the Ignore group is refused.</summary>
+    [Fact]
+    public async Task WithModerationOff_CheckSkipsIt_AndIgnoreIsRefused()
     {
-        if (missing == "module")
-            await this._bot.SetModuleAsync(Module.Moderation, false);
+        await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("diagnostics", missing == "module" ? this.Guild.Admin : this.Guild.Moderator,
-            SlashOption.Subcommand("check"));
-
-        reply.Description.ShouldBe(missing == "module"
-            ? "This module is disabled in this server."
-            : "You do not have the required permissions to use this command.");
+        var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("check"));
+        (await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request => request.Files.ContainsKey(ReportFile)))
+            .Description.ShouldBe("Moderation is off, so its checks were skipped.");
+        (await this.IgnoreAsync("view")).Description.ShouldBe("This module is disabled in this server.");
     }
+
+    /// <summary>The report is private, so run as text it only reacts 🔒.</summary>
+    [Fact]
+    public async Task Check_AsText_ReactsWithALock_AndSendsNothing()
+    {
+        var messageId = this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "!diagnostics check");
+
+        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
+            && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
+    }
+
+    /// <summary>The layout of a server the bot isn't in is NotFound, through DSharpPlus's API methods.</summary>
+    [Fact]
+    public async Task GetLayout_OfAServerTheBotIsNotIn_IsNotFound()
+        => (await this._bot.RunEffectAsync(Functional.Effects.Effect.OrNone(
+                Functional.Effects.Discord<Functional.Runtime.GrimoireRuntime>.GetLayout(new GuildId(this.Guild.Id + 12_345)))))
+            .IsNone.ShouldBeTrue();
 
     private Task<FakeReply> IgnoreAsync(string subcommand, params SlashOption[] items)
         => this._bot.RunSlashCommandAndWaitAsync("diagnostics", this.Guild.Admin,

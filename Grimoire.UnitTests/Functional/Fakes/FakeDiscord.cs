@@ -48,6 +48,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<Seq<FakeModerationAction>> _actions = Atom(Seq<FakeModerationAction>());
 
     private readonly Atom<HashMap<GuildId, GuildSnapshot>> _guilds = Atom(HashMap<GuildId, GuildSnapshot>());
+    private readonly Atom<HashMap<GuildId, UserId>> _bots = Atom(HashMap<GuildId, UserId>());
 
     private readonly Atom<Seq<FakeRoleChange>> _roleChanges = Atom(Seq<FakeRoleChange>());
 
@@ -224,6 +225,29 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     }
 
     /// <summary>The guilds the bot is in. Every guild a test gave it a member, role or channel in, unless set.</summary>
+    /// <summary>
+    ///     The guild as the fake holds it: its roles by position, its channels by id with their overwrites, and the
+    ///     member set by <see cref="HasBot" />. <c>NotFound</c> without one.
+    /// </summary>
+    public IO<GuildLayout> GetLayout(GuildId guild) =>
+        this.Call("Discord.GetLayout", () => this._bots.Value.Find(guild)
+            .Bind(bot => this._members.Value.Find((guild, bot)))
+            .Map(bot => new GuildLayout(guild,
+                toSeq(this._roles.Value.Values.Where(role => role.Guild == guild)
+                    .OrderBy(role => role.Position).ThenBy(role => role.Id.Value)),
+                toSeq(this._channels.Value.Values.Where(channel => channel.Guild == Some(guild))
+                    .OrderBy(channel => channel.Id.Value)
+                    .Select(channel => new ChannelLayout(channel, this.OverwritesOf(channel.Id)))),
+                bot)), "That server");
+
+    /// <summary>The bot in its guild, for <see cref="GetLayout" />; it is held as a member too.</summary>
+    public FakeDiscord HasBot(MemberSnapshot bot)
+    {
+        this.Has(bot);
+        this._bots.Swap(bots => bots.AddOrUpdate(bot.Guild, bot.User.Id));
+        return this;
+    }
+
     public IO<Seq<GuildId>> JoinedGuilds => IO.lift(() => this.Guilds.IfNone(() =>
         toSeq(this._members.Value.Keys.Select(key => key.Item1)
             .Concat(this._roles.Value.Keys.Select(key => key.Item1))

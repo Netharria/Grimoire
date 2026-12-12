@@ -10,6 +10,7 @@ using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.PluralKit.Models;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Telemetry;
@@ -123,6 +124,12 @@ public interface IDiscordIO
     /// <summary>Removes one user's reaction. Idempotent: an already removed reaction counts as removed.</summary>
     IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user, string reason);
 
+    /// <summary>
+    ///     Every role and channel of the guild with their overwrites, and the bot as a member. DSharpPlus answers from
+    ///     its cache, and asks Discord for what it doesn't hold. <c>NotFound</c> for a guild the bot isn't in.
+    /// </summary>
+    IO<GuildLayout> GetLayout(GuildId guild);
+
     /// <summary>The guilds in DSharpPlus's cache: none until the guild download. No request.</summary>
     IO<Seq<GuildId>> JoinedGuilds { get; }
 
@@ -221,12 +228,26 @@ public interface ICommandIO
     /// <summary>
     ///     Slash: defer, ephemeral for <see cref="Delivery.Ephemeral" />. Text, public: start the response. Text,
     ///     <see cref="Delivery.DirectMessage" />: open the invoker's DM channel, failing with <c>Forbidden</c> when
-    ///     their DMs are closed.
+    ///     their DMs are closed. The delivery is kept for <see cref="Progress" />.
     /// </summary>
     IO<Unit> Defer(Delivery delivery);
 
-    /// <summary>Edits the deferred response (or posts in the DM), then sends each follow-up the same way.</summary>
-    IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps);
+    /// <summary>
+    ///     Edits the deferred response (or posts in the DM), with <paramref name="file" /> if there is one, then sends
+    ///     each follow-up the same way, without the file.
+    /// </summary>
+    IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps, Option<ReplyFile> file);
+
+    /// <summary>
+    ///     Replaces what the invoker sees with <paramref name="embed" /> while the command works: edits the deferred
+    ///     slash response, or the text reply, sending it the first time. Nothing for a DM delivery or before the
+    ///     defer. Never retried. <paramref name="at" />, a <c>ITimeIO.Timestamp</c>, becomes
+    ///     <see cref="LastProgress" />, whether or not the edit goes through.
+    /// </summary>
+    IO<Unit> Progress(DiscordEmbed embed, long at);
+
+    /// <summary>When progress was last shown, as an <c>ITimeIO.Timestamp</c>; None before the first.</summary>
+    IO<Option<long>> LastProgress { get; }
 
     /// <summary>
     ///     A refusal or the generic error. Slash, not yet acknowledged: an ephemeral initial response. Slash, deferred:

@@ -597,6 +597,23 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `GuildSnapshot` carries the name because the mute expiry's DM names the server (spec 3.4). `BanSnapshot`,
   `AuditLogSnapshot` and `AuditLogAction` are spec 3.3; `OverwriteTarget` and `OverwriteSnapshot` are spec 3.5.
 
+#### Reading DSharpPlus's cache directly (`Grimoire/Functional/Discord/LiveDiscordIO.cs`)
+
+- The rule (owner, 2026-12-12): call DSharpPlus's API methods (`GetGuildAsync`, `GetChannelAsync`,
+  `GetMemberAsync`, …), which answer from its cache first and ask Discord only for what it doesn't hold. Reading the
+  cache directly misses anything that happens not to be cached, so it needs a reason, recorded here.
+- `JoinedGuilds` (`Client.Guilds.Keys`) is the accepted exception (owner, 2026-12-12). The mute and lock workers use
+  it every few seconds to pick only servers the bot is in. DSharpPlus has no cache-first method for "which servers
+  am I in", and the API equivalent, Discord's paged list of the bot's servers, would be a rate-limited request on
+  every tick for what the gateway already keeps current. How the list behaves at the pinned commit
+  (`DiscordClient.OnGuildDeleteEventAsync`): a server the bot is removed from leaves it; one down in an outage stays,
+  marked unavailable; during startup it fills in server by server, and empty means nothing has arrived yet. Before
+  anything is deleted on the strength of a server's absence (3.8d's purge), one API lookup confirms it.
+- `ActingMembers.From` still reads the server and the bot from the cache; 3.5d moves that read into the runner,
+  through `Discord<RT>.GetMember`.
+- `GetLayout` reads through `GetGuildAsync`, which fills in a fetched guild's channels and their overwrites, and
+  `GetMemberAsync` for the bot (spec 3.8, section 3.6).
+
 #### `DiscordFailure`, `DiscordCallException`, `DiscordErrors` (`Grimoire/Functional/Discord/DiscordErrors.cs`)
 
 - `DiscordFailureKind.LibraryFault` is the NullReferenceException inside DSharpPlus's REST client of KI-54 and DSP-4
@@ -1163,14 +1180,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Announcement channels are skipped because they are moderator only; threads are skipped because they inherit from
   their parent.
 
-#### Diagnostics snapshots and findings (`Grimoire/Features/Moderation/Diagnostics/PermissionSnapshots.cs`, `ModerationFindings.cs`)
-
-- The snapshots are plain data copied out of DSharpPlus entities so the checks can be tested without a Discord
-  connection.
-- Bot-managed roles are left out of the checks because bots need their own permissions in channels, and nobody is
-  muted or locked out through such a role.
-- Administrator roles are excluded because Administrator ignores overwrites.
-
 #### `SpamEmbeds` (`Grimoire/Features/Moderation/SpamFilter/SpamEmbeds.cs`)
 
 - The spam filter's wording is spec 3.7, section 5. The mod log embed for a spam mute is `/Mute`'s (SIN-12).
@@ -1180,10 +1189,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `DurationSuggestions` (`Grimoire/Features/Moderation/DurationSuggestions.cs`)
 
 - The duration autocomplete is the owner's design (2026-11-21).
-
-#### `EffectivePermissions` (`Grimoire/Features/Moderation/Diagnostics/EffectivePermissions.cs`)
-
-- Without View Channel the channel is hidden, and Discord grants nothing else in it.
 
 #### `/SpamFilter View` (`Grimoire/Features/Moderation/SpamFilter/ViewSpamFilterOverrides.cs`)
 
@@ -1214,21 +1219,49 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   The "now in force" and "ended before it could be applied" lines are UX 3. The expiry text is the pre-port text. The
   gave-up line is TD-4 and OQ-7.
 
-#### Diagnostics commands and handlers (`Grimoire/Features/Moderation/Diagnostics/DiagnosticsCommands.cs`, `DiagnosticsIgnoredRoleDeleted.cs`, `DiagnosticsSnapshotBuilder.cs`, `ModerationDiagnostics.cs`)
+#### Moderation's diagnostics checks (`Grimoire/Features/Moderation/Diagnostics/`)
 
-- `/Diagnostics Ignore Add` with nothing new to ignore replies with a warning, as it did when that was a failure; the
-  command words it (DD-10).
+- The checks are pure functions over a `GuildLayout`, so they're tested without a Discord connection (spec 3.8, OQ-2).
+  `Analyze` is `Scope` (the guild-wide part, once), then `Check` per channel, then `Result`, so the effect can run the
+  channels in batches of 100 with a counted progress update between them (OQ-9); a test holds the batched result
+  equal to one pass.
+- Bot-managed roles are left out because bots need their own permissions in channels, and nobody is muted or locked
+  out through such a role (KI-58). Administrator roles are left out because Administrator ignores overwrites.
+- When the mute role alone leaves a channel usable, every other role would leak too, so one finding is enough.
+- Announcement channels are moderator only and threads inherit from their parent, so neither is checked. Media
+  channels get no lock leak checks because `/Lock` refuses them (KI-59).
+- The bot's own member overwrite, which Refresh and later `/Diagnostics Fix` set so locks and mutes work (spec 3.5,
+  section 2.7), is meant to keep its permissions, so it's never a member escaping a mute.
+- The bot checks are skipped when the bot lacks Manage Roles in the server: every channel would repeat the setup
+  problem. They're skipped for an Administrator bot, which no overwrite can stop.
+- "Reply once locked" is asked only where the bot can lock the channel: where it can't, the lock finding already says
+  so, and the reply question would only repeat it (spec 3.8, OQ-4).
+- The lock checks ask `/Lock`'s own question, `LockPermissions.BotLacks`, so the report and `/Lock` can't disagree
+  (OQ-3, M-7's note).
+- `FixPlan` is computed here, purely, so Check's "Fix can do this" is exactly what 3.8b's Fix will do (OQ-8). A test
+  over 400 generated layouts holds the plan and each finding's remedy together.
+
+#### Diagnostics' shared frame (`Grimoire/Features/Shared/Diagnostics/`)
+
+- Shared because the report covers every module that's on (spec 3.8, section 0): each module's check renders a
+  `DiagnosticsSection` twice, as markdown for the embed and as plain text with names for the file, which can't render
+  mentions; the shared code joins them and adds what Fix can do.
+- `Remedies.ForBot` needs only View Channel and Manage Roles in each channel Fix would edit: with those, Fix first
+  gives its own overwrite Manage Roles, which lets it allow or deny any other bit there (spec 3.8, section 3.2.1).
+  Whether the bot's member overwrite counts for that is checked in 3.8b.
+- A channel synced with its category is fixed at the category, with every channel synced with it, because an API
+  edit changes only the category; only Discord's client keeps synced channels in step (owner, 2026-12-12).
+  `SyncGroups` compares overwrites as hash sets: language-ext's `Set` is ordered and overwrites have no order.
+- The ignore list's files sit here, though only Moderation uses them, because DSharpPlus registers `/Diagnostics
+  Ignore` only as a class nested in `DiagnosticsCommands`, and a partial class can't span namespaces (OQ-11, owner).
+- Add or Remove that changes nothing is a public yellow reply, not a refusal: a write that changed nothing is a
+  success under the runner (DD-10, UX 4).
+- `IgnoredRoleDeleted` exists because a deleted role can't be picked in `/Diagnostics Ignore Remove` (KI-62). It
+  writes as the bot because a settings version needs a who (spec 2.5), and does nothing while Moderation is off (OQ-7);
+  View leaves deleted roles out either way (UX 6).
 - The ignore list view's paging is KI-62. Mentions never contain a line break, so packing them as lines and joining
   with spaces keeps each whole.
-- `DiagnosticsIgnoredRoleDeleted` exists because a deleted role can't be picked in `/Diagnostics Ignore Remove`, so it
-  would otherwise stay on the list for good (KI-62). The removal is recorded as the bot's because a settings version
-  needs a who (spec 2.5).
-- The snapshot builder skips announcement channels because they are moderator only, and threads because they inherit
-  from their parent.
-- The bot's own member overwrite, which `/Mutes Refresh` sets so locks and mutes work (spec 3.5, section 2.7), is meant
-  to keep its permissions, so it isn't counted as a member escaping the mute.
-- When the mute role alone leaves a channel usable, every other role would leak too, so one finding is enough.
-- Media channels get no lock findings because `/Lock` refuses them.
+- Without View Channel the channel is hidden, and Discord grants nothing else in it (`EffectivePermissions`).
 
 #### Legacy `ModerationDirectMessage` (`Grimoire/Features/Moderation/ModerationDirectMessage.cs`)
 
@@ -2218,32 +2251,19 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 - `SinIdArgumentConverterTests` comes from backlog A-53. `SinAdminTests.Pardon_WithAnInvalidId_IsRejected` pins 0 and -1
   through a slash command; the converter tests cover the text forms.
 
-#### Moderation: diagnostics (`Grimoire.UnitTests/Features/Moderation/Diagnostics/*.cs`)
+#### Moderation: diagnostics (`Grimoire.UnitTests/Features/Moderation/Diagnostics/*.cs`, `Features/Shared/Diagnostics/*.cs`)
 
-- `DiagnosticsIgnoreViewTests`: KI-62.
-- `DiagnosticsReportFormatterTests`: `Bot_roles_are_listed_with_the_excluded_roles` KI-58;
-  `Embed_summarizes_channel_counts_and_stays_within_the_description_limit` DIAG-40.
-- `EffectivePermissionsTests`: `A_channel_the_member_cannot_see_grants_nothing` and
-  `A_role_that_may_see_a_hidden_channel_gets_its_permissions` KI-57.
-- `ModerationDiagnosticsTests`: `Channel_without_a_mute_role_overwrite_is_reported_once` DIAG-26;
-  `Channel_where_everyone_cannot_speak_needs_no_mute_overwrite` DIAG-27;
-  `Role_with_an_allow_overwrite_is_reported_as_speaking_while_muted` DIAG-28;
-  `Ignored_roles_are_not_reported_and_are_listed` DIAG-65;
-  `Administrator_roles_are_not_reported_and_are_listed_separately` DIAG-32;
-  `Member_overwrite_that_allows_speaking_is_reported` DIAG-31; `Ignored_members_are_not_reported_and_are_listed`
-  DIAG-66; `Voice_channels_are_checked_with_voice_permissions` DIAG-33;
-  `Without_a_mute_role_no_channel_mute_findings_are_produced` DIAG-20;
-  `Channel_hidden_from_everyone_needs_no_mute_overwrite` KI-57, DIAG-38;
-  `Role_that_may_see_and_speak_in_a_hidden_channel_is_reported` KI-57;
-  `Member_overwrite_that_hides_the_channel_is_not_reported` KI-57;
-  `Bot_roles_are_not_reported_and_are_listed_separately` KI-58, DIAG-37;
-  `Lock_is_fine_when_only_role_level_permissions_allow_speaking` DIAG-29;
-  `Role_with_an_allow_overwrite_keeps_speaking_in_a_locked_channel` DIAG-28;
-  `Existing_everyone_allow_is_replaced_by_the_lock` DIAG-30; `Bot_without_manage_channels_in_a_channel_cannot_lock_it`
-  DIAG-34; `Voice_channels_are_lock_checked_with_voice_permissions` DIAG-33;
-  `Channels_that_cannot_be_locked_are_only_mute_checked` KI-59, DIAG-36; `Bot_without_manage_roles_is_reported`
-  DIAG-23; `Mute_role_at_or_above_the_bots_top_role_is_reported` DIAG-22;
-  `Configured_mute_role_that_no_longer_exists_is_reported` DIAG-21.
+- Rebuilt on `GuildLayout` by spec 3.8 (section 8.3 maps the old tests). `DiagnosticsTestData` is the layout builder:
+  the bot is an Administrator unless a test says otherwise, so the bot checks stay out of the way of the leak cases.
+- `ModerationDiagnosticsTests`: DIAG-20 to DIAG-39 and DIAG-42 to DIAG-45, KI-56 to KI-59; the bot checks are spec
+  3.8, section 2.2, step 8; `Batched_checks_equal_one_pass` is OQ-9.
+- `FixPlanTests`: section 3.2.2; `The_plan_and_the_remedies_agree` is the invariant over 400 seeded layouts (the unit
+  project has no property-testing library).
+- `ModerationDiagnosticsEmbedsTests` and `DiagnosticsEmbedsTests`: UX 1 to 10; `A_long_summary_is_cut` is DIAG-40;
+  the View tests are KI-62 and DIAG-68.
+- `EffectivePermissionsTests`: KI-57, and the member overwrite (section 3.3). `RemediesTests`: section 3.2.1.
+- `DiagnosticsCommandsTests`: the pipelines against the fake runtime (section 8.1), the milestones and counted updates
+  (OQ-9), Moderation off (OQ-12), the deleted-role handler (OQ-7).
 
 #### Moderation: locks (`Grimoire.UnitTests/Features/Moderation/Lock/*.cs`)
 
@@ -2828,10 +2848,13 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   report after `/Mutes Create` and `/Mutes Refresh`.
 - The sections are D (Check: gates), E (what the report says) and G (the follow-up after `/Mutes`) of that catalogue.
 - Case map: owner and Manage Guild are DIAG-02; no DM is DIAG-05; a bot without Manage Roles or Manage Channels is
-  DIAG-06, DIAG-07, DIAG-24 and DIAG-25; each guild's report is DIAG-08; reading the cache is DIAG-41; unchecked
-  channel types are DIAG-35; forum and media channels are DIAG-36 (KI-59 for media channels' lock findings); the
+  DIAG-06, DIAG-07, DIAG-24 and DIAG-25; each guild's report is DIAG-08; reading the cache is DIAG-41; announcement channels and threads, with categories getting only the bot checks, are
+  DIAG-35; forum and media channels are DIAG-36 (KI-59 for media channels' lock findings); the
   bot's own role and managed roles are DIAG-37 (KI-58); channels @everyone can't see are DIAG-38 (KI-57); the voice
-  text chat is DIAG-39 (KI-56); the follow-ups are DIAG-81 to DIAG-84.
+  text chat is DIAG-39 (KI-56); a channel the bot couldn't reply in once locked is DIAG-42; the follow-ups are
+  DIAG-81 to DIAG-84.
+- The report is read from the edit that carries the file (`FakeReply.WaitForFinalAsync`): Check edits its reply with
+  progress first (spec 3.8, section 3.7).
 - The mute role sitting above the bot isn't reported when the bot lacks Manage Roles, since Manage Roles comes first.
 - Media channels get no lock findings because `/Lock` refuses them (KI-59).
 - The bot's own role is left out because it often has an allow overwrite such as Send Messages in the mod log
@@ -2845,8 +2868,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - Covers cases DIAG-51 to DIAG-70 in `docs/testing/04-spamfilter-diagnostics.md`.
 - Case map: one item is DIAG-51; @everyone skipped is DIAG-53; only new items are DIAG-55; the same member twice is
   DIAG-56; an Administrator role is DIAG-57; removing only @everyone is DIAG-60; an empty list is DIAG-62; the gates
-  are DIAG-63 and DIAG-64; a deleted ignored role is DIAG-67 (KI-62); a deleted role that isn't ignored is KI-62; the
-  "Roles (continued)" fields are DIAG-68 (KI-62); a failed save is DIAG-69; per-guild lists are DIAG-70.
+  are DIAG-63 and DIAG-64; a deleted ignored role is DIAG-67 (KI-62); a deleted role that isn't ignored is KI-62; a failed save is DIAG-69 (the generic reply since spec 3.8); per-guild lists are DIAG-70.
 - A deleted role is taken off the ignore list when Discord deletes it because a deleted role can't be picked in
   Remove (KI-62).
 - The ignore list is a settings document (spec 2.5).
@@ -2855,7 +2877,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 - Case map: Check's private reply is DIAG-01; the report after `/Mutes Create` is DIAG-80; Add is DIAG-50; @everyone
   alone is DIAG-52; already ignored and not ignored are DIAG-54 and DIAG-59; Remove and View are DIAG-58 and DIAG-61;
-  the gates are DIAG-03 (permission) and DIAG-04 (module).
+  the gates are DIAG-03 (permission) and DIAG-04 (Moderation off: Check runs and says it skipped it, the Ignore group
+  is refused); text `!diagnostics check` is DIAG-09; `GetLayout` of a server the bot isn't in is `NotFound`.
 
 ### Moderation: settings and cross-checks
 

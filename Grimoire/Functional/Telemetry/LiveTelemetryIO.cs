@@ -114,6 +114,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _lockTransitions;
     private readonly Counter<long> _threadLockEnforced;
     private readonly Counter<long> _spamCaught;
+    private readonly Counter<long> _diagnosticsFindings;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -160,6 +161,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A message or reaction removed from a locked thread, tagged with what and whose");
         this._spamCaught = this.Meter.CreateCounter<long>(TelemetryNames.SpamCaught, "{message}",
             "Spam caught by the spam filter, tagged with what was done about it");
+        this._diagnosticsFindings = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFindings, "{finding}",
+            "Problems /Diagnostics Check found, tagged with their kind");
     }
 
     public Meter Meter { get; }
@@ -211,6 +214,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.LockTransitions => this._lockTransitions,
             Counter.ThreadLockEnforced => this._threadLockEnforced,
             Counter.SpamCaught => this._spamCaught,
+            Counter.DiagnosticsFindings => this._diagnosticsFindings,
             _ => null
         };
         instrument?.Add(1, pairs);

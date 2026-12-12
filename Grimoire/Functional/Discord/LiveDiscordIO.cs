@@ -189,6 +189,17 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                     })
                 .Bind(deleted => deleted.Match(Succ: IO.pure, Fail: AlreadyGoneIsDone))));
 
+    /// <summary>
+    ///     The guild through DSharpPlus, which answers from its cache and asks Discord for a guild it doesn't hold
+    ///     (with its roles and its channels' overwrites), then the bot as a member the same way.
+    /// </summary>
+    public IO<GuildLayout> GetLayout(GuildId guild) =>
+        from found in this.Guild(guild)
+        from bot in Call(new DiscordOperation("Discord.GetLayout", "read that server's channels and roles",
+                "that server", guild),
+            async _ => await found.GetMemberAsync(this.Client.CurrentUser.Id))
+        select GuildLayout.From(found, bot);
+
     public IO<Seq<GuildId>> JoinedGuilds =>
         IO.lift(() => toSeq(this.Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));
 

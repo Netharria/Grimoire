@@ -9,6 +9,7 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -220,7 +221,13 @@ public sealed class FakeTelemetry : ITelemetryIO
 public abstract record CommandCall
 {
     public sealed record Deferred(Delivery Delivery) : CommandCall;
-    public sealed record Replied(Delivery Delivery, DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps) : CommandCall;
+    public sealed record Replied(Delivery Delivery, DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps) : CommandCall
+    {
+        public Option<ReplyFile> File { get; init; }
+    }
+
+    /// <summary>A progress edit, shown or failed.</summary>
+    public sealed record Progressed(DiscordEmbed Embed) : CommandCall;
     public sealed record Refused(Delivery Delivery, DiscordEmbed Embed) : CommandCall;
     public sealed record Reacted(string Emoji) : CommandCall;
 }
@@ -228,6 +235,7 @@ public abstract record CommandCall
 public sealed class FakeCommandIO(Journal journal) : ICommandIO
 {
     private readonly Atom<Seq<CommandCall>> _calls = Atom(Seq<CommandCall>());
+    private readonly Atom<Option<long>> _lastProgress = Atom(Option<long>.None);
 
     public Seq<CommandCall> Calls => this._calls.Value;
 
@@ -235,11 +243,25 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
     public Option<Error> ReplyFails { get; set; }
     public Option<Error> RefuseFails { get; set; }
     public Option<Error> ReactFails { get; set; }
+    public Option<Error> ProgressFails { get; set; }
+
+    /// <summary>Every progress edit, in order.</summary>
+    public Seq<DiscordEmbed> ProgressEdits => this.Calls.Choose(call => call is CommandCall.Progressed(var embed)
+        ? Some(embed)
+        : None);
+
+    public IO<Option<long>> LastProgress => IO.lift(() => this._lastProgress.Value);
 
     public IO<Unit> Defer(Delivery delivery) => this.Record(new CommandCall.Deferred(delivery), this.DeferFails);
 
-    public IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps) =>
-        this.Record(new CommandCall.Replied(delivery, embed, followUps), this.ReplyFails);
+    public IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
+        Option<ReplyFile> file) =>
+        this.Record(new CommandCall.Replied(delivery, embed, followUps) { File = file }, this.ReplyFails);
+
+    /// <summary>Like the live one: records the time, then the edit, which may fail.</summary>
+    public IO<Unit> Progress(DiscordEmbed embed, long at) =>
+        IO.lift(() => this._lastProgress.Swap(_ => Some(at)))
+            .Bind(_ => this.Record(new CommandCall.Progressed(embed), this.ProgressFails));
 
     public IO<Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
         this.Record(new CommandCall.Refused(delivery, embed), this.RefuseFails);

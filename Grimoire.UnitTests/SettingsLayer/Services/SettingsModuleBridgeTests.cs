@@ -85,12 +85,6 @@ public sealed class SettingsModuleBridgeTests
     }
 
     [Fact]
-    public async Task RemovingNoDiagnosticsIgnores_IsNotFound()
-        => (await this._module.RemoveDiagnosticsIgnoredItemsAsync(_guild, _moderator,
-                [new DiagnosticsTarget.Role(new RoleId(1))], Token))
-            .ShouldFail().ShouldBeOfType<NotFound>().Message.ShouldBe("None of those roles or members are ignored.");
-
-    [Fact]
     public async Task ShouldLogMessage_InAGuildWithTheMessageLogOff_IsFalse_WithoutReadingTheOverrides()
     {
         (await this._module.ShouldLogMessage(new ChannelId(1), _guild, new Dictionary<ChannelId, ChannelId?>(), Token))

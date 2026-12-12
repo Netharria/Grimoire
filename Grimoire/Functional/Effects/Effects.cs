@@ -185,6 +185,12 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Retried(Operation.Discord("Discord.DeleteReaction", guild),
             discord => discord.DeleteReaction(channel, message, emoji, user, reason));
 
+    /// <summary>
+    ///     The guild's roles, channels and overwrites, and the bot: the one read of a whole guild. A read, so retried.
+    /// </summary>
+    public static Eff<RT, GuildLayout> GetLayout(GuildId guild) =>
+        Retried(Operation.Discord("Discord.GetLayout", guild), discord => discord.GetLayout(guild));
+
     /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
     public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
 
@@ -292,19 +298,64 @@ public static class Telemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
         Trait.Bind(telemetry => telemetry.Count(counter, tags));
 }
 
-public static class Command<RT> where RT : Has<Eff<RT>, ICommandIO>
+public static class Command<RT>
+    where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>
 {
+    private const string Category = "Grimoire.Commands";
+
     private static Eff<RT, ICommandIO> Trait => Has<Eff<RT>, RT, ICommandIO>.ask.As();
 
     public static Eff<RT, Unit> Defer(Delivery delivery) => Trait.Bind(command => command.Defer(delivery));
 
-    public static Eff<RT, Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps) =>
-        Trait.Bind(command => command.Reply(delivery, embed, followUps));
+    public static Eff<RT, Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
+        Option<ReplyFile> file) =>
+        Trait.Bind(command => command.Reply(delivery, embed, followUps, file));
 
     public static Eff<RT, Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
         Trait.Bind(command => command.Refuse(delivery, embed));
 
     public static Eff<RT, Unit> React(string emoji) => Trait.Bind(command => command.React(emoji));
+
+    /// <summary>
+    ///     A milestone, shown at once in place of the reply. A failed edit is a debug line and a span event: the
+    ///     command goes on.
+    /// </summary>
+    public static Eff<RT, Unit> Progress(string title, string step) =>
+        Show(ProgressRules.Embed(title, step), ProgressRules.Milestone);
+
+    /// <summary>
+    ///     A counted update ("Checked 200 of 512 channels…"), shown only when <see cref="ProgressRules.Gap" /> has
+    ///     passed since the last progress.
+    /// </summary>
+    public static Eff<RT, Unit> Progress(string title, string step, int done, int total) =>
+        from last in Trait.Bind(command => command.LastProgress)
+        from since in SinceShown(last)
+        from _ in Counted(ProgressRules.Due(since, ProgressRules.Gap), ProgressRules.Embed(title, step), done, total)
+        select unit;
+
+    private static Eff<RT, Option<TimeSpan>> SinceShown(Option<long> last) =>
+        last.Match(
+            shown => Clock<RT>.ElapsedSince(shown).Map(Some),
+            () => Eff<RT, Option<TimeSpan>>.Pure(None));
+
+    private static Eff<RT, Unit> Counted(bool due, DiscordEmbed embed, int done, int total) =>
+        due
+            ? Show(embed, ProgressRules.Counted)
+            : Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(ProgressRules.Counted, false));
+
+    private static Eff<RT, Unit> Show(DiscordEmbed embed, string kind) =>
+        from at in Clock<RT>.Timestamp
+        from shown in Trait.Bind(command => command.Progress(embed, at)).Match(Succ: Fin.Succ, Fail: Fin.Fail<Unit>)
+        from _ in Shown(shown, kind)
+        select unit;
+
+    private static Eff<RT, Unit> Shown(Fin<Unit> shown, string kind) =>
+        shown.Match(
+            Succ: _ => Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, true)),
+            Fail: error =>
+                from _ in Log<RT>.Debug(Category, "Could not show a command's progress: {Reason}", error.Message)
+                from __ in Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, false))
+                select unit);
 }
 
 /// <summary>

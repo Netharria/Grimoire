@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.RegularExpressions;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain;
 using LanguageExt;
@@ -155,17 +156,17 @@ public static class LockPermissions
     }
 
     /// <summary>
-    ///     The bot's refusal: the missing-permission reply and the guild issue, naming the permission and
-    ///     <c>/Mutes Refresh</c>, which gives the bot what a lock needs on every channel.
+    ///     The bot's refusal: the missing-permission reply and the guild issue, naming the permission and what fixes
+    ///     it: <c>/Diagnostics Fix</c> when it can, else what to grant by hand.
     /// </summary>
     [Pure]
-    public static Forbidden BotRefusal(GuildId guild, ChannelId channel, DiscordPermission missing)
+    public static Forbidden BotRefusal(GuildId guild, ChannelSnapshot channel, DiscordPermission missing, Remedy remedy)
     {
         var name = NameOf(missing);
         return new Forbidden(
-            $"I can't lock or unlock <#{channel.Value}>: I need **{name}** there. "
-            + "`/Mutes Refresh` gives me what locks need on every channel.",
-            new BotRefusal(guild, channel, name, $"lock or unlock <#{channel.Value}>"));
+            $"I can't lock or unlock <#{channel.Id.Value}>: I need **{name}** there. Fix: "
+            + Remedies.Text(remedy, Some(channel), TextStyle.Markdown),
+            new BotRefusal(guild, channel.Id, name, $"lock or unlock <#{channel.Id.Value}>"));
     }
 
     /// <summary>

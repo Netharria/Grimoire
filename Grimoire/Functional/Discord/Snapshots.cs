@@ -117,9 +117,18 @@ public sealed record RoleSnapshot(
     DiscordPermissions Permissions,
     bool IsManaged)
 {
+    /// <summary>
+    ///     Tagged with a bot's id: a bot integration's own role, this bot's included. Other managed roles, such as
+    ///     Server Booster, aren't.
+    /// </summary>
+    public bool IsBotRole { get; init; }
+
     [Pure]
     public static RoleSnapshot From(GuildId guild, DiscordRole role) =>
-        new(new RoleId(role.Id), guild, role.Name, role.Position, role.Permissions, role.IsManaged);
+        new(new RoleId(role.Id), guild, role.Name, role.Position, role.Permissions, role.IsManaged)
+        {
+            IsBotRole = role.Tags?.BotId is not null
+        };
 }
 
 public sealed record MessageSnapshot(
@@ -186,4 +195,97 @@ public sealed record OverwriteSnapshot(OverwriteTarget Target, Overwrite Value)
                 ? new OverwriteTarget.Member(new UserId(overwrite.Id))
                 : new OverwriteTarget.Role(new RoleId(overwrite.Id)),
             new Overwrite(overwrite.Allowed, overwrite.Denied));
+}
+
+/// <summary>A channel and its permission overwrites.</summary>
+public sealed record ChannelLayout(ChannelSnapshot Channel, Seq<OverwriteSnapshot> Overwrites)
+{
+    [Pure]
+    public static ChannelLayout From(DiscordChannel channel) =>
+        new(ChannelSnapshot.From(channel), toSeq(channel.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
+}
+
+/// <summary>
+///     Every role and channel of a guild, with their overwrites, and the bot as a member, as one consistent copy.
+///     Threads aren't channels here. Channels are in Discord's order: by position, then by id.
+/// </summary>
+public sealed record GuildLayout(GuildId Guild, Seq<RoleSnapshot> Roles, Seq<ChannelLayout> Channels, MemberSnapshot Bot)
+{
+    /// <summary>A copy of the guild as DSharpPlus returned it, with <paramref name="bot" /> as the bot.</summary>
+    [Pure]
+    public static GuildLayout From(DiscordGuild guild, DiscordMember bot)
+    {
+        var id = new GuildId(guild.Id);
+        return new GuildLayout(id,
+            toSeq(guild.Roles.Values.OrderBy(role => role.Position).ThenBy(role => role.Id)
+                .Select(role => RoleSnapshot.From(id, role)).ToArray()),
+            toSeq(guild.Channels.Values.Where(channel => !channel.IsThread)
+                .OrderBy(channel => channel.Position).ThenBy(channel => channel.Id)
+                .Select(ChannelLayout.From).ToArray()),
+            MemberSnapshot.From(bot));
+    }
+
+    /// <summary>The @everyone role: the one whose id is the guild's.</summary>
+    public RoleSnapshot Everyone =>
+        this.Roles.Find(role => role.Id.Value == this.Guild.Value)
+            .IfNone(() => new RoleSnapshot(new RoleId(this.Guild.Value), this.Guild, "@everyone", 0,
+                DiscordPermissions.None, false));
+
+    [Pure]
+    public Option<ChannelLayout> Channel(ChannelId id) => this.Channels.Find(channel => channel.Channel.Id == id);
+
+    /// <summary>Which channels are synced with which category, worked out once for the whole layout.</summary>
+    [Pure]
+    public SyncGroups Groups() => SyncGroups.Of(this);
+
+    /// <summary>The channel's category, when the channel is synced with it (<see cref="SyncGroups" />).</summary>
+    [Pure]
+    public Option<ChannelLayout> SyncedCategory(ChannelLayout channel) => this.Groups().CategoryOf(channel);
+
+    /// <summary>Where a change to this channel's overwrites is made (<see cref="SyncGroups.For" />).</summary>
+    [Pure]
+    public Seq<ChannelLayout> FixedTogether(ChannelLayout channel) => this.Groups().For(channel);
+}
+
+/// <summary>
+///     The channels synced with each category: those that hold exactly the category's overwrites, in any order.
+///     Discord's API has no sync flag; its client shows a channel as synced by the same comparison.
+/// </summary>
+public sealed record SyncGroups(HashMap<ChannelId, ChannelLayout> Categories, HashMap<ChannelId, Seq<ChannelLayout>> Synced)
+{
+    [Pure]
+    public static SyncGroups Of(GuildLayout layout)
+    {
+        var categories = toHashMap(layout.Channels
+            .Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
+            .Map(category => (category.Channel.Id, category)));
+        var overwrites = categories.Map(category => toHashSet(category.Overwrites));
+        var synced = layout.Channels
+            .Filter(channel => channel.Channel.Parent.Bind(overwrites.Find)
+                .Exists(parent => parent.Equals(toHashSet(channel.Overwrites))))
+            .Fold(HashMap<ChannelId, Seq<ChannelLayout>>(), (groups, channel) =>
+            {
+                var category = channel.Channel.Parent.IfNone(default(ChannelId));
+                return groups.AddOrUpdate(category, groups.Find(category).IfNone([]).Add(channel));
+            });
+        return new SyncGroups(categories, synced);
+    }
+
+    /// <summary>The channel's category, when the channel is synced with it.</summary>
+    [Pure]
+    public Option<ChannelLayout> CategoryOf(ChannelLayout channel) =>
+        channel.Channel.Parent
+            .Filter(parent => this.Synced.Find(parent).Exists(members =>
+                members.Exists(member => member.Channel.Id == channel.Channel.Id)))
+            .Bind(this.Categories.Find);
+
+    /// <summary>
+    ///     Where a change to this channel's overwrites is made: the channel alone, or, for a category or a channel
+    ///     synced with one, the category and then every channel synced with it, so that they stay synced.
+    /// </summary>
+    [Pure]
+    public Seq<ChannelLayout> For(ChannelLayout channel) =>
+        channel.Channel.Type is DiscordChannelType.Category
+            ? channel.Cons(this.Synced.Find(channel.Channel.Id).IfNone([]))
+            : this.CategoryOf(channel).Match(this.For, () => [channel]);
 }

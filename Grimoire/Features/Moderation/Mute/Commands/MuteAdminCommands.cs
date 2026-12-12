@@ -6,11 +6,13 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.ContextChecks;
+using System.Collections.Frozen;
 using DSharpPlus.Exceptions;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Discord;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using JetBrains.Annotations;
@@ -39,8 +41,10 @@ public sealed partial class MuteAdminCommands(SettingsModule settingsModule, Gui
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(2));
-            var ignores = await this._settingsModule.GetDiagnosticsIgnores(guild.GetGuildId());
-            await ctx.FollowupAsync(DiagnosticsResponse.Build(guild, muteRoleId, ignores));
+            var ignores = await this._settingsModule.GetDiagnosticsIgnoredItemsAsync(guild.GetGuildId())
+                .OrDefaultDuringMigration(FrozenSet<DiagnosticsTarget>.Empty);
+            var bot = await guild.GetMemberAsync(ctx.Client.CurrentUser.Id);
+            await ctx.FollowupAsync(ModerationDiagnostics.Bridge(guild, bot, muteRoleId, ignores));
         }
         catch (DiscordException ex)
         {
