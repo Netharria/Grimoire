@@ -89,7 +89,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
                 "Mutes may not work\n------------------\n"
                 + "The mute role doesn't stop muted members posting (3 channels)\n"
                 + "  Fix (automatic): run /Diagnostics Fix.\n"
-                + "    #c100, #c102\n"
+                + "    #c100  #c102\n"
                 + "  Fix (by hand): give my role View Channel in the channel's permissions, or remove the deny that takes it away.\n"
                 + "    #c101\n\n"
                 + "Locks may not work\n------------------\n"
@@ -108,18 +108,29 @@ public sealed class ModerationDiagnosticsEmbedsTests
                 + "    #c100: Member\n\n");
 
     [Fact]
-    public void The_details_list_what_fix_would_change_by_purpose_with_synced_channels_under_their_category()
+    public void The_details_list_what_fix_would_change_by_purpose_in_columns_with_synced_channels_under_their_category()
         => Module(Guild([
                 Channel(Category, DiscordChannelType.Category, None),
                 Channel(Inside, DiscordChannelType.Text, Some(Category)),
                 Channel(Second, DiscordChannelType.Text, None, BotMember(BotOverwrite()))
             ], Roles(See), Lockable)).File.Details.ShouldContain(
                 "What /Diagnostics Fix would change\n----------------------------------\n"
-                + "Stop muted members posting (3 channels)\n"
-                + "  #c200 (category) and its 1 synced channel, #c101\n"
-                + "  2 of these have no leak yet; the deny keeps a later change from opening one.\n\n"
+                + "Block muted members from posting (3 channels)\n"
+                + "  #c200 (category) and its 1 synced channel  #c101\n"
+                + "  In 2 of these, muted members already can't post; the deny keeps it that way if permissions change later.\n\n"
                 + "Make sure I can lock channels and still reply in them once they're locked (2 channels)\n"
                 + "  #c200 (category) and its 1 synced channel\n");
+
+    [Fact]
+    public void Channel_lists_run_three_to_a_row_in_columns_as_wide_as_the_longest_name()
+        => Module(Guild(Enumerable.Range(0, 5).Select(index => Channel(new ChannelId(110 + (ulong)index),
+                DiscordChannelType.Text, None)).Append(Channel(new ChannelId(1_000), DiscordChannelType.Text, None)),
+                bot: Lockable)).File.Details
+            .ShouldStartWith("Mutes may not work\n------------------\n"
+                             + "The mute role doesn't stop muted members posting (6 channels)\n"
+                             + "  Fix (automatic): run /Diagnostics Fix.\n"
+                             + "    #c110   #c111   #c112\n"
+                             + "    #c113   #c114   #c1000\n");
 
     [Fact]
     public void A_channel_fixed_at_its_category_says_so()
@@ -148,7 +159,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
         section.Problems.ShouldBe(2);
         section.Automatic.ShouldBe(2);
         section.Kinds.ShouldBe(["mute_role_not_denied", "cannot_reply_when_locked"]);
-        section.FixChanges.ShouldBe(["stop muted members posting in 1 channel",
+        section.FixChanges.ShouldBe(["block muted members from posting in 1 channel",
             "make sure I can lock 1 channel and still reply in it once it's locked"]);
         section.FixChannels.ShouldBe(1);
     }

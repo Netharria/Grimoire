@@ -406,8 +406,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
 
     /// <summary>
     ///     The issues listed for <paramref name="channel" /> in one section of the report file, as "issue" or "issue:
-    ///     detail". The file groups by issue, then lists the channels under each fix, one per line with a detail or
-    ///     comma-separated without.
+    ///     detail". The file groups by issue, then lists the channels under each fix, one per line with a detail or in
+    ///     columns without.
     /// </summary>
     internal static List<string> Findings(string report, string section, FakeChannel channel)
     {
@@ -435,7 +435,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
             {
                 var entry = line.Trim();
                 var colon = entry.IndexOf(": ", StringComparison.Ordinal);
-                var names = colon < 0 ? entry.Split(", ") : [entry[..colon]];
+                var names = colon < 0 ? System.Text.RegularExpressions.Regex.Split(entry, " {2,}") : [entry[..colon]];
                 if (names.Any(name => IsChannel(name, channel)))
                     found.Add(colon < 0 ? issue! : $"{issue}{entry[colon..]}");
             }

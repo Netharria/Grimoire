@@ -29,7 +29,6 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     public static DiagnosticsSection Section(DiagnosticsResult result, FixPlan plan, TextStyle style)
     {
-        var preventive = plan.Preventive(result);
         return new DiagnosticsSection(Settings.Enums.Module.Moderation, result.Problems, result.Automatic,
             result.Setup.Map(DiagnosticsTelemetry.KindOf)
             + result.Channels.Map(finding => DiagnosticsTelemetry.KindOf(finding.Kind)),
@@ -37,12 +36,8 @@ public static class ModerationDiagnosticsEmbeds
             IssueSection(result, Affects.Mutes, style) + IssueSection(result, Affects.Locks, style)
             + PlanSection(result, plan, style) + BlockedSection(plan, style))
         {
-            FixChanges = Changes(plan),
+            FixChanges = Changes(result, plan),
             FixChannels = plan.Channels,
-            Also = preventive > 0
-                ? $"{preventive} of {(preventive == 1 ? "them has" : "them have")} no leak yet; the deny keeps a later "
-                  + "change from opening one."
-                : string.Empty,
             Tags = ModerationDiagnostics.Tags(result)
         };
     }
@@ -139,21 +134,28 @@ public static class ModerationDiagnosticsEmbeds
     };
 
     /// <summary>
-    ///     What Fix would change, by what each change is for: "stop muted members posting in 20 channels", "make sure I
-    ///     can lock 9 channels and still reply in them once they're locked".
+    ///     What Fix would change, by what each change is for: "block muted members from posting in 7 channels" (and in
+    ///     how many of them they already can't, when that's some but not all), "make sure I can lock 15 channels and
+    ///     still reply in them once they're locked".
     /// </summary>
     [Pure]
-    private static Seq<string> Changes(FixPlan plan)
+    private static Seq<string> Changes(DiagnosticsResult result, FixPlan plan)
     {
         var mute = plan.ChannelsFor(FixPurpose.MuteRoleDeny);
         var bot = plan.ChannelsFor(FixPurpose.BotOverwrite);
-        return Seq(
-                mute > 0 ? Some($"stop muted members posting in {DiagnosticsEmbeds.Count(mute, "channel")}") : None,
-                bot > 0
-                    ? Some($"make sure I can lock {DiagnosticsEmbeds.Count(bot, "channel")} and still reply in "
-                           + (bot == 1 ? "it once it's locked" : "them once they're locked"))
-                    : Option<string>.None)
-            .Somes();
+        var already = plan.Preventive(result);
+        var block = $"block muted members from posting in {DiagnosticsEmbeds.Count(mute, "channel")}"
+                    + (already > 0 && already < mute
+                        ? $" (in {already} of them they already can't, and this keeps it that way if permissions change "
+                          + "later)"
+                        : string.Empty);
+        var which = bot == plan.Channels && bot == 2 ? "both channels"
+            : bot == plan.Channels && bot > 2 ? $"all {bot} channels"
+            : DiagnosticsEmbeds.Count(bot, "channel");
+        var lockable = bot == 1
+            ? "make sure I can lock 1 channel and still reply in it once it's locked"
+            : $"make sure I can lock {which} and still reply in them once they're locked";
+        return Seq(mute > 0 ? Some(block) : None, bot > 0 ? Some(lockable) : Option<string>.None).Somes();
     }
 
     [Pure]
@@ -255,7 +257,7 @@ public static class ModerationDiagnosticsEmbeds
         var entries = findings.Map(finding => (Name: Where(finding, style), Detail: Detail(finding, style)));
         return entries.Exists(entry => entry.Detail.Length > 0)
             ? string.Concat(entries.Map(entry => $"    {entry.Name}{entry.Detail}\n"))
-            : Wrapped(entries.Map(entry => entry.Name), "    ");
+            : Columns(entries.Map(entry => entry.Name), "    ");
     }
 
     [Pure]
@@ -300,13 +302,13 @@ public static class ModerationDiagnosticsEmbeds
                 continue;
 
             text.Append($"{Purpose(purpose)} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n");
-            text.Append(Wrapped(toSeq(edits.GroupBy(edit => edit.FixedAt)
+            text.Append(Columns(toSeq(edits.GroupBy(edit => edit.FixedAt)
                 .Select(group => GroupName(toSeq(group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id)),
                     style))), "  "));
             var preventive = plan.Preventive(result);
             if (purpose is FixPurpose.MuteRoleDeny && preventive > 0)
-                text.Append($"  {preventive} of these {(preventive == 1 ? "has" : "have")} no leak yet; the deny keeps a "
-                            + "later change from opening one.\n");
+                text.Append($"  In {preventive} of these, muted members already can't post; the deny keeps it that way if "
+                            + "permissions change later.\n");
             text.Append('\n');
         }
 
@@ -317,7 +319,7 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     public static string Purpose(FixPurpose purpose) => purpose switch
     {
-        FixPurpose.MuteRoleDeny => "Stop muted members posting",
+        FixPurpose.MuteRoleDeny => "Block muted members from posting",
         FixPurpose.BotOverwrite => "Make sure I can lock channels and still reply in them once they're locked",
         _ => throw new UnreachableException($"Unhandled fix purpose {purpose}.")
     };
@@ -337,34 +339,21 @@ public static class ModerationDiagnosticsEmbeds
                 ? Grant(permission)
                 : FixKey(entry.Remedy)).IfNone(string.Empty);
             text.Append(char.ToUpperInvariant(grant[0])).Append(grant[1..]).Append('\n');
-            text.Append(Wrapped(toSeq(blocked.GroupBy(entry => entry.FixedAt)
+            text.Append(Columns(toSeq(blocked.GroupBy(entry => entry.FixedAt)
                 .Select(group => GroupName(toSeq(group.Select(entry => entry.Channel)), style))), "  "));
         }
 
         return text.Append('\n').ToString();
     }
 
-    /// <summary>Names joined with commas, wrapped at 100 characters, each line indented.</summary>
+    /// <summary>Names in rows of three, each column as wide as the longest name and two spaces, each row indented.</summary>
     [Pure]
-    private static string Wrapped(Seq<string> names, string indent)
+    private static string Columns(Seq<string> names, string indent)
     {
-        var text = new StringBuilder();
-        var line = new StringBuilder(indent);
-        foreach (var (name, index) in names.Select((name, index) => (name, index)))
-        {
-            var piece = index < names.Count - 1 ? name + "," : name;
-            if (line.Length > indent.Length && line.Length + 1 + piece.Length > 100)
-            {
-                text.Append(line).Append('\n');
-                line.Clear().Append(indent);
-            }
-
-            if (line.Length > indent.Length)
-                line.Append(' ');
-            line.Append(piece);
-        }
-
-        return text.Append(line).Append('\n').ToString();
+        var width = names.Fold(0, (widest, name) => Math.Max(widest, name.Length)) + 2;
+        return string.Concat(names.Chunk(3).Select(row =>
+            indent + string.Concat(row.Select((name, index) => index < row.Length - 1 ? name.PadRight(width) : name))
+                   + "\n"));
     }
 
     [Pure]

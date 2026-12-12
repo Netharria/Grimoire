@@ -200,13 +200,14 @@ synced with its category is fixed at the category. The embed's Moderation sectio
 problems ("- <problem> *By hand:* <fix>"), then under "Mutes may not work in N channels" and "Locks may not work in N
 channels" one line per kind of finding with its channel count and *Automatic*, *By hand*, or "N automatic". Last, a
 paragraph on what Fix can fix and what's left to people. It's yellow with problems, green without, cut to 4000
-characters. Fix's changes are named by purpose: "stop muted members posting" and "make sure I can lock channels and
-still reply in them once they're locked" (spec 3.8, UX 11). The file starts "Server diagnostics" and a line of `=`,
+characters. The Fix paragraph says how many problems Fix fixes, then lists what it would update so mutes and locks
+keep working: "block muted members from posting in N channels" and "make sure I can lock N channels and still reply
+in them once they're locked" (spec 3.8, UX 11). The file starts "Server diagnostics" and a line of `=`,
 then the same summary as plain text, then, grouped by issue (UX 12): "Mutes may not work" and "Locks may not work",
 each issue headed "<issue> (N channels)", then "  Fix (automatic): run /Diagnostics Fix." or "  Fix (by hand): …"
-and its channels under it ("    #general: Moderator", or "    #a, #b" when there's no detail); then "What
-/Diagnostics Fix would change" by purpose, with how many channels have no leak yet; then "Fix can't change these
-channels" by the permission to grant.
+and its channels under it ("    #general: Moderator", or three to a row in columns when there's no detail); then
+"What /Diagnostics Fix would change" by purpose ("Block muted members from posting" says in how many muted members
+already can't post); then "Fix can't change these channels" by the permission to grant.
 
 Run `/Diagnostics Check` as `admin` for each case, then undo the setup.
 

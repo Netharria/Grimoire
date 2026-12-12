@@ -89,61 +89,48 @@ public sealed class DiagnosticsEmbedsTests
         embed.Description.ShouldBe("### Moderation\nNo problems found.");
     }
 
-    [Fact]
-    public void A_healthy_report_says_what_fix_would_still_add()
-        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with
-            {
-                FixChanges = ["stop muted members posting in 8 channels",
-                    "make sure I can lock 3 channels and still reply in them once they're locked"]
-            }))
-            .Description.ShouldEndWith("`/Diagnostics Fix` would still stop muted members posting in 8 channels and make "
-                                       + "sure I can lock 3 channels and still reply in them once they're locked, so a "
-                                       + "later change can't open a leak.");
+    private static readonly Seq<string> TwoChanges =
+    [
+        "block muted members from posting in 7 channels",
+        "make sure I can lock all 15 channels and still reply in them once they're locked"
+    ];
 
     [Fact]
-    public void Problems_make_it_yellow_and_say_what_fix_can_do_and_what_is_left()
+    public void A_healthy_report_says_what_fix_would_still_update_as_a_list()
+        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges, FixChannels = 15 }))
+            .Description.ShouldBe("### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
+                                  + "channels, so mutes and locks keep working if permissions change later:\n"
+                                  + "- block muted members from posting in 7 channels\n"
+                                  + "- make sure I can lock all 15 channels and still reply in them once they're locked");
+
+    [Fact]
+    public void Problems_make_it_yellow_and_say_what_fix_fixes_then_what_it_would_update_then_what_is_left()
     {
-        var embed = DiagnosticsEmbeds.Summary(Of(Section(16, 11, "lines") with
-        {
-            FixChanges = ["stop muted members posting in 20 channels",
-                "make sure I can lock 9 channels and still reply in them once they're locked"],
-            FixChannels = 23,
-            Also = "8 of them have no leak yet; the deny keeps a later change from opening one."
-        }));
+        var embed = DiagnosticsEmbeds.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges, FixChannels = 15 }));
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
-        embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 11 of 16 problems,** by "
-                                   + "changing 23 channels: it would stop muted members posting in 20 channels, and "
-                                   + "make sure I can lock 9 channels and still reply in them once they're locked. 8 "
-                                   + "of them have no leak yet; the deny keeps a later change from opening one. The "
-                                   + "other 5 need you: see the attached report.");
+        embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 3 problems.** It would "
+                                   + "update 15 channels so mutes and locks keep working:\n"
+                                   + "- block muted members from posting in 7 channels\n"
+                                   + "- make sure I can lock all 15 channels and still reply in them once they're locked\n"
+                                   + "\nThe other 2 need you: see the attached report.");
     }
+
+    [Fact]
+    public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
+        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges, FixChannels = 15 }))
+            .Description.ShouldEndWith("\nThe attached report lists every channel.");
+
+    [Fact]
+    public void Problems_fix_cant_resolve_still_list_what_it_would_update()
+        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges, FixChannels = 15 }))
+            .Description.ShouldStartWith("### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
+                                         + "update 15 channels so mutes and locks keep working:\n");
 
     [Fact]
     public void Problems_only_by_hand_with_nothing_for_fix_say_so()
         => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines"))).Description
             .ShouldBe("### Moderation\nlines\n\nThey need you: see the attached report.");
-
-    [Fact]
-    public void Problems_fix_cant_resolve_with_changes_it_would_still_make_say_both()
-        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with
-            {
-                FixChanges = ["make sure I can lock 1 channel and still reply in it once it's locked"], FixChannels = 1,
-                Also = "Also this."
-            }))
-            .Description.ShouldBe("### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems, but would change "
-                                  + "1 channel: it would make sure I can lock 1 channel and still reply in it once it's "
-                                  + "locked. Also this. They need you: see the attached report.");
-
-    [Fact]
-    public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
-        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with
-            {
-                FixChanges = ["stop muted members posting in 1 channel"], FixChannels = 1
-            }))
-            .Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 1 problem,** by changing 1 "
-                                  + "channel: it would stop muted members posting in 1 channel. The attached report "
-                                  + "lists every channel.");
 
     [Fact]
     public void A_summary_of_exactly_the_limit_is_not_cut()

@@ -141,11 +141,16 @@ public static class DiagnosticsEmbeds
     {
         var parts = sections.Map(section => $"{style.Heading(section.Module.ToString())}\n{section.Summary}")
                     + diagnosis.Skipped.Map(Skipped);
-        var closing = diagnosis.Problems > 0 ? CanDo(diagnosis, sections, style) : StillWould(sections, style);
+        var closing = diagnosis.Problems > 0
+            ? CanDo(diagnosis, sections, style)
+            : StillWould(sections, style, diagnosis.FixChannels);
         return string.Join("\n\n", closing.Length > 0 ? parts.Add(closing) : parts).Trim();
     }
 
-    /// <summary>What <c>/Diagnostics Fix</c> would do about the problems, and how many are left to people.</summary>
+    /// <summary>
+    ///     What <c>/Diagnostics Fix</c> would do: how many problems it fixes, then what it would change, as a list, then
+    ///     how many are left to people.
+    /// </summary>
     [Pure]
     private static string CanDo(Diagnosis diagnosis, Seq<DiagnosticsSection> sections, TextStyle style)
     {
@@ -153,33 +158,34 @@ public static class DiagnosticsEmbeds
         var byHand = diagnosis.Problems - automatic;
         var changes = sections.Bind(section => section.FixChanges);
         var fix = style.Code("/Diagnostics Fix");
-
-        var what = changes.IsEmpty
-            ? string.Empty
-            : automatic > 0
-                ? $"{style.Bold($"{fix} can fix {automatic} of {Count(diagnosis.Problems, "problem")},")} by changing "
-                  + $"{Count(diagnosis.FixChannels, "channel")}: it would {string.Join(", and ", changes)}."
-                : $"{fix} can't fix these problems, but would change {Count(diagnosis.FixChannels, "channel")}: it "
-                  + $"would {string.Join(", and ", changes)}.";
-        var also = string.Concat(sections.Map(section => section.Also.Length > 0 ? " " + section.Also : string.Empty));
         var rest = byHand == 0
-            ? " The attached report lists every channel."
+            ? "The attached report lists every channel."
             : automatic > 0
-                ? $" The other {byHand} need you: see the attached report."
-                : " They need you: see the attached report.";
-        return (what + also + rest).Trim();
+                ? $"The other {byHand} need you: see the attached report."
+                : "They need you: see the attached report.";
+        if (changes.IsEmpty)
+            return rest;
+
+        var fixes = automatic > 0
+            ? style.Bold($"{fix} can fix {automatic} of {Count(diagnosis.Problems, "problem")}.")
+            : $"{fix} can't fix these problems.";
+        return $"{fixes} It would update {Count(diagnosis.FixChannels, "channel")} so mutes and locks keep working:\n"
+               + Bullets(changes) + "\n" + rest;
     }
 
-    /// <summary>With no problems: what Fix would still change, so a later change can't open a leak.</summary>
+    /// <summary>With no problems: what Fix would still change, so mutes and locks keep working later.</summary>
     [Pure]
-    private static string StillWould(Seq<DiagnosticsSection> sections, TextStyle style)
+    private static string StillWould(Seq<DiagnosticsSection> sections, TextStyle style, int channels)
     {
         var changes = sections.Bind(section => section.FixChanges);
         return changes.IsEmpty
             ? string.Empty
-            : $"{style.Code("/Diagnostics Fix")} would still {string.Join(" and ", changes)}, so a later change can't "
-              + "open a leak.";
+            : $"{style.Code("/Diagnostics Fix")} would still update {Count(channels, "channel")}, so mutes and locks keep "
+              + $"working if permissions change later:\n{Bullets(changes).TrimEnd('\n')}";
     }
+
+    [Pure]
+    private static string Bullets(Seq<string> lines) => string.Concat(lines.Map(line => $"- {line}\n"));
 
     [Pure]
     private static string Mention(DiagnosticsTarget target) => target switch

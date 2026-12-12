@@ -27,14 +27,11 @@ namespace Grimoire.Features.Shared.Diagnostics;
 public sealed record DiagnosticsSection(Module Module, int Problems, int Automatic, Seq<string> Kinds, string Summary,
     string Details)
 {
-    /// <summary>What <c>/Diagnostics Fix</c> would do for the module, by purpose: "stop muted members posting in 20 channels".</summary>
+    /// <summary>What <c>/Diagnostics Fix</c> would do for the module, by purpose: "block muted members from posting in 7 channels".</summary>
     public Seq<string> FixChanges { get; init; }
 
     /// <summary>The distinct channels Fix would change for the module.</summary>
     public int FixChannels { get; init; }
-
-    /// <summary>A sentence on what Fix changes beyond the problems; empty for none.</summary>
-    public string Also { get; init; } = string.Empty;
 
     /// <summary>The module's own tags for the command's root span.</summary>
     public Tags Tags { get; init; } = Tags.Empty;

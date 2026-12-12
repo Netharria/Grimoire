@@ -58,7 +58,7 @@ public sealed class ModerationDiagnosticsWordingTests
     }
 
     [Theory]
-    [InlineData(FixPurpose.MuteRoleDeny, "Stop muted members posting")]
+    [InlineData(FixPurpose.MuteRoleDeny, "Block muted members from posting")]
     [InlineData(FixPurpose.BotOverwrite, "Make sure I can lock channels and still reply in them once they're locked")]
     public void Each_change_is_named_by_what_it_is_for(FixPurpose purpose, string name)
         => ModerationDiagnosticsEmbeds.Purpose(purpose).ShouldBe(name);
@@ -108,14 +108,29 @@ public sealed class ModerationDiagnosticsWordingTests
             .Embed.Summary.ShouldBe("No problems found.");
 
     [Fact]
-    public void The_preventive_sentence_counts_channels_nobody_muted_can_post_in()
+    public void The_changes_say_what_each_is_for_and_where_muted_members_already_cant_post()
+    {
+        var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None, Role(Everyone, deny: Speak)),
+            Channel(new ChannelId(102), DiscordChannelType.Text, None, MuteDeny)]);
+        var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
+
+        ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.FixChanges.ShouldBe([
+            "block muted members from posting in 2 channels (in 1 of them they already can't, and this keeps it that "
+            + "way if permissions change later)",
+            "make sure I can lock all 3 channels and still reply in them once they're locked"
+        ]);
+    }
+
+    [Fact]
+    public void Where_muted_members_already_cant_post_anywhere_it_isnt_said_and_two_channels_are_both()
     {
         var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See));
         var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
 
-        ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.Also.ShouldBe(
-            "2 of them have no leak yet; the deny keeps a later change from opening one.");
-        ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), FixPlan.Empty).Embed.Also.ShouldBeEmpty();
+        ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.FixChanges.ShouldBe([
+            "block muted members from posting in 2 channels",
+            "make sure I can lock both channels and still reply in them once they're locked"
+        ]);
     }
 
     [Fact]
