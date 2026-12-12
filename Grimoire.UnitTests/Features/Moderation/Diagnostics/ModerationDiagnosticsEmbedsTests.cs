@@ -108,7 +108,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
                 + "    #c100: Member\n\n");
 
     [Fact]
-    public void The_details_list_what_fix_would_change_by_purpose_in_columns_with_synced_channels_under_their_category()
+    public void The_details_list_what_fix_would_change_by_purpose_in_columns_with_a_category_then_its_synced_channels()
         => Module(Guild([
                 Channel(Category, DiscordChannelType.Category, None),
                 Channel(Inside, DiscordChannelType.Text, Some(Category)),
@@ -116,10 +116,10 @@ public sealed class ModerationDiagnosticsEmbedsTests
             ], Roles(See), Lockable)).File.Details.ShouldContain(
                 "What /Diagnostics Fix would change\n----------------------------------\n"
                 + "Block muted members from posting (3 channels)\n"
-                + "  #c200 (category) and its 1 synced channel  #c101\n"
+                + "  #c200 (category)  #c201             #c101\n"
                 + "  In 2 of these, muted members already can't post; the deny keeps it that way if permissions change later.\n\n"
                 + "Make sure I can lock channels and still reply in them once they're locked (2 channels)\n"
-                + "  #c200 (category) and its 1 synced channel\n");
+                + "  #c200 (category)  #c201\n");
 
     [Fact]
     public void Channel_lists_run_three_to_a_row_in_columns_as_wide_as_the_longest_name()

@@ -303,8 +303,8 @@ public static class ModerationDiagnosticsEmbeds
 
             text.Append($"{Purpose(purpose)} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n");
             text.Append(Columns(toSeq(edits.GroupBy(edit => edit.FixedAt)
-                .Select(group => GroupName(toSeq(group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id)),
-                    style))), "  "));
+                .SelectMany(group => group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id))
+                .Select(channel => Named(channel, style))), "  "));
             var preventive = plan.Preventive(result);
             if (purpose is FixPurpose.MuteRoleDeny && preventive > 0)
                 text.Append($"  In {preventive} of these, muted members already can't post; the deny keeps it that way if "
@@ -340,7 +340,8 @@ public static class ModerationDiagnosticsEmbeds
                 : FixKey(entry.Remedy)).IfNone(string.Empty);
             text.Append(char.ToUpperInvariant(grant[0])).Append(grant[1..]).Append('\n');
             text.Append(Columns(toSeq(blocked.GroupBy(entry => entry.FixedAt)
-                .Select(group => GroupName(toSeq(group.Select(entry => entry.Channel)), style))), "  "));
+                .SelectMany(group => group.Select(entry => entry.Channel))
+                .Select(channel => Named(channel, style))), "  "));
         }
 
         return text.Append('\n').ToString();
@@ -355,13 +356,6 @@ public static class ModerationDiagnosticsEmbeds
             indent + string.Concat(row.Select((name, index) => index < row.Length - 1 ? name.PadRight(width) : name))
                    + "\n"));
     }
-
-    [Pure]
-    private static string GroupName(Seq<ChannelSnapshot> channels, TextStyle style) =>
-        channels.Head.Map(head => channels.Count > 1
-                ? $"{Named(head, style)} and its {DiagnosticsEmbeds.Count(channels.Count - 1, "synced channel")}"
-                : Named(head, style))
-            .IfNone(string.Empty);
 
     [Pure]
     private static string Named(ChannelSnapshot channel, TextStyle style) =>
