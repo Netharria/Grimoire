@@ -36,3 +36,59 @@ For spec 3.8b, section 2.6. The full tables are in spec 3.8b, section 11.
 | 7 | Two embeds over 6,000 characters together | **Refused:** 4,000 + 2,900 is 400, **50035** `MAX_EMBED_SIZE_EXCEEDED`; 4,000 + 1,900 is accepted. The limit is the message's total, across its embeds | Branch review L-5 |
 | 8 | Does an attachment's signed URL download after its message is deleted? | **Yes**, 200 at 10 s and at 60 s after the delete. The URL carries an expiry (`ex`, about a day later); whether the CDN serves it until then is still to check by fetching the URL again later | Branch review L-1 |
 | 9 | A 1,000-character audit log reason; banning twice; unbanning twice | **Not run yet** | Branch review, section 5 |
+
+## 3. Log channels (`discord-log-channels.sh`, for spec 3.8c, OQ-18, 2026-12-13)
+
+Spec 3.8c checks whether the bot can post each log in its channel. A voice or stage channel's chat can be chosen as a
+log channel today, and Discord needs Connect to *edit* a voice channel (D-4); this checks whether it also needs Connect
+to *post* in its chat. Check L-5 confirms the thread rule the spec assumes (a thread uses its parent's overwrites, with
+Send Messages in Threads instead of Send Messages).
+
+**Setup.** The same test bot, its role given **View Channel, Send Messages, Send Messages in Threads, Embed Links and
+Attach Files** in the server, and **not Connect** (Server Settings > Roles). Then:
+
+| Variable | Channel |
+|---|---|
+| `TEXT` | a text channel with no overwrites |
+| `VOICE` | a voice channel with no overwrites |
+| `VOICE_CONNECT` | a voice channel where you (a person) allow **Connect** to the bot's role in its permissions |
+| `STAGE` | a stage channel with no overwrites (optional) |
+| `THREAD` | a thread in a text channel whose overwrite for the bot's role **denies Send Messages** and **allows Send Messages in Threads** (optional) |
+| `THREAD_NO_THREADS` | a thread in a text channel whose overwrite for the bot's role **allows Send Messages** and **denies Send Messages in Threads** (optional) |
+
+**Run** (from the repository root, with the test bot's token, never production's):
+
+```bash
+DISCORD_TOKEN=… TEXT=… VOICE=… VOICE_CONNECT=… STAGE=… THREAD=… THREAD_NO_THREADS=… \
+    docs/langext-migration/measurements/discord-log-channels.sh
+```
+
+Leave out any variable to skip its check. Each message posted is deleted again. Paste the output into the table
+below.
+
+**What the answers decide:**
+
+| # | If | Then |
+|---|---|---|
+| L-1 | 200 for both | The control works; the rest can be read against it |
+| L-2 | 200 for both | Posting in voice chat needs no Connect: `LogChannelRules.Needs` stays as the spec has it |
+| L-2 | 403 (50001 or 50013) | `Needs` adds Connect for voice channels, and Fix's repair asks for it (a hand fix, since the bot can't edit a voice channel without Connect either) |
+| L-3 | 200 where L-2 was 403 | Confirms Connect is the cause |
+| L-4 | as L-2 | The same for stage channels |
+| L-5a | 200 | A thread needs Send Messages in Threads, not Send Messages, as the spec assumes |
+| L-5b | 403 | The same, from the other side |
+
+| # | Result |
+|---|---|
+| L-1 | **200** for the embed and for the embed with a file: the control works |
+| L-2 | **403, 50001 Missing Access** for all three, **even the GET of the channel**: without Connect, the bot can't read a voice channel at all, let alone post in its chat |
+| L-3 | **200** for both once a person allowed Connect to the bot's role there: Connect is the cause |
+| L-4 | **403, 50001** in a stage channel's chat without Connect: the same as voice |
+| L-5 | **200** in a thread whose parent denies Send Messages and allows Send Messages in Threads; **403, 50001** (not 50013) in one whose parent allows Send Messages and denies Send Messages in Threads. A thread needs Send Messages in Threads, not Send Messages, as spec 3.8c assumes |
+
+**Findings:**
+
+| # | Finding |
+|---|---|
+| D-7 | **A voice or stage channel needs Connect for anything**, reading it and posting in its chat as much as editing it (D-4). Without Connect, Discord answers 403 50001 Missing Access, as for a channel the bot can't see. So Connect works like View Channel there |
+| D-8 | **A thread needs Send Messages in Threads,** taken from its parent's overwrites; Send Messages doesn't count. Missing it is 403 **50001**, not 50013 |
