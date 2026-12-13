@@ -1708,6 +1708,19 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   channel ("send a message in <#1>"); the rest get it added.
 - `RewardsForDeletedRolesRemoved` can't repeat: each reward is only removed once.
 - The lock issues come from spec 3.5; the spam filter's delete issue from spec 3.7, UX 5.
+- Every entry gives an `IssueCheck` and an `IssueFix` (spec 3.8c, Part B, section 3.5). The check is stored with
+  the issue rather than parsed back out of the code (OQ-21), so the code stays only a key. `IssueFix` is a guess by
+  kind: only `/Diagnostics Fix` knows what it can do on a given server (OQ-23), so the post says "likely" and keeps
+  the hand fix.
+- `BotMissingPermission`'s check comes from the refusal's permission name, parsed back through
+  `LockPermissions.NameOf` (`PermissionNamed`); a name that doesn't parse is `IssueCheck.None`, by hand.
+- `LogChannelCannotPost` lists everything the log needs, not what was missing: Discord's 403 doesn't say which bit,
+  and the publisher doesn't have the channel's type, so it words it for a text channel. Check names the exact bit.
+- `RewardRolesNotGrantable` takes each role's `RewardRefusal`, worked out in `GainUserXp` from the bot and the role at
+  the moment of the refusal; `Unknown` means none of the reasons holds by then. The fix lines are distinct, so
+  "Give my role **Manage Roles**." is said once for any number of roles.
+- `CannotEnforceThreadLock`'s `CanLock` names a thread, which the layout doesn't hold, so its recheck is `Unknown` and
+  it ages out.
 
 #### Settings cleanup (`Grimoire/Features/Shared/SettingsCleanup/`)
 
@@ -1733,6 +1746,30 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `GuildIssueReporter` (`Grimoire/Features/Shared/GuildIssues/GuildIssueReporter.cs`)
 
 - The Moderation log gets each problem only once a day so a repeating failure does not spam it.
+- Each report is recorded first (spec 3.8c, Part B) in `GuildIssues`, one row per guild and code, kept seven days.
+  The issues have their own table, not `AlertOccurrences` (OQ-8): an alert row merges one alert across up to 20
+  guilds and keeps one sample message, which may be another guild's.
+- The reporter runs its statement through `DbCalls.Run` over `IDatabaseIO` and `ITelemetryIO` directly, not through
+  `Db<GrimoireRuntime>`: `GrimoireEnv` holds `IGuildIssueIO`, whose live implementation holds this reporter, so taking
+  the environment would be a dependency cycle. The span and the no-retry rule are the same.
+- `GuildIssueSql.Record` isn't retried: it counts, so a retry after a lost answer would count twice. A failed record
+  is logged and counted (`grimoire.guild_issues.recorded`, `outcome` `failed`) and never stops the post or the alert.
+- `GuildIssueSql.Resolve` is a write, so `Db<RT>` doesn't retry it either (the spec called it retried). A failed
+  delete is harmless: the next Check clears it.
+- The footer names `/Diagnostics Check` and `/Diagnostics Fix` without backticks: an embed footer shows no markdown.
+
+#### `IssueChecks` (`Grimoire/Features/Shared/GuildIssues/IssueChecks.cs`)
+
+- `StillHolds` answers from the layout only. A channel the layout doesn't hold (a thread, or one deleted or hidden)
+  is `Unknown`, so it ages out; Part C's lookups can sharpen that.
+- It works the bot's permissions out with `EffectivePermissions` rather than Moderation's `BotIn`, so Shared doesn't
+  depend on Moderation's diagnostics; `CanLock` does use `LockPermissions.BotLacks`, `/Lock`'s own rule.
+- `IssueCheckJson` sets `AllowOutOfOrderMetadataProperties`: Postgres's `jsonb` reorders an object's keys, so `kind`
+  isn't first when the check is read back, and System.Text.Json otherwise refuses that. The integration test that
+  reads a recorded check found it.
+- Its polymorphism is configured in the options' resolver, not with attributes, so the domain records stay plain.
+  Stryker reports the resolver's mutants as surviving: the options are a static, resolved once per test process, so
+  a mutant switched on later never reaches them. The round-trip tests cover that code.
 
 #### Settings commands (`Grimoire/Features/Shared/Commands/`)
 

@@ -87,8 +87,10 @@ Automated in `Grimoire.IntegrationTests/Leveling/GainXpTests.cs`; `BuildEarnedXp
 Gates: runs after every earned row, not only on level up, so a reward missed earlier is retried on the next gain.
 Rewards at or below the member's level that they don't hold are granted one role at a time. A role the bot can't
 grant (Discord returns Unauthorized) is skipped and reported as a guild issue in `#modlog`:
-"I could not give the level reward roles @role." with "Give my role the **Manage Roles** permission and move it above
-the reward roles in Server Settings > Roles." Each granted reward with a message is sent by DM: author
+"I could not give these level reward roles:" with one line per role saying why ("@role: I don't have **Manage
+Roles**.", "@role is managed by an integration, so nobody can give it.", "@role is at or above my highest role."), and
+the matching fixes by hand ("Give my role **Manage Roles**.", "Remove @role with `/Rewards Remove`.", "Drag my role
+above @role in Server Settings > Roles."). Each granted reward with a message is sent by DM: author
 "Congratulations on earning <role>!", footer "Message from the moderators of <guild>.". A `\n` in the message
 becomes a line break; other backslashes stay. Granted roles are logged in the leveling log: title = username,
 "@user has earned @role ...", footer = user id. A reward whose role was deleted is removed, recorded as removed by the
@@ -104,7 +106,7 @@ bot, and reported once: "These level rewards were removed because their roles we
 | LVL-34 | `user1` has DMs closed | Reach a reward with a message | Role granted, no DM | Info log "Failure to send reward message"; no alert. **[auto]** `RewardGrantTests.ARewardForAMemberWithClosedDms_IsStillGranted_AndOnlyLoggedAsInformation` |
 | LVL-35 | `user1` already holds the reward role | Post | Nothing new; no log | none. **[auto]** `RewardGrantTests.ARewardTheMemberAlreadyHolds_IsNotGrantedOrLoggedAgain` |
 | LVL-36 | `user1` at level 3 had `@L2` removed by hand | Post after the timeout | `@L2` is granted again | Log line. **[auto]** `RewardGrantTests.ARewardRoleRemovedByHand_IsGrantedAgain_OnTheNextGain` |
-| LVL-37 | Reward role moved above the bot after it was added | Reach it | No role; `#modlog` guild issue "I could not give the level reward roles @role." | No "has earned" log. **[auto]** `ARewardRoleTheBotCannotGrant_IsReported`, `ARewardRoleTheBotCannotGrant_IsNotLoggedAsEarned` (KI-41, fixed) |
+| LVL-37 | Reward role moved above the bot after it was added | Reach it | No role; `#modlog` guild issue "I could not give these level reward roles:\n- @role is at or above my highest role." | No "has earned" log. **[auto]** `ARewardRoleTheBotCannotGrant_IsReported`, `ARewardRoleTheBotCannotGrant_IsNotLoggedAsEarned` (KI-41, fixed) |
 | LVL-38 | Bot role loses Manage Roles | Reach a reward | Same guild issue as LVL-37 | none. **[auto]** `RewardGrantTests.ARewardWhileTheBotLacksManageRoles_IsReported` |
 | LVL-39 | Rewards at 2 (grantable) and 3 (above the bot) | Reach level 3 | `@L2` granted and logged; issue names only `@L3` | **[auto]** `ARewardTheBotCannotGrant_DoesNotBlockTheOthers` |
 | LVL-40 | `user1` is a Server Booster (managed role) | Reach a reward | Role granted; booster role kept | **[auto]** `AMemberWithAManagedRole_StillEarnsTheReward` |

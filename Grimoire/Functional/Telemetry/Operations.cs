@@ -214,7 +214,10 @@ public enum Counter
     ///     <c>grimoire.settings.cleanup</c>: a setting removed because the channel, thread or role it named was
     ///     deleted, by the setting and what was deleted.
     /// </summary>
-    SettingsCleanup
+    SettingsCleanup,
+
+    /// <summary><c>grimoire.guild_issues.recorded</c>: a guild issue kept for its guild, or a record that failed.</summary>
+    GuildIssuesRecorded
 }
 
 /// <summary>
@@ -310,6 +313,7 @@ public static class TelemetryNames
     public const string SettingsCleanupRemoved = "grimoire.settings.cleanup.removed";
     public const string SettingsCleanupSetting = "grimoire.settings.cleanup.setting";
     public const string SettingsCleanupTrigger = "grimoire.settings.cleanup.trigger";
+    public const string GuildIssueOutcome = "grimoire.guild_issues.outcome";
     public const string OutboxKind = "grimoire.outbox.kind";
     public const string OutboxPhase = "grimoire.outbox.phase";
     public const string OutboxFailure = "grimoire.outbox.failure";
@@ -350,6 +354,7 @@ public static class TelemetryNames
     public const string DiagnosticsFixWrites = "grimoire.moderation.diagnostics.fix.writes";
     public const string OutboxDue = "grimoire.outbox.due";
     public const string SettingsCleanup = "grimoire.settings.cleanup";
+    public const string GuildIssuesRecorded = "grimoire.guild_issues.recorded";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

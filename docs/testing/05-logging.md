@@ -180,8 +180,8 @@ author's avatar. When Before and After together reach 5000 characters they go in
 | LOG-76 | A post with an image and text | Edit to remove all the text | **Expected:** logged with After "`blank`". **Actual:** ignored, because an edit with empty content returns early (see Code observations) | No row **[auto]** `MessageEventEdgeTests.AnEditThatRemovesAllTheText_IsLogged` (skipped, KI-69) |
 | LOG-77 | A link post | Wait for Discord to add the link preview (an update with the same text) | Nothing logged | No row **[auto]** `MessageEventEdgeTests.ALinkPreviewBeingAdded_IsNotLogged` |
 | LOG-78 | Edit log off | Edit a saved message | Nothing posted | Edited entry still written **[auto]** `MessageEventEdgeTests.WithTheEditLogOff_TheEditIsRecorded_ButNotPosted` |
-| LOG-79 | Edit log `#private` (set in SQL, or permissions removed after Set) | Edit | Nothing in `#private`; `#modlog` setup report "I could not post in #private." **[auto]** | Edited entry written |
-| LOG-80 | Edit log set to a channel that was then deleted | Edit | `#modlog` report "The MessageEdited log is set to #..., which no longer exists, so those logs are lost." **[auto]** | Edited entry written |
+| LOG-79 | Edit log `#private` (set in SQL, or permissions removed after Set) | Edit | Nothing in `#private`; `#modlog` setup report "I can't post the edit log in #private." **[auto]** | Edited entry written |
+| LOG-80 | Edit log set to a channel that was then deleted | Edit | `#modlog` report "The edit log is set to a channel that no longer exists (#...), so those logs are lost." **[auto]** | Edited entry written |
 | LOG-81 | `pk` proxies a message, then edits the proxy | Edit | Embed shows Original Author, System Id, Member Id, and the original account's avatar **[auto]** | Edited entry |
 
 Automated in `MessageLogEventsTests` (`Edit_*`, `Edits_TheLogDoesNotTrack_AreIgnored`, `ALogChannelTheBotCannotPostIn_IsReportedToTheGuild`,
@@ -216,7 +216,7 @@ written but nothing is downloaded.
 | LOG-97 | none | Delete one of the bot's log posts by hand | Nothing logged **[auto]** | No row |
 | LOG-98 | Message not in the bot's cache (restart the bot after posting) | Delete | Still logged with the stored author **[auto]** | Deleted entry |
 | LOG-99 | `pk` sends a message PluralKit proxies | Watch `#messagelog` | The original's delete is not logged; deleting the proxy later logs Original Author, System Id, Member Id. If `pk`'s PluralKit member was deleted, PluralKit sends no ids: the original's delete is still not logged, and nothing is linked (Q37) **[auto]** | `ProxiedMessageLink` row |
-| LOG-100 | Delete log `#private` | Delete | `#modlog` "I could not post in #private." | Deleted entry **[auto]** `MessageEventEdgeTests.ADeleteLogTheBotCannotPostIn_IsReported` |
+| LOG-100 | Delete log `#private` | Delete | `#modlog` "I can't post the delete log in #private.", and the issue is recorded in `GuildIssues` | Deleted entry **[auto]** `MessageEventEdgeTests.ADeleteLogTheBotCannotPostIn_IsReported` |
 | LOG-101 | MessageLog disabled | Delete a saved message | Nothing **[auto]** | No row |
 
 Automated in `MessageLogEventsTests` (`Delete_*`, `DeletedByModeratorEntry_KeepsItsModerator`, `AfterALogPostTimesOut_LaterLogsAreStillPosted`)
@@ -240,7 +240,7 @@ a list of links. Names are escaped, so a username can't change the formatting. T
 | LOG-112 | None of the purged messages were saved | Purge | Nothing posted | No rows **[auto]** `MessageEventEdgeTests.BulkDelete_OfOnlyUnsavedMessages_PostsNothing` |
 | LOG-113 | A purged message had an attachment | Purge | Dump has an "Attachments:" line with the URL | Deleted entries **[auto]** `MessageEventEdgeTests.BulkDelete_DumpListsTheAttachments` |
 | LOG-114 | Bulk delete log off | Purge | Nothing posted | Deleted entries written **[auto]** `MessageEventEdgeTests.WithTheBulkDeleteLogOff_TheDeletesAreRecorded_ButNotPosted` |
-| LOG-115 | Bulk delete log `#noembed` (Attach Files removed after Set) | Purge | Post fails; `#modlog` report "I could not post in #noembed." if Discord answers 403 | Deleted entries written **[auto]** `MessageEventEdgeTests.ABulkDeleteLogThatDiscordRefuses_IsReported` |
+| LOG-115 | Bulk delete log `#noembed` (Attach Files removed after Set) | Purge | Post fails; `#modlog` report "I can't post the bulk delete log in #noembed." if Discord answers 403 | Deleted entries written **[auto]** `MessageEventEdgeTests.ABulkDeleteLogThatDiscordRefuses_IsReported` |
 | LOG-116 | MessageLog disabled | Purge | Nothing | No rows **[auto]** `MessageEventEdgeTests.WithTheMessageLogOff_ABulkDeleteIsIgnored` |
 
 Automated in `MessageLogEventsTests` (`BulkDelete_IsRecorded_AndLoggedWithADump`, `BulkDelete_DumpNamesTheAuthors_InMessageOrder`).
@@ -289,7 +289,7 @@ has Name, Created, Joined and "Roles[n]" (split over fields when long), in red. 
 | LOG-148 | none | `mod` kicks `user2` | "User Left" (no kick marker) **[auto]** `UserLogEventGapTests.LOG148_AKick_IsLoggedAsAPlainLeave` | none |
 | LOG-149 | Join log off | `user2` joins | Nothing posted **[auto]** `UserLogEventGapTests.LOG149_WithTheJoinLogOff_AJoinPostsNothing` | none |
 | LOG-150 | UserLog disabled | Join and leave | Nothing **[auto]** | none |
-| LOG-151 | Join log `#private` | Join | `#modlog` "I could not post in #private." **[auto]** `UserLogEventGapTests.LOG151_AJoinLogTheBotCannotPostIn_IsReportedInTheModLog` | none |
+| LOG-151 | Join log `#private` | Join | `#modlog` "I can't post the join log in #private." **[auto]** `UserLogEventGapTests.LOG151_AJoinLogTheBotCannotPostIn_IsReportedInTheModLog` | none |
 
 Automated in `UserLogTests` (`Join_IsLogged_WithTheInviteUnknown`, `Leave_*`, `WithTheUserLogOff_NothingIsLogged`) and
 `GuildSyncAndInviteTests` (`AJoin_ShowsTheInviteThatWasUsed`, `AJoin_WithASingleUseInvite_CountsTheUse`).

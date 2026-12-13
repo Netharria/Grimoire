@@ -99,7 +99,8 @@ public sealed partial class GuildLogPublisher(
                 break;
             case Fin<MessageId>.Fail(Forbidden refused):
                 LogPostRefused(this._logger, message.Guild, message.Type, refused.Message);
-                this.Report(GuildIssueCatalog.CannotSendInChannel(message.Guild, logChannel), cancellationToken);
+                this.Report(GuildIssueCatalog.LogChannelCannotPost(message.Guild, message.Type, logChannel),
+                    cancellationToken);
                 break;
             case Fin<MessageId>.Fail(var error) when cancellationToken.IsCancellationRequested:
                 LogShutdown(this._logger, message.Guild, message.Type, error.Message);

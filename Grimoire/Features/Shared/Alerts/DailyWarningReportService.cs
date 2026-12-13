@@ -5,6 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -39,6 +42,7 @@ public sealed class DailyWarningReportService(
             .CreateDbContextAsync(cancellationToken);
 
         await AlertOccurrenceStore.DeleteOlderThanAsync(db, now - _retention, cancellationToken);
+        await PruneGuildIssuesAsync(serviceProvider, now, cancellationToken);
 
         if (channels.ConfiguredId(AlertSeverity.Warning) is null)
         {
@@ -57,5 +61,16 @@ public sealed class DailyWarningReportService(
         }
 
         this._lastReportDate = today;
+    }
+
+    /// <summary>Deletes the guild issues last seen more than a week ago.</summary>
+    private static async Task PruneGuildIssuesAsync(IServiceProvider serviceProvider, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var sql = GuildIssueSql.Prune(now - GuildIssueSql.Kept);
+        using var linkedEnvIO = LinkedEnvIO.To(cancellationToken);
+        await DbCalls.Run(serviceProvider.GetRequiredService<IDatabaseIO>(),
+                serviceProvider.GetRequiredService<ITelemetryIO>(), sql, db => db.Execute(sql))
+            .RunAsync(linkedEnvIO.Env);
     }
 }

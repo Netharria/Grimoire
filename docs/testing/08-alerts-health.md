@@ -138,9 +138,16 @@ not automated.
 A setup problem is something only the guild's moderators can fix. Each report logs a warning ("Guild {GuildId} has a
 setup problem: {Code}") and sends a `GuildIssue` warning alert every time. It is posted to the guild's Moderation log
 at most once a day per guild and code. The post is a yellow embed with author "Setup problem", the description
-`<summary>\n**Suggested fix:** <fix>`, then "This happened N more time(s) since it was last shown." when repeats were
-held back. The footer is "Shown at most once a day for each problem. Run /Diagnostics Check to review mutes and
-locks."
+`<summary>\n<fix line>`, then "This happened N more time(s) since it was last shown." when repeats were held back.
+The fix line says who fixes it (spec 3.8c, UX 9): "**Fix:** run `/Diagnostics Fix`, which can likely do this for you.
+If it can't, it'll say what's left, or do it by hand: <fix>" for a channel permission Fix repairs, otherwise
+"**Fix (by hand):** <fix>". The footer is "Shown at most once a day for each problem. /Diagnostics Check lists every
+problem; /Diagnostics Fix fixes what I can."
+
+Every report is also recorded for the guild in the `GuildIssues` table (one row per guild and code: the newest
+summary and fix, how to recheck it, first and last time, count), whether or not it's posted. Rows last seen more than
+seven days ago are pruned with the daily warning report. A failed record is logged as an error ("Could not record
+setup problem …; posting it anyway") and the post still goes out.
 
 All guild logs go through one queue (`GuildLog`, 1024 messages; senders wait when it's full). `GuildLogPublisher`
 skips a message when the log type's module is off or its channel is unset. The Moderation log belongs to the General
@@ -151,10 +158,11 @@ The codes, and where they come from:
 | Code | Summary | Raised by | Area |
 |------|---------|-----------|------|
 | `bot-missing-permissions:<command>` | "Discord refused `<command>`: I do not have permission to do that." | Any command Discord refuses with 403 | 02 |
-| `leveling.reward-roles-forbidden` | "I could not give the level reward roles <roles>." | `GainUserXp` | 06 |
+| `leveling.reward-roles-forbidden` | "I could not give these level reward roles:" then one line per role with its reason (no Manage Roles, managed by an integration, at or above my highest role) | `GainUserXp` | 06 |
 | `leveling.reward-roles-deleted:<ids>` | "These level rewards were removed because their roles were deleted:" | `GainUserXp` | 06 |
-| `channel.cannot-send:<id>` | "I could not post in <#id>." | `GuildLogPublisher`, `TextCustomCommandProcessor` | here, 07 |
-| `log.channel-missing:<type>` | "The <type> log is set to <#id>, which no longer exists, so those logs are lost." | `GuildLogPublisher` | here |
+| `channel.cannot-send:<id>` | "I could not post in <#id>." | `TextCustomCommandProcessor` | 07 |
+| `log.cannot-post:<type>` | "I can't post the <log> in <#id>." Fix: what the log needs (View Channel, Send Messages, Embed Links, and Attach Files for the delete, bulk delete and avatar logs), or another channel with the log's command | `GuildLogPublisher` | here |
+| `log.channel-missing:<type>` | "The <log> is set to a channel that no longer exists (<#id>), so those logs are lost." Fix: "Choose another channel with `<command>`, or turn that log off." | `GuildLogPublisher` | here |
 | `lock.cannot-unlock:<id>` | "I could not unlock <#id>. It is still locked, and I will keep retrying." | `LockBackgroundTasks` | 02 |
 | `mute.cannot-unmute:<id>` | "I could not remove the mute role from <@id> when their mute ended. I will try again for about 15 minutes, then leave it for you to remove by hand." | `MuteProcessor` | 02 |
 | `mute.cannot-mute:<id>` | "I could not give the mute role to <@id>. Their mute is recorded, and I will keep trying until it ends." | `MuteProcessor`, the rejoin handler | 02 |
@@ -163,7 +171,7 @@ The codes, and where they come from:
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| ALRT-40 | Bot lacks View Audit Log in Test-A | `admin` revokes an invite | `#modlog` gets "Setup problem": "I cannot read the audit log, so I cannot tell who deleted messages or banned members outside my commands.\n**Suggested fix:** Give my role the **View Audit Log** permission." with the footer above | Warning log "Guild <id> has a setup problem: audit-log.forbidden". A `GuildIssue` warning (ALRT-20) |
+| ALRT-40 | Bot lacks View Audit Log in Test-A | `admin` revokes an invite | `#modlog` gets "Setup problem": "I cannot read the audit log, so I cannot tell who deleted messages or banned members outside my commands.\n**Fix (by hand):** Give my role the **View Audit Log** permission." with the footer above | Warning log "Guild <id> has a setup problem: audit-log.forbidden". A `GuildIssue` warning (ALRT-20) |
 | ALRT-41 | ALRT-40 done | Revoke two more invites **[auto]** `GuildIssueThrottleTests.RepeatsTheSameDay_AreNotPosted_ButAreCounted` | No new post | Two more warning logs. The row's `Count` goes up after the flush |
 | ALRT-42 | ALRT-41 done | Wait a day and revoke another (or automated only) | Posted again, ending "This happened 2 more time(s) since it was last shown." | none |
 | ALRT-43 | ALRT-40 done | Trigger a different issue the same day, for example `/Lock` with Manage Channels removed | Its own "Setup problem" post ("Discord refused `Lock`: ...") as well as the command's reply | none |
@@ -171,8 +179,8 @@ The codes, and where they come from:
 | ALRT-45 | ALRT-40 done | Restart the bot, repeat ALRT-40 | Posted again at once, with no repeat count: the throttle starts empty | none |
 | ALRT-46 | Mod log unset in Test-A | Repeat ALRT-40 **[auto]** `GuildIssueThrottleTests.WithoutAModLog_NothingIsPosted_ButTheProblemIsLoggedAndCounted` | Nothing posted | Warning log only |
 | ALRT-47 | ALRT-46 done | Set the mod log to `#modlog`, repeat ALRT-40 the same day **[auto]** `GuildIssueThrottleTests.AProblemWithNowhereToGo_IsShownOnceAModLogIsSet` (skipped, KI-96) | **Expected:** the problem is shown now that there is a log. **Actual:** nothing, until a day after ALRT-46: the throttle counted the post that had nowhere to go (observation 6) | Warning log |
-| ALRT-48 | MessageEdited log set to a channel, then that channel deleted | `user1` edits a logged message | `#modlog` gets "Setup problem": "The MessageEdited log is set to <#id>, which no longer exists, so those logs are lost.\n**Suggested fix:** Set a new channel for it, or turn that log off." | The edit log is lost |
-| ALRT-49 | MessageEdited log set to `#private` (bot can see but not send, or can't see) | `user1` edits a logged message | `#modlog` gets "Setup problem": "I could not post in <#private>." with "Give my role **View Channel** and **Send Messages** in that channel, and check its permission overwrites." | Error log "Failed to process guild log. GuildId=..., GuildLogType=MessageEdited" |
+| ALRT-48 | MessageEdited log set to a channel, then that channel deleted | `user1` edits a logged message | `#modlog` gets "Setup problem": "The edit log is set to a channel that no longer exists (<#id>), so those logs are lost.\n**Fix (by hand):** Choose another channel with `/Log Message Set`, or turn that log off." | The edit log is lost |
+| ALRT-49 | MessageEdited log set to `#private` (bot can see but not send, or can't see) | `user1` edits a logged message | `#modlog` gets "Setup problem": "I can't post the edit log in <#private>." with "**Fix:** run `/Diagnostics Fix`, which can likely do this for you. If it can't, it'll say what's left, or do it by hand: give my role **View Channel**, **Send Messages** and **Embed Links** in that channel, …" | Error log "Failed to process guild log. GuildId=..., GuildLogType=MessageEdited" |
 | ALRT-50 | Mod log set to `#private` | Trigger any mod log entry, such as `/Warn` | Nothing posted | Error log for the entry, then one more for the "Setup problem" post about `#private`, which also fails. The throttle stops it there. Later entries fail with one error each, and nothing tells the guild except the daily report |
 | ALRT-51 | Mod log channel deleted | Trigger a mod log entry **[auto]** `GuildIssueThrottleTests.ADeletedModLog_IsOnlyInTheDailyReport` | Nothing posted; the guild is not told | `log.channel-missing:Moderation` is reported, its post fails the same way and is then throttled. Only the daily warning report shows it |
 | ALRT-52 | Message Log module off | Edit a logged message | Nothing posted | No error: disabled modules are skipped quietly |

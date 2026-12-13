@@ -158,7 +158,8 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not give the level reward roles <@&{this.Guild.KickerRoleId}>.", StringComparison.Ordinal) == true);
+            $"I could not give these level reward roles:\n- <@&{this.Guild.KickerRoleId}>: I don't have **Manage Roles**.",
+            StringComparison.Ordinal) == true);
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
         this.EarnedLogPosts().ShouldBeEmpty();
     }

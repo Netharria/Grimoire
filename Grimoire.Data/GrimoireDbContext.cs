@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Conventions;
+using Grimoire.Data.Rows;
 
 namespace Grimoire;
 
@@ -26,6 +27,8 @@ public sealed class GrimoireDbContext(DbContextOptions<GrimoireDbContext> option
     public DbSet<CustomCommandRole> CustomCommandsRole { get; init; }
 
     public DbSet<CustomCommandUsage> CustomCommandUsages { get; init; }
+
+    public DbSet<GuildIssueRow> GuildIssues { get; init; }
 
     public DbSet<LeaderboardView> LeaderboardView { get; init; }
 

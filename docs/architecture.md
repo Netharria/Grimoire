@@ -330,6 +330,11 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   `ChannelDeleted`/`RoleDeleted` handlers clean every document of a module that's on, written as the bot, and tell
   the moderators: a guild issue when a log, the user command channel or the mute role must be set again, otherwise a
   line in the moderation log. A module that's off is left alone, as everywhere.
+- **Guild issues are kept per guild** (spec 3.8c, Part B): `GuildIssueReporter` records each issue in `GuildIssues`
+  (one row per guild and code, kept seven days, pruned by the daily warning report) before posting it, with an
+  `IssueCheck` saying how to tell later whether it still holds and an `IssueFix` saying whether `/Diagnostics Fix` can
+  likely fix it. `IssueChecks.StillHolds` rechecks one from the layout and the documents; `RecordedIssues<RT>` reads
+  and clears them for Check and Fix. What a log channel needs is `LogChannelRules`.
 - **Unported callers** use `SettingsModule`, whose document methods are one-line bridges over `ISettingsIO`, so old
   and new code share the cache. The bridge turns a defect (a document that doesn't parse) into `Unavailable` after
   logging it, because the old reply helpers show an error's message; ported code sees the defect.

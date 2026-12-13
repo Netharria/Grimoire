@@ -461,7 +461,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.EditMessage(messageId, this.Guild.User1, this.Channel, "after");
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not post in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
+            $"I can't post the edit log in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
     }
 
     /// <summary>A log channel that was deleted is reported to the guild.</summary>
@@ -475,7 +475,8 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.EditMessage(messageId, this.Guild.User1, this.Channel, "after");
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"The MessageEdited log is set to <#{deletedChannel}>, which no longer exists", StringComparison.Ordinal) == true);
+            $"The edit log is set to a channel that no longer exists (<#{deletedChannel}>)", StringComparison.Ordinal)
+            == true);
     }
 
     private async Task PointLogAtAsync(GuildLogType logType, ulong channelId)

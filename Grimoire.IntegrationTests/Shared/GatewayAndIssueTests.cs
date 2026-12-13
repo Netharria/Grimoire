@@ -59,7 +59,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
 
         var first = await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
         first["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
-        first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}");
+        first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n{GuildIssueReporter.FixLine(issue)}");
         (await this.ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
@@ -70,6 +70,11 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken)).Count.ShouldBe(4);
+        var recorded = await dbContext.GuildIssues.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        recorded.Code.ShouldBe(issue.Code);
+        recorded.Count.ShouldBe(4);
+        recorded.LastSeen.ShouldBeGreaterThan(recorded.FirstSeen);
+        IssueCheckJson.Parse(recorded.Check).ShouldBe(issue.Check);
     }
 
     [Fact]

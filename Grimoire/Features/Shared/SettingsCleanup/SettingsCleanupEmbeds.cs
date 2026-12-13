@@ -22,12 +22,13 @@ public static class SettingsCleanupEmbeds
     [Pure]
     public static GuildIssue Issue(DeletedChannel deleted, Seq<RemovedSetting> removed) =>
         GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Channel.Value, Line(deleted, removed),
-            Fix(removed));
+            Fix(removed), removed);
 
     /// <summary>The guild issue for a deleted role.</summary>
     [Pure]
     public static GuildIssue Issue(DeletedRole deleted, Seq<RemovedSetting> removed) =>
-        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Role.Value, Line(deleted, removed), Fix(removed));
+        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Role.Value, Line(deleted, removed), Fix(removed),
+            removed);
 
     /// <summary>What the deletion removed, describing the channel or thread by what it was set up as.</summary>
     [Pure]

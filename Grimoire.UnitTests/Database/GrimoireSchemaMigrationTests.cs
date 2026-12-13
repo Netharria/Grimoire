@@ -18,7 +18,7 @@ namespace Grimoire.UnitTests.Database;
 public sealed class GrimoireSchemaMigrationTests
 {
     /// <summary>Tables created after main, with bigint ids from the start: they are not converted.</summary>
-    private static readonly string[] _createdAfterMain = ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory"];
+    private static readonly string[] _createdAfterMain = ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory", "GuildIssues"];
 
     private static readonly Type[] _snowflakes =
     [

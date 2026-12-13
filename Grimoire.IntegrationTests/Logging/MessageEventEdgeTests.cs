@@ -7,6 +7,8 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -184,8 +186,19 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.DeleteMessage(messageId, this.Channel);
 
-        await this.WaitForCannotPostReportAsync(this.Guild.Private);
+        var report = await this.WaitForCannotPostReportAsync(GuildLogType.MessageDeleted, this.Guild.Private);
+        report["description"]!.GetValue<string>().ShouldContain(
+            "**Fix:** run `/Diagnostics Fix`, which can likely do this for you.");
         (await this.HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
+        var recorded = await GrimoireTestBot.EventuallyAsync(async () =>
+        {
+            await using var dbContext = database.CreateDbContext();
+            return await dbContext.GuildIssues.AsNoTracking()
+                .Where(issue => issue.GuildId == new GuildId(this.Guild.Id)
+                                && issue.Code == "log.cannot-post:MessageDeleted").ToListAsync();
+        }, issues => issues.Count > 0);
+        recorded.ShouldHaveSingleItem();
+        IssueCheckJson.Parse(recorded[0].Check).ShouldBe(new IssueCheck.LogPostable(GuildLogType.MessageDeleted));
     }
 
     /// <summary>The count is every message purged, not only those the log saved.</summary>
@@ -260,7 +273,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.BulkDeleteMessages(this.Channel, ids);
 
-        await this.WaitForCannotPostReportAsync(this.Channel);
+        await this.WaitForCannotPostReportAsync(GuildLogType.BulkMessageDeleted, this.Channel);
         foreach (var id in ids)
             (await this.HistoryOfAsync<MessageDeletedEntry>(id)).ShouldHaveSingleItem();
     }
@@ -415,9 +428,9 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
         }, saved => saved)).ShouldBeTrue();
 
-    private Task WaitForCannotPostReportAsync(FakeChannel channel)
+    private Task<JsonNode> WaitForCannotPostReportAsync(GuildLogType logType, FakeChannel channel)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not post in {channel.Mention}.", StringComparison.Ordinal) == true);
+            $"I can't post {LogNames.Of(logType)} in {channel.Mention}.", StringComparison.Ordinal) == true);
 
     private Task<JsonNode> WaitForLogAsync(string title, (string Name, string Value)? field = null)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == title

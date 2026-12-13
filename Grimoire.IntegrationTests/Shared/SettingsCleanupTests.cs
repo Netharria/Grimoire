@@ -49,7 +49,7 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
         issue["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
         issue["description"]!.GetValue<string>().ShouldStartWith(
             $"The delete log channel (#{this.Guild.Announcements.Name}) was deleted, so I turned off the delete log.\n"
-            + "**Suggested fix:** Choose another channel with `/Log Message Set`.");
+            + "**Fix (by hand):** Choose another channel with `/Log Message Set`.");
         await using var settingsContext = database.CreateSettingsDbContext();
         var latest = await SettingsRows.LatestDocument(settingsContext, this.GuildId, SettingsDocument.MessageLog,
             TestContext.Current.CancellationToken);

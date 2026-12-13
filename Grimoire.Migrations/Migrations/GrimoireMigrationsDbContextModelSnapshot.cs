@@ -23,6 +23,44 @@ namespace Grimoire.Settings.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "fuzzystrmatch");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Grimoire.Data.Rows.GuildIssueRow", b =>
+                {
+                    b.Property<long>("GuildId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Code")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Check")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("FirstSeen")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastSeen")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SuggestedFix")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("GuildId", "Code")
+                        .HasName("PK_GuildIssues");
+
+                    b.HasIndex("LastSeen")
+                        .HasDatabaseName("IX_GuildIssues_LastSeen");
+
+                    b.ToTable("GuildIssues");
+                });
+
             modelBuilder.Entity("Grimoire.Domain.AlertOccurrence", b =>
                 {
                     b.Property<long>("Id")

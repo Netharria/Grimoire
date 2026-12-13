@@ -85,5 +85,9 @@ public static class BotRank
 {
     /// <summary>Discord refuses a role at or above the bot's highest role.</summary>
     [Pure]
-    public static bool CanGive(ActingMembers acting, RoleSnapshot role) => role.Position < acting.Bot.TopRolePosition;
+    public static bool CanGive(ActingMembers acting, RoleSnapshot role) => CanGive(acting.Bot, role);
+
+    /// <summary>Discord refuses a role at or above the bot's highest role.</summary>
+    [Pure]
+    public static bool CanGive(MemberSnapshot bot, RoleSnapshot role) => role.Position < bot.TopRolePosition;
 }

@@ -194,7 +194,8 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not give the level reward roles <@&{this.Guild.HigherRoleId}>.", StringComparison.Ordinal) == true);
+            $"I could not give these level reward roles:\n- <@&{this.Guild.HigherRoleId}> is at or above my highest role.",
+            StringComparison.Ordinal) == true);
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.HigherRoleId);
     }
 
@@ -230,7 +231,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         var notice = await this._bot.WaitForModLogEmbedAsync(IsRewardsRemovedIssue);
         notice["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
         notice["description"]!.GetValue<string>().ShouldStartWith(
-            $"These level rewards were removed because their roles were deleted:\n**Level 50:** role `{doomed}`\n**Suggested fix:** ");
+            $"These level rewards were removed because their roles were deleted:\n**Level 50:** role `{doomed}`\n**Fix (by hand):** ");
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.User1.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
 
@@ -301,7 +302,8 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.User1.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.Contains(
-            $"I could not give the level reward roles <@&{this.Guild.HigherRoleId}>.", StringComparison.Ordinal) == true);
+            $"I could not give these level reward roles:\n- <@&{this.Guild.HigherRoleId}> is at or above my highest role.",
+            StringComparison.Ordinal) == true);
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([this.Guild.KickerRoleId]);
     }
 

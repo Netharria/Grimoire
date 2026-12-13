@@ -185,7 +185,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.MemberJoins(this.Guild.User1);
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not post in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
+            $"I can't post the join log in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
     }
 
     /// <summary>Clearing a nickname logs Before "Uno", After "`None`", and stores a row with no nickname.</summary>
@@ -287,7 +287,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.UpdateProfile(this.Guild.User1, avatarHash: hash);
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not post in {this.Guild.General.Mention}.", StringComparison.Ordinal) == true);
+            $"I can't post the avatar log in {this.Guild.General.Mention}.", StringComparison.Ordinal) == true);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Avatars.Where(row => row.UserId == new UserId(this.Guild.User1.Id)).ToListAsync(Token))
             .ShouldContain(row => row.FileName.Value.Contains(hash));

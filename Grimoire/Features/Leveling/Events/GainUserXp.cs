@@ -9,6 +9,7 @@ using DSharpPlus.Exceptions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
@@ -133,7 +134,7 @@ public sealed partial class GainUserXp(
             return;
 
         List<RewardEntry> granted = [];
-        List<RoleId> refused = [];
+        List<(RoleId Role, RewardRefusal Reason)> refused = [];
         foreach (var reward in newRewards)
         {
             if (await guild.GetRoleOrDefaultAsync(reward.RoleId) is not { } role)
@@ -145,12 +146,13 @@ public sealed partial class GainUserXp(
             }
             catch (UnauthorizedException)
             {
-                refused.Add(reward.RoleId);
+                refused.Add((reward.RoleId, RewardRefusals.Of(MemberSnapshot.From(guild.CurrentMember),
+                    RoleSnapshot.From(guildId, role))));
             }
         }
 
         if (refused.Count > 0)
-            await issueReporter.ReportAsync(GuildIssueCatalog.RewardRolesNotGrantable(guildId, refused), cancellationToken);
+            await issueReporter.ReportAsync(GuildIssueCatalog.RewardRolesNotGrantable(guildId, toSeq(refused)), cancellationToken);
 
         if (granted.Count == 0)
             return;
