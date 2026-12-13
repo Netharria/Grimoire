@@ -226,9 +226,10 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.BulkDeleteMessages(this.Channel, withFile, plain);
 
         var dump = (await this.WaitForBulkLogAsync()).Files.ShouldHaveSingleItem().Value;
-        dump.ShouldContain($"Id: {withFile}\nContent: see file\nAttachments: https://cdn.discordapp.com/attachments/{this.Channel.Id}/");
+        dump.ShouldContain(
+            $"message `{withFile}`\n\n```\nsee file\n```\n\nAttachments:\n\n- <https://cdn.discordapp.com/attachments/{this.Channel.Id}/");
         dump.ShouldContain("/cat.png?ex=");
-        dump[dump.IndexOf($"Id: {plain}", StringComparison.Ordinal)..].ShouldNotContain("Attachments:");
+        dump[dump.IndexOf($"message `{plain}`", StringComparison.Ordinal)..].ShouldNotContain("Attachments:");
     }
 
     /// <summary>With the bulk delete log off nothing is posted, but each delete is recorded.</summary>
