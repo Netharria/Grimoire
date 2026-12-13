@@ -193,15 +193,14 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .ShouldNotBeNullOrWhiteSpace();
 
     /// <summary>
-    ///     An override on a deleted channel is left out of the list, and its row stays.
+    ///     An override on a channel deleted while the message log was off is left out of the list, and its row stays.
     /// </summary>
     [Fact]
     public async Task ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows()
     {
         await this.OverrideAsync(OverrideSetting.Never, this.Guild.Announcements);
         await this.OverrideAsync(OverrideSetting.Never, this.Guild.General);
-        this._bot.DeleteChannel(this.Guild.Announcements);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.MessageLog);
 
         (await this.MessageAsync(SlashOption.Subcommand("view_overrides"))).Description
             .ShouldBe($"{this.Guild.General.Mention} - Never Log");

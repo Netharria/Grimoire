@@ -43,6 +43,7 @@ using Grimoire.Features.Shared.Events;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.PluralKit;
+using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional;
 using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Telemetry;
@@ -126,7 +127,8 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<MuteEventHandlers>()
                         .AddEventHandlers<ThreadLockEvents>()
                         .AddEventHandlers<SpamEvents>()
-                        .AddEventHandlers<IgnoredRoleDeletedHandler>()
+                        .AddEventHandlers<ChannelDeletedHandler>()
+                        .AddEventHandlers<RoleDeletedHandler>()
                         .AddEventHandlers<GatewayEvents>()
                         .AddEventHandlers<GuildAdded>()
                         .AddEventHandlers<InviteEvents>()

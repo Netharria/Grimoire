@@ -208,7 +208,13 @@ public enum Counter
     ///     <c>grimoire.moderation.diagnostics.fix.writes</c>: an overwrite <c>/Diagnostics Fix</c> wrote or meant to,
     ///     by its kind and outcome.
     /// </summary>
-    DiagnosticsFixWrites
+    DiagnosticsFixWrites,
+
+    /// <summary>
+    ///     <c>grimoire.settings.cleanup</c>: a setting removed because the channel, thread or role it named was
+    ///     deleted, by the setting and what was deleted.
+    /// </summary>
+    SettingsCleanup
 }
 
 /// <summary>
@@ -301,6 +307,9 @@ public static class TelemetryNames
     public const string MutesCreateSaved = "grimoire.mutes.create.saved";
     public const string ProgressStep = "grimoire.progress.step";
     public const string ProgressShown = "grimoire.progress.shown";
+    public const string SettingsCleanupRemoved = "grimoire.settings.cleanup.removed";
+    public const string SettingsCleanupSetting = "grimoire.settings.cleanup.setting";
+    public const string SettingsCleanupTrigger = "grimoire.settings.cleanup.trigger";
     public const string OutboxKind = "grimoire.outbox.kind";
     public const string OutboxPhase = "grimoire.outbox.phase";
     public const string OutboxFailure = "grimoire.outbox.failure";
@@ -340,6 +349,7 @@ public static class TelemetryNames
     public const string DiagnosticsFindings = "grimoire.moderation.diagnostics.findings";
     public const string DiagnosticsFixWrites = "grimoire.moderation.diagnostics.fix.writes";
     public const string OutboxDue = "grimoire.outbox.due";
+    public const string SettingsCleanup = "grimoire.settings.cleanup";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

@@ -112,11 +112,6 @@ public static class DiagnosticsEmbeds
         GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
             $"<@{call.Acting.Moderator.Value}>: {changed}", GrimoireColor.DarkPurple);
 
-    /// <summary>The mod log line when Discord deletes an ignored role.</summary>
-    [Pure]
-    public static string RoleDeleted(RoleId role, string name) =>
-        $"The role **{name}** (`{role.Value}`) was deleted, so it is no longer ignored by the diagnostics.";
-
     /// <summary>
     ///     The ignore list as embed fields: Roles, then Members, each split between mentions into "(continued)"
     ///     fields, and the fields split into as many pages as they need.

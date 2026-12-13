@@ -253,8 +253,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     When the bot can't give the mute role (no Manage Roles, the role above the bot, or the role deleted), nothing
-    ///     is recorded and the mod log is told why. The role is granted before the sin and the mute are saved, so the
+    ///     When the bot can't give the mute role (no Manage Roles, the role above the bot, or the role deleted while
+    ///     Moderation was off, so the setting still names it), nothing is recorded and the mod log is told why. The role is granted before the sin and the mute are saved, so the
     ///     expiry task never "unmutes" a member who was never muted.
     /// </summary>
     [Theory]
@@ -270,8 +270,10 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
             await this.UseMuteRoleAsync(this._bot.Rest.CreateRole("Muted above", position: FakeGuild.RoleAboveTheBot));
         else
         {
+            await this._bot.SetModuleAsync(Module.Moderation, false);
             this._bot.Rest.DeleteRole(this._muteRoleId);
             await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+            await this._bot.SetModuleAsync(Module.Moderation, true);
         }
 
         await this.SpamAsync(this.Guild.User1, this.Guild.General);

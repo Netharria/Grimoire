@@ -323,6 +323,13 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   events and workers read a module's documents with `Settings<RT>.WhenEnabled<T>`, which never loads a disabled
   module's document (C13). The thread lock set (until 3.5) uses the same cache. The unnamed `HybridCache` is left to
   the spam tracker and the audit log parser until 3.7 and 3.10.
+- **What settings point at** (spec 3.8c): every setting that names a channel or role is declared once, in
+  `Features/Shared/SettingsCleanup/SettingReferences.cs`: `SettingReferences.Of` lists them as `SettingReference`s,
+  and `Cleanup.WithoutChannel`/`WithoutRole` take a deleted id off each document. A new setting that names a channel
+  or role goes there; a reflection test fails until it does. When Discord deletes a channel, thread or role, the
+  `ChannelDeleted`/`RoleDeleted` handlers clean every document of a module that's on, written as the bot, and tell
+  the moderators: a guild issue when a log, the user command channel or the mute role must be set again, otherwise a
+  line in the moderation log. A module that's off is left alone, as everywhere.
 - **Unported callers** use `SettingsModule`, whose document methods are one-line bridges over `ISettingsIO`, so old
   and new code share the cache. The bridge turns a defect (a document that doesn't parse) into `Unavailable` after
   logging it, because the old reply helpers show an error's message; ported code sees the defect.

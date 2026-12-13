@@ -323,6 +323,18 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     /// <summary>
+    ///     Deletes a channel while <paramref name="module" /> is off, then turns it back on: the cleanup on delete leaves
+    ///     that module's settings naming the channel, as after a deletion the bot missed.
+    /// </summary>
+    public async Task DeleteChannelWhileOffAsync(FakeChannel channel, Module module)
+    {
+        await this.SetModuleAsync(module, false);
+        this.DeleteChannel(channel);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this.SetModuleAsync(module, true);
+    }
+
+    /// <summary>
     ///     The bot is kicked from a guild, or the guild is deleted, and the gateway sends <c>GUILD_DELETE</c> without
     ///     <c>unavailable</c>, which is how Discord tells a removal from an outage. Sending <c>GUILD_CREATE</c> again
     ///     afterwards adds the bot back.

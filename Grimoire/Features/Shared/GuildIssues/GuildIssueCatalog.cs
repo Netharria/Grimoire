@@ -77,6 +77,13 @@ public static class GuildIssueCatalog
                 .Select(reward => $"**Level {reward.RewardLevel}:** role `{reward.RoleId}`")),
             "Nothing else needs fixing. To keep rewarding these levels, create new roles and add them with `/Rewards Add`.");
 
+    /// <summary>
+    ///     A deleted channel, thread or role took settings with it that must be set again. The code names what was
+    ///     deleted, so each deletion is shown.
+    /// </summary>
+    public static GuildIssue SettingsRemoved(GuildId guildId, ulong deletedId, string summary, string fix)
+        => new(guildId, $"settings.removed:{deletedId}", summary, fix);
+
     public static GuildIssue CannotSendInChannel(GuildId guildId, ChannelId channelId)
         => new(guildId, $"channel.cannot-send:{channelId}",
             $"I could not post in <#{channelId}>.",

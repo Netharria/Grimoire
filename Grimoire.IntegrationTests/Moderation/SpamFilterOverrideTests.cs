@@ -171,7 +171,9 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>A deleted channel's override is left out of View, but its row stays.</summary>
+    /// <summary>
+    ///     An override on a channel deleted while the spam filter was off is left out of View, but its row stays.
+    /// </summary>
     [Fact]
     public async Task View_LeavesOutADeletedChannel_ButKeepsItsRow()
     {
@@ -179,8 +181,7 @@ public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsy
         await this.OverrideAsync(SpamFilterOverrideSetting.Always, this.Guild.Forum);
         (await this.ViewAsync()).Description.ShouldNotBeNull().ShouldContain($"{this.Guild.Announcements.Mention} - Never Filter");
 
-        this._bot.DeleteChannel(this.Guild.Announcements);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.AntiSpam);
 
         var description = (await this.ViewAsync()).Description.ShouldNotBeNull();
         description.ShouldContain($"{this.Guild.Forum.Mention} - Always Filter");

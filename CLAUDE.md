@@ -166,7 +166,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
 - **Settings (section 3.1)**: ported code reads guild settings through `Settings<RT>`: `Read<T>`, `IsEnabled`,
   `WhenEnabled<T>` (a module's documents, in events and workers; it never loads a disabled module's document),
   `Update<T>` (a pure change; `Write<T>.Unchanged` carries no wording, the command words it, DD-10) and `History<T>`.
-  Never `SettingsModule`. Each document is cached for an hour in the `Settings` FusionCache, with fail-safe for a day
+  Never `SettingsModule`. A setting that names a channel or role is declared in `SettingReferences` and `Cleanup`
+  (`Features/Shared/SettingsCleanup`), which clear it when Discord deletes that channel or role (spec 3.8c).
+  Each document is cached for an hour in the `Settings` FusionCache, with fail-safe for a day
   during an outage; a write stores what it wrote (write-through). See `docs/architecture.md` section 5.
 - **Telemetry (section 1.6)**: OpenTelemetry through `ITelemetryIO`/`Telemetry<RT>`. The boundaries open root
   spans; every `Db`, `Discord` and `PluralKit` call is a child span, with retries as events, so features get spans

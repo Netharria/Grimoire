@@ -213,8 +213,8 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     /// <summary>
-    ///     A reward whose role was deleted is removed, recorded as removed by the bot, and reported once as a
-    ///     setup problem. That happens even when nobody has reached its level yet, and the other rewards are still
+    ///     A reward whose role was deleted while Leveling was off is removed at the next XP gain, recorded as removed by
+    ///     the bot, and reported once as a setup problem. That happens even when nobody has reached its level yet, and the other rewards are still
     ///     granted.
     /// </summary>
     [Fact]
@@ -224,8 +224,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         var doomed = this._bot.Rest.CreateRole("doomed");
         await this.AddRewardAsync(doomed, 50, null);
         await this.AddRewardAsync(this.Guild.KickerRoleId, 2, null);
-        this._bot.Rest.DeleteRole(doomed);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this.DeleteRoleWhileLevelingIsOffAsync(doomed);
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
 
@@ -243,15 +242,16 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
             TestContext.Current.CancellationToken))!.SetBy.ShouldBe(new ModeratorId(this.Guild.Bot.Id));
     }
 
-    /// <summary>Once removed, the reward for a deleted role isn't removed or reported again.</summary>
+    /// <summary>
+    ///     Once removed, the reward for a role deleted while Leveling was off isn't removed or reported again.
+    /// </summary>
     [Fact]
     public async Task ARewardForADeletedRole_IsOnlyRemovedOnce()
     {
         await this.SetAmountAsync(15);
         var doomed = this._bot.Rest.CreateRole("doomed");
         await this.AddRewardAsync(doomed, 50, null);
-        this._bot.Rest.DeleteRole(doomed);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this.DeleteRoleWhileLevelingIsOffAsync(doomed);
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
         await this._bot.WaitForModLogEmbedAsync(IsRewardsRemovedIssue);
@@ -316,16 +316,14 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.SetAmountAsync(15);
         var first = this._bot.Rest.CreateRole("first");
         await this.AddRewardAsync(first, 50, null);
-        this._bot.Rest.DeleteRole(first);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this.DeleteRoleWhileLevelingIsOffAsync(first);
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
         await this._bot.WaitForModLogEmbedAsync(embed => IsRewardsRemovedIssue(embed)
                                                          && embed["description"]!.GetValue<string>().Contains($"`{first}`", StringComparison.Ordinal));
 
         var second = this._bot.Rest.CreateRole("second");
         await this.AddRewardAsync(second, 60, null);
-        this._bot.Rest.DeleteRole(second);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this.DeleteRoleWhileLevelingIsOffAsync(second);
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
 
         await this._bot.WaitForModLogEmbedAsync(embed => IsRewardsRemovedIssue(embed)
@@ -354,4 +352,15 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsLevelLogPost(request)
                                                                && request.Json?["embeds"]?[0]?["description"]?.ToString()
                                                                    .Contains(text, StringComparison.Ordinal) == true, window);
+
+    /// <summary>
+    ///     Deletes the role while Leveling is off, so the cleanup on delete leaves its reward, then turns Leveling on.
+    /// </summary>
+    private async Task DeleteRoleWhileLevelingIsOffAsync(ulong role)
+    {
+        await this._bot.SetModuleAsync(Module.Leveling, false);
+        this._bot.Rest.DeleteRole(role);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SetModuleAsync(Module.Leveling, true);
+    }
 }

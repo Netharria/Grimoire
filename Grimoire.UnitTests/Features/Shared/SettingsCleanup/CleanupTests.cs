@@ -1,0 +1,108 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.Shared.SettingsCleanup;
+using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Enums;
+using LanguageExt;
+
+namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
+
+public sealed class CleanupTests
+{
+    private static readonly ChannelId Deleted = new(1);
+    private static readonly ChannelId Kept = new(2);
+    private static readonly RoleId Gone = new(3);
+    private static readonly RoleId Stays = new(4);
+
+    [Fact]
+    public void Every_log_on_the_channel_goes_and_the_others_stay()
+    {
+        var (document, removed) = Cleanup.WithoutChannel(
+            new MessageLogConfig { DeleteLogChannel = Deleted, EditLogChannel = Deleted, BulkDeleteLogChannel = Kept },
+            Deleted);
+
+        document.ShouldBe(new MessageLogConfig { BulkDeleteLogChannel = Kept });
+        removed.ShouldBe([new RemovedSetting.Log(GuildLogType.MessageDeleted),
+            new RemovedSetting.Log(GuildLogType.MessageEdited)]);
+    }
+
+    [Fact]
+    public void The_moderation_log_and_the_user_command_channel_both_go()
+    {
+        var (document, removed) = Cleanup.WithoutChannel(
+            new GeneralConfig { ModerationLogChannel = Deleted, UserCommandChannel = Deleted }, Deleted);
+
+        document.ShouldBe(GeneralConfig.Empty);
+        removed.ShouldBe([new RemovedSetting.Log(GuildLogType.Moderation), new RemovedSetting.UserCommandChannel()]);
+    }
+
+    [Fact]
+    public void A_document_that_does_not_name_it_comes_back_the_same()
+    {
+        var general = new GeneralConfig { ModerationLogChannel = Kept, UserCommandChannel = Kept };
+        Cleanup.WithoutChannel(general, Deleted).ShouldBe((general, Seq<RemovedSetting>()));
+
+        var moderation = new ModerationConfig { MuteRole = Stays };
+        Cleanup.WithoutRole(moderation, Gone).ShouldBe((moderation, Seq<RemovedSetting>()));
+
+        var rewards = LevelRewards.Empty.Set(new RewardEntry(Stays, 5, null)).Document;
+        Cleanup.WithoutRole(rewards, Gone).ShouldBe((rewards, Seq<RemovedSetting>()));
+    }
+
+    [Fact]
+    public void A_reward_reports_its_level()
+    {
+        var rewards = LevelRewards.Empty.Set(new RewardEntry(Gone, 20, null)).Document
+            .Set(new RewardEntry(Stays, 5, null)).Document;
+
+        var (document, removed) = Cleanup.WithoutRole(rewards, Gone);
+
+        document.Roles.Keys.ShouldBe([Stays]);
+        removed.ShouldBe([new RemovedSetting.Reward(20)]);
+    }
+
+    [Fact]
+    public void Members_never_go()
+    {
+        var exclusions = XpExclusions.Empty.Add([new XpTarget.Member(new UserId(Gone.Value)),
+            new XpTarget.Role(Gone)]).Document;
+        var ignores = DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Member(new UserId(Gone.Value)),
+            new DiagnosticsTarget.Role(Gone)]).Document;
+
+        Cleanup.WithoutRole(exclusions, Gone).Document.Members.ShouldBe([new UserId(Gone.Value)]);
+        Cleanup.WithoutRole(ignores, Gone).Document.Members.ShouldBe([new UserId(Gone.Value)]);
+        Cleanup.WithoutChannel(exclusions, new ChannelId(Gone.Value)).Document.ShouldBe(exclusions);
+    }
+
+    [Fact]
+    public void Only_logs_the_user_command_channel_and_the_mute_role_need_setting_again()
+    {
+        new RemovedSetting.Log(GuildLogType.Leveling).NeedsSettingAgain.ShouldBeTrue();
+        new RemovedSetting.UserCommandChannel().NeedsSettingAgain.ShouldBeTrue();
+        new RemovedSetting.MuteRole().NeedsSettingAgain.ShouldBeTrue();
+        new RemovedSetting.Reward(5).NeedsSettingAgain.ShouldBeFalse();
+        Enum.GetValues<SettingsCollection>().ShouldAllBe(collection =>
+            !new RemovedSetting.Entry(collection).NeedsSettingAgain);
+    }
+
+    [Fact]
+    public void The_log_order_holds_every_log_once()
+        => SettingReferences.LogOrder.Order().ShouldBe(Enum.GetValues<GuildLogType>().Order());
+
+    [Fact]
+    public void Each_setting_is_tagged()
+        => Seq<RemovedSetting>(new RemovedSetting.Log(GuildLogType.Leveling), new RemovedSetting.UserCommandChannel(),
+                new RemovedSetting.MuteRole(), new RemovedSetting.Reward(1),
+                new RemovedSetting.Entry(SettingsCollection.MessageLogOverrides),
+                new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides),
+                new RemovedSetting.Entry(SettingsCollection.XpExclusions),
+                new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores))
+            .Map(SettingsCleanupTelemetry.SettingOf)
+            .ShouldBe(["log", "user_command_channel", "mute_role", "reward", "message_log_override",
+                "spam_filter_override", "xp_exclusion", "diagnostics_ignore"]);
+}

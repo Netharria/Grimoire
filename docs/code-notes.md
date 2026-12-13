@@ -1281,9 +1281,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   Ignore` only as a class nested in `DiagnosticsCommands`, and a partial class can't span namespaces (OQ-11, owner).
 - Add or Remove that changes nothing is a public yellow reply, not a refusal: a write that changed nothing is a
   success under the runner (DD-10, UX 4).
-- `IgnoredRoleDeleted` exists because a deleted role can't be picked in `/Diagnostics Ignore Remove` (KI-62). It
-  writes as the bot because a settings version needs a who (spec 2.5), and does nothing while Moderation is off (OQ-7);
-  View leaves deleted roles out either way (UX 6).
+- A role deleted in Discord comes off the ignore list through the settings cleanup (`Shared/SettingsCleanup/`, spec
+  3.8c), because a deleted role can't be picked in `/Diagnostics Ignore Remove` (KI-62). View leaves deleted roles out
+  either way (UX 6).
 - The ignore list view's paging is KI-62. Mentions never contain a line break, so packing them as lines and joining
   with spaces keeps each whole.
 - Without View Channel the channel is hidden, and Discord grants nothing else in it (`EffectivePermissions`).
@@ -1704,6 +1704,26 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   channel ("send a message in <#1>"); the rest get it added.
 - `RewardsForDeletedRolesRemoved` can't repeat: each reward is only removed once.
 - The lock issues come from spec 3.5; the spam filter's delete issue from spec 3.7, UX 5.
+
+#### Settings cleanup (`Grimoire/Features/Shared/SettingsCleanup/`)
+
+- Spec 3.8c, Part A. A channel, thread or role Discord deletes comes off every setting of a module that's on, written
+  as the bot (a settings version needs a who, spec 2.5).
+- **A module that's off isn't cleaned** (owner, 2026-12-13, OQ-1): spec 3.1's rule that an event never reads a disabled
+  module's documents holds. Once the module is on again, `/Diagnostics Check` shows what's left (Part C), and 3.8d's
+  scan removes it. `GainUserXp`'s lazy removal of rewards for deleted roles stays until 3.14 for the same case (OQ-4).
+- Each document is read first (a cache hit as a rule) and written only when it names the deleted id, so a channel no
+  setting names costs no database round trip; `Settings<RT>.Update` always reads the latest version from the database.
+  The cache is write-through, so the read can't miss a setting the bot saved.
+- The pure class is `Cleanup`, not the spec's `SettingsCleanup`: a type named like its own namespace's last segment
+  makes `SettingsCleanup.X` resolve to the namespace from the rest of `Grimoire.Features.Shared`.
+- An issue's text holds no names, only ids and mentions: its summary is also the operator alert's message. So the
+  `SettingsRemoved` issue names a channel or role by id; the plain moderation log line, which isn't an issue, uses the
+  name, as the ignore list's line always did.
+- `SettingReferences.LogOrder` lists the logs as the settings commands do, not in `GuildLogType`'s order.
+- `SettingReferencesTests` compares the documents' members that name a channel or role, found by reflection, with a
+  table of samples, so a new setting fails the test until `SettingReferences.Of` and `Cleanup` cover it. The mute role
+  is the one setting that isn't a reference: Moderation's own diagnostics check it.
 
 #### `GuildIssueReporter` (`Grimoire/Features/Shared/GuildIssues/GuildIssueReporter.cs`)
 

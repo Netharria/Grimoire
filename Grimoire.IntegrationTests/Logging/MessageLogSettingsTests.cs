@@ -110,8 +110,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     public async Task View_WithADeletedChannel_SaysSo()
     {
         await this.SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, this.Guild.Announcements);
-        this._bot.DeleteChannel(this.Guild.Announcements);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.MessageLog);
 
         (await this.MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
             .ShouldContain("**Delete Log:** Deleted Channel");

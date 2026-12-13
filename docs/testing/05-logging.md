@@ -75,7 +75,7 @@ that no longer exists shows "Deleted Channel".
 |----|--------------|--------|-------------------------|-------------------|
 | LOG-15 | Fresh guild | `admin` runs `/Log Message View` | Ephemeral: "**Delete Log:** None", "**Bulk Delete Log:** None", "**Edit Log:** None" **[auto]** | none |
 | LOG-16 | All three set | View | Each line shows its channel mention **[auto]** | none |
-| LOG-17 | Delete log set, then that channel deleted | View | "**Delete Log:** Deleted Channel" **[auto]** | Setting still holds the old id |
+| LOG-17 | Delete log set, then that channel deleted while the message log is off | View | "**Delete Log:** Deleted Channel" **[auto]** | Setting still holds the old id. With the module on, the deletion turns the log off instead and `#modlog` gets a "Setup problem" (spec 3.8c, `SettingsCleanupTests`) |
 | LOG-18 | none | `mod` runs View | Permission error **[auto]** | none |
 | LOG-19 | MessageLog disabled | View | "This module is disabled in this server." **[auto]** (see Code observations: `/ModSettings View` and `/LevelSettings View` now run with their module off) | none; with UserLog too: `MessageLogSettingsGapTests.LogViews_WithTheirModulesOff_AreBothRefused` (KI-65) |
 
@@ -107,7 +107,7 @@ with buttons.
 | LOG-29 | MessageLog disabled; `mod` without Manage Server | Run Override as `admin`, then as `mod` | "This module is disabled in this server."; permission error | none **[auto]** `MessageLogSettingsGapTests.Override_NeedsManageGuildAndTheModule` |
 | LOG-30 | `#spam` Never, a thread Always, `#general` Inherit | `/Log Message ViewOverrides` | Public embed "Channel Override Settings": "#spam - Never Log", "<thread> - Always Log". `#general` is not listed | none **[auto]** `MessageLogSettingsGapTests.ViewOverrides_ListsNeverAndAlways_ButNotInherit` |
 | LOG-31 | No overrides | ViewOverrides | An embed with the heading and an empty body. **Expected:** a line such as "No overrides." **Actual:** blank (see Code observations) | none **[auto]** `MessageLogSettingsGapTests.ViewOverrides_WithNoOverrides_SaysSo` (skipped, KI-71) |
-| LOG-32 | An override on a channel that was then deleted | ViewOverrides | The deleted channel is not listed | The row stays **[auto]** `MessageLogSettingsGapTests.ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows` (pins the kept row, KI-71) |
+| LOG-32 | An override on a channel that was then deleted while the message log is off | ViewOverrides | The deleted channel is not listed | The row stays **[auto]** `MessageLogSettingsGapTests.ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows` (pins the kept row, KI-71) |
 | LOG-33 | Overrides in Test-A and Test-B | ViewOverrides in Test-A | Only Test-A channels **[auto]** (Settings tests) | none |
 
 Automated in `Grimoire.IntegrationTests/Logging/MessageLogSettingsTests.cs` (`NeverOverride_StopsLogging_AndInheritRestoresIt`,
@@ -134,7 +134,7 @@ message log View), with "**Join Log:**", "**Leave Log:**", "**Username Log:**", 
 | LOG-45 | `#noembed` has Embed Links but not Attach Files | Select it for the avatar log, then the nickname log | Avatar: "@Grimoire also needs **Attach Files** in that channel to post these logs." Nickname: accepted | Only the nickname setting saved **[auto]** `UserLogSettingsTests.Set_WithoutAttachFiles_IsRefusedForTheAvatarLog_ButNotTheNicknameLog` |
 | LOG-46 | none | Select a category | "#<category> can't hold messages. Pick a text channel." | Unchanged **[auto]** `UserLogSettingsTests.Set_ToACategory_IsRefused` |
 | LOG-47 | Fresh guild | `/Log User View` | Ephemeral, all five lines "None" **[auto]** | none |
-| LOG-48 | Join log set, then the channel deleted | View | "**Join Log:** Deleted Channel" | none **[auto]** `UserLogSettingsTests.View_WithADeletedChannel_SaysSo` |
+| LOG-48 | Join log set, then the channel deleted while the user log is off | View | "**Join Log:** Deleted Channel" | none **[auto]** `UserLogSettingsTests.View_WithADeletedChannel_SaysSo` |
 | LOG-49 | none | `mod` runs View or Set | "You do not have the required permissions to use this command." **[auto]** | none; Set: `UserLogSettingsTests.Set_NeedsManageGuildAndTheModule` |
 | LOG-50 | UserLog disabled | View or Set | "This module is disabled in this server." **[auto]** | none; Set: `UserLogSettingsTests.Set_NeedsManageGuildAndTheModule`; both Views: `MessageLogSettingsGapTests.LogViews_WithTheirModulesOff_AreBothRefused` (KI-65) |
 

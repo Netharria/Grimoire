@@ -109,13 +109,12 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await this.LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
     }
 
-    /// <summary>View shows Deleted Channel for a log channel that no longer exists.</summary>
+    /// <summary>View shows Deleted Channel for a log channel deleted while the module was off.</summary>
     [Fact]
     public async Task View_WithADeletedChannel_SaysSo()
     {
         await this.SetAsync(UserLogSetting.JoinLog, ChannelOption.SelectChannel, this.Guild.Announcements);
-        this._bot.DeleteChannel(this.Guild.Announcements);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.UserLog);
 
         (await this.UserAsync(SlashOption.Subcommand("view"))).Description.ShouldBe(
             "**Join Log:** Deleted Channel\n**Leave Log:** None\n**Username Log:** None\n**Nickname Log:** None\n**Avatar Log:** None\n");

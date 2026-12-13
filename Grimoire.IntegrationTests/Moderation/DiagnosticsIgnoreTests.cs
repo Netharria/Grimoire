@@ -148,8 +148,8 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     }
 
     /// <summary>
-    ///     When Discord deletes an ignored role it is taken off the list, and the mod log is told. Other ignored items
-    ///     stay.
+    ///     When Discord deletes an ignored role that is also a level reward, both come off, written by the bot, and the
+    ///     mod log is told in one line. Other ignored items stay.
     /// </summary>
     [Fact]
     public async Task AnIgnoredRoleDeletedInDiscord_IsTakenOffTheList_AndTheModLogTold()
@@ -158,13 +158,19 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.Guild.HasRole(roleId)), found => found);
         await this.IgnoreAsync("add",
             SlashOption.MentionableRole("items_0", roleId), SlashOption.MentionableUser("items_1", this.Guild.User1));
+        await this._bot.SetModuleAsync(Module.Leveling, true);
+        (await this.Settings.SetRewardAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id),
+            new RewardEntry(new RoleId(roleId), 20, null))).ShouldSucceed();
 
         this._bot.Rest.DeleteRole(roleId);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"The role **Temporary** (`{roleId}`) was deleted, so it is no longer ignored by the diagnostics.");
+            == "The role **Temporary** was deleted, so I removed the level 20 reward, and it's no longer ignored by "
+            + "the diagnostics.");
         (await this.StoredAsync()).ShouldHaveSingleItem().ShouldBeOfType<DiagnosticsTarget.Member>().Id
             .ShouldBe(new UserId(this.Guild.User1.Id));
+        (await this.Settings.GetLevelingRewardsAsync(this.GuildId, cancellationToken: TestContext.Current.CancellationToken))
+            .ShouldSucceed().ShouldBeEmpty();
         Fields(await this.IgnoreAsync("view"))["Roles"].ShouldBe("None");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();

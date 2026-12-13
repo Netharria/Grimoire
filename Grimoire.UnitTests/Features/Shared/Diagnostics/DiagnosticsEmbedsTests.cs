@@ -192,11 +192,6 @@ public sealed class DiagnosticsEmbedsTests
     }
 
     [Fact]
-    public void A_deleted_roles_log_line()
-        => DiagnosticsEmbeds.RoleDeleted(new RoleId(20), "Helpers")
-            .ShouldBe("The role **Helpers** (`20`) was deleted, so it is no longer ignored by the diagnostics.");
-
-    [Fact]
     public void An_empty_list_shows_none_for_both()
     {
         var embed = DiagnosticsEmbeds.View([], []).Embed;

@@ -1,0 +1,49 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Settings.Enums;
+
+namespace Grimoire.Features.Shared.Channels.GuildLog;
+
+/// <summary>Each guild log in words, and the command that sets its channel. Pure.</summary>
+public static class LogNames
+{
+    /// <summary>The command that sets the user command channel.</summary>
+    public const string UserCommandChannelCommand = "/GeneralSettings UserCommands";
+
+    /// <summary>The log in words, with its article: "the delete log".</summary>
+    [Pure]
+    public static string Of(GuildLogType type) => type switch
+    {
+        GuildLogType.Moderation => "the moderation log",
+        GuildLogType.PublicModeration => "the public ban log",
+        GuildLogType.MessageDeleted => "the delete log",
+        GuildLogType.BulkMessageDeleted => "the bulk delete log",
+        GuildLogType.MessageEdited => "the edit log",
+        GuildLogType.UserJoined => "the join log",
+        GuildLogType.UserLeft => "the leave log",
+        GuildLogType.UsernameUpdated => "the username log",
+        GuildLogType.NicknameUpdated => "the nickname log",
+        GuildLogType.AvatarUpdated => "the avatar log",
+        GuildLogType.Leveling => "the level log",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    };
+
+    /// <summary>The command that sets the log's channel.</summary>
+    [Pure]
+    public static string CommandFor(GuildLogType type) => type switch
+    {
+        GuildLogType.Moderation => "/GeneralSettings ModLogChannel",
+        GuildLogType.PublicModeration => "/ModSettings PublicBanLog",
+        GuildLogType.MessageDeleted or GuildLogType.BulkMessageDeleted or GuildLogType.MessageEdited
+            => "/Log Message Set",
+        GuildLogType.UserJoined or GuildLogType.UserLeft or GuildLogType.UsernameUpdated
+            or GuildLogType.NicknameUpdated or GuildLogType.AvatarUpdated => "/Log User Set",
+        GuildLogType.Leveling => "/LevelSettings LogSet",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    };
+}

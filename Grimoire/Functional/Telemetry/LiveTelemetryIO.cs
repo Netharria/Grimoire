@@ -116,6 +116,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _spamCaught;
     private readonly Counter<long> _diagnosticsFindings;
     private readonly Counter<long> _diagnosticsFixWrites;
+    private readonly Counter<long> _settingsCleanup;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -166,6 +167,8 @@ public sealed class GrimoireMetrics : IDisposable
             "Problems /Diagnostics Check found, tagged with their kind");
         this._diagnosticsFixWrites = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFixWrites, "{write}",
             "An overwrite /Diagnostics Fix wrote or meant to, by what it's for and what became of it.");
+        this._settingsCleanup = this.Meter.CreateCounter<long>(TelemetryNames.SettingsCleanup, "{setting}",
+            "A setting removed because the channel, thread or role it named was deleted");
     }
 
     public Meter Meter { get; }
@@ -219,6 +222,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.SpamCaught => this._spamCaught,
             Counter.DiagnosticsFindings => this._diagnosticsFindings,
             Counter.DiagnosticsFixWrites => this._diagnosticsFixWrites,
+            Counter.SettingsCleanup => this._settingsCleanup,
             _ => null
         };
         instrument?.Add(1, pairs);
