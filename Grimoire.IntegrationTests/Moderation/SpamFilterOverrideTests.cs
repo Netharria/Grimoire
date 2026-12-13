@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     <c>/SpamFilter Override</c> and <c>/SpamFilter View</c>, the cases <c>SpamFilterTests</c> leaves out. The
 ///     filter itself is in <c>SpamFilterTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class SpamFilterOverrideTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

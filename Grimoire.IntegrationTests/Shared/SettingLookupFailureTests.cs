@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     is renamed to make its reads fail. Anything the command checks first, such as whether its module is on, is read
 ///     before that, so it comes from the cache.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -141,7 +141,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             return await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
                 "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
         });
-        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         await using var dbContext = database.CreateDbContext();
         (await dbContext.XpHistory.CountAsync(xp => xp.UserId == new UserId(this.Guild.User1.Id), TestContext.Current.CancellationToken))

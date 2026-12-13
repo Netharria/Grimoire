@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     <c>/Log User</c> Set and View, and the user log: joins, leaves, and nickname, username and avatar changes.
 ///     Every user log points at <c>#modlog</c>. Avatar downloads go to the fake CDN.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private static readonly GuildLogType[] _userLogTypes =
         [GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated, GuildLogType.AvatarUpdated];
@@ -95,7 +94,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this.PointUserLogsAtModLogAsync();
         this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         this._bot.MemberJoins(this.Guild.User1);
 
@@ -150,7 +149,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task UsernameChange_IsRecorded_AndLogged()
     {
         await this.PointUserLogsAtModLogAsync();
-        await Task.Delay(TimeSpan.FromSeconds(2.5), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
+        await database.AgeUsernamesAsync(TimeSpan.FromMinutes(1));
 
         this._bot.UpdateProfile(this.Guild.User1, username: "renamed");
 
@@ -182,7 +182,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         (await GrimoireTestBot.EventuallyAsync(() => this.AvatarsOfAsync(this.Guild.User1),
             avatars => avatars.Any(avatar => avatar.Contains(hash, StringComparison.Ordinal)))).ShouldNotBeEmpty();
-        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         this._bot.Cdn.Downloads.ShouldNotContain(uri => uri.ToString().Contains(hash, StringComparison.Ordinal));
     }
 
@@ -215,7 +215,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.WaitForLogAsync("User Joined");
         this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this.LoggedWithinAsync("Username Updated", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Username Updated"))).ShouldBeFalse();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.UsernameHistory.CountAsync(row => row.UserId == new UserId(this.Guild.User1.Id), TestContext.Current.CancellationToken))
             .ShouldBe(1);
@@ -230,7 +230,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.UpdateProfile(this.Guild.User1, avatarHash: "0123456789abcdef0123456789abcdef");
 
-        (await this.LoggedWithinAsync("Avatar Updated", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Avatar Updated"))).ShouldBeFalse();
     }
 
     /// <summary>Roles past a field's 1,024 characters (about 45) are split across fields, and the leave is still logged.</summary>
@@ -240,7 +240,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this.PointUserLogsAtModLogAsync();
         var roleIds = Enumerable.Range(0, 60).Select(i => this._bot.Rest.CreateRole($"role {i}")).ToArray();
         this._bot.SetRolesByHand(this.Guild.User1, roleIds);
-        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         this._bot.MemberLeaves(this.Guild.User1);
 
@@ -260,7 +260,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this.LoggedWithinAsync("Avatar Updated", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Avatar Updated"))).ShouldBeFalse();
     }
 
     [Fact]
@@ -272,8 +272,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.MemberLeaves(this.Guild.User1);
         this._bot.UpdateProfile(this.Guild.Moderator, username: "renamed");
 
-        (await this.LoggedWithinAsync("User ", _nothingHappensWindow)).ShouldBeFalse();
-        (await this.LoggedWithinAsync("Username", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("User "))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Username"))).ShouldBeFalse();
     }
 
     private Task<FakeReply> UserAsync(SlashOption subcommand)
@@ -326,10 +326,10 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private Task<JsonNode> WaitForLogAsync(string title)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == title);
 
-    private Task<bool> LoggedWithinAsync(string titleStart, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                               && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                                                                   .StartsWith(titleStart, StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsLog(string titleStart)
+        => request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                                                                   .StartsWith(titleStart, StringComparison.Ordinal) == true;
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();

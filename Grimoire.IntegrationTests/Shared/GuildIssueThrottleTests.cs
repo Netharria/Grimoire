@@ -17,10 +17,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     Setup problems beyond <see cref="GatewayAndIssueTests" />: the once-a-day throttle per guild, and what happens
 ///     when the mod log is unset or gone. Two guilds, with a manual clock.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
     private GrimoireTestBot _bot = null!;
@@ -86,9 +85,8 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
 
         await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path.StartsWith("channels/", StringComparison.Ordinal),
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Path.StartsWith("channels/", StringComparison.Ordinal))).ShouldBeFalse();
         this._bot.Logs.Events.ShouldContain(logEvent => logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}");
         await this.FlushedOccurrenceAsync("GuildIssue (audit-log.forbidden)", 1);
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -106,7 +104,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                                    && request.Body?.Contains(issue.Summary, StringComparison.Ordinal) == true,
+            && request.Body?.Contains(issue.Summary, StringComparison.Ordinal) == true,
             TimeSpan.FromSeconds(5))).ShouldBeTrue();
     }
 
@@ -127,9 +125,8 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
 
         var missing = await this.FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2);
         missing.SampleMessage.ShouldContain($"<#{deletedChannel}>");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path.StartsWith("channels/", StringComparison.Ordinal),
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Path.StartsWith("channels/", StringComparison.Ordinal))).ShouldBeFalse();
         (await this.FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2)).Count.ShouldBe(2,
             "the second report was throttled, so the loop stops there");
     }
@@ -147,7 +144,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
 
     private async Task<int> PostsWithinAsync(FakeChannel channel, string text)
     {
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         return this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post
                                                         && request.Path == $"channels/{channel.Id}/messages"
                                                         && request.Body?.Contains(text, StringComparison.Ordinal) == true);

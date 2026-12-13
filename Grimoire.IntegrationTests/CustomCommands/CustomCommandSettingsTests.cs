@@ -14,7 +14,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 ///     <c>/Commands</c> Learn, Forget, History, Revert, Stats and Leaderboard. Each Learn saves a new version, keyed
 ///     by its creation time. Usage rows are seeded directly.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -280,7 +280,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
         await this.CommandsAsync("forget", SlashOption.String("name", "nope"));
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, TimeSpan.FromSeconds(2))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     /// <summary>Stats for a name that was never created say so, as History does.</summary>

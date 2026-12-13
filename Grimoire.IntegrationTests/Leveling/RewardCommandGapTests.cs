@@ -13,7 +13,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 /// <summary>
 ///     <c>/Rewards Add</c> cases that <see cref="RewardCommandsTests" /> doesn't cover: a level-0 reward and a blank message.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

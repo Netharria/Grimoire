@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     <c>/Log Message</c> Set, View, Override and ViewOverrides. Overrides are checked by their effect:
 ///     whether the message log saves a message sent in that channel.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -122,14 +121,14 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     {
         (await this.OverrideAsync(OverrideSetting.Never, this.Guild.General)).Description
             .ShouldBe($"Will now never log messages from {this.Guild.General.Mention} and its sub channels/threads.");
-        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden"), _nothingHappensWindow))
-            .ShouldBeFalse();
+        var hidden = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden");
+        (await this._bot.AfterSettlingAsync(() => this.MessageSavedAsync(hidden))).ShouldBeFalse();
         (await this.MessageAsync(SlashOption.Subcommand("view_overrides"))).Description.ShouldNotBeNull()
             .ShouldContain($"{this.Guild.General.Mention} - Never Log");
 
         (await this.OverrideAsync(OverrideSetting.Inherit, this.Guild.General)).Description
             .ShouldBe("Override was successfully removed from the channel.");
-        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "shown"), TimeSpan.FromSeconds(10)))
+        (await this.WaitForMessageSavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "shown")))
             .ShouldBeTrue();
     }
 
@@ -138,12 +137,13 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     public async Task AlwaysOverrideOnAThread_WinsOverItsParent()
     {
         await this.OverrideAsync(OverrideSetting.Never, this.Guild.Forum);
-        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "hidden"), _nothingHappensWindow))
+        var hidden = this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "hidden");
+        (await this._bot.AfterSettlingAsync(() => this.MessageSavedAsync(hidden)))
             .ShouldBeFalse("the parent's Never applies to its threads");
 
         await this.OverrideAsync(OverrideSetting.Always, this.Guild.ForumPost);
 
-        (await this.MessageSavedWithinAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "shown"), TimeSpan.FromSeconds(10)))
+        (await this.WaitForMessageSavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "shown")))
             .ShouldBeTrue();
     }
 
@@ -214,10 +214,12 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
         => (await this.Settings.GetLogChannelSetting(logType, this.GuildId)).ShouldSucceed().ToNullable()?.Value;
 
-    private Task<bool> MessageSavedWithinAsync(ulong messageId, TimeSpan window)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-        }, saved => saved, window);
+    private Task<bool> WaitForMessageSavedAsync(ulong messageId)
+        => GrimoireTestBot.EventuallyAsync(() => this.MessageSavedAsync(messageId), saved => saved);
+
+    private async Task<bool> MessageSavedAsync(ulong messageId)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
+    }
 }

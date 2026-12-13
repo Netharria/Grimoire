@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Database.Migrations;
 ///     pardons, the discriminators and bigint ids in one rewrite, the dropped GuildId, the rename and the leaderboard
 ///     view.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string MainsLastMigration = "20250705185227_SpamFilterOverrides";

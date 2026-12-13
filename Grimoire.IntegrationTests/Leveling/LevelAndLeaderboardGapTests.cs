@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     <c>/Level</c> and <c>/Leaderboard</c> cases that <see cref="LevelAndLeaderboardTests" /> doesn't cover. The
 ///     leaderboard reads a materialized view, which is refreshed after seeding and around the reset.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -75,7 +75,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         await this.AddRewardAsync(doomed, 3);
         await this.AddRewardAsync(this.Guild.KickerRoleId, 5);
         this._bot.Rest.DeleteRole(doomed);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
 

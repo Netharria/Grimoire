@@ -25,13 +25,15 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     <c>/SinLog</c> and <c>/SpamFilter View</c> page without buttons, as an edit followed by follow-ups. Neither
 ///     leaderboard is paged: both show 15 rows.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const int DeferredUpdateCallback = 6;
     private const ulong FirstExtraChannelId = 1_100_000_000_000_050_000;
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
     private static readonly string[] _paginationButtons = ["leftskip", "left", "stop", "right", "rightskip"];
+
+    /// <summary>How long a stranger's click on an open paginator is given to turn the page.</summary>
+    private static readonly TimeSpan _openPaginatorWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -81,14 +83,18 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this.IgnoreMembersAsync(300);
         var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "ignore", SlashOption.Subcommand("view"));
 
+        List<FakeInteraction> clicks = [];
         foreach (var stranger in new[] { this.Guild.User1, this.Guild.Moderator, this.Guild.Owner })
         {
             var click = this._bot.ClickButton(stranger, first, "right");
             (await this._bot.Rest.WaitForRequestAsync(click.IsCallback)).Json!["type"]!.GetValue<int>()
                 .ShouldBe(DeferredUpdateCallback);
-            (await this._bot.Rest.ReceivesRequestWithinAsync(click.IsOriginalResponseEdit, _nothingHappensWindow))
-                .ShouldBeFalse($"{stranger.Username}'s click should not turn the page");
+            clicks.Add(click);
         }
+
+        (await this._bot.Rest.ReceivesRequestWithinAsync(
+                request => clicks.Any(click => click.IsOriginalResponseEdit(request)), _openPaginatorWindow))
+            .ShouldBeFalse("a stranger's click should not turn the page");
 
         Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 1 of 2");
         Footer(await this.ClickAsync(command, this.Guild.Admin, "right")).ShouldBe("Page 2 of 2");
@@ -108,7 +114,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         Footer(stopped).ShouldBe("Page 2 of 2");
         Buttons(stopped).ShouldAllBe(button => button["disabled"]!.GetValue<bool>());
         var late = this._bot.ClickButton(this.Guild.Admin, stopped, "left");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(late.IsOriginalResponseEdit, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(late.IsOriginalResponseEdit)).ShouldBeFalse();
         Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 2 of 2");
     }
 
@@ -136,7 +142,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var interaction = this._bot.RunSlashCommand("spam_filter", this.Guild.Admin, SlashOption.Subcommand("view"));
         var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
+        await this._bot.SettleAsync();
 
         var pages = this._bot.Rest.Requests.Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal)
                                                              && request.Json?["embeds"] is not null).ToList();

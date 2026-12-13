@@ -21,10 +21,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     report to <c>#news</c>. The restart cases dispose the bot and start a new one on the same database and the same
 ///     manual clock. Failed posts are 403s, never timeouts.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
     private static readonly DateTimeOffset _start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
 
     /// <summary>A channel id that no guild has, standing in for a deleted channel.</summary>
@@ -98,7 +97,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Get
                                                            && request.Path == $"channels/{DeletedChannelId}");
-        (await this.PostedWithinAsync(null, "it broke", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(null, "it broke"))).ShouldBeFalse();
         this.WarningLogCount().ShouldBeGreaterThan(warningsBefore, "the lost alert should be logged");
     }
 
@@ -114,7 +113,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         var logged = await this._bot.Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text == "Failed to process alert {AlertType}",
             TimeSpan.FromSeconds(10));
         logged.Exception.ShouldBeOfType<UnauthorizedException>();
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path.StartsWith("channels/", StringComparison.Ordinal))
             .ShouldBe(1, "only the refused post, with no alert about it");
     }
@@ -131,7 +130,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this.Alerts.Send(Urgent("disc", "retried"));
 
-        (await this.PostedWithinAsync(this.Guild.General, "retried", TimeSpan.FromSeconds(5))).ShouldBeTrue();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsPost(this.Guild.General, "retried"), TimeSpan.FromSeconds(5))).ShouldBeTrue();
     }
 
     /// <summary>The cooldown is in memory, so after a restart the same problem posts at once with no count.</summary>
@@ -141,7 +140,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this.Alerts.Send(Urgent("disc", "before"));
         await this.WaitForPostAsync(this.Guild.General, "before");
         this.Alerts.Send(Urgent("disc", "held back"));
-        (await this.PostedWithinAsync(this.Guild.General, "held back", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(this.Guild.General, "held back"))).ShouldBeFalse();
 
         await this.StartAsync();
         this.Alerts.Send(Urgent("disc", "after"));
@@ -162,7 +161,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
             await this._bot.RunBackgroundTickAsync<WarningFlushService>();
             return await this.OccurrencesAsync();
         }, rows => rows.Sum(row => row.Count) >= 256);
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().Count.ShouldBe(256, "the ten over capacity were dropped");
     }
@@ -292,7 +291,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Get && request.Path == $"channels/{DeletedChannelId}")
             .ShouldBe(2);
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
-        (await this.PostedWithinAsync(null, "Daily warning report", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(null, "Daily warning report"))).ShouldBeFalse();
     }
 
     /// <summary>A missing warning channel should say so in the log.</summary>
@@ -351,7 +350,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task AnUnflushedWarning_SurvivesACleanRestart()
     {
         this.Alerts.Send(Warning("before restart"));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         await this.StartAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
@@ -374,7 +373,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._clock.Advance(TimeSpan.FromMinutes(1));
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
 
-        (await this.PostedWithinAsync(this.Guild.Announcements, "Daily warning report", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(this.Guild.Announcements, "Daily warning report"))).ShouldBeFalse();
         (await this.OccurrencesAsync()).Single(row => row.AlertType == "TestWarning (second)").ReportedAt.ShouldBeNull();
     }
 
@@ -404,7 +403,7 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
     /// <summary>Lets the alert queue hand the warnings to the buffer, then flushes the buffer to the database.</summary>
     private async Task FlushAsync()
     {
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
     }
 
@@ -430,12 +429,12 @@ public sealed class AlertGapTests(GrimoireCoreFactory database) : IAsyncLifetime
                                                                && (containing is null || request.Body?.Contains(containing, StringComparison.Ordinal) == true))).Json!;
 
     /// <summary>Whether a message containing the text is posted, in the channel or, with none given, in any channel.</summary>
-    private Task<bool> PostedWithinAsync(FakeChannel? channel, string containing, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                               && (channel is null
-                                                                   ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                                                                   : request.Path == $"channels/{channel.Id}/messages")
-                                                               && request.Body?.Contains(containing, StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing)
+        => request => request.Method == HttpMethod.Post
+            && (channel is null
+                ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
+                : request.Path == $"channels/{channel.Id}/messages")
+            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 
     private async Task<List<AlertOccurrence>> OccurrencesAsync()
     {

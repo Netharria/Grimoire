@@ -17,10 +17,9 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     <c>/Award</c> and <c>/Reclaim</c> cases that <see cref="IgnoreAndAwardTests" /> doesn't cover. The leveling log
 ///     points at <c>#modlog</c>, so level-ups and rewards show there.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -50,7 +49,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task Award_GrantsTheRewardOnlyOnTheNextEarnedMessage()
     {
         await this.AwardFromTenToLevelFiveAsync();
-        (await this.LoggedWithinAsync("has leveled", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("has leveled"))).ShouldBeFalse();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "now reward me");
@@ -70,7 +69,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "now level me");
 
-        (await this.LoggedWithinAsync($"{this.Guild.User1.MemberMention} has leveled to level 5.", TimeSpan.FromSeconds(5)))
+        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsLog($"{this.Guild.User1.MemberMention} has leveled to level 5."), TimeSpan.FromSeconds(5)))
             .ShouldBeTrue();
     }
 
@@ -116,12 +115,12 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task Award_ToAUserWhoLeft_IsRefused_AndNothingIsSaved()
     {
         this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         var reply = await this.AwardAsync(this.Guild.User1, 50);
 
         reply.Description.ShouldBe("Failed to parse user.");
-        await Task.Delay(_nothingHappensWindow, Token);
+        await this._bot.SettleAsync();
         (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
@@ -155,8 +154,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
         Field(await this.LevelEmbedAsync(), "Level").ShouldBe("1");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([level2, level3], ignoreOrder: true);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Delete
-            && request.Path.Contains("/roles/", StringComparison.Ordinal), _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Delete
+            && request.Path.Contains("/roles/", StringComparison.Ordinal))).ShouldBeFalse();
     }
 
     /// <summary><c>/Reclaim</c> takes any user: XP can be taken from someone who left.</summary>
@@ -165,7 +164,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this.SeedXpAsync(this.Guild.User1, 40);
         this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         (await this.ReclaimAsync(this.Guild.User1, XpOption.All)).Description
             .ShouldBe($"40 xp has been taken from {this.Guild.User1.Mention}.");
@@ -219,10 +218,10 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
             .SumAsync(xp => xp.RawXp, Token);
     }
 
-    private Task<bool> LoggedWithinAsync(string text, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsLevelLogPost(request)
-                                                               && request.Json?["embeds"]?[0]?["description"]?.ToString()
-                                                                   .Contains(text, StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsLog(string text)
+        => request => this._bot.IsLevelLogPost(request)
+            && request.Json?["embeds"]?[0]?["description"]?.ToString()
+                                                                   .Contains(text, StringComparison.Ordinal) == true;
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();

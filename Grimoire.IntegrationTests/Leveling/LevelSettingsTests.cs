@@ -14,7 +14,7 @@ using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.Lev
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary><c>/LevelSettings</c> View, Set and LogSet.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

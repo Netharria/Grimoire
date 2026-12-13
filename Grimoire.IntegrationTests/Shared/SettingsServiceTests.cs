@@ -17,7 +17,7 @@ using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.Lev
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary><c>/settings history</c> and the one settings cache, in the real host.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

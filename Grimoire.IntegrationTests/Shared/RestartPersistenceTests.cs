@@ -19,10 +19,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     the bot and starts a new one on the same database. The fake guild is rebuilt on restart, so roles a test made
 ///     are made again; role ids come from a fixed counter and so match.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -99,9 +98,9 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
 
         await this.RestartAsync();
         this._bot.Rest.CreateRole("Muted").ShouldBe(muteRoleId);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
         this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
         this._bot.MemberJoins(this.Guild.User1);
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
@@ -116,12 +115,12 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        (await this.EarnedCountAsync(this.Guild.User1, count => count > 0)).ShouldBe(1);
+        (await this.WaitForEarnedCountAsync(this.Guild.User1, count => count > 0)).ShouldBe(1);
 
         await this.RestartAsync();
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "second");
 
-        (await this.EarnedCountAsync(this.Guild.User1, count => count > 1, _nothingHappensWindow)).ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedCountAsync(this.Guild.User1))).ShouldBe(1);
     }
 
     /// <summary>
@@ -136,7 +135,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         (await this.Settings.SetMuteRole(this.GuildId, this.Owner, new RoleId(muteRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
         await this.SpamAsync();
         Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("1 Minute");
-        await Task.Delay(_nothingHappensWindow, Token);
+        await this._bot.SettleAsync();
         await this._bot.EndMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), this.Owner);
 
         await this.RestartAsync();
@@ -171,12 +170,14 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private Task<FakeReply> ModulesViewAsync()
         => this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin, SlashOption.Subcommand("view"));
 
-    private Task<int> EarnedCountAsync(FakeUser user, Func<int, bool> isDone, TimeSpan? window = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.OfType<EarnedXp>().CountAsync(xp => xp.UserId == new UserId(user.Id), Token);
-        }, isDone, window);
+    private Task<int> WaitForEarnedCountAsync(FakeUser user, Func<int, bool> isDone)
+        => GrimoireTestBot.EventuallyAsync(() => this.EarnedCountAsync(user), isDone);
+
+    private async Task<int> EarnedCountAsync(FakeUser user)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.XpHistory.OfType<EarnedXp>().CountAsync(xp => xp.UserId == new UserId(user.Id), Token);
+    }
 
     private async Task SpamAsync()
     {

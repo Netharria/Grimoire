@@ -20,10 +20,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     <c>warningChannelId</c>, here <c>#news</c>. A manual clock replaces the system one; the timed services run by
 ///     hand.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
     private static readonly DateTimeOffset _start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
 
     private readonly ManualTimeProvider _clock = new(_start);
@@ -98,7 +97,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this.Alerts.Send(Urgent("disc", "second"));
         this.Alerts.Send(Urgent("disc", "third"));
-        (await this.PostedWithinAsync(this.Guild.General, "second", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(this.Guild.General, "second"))).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
         this.Alerts.Send(Urgent("disc", "fourth"));
@@ -125,7 +124,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this.Alerts.Send(Urgent("disc", "it broke"));
 
-        (await this.PostedWithinAsync(null, "it broke", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(null, "it broke"))).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -135,7 +134,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         this.Alerts.Send(Warning("slow"));
         this.Alerts.Send(Warning("slow"));
-        (await this.PostedWithinAsync(null, "slow", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(null, "slow"))).ShouldBeFalse();
 
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         var occurrence = (await this.OccurrencesAsync()).ShouldHaveSingleItem();
@@ -150,7 +149,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBe(_start);
 
         this.Alerts.Send(Warning("slow"));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
         this._bot.Rest.Requests.Count(request => request.Path == $"channels/{this.Guild.Announcements.Id}/messages")
@@ -163,7 +162,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         foreach (var i in Enumerable.Range(0, WarningReportFormatter.MaxEntries + 5))
             this.Alerts.Send(Warning($"kind {i:D2}"));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
 
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
@@ -182,11 +181,11 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this.StartAsync(urgentChannel: true, warningChannel: true, reportTime: "11:00");
         this.Alerts.Send(Warning("slow"));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
 
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-        (await this.PostedWithinAsync(this.Guild.Announcements, "", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(this.Guild.Announcements, ""))).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromHours(1));
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
@@ -198,12 +197,12 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this.StartAsync(urgentChannel: true, warningChannel: false);
         this.Alerts.Send(Warning("slow"));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
 
         await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
 
-        (await this.PostedWithinAsync(null, "", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsPost(null, ""))).ShouldBeFalse();
         (await this.OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
     }
 
@@ -260,12 +259,12 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
                                                                && (containing is null || request.Body?.Contains(containing, StringComparison.Ordinal) == true))).Json!;
 
     /// <summary>Whether a message containing the text is posted, in the channel or, with none given, anywhere but the mod log.</summary>
-    private Task<bool> PostedWithinAsync(FakeChannel? channel, string containing, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                               && (channel is null
-                                                                   ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                                                                   : request.Path == $"channels/{channel.Id}/messages")
-                                                               && request.Body?.Contains(containing, StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing)
+        => request => request.Method == HttpMethod.Post
+            && (channel is null
+                ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
+                : request.Path == $"channels/{channel.Id}/messages")
+            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 
     private async Task<List<AlertOccurrence>> OccurrencesAsync()
     {

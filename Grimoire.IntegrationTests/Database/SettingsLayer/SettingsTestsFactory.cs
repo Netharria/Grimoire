@@ -9,36 +9,30 @@ using System.Data.Common;
 using JetBrains.Annotations;
 using Npgsql;
 using Respawn;
-using Testcontainers.PostgreSql;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 
 [UsedImplicitly]
 public sealed class SettingsTestsFactory : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgreSqlContainer =
-        new PostgreSqlBuilder("postgres:18-alpine")
-            .Build();
-
     private DbConnection _dbConnection = null!;
     private Respawner _respawner = null!;
 
-    public string ConnectionString => this._postgreSqlContainer.GetConnectionString();
+    /// <summary>This fixture's own database on the <see cref="TestPostgres" /> server.</summary>
+    public string ConnectionString { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await this._postgreSqlContainer.StartAsync();
+        this.ConnectionString = await TestPostgres.CreateDatabaseAsync();
 
-        await MigrationChain.ApplyAsync(this._postgreSqlContainer.GetConnectionString());
-
-        this._dbConnection = new NpgsqlConnection(this._postgreSqlContainer.GetConnectionString());
+        this._dbConnection = new NpgsqlConnection(this.ConnectionString);
         await this._dbConnection.OpenAsync();
 
         this._respawner = await Respawner.CreateAsync(this._dbConnection,
             new RespawnerOptions { SchemasToInclude = ["Settings"], DbAdapter = DbAdapter.Postgres });
     }
 
-    public ValueTask DisposeAsync() => this._postgreSqlContainer.DisposeAsync();
+    public ValueTask DisposeAsync() => this._dbConnection.DisposeAsync();
 
     public Task ResetDatabase() => this._respawner.ResetAsync(this._dbConnection);
 

@@ -17,7 +17,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     embeds) are unit tests in <c>Grimoire.UnitTests/Features/Moderation/Warn</c>; the module gate is covered for
 ///     every command by <c>CommandMatrixTests</c> and <c>ModuleGateTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

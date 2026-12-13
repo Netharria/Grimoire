@@ -14,7 +14,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     Leveling command cases that need two guilds: rewards,
 ///     ignores and reclaimed XP stay in the guild they belong to. Guild A is <c>Test-A</c>, B is <c>Test-B</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -56,9 +56,9 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
 
         this._bot.SendMessage(this.A.User1, this.B.General, "hello from B");
 
-        (await this.EarnedRowsAsync(this.B, count => count >= 1)).ShouldBe(1);
+        (await this.WaitForEarnedRowsAsync(this.B, count => count >= 1)).ShouldBe(1);
         this._bot.SendMessage(this.A.User1, this.A.General, "hello from A");
-        (await this.EarnedRowsAsync(this.A, count => count >= 1, TimeSpan.FromSeconds(2))).ShouldBe(0);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedRowsAsync(this.A))).ShouldBe(0);
     }
 
     /// <summary>Reclaim All in A only takes A's XP.</summary>
@@ -83,11 +83,13 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
         (await dbContext.XpHistory.Where(xp => xp.GuildId == new GuildId(this.B.Id)).SumAsync(xp => xp.RawXp, Token)).ShouldBe(50);
     }
 
-    private Task<int> EarnedRowsAsync(FakeGuild guild, Func<int, bool> isDone, TimeSpan? window = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.OfType<EarnedXp>()
-                .CountAsync(xp => xp.GuildId == new GuildId(guild.Id) && xp.UserId == new UserId(this.A.User1.Id), Token);
-        }, isDone, window);
+    private Task<int> WaitForEarnedRowsAsync(FakeGuild guild, Func<int, bool> isDone)
+        => GrimoireTestBot.EventuallyAsync(() => this.EarnedRowsAsync(guild), isDone);
+
+    private async Task<int> EarnedRowsAsync(FakeGuild guild)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.XpHistory.OfType<EarnedXp>()
+            .CountAsync(xp => xp.GuildId == new GuildId(guild.Id) && xp.UserId == new UserId(this.A.User1.Id), Token);
+    }
 }

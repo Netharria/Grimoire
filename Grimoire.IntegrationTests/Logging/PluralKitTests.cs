@@ -19,10 +19,9 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     an original, it links it to the proxy instead of logging a delete. A later delete of the proxy is logged with
 ///     the original author and the system and member ids. Leveling and the spam filter don't use PluralKit.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly FakePluralKit _pluralKit = new();
     private readonly FakeUser _webhook = new(1_100_000_000_000_006_001, "Alice", IsBot: true);
@@ -57,7 +56,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         (await GrimoireTestBot.EventuallyAsync(this.LinksAsync, links => links.Count > 0)).ShouldHaveSingleItem()
             .ShouldBe((proxy, original, "abcde", "fghij"));
-        (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsDeleteLog)).ShouldBeFalse();
         this._pluralKit.Lookups.ShouldContain($"messages/{original}");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -75,7 +74,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         this._bot.DeleteMessage(original, this.Channel);
 
-        (await this.DeleteLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsDeleteLog)).ShouldBeFalse();
         this._pluralKit.Lookups.ShouldContain($"messages/{original}");
         (await this.LinksAsync()).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -122,7 +121,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.DeleteMessage(original, this.Channel);
         await GrimoireTestBot.EventuallyAsync(this.LinksAsync, links => links.Count > 0);
         this._bot.UpdateProfile(this.Guild.User1, avatarHash: hash);
-        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         this._bot.EditMessage(proxy, this._webhook, this.Channel, "hello again");
 
@@ -136,7 +135,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         this._bot.DeleteMessage(this._bot.NextSnowflake(), this.Channel);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         this._pluralKit.Lookups.ShouldBeEmpty();
     }
 
@@ -224,10 +223,10 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
             .Select(link => (link.ProxyMessageId.Value, link.OriginalMessageId.Value, link.SystemId.Value, link.MemberId.Value))];
     }
 
-    private Task<bool> DeleteLoggedWithinAsync(TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                               && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                                                                   .StartsWith("Message deleted", StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsDeleteLog
+        => request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                                                                   .StartsWith("Message deleted", StringComparison.Ordinal) == true;
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();

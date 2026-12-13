@@ -15,10 +15,9 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 ///     The <c>!name</c> text trigger's parsing and edge cases, past what
 ///     <see cref="CustomCommandUseTests" /> covers.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -55,7 +54,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!Hello");
 
-        (await this.PostsWithinWindowAsync()).ShouldBeFalse();
+        (await this.PostsAfterSettlingAsync()).ShouldBeFalse();
     }
 
     /// <summary>Only spaces split words: a newline makes the first word an invalid name.</summary>
@@ -66,7 +65,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello\nmore text");
 
-        (await this.PostsWithinWindowAsync()).ShouldBeFalse();
+        (await this.PostsAfterSettlingAsync()).ShouldBeFalse();
     }
 
     /// <summary>Repeated spaces in the message collapse to one.</summary>
@@ -121,7 +120,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         await this.WaitForPostAsync();
         await this.WaitForUsesAsync(1);
-        (await this.GeneralPostCountAfterWindowAsync()).ShouldBe(1);
+        (await this.GeneralPostCountAfterSettlingAsync()).ShouldBe(1);
         (await this.UsesAsync()).Count.ShouldBe(1);
     }
 
@@ -198,8 +197,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.WaitForPostAsync();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
             $"I could not post an embed custom command in {this.Guild.General.Mention}.", StringComparison.Ordinal) == true);
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Logs.Errors.Count), count => count > 0,
-            _nothingHappensWindow)).ShouldBe(0);
+        await this._bot.SettleAsync();
+        this._bot.Logs.Errors.ShouldBeEmpty();
         (await this.UsesAsync()).ShouldBeEmpty();
     }
 
@@ -243,7 +242,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         var post = await this.WaitForPostAsync();
         post["content"]?.GetValue<string>().ShouldNotBe("custom board");
         post["embeds"].ShouldNotBeNull().AsArray().ShouldNotBeEmpty();
-        (await this.GeneralPostCountAfterWindowAsync()).ShouldBe(1);
+        (await this.GeneralPostCountAfterSettlingAsync()).ShouldBe(1);
         (await this.UsesAsync()).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -324,13 +323,12 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     private async Task<JsonNode> WaitForPostAsync()
         => (await this._bot.Rest.WaitForRequestAsync(this.IsGeneralPost)).Json!;
 
-    /// <summary>Waits out the window in case a second post comes, and returns how many there were.</summary>
-    private Task<int> GeneralPostCountAfterWindowAsync()
-        => GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Rest.Requests.Count(this.IsGeneralPost)),
-            count => count > 1, _nothingHappensWindow);
+    /// <summary>How many posts the bot made in #general, once it has settled.</summary>
+    private Task<int> GeneralPostCountAfterSettlingAsync()
+        => this._bot.AfterSettlingAsync(() => Task.FromResult(this._bot.Rest.Requests.Count(this.IsGeneralPost)));
 
-    private Task<bool> PostsWithinWindowAsync()
-        => this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, _nothingHappensWindow);
+    private Task<bool> PostsAfterSettlingAsync()
+        => this._bot.SentAfterSettlingAsync(this.IsGeneralPost);
 
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count >= count);

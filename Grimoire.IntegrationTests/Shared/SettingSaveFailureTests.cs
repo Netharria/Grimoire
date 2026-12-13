@@ -20,11 +20,10 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     A setting command whose save fails must say so, privately, and not announce the change in the mod log.
 ///     The settings tables are made to refuse every insert, while reads, including the mod log lookup, still work.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string SettingSaveFailed = "Was not able to save the setting to the database.";
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -66,7 +65,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
         reply.Description.ShouldBe(error);
         reply.IsEphemeral.ShouldBeTrue();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -79,7 +78,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         var reply = await this.WhileSettingsCannotBeSavedAsync(() => this.RunAsync("spam_filter override", 0));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -97,7 +96,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
         followUp.Json!["embeds"]![0]!["description"]!.GetValue<string>()
             .ShouldStartWith("Something went wrong while running `/Mutes Create`.");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
                                                             && request.Path.Contains("/permissions/", StringComparison.Ordinal));
     }

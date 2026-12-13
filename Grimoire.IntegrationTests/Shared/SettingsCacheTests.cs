@@ -24,11 +24,10 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     command, and checks the next read sees the change. The last two tests edit the database directly, as a SQL
 ///     edit would.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string ModuleDisabledError = "This module is disabled in this server.";
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -108,7 +107,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.RunEffectTickAsync<LockProcessor>();
         var second = this._bot.SendMessage(this.Guild.User1, thread, "stays");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsMessageDelete(thread, second), _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsMessageDelete(thread, second))).ShouldBeFalse();
     }
 
     /// <summary>A shorter auto-pardon window applies to the next /SinLog.</summary>

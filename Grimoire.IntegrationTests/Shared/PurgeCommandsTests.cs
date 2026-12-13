@@ -12,10 +12,9 @@ namespace Grimoire.IntegrationTests.Shared;
 /// <summary>
 ///     <c>/Purge All</c> and <c>/Purge User</c>. The channel's history is seeded straight into the fake.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -173,7 +172,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
         await this.PurgeAllAsync(3);
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     [Fact]

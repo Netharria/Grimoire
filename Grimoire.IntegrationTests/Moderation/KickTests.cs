@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     tests (<c>KickMemberTests</c>, <c>ModerationRankTests</c>). Kick takes a <c>DiscordMember</c>, which DSharpPlus
 ///     resolves from the interaction. The fake refuses kicks of anyone ranked at or above the bot, as Discord does.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";

@@ -23,7 +23,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     forum and media channels and the voice set on voice and stage channels, as <c>/Mutes Create</c> leaves it. So
 ///     the report has no findings until a test adds one.
 /// </remarks>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     internal const string ReportFile = "server-diagnostics.md";

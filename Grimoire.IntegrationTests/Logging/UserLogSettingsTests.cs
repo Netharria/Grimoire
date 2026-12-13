@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Logging;
 /// <summary>
 ///     <c>/Log User</c> Set and View cases that <see cref="UserLogTests" /> doesn't cover.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

@@ -9,7 +9,7 @@ using Grimoire.Features.Leveling.UserCommands;
 
 namespace Grimoire.IntegrationTests.Database.Features.Leveling.UserCommands;
 
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);

@@ -15,7 +15,7 @@ namespace Grimoire.IntegrationTests.Shared;
 /// <summary>
 ///     <c>/UserInfo</c>. A second guild is stood in for by XP rows with another guild id.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private static readonly Module[] _sectionModules = [Module.UserLog, Module.Leveling, Module.Moderation];

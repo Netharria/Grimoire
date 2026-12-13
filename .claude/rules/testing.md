@@ -10,9 +10,16 @@ Two projects, split by what a test touches:
 
 - **Unit** (`Grimoire.UnitTests`): logic that runs in-process with nothing outside it. This is where core logic tests
   go, and the only project Stryker mutates against.
-- **Integration** (`Grimoire.IntegrationTests`): anything that needs Postgres or the fake-Discord harness. Database
-  tests use the shared container fixture (`"Test collection"` or `"Settings collection"`) and reset with Respawn
-  between tests. Harness tests start the real host through `GrimoireTestBot`.
+- **Integration** (`Grimoire.IntegrationTests`): anything that needs Postgres or the fake-Discord harness. One
+  Postgres container serves the run (`TestPostgres`); each collection gets its own copy of the migrated database and
+  resets it with Respawn between tests. A class joins the collection for its area (`TestCollections`: Moderation,
+  Logging, Leveling, …, or `"Settings collection"` for the settings layer), and the collections run side by side. A
+  test that measures real time, or whose bot adds commands (`unregisteredCommands`), goes in `TestCollections.Serial`,
+  which runs alone. Harness tests start the real host through `GrimoireTestBot`.
+- To assert that something didn't happen, call `GrimoireTestBot.SettleAsync()` (or `SentAfterSettlingAsync`,
+  `AfterSettlingAsync`) and check once: it waits until every event sent so far is handled and the bot is idle. Never
+  wait a fixed time for it. Wait for something that should happen with `Rest.WaitForRequestAsync` or
+  `GrimoireTestBot.EventuallyAsync`.
 
 Effects are unit-tested against the fake runtime in `Grimoire.UnitTests/Functional/Fakes` (`TestEnv`): the production
 runtime records built from recording fakes, each of which can be told to fail. `FakeDatabase` answers by statement

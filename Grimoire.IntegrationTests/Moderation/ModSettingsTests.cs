@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary><c>/ModSettings</c> View, AutoPardon and PublicBanLog.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

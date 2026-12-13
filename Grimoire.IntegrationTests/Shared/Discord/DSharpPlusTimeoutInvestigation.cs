@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Shared.Discord;
 ///     <c>dotnet test --project Grimoire.IntegrationTests -- --filter-class *DSharpPlusTimeoutInvestigation* --explicit on</c>.
 ///     The failure message lists every run that went wrong, with its stack trace.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
 {
     private const int Runs = 30;

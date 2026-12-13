@@ -23,7 +23,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     <c>LockPermissionsTests</c>, <c>UnlockChannelTests</c>). A channel lock edits the <c>@everyone</c> overwrite,
 ///     whose id is the guild's. Thread enforcement is in <c>ThreadLockTests</c>, expiry in <c>LockExpiryTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const ulong SendMessages = 1UL << 11;
@@ -214,7 +214,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         this.Guild.SetOverwrite(this.Guild.Voice.Id, this.Guild.BotRoleId, 0, allow, 0);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.Voice));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
     }
 
     /// <summary>
@@ -442,7 +442,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         this.Guild.SetOverwrite(channel.Id, this.Guild.Id, 0, allow, deny);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
-        await Task.Delay(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
     }
 
     /// <summary>Takes Manage Messages from the moderator role in one channel, as for a moderator of other channels.</summary>
@@ -450,7 +450,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         this.Guild.SetOverwrite(channel.Id, this.Guild.ModeratorRoleId, 0, 0, FakeGuild.ManageMessagesPermission);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
-        await Task.Delay(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
     }
 
     private static string Author(JsonNode embed) => embed["author"]?["name"]?.GetValue<string>() ?? string.Empty;

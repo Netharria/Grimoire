@@ -14,7 +14,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     <c>/Pardon</c>, <c>/Forget</c> and <c>/Reason</c>. These find a sin through the user's newest username, so each
 ///     test seeds one. Another guild is stood in for by a sin with another guild id.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string NotFound = "Could not find a sin with that ID.";

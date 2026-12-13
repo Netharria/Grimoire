@@ -16,11 +16,10 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     <c>/Lock</c> and <c>/Unlock</c> replies are in <c>LockCommandTests</c>, and lifting at expiry in
 ///     <c>LockExpiryTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string LockReason = "Thread is locked.";
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
     private static readonly FakeEmoji _thumbsUp = new FakeEmoji.Standard("👍");
 
     private GrimoireTestBot _bot = null!;
@@ -94,7 +93,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task MemberReactionInALockedThread_IsRemoved()
     {
         var messageId = this._bot.SendMessage(this.Guild.Moderator, this.Guild.PublicThread, "the thread is locked");
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(2));
 
         this._bot.AddReaction(this.Guild.User1, this.Guild.PublicThread, messageId, _thumbsUp);
@@ -187,8 +186,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     /// <summary>Whether the bot deletes anything in the thread, watched over a window.</summary>
     private Task<bool> AnythingDeletedAsync(FakeChannel thread)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request =>
+        => this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Delete
-                && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal),
-            _nothingHappensWindow);
+                && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal));
 }

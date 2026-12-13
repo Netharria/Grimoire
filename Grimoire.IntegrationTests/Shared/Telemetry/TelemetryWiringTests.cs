@@ -31,7 +31,7 @@ namespace Grimoire.IntegrationTests.Shared.Telemetry;
 ///     classes run their own hosts in parallel and also use the "Grimoire" source, so every assertion picks its spans
 ///     by trace id, never by "the only span".
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Serial)]
 public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private readonly ConcurrentQueue<Activity> _spans = new();

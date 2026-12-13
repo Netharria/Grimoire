@@ -14,7 +14,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 ///     <c>INTERACTION_CREATE</c> type 4: <c>GetCustomCommandOptions</c> for command names, and
 ///     <c>GetCommandVersionOptions</c> for <c>/Commands Revert version</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

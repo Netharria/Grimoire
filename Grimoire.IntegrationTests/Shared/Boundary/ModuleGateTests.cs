@@ -34,7 +34,7 @@ internal sealed class ModuleGateProbeCommands(CommandRunner runner)
 }
 
 /// <summary>The runner's module gate inside the real host.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Serial)]
 public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

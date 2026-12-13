@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     leaderboard reads a materialized view, which tests refresh after seeding and after the reset. With the default
 ///     settings level 2 starts at 15 XP and level 3 at 23.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

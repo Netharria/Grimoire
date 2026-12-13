@@ -17,7 +17,7 @@ using static LanguageExt.Prelude;
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
 /// <summary>The live database capability against Postgres.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private const ulong Snowflake = 1_290_123_456_789_012_345;

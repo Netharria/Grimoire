@@ -13,7 +13,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     The shared context checks. A failed check is answered straight away with an ephemeral error, before the command
 ///     defers.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";

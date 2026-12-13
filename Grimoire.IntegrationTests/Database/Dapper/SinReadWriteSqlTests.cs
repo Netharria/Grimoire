@@ -17,7 +17,7 @@ using static LanguageExt.Prelude;
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
 /// <summary>Every statement the sin commands, /Publish and /UserInfo run.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guild = new(1UL);

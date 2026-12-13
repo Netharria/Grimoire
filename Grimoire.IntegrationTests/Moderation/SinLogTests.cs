@@ -14,7 +14,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 /// <summary>
 ///     <c>/SinLog</c>. Sins, reasons and pardons are seeded directly.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -271,7 +271,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         var interaction = this._bot.RunSlashCommand("sin_log", this.Guild.Moderator,
             SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", this.Guild.User1));
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         var visible = this._bot.Rest.Requests.Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal))
             .Where(request => request.Method == HttpMethod.Post || request.Method == HttpMethod.Patch)

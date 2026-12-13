@@ -14,7 +14,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     Both contexts come from pooled factories. A pooled context is reused, so state set on one lease must
 ///     not reach the next. The only state the bot sets is the long command timeout for startup migrations.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class PooledContextTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

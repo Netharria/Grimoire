@@ -16,10 +16,9 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     The join, leave, nickname, username and avatar cases <see cref="UserLogTests" /> leaves out. Every user log points at the guild's <c>#modlog</c> unless a case says
 ///     otherwise.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private static readonly GuildLogType[] _userLogTypes =
         [GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated, GuildLogType.AvatarUpdated];
@@ -171,7 +170,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         await this.WaitForLogAsync("User Left", this.Guild.User1);
         this._bot.MemberJoins(this.Guild.User1);
 
-        (await this.LoggedWithinAsync("User Joined", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("User Joined"))).ShouldBeFalse();
     }
 
     /// <summary>A join log in a channel the bot can't post in is reported in the mod log.</summary>
@@ -216,7 +215,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "UNO");
 
-        (await this.LoggedWithinAsync("Nickname Updated", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Nickname Updated"))).ShouldBeFalse();
         (await this.NicknameRowsAsync()).ShouldBe(before);
     }
 
@@ -234,7 +233,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         await this.WaitForLogAsync("Username Updated", guild: this.Guild);
         await this.WaitForLogAsync("Username Updated", guild: this._bot.SecondGuild);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
+        await this._bot.SettleAsync();
         (await this.UsernamesOfAsync(this.Guild.User1)).ShouldBe(["user1", "renamed"]);
     }
 
@@ -263,11 +262,12 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     public async Task LOG167_ADisplayNameOnlyChange_IsNeitherLoggedNorStored()
     {
         await this.StartAsync();
-        await Task.Delay(TimeSpan.FromSeconds(2.5), Token);
+        await this._bot.SettleAsync();
+        await database.AgeUsernamesAsync(TimeSpan.FromMinutes(1));
 
         this.UpdateUser(this.Guild, this.Guild.User1, "user1", "Shiny Display Name");
 
-        (await this.LoggedWithinAsync("Username Updated", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Username Updated"))).ShouldBeFalse();
         (await this.UsernamesOfAsync(this.Guild.User1)).ShouldBe(["user1"]);
     }
 
@@ -354,10 +354,9 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
                                                                 && (user is null || FieldOrNull(embed, "Name") == user.MemberMention)))
             .Json!["embeds"]![0]!;
 
-    private Task<bool> LoggedWithinAsync(string title, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this.IsLogPost(request, this.Guild)
-                                                               && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == title,
-            window);
+    private Func<RecordedRequest, bool> IsLog(string title)
+        => request => this.IsLogPost(request, this.Guild)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == title;
 
     private static string Field(JsonNode embed, string name)
         => FieldOrNull(embed, name) ?? throw new ShouldAssertException($"The embed has no \"{name}\" field: {embed.ToJsonString()}");

@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     The analysis itself is unit tested in <c>Features/Moderation/Diagnostics/</c>; these tests cover the commands,
 ///     the attached report file and the stored ignore list.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string ReportFile = "server-diagnostics.md";

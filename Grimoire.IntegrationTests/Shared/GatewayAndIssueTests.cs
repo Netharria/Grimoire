@@ -20,10 +20,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     through the fake transport. Urgent alerts go to <c>#general</c>; a manual clock replaces the
 ///     system one.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
     private GrimoireTestBot _bot = null!;
@@ -61,7 +60,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         var first = await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
         first["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
         first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}");
-        (await this.ModLogPostsWithinAsync(issue.Summary, _nothingHappensWindow)).ShouldBe(1);
+        (await this.ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
         await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
@@ -122,7 +121,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         this.Health.MarkDisconnected();
         this._clock.Advance(TimeSpan.FromMinutes(1));
         await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsUrgentPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsUrgentPost)).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromMinutes(2));
         await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
@@ -148,9 +147,9 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         => request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
                                              && request.Body?.Contains("[URGENT]", StringComparison.Ordinal) == true;
 
-    private async Task<int> ModLogPostsWithinAsync(string text, TimeSpan window)
+    private async Task<int> ModLogPostsAfterSettlingAsync(string text)
     {
-        await Task.Delay(window, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         return this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
                                                         && request.Body?.Contains(text, StringComparison.Ordinal) == true);
     }

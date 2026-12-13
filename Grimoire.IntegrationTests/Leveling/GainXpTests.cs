@@ -20,10 +20,9 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     grants its role, DMs its message and logs it. The leveling log points at <c>#modlog</c>. With the default
 ///     scaling base of 15, the first level-up is at 15 XP.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -72,7 +71,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "two");
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Count.ShouldBe(1);
     }
 
     /// <summary>Messages from bots, from ignored members, roles and channels, and with the module off, earn nothing.</summary>
@@ -100,7 +99,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(author, this.Guild.General, "hello");
 
-        (await this.WaitForEarnedAsync(author, 1, _nothingHappensWindow)).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(author))).ShouldBeEmpty();
     }
 
     /// <summary>An ignored channel doesn't stop XP in other channels.</summary>
@@ -135,7 +134,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
         await this.WaitForEarnedAsync(this.Guild.User1, 1);
 
-        (await this.LoggedWithinAsync("has leveled", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("has leveled"))).ShouldBeFalse();
     }
 
     /// <summary>Reaching a reward's level grants the role, DMs the reward message, and logs it.</summary>
@@ -181,7 +180,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith("has leveled to level 2.", StringComparison.Ordinal) == true);
 
-        (await this.LoggedWithinAsync("has earned", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("has earned"))).ShouldBeFalse();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
     }
 
@@ -209,7 +208,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("I could not give", StringComparison.Ordinal) == true);
 
-        (await this.LoggedWithinAsync("has earned", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("has earned"))).ShouldBeFalse();
     }
 
     /// <summary>
@@ -257,7 +256,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         await this._bot.WaitForModLogEmbedAsync(IsRewardsRemovedIssue);
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
         await this.WaitForEarnedAsync(this.Guild.Moderator, 1);
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
             .Count(request => request.Body?.Contains("level rewards were removed", StringComparison.Ordinal) == true).ShouldBe(1);
@@ -339,19 +338,21 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     private async Task AddRewardAsync(ulong roleId, int level, string? message)
         => (await this.Settings.SetRewardAsync(this.GuildId, this.Owner, new RewardEntry(new RoleId(roleId), level, message is null ? null : RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
 
-    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count, TimeSpan? window = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.OfType<EarnedXp>()
-                .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId)
-                .ToListAsync(TestContext.Current.CancellationToken);
-        }, earned => earned.Count >= count, window);
+    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
+        => GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(user), earned => earned.Count >= count);
 
-    private Task<bool> LoggedWithinAsync(string text, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsLevelLogPost(request)
-                                                               && request.Json?["embeds"]?[0]?["description"]?.ToString()
-                                                                   .Contains(text, StringComparison.Ordinal) == true, window);
+    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.XpHistory.OfType<EarnedXp>()
+            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId)
+            .ToListAsync(TestContext.Current.CancellationToken);
+    }
+
+    private Func<RecordedRequest, bool> IsLog(string text)
+        => request => this._bot.IsLevelLogPost(request)
+            && request.Json?["embeds"]?[0]?["description"]?.ToString()
+                                                                   .Contains(text, StringComparison.Ordinal) == true;
 
     /// <summary>
     ///     Deletes the role while Leveling is off, so the cleanup on delete leaves its reward, then turns Leveling on.
@@ -360,7 +361,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this._bot.SetModuleAsync(Module.Leveling, false);
         this._bot.Rest.DeleteRole(role);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
     }
 }

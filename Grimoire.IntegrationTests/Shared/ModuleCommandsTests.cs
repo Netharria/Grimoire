@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Shared;
 /// <summary>
 ///     <c>/Modules View</c> and <c>/Modules Set</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -119,7 +118,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
         (await this.SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -136,12 +135,12 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task DisabledMessageLog_SavesNoMessages_AndEnablingItStartsSaving()
     {
         var ignored = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "while disabled");
-        (await this.MessageSavedWithinAsync(ignored, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.AfterSettlingAsync(() => this.MessageSavedAsync(ignored))).ShouldBeFalse();
 
         await this.SetAsync(ModuleArgument.MessageLog, true);
 
         var saved = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "while enabled");
-        (await this.MessageSavedWithinAsync(saved, TimeSpan.FromSeconds(10))).ShouldBeTrue();
+        (await this.WaitForMessageSavedAsync(saved)).ShouldBeTrue();
     }
 
     private static SlashOption SetOptions(ModuleArgument module, bool enable)
@@ -162,10 +161,12 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
                 latest.SetBy.Value);
     }
 
-    private async Task<bool> MessageSavedWithinAsync(ulong messageId, TimeSpan window)
-        => await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-        }, saved => saved, window);
+    private Task<bool> WaitForMessageSavedAsync(ulong messageId)
+        => GrimoireTestBot.EventuallyAsync(() => this.MessageSavedAsync(messageId), saved => saved);
+
+    private async Task<bool> MessageSavedAsync(ulong messageId)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
+    }
 }

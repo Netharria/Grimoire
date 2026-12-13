@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary><c>/Publish</c> Ban, Unban and Kick.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

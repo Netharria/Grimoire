@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     most commands are shown to everyone and refused bot-side. The second runs each module-gated command with its
 ///     module off and expects the standard refusal.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string Everyone = "2147483648";

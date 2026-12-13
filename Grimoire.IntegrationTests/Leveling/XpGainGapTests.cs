@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     messages, several levels at once, the leveling log off, separate members and guilds, webhooks, and ignored
 ///     channels with threads or categories. An ended timeout is simulated by seeding or backdating the newest row.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -76,7 +75,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         var first = (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem();
         first.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(1), TimeSpan.FromSeconds(15));
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "too soon");
-        (await this.WaitForEarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Count.ShouldBe(1);
 
         await this.BackdateTimeoutsAsync(this.Guild.User1, TimeSpan.FromMinutes(1));
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "a minute later");
@@ -105,7 +104,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this.DispatchMessage(this.Guild.User1, this.Guild.General, string.Empty, 6);
         await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1);
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).ShouldBeEmpty();
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
@@ -124,7 +123,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(proxy, this.Guild.General, "hello from my system");
 
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
-        (await this.WaitForEarnedAsync(proxy, 1, _nothingHappensWindow)).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(proxy))).ShouldBeEmpty();
     }
 
     /// <summary>One message that jumps from level 1 to level 5 posts one level-up, for level 5 only.</summary>
@@ -137,7 +136,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{this.Guild.User1.MemberMention} has leveled to level 5.");
-        await Task.Delay(_nothingHappensWindow, Token);
+        await this._bot.SettleAsync();
         this.LevelUpPosts().Count().ShouldBe(1);
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(100);
     }
@@ -152,9 +151,8 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
 
         (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                   && request.Body?.Contains("has leveled", StringComparison.Ordinal) == true,
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Body?.Contains("has leveled", StringComparison.Ordinal) == true)).ShouldBeFalse();
     }
 
     /// <summary>Two members earn separately: one member's timeout doesn't hold back the other.</summary>
@@ -185,7 +183,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(second.User1, second.General, "in B");
 
         (await this.WaitForEarnedAsync(second.User1, 1, guildId: new GuildId(second.Id))).Count.ShouldBe(1);
-        (await this.WaitForEarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Sum(xp => xp.Xp.Value)
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Sum(xp => xp.Xp.Value)
             .ShouldBe(XpGainAmount.Default.Value);
     }
 
@@ -197,7 +195,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.PublicThread, "in the thread");
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -276,13 +274,15 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
             Token);
     }
 
-    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count, TimeSpan? window = null, GuildId? guildId = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            var guild = guildId ?? this.GuildId;
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.OfType<EarnedXp>()
-                .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == guild)
-                .ToListAsync(Token);
-        }, earned => earned.Count >= count, window);
+    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count, GuildId? guildId = null)
+        => GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(user, guildId), earned => earned.Count >= count);
+
+    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user, GuildId? guildId = null)
+    {
+        var guild = guildId ?? this.GuildId;
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.XpHistory.OfType<EarnedXp>()
+            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == guild)
+            .ToListAsync(Token);
+    }
 }

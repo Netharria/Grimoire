@@ -16,10 +16,9 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     Edge cases of saving, editing, deleting, bulk deleting and reacting to messages, and of what the log cleanup
 ///     purges. The three message logs point at <c>#modlog</c>; posts are told apart by their titles.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
     private static readonly GuildLogType[] _messageLogTypes =
         [GuildLogType.MessageEdited, GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted];
 
@@ -138,7 +137,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.Gateway.Dispatch("MESSAGE_UPDATE", update);
 
-        (await this.LoggedWithinAsync("Message edited", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Message edited"))).ShouldBeFalse();
         (await this.HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -154,7 +153,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         (await GrimoireTestBot.EventuallyAsync(() => this.HistoryOfAsync<MessageEditedEntry>(messageId), rows => rows.Count == 1))
             .ShouldHaveSingleItem().Content.ToString().ShouldBe("after");
-        (await this.LoggedWithinAsync("Message edited", _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Message edited"))).ShouldBeFalse();
     }
 
     /// <summary>A deleted reply links the message it replied to.</summary>
@@ -211,7 +210,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     {
         this._bot.BulkDeleteMessages(this.Channel, this._bot.NextSnowflake(), this._bot.NextSnowflake());
 
-        (await this.BulkLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsBulkLog)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -244,7 +243,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         foreach (var id in ids)
             (await GrimoireTestBot.EventuallyAsync(() => this.HistoryOfAsync<MessageDeletedEntry>(id), rows => rows.Count == 1))
                 .ShouldHaveSingleItem();
-        (await this.BulkLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsBulkLog)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -275,7 +274,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.BulkDeleteMessages(this.Channel, ids);
 
-        (await this.BulkLoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsBulkLog)).ShouldBeFalse();
         foreach (var id in ids)
             (await this.HistoryOfAsync<MessageDeletedEntry>(id)).ShouldBeEmpty();
     }
@@ -329,7 +328,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         await this.WaitForLogAsync($"Message edited in #{this.Channel.Name}");
 
         await GrimoireTestBot.EventuallyAsync(this.QueuedForPurgeAsync, rows => rows.Count > 0);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         var queued = await this.QueuedForPurgeAsync();
 
         var editPost = this._bot.Rest.PostsIn(this.Guild.ModLog).Single(post =>
@@ -350,7 +349,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.BulkDeleteMessages(this.Guild.ModLog, logPost);
         this._bot.DeleteMessage(logPost, this.Guild.ModLog);
 
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(postsBefore);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.MessageHistory.AnyAsync(entry => entry.MessageId == new MessageId(logPost), TestContext.Current.CancellationToken))
@@ -426,19 +425,18 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
                                                           || embed["fields"]?.AsArray().Any(f => f?["name"]?.GetValue<string>() == wanted.Name
                                                               && f["value"]?.GetValue<string>() == wanted.Value) == true));
 
-    private Task<bool> LoggedWithinAsync(string titleStart, TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                               && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                                                                   .StartsWith(titleStart, StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsLog(string titleStart)
+        => request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                                                                   .StartsWith(titleStart, StringComparison.Ordinal) == true;
 
     private Task<RecordedRequest> WaitForBulkLogAsync()
         => this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
                                                          && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete");
 
-    private Task<bool> BulkLoggedWithinAsync(TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                               && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete",
-            window);
+    private Func<RecordedRequest, bool> IsBulkLog
+        => request => request.Method == HttpMethod.Post
+            && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete";
 
     private async Task<List<T>> HistoryOfAsync<T>(ulong messageId) where T : MessageHistoryEntry
     {

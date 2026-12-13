@@ -19,10 +19,9 @@ namespace Grimoire.IntegrationTests.Shared.Boundary;
 ///     The command, event and worker boundaries inside the real host, through the test-only probes: what Discord is
 ///     sent for each outcome, what is alerted, and that nothing reaches DSharpPlus's error events.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Serial)]
 public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly RecordingAlerts _alerts = new();
     private readonly BoundaryProbeWorkerControl _worker = new();
@@ -158,7 +157,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
             && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsGeneralPost)).ShouldBeFalse();
     }
 
     [Fact]
@@ -168,7 +167,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         var post = await this._bot.Rest.WaitForRequestAsync(this.IsDirectMessageTo(this.Guild.User1));
         DescriptionOf(post).ShouldBe(BoundaryProbeCommands.Ok);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsGeneralPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsGeneralPost)).ShouldBeFalse();
     }
 
     [Fact]

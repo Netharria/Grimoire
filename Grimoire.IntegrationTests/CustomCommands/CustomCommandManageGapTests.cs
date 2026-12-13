@@ -14,10 +14,9 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 ///     <c>/Commands</c> Forget, History, Revert, Stats and Leaderboard cases past what
 ///     <see cref="CustomCommandSettingsTests" /> covers.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -59,9 +58,8 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path == $"channels/{this.Guild.General.Id}/messages",
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Path == $"channels/{this.Guild.General.Id}/messages")).ShouldBeFalse();
     }
 
     /// <summary>A space in Forget's name is a DSharpPlus parse error.</summary>

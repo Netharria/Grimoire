@@ -24,7 +24,7 @@ namespace Grimoire.IntegrationTests.Database.Migrations;
 ///     rest of the chain as the first deploy will, and reads the result back through the settings module, so it pins
 ///     what the bot sees, not only the rows.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const long Configured = 1;

@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     The leveling cross-checks: what the settings cache keeps, and
 ///     what a command or a module toggle changes straight away. Each test warms the cache with a first message.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -54,7 +53,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task ASettingChangedInTheDatabase_IsOnlySeenAfterARestart()
     {
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "warm the cache");
-        (await this.EarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(5);
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(5);
 
         await using (var settings = database.CreateSettingsDbContext())
         {
@@ -64,11 +63,11 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         }
 
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "still cached");
-        (await this.EarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(5);
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(5);
 
         await this.StartAsync();
         this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "after the restart");
-        (await this.EarnedAsync(this.Guild.Admin, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(40);
+        (await this.WaitForEarnedAsync(this.Guild.Admin, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(40);
     }
 
     /// <summary>A value set through <c>/LevelSettings Set</c> applies to the very next message.</summary>
@@ -76,13 +75,13 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task ASettingSetByCommand_AppliesToTheNextMessage()
     {
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "warm the cache");
-        await this.EarnedAsync(this.Guild.User1, 1);
+        await this.WaitForEarnedAsync(this.Guild.User1, 1);
 
         await this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Admin,
             SlashOption.Subcommand("set", SlashOption.Enum("setting", Option.TextTime), SlashOption.Integer("value", 20)));
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "straight after");
 
-        (await this.EarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem().TimeOut
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem().TimeOut
             .ShouldBe(DateTimeOffset.UtcNow.AddMinutes(20), TimeSpan.FromSeconds(30));
     }
 
@@ -91,7 +90,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task ARewardAndAnIgnoreAddedByCommand_BothApplyAtOnce()
     {
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "warm the cache");
-        await this.EarnedAsync(this.Guild.Moderator, 1);
+        await this.WaitForEarnedAsync(this.Guild.Moderator, 1);
 
         await this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin,
             SlashOption.Subcommand("add", SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 1)));
@@ -103,7 +102,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.Guild.GetMember(this.Guild.Admin).RoleIds),
             roles => roles.Contains(this.Guild.KickerRoleId));
         this.Guild.GetMember(this.Guild.Admin).RoleIds.ShouldContain(this.Guild.KickerRoleId);
-        (await this.EarnedAsync(this.Guild.User1, 1, _nothingHappensWindow)).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).ShouldBeEmpty();
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
     }
 
@@ -115,22 +114,24 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task TurningTheModuleOffAndOn_KeepsTheTimeout_AndOthersEarnAgain()
     {
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "before");
-        await this.EarnedAsync(this.Guild.User1, 1);
+        await this.WaitForEarnedAsync(this.Guild.User1, 1);
 
         await this._bot.SetModuleAsync(Module.Leveling, false);
         await this._bot.SetModuleAsync(Module.Leveling, true);
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "still in the timeout");
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "earns again");
 
-        (await this.EarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem();
-        (await this.EarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem();
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Count.ShouldBe(1);
     }
 
-    private Task<List<EarnedXp>> EarnedAsync(FakeUser user, int count, TimeSpan? window = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.OfType<EarnedXp>()
-                .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId).ToListAsync(Token);
-        }, earned => earned.Count >= count, window);
+    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
+        => GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(user), earned => earned.Count >= count);
+
+    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.XpHistory.OfType<EarnedXp>()
+            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId).ToListAsync(Token);
+    }
 }

@@ -15,7 +15,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     the wording are unit tested in <c>Features/Moderation/Diagnostics/</c>; these tests cover the writes Discord
 ///     receives, the reply, its file and the mod log.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string FixFile = "diagnostics-fix.md";

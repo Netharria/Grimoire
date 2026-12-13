@@ -60,6 +60,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     private readonly Dictionary<ulong, FakeUser> _knownUsers = [];
 
     private readonly HashSet<ulong> _kicked = [];
+    private int _inFlight;
 
     public const int KickAuditAction = 20;
     public const int BanAuditAction = 22;
@@ -315,8 +316,24 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         }
     }
 
+    /// <summary>How many requests the fake is answering now.</summary>
+    public int InFlight => Volatile.Read(ref this._inFlight);
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
         CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref this._inFlight);
+        try
+        {
+            return await this.AnswerAsync(request, cancellationToken);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref this._inFlight);
+        }
+    }
+
+    private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var absolutePath = request.RequestUri!.AbsolutePath;
         var path = absolutePath.StartsWith(ApiPrefix, StringComparison.Ordinal)

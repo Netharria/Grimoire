@@ -19,7 +19,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     smoke tests and what only the live edge can show: the persisted retry state, the guild filter,
 ///     Discord's own retry of a timed-out call, the real timer, and the gateway's join and guild download.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -84,6 +84,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ExpiredMute_InAGuildTheBotLeft_IsKept()
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: true, guildId: new GuildId(1_100_000_000_000_000_999), giveRole: false);
+        await this._bot.SettleAsync();
         var requestsBefore = this._bot.Rest.Requests.Count;
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
@@ -131,7 +132,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this.MuteByHandAsync(this.Guild.User1, expired: false);
         this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
         (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Active", "leaving doesn't end a mute");
@@ -184,7 +185,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         if (giveRole)
             this._bot.SetRolesByHand(user, [.. this.Guild.GetMember(user).RoleIds, role]);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
     }
 
     /// <summary>The member's mute row, with its retry columns.</summary>

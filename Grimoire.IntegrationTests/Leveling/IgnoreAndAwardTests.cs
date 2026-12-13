@@ -17,10 +17,9 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     The leveling <c>/Ignore</c> Add, Remove and View, and <c>/Award</c> and <c>/Reclaim</c>. Ignore's
 ///     options are mentionable, named <c>items_N</c> for Add and <c>item_N</c> for Remove.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -53,7 +52,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(this.Guild.User1.Id));
         ignored.OfType<XpTarget.Role>().ShouldHaveSingleItem().Id.ShouldBe(new RoleId(this.Guild.KickerRoleId));
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
-        (await this.XpOfAsync(this.Guild.User1, expectAtLeast: 1, _nothingHappensWindow)).ShouldBe(0);
+        await this._bot.SettleAsync();
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         await using var settingsContext = database.CreateSettingsDbContext();
         (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(1);
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
                                                  && request.Body?.Contains("ignored for xp gain", StringComparison.Ordinal) == true)
             .ShouldBe(1);
@@ -269,13 +269,13 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         await seed.SaveChangesAsync(Token);
     }
 
-    private async Task<long> XpOfAsync(FakeUser user, int expectAtLeast = 0, TimeSpan? window = null)
+    private async Task<long> XpOfAsync(FakeUser user, int expectAtLeast = 0)
     {
         var entries = await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await using var dbContext = database.CreateDbContext();
             return await dbContext.XpHistory.Where(xp => xp.UserId == new UserId(user.Id)).ToListAsync(Token);
-        }, found => found.Count >= expectAtLeast, window);
+        }, found => found.Count >= expectAtLeast);
         return entries.Sum(entry => entry switch
         {
             EarnedXp earned => earned.Xp.Value,

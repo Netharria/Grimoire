@@ -17,10 +17,9 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     Four identical messages in a row score over the threshold. The filter mutes with a System actor. The "not
 ///     filtered" tests also assert that no error is logged.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Serial)]
 public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _handlersSettle = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
@@ -55,7 +54,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
                                                             && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
-        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.ToListAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem()
             .Actor.ShouldBe(new ModerationActor.System());
@@ -272,7 +271,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private async Task ShouldNotBeFilteredAsync()
     {
-        await Task.Delay(_handlersSettle, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal))

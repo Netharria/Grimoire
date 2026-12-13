@@ -20,6 +20,7 @@ namespace Grimoire.IntegrationTests.Shared.PluralKit;
 ///     The live PluralKit capability, its HttpClient and its rate limiter, against <see cref="FakePluralKit" />. No
 ///     database or bot: only the registration <c>AddGrimoire</c> uses.
 /// </summary>
+[Collection(TestCollections.Serial)]
 public sealed class LivePluralKitTests : IAsyncDisposable
 {
     private static readonly FakeUser _sender = new(1_100_000_000_000_007_001, "pk");

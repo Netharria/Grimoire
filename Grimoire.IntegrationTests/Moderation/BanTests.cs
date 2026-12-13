@@ -18,11 +18,10 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     anyone ranked at or above the bot, writes the audit log, and sends <c>GUILD_BAN_ADD</c> and
 ///     <c>GUILD_BAN_REMOVE</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -350,10 +349,10 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         => [.. this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
             .Select(request => request.Json?["embeds"]?[0]).OfType<JsonNode>().Where(match)];
 
-    /// <summary>Counts matching mod-log embeds once the log has had time to post anything else.</summary>
+    /// <summary>Counts matching mod-log embeds once the bot has finished posting.</summary>
     private async Task<int> ModLogEmbedCountAsync(Func<JsonNode, bool> match)
     {
-        await Task.Delay(_nothingHappensWindow, TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         return this.ModLogEmbeds(match).Count;
     }
 

@@ -48,6 +48,10 @@ public sealed partial class GuildLogPublisher(
             {
                 LogProcessError(this._logger, ex, message.Guild, message.Type);
             }
+            finally
+            {
+                queue.Finished();
+            }
     }
 
     /// <summary>

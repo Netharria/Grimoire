@@ -19,7 +19,7 @@ using Mute = Grimoire.Settings.Domain.Mute;
 ///     The mute statements, as production builds them, against Postgres: the one-transaction
 ///     record, the due query, each transition from each state, and the check constraints the retry columns add.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guild = new(1UL);

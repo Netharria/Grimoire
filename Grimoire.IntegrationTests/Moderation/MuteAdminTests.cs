@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     <c>/Mutes</c> View, Set and Create. Create replies privately once, with Fix's report; Fix itself is in
 ///     <c>DiagnosticsFixTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string FixFile = "diagnostics-fix.md";

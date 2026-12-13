@@ -11,7 +11,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>Reactions on logged messages are saved, soft deleted when removed, and purged with their message.</summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private static readonly FakeEmoji _thumbsUp = new FakeEmoji.Standard("👍");
@@ -111,8 +111,7 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.AddReaction(this.Guild.User1, this.Channel, unloggedMessageId, _thumbsUp);
 
-        (await this.WaitForReactionsAsync(unloggedMessageId, reactions => reactions.Count > 0, TimeSpan.FromSeconds(1)))
-            .ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => this.ReactionsAsync(unloggedMessageId))).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -128,8 +127,7 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.AddReaction(this.Guild.Moderator, this.Channel, messageId, _party);
         this._bot.RemoveReaction(this.Guild.User1, this.Channel, messageId, _thumbsUp);
 
-        var reactions = await this.WaitForReactionsAsync(messageId,
-            current => current.Count > 1 || current.Any(reaction => reaction.IsRemoved), TimeSpan.FromSeconds(2));
+        var reactions = await this._bot.AfterSettlingAsync(() => this.ReactionsAsync(messageId));
         reactions.ShouldHaveSingleItem().IsRemoved.ShouldBeFalse();
     }
 
@@ -167,15 +165,16 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         return messageId;
     }
 
-    private Task<List<Reaction>> WaitForReactionsAsync(ulong messageId, Func<List<Reaction>, bool> isDone,
-        TimeSpan? timeout = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Reactions.AsNoTracking()
-                .Where(reaction => reaction.MessageId == new MessageId(messageId))
-                .ToListAsync();
-        }, isDone, timeout);
+    private Task<List<Reaction>> WaitForReactionsAsync(ulong messageId, Func<List<Reaction>, bool> isDone)
+        => GrimoireTestBot.EventuallyAsync(() => this.ReactionsAsync(messageId), isDone);
+
+    private async Task<List<Reaction>> ReactionsAsync(ulong messageId)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.Reactions.AsNoTracking()
+            .Where(reaction => reaction.MessageId == new MessageId(messageId))
+            .ToListAsync();
+    }
 
     private Message Message(ulong id, DateTimeOffset createdAt) => new()
     {

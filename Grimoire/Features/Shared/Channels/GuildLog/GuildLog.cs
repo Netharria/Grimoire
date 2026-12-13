@@ -32,16 +32,36 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
             FullMode = BoundedChannelFullMode.Wait
         });
 
+    private int _pendingCount;
+
     internal ChannelReader<QueuedLog> Reader => this._channel.Reader;
 
     /// <summary>How many posts are waiting, for the <c>grimoire.guildlog.queue.depth</c> gauge.</summary>
     internal int QueuedCount => this._channel.Reader.Count;
 
+    /// <summary>How many posts are queued or being posted: queued and not yet <see cref="Finished" />.</summary>
+    internal int PendingCount => Volatile.Read(ref this._pendingCount);
+
     /// <summary>
     ///     Queues a finished message with the context of the current span, which the publisher's span links to.
     /// </summary>
-    public ValueTask EnqueueAsync(GuildLogMessage message, CancellationToken cancellationToken = default)
-        => this._channel.Writer.WriteAsync(new QueuedLog(message, Activity.Current?.Context), cancellationToken);
+    public async ValueTask EnqueueAsync(GuildLogMessage message, CancellationToken cancellationToken = default)
+    {
+        var queued = new QueuedLog(message, Activity.Current?.Context);
+        Interlocked.Increment(ref this._pendingCount);
+        try
+        {
+            await this._channel.Writer.WriteAsync(queued, cancellationToken);
+        }
+        catch
+        {
+            Interlocked.Decrement(ref this._pendingCount);
+            throw;
+        }
+    }
+
+    /// <summary>The publisher has finished with one post, whatever became of it.</summary>
+    internal void Finished() => Interlocked.Decrement(ref this._pendingCount);
 
     /// <summary>
     ///     Converts the message and queues it, stamped with the time it's queued.

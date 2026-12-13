@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     main and the settings schema, then connects. Each test gets a fresh database in the shared container, so the
 ///     shared database the other tests use is never touched.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string MigrationLog = "Applied pending migrations";

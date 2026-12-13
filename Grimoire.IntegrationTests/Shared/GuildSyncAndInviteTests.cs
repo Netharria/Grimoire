@@ -16,10 +16,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     the bot stores every member's username, nickname and avatar and snapshots the invites. When someone joins, it
 ///     compares invite use counts to tell which invite they used. The user log points at <c>#modlog</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -190,7 +189,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         await this.StartAsync(guild => guild.Invites.AddRange([first, second]));
         this._bot.MemberLeaves(this.Guild.User1);
         this._bot.MemberLeaves(this.Guild.Higher);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         this._bot.MemberJoinsWithInvite(this.Guild.User1, first);
         Field(await this.WaitForJoinLogAsync(this.Guild.User1), "Invite Used").ShouldStartWith("https://discord.gg/first ");
@@ -210,9 +209,8 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                                    && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated",
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated")).ShouldBeFalse();
     }
 
     /// <summary>A member the bot has never seen gets history rows when they join.</summary>

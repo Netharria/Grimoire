@@ -5,10 +5,14 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using DSharpPlus;
+using DSharpPlus.Clients;
 using DSharpPlus.Commands;
+using DSharpPlus.Entities;
 using DSharpPlus.Net;
 using DSharpPlus.Net.Gateway;
 using Grimoire.Features.Leveling;
@@ -16,6 +20,7 @@ using Grimoire.Features.LogCleanup;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Utilities;
@@ -60,9 +65,16 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         typeof(LeaderboardRefreshBackgroundTask)
     ];
 
+    private static readonly TimeSpan _settleTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _settlePoll = TimeSpan.FromMilliseconds(2);
+
     private readonly IHost _host;
     private readonly Dictionary<Type, object> _backgroundServices = [];
     private readonly List<IHostedService> _startedServices = [];
+    private readonly TrackingEventDispatcher _events;
+    private readonly GuildLog _guildLog;
+    private readonly ConcurrentDictionary<Activity, byte> _openSpans = new();
+    private readonly ActivityListener _spans;
     private int _interactionCount;
     private long _snowflakeCount;
 
@@ -74,6 +86,21 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         this.Gateway = gateway;
         this.Rest = rest;
         this.Logs = logs;
+        this._events = host.Services.GetRequiredService<TrackingEventDispatcher>();
+        this._guildLog = host.Services.GetRequiredService<GuildLog>();
+        var source = host.Services.GetRequiredService<ActivitySource>();
+        this._spans = new ActivityListener
+        {
+            ShouldListenTo = candidate => ReferenceEquals(candidate, source),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.None,
+            ActivityStarted = activity =>
+            {
+                if (activity.Parent is null)
+                    this._openSpans.TryAdd(activity, 0);
+            },
+            ActivityStopped = activity => this._openSpans.TryRemove(activity, out _)
+        };
+        ActivitySource.AddActivityListener(this._spans);
     }
 
     public FakeGuild Guild { get; }
@@ -101,6 +128,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             await service.StopAsync(stopping.Token);
         await this._host.StopAsync(stopping.Token);
         this._host.Dispose();
+        this._spans.Dispose();
     }
 
     /// <param name="database">The shared Postgres fixture. Reset it before starting a bot.</param>
@@ -145,6 +173,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         builder.Services.AddHttpClient("Default").ConfigurePrimaryHttpMessageHandler(() => cdn);
 
         builder.Services.Configure<RestClientOptions>(options => options.MaximumConcurrentRestRequests = 1_000);
+        builder.Services.Configure<DiscordConfiguration>(options => options.LogUnknownEvents = false);
+        builder.Services.AddSingleton<TrackingEventDispatcher>();
+        builder.Services.Replace(ServiceDescriptor.Singleton<IEventDispatcher>(provider =>
+            provider.GetRequiredService<TrackingEventDispatcher>()));
 
         builder.Services.RemoveAll<ILoggerFactory>();
         builder.Services.AddSerilog(logger => logger
@@ -183,8 +215,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Ready means the guild is cached and slash commands are mapped: it waits for the line DSharpPlus logs once the
-    ///     mapping is built.
+    ///     Ready means slash commands are mapped, which it learns from the line DSharpPlus logs once the mapping is
+    ///     built, and each guild is cached with all its members and with channels that can reach their guild.
     /// </summary>
     private async Task WaitUntilReadyAsync()
     {
@@ -193,9 +225,84 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
         var client = this.Services.GetRequiredService<DiscordClient>();
         using var timeout = new CancellationTokenSource(_startupTimeout);
-        while (!client.Guilds.ContainsKey(this.Guild.Id))
+        while (!IsCached(client, this.Guild) || this.SecondGuild is { } second && !IsCached(client, second))
             await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
     }
+
+    /// <summary>
+    ///     Whether the guild is cached with every member the fake sent, and every cached channel's
+    ///     <see cref="DiscordChannel.Guild" /> answers, which it doesn't, throwing, until the channel has its client.
+    /// </summary>
+    private static bool IsCached(DiscordClient client, FakeGuild fake)
+    {
+        try
+        {
+            return client.Guilds.TryGetValue(fake.Id, out var guild)
+                   && guild.Members.Count >= fake.Members.Count
+                   && guild.Channels.Values.All(channel => channel.Guild is not null);
+        }
+        catch (NullReferenceException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///     Waits until the bot has finished everything the test has caused so far: every gateway event sent before the
+    ///     call is dispatched and its handlers have finished, no span of this host is open, the guild log queue is
+    ///     empty and no REST request is being answered. Work that causes more events is followed until a whole pass
+    ///     finds nothing running. A test asserts that something didn't happen right after this.
+    /// </summary>
+    public async Task SettleAsync()
+    {
+        using var deadline = new CancellationTokenSource(_settleTimeout);
+        try
+        {
+            while (!await this.SettlePassAsync(deadline.Token))
+            {
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                $"The bot was still busy after {_settleTimeout.TotalSeconds:0} s: {this._events.Running.Length} event runs, "
+                + $"{this._openSpans.Count} spans ({string.Join(", ", this._openSpans.Keys.Select(span => span.DisplayName))}), "
+                + $"{this._guildLog.PendingCount} pending logs, {this.Rest.InFlight} REST requests.");
+        }
+    }
+
+    /// <returns>Whether the pass found nothing running from start to end.</returns>
+    private async Task<bool> SettlePassAsync(CancellationToken cancellationToken)
+    {
+        var busyBefore = this.IsBusy;
+        var (id, dispatched) = this._events.NewMarker();
+        this.Gateway.Dispatch(TrackingEventDispatcher.MarkerEvent, new JsonObject { ["id"] = id });
+        await dispatched.WaitAsync(cancellationToken);
+
+        var running = this._events.Running;
+        await Task.WhenAll(running).WaitAsync(cancellationToken);
+        var busyAfter = this.IsBusy;
+        while (this.IsBusy)
+            await Task.Delay(_settlePoll, cancellationToken);
+
+        return !busyBefore && running.Length == 0 && !busyAfter;
+    }
+
+    /// <summary>Whether the bot sent a matching REST request, asked once it has settled.</summary>
+    public async Task<bool> SentAfterSettlingAsync(Func<RecordedRequest, bool> match)
+    {
+        await this.SettleAsync();
+        return this.Rest.Requests.Any(match);
+    }
+
+    /// <summary>Reads once the bot has settled, for an assertion that something didn't happen.</summary>
+    public async Task<T> AfterSettlingAsync<T>(Func<Task<T>> read)
+    {
+        await this.SettleAsync();
+        return await read();
+    }
+
+    private bool IsBusy => !this._openSpans.IsEmpty || this._guildLog.PendingCount > 0 || this.Rest.InFlight > 0;
 
     /// <summary>Turns on a module and points its log channel at the guild's mod-log channel.</summary>
     public async Task ConfigureModerationAsync(FakeGuild? guild = null)
@@ -330,7 +437,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     {
         await this.SetModuleAsync(module, false);
         this.DeleteChannel(channel);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this.SettleAsync();
         await this.SetModuleAsync(module, true);
     }
 

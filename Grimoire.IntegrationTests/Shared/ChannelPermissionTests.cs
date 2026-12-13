@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     <c>user1</c> holds Manage Messages in <c>#general</c> through a member overwrite, and nowhere else. <c>/Warn</c>
 ///     is channel-level, so channel-only moderators can warn.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";
@@ -261,7 +261,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         this.Guild.SetOverwrite(this.Guild.General.Id, this.Guild.User1.Id, MemberOverwrite,
             FakeGuild.ManageMessagesPermission | FakeGuild.ManageChannelsPermission, 0);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
-        await Task.Delay(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         (this.Guild.ChannelPermissionsOf(this.Guild.User1, this.Guild.General) & FakeGuild.ManageChannelsPermission)
             .ShouldNotBe(0UL);
 

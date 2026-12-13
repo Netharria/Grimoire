@@ -15,11 +15,10 @@ namespace Grimoire.IntegrationTests.Shared;
 /// <summary>
 ///     <c>/GeneralSettings</c> View, ModLogChannel and UserCommands.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string SelectChannelError = "Select a channel when using the Select Channel option.";
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -108,7 +107,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages");
         announcement.Json!["embeds"]![0]!["description"]!.GetValue<string>()
             .ShouldBe($"{this.Guild.Admin.MemberMention} updated the moderation log to {this.Guild.General.Mention}.");
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     /// <summary>Off clears the setting even with a channel given, and posts no log.</summary>
@@ -121,9 +120,8 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
 
         reply.Description.ShouldBe("Disabled the moderation log.");
         (await this.ModLogSettingAsync()).ShouldBeNull();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(
-            request => request.Method == HttpMethod.Post && request.Path.EndsWith("/messages", StringComparison.Ordinal),
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(
+            request => request.Method == HttpMethod.Post && request.Path.EndsWith("/messages", StringComparison.Ordinal))).ShouldBeFalse();
     }
 
     /// <summary>The bot must be able to send in the channel. Administrator would ignore the overwrite.</summary>
@@ -231,7 +229,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await this.UserCommandsAsync(ChannelOption.SelectChannel, this.Guild.General)).Description
             .ShouldBe($"Updated the User Command Channel to {this.Guild.General.Mention}");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 

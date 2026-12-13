@@ -7,7 +7,7 @@
 
 namespace Grimoire.IntegrationTests.Database.Features.CustomCommands;
 
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class ForgetCommandTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);

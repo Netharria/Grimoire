@@ -13,7 +13,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 /// <summary>
 ///     <c>/Commands Learn</c> cases past what <see cref="CustomCommandSettingsTests" /> covers, and deny roles.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -158,10 +158,9 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await this.LearnAsync("hello", "hi")).Description.ShouldBe("Added hello custom command.");
 
         (await this.VersionsAsync("hello")).ShouldHaveSingleItem();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                                                                    && request.Path.EndsWith("/messages", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(2))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Path.StartsWith("channels/", StringComparison.Ordinal)
+            && request.Path.EndsWith("/messages", StringComparison.Ordinal))).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 

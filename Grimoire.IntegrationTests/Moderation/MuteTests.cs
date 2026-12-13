@@ -19,7 +19,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     rules are unit-tested in <c>MuteMemberTests</c> and <c>UnmuteMemberTests</c>. Expiry and rejoining are in
 ///     <c>MuteExpiryTests</c>, two guilds in <c>MultiGuildTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";
@@ -89,7 +89,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Mute_OfAUserWhoLeft_WaitsForThemToRejoin()
     {
         this._bot.MemberLeaves(this.Guild.User1);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         var reply = await this.MuteAsync(this.Guild.Moderator, this.Guild.User1, "1h");
 
@@ -306,7 +306,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         this._muteRoleId = await this.ConfigureMuteRoleAsync("Muted above", FakeGuild.RoleAboveTheBot);
         this._bot.SetRolesByHand(this.Guild.User1, [.. this.Guild.GetMember(this.Guild.User1).RoleIds, this._muteRoleId]);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         await this._bot.SeedActiveMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), new ModeratorId(this.Guild.Moderator.Id), new RoleId(this._muteRoleId));
 
         var refused = await this.UnmuteAsync(this.Guild.Moderator, this.Guild.User1);

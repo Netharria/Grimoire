@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     the cache holds it, changes it through a command, and checks the next read sees the change. The module cache is
 ///     covered by <c>ModuleCommandsTests</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -47,12 +46,12 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        (await this.XpAsync(this.Guild.User1)).ShouldBe(5);
+        (await this.WaitForXpAsync(this.Guild.User1)).ShouldBe(5);
 
         await this.AdminAsync("level_settings", SlashOption.Subcommand("set", SlashOption.Enum("setting", LevelOption.Amount), SlashOption.Integer("value", 12)));
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
 
-        (await this.XpAsync(this.Guild.Moderator)).ShouldBe(12);
+        (await this.WaitForXpAsync(this.Guild.Moderator)).ShouldBe(12);
     }
 
     [Fact]
@@ -71,24 +70,25 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        (await this.XpAsync(this.Guild.User1)).ShouldBe(5);
+        (await this.WaitForXpAsync(this.Guild.User1)).ShouldBe(5);
 
         await this.AdminAsync("ignore", SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.Moderator)));
         this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "ignored");
 
-        (await this.XpAsync(this.Guild.Moderator, _nothingHappensWindow)).ShouldBe(0);
+        (await this._bot.AfterSettlingAsync(() => this.XpAsync(this.Guild.Moderator))).ShouldBe(0);
     }
 
     [Fact]
     public async Task ANeverOverride_AppliesToTheNextMessage()
     {
         await this._bot.ConfigureMessageLogAsync();
-        (await this.SavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "logged"), TimeSpan.FromSeconds(10))).ShouldBeTrue();
+        (await this.WaitForSavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "logged"))).ShouldBeTrue();
 
         await this.AdminAsync("log", SlashOption.Group("message", SlashOption.Subcommand("override",
             SlashOption.Enum("option", OverrideSetting.Never), SlashOption.Channel("channel", this.Guild.General))));
 
-        (await this.SavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden"), _nothingHappensWindow)).ShouldBeFalse();
+        var hidden = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden");
+        (await this._bot.AfterSettlingAsync(() => this.SavedAsync(hidden))).ShouldBeFalse();
     }
 
     /// <summary>Settings made through commands are still there after the bot restarts on the same database.</summary>
@@ -116,20 +116,24 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private async Task<JsonNode> LevelEmbedAsync() => (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
 
-    private async Task<long> XpAsync(FakeUser user, TimeSpan? window = null)
-        => await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id)).ToListAsync(Token))
-                .Sum(xp => xp.Xp.Value);
-        }, xp => xp > 0, window);
+    private Task<long> WaitForXpAsync(FakeUser user)
+        => GrimoireTestBot.EventuallyAsync(() => this.XpAsync(user), xp => xp > 0);
 
-    private Task<bool> SavedAsync(ulong messageId, TimeSpan window)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
-        }, saved => saved, window);
+    private async Task<long> XpAsync(FakeUser user)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id)).ToListAsync(Token))
+            .Sum(xp => xp.Xp.Value);
+    }
+
+    private Task<bool> WaitForSavedAsync(ulong messageId)
+        => GrimoireTestBot.EventuallyAsync(() => this.SavedAsync(messageId), saved => saved);
+
+    private async Task<bool> SavedAsync(ulong messageId)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
+    }
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();

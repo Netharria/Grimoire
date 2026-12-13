@@ -13,7 +13,7 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 /// <summary>
 ///     <c>/Command</c> cases past what <see cref="CustomCommandUseTests" /> covers, and who a reply pings.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

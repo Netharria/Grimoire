@@ -12,7 +12,7 @@ namespace Grimoire.IntegrationTests.Database.Features.CustomCommands;
 ///     the "latest version wins" filter used by both slash-command lookup and
 ///     the text-command processor.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);

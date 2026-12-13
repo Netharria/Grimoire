@@ -15,10 +15,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     The mute and XP-ignore lookups report a failure, and each caller handles it. These check that none of them
 ///     carries on as if the lookup had worked.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.SharedSettings)]
 public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
@@ -82,7 +81,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         await this._bot.SeedActiveMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id),
             new ModeratorId(this.Guild.Moderator.Id), new RoleId(this._muteRoleId));
         this._bot.SetRolesByHand(this.Guild.User1, this._muteRoleId);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         FakeReply reply;
         await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
@@ -91,7 +90,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Unmute`.");
         this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     [Fact]
@@ -104,7 +103,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
 
         reply.Description.ShouldBe("Could not save the ignored items.");
         reply.IsEphemeral.ShouldBeTrue();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     [Fact]
@@ -127,7 +126,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
             this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
             await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
                 "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
-            await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
+            await this._bot.SettleAsync();
         }
 
         await using var dbContext = database.CreateDbContext();

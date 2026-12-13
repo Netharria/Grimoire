@@ -20,7 +20,7 @@ namespace Grimoire.IntegrationTests.Shared.Discord;
 ///     The live Discord edge against the fake REST: what each failure becomes, and which calls
 ///     are retried. The fake answers like Discord, so the exceptions are DSharpPlus's own.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

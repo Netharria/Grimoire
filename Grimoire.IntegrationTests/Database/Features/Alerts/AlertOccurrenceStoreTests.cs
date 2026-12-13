@@ -9,7 +9,7 @@ using Grimoire.Features.Shared.Alerts;
 
 namespace Grimoire.IntegrationTests.Database.Features.Alerts;
 
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class AlertOccurrenceStoreTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly DateTimeOffset _t0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

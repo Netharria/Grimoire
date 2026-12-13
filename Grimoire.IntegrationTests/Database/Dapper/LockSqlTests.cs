@@ -17,7 +17,7 @@ namespace Grimoire.IntegrationTests.Database.Dapper;
 ///     The lock statements, as production builds them, against Postgres: the record with its carried overwrite, the
 ///     due queries, each transition from each state, and the check constraints the retry columns add.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private const string CheckViolation = "23514";

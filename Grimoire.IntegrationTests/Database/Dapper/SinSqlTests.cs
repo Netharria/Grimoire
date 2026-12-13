@@ -18,7 +18,7 @@ namespace Grimoire.IntegrationTests.Database.Dapper;
 /// <summary>
 ///     The sin insert, as production builds it, against Postgres. A row inserted here also reads back through EF.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Database)]
 public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guild = new(1UL);

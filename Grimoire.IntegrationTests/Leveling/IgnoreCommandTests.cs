@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     <c>/Ignore</c> cases that <see cref="IgnoreAndAwardTests" /> doesn't cover: the option names, repeats, removing what wasn't ignored, the empty View headings and the module
 ///     gate.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;

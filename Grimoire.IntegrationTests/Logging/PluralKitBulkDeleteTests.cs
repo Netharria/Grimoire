@@ -15,7 +15,7 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     PluralKit proxies in the bulk delete log. The single delete and edit logs name the member behind a proxy, and
 ///     so does the bulk delete dump.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private readonly FakePluralKit _pluralKit = new();
@@ -72,7 +72,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
             await using var dbContext = database.CreateDbContext();
             return await dbContext.ProxiedMessages.AnyAsync(link => link.ProxyMessageId == new MessageId(proxy));
         }, linked => linked)).ShouldBeTrue("the proxy should be linked to its original");
-        await Task.Delay(TimeSpan.FromMilliseconds(600), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         return proxy;
     }
 

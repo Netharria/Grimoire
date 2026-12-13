@@ -14,10 +14,9 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 ///     <c>MESSAGE_CREATE</c>. Commands are learned through <c>/Commands Learn</c>. <c>%Mention</c> and
 ///     <c>%Message</c> are filled from the options or the words after the name, and every use is recorded.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -177,8 +176,8 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         this._bot.SendMessage(situation == "bot" ? this.Guild.Bot : this.Guild.User1, this.Guild.General,
             situation == "unknown" ? "!nope" : "!hello");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path == $"channels/{this.Guild.General.Id}/messages", _nothingHappensWindow))
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"))
             .ShouldBeFalse();
         (await this.UsesAsync()).ShouldBeEmpty();
     }
@@ -209,8 +208,8 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!say");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path == $"channels/{this.Guild.General.Id}/messages", _nothingHappensWindow))
+        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"))
             .ShouldBeFalse();
         (await this.UsesAsync()).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();

@@ -15,10 +15,9 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     Cross-checks over the moderation actions: one sin per action, a mod log that is off, and a mod log the bot
 ///     can't write to.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private readonly GrimoireCoreFactory _database = database;
     private GrimoireTestBot _bot = null!;
@@ -82,7 +81,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
 
         await using var dbContext = this._database.CreateDbContext();
         (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(4);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 

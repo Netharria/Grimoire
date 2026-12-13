@@ -21,7 +21,7 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     The user command channel bypass, purging a pinned message, and how general settings and module states survive
 ///     a restart, a direct database edit, the bot leaving and rejoining, and two writes at once.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -126,9 +126,9 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         await this.SetModuleAsync(ModuleArgument.Leveling, true);
 
         this._bot.Gateway.Dispatch("GUILD_DELETE", new JsonObject { ["id"] = FakeUser.Snowflake(this.Guild.Id), ["unavailable"] = false });
-        await Task.Delay(TimeSpan.FromMilliseconds(300), Token);
+        await this._bot.SettleAsync();
         this._bot.Gateway.Dispatch("GUILD_CREATE", this.Guild.GuildCreatePayload());
-        await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
+        await this._bot.SettleAsync();
 
         (await this.ModulesViewAsync()).ShouldContain("**Leveling Enabled:** True");
         this._bot.Logs.Errors.ShouldBeEmpty();

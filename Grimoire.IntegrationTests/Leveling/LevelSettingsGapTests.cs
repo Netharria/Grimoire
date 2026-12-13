@@ -18,10 +18,9 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     <c>/LevelSettings</c> cases that <see cref="LevelSettingsTests" /> doesn't cover: a deleted log channel, repeating a value, the new values taking effect, and the LogSet
 ///     channel checks.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -54,7 +53,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         (await this.LogSetAsync(ChannelOption.SelectChannel, this.Guild.Announcements)).Description
             .ShouldBe($"Updated the level log to {this.Guild.Announcements.Mention}");
         this._bot.DeleteChannel(this.Guild.Announcements);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         var line = (await this.LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .Split('\n').Single(text => text.StartsWith("**Log-Channel:**", StringComparison.Ordinal));
@@ -86,11 +85,11 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         await this.SetAsync(Option.TextTime, 10);
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        var earned = (await this.EarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem();
+        var earned = (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem();
         earned.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(10), TimeSpan.FromSeconds(30));
 
         this._bot.SendMessage(this.Guild.User1, this.Guild.General, "second");
-        (await this.EarnedAsync(this.Guild.User1, 2, _nothingHappensWindow)).Count.ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Count.ShouldBe(1);
     }
 
     /// <summary>With Base 30, a member at 20 XP is level 1 with 20/30 progress.</summary>
@@ -192,13 +191,15 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     private async Task<ulong?> LogChannelAsync()
         => (await this.Settings.GetLogChannelSetting(GuildLogType.Leveling, this.GuildId)).ShouldSucceed().ToNullable()?.Value;
 
-    private Task<List<EarnedXp>> EarnedAsync(FakeUser user, int count, TimeSpan? window = null)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.OfType<EarnedXp>()
-                .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId).ToListAsync(Token);
-        }, earned => earned.Count >= count, window);
+    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
+        => GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(user), earned => earned.Count >= count);
+
+    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
+    {
+        await using var dbContext = database.CreateDbContext();
+        return await dbContext.XpHistory.OfType<EarnedXp>()
+            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId).ToListAsync(Token);
+    }
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();

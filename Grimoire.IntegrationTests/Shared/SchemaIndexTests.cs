@@ -12,7 +12,7 @@ namespace Grimoire.IntegrationTests.Shared;
 /// <summary>
 ///     Indexes in the migrated schema, both the main and the settings one.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class SchemaIndexTests(GrimoireCoreFactory database)
 {
     /// <summary>

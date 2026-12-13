@@ -20,10 +20,9 @@ namespace Grimoire.IntegrationTests.Shared;
 ///     and rejoining a guild, invite tracking edge cases, and the history written when a member joins. User logs point
 ///     at each guild's <c>#modlog</c>.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Shared)]
 public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private const ulong WithoutManageServer = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
                                               | FakeGuild.EmbedLinksPermission | FakeGuild.ViewAuditLogPermission;
@@ -115,10 +114,9 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
         (await GrimoireTestBot.EventuallyAsync(() => this.RowCountsOfAsync(this.A.User1), counts => counts == (2, 2, 2)))
             .ShouldBe((2, 2, 2));
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                                    && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                                                                        .EndsWith("Updated", StringComparison.Ordinal) == true,
-            _nothingHappensWindow)).ShouldBeFalse("the startup sync is silent");
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                                                                        .EndsWith("Updated", StringComparison.Ordinal) == true)).ShouldBeFalse("the startup sync is silent");
     }
 
     /// <summary>
@@ -287,7 +285,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             this._bot.Gateway.Dispatch("INVITE_CREATE", this.InviteCreatedJson(invite));
         }
 
-        await Task.Delay(TimeSpan.FromMilliseconds(300), Token);
+        await this._bot.SettleAsync();
         this._bot.MemberLeaves(this.A.User1);
 
         this._bot.MemberJoinsWithInvite(this.A.User1, fresh);
@@ -325,7 +323,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this.RevokeInvite(revoked);
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Path == $"guilds/{this.A.Id}/audit-logs");
-        await Task.Delay(TimeSpan.FromMilliseconds(300), Token);
+        await this._bot.SettleAsync();
         this._bot.MemberLeaves(this.A.User1);
         this._bot.MemberJoins(this.A.User1);
         Field(await this.WaitForJoinLogAsync(this.A, this.A.User1), "Invite Used").ShouldBe("Unknown Invite");
@@ -375,8 +373,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this.A.Invites.Remove(expiring);
         this._bot.Gateway.Dispatch("INVITE_DELETE", this.InviteDeletedJson(expiring));
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => request.Path == $"guilds/{this.A.Id}/audit-logs",
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => request.Path == $"guilds/{this.A.Id}/audit-logs")).ShouldBeFalse();
         this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
             "Was not able to retrieve audit log entry", StringComparison.Ordinal));
     }
@@ -396,9 +393,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
         (await GrimoireTestBot.EventuallyAsync(() => this.UsernamesOfAsync(this.A.User1), names => names.Count == 2))
             .ShouldBe(["user1", "renamed"]);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                                    && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "User Joined",
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "User Joined")).ShouldBeFalse();
     }
 
     /// <summary>A member who changed username while away gets a new row on rejoin, without a username log.</summary>
@@ -406,7 +402,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task GLD62_ARejoinAfterAUsernameChange_StoresIt_WithoutAUsernameLog()
     {
         await this.StartAsync();
-        await Task.Delay(TimeSpan.FromSeconds(2.5), Token);
+        await this._bot.SettleAsync();
+        await this._database.AgeUsernamesAsync(TimeSpan.FromMinutes(1));
         this.Leave(this.A, this.A.User1);
 
         this.Join(this.A, this.A.User1, username: "renamed");
@@ -414,9 +411,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await this.WaitForJoinLogAsync(this.A, this.A.User1);
         (await GrimoireTestBot.EventuallyAsync(() => this.UsernamesOfAsync(this.A.User1), names => names.Count == 2))
             .ShouldBe(["user1", "renamed"]);
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                                    && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Username Updated",
-            _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Username Updated")).ShouldBeFalse();
     }
 
     /// <summary>A member who had a nickname loses it by leaving, so the rejoin stores a row with none.</summary>

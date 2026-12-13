@@ -18,12 +18,11 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     Tests run one tick on demand; expired locks are made with <c>/Lock</c> and an end moved into the past, or seeded
 ///     straight into the settings database, which also stands in for the bot starting after a lock's end.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const ulong SendMessages = 1UL << 11;
     private const ulong TextLock = SendMessages | (1UL << 38) | (1UL << 12) | (1UL << 6);
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -93,13 +92,13 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
             this._bot.DeleteChannel(this.Guild.PublicThread);
         }
 
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
         ItemRow ended = kind == "channel" ? await this.SingleChannelUnlockAsync() : await this.SingleThreadUnlockAsync();
         (ended.State, ended.LastFailure).ShouldBe(("Expired", "TargetGone"));
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -138,6 +137,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ExpiredLock_InAGuildTheBotLeft_IsKept()
     {
         await this.SeedExpiredChannelLockAsync(this.Guild.General, guildId: new GuildId(1_100_000_000_000_000_999), setOverwrite: false);
+        await this._bot.SettleAsync();
         var requestsBefore = this._bot.Rest.Requests.Count;
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
@@ -187,7 +187,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
             return;
         this.Guild.SetOverwrite(channel.Id, this.Guild.Id, 0, 0, TextLock);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
-        await Task.Delay(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
     }
 
     private async Task SeedExpiredThreadLockAsync(FakeChannel thread)

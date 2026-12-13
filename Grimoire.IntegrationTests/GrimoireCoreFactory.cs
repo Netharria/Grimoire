@@ -10,21 +10,17 @@ using EntityFramework.Exceptions.PostgreSQL;
 using JetBrains.Annotations;
 using Npgsql;
 using Respawn;
-using Testcontainers.PostgreSql;
 
 namespace Grimoire.IntegrationTests;
 
 [UsedImplicitly]
 public sealed class GrimoireCoreFactory : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgreSqlContainer =
-        new PostgreSqlBuilder("postgres:18-alpine")
-            .Build();
-
     private DbConnection _dbConnection = null!;
     private Respawner _respawner = null!;
 
-    internal string ConnectionString => this._postgreSqlContainer.GetConnectionString();
+    /// <summary>This fixture's own database on the <see cref="TestPostgres" /> server.</summary>
+    internal string ConnectionString { get; private set; } = null!;
 
     /// <summary>
     ///     The one connection pool shared by every test bot on this container, as one bot has in production.
@@ -33,12 +29,10 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await this._postgreSqlContainer.StartAsync();
-        this.DataSource = NpgsqlDataSource.Create(this._postgreSqlContainer.GetConnectionString());
+        this.ConnectionString = await TestPostgres.CreateDatabaseAsync();
+        this.DataSource = NpgsqlDataSource.Create(this.ConnectionString);
 
-        await MigrationChain.ApplyAsync(this._postgreSqlContainer.GetConnectionString());
-
-        this._dbConnection = new NpgsqlConnection(this._postgreSqlContainer.GetConnectionString());
+        this._dbConnection = new NpgsqlConnection(this.ConnectionString);
         await this._dbConnection.OpenAsync();
         this._respawner = await Respawner.CreateAsync(this._dbConnection,
             new RespawnerOptions
@@ -51,10 +45,20 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await this.DataSource.DisposeAsync();
-        await this._postgreSqlContainer.DisposeAsync();
+        await this._dbConnection.DisposeAsync();
     }
 
     public Task ResetDatabase() => this._respawner.ResetAsync(this._dbConnection);
+
+    /// <summary>
+    ///     Moves every stored username back by <paramref name="age" />, as if each had been recorded that much earlier.
+    /// </summary>
+    public async Task AgeUsernamesAsync(TimeSpan age)
+    {
+        await using var dbContext = this.CreateDbContext();
+        await dbContext.UsernameHistory.ExecuteUpdateAsync(
+            set => set.SetProperty(username => username.Timestamp, username => username.Timestamp - age));
+    }
 
     public GrimoireDbContext CreateDbContext()
         => new(new DbContextOptionsBuilder<GrimoireDbContext>()

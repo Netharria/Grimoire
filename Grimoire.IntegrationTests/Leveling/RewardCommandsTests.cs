@@ -16,7 +16,7 @@ namespace Grimoire.IntegrationTests.Leveling;
 ///     <c>/Rewards</c> Add, Remove and View. Reward changes are posted to the mod log, which is <c>#modlog</c>; the
 ///     leveling log points there too.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Leveling)]
 public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -90,7 +90,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await this.AddAsync(this.Guild.KickerRoleId, 3, "same")).Description.ShouldBe(
             $"<@&{this.Guild.KickerRoleId}> is already a reward at level 3.");
 
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(modLogPosts);
     }
 

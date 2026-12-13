@@ -16,10 +16,9 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     deletes of one author's messages in one channel into a single audit entry whose count goes up. The bot
 ///     remembers the count it last saw for each entry, and credits a delete to the moderator only when the count rose.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -94,7 +93,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         var saved = await this.SendLoggedAsync("removed by me");
         this.ModeratorDeletes(count: 1);
         this._bot.DeleteMessage(unsaved, this.Channel);
-        (await this.LoggedWithinAsync(_nothingHappensWindow)).ShouldBeFalse("the unsaved message isn't logged");
+        (await this._bot.SentAfterSettlingAsync(this.IsLog)).ShouldBeFalse("the unsaved message isn't logged");
 
         this._bot.DeleteMessage(saved, this.Channel);
 
@@ -153,10 +152,10 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         return [.. embed["fields"]!.AsArray().Select(field => (field!["name"]!.GetValue<string>(), field["value"]!.GetValue<string>()))];
     }
 
-    private Task<bool> LoggedWithinAsync(TimeSpan window)
-        => this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-                                                               && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                                                                   .StartsWith("Message deleted", StringComparison.Ordinal) == true, window);
+    private Func<RecordedRequest, bool> IsLog
+        => request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                                                                   .StartsWith("Message deleted", StringComparison.Ordinal) == true;
 
     private async Task<List<T>> HistoryOfAsync<T>(ulong messageId) where T : MessageHistoryEntry
     {

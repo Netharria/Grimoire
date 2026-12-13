@@ -17,7 +17,7 @@ namespace Grimoire.IntegrationTests.Logging;
 ///     Discord, gives up on a post after three failed tries, deletes saved messages older than 31 days, and keeps the
 ///     newest three avatar, nickname and username rows per member. Ticks run by hand.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Logging)]
 public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private GrimoireTestBot _bot = null!;
@@ -73,7 +73,7 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
         var (oldPost, _) = this.SeedTwoPosts();
         await this.TrackLogPostsAsync((oldPost, 31));
         this._bot.DeleteChannel(this.Guild.ModLog);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Token);
+        await this._bot.SettleAsync();
 
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 

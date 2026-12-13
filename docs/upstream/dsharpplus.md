@@ -31,6 +31,7 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 | DSP-8 | fixed upstream | Audit log | A message-delete entry's `Target` was the moderator | KI-39 |
 | DSP-9 | suspected, reproduced | Shutdown | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139) | spec 2.4 |
 | DSP-10 | confirmed | Entities | `DiscordMember.Hierarchy` throws when none of the member's roles is in the guild cache | spec 3.5b |
+| DSP-11 | confirmed | Commands | The slash command map and registration lists are static, shared by every client in a process | integration test performance (2026-12-13) |
 
 ## Entries
 
@@ -172,3 +173,17 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   Unported code still reads `CurrentMember.Hierarchy` (`/Rewards Add`, `/Mutes Set`, the diagnostics snapshot); each
   moves to the snapshot when ported (3.16, 3.18, 3.8).
 - **To report:** guard on `Roles` (or use `DefaultIfEmpty`) instead of `RoleIds.Count`.
+
+### DSP-11 The slash command map is static, shared by every client in a process · confirmed
+
+- **Read in the source (6d4bff4d):** `SlashCommandProcessor.Registration.cs` holds `applicationCommandMapping`,
+  `globalApplicationCommands` and `guildsApplicationCommands` in `static` fields. Each processor's registration
+  replaces `applicationCommandMapping` with its own commands, and `AddGlobalApplicationCommands` and
+  `AddGuildApplicationCommands` add to process-wide lists.
+- **Seen (2026-12-13):** with the integration test collections running side by side, a bot that added a test-only
+  command (`ModuleGateTests`' `gate_probe`) got `CommandNotFound` for it once another bot in the process had
+  registered after it. Commands both bots have still resolve, because the fake gives a command the same id in every
+  host.
+- **Grimoire:** production runs one client per process, so it isn't affected. The tests whose bot adds commands run
+  in the `Serial` collection.
+- **To report:** keep the map and the lists per processor instance.
