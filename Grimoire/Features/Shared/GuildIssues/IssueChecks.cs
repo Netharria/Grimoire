@@ -125,7 +125,11 @@ public static class IssueChecks
             () => IssueStatus.Resolved);
 
     [Pure]
-    private static bool BotCanLock(GuildLayout layout, ChannelLayout channel)
+    private static bool BotCanLock(GuildLayout layout, ChannelLayout channel) => LockLacks(layout, channel).IsNone;
+
+    /// <summary>What <c>/Lock</c>'s rule says the bot lacks to lock the channel, if anything.</summary>
+    [Pure]
+    public static Option<DiscordPermission> LockLacks(GuildLayout layout, ChannelLayout channel)
     {
         var bot = layout.Bot;
         var inParent = channel.Channel.Parent.Bind(layout.Channel)
@@ -133,7 +137,7 @@ public static class IssueChecks
             .Map(parent => BotIn(layout, parent));
         var target = new LockTarget.Channel(channel.Channel, LockPermissions.SetFor(channel.Channel.Type));
         return LockPermissions.BotLacks(target, BotIn(layout, channel), bot.Permissions,
-            inParent, Overwrites.BotAllows(channel.Overwrites, bot)).IsNone;
+            inParent, Overwrites.BotAllows(channel.Overwrites, bot));
     }
 
     [Pure]

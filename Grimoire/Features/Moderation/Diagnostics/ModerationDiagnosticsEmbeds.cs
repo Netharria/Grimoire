@@ -39,7 +39,6 @@ public static class ModerationDiagnosticsEmbeds
             + PlanSection(result, plan, style) + BlockedSection(plan, style))
         {
             FixChanges = Changes(result, plan),
-            FixChannels = plan.Channels,
             Tags = ModerationDiagnostics.Tags(result)
         };
     }
@@ -286,7 +285,7 @@ public static class ModerationDiagnosticsEmbeds
     private static string FixKey(Remedy remedy) => remedy switch
     {
         Remedy.Automatic => "automatic",
-        Remedy.GrantIn(_, var permission) => $"grant {permission}",
+        Remedy.GrantIn(_, var permissions) => $"grant {string.Join(",", permissions)}",
         Remedy.GrantInServer(_, var permission) => $"server {permission}",
         Remedy.AllowOrIgnore => "allow",
         _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
@@ -297,7 +296,7 @@ public static class ModerationDiagnosticsEmbeds
     public static string FixLine(Remedy remedy, FindingKind kind, TextStyle style) => remedy switch
     {
         Remedy.Automatic => $"{style.Italic("Fix (automatic):")} run {style.Code("/Diagnostics Fix")}.",
-        Remedy.GrantIn(_, var permission) => $"{style.Italic("Fix (by hand):")} {Grant(permission)}.",
+        Remedy.GrantIn(_, var permissions) => $"{style.Italic("Fix (by hand):")} {Grant(permissions)}.",
         Remedy.GrantInServer(_, var permission) =>
             $"{style.Italic("Fix (by hand):")} give my role {style.Bold(LockPermissions.NameOf(permission))} in Server "
             + $"Settings > Roles, which covers every channel; or give my role {style.Bold("Manage Permissions")} in the "
@@ -310,9 +309,9 @@ public static class ModerationDiagnosticsEmbeds
     };
 
     [Pure]
-    private static string Grant(DiscordPermission permission) =>
-        $"give my role {LockPermissions.NameOf(permission)} in the channel's permissions, or remove the deny that takes "
-        + "it away";
+    private static string Grant(Seq<DiscordPermission> permissions) =>
+        $"give my role {string.Join(" and ", permissions.Map(LockPermissions.NameOf))} in the channel's permissions, or "
+        + (permissions.Count == 1 ? "remove the deny that takes it away" : "remove the denies that take them away");
 
     /// <summary>
     ///     The channels of a group: a list item each when they carry details (roles, members, a permission), otherwise
@@ -365,7 +364,7 @@ public static class ModerationDiagnosticsEmbeds
         var text = new StringBuilder(DiagnosticsEmbeds.Heading("What /Diagnostics Fix would change"));
         foreach (var purpose in Seq(FixPurpose.MuteRoleDeny, FixPurpose.BotOverwrite))
         {
-            var edits = plan.Edits.Filter(edit => edit.Purpose == purpose);
+            var edits = plan.Edits.Filter(edit => edit.Purposes.Contains(purpose));
             if (edits.IsEmpty)
                 continue;
 
@@ -388,6 +387,8 @@ public static class ModerationDiagnosticsEmbeds
     {
         FixPurpose.MuteRoleDeny => "Block muted members from posting",
         FixPurpose.BotOverwrite => "Make sure I can lock channels and still reply in them once they're locked",
+        FixPurpose.LogChannel => "Make sure I can post the logs",
+        FixPurpose.RefusedPermission => "Give myself what Discord refused me",
         _ => throw new UnreachableException($"Unhandled fix purpose {purpose}.")
     };
 
@@ -402,8 +403,8 @@ public static class ModerationDiagnosticsEmbeds
         foreach (var byRemedy in plan.Blocked.GroupBy(blocked => FixKey(blocked.Remedy)))
         {
             var blocked = toSeq(byRemedy);
-            var grant = blocked.Head.Map(entry => entry.Remedy is Remedy.GrantIn(_, var permission)
-                ? Grant(permission)
+            var grant = blocked.Head.Map(entry => entry.Remedy is Remedy.GrantIn(_, var permissions)
+                ? Grant(permissions)
                 : FixKey(entry.Remedy)).IfNone(string.Empty);
             text.Append(style.Bold(char.ToUpperInvariant(grant[0]) + grant[1..])).Append("\n\n");
             text.Append(MarkdownText.Table(blocked.GroupBy(entry => entry.FixedAt)

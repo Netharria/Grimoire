@@ -118,6 +118,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _diagnosticsFixWrites;
     private readonly Counter<long> _settingsCleanup;
     private readonly Counter<long> _guildIssuesRecorded;
+    private readonly Counter<long> _guildIssuesRechecked;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -165,13 +166,15 @@ public sealed class GrimoireMetrics : IDisposable
         this._spamCaught = this.Meter.CreateCounter<long>(TelemetryNames.SpamCaught, "{message}",
             "Spam caught by the spam filter, tagged with what was done about it");
         this._diagnosticsFindings = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFindings, "{finding}",
-            "Problems /Diagnostics Check found, tagged with their kind");
+            "Problems /Diagnostics Check found, tagged with their module and kind");
         this._diagnosticsFixWrites = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFixWrites, "{write}",
             "An overwrite /Diagnostics Fix wrote or meant to, by what it's for and what became of it.");
         this._settingsCleanup = this.Meter.CreateCounter<long>(TelemetryNames.SettingsCleanup, "{setting}",
             "A setting removed because the channel, thread or role it named was deleted");
         this._guildIssuesRecorded = this.Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRecorded, "{issue}",
             "A guild issue kept for its guild, or a record that failed");
+        this._guildIssuesRechecked = this.Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRechecked, "{issue}",
+            "A recorded guild issue checked again by /Diagnostics Check or Fix, by whether it still holds");
     }
 
     public Meter Meter { get; }
@@ -227,6 +230,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.DiagnosticsFixWrites => this._diagnosticsFixWrites,
             Counter.SettingsCleanup => this._settingsCleanup,
             Counter.GuildIssuesRecorded => this._guildIssuesRecorded,
+            Counter.GuildIssuesRechecked => this._guildIssuesRechecked,
             _ => null
         };
         instrument?.Add(1, pairs);

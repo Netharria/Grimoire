@@ -82,7 +82,7 @@ public static class ModerationDiagnostics
                         && !setup.Exists(finding => finding is GuildFinding.BotMissingManageRoles);
 
         return new DiagnosticsScope(layout, layout.Groups(), state, administrators, bots, ignored,
-            toSet(ignores.Members), candidates, setup, checksBot, FixPlan.Of(layout, state));
+            toSet(ignores.Members), candidates, setup, checksBot, FixPlan.Of(layout, ModerationChanges.Of(layout, state)));
     }
 
     /// <summary>The channel's findings, mutes first, each with its remedy.</summary>
@@ -123,10 +123,10 @@ public static class ModerationDiagnostics
         Seq<(ChannelId Channel, DiscordPermission Permission)> wanted =
         [
             .. scope.Plan.Trimmed.Map(bit => (bit.Channel.Id, bit.Permission)),
-            .. channels.Choose(finding => Wanted(finding.Remedy).Map(permission => (finding.Channel.Id, permission))),
-            .. scope.Plan.Blocked.Choose(blocked => Wanted(blocked.Remedy).Map(permission => (blocked.Channel.Id, permission))),
+            .. channels.Bind(finding => Wanted(finding.Remedy).Map(permission => (finding.Channel.Id, permission))),
+            .. scope.Plan.Blocked.Bind(blocked => Wanted(blocked.Remedy).Map(permission => (blocked.Channel.Id, permission))),
             .. scope.Plan.Blocked
-                .Filter(blocked => blocked.Remedy is Remedy.GrantIn(_, DiscordPermission.Connect))
+                .Filter(blocked => blocked.Remedy is Remedy.GrantIn(_, var permissions) && permissions.Exists(bit => bit == DiscordPermission.Connect))
                 .Bind(blocked => toSeq(LockPermissions.SetFor(blocked.Channel.Type)).Map(permission => (blocked.Channel.Id, permission)))
         ];
         return toSeq(BotNeeds.Server)
@@ -140,11 +140,11 @@ public static class ModerationDiagnostics
 
     /// <summary>The permission a remedy asks the bot's role for, if it asks for one.</summary>
     [Pure]
-    private static Option<DiscordPermission> Wanted(Remedy remedy) => remedy switch
+    private static Seq<DiscordPermission> Wanted(Remedy remedy) => remedy switch
     {
-        Remedy.GrantInServer(_, var permission) => Some(permission),
-        Remedy.GrantIn(_, var permission) => Some(permission),
-        _ => None
+        Remedy.GrantInServer(_, var permission) => [permission],
+        Remedy.GrantIn(_, var permissions) => permissions,
+        _ => []
     };
 
     /// <summary>Moderation's tags on the command's root span: the setup problems and the channels each action fails in.</summary>

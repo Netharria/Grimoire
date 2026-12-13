@@ -8,6 +8,7 @@
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Features.Shared.GuildIssues;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -20,6 +21,7 @@ namespace Grimoire.IntegrationTests.Moderation;
 public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string ReportFile = "server-diagnostics.md";
+    private const ulong SendMessages = 1UL << 11;
 
     private GrimoireTestBot _bot = null!;
 
@@ -125,8 +127,47 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
 
         var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("check"));
         (await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request => request.Files.ContainsKey(ReportFile)))
-            .Description.ShouldBe("Moderation is off, so its checks were skipped.");
+            .Description!.ShouldContain("Moderation is off, so its checks were skipped.");
         (await this.IgnoreAsync("view")).Description.ShouldBe("This module is disabled in this server.");
+    }
+
+    /// <summary>
+    ///     A log channel whose overwrite denies the bot Embed Links is reported under General as automatic; a recorded
+    ///     problem that still holds is shown, and one that is fixed is cleared from the database.
+    /// </summary>
+    [Fact]
+    public async Task Check_ShowsALogTheBotCannotPostIn_AndRecentProblems()
+    {
+        await this._bot.DisposeAsync();
+        this._bot = await GrimoireTestBot.StartAsync(database, guild =>
+        {
+            guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.EmbedLinksPermission
+                                   | FakeGuild.ManageRolesPermission | SendMessages;
+            guild.SetOverwrite(guild.ModLog.Id, guild.Bot.Id, 1, 0, FakeGuild.EmbedLinksPermission);
+        });
+        await this._bot.ConfigureModerationAsync();
+        await this._bot.SetModuleAsync(Module.Moderation, false);
+        var guild = new GuildId(this.Guild.Id);
+        var at = DateTimeOffset.UtcNow.AddHours(-1);
+        await this._bot.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+            .Execute(GuildIssueSql.Record(GuildIssueCatalog.CannotReadAuditLog(guild), at)));
+        await this._bot.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+            .Execute(GuildIssueSql.Record(GuildIssueCatalog.CannotSendInChannel(guild,
+                new ChannelId(this.Guild.General.Id)), at)));
+
+        var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("check"));
+        var report = (await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
+            request => request.Files.ContainsKey(ReportFile))).Description;
+
+        report.ShouldStartWith($"### General\n- I can't post the moderation log in <#{this.Guild.ModLog.Id}>: I need "
+                               + "**Embed Links** there. *Automatic:* run `/Diagnostics Fix`.");
+        report.ShouldContain("### Recent problems\nProblems I ran into in the past week that are still there, newest "
+                             + "first. I cleared 1 that is fixed now.");
+        report.ShouldContain(GuildIssueCatalog.CannotReadAuditLog(guild).Summary);
+        (await this._bot.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+                .Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, at.AddDays(-1)))))
+            .Map(row => row.Code).ShouldBe([GuildIssueCatalog.CannotReadAuditLog(guild).Code]);
+        this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>The report is private, so run as text it only reacts 🔒.</summary>

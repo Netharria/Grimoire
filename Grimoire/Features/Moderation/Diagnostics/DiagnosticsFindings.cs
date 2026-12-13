@@ -172,6 +172,9 @@ public sealed record DiagnosticsResult(
     Seq<GuildFinding> Setup,
     Seq<ChannelFinding> Channels)
 {
+    /// <summary>Nothing checked: Moderation is off.</summary>
+    public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
+
     public bool HasFindings => !this.Setup.IsEmpty || !this.Channels.IsEmpty;
 
     /// <summary>Every problem: the setup problems and the channel findings.</summary>

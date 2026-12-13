@@ -1184,7 +1184,17 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - A failed save stops before Fix: denies for a role that isn't the mute role would be writes nobody asked for (UX 7).
 - The mod log line for the role is posted before Fix's writes, so the log reads in order.
 
-#### `/Diagnostics Fix` (`Grimoire/Features/Moderation/Diagnostics/ApplyFix.cs`, `FixSteps.cs`, `BotNeeds.cs`)
+#### `/Diagnostics Fix` (`Grimoire/Features/Shared/Diagnostics/ApplyFix.cs`, `FixSteps.cs`, `FixPlan.cs`; `Moderation/Diagnostics/BotNeeds.cs`)
+
+- The plan merges every change to one overwrite into one edit (spec 3.8c, Part C): a write replaces the overwrite
+  whole, so two writes to it in one run would race their own reads, and a bit one change allows and another denies is
+  allowed, since a repair only ever asks for what the bot lacks. Changes to a channel synced with its category are
+  made at the category and every synced channel, as Moderation's are, so a repair never unsyncs a channel.
+- The repairs touch only the bot's own member overwrite (spec 3.8c, section 2.6): any other overwrite in a log
+  channel is the moderators' choice. A channel the bot can't see isn't in the layout, so it gets no repair, and the
+  plan trims any bit Discord wouldn't let the bot write, as it does Moderation's; the report gives both as hand fixes.
+- A recorded issue is shown as automatic when the layout with the plan applied resolves it, the same rule Fix uses to
+  clear it, so the label never promises what Fix won't clear.
 
 - What Discord allows (spec 3.8b, section 0, checked on real Discord 2026-12-12): a bot can't allow Manage Roles in an
   overwrite that doesn't already (D-1); once a person grants it (Manage Permissions), it may write any bit there

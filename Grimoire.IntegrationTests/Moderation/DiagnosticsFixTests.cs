@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Features.Shared.GuildIssues;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -153,17 +154,35 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
             && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
     }
 
-    /// <summary>With Moderation off, Fix is refused.</summary>
+    /// <summary>
+    ///     With Moderation off, Fix repairs the bot's own overwrite in the mod log channel and nothing else, and lists
+    ///     what it can't do under "Still to do by hand".
+    /// </summary>
     [Fact]
-    public async Task Fix_WithModerationOff_IsRefused()
+    public async Task Fix_WithModerationOff_RepairsALogChannel_AndListsWhatIsLeftByHand()
     {
-        await this.StartAsync();
+        await this.StartAsync(guild => guild.SetOverwrite(guild.ModLog.Id, guild.Bot.Id, 1, 0,
+            FakeGuild.EmbedLinksPermission));
         await this._bot.SetModuleAsync(Module.Moderation, false);
+        await this._bot.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+            .Execute(GuildIssueSql.Record(GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id)),
+                DateTimeOffset.UtcNow.AddHours(-1))));
+        var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("fix"));
 
-        (await this._bot.RunSlashCommandAndWaitAsync("diagnostics", this.Guild.Admin, SlashOption.Subcommand("fix")))
-            .Description.ShouldBe("This module is disabled in this server.");
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
-                                                            && request.Path.Contains("/permissions/", StringComparison.Ordinal));
+        var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
+            request => request.Files.ContainsKey(FixFile));
+
+        this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Put
+                                                 && request.Path.Contains("/permissions/", StringComparison.Ordinal))
+            .Select(request => request.Path)
+            .ShouldBe([$"channels/{this.Guild.ModLog.Id}/permissions/{this.Guild.Bot.Id}"]);
+        this.Guild.OverwriteOf(this.Guild.ModLog.Id, this.Guild.Bot.Id)
+            .ShouldBe((FakeGuild.EmbedLinksPermission, 0UL));
+        reply.Description.ShouldStartWith("**Fixed 1 of 2 problems.** I updated 1 channel:\n"
+                                          + "- make sure I can post the moderation log in 1 channel");
+        reply.Description.ShouldContain("**Still to do by hand:**\n- "
+                                        + GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id)).Summary);
+        this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     private async Task StartAsync(Action<FakeGuild>? configure = null, ulong botPermissions = FullBot)

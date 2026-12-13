@@ -101,7 +101,7 @@ public sealed class TrimmedPlanTests
     /// <summary>Lockable without Send Text-to-Speech Messages: what a server that took it away gives the bot.</summary>
     private static readonly DiscordPermissions NoTts = Lockable & ~Only(DiscordPermission.SendTtsMessages);
 
-    private static FixPlan Plan(GuildLayout layout) => FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
+    private static FixPlan Plan(GuildLayout layout) => FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
     [Fact]
     public void A_bit_the_bot_doesnt_hold_is_left_out_of_the_edit_and_listed()
@@ -183,7 +183,7 @@ public sealed class MissingServerPermissionsTests
 
         Missing(result).Map(missing => $"{missing.Permission}: {string.Join(",", missing.Channels.Map(channel => channel.Id.Value))}")
             .ShouldBe(["Connect: 300", "Speak: 300"]);
-        FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)).Edits
+        FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))).Edits
             .Exists(edit => edit.Channel.Id == General).ShouldBeTrue();
     }
 
@@ -234,7 +234,7 @@ public sealed class MissingServerPermissionsTests
         var layout = Guild([Channel()], bot: Lockable & ~Only(DiscordPermission.SendTtsMessages));
         var result = Analyze(layout);
 
-        var details = ModerationDiagnosticsEmbeds.Section(result, FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)),
+        var details = ModerationDiagnosticsEmbeds.Section(result, FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))),
             TextStyle.File(layout)).Details;
 
         details.ShouldContain("### Permissions my role is missing\n\n");

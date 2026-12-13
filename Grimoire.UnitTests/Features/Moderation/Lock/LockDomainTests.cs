@@ -200,10 +200,10 @@ public sealed class BotLacksTests
             .ShouldBe(new Remedy.GrantInServer(VoiceId, DiscordPermission.Connect));
         LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Connect,
                 new DiscordPermissions(DiscordPermission.ViewChannel))
-            .ShouldBe(new Remedy.GrantIn(VoiceId, DiscordPermission.Connect));
+            .ShouldBe(new Remedy.GrantIn(VoiceId, [DiscordPermission.Connect]));
         LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.ManageRoles,
                 new DiscordPermissions(DiscordPermission.ViewChannel, DiscordPermission.Connect))
-            .ShouldBe(new Remedy.GrantIn(VoiceId, DiscordPermission.ManageRoles));
+            .ShouldBe(new Remedy.GrantIn(VoiceId, [DiscordPermission.ManageRoles]));
     }
 
     /// <summary>Discord: only permissions the bot has in the guild can be denied.</summary>
@@ -251,7 +251,7 @@ public sealed class BotLacksTests
     [Fact]
     public void TheRefusal_SaysWhatToGrant_WhenFixCantDoIt()
         => LockPermissions.BotRefusal(Guild, Voice, DiscordPermission.ManageRoles,
-                new Remedy.GrantIn(VoiceId, DiscordPermission.ManageRoles))
+                new Remedy.GrantIn(VoiceId, [DiscordPermission.ManageRoles]))
             .Message.ShouldBe($"I can't lock or unlock <#{VoiceId.Value}>: I need **Manage Roles** there. Fix: give my "
                               + "role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");
 }

@@ -14,7 +14,9 @@ using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
-namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
+using Grimoire.UnitTests.Features.Moderation.Diagnostics;
+
+namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class MuteRoleStateTests
 {
@@ -39,7 +41,7 @@ public sealed class FixPlanTests
     private static readonly OverwriteTarget Mute = new OverwriteTarget.Role(MuteRole);
 
     private static FixPlan Plan(GuildLayout layout, bool muteRole = true) =>
-        FixPlan.Of(layout, MuteRoleState.Of(muteRole ? Some(MuteRole) : None, layout));
+        FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(muteRole ? Some(MuteRole) : None, layout)));
 
     [Fact]
     public void A_channel_without_the_mute_deny_gets_one_with_its_set()
@@ -66,13 +68,13 @@ public sealed class FixPlanTests
         var edit = Plan(Guild([Channel(overwrites: [MuteDeny, BotMember(Only(DiscordPermission.Connect), Only(DiscordPermission.SendMessages))])]))
             .Edits.ShouldHaveSingleItem();
 
-        edit.Purpose.ShouldBe(FixPurpose.BotOverwrite);
+        edit.Purposes.ShouldBe([FixPurpose.BotOverwrite]);
         edit.After.ShouldBe(new Overwrite(Only(DiscordPermission.Connect) | BotOverwrite.Allows, DiscordPermissions.None));
     }
 
     [Fact]
     public void Without_a_mute_role_only_the_bots_overwrite_is_planned()
-        => Plan(Guild([Channel()]), muteRole: false).Edits.Map(edit => edit.Purpose).ShouldBe([FixPurpose.BotOverwrite]);
+        => Plan(Guild([Channel()]), muteRole: false).Edits.Map(edit => toSeq(edit.Purposes)).ShouldBe([[FixPurpose.BotOverwrite]]);
 
     [Fact]
     public void Nothing_to_change_is_an_empty_plan()
@@ -106,7 +108,7 @@ public sealed class FixPlanTests
         ], bot: Lockable));
 
         plan.Edits.ShouldBeEmpty();
-        var remedy = new Remedy.GrantIn(Category, DiscordPermission.ManageRoles);
+        var remedy = new Remedy.GrantIn(Category, [DiscordPermission.ManageRoles]);
         plan.Blocked.ShouldBe([
             new BlockedFix(Channel(Category, DiscordChannelType.Category, None).Channel, Category, remedy),
             new BlockedFix(Channel(Inside, DiscordChannelType.Text, Some(Category)).Channel, Category, remedy)

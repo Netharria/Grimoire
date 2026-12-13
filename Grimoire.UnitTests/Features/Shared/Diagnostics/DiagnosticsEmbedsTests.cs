@@ -38,21 +38,21 @@ public sealed class RemediesTests
     [Fact]
     public void Without_view_channel_it_must_be_granted_there()
         => Remedies.ForBot([(Text, Only(DiscordPermission.ManageRoles))])
-            .ShouldBe(new Remedy.GrantIn(General, DiscordPermission.ViewChannel));
+            .ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ViewChannel]));
 
     [Fact]
     public void With_view_but_without_manage_roles_that_must_be_granted()
-        => Remedies.ForBot([(Text, See)]).ShouldBe(new Remedy.GrantIn(General, DiscordPermission.ManageRoles));
+        => Remedies.ForBot([(Text, See)]).ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]));
 
     [Fact]
     public void Over_a_group_the_first_place_lacking_is_named_category_first()
         => Remedies.ForBot([(Head, See), (Text, DiscordPermissions.None)])
-            .ShouldBe(new Remedy.GrantIn(Category, DiscordPermission.ManageRoles));
+            .ShouldBe(new Remedy.GrantIn(Category, [DiscordPermission.ManageRoles]));
 
     [Fact]
     public void A_voice_channel_also_needs_connect_before_manage_roles()
     {
-        Remedies.ForBot([(Voice, See)]).ShouldBe(new Remedy.GrantIn(Voice.Id, DiscordPermission.Connect));
+        Remedies.ForBot([(Voice, See)]).ShouldBe(new Remedy.GrantIn(Voice.Id, [DiscordPermission.Connect]));
         Remedies.ForBot([(Voice, Edits | Only(DiscordPermission.Connect))]).ShouldBe(new Remedy.Automatic());
         Remedies.ForBot([(Text, Edits)]).ShouldBe(new Remedy.Automatic());
     }
@@ -73,12 +73,12 @@ public sealed class RemediesTests
     {
         var subject = Some(Inside);
         Remedies.Text(new Remedy.Automatic(), subject, TextStyle.Markdown).ShouldBe("run `/Diagnostics Fix`.");
-        Remedies.Text(new Remedy.GrantIn(Inside.Id, DiscordPermission.ManageRoles), subject, TextStyle.Markdown)
+        Remedies.Text(new Remedy.GrantIn(Inside.Id, [DiscordPermission.ManageRoles]), subject, TextStyle.Markdown)
             .ShouldBe("give my role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");
-        Remedies.Text(new Remedy.GrantIn(Category, DiscordPermission.ViewChannel), subject, TextStyle.Markdown)
+        Remedies.Text(new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]), subject, TextStyle.Markdown)
             .ShouldBe("give my role **View Channel** in <#200>'s permissions, or remove the deny that takes it away. "
                       + "This channel is synced with it.");
-        Remedies.Text(new Remedy.GrantIn(General, DiscordPermission.ViewChannel), subject, TextStyle.Markdown)
+        Remedies.Text(new Remedy.GrantIn(General, [DiscordPermission.ViewChannel]), subject, TextStyle.Markdown)
             .ShouldEndWith("It's synced with this channel's category, so I'd change it too.");
         Remedies.Text(new Remedy.AllowOrIgnore(Inside.Id), subject, TextStyle.Markdown)
             .ShouldBe("remove the allow for those roles in this channel, or ignore the roles if that is intended.");
@@ -92,8 +92,16 @@ public sealed class DiagnosticsEmbedsTests
     private static DiagnosticsSection Section(int problems, int automatic, string summary = "No problems found.") =>
         new(Module.Moderation, problems, automatic, [], summary, "Details\n");
 
-    private static Diagnosis Of(params DiagnosticsSection[] sections) =>
-        new(Guild([]), toSeq(sections.Select(section => new ModuleDiagnosis(section, section))), [], FixPlan.Empty);
+    private static Diagnosis Of(params DiagnosticsSection[] sections) => Of(sections[0], 0);
+
+    /// <summary>A report of one section, with a plan that changes <paramref name="channels" /> channels.</summary>
+    private static Diagnosis Of(DiagnosticsSection section, int channels) =>
+        new(Guild([]), [new ModuleDiagnosis(section, section)], [], new FixPlan(toSeq(Enumerable.Range(0, channels)
+            .Select(index => new PlannedEdit(
+                new ChannelSnapshot(new ChannelId(1000 + (ulong)index), Some(TestGuild), $"c{index}",
+                    DiscordChannelType.Text, None),
+                new ChannelId(1000 + (ulong)index), new OverwriteTarget.Member(BotUser), Overwrite.None,
+                Overwrite.None, [FixPurpose.BotOverwrite]))), []));
 
     [Fact]
     public void The_progress_wording()
@@ -121,7 +129,7 @@ public sealed class DiagnosticsEmbedsTests
 
     [Fact]
     public void A_healthy_report_says_what_fix_would_still_update_as_a_list()
-        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges, FixChannels = 15 }))
+        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, channels: 15))
             .Description.ShouldBe("### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
                                   + "channels, so mutes and locks keep working if permissions change later:\n"
                                   + "- block muted members from posting in 7 channels\n"
@@ -130,7 +138,7 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void Problems_make_it_yellow_and_say_what_fix_fixes_then_what_it_would_update_then_what_is_left()
     {
-        var embed = DiagnosticsEmbeds.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges, FixChannels = 15 }));
+        var embed = DiagnosticsEmbeds.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, channels: 15));
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 3 problems.** It would "
@@ -142,12 +150,12 @@ public sealed class DiagnosticsEmbedsTests
 
     [Fact]
     public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
-        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges, FixChannels = 15 }))
+        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, channels: 15))
             .Description.ShouldEndWith("\nThe attached report lists every channel.");
 
     [Fact]
     public void Problems_fix_cant_resolve_still_list_what_it_would_update()
-        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges, FixChannels = 15 }))
+        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, channels: 15))
             .Description.ShouldStartWith("### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
                                          + "update 15 channels so mutes and locks keep working:\n");
 

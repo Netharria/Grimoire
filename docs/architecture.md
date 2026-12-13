@@ -447,7 +447,9 @@ Permissions (a Manage Roles allow) in the channel; a bot can't give itself that 
 stage channel at all without Connect there (spec 3.8b section 0). `BotNeeds.CanWrite` is that rule; `FixPlan.Of`
 trims each edit to it and the diagnostics ask for the rest as server permissions. A write replaces the overwrite
 whole, so `BotOverwrite.Merge` keeps every bit it allowed, a person's Manage Roles grant included.
-`/Diagnostics Fix` writes the plan; `/Diagnostics` doesn't count the bot's own overwrite as escaping a mute.
+`/Diagnostics Fix` writes the plan; `/Diagnostics` doesn't count the bot's own overwrite as escaping a mute. The plan
+is built from `ChannelChange`s (Moderation's from `ModerationChanges.Of`, the log and issue repairs from
+`Repairs.Of`), merged into one edit per overwrite, so Fix runs whatever modules are on.
 
 **Guild logs.** A post is one `GuildLogMessage` record (Q26): guild, type, `At` (when the event happened, never when
 it's posted) and the message, built by `Text`, `Embed` or `Of`, which stamp any embed without a timestamp with `At`.

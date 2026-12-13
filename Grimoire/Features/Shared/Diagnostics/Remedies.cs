@@ -7,6 +7,8 @@
 
 
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Discord;
 using Grimoire.Utilities;
 using LanguageExt;
@@ -58,10 +60,10 @@ public abstract record Remedy
     public sealed record Automatic : Remedy;
 
     /// <summary>
-    ///     The bot's role needs <paramref name="Permission" /> in <paramref name="Where" />: granted there, or a deny
-    ///     there removed. <paramref name="Where" /> is the category for a channel synced with it.
+    ///     The bot's role needs <paramref name="Permissions" /> in <paramref name="Where" />: granted there, or a deny
+    ///     there removed. <paramref name="Where" /> is the category for a channel synced with it, and a thread's parent.
     /// </summary>
-    public sealed record GrantIn(ChannelId Where, DiscordPermission Permission) : Remedy;
+    public sealed record GrantIn(ChannelId Where, Seq<DiscordPermission> Permissions) : Remedy;
 
     /// <summary>
     ///     The bot's role needs <paramref name="Permission" /> in the server, which covers every channel; or Manage
@@ -75,6 +77,15 @@ public abstract record Remedy
     ///     intended. Never automatic.
     /// </summary>
     public sealed record AllowOrIgnore(ChannelId Where) : Remedy;
+
+    /// <summary>Choose another channel with the command that sets it, or turn the setting off.</summary>
+    public sealed record ChooseAnotherChannel(SettingReference Setting) : Remedy;
+
+    /// <summary>Drag the bot's role above <paramref name="Role" /> in Server Settings > Roles.</summary>
+    public sealed record MoveBotAbove(RoleId Role) : Remedy;
+
+    /// <summary>Remove the reward with <c>/Rewards Remove</c>: nobody can give a managed role.</summary>
+    public sealed record RemoveReward(RoleId Role) : Remedy;
 }
 
 /// <summary>Who can make a fix, and its wording. Pure.</summary>
@@ -96,7 +107,7 @@ public static class Remedies
     [Pure]
     private static Option<Remedy> Lacks((ChannelSnapshot Channel, DiscordPermissions BotIn) edited) =>
         Needed(edited.Channel.Type).Find(permission => !edited.BotIn.HasPermission(permission))
-            .Map(Remedy (permission) => new Remedy.GrantIn(edited.Channel.Id, permission));
+            .Map(Remedy (permission) => new Remedy.GrantIn(edited.Channel.Id, [permission]));
 
     [Pure]
     private static Seq<DiscordPermission> Needed(DiscordChannelType type) =>
@@ -123,10 +134,10 @@ public static class Remedies
         return remedy switch
         {
             Remedy.Automatic => $"run {style.Code("/Diagnostics Fix")}.",
-            Remedy.GrantIn(var where, var permission) =>
-                $"give my role {style.Bold(LockPermissions.NameOf(permission))} in "
+            Remedy.GrantIn(var where, var permissions) =>
+                $"give my role {Names(permissions, style)} in "
                 + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions, or remove the "
-                + $"deny that takes it away.{Synced(where)}",
+                + $"{(permissions.Count == 1 ? "deny that takes it away" : "denies that take them away")}.{Synced(where)}",
             Remedy.GrantInServer(var where, var permission) =>
                 $"give my role {style.Bold(LockPermissions.NameOf(permission))} in Server Settings > Roles, which covers "
                 + $"every channel; or give my role {style.Bold("Manage Permissions")} in "
@@ -135,7 +146,32 @@ public static class Remedies
                 ? $"remove their overwrite in {Place(where)}, or ignore them.{Synced(where)}"
                 : $"remove the allow for those roles in {Place(where)}, or ignore the roles if that is intended."
                   + Synced(where),
+            Remedy.ChooseAnotherChannel(var setting) =>
+                $"choose another channel with {style.Code(CommandFor(setting))}, or turn the setting off.",
+            Remedy.MoveBotAbove(_) => "in Server Settings > Roles, drag my role above it.",
+            Remedy.RemoveReward(_) => $"remove the reward with {style.Code("/Rewards Remove")}.",
             _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
         };
     }
+
+    /// <summary>"**Embed Links**", "**Embed Links** and **Attach Files**", "**A**, **B** and **C**".</summary>
+    [Pure]
+    public static string Names(Seq<DiscordPermission> permissions, TextStyle style) =>
+        And(permissions.Map(permission => style.Bold(LockPermissions.NameOf(permission))));
+
+    /// <summary>"a", "a and b", "a, b and c".</summary>
+    [Pure]
+    public static string And(Seq<string> items) =>
+        items.Count <= 1
+            ? string.Concat(items)
+            : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[items.Count - 1];
+
+    /// <summary>The command that sets a channel setting.</summary>
+    [Pure]
+    public static string CommandFor(SettingReference setting) => setting switch
+    {
+        SettingReference.Log(var type, _) => LogNames.CommandFor(type),
+        SettingReference.UserCommandChannel => LogNames.UserCommandChannelCommand,
+        _ => throw new UnreachableException($"A {setting.GetType().Name} isn't a channel setting.")
+    };
 }

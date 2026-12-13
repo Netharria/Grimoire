@@ -5,10 +5,11 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Discord;
 using LanguageExt;
 
-namespace Grimoire.Features.Moderation.Diagnostics;
+namespace Grimoire.Features.Shared.Diagnostics;
 
 /// <summary>One overwrite Fix writes, exactly: Discord replaces the target's overwrite with it.</summary>
 /// <param name="FixedAt">Where the fix is made: the channel, or the category it's synced with.</param>
@@ -17,7 +18,7 @@ public sealed record FixStep(
     ChannelId FixedAt,
     OverwriteTarget Target,
     Overwrite Value,
-    FixPurpose Purpose);
+    Set<FixPurpose> Purposes);
 
 /// <summary>
 ///     The writes where one fix is made: a channel alone, or a category then every channel synced with it, each
@@ -71,20 +72,17 @@ public static class FixSteps
 {
     /// <summary>
     ///     The plan's edits as writes, in the plan's order: each category with its synced channels, category first,
-    ///     then the other channels, in the layout's order; in each channel the bot's overwrite, then the mute role's.
+    ///     then the other channels, in the layout's order; in each channel the bot's overwrite, then the others.
     /// </summary>
     [Pure]
     public static Seq<FixGroup> Of(FixPlan plan) =>
         toSeq(plan.Edits
-            .Map(edit => new FixStep(edit.Channel, edit.FixedAt, edit.Target, edit.After, edit.Purpose))
+            .Map(edit => new FixStep(edit.Channel, edit.FixedAt, edit.Target, edit.After, edit.Purposes))
             .GroupBy(step => step.FixedAt)
             .Select(group => new FixGroup(group.Key, toSeq(group
                 .GroupBy(step => step.Channel.Id)
-                .Select(channel => (channel.First().Channel, toSeq(channel.OrderBy(step => step.Purpose switch
-                {
-                    FixPurpose.BotOverwrite => 0,
-                    _ => 1
-                }))))))));
+                .Select(channel => (channel.First().Channel,
+                    toSeq(channel.OrderBy(step => step.Target is OverwriteTarget.Member ? 0 : 1))))))));
 
     /// <summary>The distinct channels with a write.</summary>
     [Pure]

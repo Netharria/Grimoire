@@ -59,7 +59,7 @@ public sealed class ModerationDiagnosticsWordingTests
         var style = TextStyle.Markdown;
         ModerationDiagnosticsEmbeds.FixLine(new Remedy.Automatic(), FindingKind.MuteRoleNotDenied, style)
             .ShouldBe("*Fix (automatic):* run `/Diagnostics Fix`.");
-        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, DiscordPermission.ManageRoles), FindingKind.BotCannotLock, style)
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]), FindingKind.BotCannotLock, style)
             .ShouldBe("*Fix (by hand):* give my role Manage Roles in the channel's permissions, or remove the deny that takes it away.");
         ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.RolesLeakWhenLocked, style)
             .ShouldBe("*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended.");
@@ -122,7 +122,7 @@ public sealed class ModerationDiagnosticsWordingTests
     {
         var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None, Role(Everyone, deny: Speak)),
             Channel(new ChannelId(102), DiscordChannelType.Text, None, MuteDeny)]);
-        var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
+        var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
         ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.FixChanges.ShouldBe([
             "block muted members from posting in 2 channels (in 1 of them they already can't, and this keeps it that "
@@ -135,7 +135,7 @@ public sealed class ModerationDiagnosticsWordingTests
     public void Where_muted_members_already_cant_post_anywhere_it_isnt_said_and_two_channels_are_both()
     {
         var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See));
-        var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
+        var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
         ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.FixChanges.ShouldBe([
             "block muted members from posting in 2 channels",
@@ -172,7 +172,7 @@ public sealed class ModerationDiagnosticsWordingTests
     public void The_plan_counts_each_purposes_channels_and_bot_edits_are_never_preventive()
     {
         var layout = Guild([Channel(overwrites: MuteDeny), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See));
-        var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
+        var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
         plan.ChannelsFor(FixPurpose.BotOverwrite).ShouldBe(2);
         plan.ChannelsFor(FixPurpose.MuteRoleDeny).ShouldBe(1);

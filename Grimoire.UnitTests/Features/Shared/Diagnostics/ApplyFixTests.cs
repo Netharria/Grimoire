@@ -22,7 +22,9 @@ using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
-namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
+using Grimoire.UnitTests.Features.Moderation.Diagnostics;
+
+namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 /// <summary>A server for Fix: text channels 1000 on, and optionally a category with channels synced with it.</summary>
 internal static class FixGuild
@@ -47,7 +49,8 @@ internal static class FixGuild
 
     public static Task<Fin<FixOutcome>> Apply(TestEnv env) =>
         env.Run(Grimoire.Functional.Effects.Discord<CommandRuntime>.GetLayout(Guild).Bind(layout =>
-            ApplyFix<CommandRuntime>.Run(TheCall, layout, Some(DiagnosticsGuild.MuteRole), DiagnosticsIgnoreList.Empty,
+            ApplyFix<CommandRuntime>.Run(TheCall, layout,
+                Some(new ModerationFix(Some(DiagnosticsGuild.MuteRole), DiagnosticsIgnoreList.Empty)), _ => [],
                 FixEmbeds.Fix)));
 }
 
@@ -386,7 +389,7 @@ public sealed class FixEmbedsTests
     {
         var layout = new GuildLayout(Guild, [], [], TheBot);
         FixStep Step(ChannelSnapshot channel, FixPurpose purpose) =>
-            new(channel, channel.Id, new OverwriteTarget.Member(BotId), Overwrite.None, purpose);
+            new(channel, channel.Id, new OverwriteTarget.Member(BotId), Overwrite.None, [purpose]);
         var channels = Enumerable.Range(0, done + failed)
             .Select(index => new ChannelSnapshot(new ChannelId(1000 + (ulong)index), Guild, $"c{index}",
                 DiscordChannelType.Text, None)).ToArray();
@@ -400,7 +403,7 @@ public sealed class FixEmbedsTests
                 outage ? FakeDiscord.Outage() : FakeDiscord.MissingPermission(Guild, "Manage Roles"))));
         return new FixOutcome(layout, Found(before), new FixPlan(
                 toSeq(channels.Select(channel => new PlannedEdit(channel, channel.Id, new OverwriteTarget.Member(BotId),
-                    Overwrite.None, Overwrite.None, FixPurpose.BotOverwrite))), []),
+                    Overwrite.None, Overwrite.None, [FixPurpose.BotOverwrite]))), []),
             results, layout, Found(after), FixPlan.Empty);
     }
 

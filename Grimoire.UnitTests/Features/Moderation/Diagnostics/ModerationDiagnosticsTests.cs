@@ -290,7 +290,7 @@ public sealed class ModerationDiagnosticsTests
         ], bot: Lockable));
 
         Of<ChannelFinding.MuteRoleNotDenied>(result).ShouldHaveSingleItem().Remedy
-            .ShouldBe(new Remedy.GrantIn(Category, DiscordPermission.ViewChannel));
+            .ShouldBe(new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]));
     }
 
     [Fact]

@@ -7,6 +7,7 @@
 
 using System.Text;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -75,13 +76,100 @@ public static class DiagnosticsEmbeds
     public static string Text(Diagnosis diagnosis)
     {
         var sections = diagnosis.Modules.Map(module => module.File);
-        return ($"# {Title}\n\n" + Body(diagnosis, sections, TextStyle.File(diagnosis.Layout)) + "\n\n"
-                + string.Concat(sections.Map(section => section.Details))).TrimEnd('\n') + "\n";
+        var style = TextStyle.File(diagnosis.Layout);
+        return ($"# {Title}\n\n" + Body(diagnosis, sections, style) + "\n\n"
+                + string.Concat(sections.Map(section => section.Details))
+                + RepairSection(diagnosis.Plan, style)).TrimEnd('\n') + "\n";
     }
+
+    /// <summary>The modules in the report's order.</summary>
+    public static readonly Seq<Module> Order =
+        [Module.Moderation, Module.General, Module.AntiSpam, Module.MessageLog, Module.UserLog, Module.Leveling];
+
+    /// <summary>A module in words, as its section is headed.</summary>
+    [Pure]
+    public static string Name(Module module) => module switch
+    {
+        Module.Moderation => "Moderation",
+        Module.General => "General",
+        Module.AntiSpam => "Spam filter",
+        Module.MessageLog => "Message log",
+        Module.UserLog => "User log",
+        Module.Leveling => "Leveling",
+        Module.Commands => "Custom commands",
+        _ => module.ToString()
+    };
 
     /// <summary>The line for a module whose checks were skipped because it's off.</summary>
     [Pure]
-    public static string Skipped(Module module) => $"{module} is off, so its checks were skipped.";
+    public static string Skipped(Module module) => $"{Name(module)} is off, so its checks were skipped.";
+
+    public const string RecentTitle = "Recent problems";
+
+    /// <summary>
+    ///     "Recent problems": the recorded issues that still hold or can't be checked, newest first, each with its fix
+    ///     (automatic when Fix's plan would clear it), when it was last seen and how often; and how many were cleared.
+    ///     Empty with neither.
+    /// </summary>
+    [Pure]
+    public static string Recent(RecentProblems recent, TextStyle style, bool file)
+    {
+        var cleared = recent.Cleared.Count;
+        if (recent.Shown.IsEmpty)
+            return cleared == 0
+                ? string.Empty
+                : $"{style.Heading(RecentTitle)}\nCleared {Count(cleared, "problem")} that {(cleared == 1 ? "is" : "are")} fixed now.";
+
+        var intro = "Problems I ran into in the past week that are still there, newest first."
+                    + (cleared > 0 ? $" I cleared {cleared} that {(cleared == 1 ? "is" : "are")} fixed now." : string.Empty);
+        return $"{style.Heading(RecentTitle)}\n{intro}\n"
+               + string.Join("\n", recent.Shown.Map(problem => "- " + RecentLine(problem, style, file)));
+    }
+
+    /// <summary>"I can't post the delete log in #x. *Automatic:* run `/Diagnostics Fix`. — last seen &lt;t:…:R&gt;, 4 times."</summary>
+    [Pure]
+    public static string RecentLine(RecentProblem problem, TextStyle style, bool file)
+    {
+        var issue = problem.Issue;
+        var fix = problem.Automatic
+            ? $"{style.Italic("Automatic:")} run {style.Code("/Diagnostics Fix")}."
+            : $"{style.Italic("By hand:")} {Uncapitalised(issue.SuggestedFix)}";
+        var seen = file
+            ? issue.LastSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+              + " UTC"
+            : $"<t:{issue.LastSeen.ToUnixTimeSeconds()}:R>";
+        return $"{issue.Summary} {fix} — last seen {seen}" + (issue.Count > 1 ? $", {issue.Count} times." : ".");
+    }
+
+    /// <summary>The text with its first letter lowered, unless it starts an acronym or a name in capitals.</summary>
+    [Pure]
+    public static string Uncapitalised(string text) =>
+        text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1])
+            ? char.ToLowerInvariant(text[0]) + text[1..]
+            : text;
+
+    /// <summary>The attached report's list of what Fix would change for the logs and for what Discord refused.</summary>
+    [Pure]
+    private static string RepairSection(FixPlan plan, TextStyle style)
+    {
+        var text = new StringBuilder();
+        foreach (var purpose in Seq(FixPurpose.LogChannel, FixPurpose.RefusedPermission))
+        {
+            var channels = toSeq(plan.Edits.Filter(edit => edit.Purposes.Contains(purpose)).Map(edit => edit.Channel)
+                .DistinctBy(channel => channel.Id));
+            if (channels.IsEmpty)
+                continue;
+
+            text.Append($"{style.Bold(Moderation.Diagnostics.ModerationDiagnosticsEmbeds.Purpose(purpose))} "
+                        + $"({Count(channels.Count, "channel")})\n\n");
+            text.Append(Utilities.MarkdownText.Table(channels.Map(channel =>
+                Moderation.Diagnostics.ModerationDiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
+        }
+
+        return text.Length == 0
+            ? string.Empty
+            : Heading("What /Diagnostics Fix would change for the logs and refused permissions") + text;
+    }
 
     /// <summary>"1 channel", "12 channels".</summary>
     [Pure]
@@ -134,11 +222,13 @@ public static class DiagnosticsEmbeds
     [Pure]
     private static string Body(Diagnosis diagnosis, Seq<DiagnosticsSection> sections, TextStyle style)
     {
-        var parts = sections.Map(section => $"{style.Heading(section.Module.ToString())}\n{section.Summary}")
-                    + diagnosis.Skipped.Map(Skipped);
+        var recent = Recent(diagnosis.Recent, style, style != TextStyle.Markdown);
+        var parts = sections.Map(section => $"{style.Heading(Name(section.Module))}\n{section.Summary}")
+                    + (diagnosis.Skipped.IsEmpty ? [] : Seq(string.Join("\n", diagnosis.Skipped.Map(Skipped))))
+                    + (recent.Length > 0 ? Seq(recent) : []);
         var closing = diagnosis.Problems > 0
             ? CanDo(diagnosis, sections, style)
-            : StillWould(sections, style, diagnosis.FixChannels);
+            : StillWould(sections, diagnosis.RepairChanges, style, diagnosis.FixChannels);
         return string.Join("\n\n", closing.Length > 0 ? parts.Add(closing) : parts).Trim();
     }
 
@@ -151,7 +241,7 @@ public static class DiagnosticsEmbeds
     {
         var automatic = diagnosis.Automatic;
         var byHand = diagnosis.Problems - automatic;
-        var changes = sections.Bind(section => section.FixChanges);
+        var changes = sections.Bind(section => section.FixChanges) + diagnosis.RepairChanges;
         var fix = style.Code("/Diagnostics Fix");
         var rest = byHand == 0
             ? "The attached report lists every channel."
@@ -164,15 +254,17 @@ public static class DiagnosticsEmbeds
         var fixes = automatic > 0
             ? style.Bold($"{fix} can fix {automatic} of {Count(diagnosis.Problems, "problem")}.")
             : $"{fix} can't fix these problems.";
-        return $"{fixes} It would update {Count(diagnosis.FixChannels, "channel")} so mutes and locks keep working:\n"
+        return $"{fixes} It would update {Count(diagnosis.FixChannels, "channel")}"
+               + (diagnosis.RepairChanges.IsEmpty ? " so mutes and locks keep working" : string.Empty) + ":\n"
                + Bullets(changes) + "\n" + rest;
     }
 
     /// <summary>With no problems: what Fix would still change, so mutes and locks keep working later.</summary>
     [Pure]
-    private static string StillWould(Seq<DiagnosticsSection> sections, TextStyle style, int channels)
+    private static string StillWould(Seq<DiagnosticsSection> sections, Seq<string> repairs, TextStyle style,
+        int channels)
     {
-        var changes = sections.Bind(section => section.FixChanges);
+        var changes = sections.Bind(section => section.FixChanges) + repairs;
         return changes.IsEmpty
             ? string.Empty
             : $"{style.Code("/Diagnostics Fix")} would still update {Count(channels, "channel")}, so mutes and locks keep "

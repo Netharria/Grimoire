@@ -12,7 +12,9 @@ using Grimoire.Functional.Discord;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
-namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
+using Grimoire.UnitTests.Features.Moderation.Diagnostics;
+
+namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class FixStepsTests
 {
@@ -21,7 +23,7 @@ public sealed class FixStepsTests
     private static readonly ChannelId Alone = new(150);
     private static readonly OverwriteTarget Bot = new OverwriteTarget.Member(BotUser);
 
-    private static FixPlan Plan(GuildLayout layout) => FixPlan.Of(layout, MuteRoleState.Of(Some(MuteRole), layout));
+    private static FixPlan Plan(GuildLayout layout) => FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
     private static GuildLayout Grouped() => Guild([
         Channel(Inside, DiscordChannelType.Text, Some(Category)),
@@ -37,7 +39,7 @@ public sealed class FixStepsTests
         groups.Map(group => group.FixedAt).ShouldBe([Category, Alone]);
         groups[0].Channels.Map(channel => channel.Channel.Id).ShouldBe([Category, Inside]);
         groups.Bind(group => group.Channels).ForAll(channel =>
-                channel.Steps.Map(step => step.Purpose).SequenceEqual([FixPurpose.BotOverwrite, FixPurpose.MuteRoleDeny]))
+                channel.Steps.Map(step => step.Purposes.Head.IfNone(FixPurpose.BotOverwrite)).SequenceEqual([FixPurpose.BotOverwrite, FixPurpose.MuteRoleDeny]))
             .ShouldBeTrue();
         FixSteps.Channels(groups).ShouldBe(3);
     }

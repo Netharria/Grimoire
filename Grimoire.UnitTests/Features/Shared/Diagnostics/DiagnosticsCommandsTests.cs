@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Diagnostics;
+using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
@@ -32,6 +33,7 @@ internal static class DiagnosticsGuild
     public static TestEnv Env(bool moderation = true, int channels = 1, DiscordPermissions? bot = null)
     {
         var env = new TestEnv();
+        env.Database.Returns<RecordedIssueRow>(GuildIssueSql.RecentName);
         env.Settings.Has(Guild, new ModuleStates { Moderation = moderation })
             .Has(Guild, new ModerationConfig { MuteRole = MuteRole });
         env.Discord.Has(new RoleSnapshot(new RoleId(Guild.Value), Guild, "@everyone", 0,
@@ -63,7 +65,7 @@ public sealed class CheckDiagnosticsTests
         ]);
         reply.File.ShouldBeSome().Name.ShouldBe("server-diagnostics.md");
         reply.Embed.Description.ShouldStartWith("### Moderation\n");
-        reply.Embed.Description.ShouldNotContain("is off");
+        reply.Embed.Description.ShouldNotContain("Moderation is off");
         reply.Log.IsNone.ShouldBeTrue();
     }
 
@@ -74,7 +76,12 @@ public sealed class CheckDiagnosticsTests
 
         var reply = await Check(env).ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe("Moderation is off, so its checks were skipped.");
+        reply.Embed.Description.ShouldBe("### General\nNothing set up to check.\n\n"
+                                         + "Moderation is off, so its checks were skipped.\n"
+                                         + "Spam filter is off, so its checks were skipped.\n"
+                                         + "Message log is off, so its checks were skipped.\n"
+                                         + "User log is off, so its checks were skipped.\n"
+                                         + "Leveling is off, so its checks were skipped.");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Green);
         env.Journal.Entries.ShouldNotContain(entry => entry.Contains("settings.read Moderation", StringComparison.Ordinal)
                                                       || entry.Contains("DiagnosticsIgnores", StringComparison.Ordinal));
@@ -152,7 +159,11 @@ public sealed class CheckDiagnosticsTests
         await Check(env).ShouldSucceed();
 
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.DiagnosticsFindings)
-            .Map(count => count.Tags.Items.Single().Value).ShouldBe(["mute_role_not_denied", "mute_role_not_denied"]);
+            .Map(count => toSeq(count.Tags.Items.Map(tag => $"{tag.Name}={tag.Value}")))
+            .ShouldBe([
+                ["grimoire.diagnostics.module=moderation", "grimoire.diagnostics.kind=mute_role_not_denied"],
+                ["grimoire.diagnostics.module=moderation", "grimoire.diagnostics.kind=mute_role_not_denied"]
+            ]);
     }
 }
 

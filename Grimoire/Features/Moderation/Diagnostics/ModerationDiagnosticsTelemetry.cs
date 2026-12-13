@@ -30,12 +30,12 @@ public static class ModerationDiagnosticsTelemetry
             (TelemetryNames.DiagnosticsProblemsAfter, outcome.Left.Problems),
             (TelemetryNames.DiagnosticsFixStopped, outcome.StoppedByOutage));
 
-    /// <summary>One write's counter tags: what it's for and what became of it.</summary>
+    /// <summary>One write's counter tags, one set per purpose: what it's for and what became of it.</summary>
     [Pure]
-    public static Tags Write(StepResult result) =>
-        Functional.Telemetry.Tags.Of(
-            (TelemetryNames.DiagnosticsFixKind, DiagnosticsTelemetry.KindOf(result.Step.Purpose)),
-            (TelemetryNames.DiagnosticsFixOutcome, result.Outcome));
+    public static Seq<Tags> Write(StepResult result) =>
+        toSeq(result.Step.Purposes).Map(purpose => Functional.Telemetry.Tags.Of(
+            (TelemetryNames.DiagnosticsFixKind, DiagnosticsTelemetry.KindOf(purpose)),
+            (TelemetryNames.DiagnosticsFixOutcome, result.Outcome)));
 }
 
 public static class ModerationDiagnosticsTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
@@ -47,6 +47,6 @@ public static class ModerationDiagnosticsTelemetry<RT> where RT : Has<Eff<RT>, I
         select unit;
 
     private static Eff<RT, Unit> Counted(Seq<StepResult> results) =>
-        results.Fold(Effect.Done<RT>(), (counted, result) => counted.Bind(_ =>
-            Telemetry<RT>.Count(Counter.DiagnosticsFixWrites, ModerationDiagnosticsTelemetry.Write(result))));
+        results.Bind(ModerationDiagnosticsTelemetry.Write).Fold(Effect.Done<RT>(), (counted, tags) => counted.Bind(_ =>
+            Telemetry<RT>.Count(Counter.DiagnosticsFixWrites, tags)));
 }

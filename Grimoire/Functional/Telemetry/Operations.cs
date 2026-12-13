@@ -200,7 +200,7 @@ public enum Counter
     SpamCaught,
 
     /// <summary>
-    ///     <c>grimoire.moderation.diagnostics.findings</c>: a problem <c>/Diagnostics Check</c> found, by its kind.
+    ///     <c>grimoire.diagnostics.findings</c>: a problem <c>/Diagnostics Check</c> found, by its module and kind.
     /// </summary>
     DiagnosticsFindings,
 
@@ -217,7 +217,13 @@ public enum Counter
     SettingsCleanup,
 
     /// <summary><c>grimoire.guild_issues.recorded</c>: a guild issue kept for its guild, or a record that failed.</summary>
-    GuildIssuesRecorded
+    GuildIssuesRecorded,
+
+    /// <summary>
+    ///     <c>grimoire.guild_issues.rechecked</c>: a recorded guild issue <c>/Diagnostics Check</c> or <c>Fix</c> checked
+    ///     again, by whether it still holds and how it was checked.
+    /// </summary>
+    GuildIssuesRechecked
 }
 
 /// <summary>
@@ -297,6 +303,13 @@ public static class TelemetryNames
     public const string DiagnosticsByHand = "grimoire.diagnostics.by_hand";
     public const string DiagnosticsFixChannels = "grimoire.diagnostics.fix_channels";
     public const string DiagnosticsKind = "grimoire.diagnostics.kind";
+    public const string DiagnosticsModule = "grimoire.diagnostics.module";
+    public const string DiagnosticsLeftovers = "grimoire.diagnostics.leftovers";
+    public const string DiagnosticsLookups = "grimoire.diagnostics.lookups";
+    public const string DiagnosticsRecentIssues = "grimoire.diagnostics.recent_issues";
+    public const string DiagnosticsIssuesCleared = "grimoire.diagnostics.issues_cleared";
+    public const string GuildIssueStatus = "grimoire.guild_issues.status";
+    public const string GuildIssueCheck = "grimoire.guild_issues.check";
     public const string DiagnosticsFixSteps = "grimoire.diagnostics.fix.steps";
     public const string DiagnosticsFixDone = "grimoire.diagnostics.fix.done";
     public const string DiagnosticsFixFailed = "grimoire.diagnostics.fix.failed";
@@ -350,11 +363,12 @@ public static class TelemetryNames
     public const string ThreadLockEnforced = "grimoire.moderation.thread_lock.enforced";
     public const string SpamCaught = "grimoire.moderation.spam.caught";
     public const string SpamTracked = "grimoire.spam.tracked";
-    public const string DiagnosticsFindings = "grimoire.moderation.diagnostics.findings";
+    public const string DiagnosticsFindings = "grimoire.diagnostics.findings";
     public const string DiagnosticsFixWrites = "grimoire.moderation.diagnostics.fix.writes";
     public const string OutboxDue = "grimoire.outbox.due";
     public const string SettingsCleanup = "grimoire.settings.cleanup";
     public const string GuildIssuesRecorded = "grimoire.guild_issues.recorded";
+    public const string GuildIssuesRechecked = "grimoire.guild_issues.rechecked";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

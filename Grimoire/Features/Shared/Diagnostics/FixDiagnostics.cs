@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -22,8 +23,7 @@ internal sealed partial class DiagnosticsCommands
 {
     [JetBrains.Annotations.UsedImplicitly]
     [Command("Fix")]
-    [Description("Updates channel permissions so mutes and locks work everywhere the bot can change them.")]
-    [ModuleGate(Module.Moderation)]
+    [Description("Updates channel permissions so mutes, locks and the logs work wherever the bot can change them.")]
     [PrivateReply]
     public Task FixAsync(CommandContext ctx)
         => runner.Run(ctx,
@@ -32,18 +32,84 @@ internal sealed partial class DiagnosticsCommands
 }
 
 /// <summary>
-///     <c>/Diagnostics Fix</c>: reads the server again, then carries out the plan <c>/Diagnostics Check</c> reports,
-///     and replies with what it did and what's left. A failed read fails the command before anything is written.
+///     <c>/Diagnostics Fix</c>: reads the server again, then carries out the plan <c>/Diagnostics Check</c> reports
+///     (Moderation's edits while it's on, and the repairs whatever modules are on), clears the recorded issues it
+///     fixed, and replies with what it did and what's still to do by hand. A failed read fails the command before
+///     anything is written.
 /// </summary>
 public static class FixDiagnostics<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildLogIO>
+    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IDatabaseIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from _ in Command<RT>.Progress(FixEmbeds.Title, DiagnosticsEmbeds.Reading)
-        from layout in Discord<RT>.GetLayout(call.Guild)
-        from config in Settings<RT>.Read<ModerationConfig>(call.Guild)
-        from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
-        from outcome in ApplyFix<RT>.Run(call, layout, Optional(config.MuteRole), ignores, FixEmbeds.Fix)
-        select FixEmbeds.Reply(outcome);
+        from state in GuildDiagnostics<RT>.Read(call.Guild)
+        from outcome in ApplyFix<RT>.Run(call, state.Layout, state.Moderation, state.RepairChanges, FixEmbeds.Fix)
+        let report = FixReport.Of(state, outcome)
+        from __ in GuildDiagnostics<RT>.Resolve(call.Guild, report.ProblemsAfter.Cleared)
+        from ___ in DiagnosticsTelemetry<RT>.Rechecked(state, report.SettingsAfter, report.ProblemsAfter)
+        select FixEmbeds.Reply(outcome, report.Extras);
+}
+
+/// <summary>
+///     The rest of the diagnostics around a run of Fix: the settings check and the recorded issues before it and over
+///     the layout it left, and what that adds to Fix's reply.
+/// </summary>
+public sealed record FixReport(
+    SettingsResult SettingsBefore,
+    SettingsResult SettingsAfter,
+    RecentProblems ProblemsBefore,
+    RecentProblems ProblemsAfter,
+    FixExtras Extras)
+{
+    [Pure]
+    public static FixReport Of(GuildState state, FixOutcome outcome)
+    {
+        var settingsBefore = state.Check(state.Layout);
+        var problemsBefore = state.Problems(state.Layout);
+        var settingsAfter = state.Check(outcome.After);
+        var problemsAfter = state.Problems(outcome.After);
+        var modules = DiagnosticsEmbeds.Order.Filter(state.IsOn);
+        var lines = modules.Map(module =>
+            (Module: module, Lines: SettingsDiagnosticsEmbeds.ByHand(settingsAfter.For(module), TextStyle.Markdown)));
+        var embed = lines.Bind(entry => entry.Lines)
+                    + problemsAfter.Shown.Map(problem => DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false));
+        var extras = new FixExtras(
+            state.Moderation.IsSome,
+            settingsBefore.Problems + problemsBefore.Shown.Count,
+            settingsAfter.Problems + problemsAfter.Shown.Count,
+            settingsAfter.Problems - settingsAfter.Automatic + problemsAfter.Shown.Count,
+            state.Logs,
+            embed.IsEmpty ? string.Empty : "**Still to do by hand:**\n" + string.Join("\n", embed.Map(line => $"- {line}")),
+            File(settingsAfter, problemsAfter, modules, TextStyle.File(outcome.After)));
+        return new FixReport(settingsBefore, settingsAfter, problemsBefore, problemsAfter, extras);
+    }
+
+    /// <summary>The attached report's "Still to do" past Moderation's: each module's lines and leftovers, then the recent problems.</summary>
+    [Pure]
+    private static string File(SettingsResult settings, RecentProblems problems, Seq<Module> modules,
+        TextStyle style)
+    {
+        var text = new StringBuilder();
+        foreach (var module in modules)
+        {
+            var mine = settings.For(module);
+            var lines = SettingsDiagnosticsEmbeds.Lines(mine, style)
+                        + mine.Leftovers.Map(leftover => SettingsDiagnosticsEmbeds.Leftover(leftover, style));
+            if (lines.IsEmpty)
+                continue;
+
+            text.Append(DiagnosticsEmbeds.Heading(module is Module.Moderation
+                    ? "Moderation settings"
+                    : DiagnosticsEmbeds.Name(module)))
+                .Append(string.Concat(lines.Map(line => $"- {line}\n"))).Append('\n');
+        }
+
+        if (!problems.Shown.IsEmpty)
+            text.Append(DiagnosticsEmbeds.Heading(DiagnosticsEmbeds.RecentTitle))
+                .Append(string.Concat(problems.Shown.Map(problem =>
+                    $"- {DiagnosticsEmbeds.RecentLine(problem, style, true)}\n")))
+                .Append('\n');
+        return text.ToString();
+    }
 }

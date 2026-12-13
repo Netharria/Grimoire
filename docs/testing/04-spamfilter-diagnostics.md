@@ -151,7 +151,11 @@ Automated in `Grimoire.IntegrationTests/Moderation/SpamFilterTests.cs` and
 ## D. `/Diagnostics Check`
 
 Gates: `RequireGuild` and Manage Guild, checked by the bot, on the whole group. Check has no module gate: it runs each
-module's checks while that module is on, and says which it skipped (spec 3.8, OQ-12). The Ignore group is gated on
+module's checks while that module is on, and says which it skipped (spec 3.8, OQ-12). Each module that's on has a
+section in the order Moderation, General, Spam filter, Message log, User log, Leveling: misconfigured channels and roles
+(logs the bot can't post in, reward roles it can't give, settings naming deleted things), each marked *Automatic* or
+*By hand*. "Recent problems" lists the guild's issues from the past week that still hold, and Check clears the ones
+that are fixed (spec 3.8c). The Ignore group is gated on
 Moderation (section F). Everyone sees the command. Check reads the guild through DSharpPlus, which answers from its
 cache, so after changing permissions by hand wait a few seconds. While it runs it edits its reply at three
 milestones, and on a server with more than 100 channels with "Checked 200 of 512 channels…" at most once a second.
@@ -163,13 +167,15 @@ as text, it only reacts 🔒.
 | DIAG-01 | Preflight done, `@Muted` refreshed, no allow overwrites in the guild | `admin` runs `/Diagnostics Check` **[auto]** `DiagnosticsTests.Check_RepliesPrivately_WithTheReportAttached` | "Step 1 of 3: reading this server's settings, channels and roles…", "Step 2 of 3: checking N channels and M roles…", "Step 3 of 3: working out what /Diagnostics Fix can do…", then an ephemeral embed titled "Server diagnostics" with `server-diagnostics.md` attached. Under "Moderation": the roles left out, then green "No problems found.", and, if Fix would still change something, "`/Diagnostics Fix` would still add …" | none |
 | DIAG-02 | none | `owner` runs it; then a member with Manage Guild only **[auto]** `DiagnosticsFindingsTests.Check_IsAllowedForTheOwner_AndAManageGuildMember` | Allowed | none |
 | DIAG-03 | none | `mod` (no Manage Guild) runs it **[auto]** `DiagnosticsTests.Diagnostics_NeedsManageGuild` | "You do not have the required permissions to use this command." | none |
-| DIAG-04 | Moderation disabled | `admin` runs it **[auto]** `DiagnosticsTests.WithModerationOff_CheckSkipsIt_AndIgnoreIsRefused` | Runs: green "Moderation is off, so its checks were skipped." (changed by spec 3.8: it used to be refused) | none |
+| DIAG-04 | Moderation disabled | `admin` runs it **[auto]** `DiagnosticsTests.WithModerationOff_CheckSkipsIt_AndIgnoreIsRefused` | Runs: the other sections, then "Moderation is off, so its checks were skipped." with the other modules that are off (changed by spec 3.8: it used to be refused) | none |
 | DIAG-05 | none | Run it in a DM with the bot **[auto]** `DiagnosticsFindingsTests.Diagnostics_IsNotOfferedInDirectMessages` | Refused by `RequireGuild` | none |
 | DIAG-06 | Remove Manage Roles and Manage Channels from the bot | Run it **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | Runs, and reports both as setup problems (DIAG-23, DIAG-25) | none |
 | DIAG-07 | Bot can't send in `#private` | Run it in `#private` **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | Works: an interaction reply needs no channel permission | none |
 | DIAG-08 | Different setups in Test-A and Test-B | Run it in each **[auto]** `DiagnosticsFindingsTests.Check_InEachGuild_ReportsOnlyThatGuild` | Each report covers only its own guild | none |
 | DIAG-09 | none | `admin` sends `!diagnostics check` **[auto]** `DiagnosticsTests.Check_AsText_ReactsWithALock_AndSendsNothing` | 🔒 on the message; nothing posted | none |
 | DIAG-10 | A server with more than 100 channels | Check | Counted updates between steps 2 and 3, at most one a second **[auto]** `CheckDiagnosticsTests.A_large_server_gets_a_counted_update_per_batch_when_a_second_has_passed` | none |
+| DIAG-11 | Moderation off; the bot isn't an Administrator and its overwrite in `#modlog` denies Embed Links; a recorded "can't read the audit log" issue and a fixed "can't send in `#general`" one | Check **[auto]** `DiagnosticsTests.Check_ShowsALogTheBotCannotPostIn_AndRecentProblems` | Under "General": "I can't post the moderation log in #modlog: I need **Embed Links** there. *Automatic:* run `/Diagnostics Fix`." "Recent problems" shows the audit log issue and says it cleared 1 | The fixed issue's `GuildIssues` row is deleted |
+| DIAG-12 | A log set to a deleted channel, a reward on a managed role and one above the bot's role | Check **[auto]** `SettingsDiagnosticsTests`, `SettingsCheckPipelineTests` | Each by hand: "choose another channel with …", "remove the reward with `/Rewards Remove`", "drag my role above it" | none |
 
 Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs` and `DiagnosticsFindingsTests.cs`, and in
 `Grimoire.UnitTests/Features/Shared/Diagnostics/`.
@@ -285,7 +291,8 @@ Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs` and
 
 ## G. `/Diagnostics Fix` and `/Mutes Create`
 
-Gates: Fix is `/Diagnostics`' (Manage Guild) and the Moderation module; Create is `/Mutes`' (Manage Guild, the bot's
+Gates: Fix is `/Diagnostics`' (Manage Guild), with no module gate since spec 3.8c: with Moderation off it writes only
+the repairs (the bot's own overwrite in log channels and in the channels a recorded issue names); Create is `/Mutes`' (Manage Guild, the bot's
 Manage Roles) and the Moderation module. Both reply **privately** with progress (steps 1 to 3) and the file
 `diagnostics-fix.md`; as text they only react 🔒. Fix checks again from what it wrote, with no wait and no second read
 of the server, so DIAG-89's race is gone. Create runs Fix with the new role at once, with no follow-up message. The
@@ -306,10 +313,12 @@ reported as "Permissions my role is missing".
 | DIAG-89 | Discord stops answering mid-run | `/Diagnostics Fix` **[auto]** `ApplyFixTests.An_outage_stops_the_run_and_the_rest_is_not_tried` | "Discord stopped answering after I'd updated x of y channels. Run `/Diagnostics Fix` again later." | none |
 | DIAG-90 | A channel deleted during the run | `/Diagnostics Fix` **[auto]** `ApplyFixTests.A_gone_channel_is_listed_as_gone_not_failed` | Listed as gone, not as a failure | none |
 | DIAG-91 | The bot's role lacks Send Text-to-Speech Messages | `/Diagnostics Fix` **[auto]** `DiagnosticsFixTests.Fix_LeavesOutABitTheBotDoesntHold_AndAsksForItInTheServer` | The deny is written without that bit; "Permissions my role is missing" names it and its channels | none |
+| DIAG-93 | Moderation off; the bot's overwrite in `#modlog` denies Embed Links; a recorded "can't read the audit log" issue | `/Diagnostics Fix` **[auto]** `DiagnosticsFixTests.Fix_WithModerationOff_RepairsALogChannel_AndListsWhatIsLeftByHand` | Only the bot's overwrite in `#modlog` is written; "**Fixed 1 of 2 problems.** … make sure I can post the moderation log in 1 channel", then "**Still to do by hand:**" with the audit log issue | none |
 | DIAG-92 | Real Discord: the bot isn't an Administrator | Section 2.6's R-1 to R-8 of spec 3.8b **[manual]** | As spec 3.8b section 11.1 records | none |
 
 Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsFixTests.cs`, `MuteAdminTests.cs` and the unit tests in
-`Grimoire.UnitTests/Features/Moderation/Diagnostics/` (`ApplyFixTests.cs`, `FixStepsTests.cs`, `BotNeedsTests.cs`).
+`Grimoire.UnitTests/Features/Shared/Diagnostics/` (`ApplyFixTests.cs`, `FixStepsTests.cs`, `FixPlanTests.cs`,
+`SettingsDiagnosticsTests.cs`, `SettingsDiagnosticsPipelineTests.cs`) and `Features/Moderation/Diagnostics/BotNeedsTests.cs`.
 
 ---
 

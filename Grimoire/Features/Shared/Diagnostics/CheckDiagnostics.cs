@@ -42,7 +42,7 @@ internal sealed partial class DiagnosticsCommands(CommandRunner runner)
 /// </summary>
 public static class CheckDiagnostics<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>
+    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         GuildDiagnostics<RT>.Report(call.Guild).Map(DiagnosticsEmbeds.Report);

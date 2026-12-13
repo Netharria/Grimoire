@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -81,7 +82,8 @@ public static class CreateMuteRole<RT>
             ? from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, true)))
               from __ in GuildLogs<RT>.Post(FixEmbeds.RoleCreated(call, role))
               from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
-              from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role), Some(role.Id), ignores, FixEmbeds.Create)
+              from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role),
+                  Some(new ModerationFix(Some(role.Id), ignores)), _ => [], FixEmbeds.Create)
               select FixEmbeds.Created(role, outcome)
             : Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, false))).Map(_ => FixEmbeds.NotSaved(role));
 }

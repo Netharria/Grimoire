@@ -1,0 +1,588 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using DSharpPlus.Entities;
+using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.Diagnostics;
+using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.SettingsCleanup;
+using Grimoire.Functional.Discord;
+using Grimoire.Settings.Enums;
+using Grimoire.Structs;
+using Grimoire.UnitTests.Features.GuildIssues;
+using LanguageExt;
+using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
+
+namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
+
+/// <summary>The logs, rewards and entries of a guild, checked against its layout, and the repairs Fix plans for them.</summary>
+internal static class SettingsData
+{
+    public static readonly ChannelId Logs = new(300);
+    public static readonly ChannelId Category = new(310);
+    public static readonly ChannelId Voice = new(320);
+    public static readonly ChannelId Thread = new(330);
+    public static readonly ChannelId Deleted = new(340);
+    public static readonly ChannelId HiddenChannel = new(350);
+    public static readonly RoleId Veteran = new(60);
+    public static readonly RoleId Booster = new(61);
+    public static readonly RoleId High = new(62);
+
+    public static readonly DiscordPermissions PostsLogs =
+        Only(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.SendThreadMessages,
+            DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles, DiscordPermission.Connect);
+
+    public static SettingReference.Log Log(GuildLogType type, ChannelId channel) => new(type, channel);
+
+    public static Seq<RoleSnapshot> WithRewards =>
+        Roles() + Seq(RoleOf(Veteran, "Veteran", 4, DiscordPermissions.None),
+                new RoleSnapshot(Booster, TestGuild, "Booster", 6, DiscordPermissions.None, true),
+                RoleOf(High, "High", 12, DiscordPermissions.None));
+
+    /// <summary>A text log channel; the bot holds <paramref name="bot" /> in the server and Manage Roles.</summary>
+    public static GuildLayout Layout(DiscordPermissions bot, params OverwriteSnapshot[] overwrites) =>
+        Guild([
+            Channel(Logs, DiscordChannelType.Text, None, overwrites),
+            Channel(Category, DiscordChannelType.Category, None),
+            Channel(Voice, DiscordChannelType.Voice, None)
+        ], WithRewards, bot | Only(DiscordPermission.ManageRoles));
+
+    /// <summary>The check with Fix's plan of the repairs alone, as Check runs it with Moderation off.</summary>
+    public static SettingsResult Checked(GuildLayout layout, Seq<SettingReference> references,
+        HashMap<ChannelId, ChannelLookup>? lookups = null)
+    {
+        var found = lookups ?? HashMap<ChannelId, ChannelLookup>();
+        var plan = FixPlan.Of(layout, Repairs.Changes(layout, Repairs.Of(layout, references, found, [])));
+        return SettingsDiagnostics.Check(layout, GuildState.Applied(layout, plan), references, found);
+    }
+
+    public static RecordedIssue Recorded(IssueCheck check, string code = "code") =>
+        new(TestGuild, code, "Summary.", "Give my role **Manage Messages**.", check, DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddDays(1), 1);
+}
+
+public sealed class SettingsDiagnosticsTests
+{
+    private static readonly SettingReference.Log DeleteLog = SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs);
+
+    [Fact]
+    public void A_log_the_bot_can_post_in_has_no_finding()
+        => SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs), [DeleteLog]).Problems.ShouldBe(0);
+
+    [Fact]
+    public void A_log_whose_channel_is_gone_is_chosen_again()
+    {
+        var log = SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Deleted);
+
+        SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs), [log],
+                HashMap((SettingsData.Deleted, (ChannelLookup)new ChannelLookup.Gone())))
+            .Findings.ShouldHaveSingleItem().ShouldBe(new SettingFinding.LogChannelGone(log));
+    }
+
+    [Fact]
+    public void A_category_as_a_log_cannot_hold_messages()
+        => SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs),
+                [SettingsData.Log(GuildLogType.UserJoined, SettingsData.Category)])
+            .Findings.ShouldHaveSingleItem().ShouldBeOfType<SettingFinding.LogChannelCannotHoldMessages>()
+            .Remedy.ShouldBeOfType<Remedy.ChooseAnotherChannel>();
+
+    [Fact]
+    public void A_missing_bit_the_bot_holds_in_the_server_is_automatic()
+    {
+        var layout = SettingsData.Layout(SettingsData.PostsLogs,
+            Role(BotRole, deny: Only(DiscordPermission.EmbedLinks)));
+
+        var finding = SettingsData.Checked(layout, [DeleteLog]).Findings.ShouldHaveSingleItem()
+            .ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
+
+        finding.Missing.ShouldBe([DiscordPermission.EmbedLinks]);
+        finding.Remedy.ShouldBeOfType<Remedy.Automatic>();
+    }
+
+    [Fact]
+    public void Attach_files_the_bot_lacks_in_the_server_is_by_hand_in_the_channel()
+    {
+        var layout = SettingsData.Layout(SettingsData.PostsLogs & ~Only(DiscordPermission.AttachFiles));
+
+        SettingsData.Checked(layout, [DeleteLog]).Findings.ShouldHaveSingleItem().Remedy
+            .ShouldBe(new Remedy.GrantIn(SettingsData.Logs, [DiscordPermission.AttachFiles]));
+    }
+
+    [Fact]
+    public void Attach_files_is_needed_only_by_the_logs_that_send_files()
+        => SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs & ~Only(DiscordPermission.AttachFiles)),
+            [SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Logs)]).Problems.ShouldBe(0);
+
+    [Fact]
+    public void A_hidden_log_lacks_view_channel_alone_and_is_by_hand()
+    {
+        var log = SettingsData.Log(GuildLogType.MessageEdited, SettingsData.HiddenChannel);
+
+        var finding = SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs), [log],
+                HashMap((SettingsData.HiddenChannel, (ChannelLookup)new ChannelLookup.Hidden())))
+            .Findings.ShouldHaveSingleItem().ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
+
+        finding.Missing.ShouldBe([DiscordPermission.ViewChannel]);
+        finding.Remedy.ShouldBe(new Remedy.GrantIn(SettingsData.HiddenChannel, [DiscordPermission.ViewChannel]));
+    }
+
+    [Fact]
+    public void A_thread_log_is_checked_against_its_parent_with_send_messages_in_threads()
+    {
+        var thread = new ChannelSnapshot(SettingsData.Thread, Some(TestGuild), "t", DiscordChannelType.PublicThread,
+            Some(SettingsData.Logs));
+        var log = SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread);
+        var layout = SettingsData.Layout(SettingsData.PostsLogs & ~Only(DiscordPermission.SendThreadMessages));
+
+        var finding = SettingsData.Checked(layout, [log],
+                HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread))))
+            .Findings.ShouldHaveSingleItem().ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
+
+        finding.Missing.ShouldBe([DiscordPermission.SendThreadMessages]);
+        finding.Remedy.ShouldBe(new Remedy.GrantIn(SettingsData.Logs, [DiscordPermission.SendThreadMessages]));
+    }
+
+    [Fact]
+    public void A_voice_log_without_connect_needs_connect_alone_by_hand()
+    {
+        var layout = SettingsData.Layout(SettingsData.PostsLogs & ~Only(DiscordPermission.Connect,
+            DiscordPermission.EmbedLinks));
+
+        var finding = SettingsData.Checked(layout, [SettingsData.Log(GuildLogType.UserLeft, SettingsData.Voice)])
+            .Findings.ShouldHaveSingleItem().ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
+
+        finding.Missing.ShouldBe([DiscordPermission.Connect]);
+        finding.Remedy.ShouldBeOfType<Remedy.GrantIn>();
+    }
+
+    [Fact]
+    public void A_synced_channel_is_fixed_at_its_category()
+    {
+        var synced = Channel(SettingsData.Logs, DiscordChannelType.Text, Some(SettingsData.Category));
+        var layout = Guild([Channel(SettingsData.Category, DiscordChannelType.Category, None), synced],
+            SettingsData.WithRewards, SettingsData.PostsLogs & ~Only(DiscordPermission.AttachFiles));
+
+        SettingsData.Checked(layout, [DeleteLog]).Findings.ShouldHaveSingleItem().Remedy
+            .ShouldBe(new Remedy.GrantIn(SettingsData.Category, [DiscordPermission.AttachFiles]));
+    }
+
+    [Fact]
+    public void The_user_command_channel_only_has_to_exist()
+    {
+        var gone = new SettingReference.UserCommandChannel(SettingsData.Deleted);
+        var lookups = HashMap((SettingsData.Deleted, (ChannelLookup)new ChannelLookup.Gone()));
+
+        SettingsData.Checked(SettingsData.Layout(DiscordPermissions.None), [gone], lookups).Findings
+            .ShouldBe([new SettingFinding.UserCommandChannelGone(gone)]);
+        SettingsData.Checked(SettingsData.Layout(DiscordPermissions.None),
+            [new SettingReference.UserCommandChannel(SettingsData.Logs)]).Problems.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Rewards_managed_above_the_bot_and_deleted()
+    {
+        Seq<SettingReference> rewards =
+        [
+            new SettingReference.Reward(SettingsData.Veteran, 5), new SettingReference.Reward(SettingsData.Booster, 10),
+            new SettingReference.Reward(SettingsData.High, 20), new SettingReference.Reward(new RoleId(999), 30)
+        ];
+
+        var result = SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs), rewards);
+
+        result.Findings.Map(finding => finding.Kind)
+            .ShouldBe([SettingFindingKind.RewardRoleManaged, SettingFindingKind.RewardRoleAboveBot]);
+        result.Findings.Map(finding => finding.Remedy).ShouldBe([
+            new Remedy.RemoveReward(SettingsData.Booster), new Remedy.MoveBotAbove(SettingsData.High)
+        ]);
+        result.Leftovers.ShouldBe([new SettingReference.Reward(new RoleId(999), 30)]);
+        result.Setup.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Without_manage_roles_a_giveable_reward_is_one_setup_problem_and_no_rank_findings()
+    {
+        var layout = SettingsData.Layout(SettingsData.PostsLogs) with
+        {
+            Bot = Bot(SettingsData.PostsLogs)
+        };
+
+        var result = SettingsData.Checked(layout,
+            [new SettingReference.Reward(SettingsData.High, 20), new SettingReference.Reward(SettingsData.Booster, 1)]);
+
+        result.Setup.ShouldBe([SettingsSetupFinding.LevelingBotMissingManageRoles]);
+        result.Findings.Map(finding => finding.Kind).ShouldBe([SettingFindingKind.RewardRoleManaged]);
+    }
+
+    [Fact]
+    public void Without_manage_roles_and_only_a_managed_reward_there_is_no_setup_problem()
+        => SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs) with { Bot = Bot(SettingsData.PostsLogs) },
+            [new SettingReference.Reward(SettingsData.Booster, 1)]).Setup.ShouldBeEmpty();
+
+    [Fact]
+    public void Entries_naming_deleted_channels_and_roles_are_leftovers_not_problems()
+    {
+        var goneChannel = new SettingReference.Entry(SettingsCollection.XpExclusions,
+            new EntryTarget.Channel(SettingsData.Deleted));
+        var goneRole = new SettingReference.Entry(SettingsCollection.DiagnosticsIgnores,
+            new EntryTarget.Role(new RoleId(999)));
+        var present = new SettingReference.Entry(SettingsCollection.SpamFilterOverrides,
+            new EntryTarget.Channel(SettingsData.Logs));
+        var hidden = new SettingReference.Entry(SettingsCollection.MessageLogOverrides,
+            new EntryTarget.Channel(SettingsData.HiddenChannel));
+
+        var result = SettingsData.Checked(SettingsData.Layout(SettingsData.PostsLogs),
+            [goneChannel, goneRole, present, hidden],
+            HashMap((SettingsData.Deleted, (ChannelLookup)new ChannelLookup.Gone()),
+                (SettingsData.HiddenChannel, (ChannelLookup)new ChannelLookup.Hidden())));
+
+        result.Problems.ShouldBe(0);
+        result.Leftovers.ShouldBe([goneChannel, goneRole]);
+    }
+
+    [Fact]
+    public void For_takes_one_modules_part()
+    {
+        var result = new SettingsResult([SettingsSetupFinding.LevelingBotMissingManageRoles],
+            [new SettingFinding.LogChannelGone(DeleteLog)], [new SettingReference.Reward(new RoleId(9), 1)]);
+
+        result.For(Module.Leveling).ShouldBe(new SettingsResult([SettingsSetupFinding.LevelingBotMissingManageRoles], [],
+            [new SettingReference.Reward(new RoleId(9), 1)]));
+        result.For(Module.MessageLog).Findings.Count.ShouldBe(1);
+        result.For(Module.General).Problems.ShouldBe(0);
+    }
+}
+
+public sealed class RepairsTests
+{
+    private static readonly SettingReference.Log DeleteLog = SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs);
+
+    [Fact]
+    public void A_log_channel_gets_what_the_bot_lacks_there()
+        => Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs,
+                    Role(BotRole, deny: Only(DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles))),
+                [DeleteLog], [], [])
+            .ShouldBe([
+                new Repair(SettingsData.Logs, [DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles],
+                    FixPurpose.LogChannel)
+            ]);
+
+    [Fact]
+    public void Attach_files_only_for_a_file_log()
+        => Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs, Role(BotRole, deny: Only(DiscordPermission.AttachFiles))),
+            [SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Logs)], [], []).ShouldBeEmpty();
+
+    [Fact]
+    public void Nothing_when_the_bot_has_it_all_or_is_an_administrator()
+    {
+        Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs), [DeleteLog], [], []).ShouldBeEmpty();
+        Repairs.Of(Guild([Channel(SettingsData.Logs, DiscordChannelType.Text, None)]), [DeleteLog], [], [])
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_thread_log_is_repaired_on_its_parent()
+    {
+        var thread = new ChannelSnapshot(SettingsData.Thread, Some(TestGuild), "t", DiscordChannelType.PublicThread,
+            Some(SettingsData.Logs));
+
+        Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs & ~Only(DiscordPermission.SendThreadMessages)),
+                [SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread)],
+                HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread))), [])
+            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.SendThreadMessages], FixPurpose.LogChannel)]);
+    }
+
+    [Fact]
+    public void A_channel_an_issue_names_gets_what_discord_refused()
+        => Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs, Role(BotRole, deny: Only(DiscordPermission.ManageMessages))),
+                [], [], [SettingsData.Recorded(new IssueCheck.PermissionsIn(SettingsData.Logs, [DiscordPermission.ManageMessages]))])
+            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.ManageMessages], FixPurpose.RefusedPermission)]);
+
+    [Fact]
+    public void No_log_repairs_without_references_and_none_for_a_channel_not_in_the_layout()
+    {
+        Repairs.Of(SettingsData.Layout(DiscordPermissions.None), [], [], []).ShouldBeEmpty();
+        Repairs.Of(SettingsData.Layout(DiscordPermissions.None), [], [],
+            [SettingsData.Recorded(new IssueCheck.PermissionsIn(SettingsData.Deleted, [DiscordPermission.ManageMessages]))])
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_log_issue_repairs_its_logs_channel_once()
+        => Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks))),
+                [DeleteLog], [], [SettingsData.Recorded(new IssueCheck.LogPostable(GuildLogType.MessageDeleted))])
+            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.EmbedLinks], FixPurpose.LogChannel)]);
+
+    [Theory]
+    [MemberData(nameof(GuildIssueCatalogTests.Entries), MemberType = typeof(GuildIssueCatalogTests))]
+    public void Every_entry_fix_can_likely_fix_is_one_it_turns_into_a_repair(string name, GuildIssue issue,
+        IssueCheck check, IssueFix fix)
+    {
+        _ = check;
+        if (fix is not IssueFix.DiagnosticsFix)
+            return;
+
+        var channel = new ChannelId(7);
+        var layout = Guild([
+            Channel(channel, DiscordChannelType.Text, None,
+                Role(BotRole, deny: Only(DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
+                    DiscordPermission.ManageMessages, DiscordPermission.ManageRoles)))
+        ], bot: Lockable);
+        var recorded = SettingsData.Recorded(issue.Check, issue.Code);
+
+        Repairs.Of(layout, [SettingsData.Log(GuildLogType.MessageEdited, channel)], [], [recorded])
+            .Filter(repair => repair.Channel == channel).ShouldNotBeEmpty(name);
+        Repairs.Of(layout, [], [], [recorded]).IsEmpty
+            .ShouldBe(issue.Check is IssueCheck.LogPostable, name);
+    }
+}
+
+public sealed class FixPlanMergeTests
+{
+    private static readonly OverwriteTarget BotTarget = new OverwriteTarget.Member(BotUser);
+    private static readonly OverwriteTarget MuteTarget = new OverwriteTarget.Role(MuteRole);
+
+    private static ChannelChange Change(OverwriteTarget target, DiscordPermissions allow, DiscordPermissions deny,
+        FixPurpose purpose) =>
+        new(General, target, allow, deny, purpose);
+
+    [Fact]
+    public void Two_changes_to_one_overwrite_are_one_edit_with_both_purposes()
+    {
+        var plan = FixPlan.Of(Guild([Channel()], bot: Lockable),
+        [
+            Change(BotTarget, Only(DiscordPermission.SendMessages), DiscordPermissions.None, FixPurpose.BotOverwrite),
+            Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel)
+        ]);
+
+        var edit = plan.Edits.ShouldHaveSingleItem();
+        edit.After.Allowed.ShouldBe(Only(DiscordPermission.SendMessages, DiscordPermission.EmbedLinks));
+        edit.Purposes.ShouldBe([FixPurpose.BotOverwrite, FixPurpose.LogChannel]);
+    }
+
+    [Fact]
+    public void A_bit_one_change_allows_and_another_denies_is_allowed()
+        => FixPlan.Of(Guild([Channel()], bot: Lockable),
+            [
+                Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel),
+                Change(BotTarget, DiscordPermissions.None, Only(DiscordPermission.EmbedLinks), FixPurpose.RefusedPermission)
+            ]).Edits.ShouldHaveSingleItem().After
+            .ShouldBe(new Overwrite(Only(DiscordPermission.EmbedLinks), DiscordPermissions.None));
+
+    [Fact]
+    public void The_bots_overwrite_comes_before_the_mute_roles_in_a_channel()
+        => FixPlan.Of(Guild([Channel()], bot: Lockable),
+            [
+                Change(MuteTarget, DiscordPermissions.None, Speak, FixPurpose.MuteRoleDeny),
+                Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel)
+            ]).Edits.Map(edit => edit.Target).ShouldBe([BotTarget, MuteTarget]);
+
+    [Fact]
+    public void A_change_for_a_channel_outside_the_layout_is_dropped()
+        => FixPlan.Of(Guild([Channel()], bot: Lockable),
+                [new ChannelChange(new ChannelId(999), BotTarget, See, DiscordPermissions.None, FixPurpose.LogChannel)])
+            .Edits.ShouldBeEmpty();
+
+    [Fact]
+    public void A_synced_channels_repair_is_made_at_the_category_and_every_synced_channel()
+    {
+        var category = new ChannelId(500);
+        var layout = Guild([
+            Channel(category, DiscordChannelType.Category, None),
+            Channel(new ChannelId(501), DiscordChannelType.Text, Some(category)),
+            Channel(new ChannelId(502), DiscordChannelType.Text, Some(category))
+        ], bot: Lockable);
+
+        var plan = FixPlan.Of(layout,
+            [new ChannelChange(new ChannelId(502), BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None,
+                FixPurpose.LogChannel)]);
+
+        plan.Edits.Map(edit => (edit.Channel.Id.Value, edit.FixedAt.Value)).ShouldBe([(500UL, 500UL), (501UL, 500UL), (502UL, 500UL)]);
+    }
+
+    [Fact]
+    public void A_channel_the_bot_cannot_edit_is_blocked()
+        => FixPlan.Of(Guild([Channel(overwrites: Role(BotRole, deny: Only(DiscordPermission.ManageRoles)))], bot: Lockable),
+                [Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel)])
+            .Blocked.ShouldHaveSingleItem().Channel.Id.ShouldBe(General);
+
+    [Fact]
+    public void A_bit_the_bot_lacks_in_the_server_is_trimmed()
+    {
+        var plan = FixPlan.Of(Guild([Channel()], bot: Lockable),
+            [Change(BotTarget, Only(DiscordPermission.AttachFiles), DiscordPermissions.None, FixPurpose.LogChannel)]);
+
+        plan.Edits.ShouldBeEmpty();
+        plan.Trimmed.ShouldHaveSingleItem().Permission.ShouldBe(DiscordPermission.AttachFiles);
+    }
+
+    [Fact]
+    public void No_overwrite_is_written_twice_and_every_repaired_log_lacks_only_trimmed_bits_after()
+    {
+        Seq<GuildLogType> logs = [GuildLogType.MessageDeleted, GuildLogType.MessageEdited, GuildLogType.UserJoined];
+        for (var seed = 0; seed < 400; seed++)
+        {
+            var random = new Random(seed);
+            var layout = FixPlanTests.Generated(random);
+            var references = toSeq(layout.Channels
+                .Filter(channel => LogChannelRules.HoldsMessages(channel.Channel.Type) && random.Next(2) == 0)
+                .Map(SettingReference (channel) => new SettingReference.Log(logs[random.Next(logs.Count)], channel.Channel.Id)));
+            var repairs = Repairs.Of(layout, references, [], []);
+            var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))
+                                          + Repairs.Changes(layout, repairs));
+
+            plan.Edits.GroupBy(edit => (edit.Channel.Id, edit.Target)).Where(group => group.Count() > 1)
+                .ShouldBeEmpty($"seed {seed}: one edit per overwrite");
+            FixSteps.Of(plan).Bind(group => group.Channels)
+                .Map(channel => channel.Channel.Id).Distinct().Count.ShouldBe(plan.Channels, $"seed {seed}");
+
+            var after = GuildState.Applied(layout, plan);
+            var trimmed = plan.Trimmed.Map(bit => (bit.Channel.Id, bit.Permission));
+            var blocked = toSet(plan.Blocked.Map(entry => entry.Channel.Id));
+            foreach (var log in references.Choose(reference => reference is SettingReference.Log found ? Some(found) : None))
+            {
+                var channel = after.Channel(log.Channel).Map(found => found.Channel)
+                    .IfNone(() => throw new InvalidOperationException("A log channel is in the layout."));
+                if (blocked.Contains(channel.Id))
+                    continue;
+
+                var needs = LogChannelRules.Needs(log.Type, channel.Type);
+                var groupTrimmed = toSet(trimmed.Map(entry => entry.Permission));
+                LogChannelRules.Lacks(after, channel, needs)
+                    .Filter(bit => !groupTrimmed.Contains(bit) && !LogChannelRules.Lacks(layout, channel, needs).IsEmpty
+                                   && bit is not (DiscordPermission.ViewChannel or DiscordPermission.Connect))
+                    .ShouldBeEmpty($"seed {seed}: {log}");
+            }
+        }
+    }
+}
+
+public sealed class RecentProblemsWordingTests
+{
+    private static RecentProblem Problem(bool automatic, int count = 4) =>
+        new(SettingsData.Recorded(new IssueCheck.None()) with
+        {
+            Summary = "I can't post the delete log in <#300>.",
+            Count = count,
+            LastSeen = new DateTimeOffset(2026, 12, 13, 14, 5, 0, TimeSpan.Zero)
+        }, IssueStatus.Holds, automatic);
+
+    [Fact]
+    public void An_automatic_problem_says_to_run_fix_with_when_and_how_often()
+        => DiagnosticsEmbeds.RecentLine(Problem(automatic: true), TextStyle.Markdown, false)
+            .ShouldBe("I can't post the delete log in <#300>. *Automatic:* run `/Diagnostics Fix`. — last seen "
+                      + "<t:1797170700:R>, 4 times.");
+
+    [Fact]
+    public void A_by_hand_problem_gives_its_fix_and_the_file_gives_the_date()
+        => DiagnosticsEmbeds.RecentLine(Problem(automatic: false, count: 1), TextStyle.Markdown, true)
+            .ShouldBe("I can't post the delete log in <#300>. *By hand:* give my role **Manage Messages**. — last "
+                      + "seen 2026-12-13 14:05 UTC.");
+
+    [Fact]
+    public void The_section_says_how_many_were_cleared()
+    {
+        var cleared = SettingsData.Recorded(new IssueCheck.None());
+
+        DiagnosticsEmbeds.Recent(new RecentProblems([], [cleared, cleared]), TextStyle.Markdown, false)
+            .ShouldBe("### Recent problems\nCleared 2 problems that are fixed now.");
+        DiagnosticsEmbeds.Recent(new RecentProblems([Problem(true)], [cleared]), TextStyle.Markdown, false)
+            .ShouldStartWith("### Recent problems\nProblems I ran into in the past week that are still there, newest "
+                             + "first. I cleared 1 that is fixed now.\n- I can't post");
+        DiagnosticsEmbeds.Recent(RecentProblems.None, TextStyle.Markdown, false).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Recent_problems_make_the_report_yellow_and_leftovers_alone_do_not()
+    {
+        var section = new DiagnosticsSection(Module.General, 0, 0, [], "- 1 setting names …", string.Empty);
+        var report = new Diagnosis(Guild([]), [new ModuleDiagnosis(section, section)], [], FixPlan.Empty);
+
+        DiagnosticsEmbeds.Summary(report).Color!.Value.ShouldBe(GrimoireColor.Green);
+        DiagnosticsEmbeds.Summary(report with { Recent = new RecentProblems([Problem(false)], []) }).Color!.Value
+            .ShouldBe(GrimoireColor.Yellow);
+    }
+}
+
+public sealed class SettingsDiagnosticsWordingTests
+{
+    private static readonly ChannelSnapshot LogChannel =
+        new(SettingsData.Logs, Some(TestGuild), "mod-logs", DiscordChannelType.Text, None);
+
+    [Fact]
+    public void A_log_the_bot_cannot_post_in_by_hand()
+        => SettingsDiagnosticsEmbeds.Line(new SettingFinding.LogChannelCannotPost(
+                    SettingsData.Log(GuildLogType.BulkMessageDeleted, SettingsData.Logs), LogChannel,
+                    [DiscordPermission.AttachFiles], new Remedy.GrantIn(SettingsData.Logs, [DiscordPermission.AttachFiles])),
+                TextStyle.Markdown)
+            .ShouldBe("I can't post the bulk delete log in <#300>: I need **Attach Files** there. *By hand:* give my "
+                      + "role **Attach Files** in <#300>'s permissions, or remove the deny that takes it away.");
+
+    [Fact]
+    public void An_automatic_log_finding()
+        => SettingsDiagnosticsEmbeds.Line(new SettingFinding.LogChannelCannotPost(
+                    SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs), LogChannel,
+                    [DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles], new Remedy.Automatic()),
+                TextStyle.Markdown)
+            .ShouldBe("I can't post the delete log in <#300>: I need **Embed Links** and **Attach Files** there. "
+                      + "*Automatic:* run `/Diagnostics Fix`.");
+
+    [Fact]
+    public void A_gone_log_and_the_user_command_channel_are_chosen_again()
+    {
+        SettingsDiagnosticsEmbeds.Line(new SettingFinding.LogChannelGone(
+                SettingsData.Log(GuildLogType.Leveling, SettingsData.Deleted)), TextStyle.Markdown)
+            .ShouldBe("The level log's channel no longer exists. *By hand:* choose another channel with "
+                      + "`/LevelSettings LogSet`, or turn the setting off.");
+        SettingsDiagnosticsEmbeds.Line(new SettingFinding.UserCommandChannelGone(
+                new SettingReference.UserCommandChannel(SettingsData.Deleted)), TextStyle.Markdown)
+            .ShouldBe("The user command channel no longer exists. *By hand:* choose another channel with "
+                      + "`/GeneralSettings UserCommands`, or turn the setting off.");
+    }
+
+    [Fact]
+    public void Reward_roles()
+    {
+        var veteran = RoleOf(SettingsData.Veteran, "Veteran", 4, DiscordPermissions.None);
+        var reward = new SettingReference.Reward(SettingsData.Veteran, 20);
+
+        SettingsDiagnosticsEmbeds.Line(new SettingFinding.RewardRoleAboveBot(reward, veteran), TextStyle.Markdown)
+            .ShouldBe("I can't give <@&60> (the level 20 reward): it's at or above my highest role. *By hand:* in Server "
+                      + "Settings > Roles, drag my role above <@&60>.");
+        SettingsDiagnosticsEmbeds.Line(new SettingFinding.RewardRoleManaged(reward, veteran), TextStyle.Markdown)
+            .ShouldBe("<@&60> (the level 20 reward) is managed by an integration, so nobody can give it. *By hand:* "
+                      + "remove the reward with `/Rewards Remove`.");
+    }
+
+    [Fact]
+    public void Leftovers_in_one_line_and_by_id_in_the_file()
+    {
+        Seq<SettingReference> leftovers =
+        [
+            new SettingReference.Reward(new RoleId(123456), 20),
+            new SettingReference.Entry(SettingsCollection.XpExclusions, new EntryTarget.Channel(new ChannelId(77)))
+        ];
+
+        SettingsDiagnosticsEmbeds.LeftoverLine(leftovers).ShouldBe(
+            "2 settings name channels or roles that no longer exist: 1 reward, 1 XP exclusion. They do nothing.");
+        SettingsDiagnosticsEmbeds.Leftover(leftovers[0], TextStyle.Markdown)
+            .ShouldBe("Reward at level 20: role `123456` (deleted)");
+        SettingsDiagnosticsEmbeds.Leftover(leftovers[1], TextStyle.Markdown)
+            .ShouldBe("XP exclusion: channel `77` (deleted)");
+    }
+
+    [Fact]
+    public void Append_joins_counts_kinds_summaries_and_details()
+    {
+        var first = new DiagnosticsSection(Module.Moderation, 1, 1, ["a"], "one", "d1\n");
+        var second = new DiagnosticsSection(Module.Moderation, 2, 0, ["b", "c"], "two", "d2\n");
+
+        first.Append(second).ShouldBe(new DiagnosticsSection(Module.Moderation, 3, 1, ["a", "b", "c"], "one\n\ntwo",
+            "d1\nd2\n"));
+        first.Append(second with { Summary = string.Empty }).Summary.ShouldBe("one");
+    }
+}
