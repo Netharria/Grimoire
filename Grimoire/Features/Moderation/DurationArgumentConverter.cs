@@ -6,6 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.Converters;
+using Grimoire.Functional.Telemetry;
+using LanguageExt;
 using DSharpPlus.Commands.Processors.TextCommands;
 using static DSharpPlus.Entities.Optional;
 
@@ -15,7 +17,14 @@ namespace Grimoire.Features.Moderation;
 ///     A moderation length as typed, unparsed: "5m", "2 hours". The command's validation parses it with
 ///     <see cref="ModerationDuration.Parse" />, so a bad length gets Grimoire's own error message.
 /// </summary>
-public readonly record struct DurationText(string Value);
+public readonly record struct DurationText(string Value) : ISpanOption
+{
+    /// <summary>The parsed length in seconds, or <c>invalid</c>; never the text, which can be a reason's first word.</summary>
+    public Seq<OptionTag> SpanTags =>
+        ModerationDuration.Parse(this.Value).Match(
+            Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
+            Fail: _ => Seq(OptionTag.Of("invalid")));
+}
 
 /// <summary>
 ///     Reads a <see cref="DurationText" />. Slash sends it as one string. Text gives a converter one word, so "5

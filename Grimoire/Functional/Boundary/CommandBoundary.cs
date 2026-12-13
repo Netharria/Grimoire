@@ -17,6 +17,13 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Functional.Boundary;
 
+/// <summary>What every command's boundary shares, whatever its runtime.</summary>
+public static class CommandBoundary
+{
+    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
+    public const long SlowCommandMs = 2000;
+}
+
 /// <summary>
 ///     The command boundary: privacy, then the module gate, then validate, then defer, then act, then render. Every
 ///     failure ends here as a reply, a log line and, for outages and defects, an alert; a failure to read the privacy
@@ -50,7 +57,38 @@ public static class CommandBoundary<RT>
         Option<Module> gate = default) =>
         Clock<RT>.UtcNow.Bind(now => Telemetry<RT>.Root(
             Operation.Command(invocation, now - invocation.CreatedAt),
-            Untraced(invocation, privacy, gate, input, act)));
+            Untraced(invocation, privacy, gate, input, act)
+                .Bind(outcome => Finished(invocation, outcome).Map(_ => outcome))));
+
+    /// <summary>
+    ///     The "finished" line, and past <see cref="CommandBoundary.SlowCommandMs" /> a warning and an alert with the
+    ///     trace id, inside the root span so the logs carry its trace. Timed from Discord's timestamp to now, the reply
+    ///     included. A failure here is only that line lost: never the command's outcome.
+    /// </summary>
+    private static Eff<RT, Unit> Finished(Invocation invocation, CommandOutcome outcome) =>
+        Boundary<RT>.Attempt(
+            from now in Clock<RT>.UtcNow
+            let elapsedMs = (long)(now - invocation.CreatedAt).TotalMilliseconds
+            from _ in Log<RT>.Information(Category,
+                "Command {Command} finished with {Outcome} in {DurationMs}ms (Guild {GuildId}){CommandOptions}",
+                invocation.Command, outcome, elapsedMs, GuildOf(invocation), CommandOptions.LogText(invocation.Options))
+            from __ in Effect.When(elapsedMs > CommandBoundary.SlowCommandMs, Slow(invocation, elapsedMs))
+            select unit).Map(_ => unit);
+
+    private static Eff<RT, Unit> Slow(Invocation invocation, long elapsedMs) =>
+        from errorId in Telemetry<RT>.ErrorId
+        from _ in Log<RT>.Warning(Category, None, "Slow command {Command} took {DurationMs}ms (Guild {GuildId})",
+            invocation.Command, elapsedMs, GuildOf(invocation))
+        from __ in Alerts<RT>.Send(new Alert
+        {
+            Severity = AlertSeverity.Warning,
+            Type = "SlowCommand",
+            Discriminator = invocation.Command,
+            Message = $"{invocation.Command} took {elapsedMs}ms [Id `{errorId}`]",
+            GuildId = invocation.Guild.ToNullable(),
+            TraceId = errorId
+        })
+        select unit;
 
     private static Eff<RT, CommandOutcome> Untraced<TIn>(
         Invocation invocation,

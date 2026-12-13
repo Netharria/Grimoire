@@ -37,6 +37,20 @@ To make the header value: `printf 'user:password' | base64`.
 **When export fails** the bot logs "Telemetry export problem (…, at most once a minute)" at Warning, from the
 OpenTelemetry SDK's own reports (dropped spans, failed exports). Look for it in App Platform's runtime logs.
 
+### Running the bot locally
+
+Put the same variables in the `environmentVariables` of a profile in `Grimoire/Properties/launchSettings.json`
+(ignored by git). Two things have stopped local exports from reaching home:
+
+- **Rider's OpenTelemetry integration** adds its own `OTEL_EXPORTER_OTLP_ENDPOINT` and the per-signal
+  `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT` (a `localhost` port of Rider's) when it starts the bot. They
+  override the profile's, so everything goes to Rider, with no export error and no "export is off" line. Turn it off
+  for the project, or run `dotnet run --project Grimoire --launch-profile <profile>`. To see what a running bot
+  actually has: `tr '\0' '\n' < /proc/<pid>/environ | grep OTEL_`.
+- **A DNS filter at home** (Pi-hole, AdGuard) may block a name with "telemetry" in it, answering `0.0.0.0`. Allow
+  the OTLP host there. With split DNS (a local record pointing the name at NPM's LAN address), keep the public record
+  to the public address only: a private address in public DNS is tried by App Platform too, and fails.
+
 ## 2. Home: otel-lgtm
 
 Run `grafana/otel-lgtm` (pin the tag) with its data on a volume, so a restart keeps everything:
@@ -84,8 +98,11 @@ Test the OTLP route from anywhere: `curl -i -u user:password -X POST https://otl
 
 **From a user's report.** A user who got "Something went wrong" quotes a 32-character id. In Grafana, Explore →
 Tempo → TraceQL, paste the id. The trace shows the command, each database and Discord call under it, and which one
-failed, with its status, Postgres code or Discord code. The logs for the same trace are one click away (Loki, by
-`trace_id`).
+failed, with its status, Postgres code or Discord code. The root span carries the command's options that identify
+nobody, as `grimoire.command.option.*` (a length in `.seconds`, a channel or sin id, `given` for a user; never a
+reason or other text). The logs for the same trace are one click away (Loki, by `trace_id`), including the command's
+"finished" line with every option as typed, reasons included. Only ported commands have traces; an unported
+command's lines have no `trace_id` (search Loki by its name instead). Slow-command alerts carry the trace id too.
 
 **From an alert.** Urgent and warning alerts for commands, events and workers carry "[Id …]", the same trace id. With
 `telemetryTraceUrl` set, for example `https://grafana.<domain>/explore?left={"datasource":"tempo","queries":[{"query":"{traceId}","queryType":"traceql"}]}`

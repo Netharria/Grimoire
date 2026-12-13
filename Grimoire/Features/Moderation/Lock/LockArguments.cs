@@ -8,6 +8,7 @@
 using DSharpPlus.Commands.Converters;
 using DSharpPlus.Commands.Processors.TextCommands;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using static DSharpPlus.Entities.Optional;
 
@@ -17,7 +18,12 @@ namespace Grimoire.Features.Moderation.Lock;
 ///     <c>/Lock</c>'s first parameter. Slash: the length. Text: an optional channel (a mention, link or id, never a
 ///     name), then the length.
 /// </summary>
-public readonly record struct LockLead(Option<ChannelId> Target, DurationText Duration);
+public readonly record struct LockLead(Option<ChannelId> Target, DurationText Duration) : ISpanOption
+{
+    /// <summary>The length's tags, and <c>channel</c>: the target's id when text gave one.</summary>
+    public Seq<OptionTag> SpanTags =>
+        this.Duration.SpanTags + this.Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
+}
 
 /// <summary>
 ///     A channel parameter. Slash: Discord's picker, so <see cref="Picked" />. Text: a channel by its shape
@@ -25,13 +31,28 @@ public readonly record struct LockLead(Option<ChannelId> Target, DurationText Du
 ///     Default: nothing given.
 /// </summary>
 public readonly record struct ChannelArgument(Option<ChannelSnapshot> Picked, Option<ChannelId> Named,
-    Option<string> Rest);
+    Option<string> Rest) : ISpanOption
+{
+    /// <summary>The picked or named channel's id; <c>text</c> for the rest of a text command, never the text.</summary>
+    public Seq<OptionTag> SpanTags => TagsOf(this.Picked, this.Named, this.Rest.IsSome);
+
+    private static Seq<OptionTag> TagsOf(Option<ChannelSnapshot> picked, Option<ChannelId> named, bool isText) =>
+        (picked.Map(channel => channel.Id) | named).Match(
+            Some: id => Seq(OptionTag.Of(CommandOptions.Id(id.Value))),
+            None: () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>());
+}
 
 /// <summary><c>/Lock</c>'s channel: in text it comes first (in <see cref="LockLead" />), so here it's always the reason.</summary>
-public readonly record struct TrailingChannel(ChannelArgument Value);
+public readonly record struct TrailingChannel(ChannelArgument Value) : ISpanOption
+{
+    public Seq<OptionTag> SpanTags => this.Value.SpanTags;
+}
 
 /// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>
-public readonly record struct LeadingChannel(ChannelArgument Value);
+public readonly record struct LeadingChannel(ChannelArgument Value) : ISpanOption
+{
+    public Seq<OptionTag> SpanTags => this.Value.SpanTags;
+}
 
 /// <summary>
 ///     Puts a command's target and reason together from either form. Pure. Text puts the target first:

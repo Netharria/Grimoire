@@ -38,12 +38,22 @@ public sealed class FakeClock(DateTimeOffset start) : ITimeIO
 public sealed class FakeLog : ILogIO
 {
     private readonly Atom<Seq<LogEntry>> _entries = Atom(Seq<LogEntry>());
+    private readonly Atom<Seq<(string Template, Option<string> Span)>> _spans =
+        Atom(Seq<(string, Option<string>)>());
 
     public Seq<LogEntry> Entries => this._entries.Value;
+
+    /// <summary>Each entry's template with the name of the span open when it was written, if any.</summary>
+    public Seq<(string Template, Option<string> Span)> Spans => this._spans.Value;
+
+    /// <summary>The span open now; <see cref="TestEnv" /> points it at its <see cref="FakeTelemetry" />.</summary>
+    public Func<Option<string>> CurrentSpan { get; set; } = () => None;
 
     public IO<Unit> Write(LogEntry entry) => IO.lift(() =>
     {
         this._entries.Swap(entries => entries.Add(entry));
+        var span = this.CurrentSpan();
+        this._spans.Swap(spans => spans.Add((entry.Template, span)));
         return unit;
     });
 }
@@ -153,6 +163,9 @@ public sealed class FakeTelemetry : ITelemetryIO
 
     public IO<string> ErrorId => IO.pure(Id);
 
+    /// <summary>The name of the span open in this flow, if any.</summary>
+    public Option<string> Current => Optional(this._current.Value?.Name);
+
     public RecordedSpan Single(string name) => this.Spans.Filter(span => span.Name == name).Single();
 
     public IO<A> Span<A>(Operation operation, IO<A> body, Func<A, SpanEnd> ended) =>
@@ -213,7 +226,7 @@ public sealed class FakeTelemetry : ITelemetryIO
                 return new RecordedSpan(operation, end, Optional(parent?.Name), this._events, this._tags);
         }
 
-        private string Name => operation.SpanName;
+        public string Name => operation.SpanName;
     }
 }
 
@@ -281,9 +294,14 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
 /// <summary>A runtime environment built from fakes, with each fake kept for assertions.</summary>
 public sealed class TestEnv
 {
-    public FakeClock Clock { get; } = new(new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero));
+    /// <summary>Where <see cref="Clock" /> starts; a test invocation created then isn't slow.</summary>
+    public static readonly DateTimeOffset Start = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+
+    public FakeClock Clock { get; } = new(Start);
+
     public TestEnv()
     {
+        this.Log.CurrentSpan = () => this.Telemetry.Current;
         this.Alerts = new FakeAlerts(this.Journal);
         this.GuildLog = new FakeGuildLog(this.Journal);
         this.Command = new FakeCommandIO(this.Journal);

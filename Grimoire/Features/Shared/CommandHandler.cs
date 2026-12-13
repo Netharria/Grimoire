@@ -155,9 +155,17 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
     static partial void LogCommandError(ILogger logger, Exception ex, string errorId,
         string interactionName, string interactionOptions, ulong? guildId, long durationMs);
 
+    /// <summary>
+    ///     Every command's duration. The "finished" line and the slow-command warning only for a command whose
+    ///     boundary didn't write them inside its span: an unported command, or a run whose boundary itself failed.
+    /// </summary>
     public static Task HandleEventAsync(DiscordClient sender, CommandExecutedEventArgs args)
     {
-        LogCommandOutcome(sender, args.Context, CommandOutcomes.Of(args.Context));
+        var outcome = CommandOutcomes.Of(args.Context);
+        if (CommandOutcomes.FinishedLogged(args.Context))
+            RecordDuration(sender, args.Context, outcome);
+        else
+            LogCommandOutcome(sender, args.Context, outcome);
         return Task.CompletedTask;
     }
 
@@ -209,7 +217,7 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
     }
 
     /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
-    private const long SlowCommandThresholdMs = 2000;
+    private const long SlowCommandThresholdMs = CommandBoundary.SlowCommandMs;
 
     [LoggerMessage(LogLevel.Information,
         "Command {Command} finished with {Outcome} in {DurationMs}ms (Guild {GuildId}){CommandOptions}")]

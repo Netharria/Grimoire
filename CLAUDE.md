@@ -171,7 +171,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
 - **Telemetry (section 1.6)**: OpenTelemetry through `ITelemetryIO`/`Telemetry<RT>`. The boundaries open root
   spans; every `Db`, `Discord` and `PluralKit` call is a child span, with retries as events, so features get spans
   for free and add only counters with bounded tags. Span tags come from typed error fields, never messages, content,
-  names or user ids (defect 9); guild ids go on spans, never on metrics. The generic reply's id is the trace id.
+  names or user ids (defect 9); guild ids go on spans, never on metrics. A command's options go on its root span by
+  type (`CommandOptions`, spec 1.6b): a string never, a user only as `given`; a new argument type of ours gets a tag
+  only by implementing `ISpanOption`. A ported command's "finished" line is written by its boundary, inside the span. The generic reply's id is the trace id.
   Export is on only with `OTEL_EXPORTER_OTLP_ENDPOINT` (straight to home: App Platform has no sidecars). See
   `docs/architecture.md` section 8 and `docs/operations/telemetry.md`.
 - **PluralKit (section 1.5)**: ported code asks PluralKit through `PluralKit<RT>.Lookup`, which returns a `ProxyLookup`

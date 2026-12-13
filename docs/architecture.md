@@ -513,6 +513,12 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   `DatabaseException`; the status and code of a `DiscordCallException`; the problem and status of a
   `PluralKitCallException`; the permission of a `BotRefusal`. **Never** a message, SQL text built by us, a parameter
   value, message content, a name or a user id (defect 9). Guild ids go on spans, never on metrics.
+- **Command options** (spec 1.6b): a command's root span carries its arguments as
+  `grimoire.command.option.{name}[.{suffix}]`, by type (`CommandOptions.TagsOf`, pure): enums, booleans, numbers,
+  lengths of time (`.seconds`), sin, channel, role and message ids; a user only as `given`; a collection as its
+  `.count`; a string or an unknown type never. An argument type of our own opts in through `ISpanOption`
+  (`DurationText`: its parsed seconds or `invalid`, never the text; `LockLead`, `ChannelArgument`). The runner copies
+  them into `Invocation.Options`, which also holds the "finished" line's text.
 - **Sampling** (`GrimoireSampler`): a span with no parent is kept only if it's one of our roots (`grimoire.root`).
   So unported EF queries and DSharpPlus's own REST calls don't become one-span traces. Tail sampling at home drops
   successful worker ticks that did nothing.
@@ -529,7 +535,12 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   DM's outcome); gauges for the guild log queue, the PluralKit
   queue and the gateway. Built in: `System.Runtime`, `Npgsql` (pool named `grimoire`), `System.Net.Http`,
   FusionCache.
-- **Logs** carry the trace id (Serilog reads `Activity.Current`), on the console and over OTLP.
+- **Logs** carry the trace and span ids of the span current when they're written (Serilog reads
+  `Activity.Current`), on the console and over OTLP. A ported command's "finished" and "Slow command" lines (with the
+  `SlowCommand` alert, which quotes the trace id) are its boundary's last step inside the root span (spec 1.6b);
+  `CommandHandler` writes them only for unported commands, or a run whose boundary itself failed, and records
+  `grimoire.command.duration` for every command. Unported commands and events, DSharpPlus's own logs and startup
+  have no span, so their lines have no trace id.
 - **Export** is on only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The exporters send from background threads with
   bounded queues and drop the newest data when full; they never block the bot. `ExportHealth` logs the SDK's
   export problems at most once a minute.

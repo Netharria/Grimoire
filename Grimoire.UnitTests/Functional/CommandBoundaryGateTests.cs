@@ -30,7 +30,7 @@ public sealed class CommandBoundaryGateTests
     private bool _validated;
 
     private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
-        new UserId(30), DiscordPermissions.None, DateTimeOffset.UnixEpoch);
+        new UserId(30), DiscordPermissions.None, TestEnv.Start);
 
     private Task<Fin<CommandOutcome>> Run(Invocation invocation, Option<Module> gate,
         Privacy? privacy = null) =>

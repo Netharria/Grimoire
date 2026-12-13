@@ -12,6 +12,8 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -33,7 +35,7 @@ public sealed class CommandBoundaryTests
     private bool _acted;
 
     private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
-        new UserId(30), DiscordPermissions.None, DateTimeOffset.UnixEpoch);
+        new UserId(30), DiscordPermissions.None, TestEnv.Start);
 
     private static Invocation Text { get; } = Slash with { Kind = InvocationKind.Text };
 
@@ -429,4 +431,69 @@ public sealed class CommandBoundaryTests
 
         this._env.GuildLog.Sent.ShouldHaveSingleItem().ShouldBe(_done.Log.Case.ShouldBeOfType<GuildLogMessage>());
     }
+
+    private const string FinishedTemplate =
+        "Command {Command} finished with {Outcome} in {DurationMs}ms (Guild {GuildId}){CommandOptions}";
+
+    [Fact]
+    public async Task TheFinishedLine_IsWrittenOnce_InsideTheRootSpan_WithTheOptions()
+    {
+        var invocation = Slash with { Options = CommandOptions.Of([("reason", (object?)"spamming")]) };
+
+        await this.Run(invocation, Privacy.Public, Valid);
+
+        this._env.Log.Spans.Filter(entry => entry.Template == FinishedTemplate).ShouldHaveSingleItem()
+            .Span.ShouldBe(Some("command Probe"));
+        var finished = this._env.Log.Entries.Filter(entry => entry.Template == FinishedTemplate).Single();
+        finished.Level.ShouldBe(LogLevel.Information);
+        finished.Args.ShouldBe(["Probe", CommandOutcome.Success, 0L, (ulong?)10, " reason 'spamming' "]);
+    }
+
+    [Fact]
+    public async Task ARefusedCommand_StillWritesItsFinishedLine_WithItsOutcome()
+    {
+        await this.Run(Slash, Privacy.Public, Fail<Error, int>(new Invalid("bad input")));
+
+        this._env.Log.Entries.Filter(entry => entry.Template == FinishedTemplate).ShouldHaveSingleItem()
+            .Args[1].ShouldBe(CommandOutcome.Invalid);
+    }
+
+    [Fact]
+    public async Task ASlowCommand_IsWarnedAndAlerted_InsideItsSpan_WithTheTraceId()
+    {
+        var slow = Slash with { CreatedAt = TestEnv.Start - TimeSpan.FromSeconds(3) };
+
+        await this.Run(slow, Privacy.Public, Valid);
+
+        var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
+        alert.Type.ShouldBe("SlowCommand");
+        alert.Severity.ShouldBe(AlertSeverity.Warning);
+        alert.TraceId.ShouldBe(FakeTelemetry.Id);
+        alert.Message.ShouldBe($"Probe took 3000ms [Id `{FakeTelemetry.Id}`]");
+        this._env.Log.Spans.Filter(entry => entry.Template.StartsWith("Slow command", StringComparison.Ordinal))
+            .ShouldHaveSingleItem().Span.ShouldBe(Some("command Probe"));
+    }
+
+    [Fact]
+    public async Task ACommandOfExactlyTheLimit_IsNotSlow()
+    {
+        var atLimit = Slash with { CreatedAt = TestEnv.Start - TimeSpan.FromMilliseconds(CommandBoundary.SlowCommandMs) };
+
+        await this.Run(atLimit, Privacy.Public, Valid);
+
+        this._env.Alerts.Sent.ShouldBeEmpty();
+        this._env.Log.Entries.ShouldNotContain(entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task TheRootSpan_CarriesTheOptionTags()
+    {
+        var invocation = Slash with { Options = CommandOptions.Of([("show", (object?)Module.Moderation)]) };
+
+        await this.Run(invocation, Privacy.Public, Valid);
+
+        this._env.Telemetry.Single("command Probe").Operation.StartTags.Find("grimoire.command.option.show")
+            .ShouldBe(Some((object)"Moderation"));
+    }
 }
+

@@ -21,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
+using Serilog.Events;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.IntegrationTests.Shared.Telemetry;
@@ -173,6 +174,57 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
             .ToArray();
         poolNames.ShouldContain("grimoire");
         poolNames.ShouldAllBe(name => !(name as string ?? "").Contains("Password", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsFinishedLine(LogEvent logEvent, string command) =>
+        logEvent.MessageTemplate.Text.StartsWith("Command {Command} finished", StringComparison.Ordinal)
+        && logEvent.Properties.TryGetValue("Command", out var name) && name.ToString() == $"\"{command}\"";
+
+    /// <summary>
+    ///     Waits until <c>CommandHandler</c> has recorded the command's duration, which it does on DSharpPlus's
+    ///     "executed" event, after the boundary's span has ended: any line it would write is written by then.
+    /// </summary>
+    private async Task WaitForTheHandler(string command) =>
+        await WaitFor(() =>
+        {
+            this._bot.Services.GetRequiredService<MeterProvider>().ForceFlush();
+            return this._metrics.Any(metric => metric.Name == TelemetryNames.CommandDuration
+                                               && PointTags(metric).Any(tag => tag.Key == TelemetryNames.Command
+                                                                               && Equals(tag.Value, command)))
+                ? this
+                : null;
+        });
+
+    [Fact]
+    public async Task APortedCommand_WritesItsFinishedLineOnce_InsideItsRootSpan_WhichHasTheSafeOptions()
+    {
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
+            SlashOption.String("mode", "unavailable"), SlashOption.Integer("count", 3));
+        var errorId = reply.Description!.Split('`')[^2];
+        var root = await WaitFor(() => this._spans.FirstOrDefault(span =>
+            span.DisplayName == "command probe_public" && span.TraceId.ToHexString() == errorId));
+
+        root.GetTagItem("grimoire.command.option.count").ShouldBe(3L);
+        root.GetTagItem("grimoire.command.option.mode").ShouldBeNull();
+        var finished = await this._bot.Logs.WaitForAsync(line => IsFinishedLine(line, "probe_public"),
+            TimeSpan.FromSeconds(10));
+        finished.TraceId.ShouldBe(root.TraceId);
+        finished.SpanId.ShouldBe(root.SpanId);
+        finished.RenderMessage().ShouldContain("mode 'unavailable' count '3'");
+        await this.WaitForTheHandler("probe_public");
+        this._bot.Logs.Events.Count(line => IsFinishedLine(line, "probe_public")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AnUnportedCommand_StillGetsItsFinishedLineOnce_FromTheHandler()
+    {
+        await this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin, SlashOption.Subcommand("view"));
+        await this._bot.Logs.WaitForAsync(
+            line => line.MessageTemplate.Text.StartsWith("Command {Command} finished", StringComparison.Ordinal)
+                    && line.RenderMessage().Contains("odules", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+
+        this._bot.Logs.Events.Count(line => line.MessageTemplate.Text.StartsWith("Command {Command} finished",
+            StringComparison.Ordinal) && line.RenderMessage().Contains("odules", StringComparison.Ordinal)).ShouldBe(1);
     }
 
     [Fact]

@@ -99,7 +99,8 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
             (TelemetryNames.Command, invocation.Command),
             (TelemetryNames.Invocation, invocation.Kind is InvocationKind.Slash ? "slash" : "text"),
             (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
-            (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds))));
+            (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds)))
+            .Add(CommandOptions.Tags(invocation.Options)));
 
     public static Operation Event(string handler, Option<GuildId> guild) =>
         new(OperationKind.Event, handler, Tags.Of(
@@ -226,6 +227,9 @@ public static class TelemetryNames
     public const string Invocation = "grimoire.invocation";
     public const string GuildId = "grimoire.guild.id";
     public const string QueueDelayMs = "grimoire.command.queue_delay_ms";
+
+    /// <summary>The prefix of a command option's tags: <c>grimoire.command.option.{name}</c>.</summary>
+    public const string CommandOption = "grimoire.command.option";
     public const string Handler = "grimoire.handler";
     public const string Worker = "grimoire.worker";
     public const string WorkerItem = "grimoire.worker.item";

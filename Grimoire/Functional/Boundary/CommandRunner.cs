@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using DSharpPlus.Commands.Processors.TextCommands;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -63,15 +64,15 @@ public sealed partial class CommandRunner(
         var envIO = linkedEnvIO.Env;
         var result = await effect.RunAsync(new CommandRuntime(env, new LiveCommandIO(ctx)), envIO);
 
-        var outcome = result.Match(
-            Succ: done => done,
+        var (outcome, finishedLogged) = result.Match(
+            Succ: done => (done, true),
             Fail: error =>
             {
                 LogBoundaryFailed(logger, Boundary<CommandRuntime>.ExceptionOf(error).OrNull(), invocation.Command,
                     error.Message);
-                return Outcome.Classify(error, lifetime.ApplicationStopping.IsCancellationRequested);
+                return (Outcome.Classify(error, lifetime.ApplicationStopping.IsCancellationRequested), false);
             });
-        CommandOutcomes.Record(ctx, outcome);
+        CommandOutcomes.Record(ctx, outcome, finishedLogged);
     }
 
     internal static Privacy StaticPrivacy(CommandContext ctx) =>
@@ -89,24 +90,33 @@ public sealed partial class CommandRunner(
                 SlashCommandContext slash => slash.Interaction.CreationTimestamp,
                 TextCommandContext text => text.Message.CreationTimestamp,
                 _ => DateTimeOffset.UtcNow
-            });
+            }) { Options = CommandOptions.Of(ctx.Arguments.Select(argument => (argument.Key.Name, argument.Value))) };
 
     [LoggerMessage(LogLevel.Error, "The command boundary for {Command} failed without reporting: {Reason}")]
     private static partial void LogBoundaryFailed(ILogger logger, Exception? exception, string command, string reason);
 }
 
 /// <summary>
-///     The outcome of each run through <see cref="CommandRunner" />, for <c>CommandHandler</c>'s "finished" log line,
-///     which DSharpPlus raises after the command method returns. Entries go with their context.
+///     The outcome of each run through <see cref="CommandRunner" />, for <c>CommandHandler</c>, which DSharpPlus calls
+///     after the command method returns. Entries go with their context.
 /// </summary>
 public static class CommandOutcomes
 {
-    private static readonly ConditionalWeakTable<CommandContext, StrongBox<CommandOutcome>> _outcomes = [];
+    private static readonly ConditionalWeakTable<CommandContext, StrongBox<(CommandOutcome Outcome, bool Logged)>>
+        _outcomes = [];
 
-    internal static void Record(CommandContext ctx, CommandOutcome outcome) =>
-        _outcomes.AddOrUpdate(ctx, new StrongBox<CommandOutcome>(outcome));
+    /// <summary>
+    ///     <paramref name="finishedLogged" />: the boundary wrote the "finished" line inside the command's span, so
+    ///     <c>CommandHandler</c> doesn't.
+    /// </summary>
+    internal static void Record(CommandContext ctx, CommandOutcome outcome, bool finishedLogged) =>
+        _outcomes.AddOrUpdate(ctx, new StrongBox<(CommandOutcome, bool)>((outcome, finishedLogged)));
 
     /// <summary>The recorded outcome; <c>Success</c> for a command that doesn't use the runner.</summary>
     public static CommandOutcome Of(CommandContext ctx) =>
-        _outcomes.TryGetValue(ctx, out var box) ? box.Value : CommandOutcome.Success;
+        _outcomes.TryGetValue(ctx, out var box) ? box.Value.Outcome : CommandOutcome.Success;
+
+    /// <summary>Whether the boundary already wrote the command's "finished" line.</summary>
+    public static bool FinishedLogged(CommandContext ctx) =>
+        _outcomes.TryGetValue(ctx, out var box) && box.Value.Logged;
 }

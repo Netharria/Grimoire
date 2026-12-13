@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Telemetry;
 using LanguageExt;
 
 namespace Grimoire.Functional.Boundary;
@@ -32,6 +33,9 @@ public sealed record Invocation(
     DiscordPermissions Permissions,
     DateTimeOffset CreatedAt)
 {
+    /// <summary>The command's arguments, as the "finished" line and the root span's tags show them.</summary>
+    public Seq<CommandOption> Options { get; init; } = [];
+
     /// <summary>The usual test for "moderator" across the bot: Manage Messages in the guild.</summary>
     public bool IsModerator => this.Permissions.HasPermission(DiscordPermission.ManageMessages);
 }

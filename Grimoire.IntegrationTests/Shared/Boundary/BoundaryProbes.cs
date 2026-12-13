@@ -28,7 +28,8 @@ internal sealed class BoundaryProbeCommands(CommandRunner runner)
 
     [Command("probe_public")]
     [Description("Test probe for the command boundary.")]
-    public Task PublicAsync(CommandContext ctx, [Parameter("mode")] [Description("The outcome.")] string mode)
+    public Task PublicAsync(CommandContext ctx, [Parameter("mode")] [Description("The outcome.")] string mode,
+        [Parameter("count")] [Description("A number, for the option tags.")] long count = 1)
         => runner.Run(ctx, _ => Validate(mode), Act);
 
     [Command("probe_private")]

@@ -17,7 +17,7 @@ namespace Grimoire.UnitTests.Features.Shared;
 public sealed class SettingsHistoryCommandTests
 {
     private static Invocation Slash { get; } = new("settings history", InvocationKind.Slash, Guild,
-        new ChannelId(20), new UserId(30), DSharpPlus.Entities.DiscordPermissions.None, DateTimeOffset.UnixEpoch);
+        new ChannelId(20), new UserId(30), DSharpPlus.Entities.DiscordPermissions.None, TestEnv.Start);
 
     private static Validation<Error, SettingsHistoryRequest> Validate(SettingsHistoryChoice choice,
         Invocation? invocation = null) =>

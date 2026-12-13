@@ -12,6 +12,11 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+using Serilog.Extensions.Logging;
 
 namespace Grimoire.UnitTests.Functional.Telemetry;
 
@@ -131,6 +136,35 @@ public sealed class LiveTelemetryIOTests : IDisposable
         inRetry.ShouldBe("db Probe.Read");
         inFork.ShouldBe("event ProbeHandler");
         this.Ended("db Probe.Read").ParentSpanId.ShouldBe(this.Ended("event ProbeHandler").SpanId);
+    }
+
+    [Fact]
+    public async Task ALogInsideASpan_CarriesItsTraceAndSpanIds_ThroughSerilog_AndOneAfterItNeither()
+    {
+        var sink = new CapturedEvents();
+        using var serilog = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        using var factory = new SerilogLoggerFactory(serilog);
+        var log = new LiveLogIO(factory);
+        var inside = new LogEntry(LogLevel.Information, "Probe", "inside", [], None);
+
+        await this.Span(Root, log.Write(inside).Bind(_ => CurrentAfterAYield()))
+            .Bind(_ => log.Write(inside with { Template = "after" }))
+            .RunAsync(this.NewEnv());
+
+        var root = this.Ended("event ProbeHandler");
+        var written = sink.Events.Single(logEvent => logEvent.MessageTemplate.Text == "inside");
+        written.TraceId.ShouldBe(root.TraceId);
+        written.SpanId.ShouldBe(root.SpanId);
+        sink.Events.Single(logEvent => logEvent.MessageTemplate.Text == "after").TraceId.ShouldBeNull();
+    }
+
+    private sealed class CapturedEvents : ILogEventSink
+    {
+        private readonly ConcurrentQueue<LogEvent> _events = new();
+
+        public IEnumerable<LogEvent> Events => this._events;
+
+        public void Emit(LogEvent logEvent) => this._events.Enqueue(logEvent);
     }
 
     [Fact]
@@ -263,5 +297,5 @@ internal static class Invocations
 {
     public static Grimoire.Functional.Boundary.Invocation Slash { get; } = new("Probe",
         Grimoire.Functional.Boundary.InvocationKind.Slash, new GuildId(10), new ChannelId(20), new UserId(30),
-        DSharpPlus.Entities.DiscordPermissions.None, DateTimeOffset.UnixEpoch);
+        DSharpPlus.Entities.DiscordPermissions.None, Fakes.TestEnv.Start);
 }

@@ -23,7 +23,7 @@ public sealed class BotRefusalTests
     private readonly TestEnv _env = new();
 
     private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, _channel,
-        new UserId(30), DiscordPermissions.None, DateTimeOffset.UnixEpoch);
+        new UserId(30), DiscordPermissions.None, TestEnv.Start);
 
     private static Forbidden Refused => FakeDiscord.MissingPermission(_guild, "Manage Messages", _channel,
         "delete that message");
