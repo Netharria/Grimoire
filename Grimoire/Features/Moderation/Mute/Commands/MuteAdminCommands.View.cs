@@ -5,11 +5,14 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license.See LICENSE file in the project root for full license information.
 
+using Grimoire.Settings.Enums;
+
 namespace Grimoire.Features.Moderation.Mute.Commands;
 
 public partial class MuteAdminCommands
 {
     [Command("View")]
+    [RequireModuleEnabled(Module.Moderation)]
     [Description("View the current configured mute role and any active mutes.")]
     public async Task ViewMutesAsync(CommandContext ctx)
     {

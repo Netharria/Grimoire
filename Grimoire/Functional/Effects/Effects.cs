@@ -174,10 +174,21 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>
     ///     Retried: the value is computed before the call, so a retry sends the same one and changes nothing.
     /// </summary>
+    public static Eff<RT, Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target,
+        Overwrite overwrite, string reason) =>
+        Retried(Operation.Discord("Discord.SetOverwrite", guild),
+            discord => discord.SetOverwrite(guild, channel, target, overwrite, reason));
+
+    /// <summary>@everyone's overwrite (the role whose id is the guild's), through <see cref="SetOverwrite" />.</summary>
     public static Eff<RT, Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite,
         string reason) =>
-        Retried(Operation.Discord("Discord.SetEveryoneOverwrite", guild),
-            discord => discord.SetEveryoneOverwrite(guild, channel, overwrite, reason));
+        SetOverwrite(guild, channel, new OverwriteTarget.Role(new RoleId(guild.Value)), overwrite, reason);
+
+    /// <summary>Never retried: a retry after a lost answer would make a second role.</summary>
+    public static Eff<RT, RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions,
+        string reason) =>
+        Once(Operation.Discord("Discord.CreateRole", guild),
+            discord => discord.CreateRole(guild, name, permissions, reason));
 
     /// <summary>Retried: removing a reaction twice changes nothing.</summary>
     public static Eff<RT, Unit> DeleteReaction(GuildId guild, ChannelId channel, MessageId message,

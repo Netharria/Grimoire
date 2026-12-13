@@ -82,9 +82,12 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
     }
 
-    /// <summary>The role already exists by then, so the reply says so and points at the command that can retry.</summary>
+    /// <summary>
+    ///     A save the database refuses (not an outage, which gets the yellow "couldn't save" reply, unit tested) fails
+    ///     the command with the generic reply, after the role is made: no log and no overwrites.
+    /// </summary>
     [Fact]
-    public async Task MutesCreate_WhenTheRoleCannotBeSaved_SaysSo_AndStops()
+    public async Task MutesCreate_WhenTheDatabaseRefusesTheSave_FailsAndStops()
     {
         var followUp = await this.WhileSettingsCannotBeSavedAsync(async () =>
         {
@@ -92,10 +95,11 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
             return await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         });
 
-        var description = followUp.Json!["embeds"]![0]!["description"]!.GetValue<string>();
-        description.ShouldStartWith("Created <@&");
-        description.ShouldEndWith($"but couldn't save it as the mute role: {SettingSaveFailed} Use /Mutes Set to try again.");
+        followUp.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldStartWith("Something went wrong while running `/Mutes Create`.");
         (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
+                                                            && request.Path.Contains("/permissions/", StringComparison.Ordinal));
     }
 
     private Task<FakeReply> RunAsync(string command, ulong muteRoleId)

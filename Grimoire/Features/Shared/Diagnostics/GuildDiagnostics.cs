@@ -54,7 +54,7 @@ public sealed record Diagnosis(GuildLayout Layout, Seq<ModuleDiagnosis> Modules,
 /// <summary>
 ///     The diagnostics as an effect: the layout, then each module's checks while it's on, with the command's progress
 ///     between the steps, then Fix's plan and the telemetry. <c>/Diagnostics Check</c> reports it; <c>/Diagnostics
-///     Fix</c> will act on its plan.
+///     Fix</c> acts on the same plan.
 /// </summary>
 public static class GuildDiagnostics<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
@@ -82,7 +82,8 @@ public static class GuildDiagnostics<RT>
     private static Eff<RT, Option<DiagnosticsResult>> Moderation(GuildLayout layout, Option<ModerationConfig> moderation,
         DiagnosticsIgnoreList ignores) =>
         moderation.Match(
-            Some: config => ModerationDiagnostics<RT>.Check(layout, Optional(config.MuteRole), ignores).Map(Some),
+            Some: config => ModerationDiagnostics<RT>.Check(layout, Optional(config.MuteRole), ignores, DiagnosticsEmbeds.Title)
+                .Map(Some),
             None: () => Eff<RT, Option<DiagnosticsResult>>.Pure(None));
 
     private static Diagnosis Diagnosed(GuildLayout layout, Option<ModerationConfig> moderation,

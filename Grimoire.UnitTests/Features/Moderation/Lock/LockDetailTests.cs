@@ -78,7 +78,7 @@ public sealed class LockDetailTests
     [Fact]
     public async Task AQueuedLock_CountsNoActivation()
     {
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.Outage());
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.Outage());
         var request = LockRequest.Validate(Slash("lock"),
             new LockInput(CallWith(AdminBot), new TargetInput.Known(Text), "2h", null)).ShouldSucceed();
 
@@ -148,7 +148,7 @@ public sealed class LockDetailTests
     [Fact]
     public async Task ADefectAtApply_IsStored_ThenFailsTheItem_WithNoGuildIssue()
     {
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", Error.New("boom"));
+        this._env.Discord.Fails("Discord.SetOverwrite", Error.New("boom"));
 
         (await this.Process(AChannelLock(new ItemState.Pending(), _end, attempts: 1), At.AddMinutes(1))).ShouldFail();
 
@@ -165,7 +165,7 @@ public sealed class LockDetailTests
     public async Task ADefectAtRestore_IsStored_ThenFailsTheItem_WithNoGuildIssue()
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", Error.New("boom"));
+        this._env.Discord.Fails("Discord.SetOverwrite", Error.New("boom"));
 
         (await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11), _end)).ShouldFail();
 
@@ -178,7 +178,7 @@ public sealed class LockDetailTests
     public async Task ADefectsGiveUp_IsCountedGaveUp_AndStillFails()
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", Error.New("boom"));
+        this._env.Discord.Fails("Discord.SetOverwrite", Error.New("boom"));
 
         (await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11, attempts: 3), _end))
             .ShouldFail();
@@ -194,7 +194,7 @@ public sealed class LockDetailTests
     public async Task AGiveUpThatLostARace_PostsNothing()
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
         this._env.Database.Affects(LockSql.ChannelExpireName, 0);
 
         await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11, attempts: 3), _end)

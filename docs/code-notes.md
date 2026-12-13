@@ -790,8 +790,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   the guild or parent channel (if applicable) can be allowed/denied (unless your bot has a MANAGE_ROLES overwrite in
   the channel)", and an administrator bypasses overwrites. A thread needs Manage Messages because its lock deletes
   what's posted.
-- `LockPermissions.BotRefusal` reports a guild issue (spec 1.4) and names `/Mutes Refresh`, which gives the bot what a
-  lock needs on every channel (spec 3.5, section 2.7).
+- `LockPermissions.BotRefusal` reports a guild issue (spec 1.4). `LockPermissions.RemedyFor` asks for a lock bit the
+  bot lacks in Server Settings > Roles, or for Manage Permissions in the channel (spec 3.8b, section 0): Fix can't
+  give the bot either.
 - `LockPermissions.NameOf` spells out names because DSharpPlus's names are the enum's ("ViewChannel").
 - `LockPermissions.ToBits` builds the stored bits from the flags rather than by parsing `ToString()` (MOD-14). Every
   lock bit is below 63, so it fits a `bigint`; anything higher can't be a lock bit.
@@ -1173,12 +1174,36 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `MuteAdminCommands` (`Grimoire/Features/Moderation/Mute/Commands/MuteAdminCommands.cs`)
 
-- The diagnostics follow-up waits 2 seconds because the channel updates from the permission changes arrive over the
-  gateway, so the cache needs a moment.
-- The bot's own overwrite is set first (spec 3.5, section 2.7; OQ-10) so the mute role's overwrite can deny what the
-  bot itself lacks.
-- Announcement channels are skipped because they are moderator only; threads are skipped because they inherit from
-  their parent.
+- Only the class shell is left: Set and View are unported (3.18), so each carries `[RequireModuleEnabled]`, and
+  Create is ported (`CreateMuteRole.cs`) with `[ModuleGate]`, as a command never has both (spec 3.8b, OQ-3).
+
+#### `CreateMuteRole` (`Grimoire/Features/Moderation/Mute/Commands/CreateMuteRole.cs`)
+
+- The role is created with no permissions and Fix runs at once with `layout.WithRole(role)`: Discord's answer is the
+  role, so nothing waits for the gateway (spec 3.8b, OQ-4). The old two-second wait is gone.
+- A failed save stops before Fix: denies for a role that isn't the mute role would be writes nobody asked for (UX 7).
+- The mod log line for the role is posted before Fix's writes, so the log reads in order.
+
+#### `/Diagnostics Fix` (`Grimoire/Features/Moderation/Diagnostics/ApplyFix.cs`, `FixSteps.cs`, `BotNeeds.cs`)
+
+- What Discord allows (spec 3.8b, section 0, checked on real Discord 2026-12-12): a bot can't allow Manage Roles in an
+  overwrite that doesn't already (D-1); once a person grants it (Manage Permissions), it may write any bit there
+  (D-2); without that, only bits it holds in the server or through its role's allow on the category (D-3); nothing on
+  a voice or stage channel without Connect (D-4); and a write replaces the overwrite whole, so leaving Manage Roles
+  out takes a person's grant away (D-5). `BotNeeds.CanWrite` is that rule, and `BotOverwrite.Merge` keeps every bit
+  the overwrite allowed.
+- Fix asks for server permissions (AQ-1): one change in one place that covers new channels, where Manage Permissions
+  is one grant per channel by hand. The reply still names both.
+- Fix checks again from what it wrote (`GuildLayout.Apply`), not from a second `GetLayout`: its writes reach the cache
+  only with Discord's `CHANNEL_UPDATE`, and each write sets the overwrite exactly (OQ-6).
+- A refused category stops its group, since writing its synced channels alone would unsync them; a refused synced
+  channel doesn't, and is reported unsynced. An outage stops the run, since every later write would wait out its
+  retries (OQ-9).
+- Categories are planned before the other channels, against the layout as their edits leave it, because the bot's
+  overwrite on a category adds to what it may write in its channels (D-3).
+- The fake Discord's refusals (`FakeGuild.OverwriteRefusal`) check only the bits a write changes, as Fix keeps the
+  bits it can't write as they were. Real Discord wasn't checked for a write that carries an unchanged bit the bot
+  doesn't hold.
 
 #### `SpamEmbeds` (`Grimoire/Features/Moderation/SpamFilter/SpamEmbeds.cs`)
 
@@ -1230,7 +1255,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - When the mute role alone leaves a channel usable, every other role would leak too, so one finding is enough.
 - Announcement channels are moderator only and threads inherit from their parent, so neither is checked. Media
   channels get no lock leak checks because `/Lock` refuses them (KI-59).
-- The bot's own member overwrite, which Refresh and later `/Diagnostics Fix` set so locks and mutes work (spec 3.5,
+- The bot's own member overwrite, which `/Diagnostics Fix` sets so locks and mutes work (spec 3.5,
   section 2.7), is meant to keep its permissions, so it's never a member escaping a mute.
 - The bot checks are skipped when the bot lacks Manage Roles in the server: every channel would repeat the setup
   problem. They're skipped for an Administrator bot, which no overwrite can stop.
@@ -2628,8 +2653,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - Discord checks the moderator's permissions only in the channel where the command is run, so the core checks the
   target channel too (M-4).
 - A channel the bot can't see is refused before anything is recorded or sent (OQ-6).
-- The bot can only deny what it holds, so a voice lock without Connect is refused (OQ-6). `/Mutes Refresh` gives the
-  bot its Manage Roles overwrite there (spec 3.5, section 2.7).
+- The bot can only deny what it holds, so a voice lock without Connect is refused (OQ-6). Only a person can fix it:
+  Connect in the server, or Manage Permissions in the channel (spec 3.8b, section 0).
 - A refused overwrite after the checks leaves the lock Pending for the processor to retry (spec 3.5, section 2.1).
 - The lock length used to be checked by Discord (MOD-169); it is now checked by validation.
 - Locks edit overwrites, which need Manage Roles, so both commands are stopped by that gate (KI-102).
@@ -2692,8 +2717,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   disabled is MOD-72; View showing the configured role is MOD-74; a deleted role showing as None is MOD-78; an active
   mute being listed is in the KI-14 area; a mute past its end is MOD-141; someone who left is MOD-142; paging is
   MOD-143; Set is MOD-73; a role the bot can't give is MOD-75; the bot's Manage Roles is MOD-77 and MOD-88; Create is
-  MOD-79, MOD-80 and DIAG-80; a channel the bot can't see is MOD-81; a second Create is MOD-83; Refresh without a
-  usable role is MOD-84 and MOD-85; Refresh fixing overwrites is MOD-82 and MOD-86.
+  MOD-79 and MOD-80; a channel the bot can't see is MOD-81; a second Create is MOD-83. Refresh's cases (MOD-82, 84 to
+  87) moved to `DiagnosticsFixTests` and the unit tests with spec 3.8b.
 - A long mute list used to be cut off with "too many to list"; it is now paged (MOD-143).
 - A mute role the bot can't give to anyone is refused because it would break every later mute (MOD-75).
 
@@ -2844,8 +2869,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 #### `DiagnosticsFindingsTests` (`Grimoire.IntegrationTests/Moderation/DiagnosticsFindingsTests.cs`)
 
-- Covers cases DIAG-02 to DIAG-41 in `docs/testing/04-spamfilter-diagnostics.md`, and DIAG-81 to DIAG-84 for the
-  report after `/Mutes Create` and `/Mutes Refresh`.
+- Covers cases DIAG-02 to DIAG-41 in `docs/testing/04-spamfilter-diagnostics.md`, and what `/Mutes Create` denies
+  on voice and stage channels.
 - The sections are D (Check: gates), E (what the report says) and G (the follow-up after `/Mutes`) of that catalogue.
 - Case map: owner and Manage Guild are DIAG-02; no DM is DIAG-05; a bot without Manage Roles or Manage Channels is
   DIAG-06, DIAG-07, DIAG-24 and DIAG-25; each guild's report is DIAG-08; reading the cache is DIAG-41; announcement channels and threads, with categories getting only the bot checks, are
@@ -2892,13 +2917,13 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - The AutoPardon duration type's description used to name minutes and hours, though the choices are days, months
   and years (M-10).
 
-#### `ModerationLeftoverTests` (`Grimoire.IntegrationTests/Moderation/ModerationLeftoverTests.cs`)
+#### `DiagnosticsFixTests` (`Grimoire.IntegrationTests/Moderation/DiagnosticsFixTests.cs`)
 
-- Holds area 02 cases left over after backlog items A-06 and A-08 (backlog A-39). The report after `/Mutes Refresh`
-  is MOD-87; the class doc also listed a ban of a member whose DMs are closed (MOD-11), which has no test in this
-  class.
-- The fake's @everyone has no permissions, so the test's role must also be allowed to see the channel for the
-  diagnostics to flag it (KI-57).
+- Covers MOD-82, MOD-87 and DIAG-80, 82, 86 and 91. `ModerationLeftoverTests` went with Refresh; its case (MOD-87) is
+  `Fix_LeavesARoleAllowInPlace_AndListsItByHand`.
+- The bot isn't an Administrator, so the fake Discord's refusals apply; it holds every bit Fix writes unless a test
+  takes one away. The fake's @everyone has no permissions, so a role's allow must include View Channel to count
+  (KI-57).
 
 #### `ModerationCrossCheckTests` (`Grimoire.IntegrationTests/Moderation/ModerationCrossCheckTests.cs`)
 

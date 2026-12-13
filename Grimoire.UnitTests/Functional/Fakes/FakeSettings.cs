@@ -31,6 +31,19 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
     public IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T> =>
+        this.WritesFail.Match(error => IO.lift(() =>
+            {
+                journal.Add($"settings.write {T.Kind}");
+                return unit;
+            }).Bind(_ => IO.fail<Write<R>>(error)),
+            () => this.Write(guild, by, at, change));
+
+    /// <summary>When set, every write fails with this error; reads still answer.</summary>
+    public Option<Error> WritesFail { get; set; }
+
+    private IO<Write<R>> Write<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
+        Func<T, Fin<(T Document, R Result)>> change)
+        where T : class, ISettingsDocument<T> =>
         this.Call($"settings.write {T.Kind}", T.Kind, () => DocumentWrite.Plan(this.Latest<T>(guild), change)
                 .Map(plan => plan switch
                 {

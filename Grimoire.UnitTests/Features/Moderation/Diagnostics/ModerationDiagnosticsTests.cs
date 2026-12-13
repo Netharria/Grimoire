@@ -113,7 +113,7 @@ public sealed class ModerationDiagnosticsTests
     {
         var result = AnalyzeWithoutMuteRole(Guild([Channel()]));
 
-        result.Setup.ShouldContain(GuildFinding.MuteRoleNotConfigured);
+        result.Setup.ShouldContain(new GuildFinding.MuteRoleNotConfigured());
         result.Channels.Filter(finding => finding.Affects is Affects.Mutes).ShouldBeEmpty();
     }
 
@@ -182,19 +182,19 @@ public sealed class ModerationDiagnosticsTests
     {
         var result = Analyze(Guild([Channel(overwrites: MuteDeny)], bot: See));
 
-        result.Setup.ShouldContain(GuildFinding.BotMissingManageRoles);
+        result.Setup.ShouldContain(new GuildFinding.BotMissingManageRoles());
         result.Channels.ShouldBeEmpty();
     }
 
     [Fact]
     public void Mute_role_at_or_above_the_bots_top_role_is_reported()
         => Analyze(Guild([], Roles(muteRolePosition: 10), Lockable, botTop: 10)).Setup
-            .ShouldContain(GuildFinding.MuteRoleAboveBot);
+            .ShouldContain(new GuildFinding.MuteRoleAboveBot());
 
     [Fact]
     public void Configured_mute_role_that_no_longer_exists_is_reported()
         => ModerationDiagnostics.Analyze(Guild([]), Some(new RoleId(555)), DiagnosticsIgnoreList.Empty).Setup
-            .ShouldContain(GuildFinding.MuteRoleMissing);
+            .ShouldContain(new GuildFinding.MuteRoleMissing());
 
     [Fact]
     public void An_administrator_bot_gets_no_bot_checks()

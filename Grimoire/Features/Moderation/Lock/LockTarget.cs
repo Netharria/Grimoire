@@ -123,9 +123,9 @@ public static class LockPermissions
 
     /// <summary>
     ///     The permission the bot lacks to lock or unlock the target, or None. An administrator lacks nothing.
-    ///     Otherwise the bot needs View Channel in the target; a thread then needs Manage Messages; a channel needs
-    ///     Manage Roles, and each lock bit in the server or the parent category unless the bot's own overwrites in the
-    ///     target allow Manage Roles.
+    ///     Otherwise the bot needs View Channel in the target, and Connect too in a voice or stage channel; a thread then
+    ///     needs Manage Messages; a channel needs Manage Roles, and each lock bit in the server or the parent category
+    ///     unless the bot's own overwrites in the target allow Manage Roles.
     /// </summary>
     /// <param name="inTarget">The bot's permissions in the target, overwrites included.</param>
     /// <param name="inServer">The bot's permissions from its roles, with no channel's overwrites.</param>
@@ -139,6 +139,9 @@ public static class LockPermissions
             return None;
         if (!inTarget.HasPermission(DiscordPermission.ViewChannel))
             return DiscordPermission.ViewChannel;
+        if (target.Snapshot.Type is DiscordChannelType.Voice or DiscordChannelType.Stage
+            && !inTarget.HasPermission(DiscordPermission.Connect))
+            return DiscordPermission.Connect;
 
         return target switch
         {
@@ -168,6 +171,19 @@ public static class LockPermissions
             + Remedies.Text(remedy, Some(channel), TextStyle.Markdown),
             new BotRefusal(guild, channel.Id, name, $"lock or unlock <#{channel.Id.Value}>"));
     }
+
+    /// <summary>
+    ///     What fixes the bot's lack of <paramref name="missing" /> in the target: View Channel, Connect or Manage Roles
+    ///     as <c>Remedies.ForBot</c> says; a lock bit only by hand, in the server or with Manage Permissions in the
+    ///     target, since the bot can't deny a bit it doesn't hold.
+    /// </summary>
+    [Pure]
+    public static Remedy RemedyFor(LockTarget target, DiscordPermission missing, DiscordPermissions inTarget) =>
+        target is LockTarget.Channel channel && channel.LockSet.HasPermission(missing)
+                                                && (missing is not DiscordPermission.Connect
+                                                    || inTarget.HasPermission(missing))
+            ? new Remedy.GrantInServer(target.Snapshot.Id, missing)
+            : Remedies.ForBot([(target.Snapshot, inTarget)]);
 
     /// <summary>
     ///     A permission's name as Discord's settings show it: "Manage Roles", "Send Messages in Threads". The names a
@@ -252,23 +268,22 @@ public static partial class ChannelShape
 }
 
 /// <summary>
-///     The overwrite <c>/Mutes Refresh</c> and <c>/Mutes Create</c> give the bot itself on each channel. Pure.
+///     The overwrite <c>/Diagnostics Fix</c> gives the bot itself on each channel, so it can still lock and reply
+///     there. Pure.
 /// </summary>
 public static class BotOverwrite
 {
-    /// <summary>
-    ///     Manage Roles, View Channel, Send Messages, Embed Links, Add Reactions and Manage Messages.
-    /// </summary>
+    /// <summary>View Channel, Send Messages, Embed Links, Add Reactions and Manage Messages.</summary>
     public static DiscordPermissions Allows =>
-        new(DiscordPermission.ManageRoles, DiscordPermission.ViewChannel, DiscordPermission.SendMessages,
-            DiscordPermission.EmbedLinks, DiscordPermission.AddReactions, DiscordPermission.ManageMessages);
+        new(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
+            DiscordPermission.AddReactions, DiscordPermission.ManageMessages);
 
-    /// <summary>The bot's overwrite with <see cref="Allows" /> added; everything else in it stays.</summary>
+    /// <summary>
+    ///     The bot's overwrite with <see cref="Allows" /> added; everything else in it stays, a Manage Roles allow a
+    ///     person gave it included.
+    /// </summary>
     [Pure]
     public static Overwrite Merge(Overwrite existing) =>
         new(existing.Allowed | Allows, existing.Denied & ~Allows);
 
-    /// <summary>Already allows all of it: no request.</summary>
-    [Pure]
-    public static bool IsSet(Overwrite existing) => Merge(existing) == existing;
 }

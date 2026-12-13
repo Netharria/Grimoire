@@ -112,13 +112,14 @@ public sealed class LockChannelTests
     }
 
     [Fact]
-    public async Task ABotWithAManageRolesOverwrite_MayDenyWhatItLacks()
+    public async Task ABotAPersonGaveAManageRolesOverwrite_MayDenyWhatItLacks()
     {
         var bot = TheBot with { Permissions = new DiscordPermissions(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles) };
         this._env.Discord.Has(bot);
-        this._env.Discord.HasPermissions(VoiceId, BotId, bot.Permissions);
+        this._env.Discord.HasPermissions(VoiceId, BotId, bot.Permissions | DiscordPermission.Connect);
         this._env.Discord.HasOverwrite(VoiceId, new OverwriteSnapshot(new OverwriteTarget.Member(BotId),
-            new Overwrite(BotOverwrite.Allows, DiscordPermissions.None)));
+            new Overwrite(BotOverwrite.Allows | DiscordPermission.ManageRoles | DiscordPermission.Connect,
+                DiscordPermissions.None)));
 
         await this.Lock(new TargetInput.Known(Voice), bot).ShouldSucceed();
 
@@ -160,7 +161,7 @@ public sealed class LockChannelTests
     [InlineData("outage", "Queued: Discord didn't answer. I'll keep trying until the lock ends.")]
     public async Task ARefusedOrFailedOverwrite_IsQueued(string kind, string status)
     {
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite",
+        this._env.Discord.Fails("Discord.SetOverwrite",
             kind == "forbidden" ? FakeDiscord.MissingPermission(Guild, "Manage Roles") : FakeDiscord.Outage());
 
         var reply = await this.Lock().ShouldSucceed();
@@ -173,7 +174,7 @@ public sealed class LockChannelTests
     [Fact]
     public async Task AChannelDeletedJustBefore_EndsTheLock()
     {
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", new NotFound("That channel no longer exists."));
+        this._env.Discord.Fails("Discord.SetOverwrite", new NotFound("That channel no longer exists."));
 
         var reply = await this.Lock().ShouldSucceed();
 
@@ -240,7 +241,7 @@ public sealed class UnlockChannelTests
         this._env.Database.Returns(LockSql.ChannelInForceName,
             RecordOf(AChannelLock(new ItemState.Active(At), At.AddHours(1))));
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         (await this.Unlock().ShouldFail()).ShouldBeOfType<Forbidden>();
         this._env.Journal.Entries.ShouldNotContain($"db {LockSql.ChannelRemoveName}");
@@ -330,7 +331,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task ARefusedApply_UsesATry_AndReportsTheIssue()
     {
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldSucceed();
 
@@ -343,7 +344,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task AnOutage_FailsTheItem_WithoutUsingATry()
     {
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.Outage());
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.Outage());
 
         (await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldFail())
             .ShouldBeOfType<Unavailable>();
@@ -424,7 +425,7 @@ public sealed class LockProcessorTests
     public async Task ARefusedRestore_IsRetried(int attempts, int minutes)
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11, attempts: attempts), _end)
             .ShouldSucceed();
@@ -438,7 +439,7 @@ public sealed class LockProcessorTests
     public async Task ARefusedRestore_GivesUpAfterTheThirdRetry()
     {
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
-        this._env.Discord.Fails("Discord.SetEveryoneOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails("Discord.SetOverwrite", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         await this.Process(AChannelLock(new ItemState.Active(At), _end, allowed: 1L << 11, attempts: 3), _end)
             .ShouldSucceed();

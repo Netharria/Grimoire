@@ -19,18 +19,27 @@ namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
 public sealed class ModerationDiagnosticsWordingTests
 {
     [Theory]
-    [InlineData(GuildFinding.MuteRoleNotConfigured, "No mute role is set.",
+    [InlineData(SetupKind.MuteRoleNotConfigured, "No mute role is set.",
         "run `/Mutes Create` to make one, or `/Mutes Set` to choose an existing role.")]
-    [InlineData(GuildFinding.MuteRoleMissing, "The mute role no longer exists.",
+    [InlineData(SetupKind.MuteRoleMissing, "The mute role no longer exists.",
         "run `/Mutes Create` to make a new one, or `/Mutes Set` to choose another role.")]
-    [InlineData(GuildFinding.BotMissingManageRoles, "I don't have Manage Roles, so I can't mute, unmute or lock.",
+    [InlineData(SetupKind.BotMissingManageRoles, "I don't have Manage Roles, so I can't mute, unmute or lock.",
         "give my role Manage Roles.")]
-    [InlineData(GuildFinding.MuteRoleAboveBot, "The mute role is at or above my highest role, so I can't give it.",
+    [InlineData(SetupKind.MuteRoleAboveBot, "The mute role is at or above my highest role, so I can't give it.",
         "in Server Settings > Roles, drag my role above it.")]
-    [InlineData(GuildFinding.BotMissingManageChannels, "I don't have Manage Channels, so `/Lock` refuses.",
+    [InlineData(SetupKind.BotMissingManageChannels, "I don't have Manage Channels, so `/Lock` refuses.",
         "give my role Manage Channels.")]
-    public void Each_setup_problem_and_its_fix(GuildFinding finding, string problem, string fix)
-        => ModerationDiagnosticsEmbeds.Describe(finding, TextStyle.Markdown).ShouldBe((problem, fix));
+    public void Each_setup_problem_and_its_fix(SetupKind kind, string problem, string fix)
+        => ModerationDiagnosticsEmbeds.Describe(Finding(kind), TextStyle.Markdown).ShouldBe((problem, fix));
+
+    private static GuildFinding Finding(SetupKind kind) => kind switch
+    {
+        SetupKind.MuteRoleNotConfigured => new GuildFinding.MuteRoleNotConfigured(),
+        SetupKind.MuteRoleMissing => new GuildFinding.MuteRoleMissing(),
+        SetupKind.BotMissingManageRoles => new GuildFinding.BotMissingManageRoles(),
+        SetupKind.MuteRoleAboveBot => new GuildFinding.MuteRoleAboveBot(),
+        _ => new GuildFinding.BotMissingManageChannels()
+    };
 
     [Theory]
     [InlineData(FindingKind.MuteRoleNotDenied, "The mute role doesn't stop muted members posting")]
@@ -71,11 +80,11 @@ public sealed class ModerationDiagnosticsWordingTests
         var summary = ModerationDiagnosticsEmbeds.Module(Guild([
                 Channel(General, DiscordChannelType.Text, None, MuteDeny, Member(7, Speak), hidden),
                 Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, allow: Speak),
-                    BotMember(Speak | Only(DiscordPermission.EmbedLinks)))
+                    BotMember(Speak | Only(DiscordPermission.EmbedLinks, DiscordPermission.ManageRoles)))
             ], bot: Lockable & ~Only(DiscordPermission.ManageMessages)), Analyze(Guild([
                 Channel(General, DiscordChannelType.Text, None, MuteDeny, Member(7, Speak), hidden),
                 Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, allow: Speak),
-                    BotMember(Speak | Only(DiscordPermission.EmbedLinks)))
+                    BotMember(Speak | Only(DiscordPermission.EmbedLinks, DiscordPermission.ManageRoles)))
             ], bot: Lockable & ~Only(DiscordPermission.ManageMessages))), FixPlan.Empty)
             .Embed.Summary;
 
@@ -143,7 +152,7 @@ public sealed class ModerationDiagnosticsWordingTests
     public void Manage_channels_alone_missing_is_its_own_setup_problem()
     {
         Analyze(Guild([], bot: Lockable & ~Only(DiscordPermission.ManageChannels))).Setup
-            .ShouldBe([GuildFinding.BotMissingManageChannels]);
+            .ShouldBe([new GuildFinding.BotMissingManageChannels()]);
         Analyze(Guild([], bot: Lockable)).Setup.ShouldBeEmpty();
     }
 

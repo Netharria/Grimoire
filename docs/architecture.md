@@ -420,16 +420,22 @@ the exception once (the status, which DSharpPlus keeps on `UnauthorizedException
 Each `Unavailable` keeps a `DiscordCallException` naming the operation and the status, for the log and the alert.
 
 **What's retried** (Q25): reads, `DeleteMessage`, since spec 3.4 `GrantRole` and `RevokeRole`, and since spec 3.5
-`SetEveryoneOverwrite` (the value is computed before the call, so a retry sends the same one), `DeleteReaction`,
+`SetEveryoneOverwrite`, since spec 3.8b `SetOverwrite` under it (the value is computed before the call, so a retry
+sends the same one), `DeleteReaction`,
 and since spec 3.6 `EditMessage` (it sets the whole content), which are idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
-ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply. `JoinedGuilds` reads
+ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply, and `CreateRole` (spec 3.8b),
+where a retry makes a second role. `JoinedGuilds` reads
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
 
 **Permissions in a channel** come from `PermissionsIn(guild, channel, user)` (spec 3.5), never DSharpPlus's
 `PermissionsFor`, which 02621 makes internal: the change in plan 4.3 is then made in `LiveDiscordIO` only.
 `GetOverwrites` gives a channel's overwrites as `OverwriteSnapshot`s. Discord lets a bot allow or deny only what it
-holds in the server (or the parent channel), unless it has a Manage Roles overwrite in the channel; `/Mutes Refresh`
-gives the bot one on every channel (spec 3.5, section 2.7), and `/Diagnostics` doesn't count it as escaping a mute.
+holds in the server or through its role's allow on the channel's category, unless a person granted it Manage
+Permissions (a Manage Roles allow) in the channel; a bot can't give itself that allow, and it can't edit a voice or
+stage channel at all without Connect there (spec 3.8b section 0). `BotNeeds.CanWrite` is that rule; `FixPlan.Of`
+trims each edit to it and the diagnostics ask for the rest as server permissions. A write replaces the overwrite
+whole, so `BotOverwrite.Merge` keeps every bit it allowed, a person's Manage Roles grant included.
+`/Diagnostics Fix` writes the plan; `/Diagnostics` doesn't count the bot's own overwrite as escaping a mute.
 
 **Guild logs.** A post is one `GuildLogMessage` record (Q26): guild, type, `At` (when the event happened, never when
 it's posted) and the message, built by `Text`, `Embed` or `Of`, which stamp any embed without a timestamp with `At`.

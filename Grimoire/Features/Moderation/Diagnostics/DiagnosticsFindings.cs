@@ -37,14 +37,54 @@ public abstract record MuteRoleState
 }
 
 /// <summary>A server-wide setup problem.</summary>
-public enum GuildFinding
+public abstract record GuildFinding
+{
+    private GuildFinding()
+    {
+    }
+
+    public sealed record MuteRoleNotConfigured : GuildFinding;
+
+    public sealed record MuteRoleMissing : GuildFinding;
+
+    public sealed record BotMissingManageRoles : GuildFinding;
+
+    public sealed record MuteRoleAboveBot : GuildFinding;
+
+    public sealed record BotMissingManageChannels : GuildFinding;
+
+    /// <summary>
+    ///     The bot isn't an Administrator and its server permissions lack some of <c>BotNeeds.Server</c>, each listed
+    ///     with the channels where mutes or locks fall short for want of it.
+    /// </summary>
+    public sealed record BotMissingServerPermissions(Seq<MissingPermission> Missing) : GuildFinding;
+
+    /// <summary>The problem's kind, as the counter names it.</summary>
+    public SetupKind Kind => this switch
+    {
+        MuteRoleNotConfigured => SetupKind.MuteRoleNotConfigured,
+        MuteRoleMissing => SetupKind.MuteRoleMissing,
+        BotMissingManageRoles => SetupKind.BotMissingManageRoles,
+        MuteRoleAboveBot => SetupKind.MuteRoleAboveBot,
+        BotMissingManageChannels => SetupKind.BotMissingManageChannels,
+        BotMissingServerPermissions => SetupKind.BotMissingServerPermissions,
+        _ => throw new UnreachableException($"Unhandled setup finding {this}.")
+    };
+}
+
+/// <summary>A kind of setup problem, for the counter.</summary>
+public enum SetupKind
 {
     MuteRoleNotConfigured,
     MuteRoleMissing,
     BotMissingManageRoles,
     MuteRoleAboveBot,
-    BotMissingManageChannels
+    BotMissingManageChannels,
+    BotMissingServerPermissions
 }
+
+/// <summary>A server permission the bot lacks, and the channels where mutes or locks fall short for want of it.</summary>
+public sealed record MissingPermission(DiscordPermission Permission, Seq<ChannelSnapshot> Channels);
 
 /// <summary>Which moderation action a channel finding stops working.</summary>
 public enum Affects

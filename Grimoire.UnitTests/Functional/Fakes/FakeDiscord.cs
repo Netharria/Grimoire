@@ -63,6 +63,10 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         Atom(HashMap<ChannelId, Seq<OverwriteSnapshot>>());
 
     private readonly Atom<Seq<FakeOverwriteChange>> _overwriteChanges = Atom(Seq<FakeOverwriteChange>());
+    private readonly Atom<HashMap<ChannelId, Error>> _channelFailures = Atom(HashMap<ChannelId, Error>());
+
+    private readonly Atom<Seq<(RoleSnapshot Role, string Reason)>> _createdRoles =
+        Atom(Seq<(RoleSnapshot, string)>());
     private readonly Atom<Seq<FakeReactionRemoval>> _reactionRemovals = Atom(Seq<FakeReactionRemoval>());
 
     public Seq<(ChannelId Channel, DiscordMessageBuilder Message)> Sent => this._sent.Value;
@@ -173,17 +177,48 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         this.Call("Discord.GetOverwrites",
             () => this._channels.Value.Find(channel).Map(_ => this.OverwritesOf(channel)), "That channel");
 
-    /// <summary>Replaces @everyone's overwrite (the role whose id is the guild's), as Discord's PUT does.</summary>
-    public IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason) =>
-        this.Call("Discord.SetEveryoneOverwrite", () => this._channels.Value.Find(channel).Map(_ =>
+    /// <summary>
+    ///     Replaces the target's overwrite, as Discord's PUT does; <c>NotFound</c> for a channel it doesn't hold. A
+    ///     channel told to fail (<see cref="FailsIn" />) fails with its error.
+    /// </summary>
+    public IO<Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target, Overwrite overwrite,
+        string reason) =>
+        this.Call("Discord.SetOverwrite", () => this._channels.Value.Find(channel).Map(_ =>
         {
-            var everyone = new OverwriteTarget.Role(new RoleId(guild.Value));
             this._overwrites.Swap(all => all.AddOrUpdate(channel,
-                this.OverwritesOf(channel).Filter(entry => entry.Target != everyone)
-                    .Add(new OverwriteSnapshot(everyone, overwrite))));
-            this._overwriteChanges.Swap(changes => changes.Add(new FakeOverwriteChange(channel, overwrite, reason)));
+                this.OverwritesOf(channel).Filter(entry => entry.Target != target)
+                    .Add(new OverwriteSnapshot(target, overwrite))));
+            this._overwriteChanges.Swap(changes =>
+                changes.Add(new FakeOverwriteChange(channel, overwrite, reason, target)));
             return unit;
-        }), "That channel");
+        }), "That channel", this._channelFailures.Value.Find(channel));
+
+    /// <summary>A new role at position 1, with the next id; it's held, as Discord's answer would be.</summary>
+    public IO<RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions, string reason) =>
+        this.Call("Discord.CreateRole", () =>
+        {
+            var role = new RoleSnapshot(new RoleId(this._nextMessageId.Swap(id => id + 1)), guild, name, 1,
+                permissions, false);
+            this._createdRoles.Swap(created => created.Add((role, reason)));
+            if (!this.HidesCreatedRoles)
+                this.Has(role);
+            return Some(role);
+        }, "That server");
+
+    /// <summary>The roles the code created, with the audit log reason, in order.</summary>
+    public Seq<(RoleSnapshot Role, string Reason)> CreatedRoles => this._createdRoles.Value;
+
+    /// <summary>
+    ///     A created role isn't held, as before the gateway's role event: <see cref="GetLayout" /> doesn't list it.
+    /// </summary>
+    public bool HidesCreatedRoles { get; set; }
+
+    /// <summary>Every overwrite write in the channel fails with <paramref name="error" />.</summary>
+    public FakeDiscord FailsIn(ChannelId channel, Error error)
+    {
+        this._channelFailures.Swap(failures => failures.AddOrUpdate(channel, error));
+        return this;
+    }
 
     /// <summary>Like the live one: a reaction that's already gone counts as removed.</summary>
     public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,
@@ -195,7 +230,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             return Some(unit);
         }, "That reaction");
 
-    /// <summary>The @everyone overwrites the code set, in order.</summary>
+    /// <summary>The overwrites the code set, in order.</summary>
     public Seq<FakeOverwriteChange> OverwriteChanges => this._overwriteChanges.Value;
 
     /// <summary>The reactions the code removed, in order.</summary>
@@ -357,12 +392,14 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         new($"I don't have permission to {action}. I need **{permission}**.",
             new BotRefusal(guild, channel, permission, action));
 
-    private IO<A> Call<A>(string operation, Func<Option<A>> answer, string target) =>
+    private IO<A> Call<A>(string operation, Func<Option<A>> answer, string target, Option<Error> failure = default) =>
         IO.lift<Fin<A>>(() =>
         {
             journal.Add($"discord {operation}");
             if (this.TakeFailure(operation).Case is Error error)
                 return Fin.Fail<A>(error);
+            if (failure.Case is Error inTarget)
+                return Fin.Fail<A>(inTarget);
 
             return answer().Match(Fin.Succ, () => Fin.Fail<A>(new NotFound($"{target} no longer exists.")));
         }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<A>));
@@ -392,8 +429,9 @@ public sealed record FakeRoleChange(
     RoleId Role,
     Option<string> Reason);
 
-/// <summary>An @everyone overwrite the fake was asked to set.</summary>
-public sealed record FakeOverwriteChange(ChannelId Channel, Overwrite Overwrite, string Reason);
+/// <summary>An overwrite the fake was asked to set.</summary>
+public sealed record FakeOverwriteChange(ChannelId Channel, Overwrite Overwrite, string Reason, OverwriteTarget Target);
+
 
 /// <summary>A reaction the fake was asked to remove.</summary>
 public sealed record FakeReactionRemoval(

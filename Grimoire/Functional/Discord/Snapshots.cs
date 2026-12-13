@@ -234,6 +234,35 @@ public sealed record GuildLayout(GuildId Guild, Seq<RoleSnapshot> Roles, Seq<Cha
     [Pure]
     public Option<ChannelLayout> Channel(ChannelId id) => this.Channels.Find(channel => channel.Channel.Id == id);
 
+    /// <summary>The layout with <paramref name="role" /> in it, replacing a role with the same id.</summary>
+    [Pure]
+    public GuildLayout WithRole(RoleSnapshot role) =>
+        this with
+        {
+            Roles = toSeq(this.Roles.Filter(held => held.Id != role.Id).Add(role)
+                .OrderBy(held => held.Position).ThenBy(held => held.Id.Value))
+        };
+
+    /// <summary>
+    ///     The layout with each written overwrite in place of the target's old one, or added, as Discord holds them
+    ///     after the writes. A write for a channel that isn't in the layout changes nothing.
+    /// </summary>
+    [Pure]
+    public GuildLayout Apply(Seq<(ChannelId Channel, OverwriteTarget Target, Overwrite Value)> written) =>
+        this with
+        {
+            Channels = this.Channels.Map(channel => written
+                .Filter(write => write.Channel == channel.Channel.Id)
+                .Fold(channel, (current, write) => current with
+                {
+                    Overwrites = current.Overwrites.Exists(entry => entry.Target == write.Target)
+                        ? current.Overwrites.Map(entry => entry.Target == write.Target
+                            ? new OverwriteSnapshot(write.Target, write.Value)
+                            : entry)
+                        : current.Overwrites.Add(new OverwriteSnapshot(write.Target, write.Value))
+                }))
+        };
+
     /// <summary>Which channels are synced with which category, worked out once for the whole layout.</summary>
     [Pure]
     public SyncGroups Groups() => SyncGroups.Of(this);

@@ -115,6 +115,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _threadLockEnforced;
     private readonly Counter<long> _spamCaught;
     private readonly Counter<long> _diagnosticsFindings;
+    private readonly Counter<long> _diagnosticsFixWrites;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -163,6 +164,8 @@ public sealed class GrimoireMetrics : IDisposable
             "Spam caught by the spam filter, tagged with what was done about it");
         this._diagnosticsFindings = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFindings, "{finding}",
             "Problems /Diagnostics Check found, tagged with their kind");
+        this._diagnosticsFixWrites = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFixWrites, "{write}",
+            "An overwrite /Diagnostics Fix wrote or meant to, by what it's for and what became of it.");
     }
 
     public Meter Meter { get; }
@@ -215,6 +218,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.ThreadLockEnforced => this._threadLockEnforced,
             Counter.SpamCaught => this._spamCaught,
             Counter.DiagnosticsFindings => this._diagnosticsFindings,
+            Counter.DiagnosticsFixWrites => this._diagnosticsFixWrites,
             _ => null
         };
         instrument?.Add(1, pairs);

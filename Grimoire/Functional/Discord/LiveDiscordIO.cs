@@ -153,17 +153,37 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     public IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel) =>
         this.Channel(channel).Map(found => toSeq(found.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
 
-    public IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason) =>
+    /// <summary>
+    ///     The channel, then the target through the guild's lookups, since DSharpPlus's overwrite calls take entities;
+    ///     then the overwrite. The cache sees the change only when Discord's channel update arrives.
+    /// </summary>
+    public IO<Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target, Overwrite overwrite,
+        string reason) =>
         from found in this.Guild(guild)
-        from target in this.Channel(channel)
-        from _ in Call(Operation(target, "Discord.SetEveryoneOverwrite", $"change the permissions of <#{channel.Value}>",
+        from place in this.Channel(channel)
+        from _ in Call(Operation(place, "Discord.SetOverwrite", $"change the permissions of <#{channel.Value}>",
                 $"<#{channel.Value}>", "Manage Roles"),
             async _ =>
             {
-                await target.AddOverwriteAsync(found.EveryoneRole, overwrite.Allowed, overwrite.Denied, reason);
+                await (target switch
+                {
+                    OverwriteTarget.Role(var role) => place.AddOverwriteAsync(await found.GetRoleAsync(role.Value),
+                        overwrite.Allowed, overwrite.Denied, reason),
+                    OverwriteTarget.Member(var member) => place.AddOverwriteAsync(
+                        await found.GetMemberAsync(member.Value), overwrite.Allowed, overwrite.Denied, reason),
+                    _ => throw new UnreachableException($"Unhandled overwrite target {target}.")
+                });
                 return unit;
             })
         select unit;
+
+    /// <summary>The role as Discord answered the create; the cache sees it only when the gateway event arrives.</summary>
+    public IO<RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions, string reason) =>
+        from found in this.Guild(guild)
+        from role in Call(new DiscordOperation("Discord.CreateRole", "create a role", "that server", guild,
+                BotPermission: "Manage Roles"),
+            _ => found.CreateRoleAsync(name, permissions, reason: reason))
+        select RoleSnapshot.From(guild, role);
 
     /// <summary>A reaction, message or channel that's already gone counts as removed.</summary>
     public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,

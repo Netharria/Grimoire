@@ -148,8 +148,11 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a
   moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3).
-  `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4), as are `SetEveryoneOverwrite` and
-  `DeleteReaction` (spec 3.5) and `EditMessage` (spec 3.6). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
+  `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4), as are `SetOverwrite` (a role's or a
+  member's, whole; `SetEveryoneOverwrite` is a helper over it) and `DeleteReaction` (spec 3.5, 3.8b) and `EditMessage`
+  (spec 3.6); `CreateRole` is never retried. Discord refuses a bot's overwrite that allows Manage Roles, or changes a
+  bit the bot doesn't hold in the server or the category, unless a person granted it Manage Permissions in the
+  channel, and any edit of a voice or stage channel without Connect there (`BotNeeds.CanWrite`, spec 3.8b section 0). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
   `PermissionsFor`. For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
   failure still fails). A whole guild's roles, channels and overwrites, with the bot, come from

@@ -494,16 +494,24 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     }
 
     /// <summary>
-    ///     Editing an overwrite needs Manage Roles and a channel the bot can see. Discord announces the new
-    ///     overwrites with <c>CHANNEL_UPDATE</c>, which is how the bot's cache learns them.
+    ///     Editing an overwrite is refused as Discord refuses it (<see cref="FakeGuild.OverwriteRefusal" />), with a
+    ///     403. Discord announces the new overwrites with <c>CHANNEL_UPDATE</c>, which is how the bot's cache learns
+    ///     them.
     /// </summary>
     private HttpResponseMessage SetOverwrite(ulong channelId, ulong targetId, RecordedRequest request)
     {
-        if (!this.Guild.BotHas(FakeGuild.ManageRolesPermission) || !this.Guild.BotCanView(channelId))
-            return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         var body = request.Json!;
-        this.Guild.SetOverwrite(channelId, targetId, body["type"]?.GetValue<int>() ?? 0,
-            ulong.Parse(body["allow"]?.ToString() ?? "0"), ulong.Parse(body["deny"]?.ToString() ?? "0"));
+        var allow = ulong.Parse(body["allow"]?.ToString() ?? "0");
+        var deny = ulong.Parse(body["deny"]?.ToString() ?? "0");
+        switch (this.Guild.OverwriteRefusal(channelId, targetId, allow, deny))
+        {
+            case 50001:
+                return Error(HttpStatusCode.Forbidden, 50001, "Missing Access");
+            case { } code:
+                return Error(HttpStatusCode.Forbidden, code, "Missing Permissions");
+        }
+
+        this.Guild.SetOverwrite(channelId, targetId, body["type"]?.GetValue<int>() ?? 0, allow, deny);
         if (this.Guild.Channels.FirstOrDefault(channel => channel.Id == channelId) is { } updated)
             this.Dispatch?.Invoke("CHANNEL_UPDATE", this.Guild.ChannelJson(updated));
         return new HttpResponseMessage(HttpStatusCode.NoContent);

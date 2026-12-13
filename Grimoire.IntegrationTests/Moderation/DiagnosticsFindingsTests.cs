@@ -13,8 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Diagnostics Check</c> gates and what the report says on a real guild cache, and the report that follows
-///     <c>/Mutes Create</c> and <c>/Mutes Refresh</c>. The analysis on plain snapshots is unit tested in
+///     <c>/Diagnostics Check</c> gates and what the report says on a real guild cache, and what <c>/Mutes Create</c>
+///     denies. The analysis on plain snapshots is unit tested in
 ///     <c>Features/Moderation/Diagnostics/</c>; these tests read the attached report, so the snapshot builder and the
 ///     cache are covered too.
 /// </summary>
@@ -275,7 +275,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     {
         await this.StartMutedGuildAsync(configureMuteRole: false);
         var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
-        await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup, TimeSpan.FromSeconds(15));
+        await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
+            request => request.Files.ContainsKey("diagnostics-fix.md"));
         var roleId = (await this.Settings.GetConfiguredMuteRole(new GuildId(this.Guild.Id), cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ToNullable()!.Value.Value;
 
         foreach (var channel in new[] { this.Guild.Voice, this.Guild.Stage })
@@ -295,68 +296,6 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
 
         Findings(report, MutesSection, this.Guild.Voice).ShouldNotBeEmpty();
         Findings(report, MutesSection, this.Guild.Stage).ShouldNotBeEmpty();
-    }
-
-    /// <summary>With no allow overwrites, the follow-up uses the new role and finds nothing wrong.</summary>
-    [Fact]
-    public async Task MutesCreate_FollowUp_UsesTheNewRole_AndFindsNoProblems()
-    {
-        await this.StartMutedGuildAsync(configureMuteRole: false);
-
-        var (embed, report) = await this.MutesFollowUpAsync("create");
-
-        report.ShouldNotContain("No mute role");
-        report.ShouldStartWith("# Server diagnostics\n\n## Moderation\nAdministrator roles (excluded): ");
-        report.ShouldContain("\n\nNo problems found.");
-        report.ShouldNotContain("may not work");
-        embed["description"]!.GetValue<string>().ShouldContain("\n\nNo problems found.");
-        this._bot.Rest.Unhandled.ShouldBeEmpty();
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>Refresh's follow-up reports a role allowed to speak, unless it is ignored.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MutesRefresh_FollowUp_ReportsAnAllowedRole_UnlessIgnored(bool ignored)
-    {
-        await this.StartMutedGuildAsync(guild =>
-            guild.SetOverwrite(guild.General.Id, guild.ModeratorRoleId, 0, SendMessages, 0));
-        if (ignored)
-            await this._bot.RunSlashCommandAndWaitAsync("diagnostics", this.Guild.Admin, SlashOption.Group("ignore",
-                SlashOption.Subcommand("add", SlashOption.MentionableRole("items_0", this.Guild.ModeratorRoleId))));
-
-        var (_, report) = await this.MutesFollowUpAsync("refresh");
-
-        if (ignored)
-        {
-            report.ShouldContain("Ignored roles: Moderator\n");
-            Findings(report, MutesSection, this.Guild.General).ShouldBeEmpty();
-            Findings(report, LocksSection, this.Guild.General).ShouldBeEmpty();
-        }
-        else
-        {
-            Findings(report, MutesSection, this.Guild.General)
-                .ShouldBe(["Roles can still post while muted: Moderator"]);
-            Findings(report, LocksSection, this.Guild.General)
-                .ShouldBe(["Roles can still post once these channels are locked: Moderator"]);
-        }
-    }
-
-    /// <summary>A channel Create couldn't set is named in the reply, then listed in the follow-up.</summary>
-    [Fact]
-    public async Task MutesCreate_FollowUp_ListsAChannelItCouldNotSet()
-    {
-        await this.StartMutedGuildAsync(guild => guild.BotPermissions = PlainBot | FakeGuild.ManageRolesPermission,
-            configureMuteRole: false);
-
-        var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
-        var report = (await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup, TimeSpan.FromSeconds(15))).Files[ReportFile];
-
-        this._bot.Rest.Requests.Where(interaction.IsOriginalResponseEdit).Last().Json!["embeds"]![0]!["description"]!
-            .GetValue<string>().ShouldEndWith($"was not able to set permissions for the following channels. {this.Guild.Private.Mention}");
-        Findings(report, MutesSection, this.Guild.Private).ShouldBe([MuteRoleNotDenied]);
-        Findings(report, MutesSection, this.Guild.General).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -395,13 +334,6 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
             request => request.Files.ContainsKey(ReportFile));
         return (reply, this._bot.Rest.Requests.Last(interaction.IsOriginalResponseEdit).Files[ReportFile]);
-    }
-
-    private async Task<(JsonNode Embed, string Report)> MutesFollowUpAsync(string subcommand)
-    {
-        var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand(subcommand));
-        var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup, TimeSpan.FromSeconds(15));
-        return (followUp.Json!["embeds"]![0]!, followUp.Files[ReportFile]);
     }
 
     /// <summary>

@@ -13,6 +13,7 @@ namespace Grimoire.Features.Moderation.Mute.Commands;
 public partial class MuteAdminCommands
 {
     [Command("Set")]
+    [RequireModuleEnabled(Module.Moderation)]
     [Description("Sets the role that is used for muting users.")]
     public async Task SetMuteRoleAsync(
         CommandContext ctx,
@@ -31,7 +32,7 @@ public partial class MuteAdminCommands
 
         await ctx.ReplyResultAsync(
             await this._settingsModule.SetMuteRole(guild.GetGuildId(), ctx.GetModeratorId(), role.GetRoleId()),
-            $"Will now use role {role.Mention} for muting users.",
+            $"Will now use role {role.Mention} for muting users. Run `/Diagnostics Fix` so it's denied in every channel.",
             () => this._guildLog.SendLogMessageAsync(new GuildLogTextMessage
             {
                 GuildId = guild.GetGuildId(),

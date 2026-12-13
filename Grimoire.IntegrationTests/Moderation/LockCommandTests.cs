@@ -187,11 +187,12 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     A voice lock without Connect is refused, naming it; after <c>/Mutes Refresh</c> gives the bot its Manage
-    ///     Roles overwrite there, it works.
+    ///     A voice lock without Connect is refused, naming it. Connect given in the channel alone isn't enough, as
+    ///     Discord lets the bot deny only what it holds in the server: the refusal asks for it in the server. Once a
+    ///     person gives the bot's role Manage Permissions there too, the lock works.
     /// </summary>
     [Fact]
-    public async Task Lock_OfAVoiceChannel_WithoutConnect_IsRefused_UntilMutesRefresh()
+    public async Task Lock_OfAVoiceChannel_WithoutConnect_IsRefused_UntilAPersonGrantsIt()
     {
         await this.RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission
                                        | AddReactions | SendTtsMessages | SendMessagesInThreads);
@@ -199,19 +200,21 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         (await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Description!
             .ShouldStartWith($"I can't lock or unlock {this.Guild.Voice.Mention}: I need **Connect** there.");
 
-        var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetMuteRole(new GuildId(this.Guild.Id),
-            new ModeratorId(this.Guild.Owner.Id), new RoleId(muteRoleId),
-            cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
-        await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "mutes", this.Guild.Owner,
-            SlashOption.Subcommand("refresh"));
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path == $"channels/{this.Guild.Voice.Id}/permissions/{this.Guild.Bot.Id}");
-        this.Guild.OverwriteOf(this.Guild.Voice.Id, this.Guild.Bot.Id)!.Value.Allow
-            .ShouldBe((ulong)LockPermissions.ToBits(BotOverwrite.Allows));
+        await this.GrantBotRoleInVoiceAsync(Connect);
+        (await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Description!
+            .ShouldContain("in Server Settings > Roles, which covers every channel");
 
+        await this.GrantBotRoleInVoiceAsync(Connect | FakeGuild.ManageRolesPermission);
         Author((await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Embed!).ShouldBe("Lock");
         this.EveryoneOverwrite(this.Guild.Voice).ShouldBe((0UL, VoiceLock));
+    }
+
+    /// <summary>A person's allow on the bot's role in the voice channel, which the bot's cache learns.</summary>
+    private async Task GrantBotRoleInVoiceAsync(ulong allow)
+    {
+        this.Guild.SetOverwrite(this.Guild.Voice.Id, this.Guild.BotRoleId, 0, allow, 0);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.Voice));
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
     }
 
     /// <summary>

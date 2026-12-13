@@ -75,7 +75,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.RunSlashCommandAndWaitAsync("unmute", this.Guild.Admin, SlashOption.User("user", this.Guild.User1));
 
         (await this._bot.RunSlashCommandAndWaitAsync("mutes", this.Guild.Admin, SlashOption.Subcommand("set", SlashOption.Role("role", roleB))))
-            .Description.ShouldBe($"Will now use role <@&{roleB}> for muting users.");
+            .Description.ShouldBe($"Will now use role <@&{roleB}> for muting users. Run `/Diagnostics Fix` so it's denied in every channel.");
         await this.MuteAsync(this.Guild.User1);
         await this._bot.Rest.WaitForRequestAsync(this.IsRoleGrant(this.Guild.User1, roleB));
         await this._bot.RunSlashCommandAndWaitAsync("unmute", this.Guild.Admin, SlashOption.User("user", this.Guild.User1));

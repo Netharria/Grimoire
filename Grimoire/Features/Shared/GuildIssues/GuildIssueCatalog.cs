@@ -108,12 +108,12 @@ public static class GuildIssueCatalog
     public static GuildIssue CannotEnforceThreadLock(GuildId guildId, ChannelId threadId)
         => new(guildId, $"lock.cannot-enforce:{threadId}",
             $"<#{threadId}> is locked, but I could not remove a post in it.",
-            "Give my role **Manage Messages** in that thread's channel. `/Mutes Refresh` gives me what locks need "
-            + "on every channel.");
+            "Give my role **Manage Messages** in that thread's channel. `/Diagnostics Fix` gives me what locks need "
+            + "wherever it can.");
 
     private const string ManageRolesFix =
         "Give my role **Manage Roles** in that channel (in the channel's settings it's called Manage Permissions). "
-        + "`/Mutes Refresh` gives me what locks need on every channel.";
+        + "`/Diagnostics Check` lists what else locks need there.";
 
     public static GuildIssue CannotUnmuteMember(GuildId guildId, UserId userId)
         => new(guildId, $"mute.cannot-unmute:{userId}",

@@ -145,10 +145,18 @@ public sealed class FixPlanTests
                 .ShouldBeEmpty($"seed {seed}");
             result.Channels.Filter(finding => blocked.Contains(finding.Channel.Id) && finding.Remedy is Remedy.Automatic)
                 .ShouldBeEmpty($"seed {seed}");
+            var groups = layout.Groups();
+            plan.Edits.Filter(edit =>
+                {
+                    var writable = BotNeeds.CanWriteAll(plan.CategoriesApplied(layout), groups.For(layout.Channel(edit.Channel.Id)
+                        .IfNone(() => throw new InvalidOperationException("A planned channel is in the layout."))));
+                    return (BotNeeds.Changed(edit.Before, edit.After) & ~writable) != DiscordPermissions.None;
+                })
+                .ShouldBeEmpty($"seed {seed}: every planned bit is writable");
         }
     }
 
-    private static GuildLayout Generated(Random random)
+    internal static GuildLayout Generated(Random random)
     {
         Seq<OverwriteSnapshot> pool =
         [
@@ -167,7 +175,8 @@ public sealed class FixPlanTests
         Seq<DiscordPermissions> bots =
         [
             Only(DiscordPermission.Administrator), Lockable, Lockable & ~Only(DiscordPermission.AddReactions),
-            Lockable & ~Only(DiscordPermission.ManageMessages), See | Only(DiscordPermission.ManageRoles)
+            Lockable & ~Only(DiscordPermission.ManageMessages), See | Only(DiscordPermission.ManageRoles),
+            Lockable & ~Only(DiscordPermission.SendTtsMessages, DiscordPermission.Connect)
         ];
 
         var categories = toSeq(Enumerable.Range(0, random.Next(3)).Select(index =>

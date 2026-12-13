@@ -1,8 +1,8 @@
 # 04 - Spam Filter and Diagnostics
 
 Scope: the spam filter (`SpamEvents`, `SpamTrackerModule`), `/SpamFilter` (Override, View), `/Diagnostics` (Check,
-Ignore Add/Remove/View), and the diagnostics follow-up report that `/Mutes Create` and `/Mutes Refresh` post. Area 02
-(MOD-79, MOD-86, MOD-87) only checks that the follow-up appears. This doc checks what it says.
+Ignore Add/Remove/View, Fix), and `/Mutes Create`, which runs Fix. Area 02 (MOD-79, MOD-82 to 87) covers the
+writes; this doc covers what Fix reports.
 
 Source: `Grimoire/Features/Moderation/SpamFilter/`, `Grimoire/Features/Moderation/Diagnostics/`,
 `Grimoire/Features/Moderation/Mute/Commands/MuteAdminCommands*.cs`,
@@ -13,7 +13,7 @@ Do the standard preflight from `00-environment.md` first. Also:
 
 - `/GeneralSettings ModLogChannel` set to `#modlog`.
 - Moderation and AntiSpam modules enabled (`/Modules Set`).
-- A mute role `@Muted` configured with `/Mutes Create` or `/Mutes Set`, and `/Mutes Refresh` run once.
+- A mute role `@Muted` configured with `/Mutes Create` or `/Mutes Set`, and `/Diagnostics Fix` run once.
 - Reset the DB first, so `user1` and `mod` have no mute sins from the last 24 hours. Spam mutes get longer with each
   mute sin in that window.
 - "Sins" are in `GrimoireDbContext`. `Mutes`, `SpamFilterOverrides` and `DiagnosticsIgnoredItems` are in
@@ -220,7 +220,7 @@ Run `/Diagnostics Check` as `admin` for each case, then undo the setup.
 | DIAG-23 | Bot lacks Manage Roles **[auto]** `ModerationDiagnosticsTests.Bot_without_manage_roles_is_reported_once_and_no_channel_bot_checks_run` | Check | "I don't have Manage Roles, so I can't mute, unmute or lock." *By hand:* "give my role Manage Roles." No role-position check and no per-channel bot checks | none |
 | DIAG-24 | Bot lacks Manage Roles and `@Muted` is above it | Check **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | Only the Manage Roles problem is shown | none |
 | DIAG-25 | Bot lacks Manage Channels | Check **[auto]** `DiagnosticsFindingsTests.Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone` | "I don't have Manage Channels, so `/Lock` refuses." *By hand:* "give my role Manage Channels." | none |
-| DIAG-26 | A new text channel `#fresh` made after `/Mutes Refresh` **[auto]** `ModerationDiagnosticsTests.Channel_without_a_mute_role_overwrite_is_reported_once` | Check | Embed "- 1 channel: the mute role doesn't stop muted members there. *Automatic*". File: "The mute role doesn't stop muted members posting (1 channel)", "Fix (automatic): run /Diagnostics Fix.", "#fresh" No per-role findings for that channel | none |
+| DIAG-26 | A new text channel `#fresh` made after `/Diagnostics Fix` **[auto]** `ModerationDiagnosticsTests.Channel_without_a_mute_role_overwrite_is_reported_once` | Check | Embed "- 1 channel: the mute role doesn't stop muted members there. *Automatic*". File: "The mute role doesn't stop muted members posting (1 channel)", "Fix (automatic): run /Diagnostics Fix.", "#fresh" No per-role findings for that channel | none |
 | DIAG-27 | `#fresh` but @everyone is denied Send Messages, Send in Threads, TTS and Add Reactions there **[auto]** `ModerationDiagnosticsTests.Channel_where_everyone_cannot_speak_needs_no_mute_overwrite` | Check | `#fresh` not listed under mutes; "What /Diagnostics Fix would change" counts it among the channels where muted members already can't post | none |
 | DIAG-28 | `mod` role has an allow Send Messages overwrite in `#general` **[auto]** `ModerationDiagnosticsTests.Role_with_an_allow_overwrite_is_reported_as_speaking_while_muted` and `Role_with_an_allow_overwrite_keeps_speaking_in_a_locked_channel` | Check | File: under "Roles can still post while muted" and "Roles can still post once these channels are locked", "Fix (by hand): remove the allow for those roles in the channel, or ignore the roles if that's intended." then "#general: mod" | none |
 | DIAG-29 | `mod` role has Send Messages at role level only, no overwrite **[auto]** `ModerationDiagnosticsTests.Channel_where_the_mute_role_is_denied_is_fine` | Check | Not reported: the lock's @everyone deny and the mute role's deny both win | none |
@@ -283,31 +283,33 @@ and a role Discord deletes is removed in a version by the bot, while Moderation 
 Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs` and
 `Grimoire.UnitTests/Features/Moderation/Diagnostics/DiagnosticsIgnoresTests.cs`.
 
-## G. The follow-up report from `/Mutes Create` and `/Mutes Refresh`
+## G. `/Diagnostics Fix` and `/Mutes Create`
 
-Gates: those of `/Mutes` (area 02). After setting the overwrites and replying, the command waits 2 seconds for the
-gateway to update the cache, then posts the same report as Check as a **public** follow-up message (a new message,
-not an edit). It uses the new or refreshed role and the guild's ignore list. If Discord refuses the follow-up, it is
-only logged as a warning, "Could not publish moderation diagnostics for guild <id>". There is no follow-up when the
-command stops early. Since spec 3.8 the follow-up is the "Server diagnostics" report of section E, through a bridge,
-until 3.8b replaces Refresh with `/Diagnostics Fix` and has Create run it.
+Gates: Fix is `/Diagnostics`' (Manage Guild) and the Moderation module; Create is `/Mutes`' (Manage Guild, the bot's
+Manage Roles) and the Moderation module. Both reply **privately** with progress (steps 1 to 3) and the file
+`diagnostics-fix.md`; as text they only react 🔒. Fix checks again from what it wrote, with no wait and no second read
+of the server, so DIAG-89's race is gone. Create runs Fix with the new role at once, with no follow-up message. The
+bot may write only what Discord lets it (spec 3.8b section 0): a bit it doesn't hold in the server is left out and
+reported as "Permissions my role is missing".
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| DIAG-80 | No mute role set | `admin` runs `/Mutes Create` **[auto]** `DiagnosticsTests.MutesCreate_FollowsUpWithTheReport`, `MuteAdminTests.Create_MakesTheRole_SavesIt_DeniesEachChannel_AndFollowsUpWithDiagnostics` | After "Successfully created role @Muted and set permissions for channels", about 2 s later a separate public message: "Moderation diagnostics" embed and `moderation-diagnostics.txt` | none beyond MOD-79 |
-| DIAG-81 | DIAG-80 done, no allow overwrites | Read the follow-up **[auto]** `DiagnosticsFindingsTests.MutesCreate_FollowUp_UsesTheNewRole_AndFindsNoProblems` | Green "No problems found." (after any Administrator line). No "No mute role" problem, so the new role was used | none |
-| DIAG-82 | `mod` has an allow Send Messages overwrite in `#general` | `/Mutes Refresh` **[auto]** `DiagnosticsFindingsTests.MutesRefresh_FollowUp_ReportsAnAllowedRole_UnlessIgnored` | Follow-up reports `mod` for `#general` under mutes and locks (as DIAG-28) | none |
-| DIAG-83 | As DIAG-82, `@mod` ignored | `/Mutes Refresh` **[auto]** `DiagnosticsFindingsTests.MutesRefresh_FollowUp_ReportsAnAllowedRole_UnlessIgnored` | Follow-up leaves `mod` out and lists "Ignored roles (excluded on request): mod" | none |
-| DIAG-84 | Bot can't see `#private` | `/Mutes Create` **[auto]** `DiagnosticsFindingsTests.MutesCreate_FollowUp_ListsAChannelItCouldNotSet` | The yellow "...was not able to set permissions for the following channels. #private" message, then the follow-up lists `#private` with "The mute role does not deny the needed permissions here..." | none |
-| DIAG-85 | Mute role configured and present | `/Mutes Create` | Ephemeral "@Muted is already the mute role. Use /Mutes Refresh to update its permissions." and no follow-up | none |
-| DIAG-86 | No mute role set | `/Mutes Refresh` | "No mute role is configured." and no follow-up | none |
-| DIAG-87 | Configured role deleted in Discord | `/Mutes Refresh` | "Could not find configured mute role." and no follow-up | none |
-| DIAG-88 | Settings DB unreachable when saving | `/Mutes Create` | Error "Created @Muted, but couldn't save it as the mute role: ... Use /Mutes Set to try again." and no follow-up (`SettingSaveFailureTests.MutesCreate_WhenTheRoleCannotBeSaved_SaysSo_AndStops`) | none |
-| DIAG-89 | A guild with 50+ channels | `/Mutes Refresh`, then compare with `/Diagnostics Check` run 10 s later | Same findings. If the follow-up lists channels as not denied that Check doesn't, the 2 s wait was too short for the gateway; record it | none |
-| DIAG-90 | `/Mutes Refresh` run in `#general` | Compare visibility with `/Diagnostics Check` | The follow-up is public, Check is ephemeral. Note whether a public report is wanted | none |
+| DIAG-80 | Mute role set, no overwrites | `admin` runs `/Diagnostics Fix` **[auto]** `DiagnosticsFixTests.Fix_DeniesTheMuteRole_AndGivesTheBotItsOverwrite_ThenReportsPrivately` | Private "Diagnostics fix" reply: steps 1 to 3, then "**Fixed n of n problems.** I updated N channels…" with the file | `#modlog` "admin ran `/Diagnostics Fix`: updated N channels so mutes and locks keep working." |
+| DIAG-81 | No mute role set | `/Mutes Create` **[auto]** `CreateMuteRoleTests.The_fix_uses_the_new_role_though_the_layout_doesnt_hold_it_yet` | "Created @Muted and saved it as the mute role." and Fix's summary; nothing left to fix | as MOD-79 |
+| DIAG-82 | `mod` has an allow Send Messages overwrite in `#general` | `/Diagnostics Fix` **[auto]** `DiagnosticsFixTests.Fix_LeavesARoleAllowInPlace_AndListsItByHand` | The allow stays; the file lists it under "Still to do" | none |
+| DIAG-83 | As DIAG-82, `@mod` ignored | `/Diagnostics Fix` | Nothing listed for `mod` | none |
+| DIAG-84 | Bot can't see `#private` | `/Mutes Create` **[auto]** `MuteAdminTests.Create_ListsAChannelTheBotCannotSee_AsAHandFix` | `#private` isn't written and is listed as a fix by hand | none |
+| DIAG-85 | Mute role configured and present | `/Mutes Create` **[auto]** `CreateMuteRoleTests.A_present_mute_role_is_refused_with_nothing_created` | Red "@Muted is already the mute role. Run `/Diagnostics Fix` to update its permissions, or `/Mutes Set` to choose another." | none |
+| DIAG-86 | A category with synced channels | `/Diagnostics Fix` **[auto]** `DiagnosticsFixTests.Fix_ChangesACategoryAndItsSyncedChannelsAlike_SoTheyStaySynced` | The category first, then each synced channel, the same values; none is unsynced | none |
+| DIAG-87 | The category's write is refused | `/Diagnostics Fix` **[auto]** `ApplyFixTests.A_refused_category_stops_its_group_so_the_rest_stay_synced` | Its synced channels aren't tried; the file says why | none |
+| DIAG-88 | Settings DB unreachable when saving | `/Mutes Create` **[auto]** `CreateMuteRoleTests.A_failed_save_says_so_with_no_log_and_no_writes` (a refused insert, not an outage, gives the generic reply: `SettingSaveFailureTests.MutesCreate_WhenTheDatabaseRefusesTheSave_FailsAndStops`) | Yellow "I made @Muted but couldn't save it as the mute role. Run `/Mutes Set` with it to try again." No writes | none |
+| DIAG-89 | Discord stops answering mid-run | `/Diagnostics Fix` **[auto]** `ApplyFixTests.An_outage_stops_the_run_and_the_rest_is_not_tried` | "Discord stopped answering after I'd updated x of y channels. Run `/Diagnostics Fix` again later." | none |
+| DIAG-90 | A channel deleted during the run | `/Diagnostics Fix` **[auto]** `ApplyFixTests.A_gone_channel_is_listed_as_gone_not_failed` | Listed as gone, not as a failure | none |
+| DIAG-91 | The bot's role lacks Send Text-to-Speech Messages | `/Diagnostics Fix` **[auto]** `DiagnosticsFixTests.Fix_LeavesOutABitTheBotDoesntHold_AndAsksForItInTheServer` | The deny is written without that bit; "Permissions my role is missing" names it and its channels | none |
+| DIAG-92 | Real Discord: the bot isn't an Administrator | Section 2.6's R-1 to R-8 of spec 3.8b **[manual]** | As spec 3.8b section 11.1 records | none |
 
-Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsTests.cs` and `MuteAdminTests.cs` (DIAG-80, 85 to 88
-via MOD-83 to MOD-85). The report contents in a follow-up are not checked by any test.
+Automated in `Grimoire.IntegrationTests/Moderation/DiagnosticsFixTests.cs`, `MuteAdminTests.cs` and the unit tests in
+`Grimoire.UnitTests/Features/Moderation/Diagnostics/` (`ApplyFixTests.cs`, `FixStepsTests.cs`, `BotNeedsTests.cs`).
 
 ---
 

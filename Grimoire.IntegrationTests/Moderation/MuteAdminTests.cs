@@ -15,13 +15,13 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Mutes</c> View, Set, Create and Refresh. After a public defer, each progress reply edits the same original
-///     response, so tests read the sequence of edits. The diagnostics follow-up's contents are in
-///     <c>DiagnosticsFindingsTests</c>.
+///     <c>/Mutes</c> View, Set and Create. Create replies privately once, with Fix's report; Fix itself is in
+///     <c>DiagnosticsFixTests</c>.
 /// </summary>
 [Collection("Test collection")]
 public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
+    private const string FixFile = "diagnostics-fix.md";
     private const string PermissionError = "You do not have the required permissions to use this command.";
     private const ulong SendMessages = 1UL << 11;
     private const ulong SendTtsMessages = 1UL << 12;
@@ -29,7 +29,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     private const ulong SendMessagesInThreads = 1UL << 38;
     private const ulong Connect = 1UL << 20;
     private const ulong Speak = 1UL << 21;
-    private const ulong AttachFiles = 1UL << 15;
     private const ulong TextLock = SendMessages | SendMessagesInThreads | SendTtsMessages | AddReactions;
     private const ulong VoiceMute = Connect | Speak | SendMessages | SendTtsMessages | AddReactions;
 
@@ -171,7 +170,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         var reply = await this._bot.RunSlashCommandAndWaitAsync("mutes", this.Guild.Admin,
             SlashOption.Subcommand("set", SlashOption.Role("role", roleId)));
 
-        reply.Description.ShouldBe($"Will now use role <@&{roleId}> for muting users.");
+        reply.Description.ShouldBe($"Will now use role <@&{roleId}> for muting users. Run `/Diagnostics Fix` so it's denied in every channel.");
         (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBe(new RoleId(roleId));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
             == $"{this.Guild.Admin.MemberMention} updated the mute role to <@&{roleId}>");
@@ -214,40 +213,42 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             .ShouldBe(0);
     }
 
-    /// <summary>The role, the setting, the overwrites on each channel type, the log and diagnostics.</summary>
+    /// <summary>
+    ///     The role, created with no permissions, the setting, the overwrites on each channel type, the log, and one
+    ///     private reply with Fix's report.
+    /// </summary>
     [Fact]
-    public async Task Create_MakesTheRole_SavesIt_DeniesEachChannel_AndFollowsUpWithDiagnostics()
+    public async Task Create_MakesTheRole_SavesIt_DeniesEachChannel_AndReplies()
     {
         var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Path.Contains($"/{interaction.Token}", StringComparison.Ordinal)
-                                                            && request.Method == HttpMethod.Post && request.Path.StartsWith("webhooks/", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(15));
+        var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
+            request => request.Files.ContainsKey(FixFile));
         var roleId = (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ToNullable()!.Value.Value;
-        var bot = $"<@{this.Guild.Bot.Id}>";
 
-        this.EditsOf(interaction).ShouldBe([
-            $"Role <@&{roleId}> is created. Now Saving role to {bot} configuration.",
-            $"Role <@&{roleId}> is saved in {bot} configuration. Now setting role permissions",
-            $"Successfully created role <@&{roleId}> and set permissions for channels"
-        ]);
-        this._bot.Rest.Requests.Single(request => request.Method == HttpMethod.Post && request.Path.EndsWith("/roles", StringComparison.Ordinal))
-            .Json!["name"]!.GetValue<string>().ShouldBe("Muted");
+        reply.IsEphemeral.ShouldBeTrue();
+        reply.Embed!["title"]!.GetValue<string>().ShouldBe("Mute role");
+        reply.Description.ShouldStartWith($"Created <@&{roleId}> and saved it as the mute role.\n\nI updated ");
+        var created = this._bot.Rest.Requests.Single(request => request.Method == HttpMethod.Post && request.Path.EndsWith("/roles", StringComparison.Ordinal)).Json!;
+        created["name"]!.GetValue<string>().ShouldBe("Muted");
+        (created["permissions"]?.ToString() ?? "0").ShouldBe("0");
+        this._bot.Rest.Requests.Any(interaction.IsFollowup).ShouldBeFalse();
 
         foreach (var channel in new[] { this.Guild.General, this.Guild.ModLog, this.Guild.Forum, this.Guild.Private, this.Guild.Category })
-            this.Guild.OverwriteOf(channel.Id, roleId).ShouldBe((0UL, TextLock), channel.Name);
+            ((this.Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & TextLock).ShouldBe(TextLock, channel.Name);
         foreach (var channel in new[] { this.Guild.Voice, this.Guild.Stage })
-            this.Guild.OverwriteOf(channel.Id, roleId).ShouldBe((0UL, VoiceMute), channel.Name);
-        this.Guild.OverwriteOf(this.Guild.Announcements.Id, roleId).ShouldBeNull("announcement channels are skipped");
+            ((this.Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & VoiceMute).ShouldBe(VoiceMute, channel.Name);
         this.Guild.OverwriteOf(this.Guild.PublicThread.Id, roleId).ShouldBeNull("threads inherit from their parent");
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-            == $"{this.Guild.Admin.MemberMention} created <@&{roleId}> to use as a mute role.");
+            == $"<@{this.Guild.Admin.Id}> created <@&{roleId}> to use as the mute role.");
+        this._bot.Rest.Unhandled.ShouldBeEmpty();
+        this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>A channel the bot can't see is listed, without failing the whole command.</summary>
+    /// <summary>A channel the bot can't see isn't written; the report lists it as a fix by hand.</summary>
     [Fact]
-    public async Task Create_ListsChannelsItCouldNotSet()
+    public async Task Create_ListsAChannelTheBotCannotSee_AsAHandFix()
     {
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
@@ -256,82 +257,36 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         await this._bot.ConfigureModerationAsync();
         var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
 
-        var edits = await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.EditsOf(interaction)), found => found.Count >= 3);
+        await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request => request.Files.ContainsKey(FixFile));
 
-        edits[^1].ShouldContain(this.Guild.Private.Mention);
+        var report = this._bot.Rest.Requests.Last(interaction.IsOriginalResponseEdit).Files[FixFile];
+        report.ShouldContain($"#{this.Guild.Private.Name}");
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
+                                                            && request.Path.StartsWith($"channels/{this.Guild.Private.Id}/permissions/", StringComparison.Ordinal));
         (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsSome.ShouldBeTrue();
     }
 
-    /// <summary>A second Create keeps the configured role and points at Refresh.</summary>
+    /// <summary>A second Create keeps the configured role, creates nothing, and points at Fix.</summary>
     [Fact]
-    public async Task Create_WithARoleAlreadyConfigured_KeepsItAndSaysToRefresh()
+    public async Task Create_WithARoleAlreadyConfigured_KeepsItAndPointsAtFix()
     {
-        await this.CreateAndWaitAsync();
-        var first = (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ToNullable()!.Value;
+        var roleId = this._bot.Rest.CreateRole("Muted");
+        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(roleId), TestContext.Current.CancellationToken)).ShouldBeSaved();
         var rolesCreated = this.RolesCreated();
 
-        var reply = await this.MutesAsync(this.Guild.Admin, "create");
+        var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
+        var refusal = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup, TimeSpan.FromSeconds(15));
 
-        reply.Description.ShouldBe($"<@&{first}> is already the mute role. Use /Mutes Refresh to update its permissions.");
-        (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBe(first);
+        refusal.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe($"<@&{roleId}> is already the mute role. Run `/Diagnostics Fix` to update its permissions, or `/Mutes Set` to choose another.");
+        (await this.Settings.GetConfiguredMuteRole(this.GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBe(new RoleId(roleId));
         this.RolesCreated().ShouldBe(rolesCreated);
     }
 
     private int RolesCreated()
         => this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path.EndsWith("/roles", StringComparison.Ordinal));
 
-    [Theory]
-    [InlineData(false, "No mute role is configured.")]
-    [InlineData(true, "Could not find configured mute role.")]
-    public async Task Refresh_WithoutAUsableRole_SaysWhy(bool configureThenDelete, string expected)
-    {
-        if (configureThenDelete)
-        {
-            var roleId = this._bot.Rest.CreateRole("Muted");
-            (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(roleId), TestContext.Current.CancellationToken)).ShouldBeSaved();
-            this._bot.Rest.DeleteRole(roleId);
-            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-        }
-
-        (await this.MutesAsync(this.Guild.Admin, "refresh")).Description.ShouldBe(expected);
-    }
-
-    /// <summary>Refresh fixes an existing overwrite, keeps unrelated bits, and covers new channels.</summary>
-    [Fact]
-    public async Task Refresh_FixesExistingOverwrites_AndKeepsUnrelatedBits()
-    {
-        var roleId = this._bot.Rest.CreateRole("Muted");
-        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(roleId), TestContext.Current.CancellationToken)).ShouldBeSaved();
-        this.Guild.SetOverwrite(this.Guild.General.Id, roleId, 0, SendMessages | AttachFiles, 0);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
-        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-
-        var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("refresh"));
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                            && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(15));
-
-        this.Guild.OverwriteOf(this.Guild.General.Id, roleId).ShouldBe((AttachFiles, TextLock));
-        this.Guild.OverwriteOf(this.Guild.ModLog.Id, roleId).ShouldBe((0UL, TextLock));
-        this.EditsOf(interaction)[0].ShouldBe($"Refreshing permissions for <@&{roleId}> role.");
-        this.EditsOf(interaction)[^1].ShouldBe($"Successfully refreshed permissions for <@&{roleId}> role.");
-    }
-
     private Task<FakeReply> MutesAsync(FakeUser user, string subcommand)
         => this._bot.RunSlashCommandAndWaitAsync("mutes", user, SlashOption.Subcommand(subcommand));
-
-    private async Task CreateAndWaitAsync()
-    {
-        var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                            && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(15));
-    }
-
-    /// <summary>The descriptions of every edit to the interaction's original response, in order.</summary>
-    private List<string> EditsOf(FakeInteraction interaction)
-        => [.. this._bot.Rest.Requests.Where(interaction.IsOriginalResponseEdit)
-            .Select(request => request.Json?["embeds"]?[0]?["description"]?.GetValue<string>() ?? "")];
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();

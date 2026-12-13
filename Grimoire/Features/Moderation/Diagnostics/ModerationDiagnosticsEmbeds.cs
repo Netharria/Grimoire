@@ -31,10 +31,11 @@ public static class ModerationDiagnosticsEmbeds
     public static DiagnosticsSection Section(DiagnosticsResult result, FixPlan plan, TextStyle style)
     {
         return new DiagnosticsSection(Settings.Enums.Module.Moderation, result.Problems, result.Automatic,
-            result.Setup.Map(DiagnosticsTelemetry.KindOf)
+            result.Setup.Map(finding => DiagnosticsTelemetry.KindOf(finding.Kind))
             + result.Channels.Map(finding => DiagnosticsTelemetry.KindOf(finding.Kind)),
             Summary(result, style),
-            IssueSection(result, Affects.Mutes, style) + IssueSection(result, Affects.Locks, style)
+            ServerSection(result, style) + IssueSection(result, Affects.Mutes, style)
+            + IssueSection(result, Affects.Locks, style)
             + PlanSection(result, plan, style) + BlockedSection(plan, style))
         {
             FixChanges = Changes(result, plan),
@@ -47,18 +48,79 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     public static (string Problem, string Fix) Describe(GuildFinding finding, TextStyle style) => finding switch
     {
-        GuildFinding.MuteRoleNotConfigured => ("No mute role is set.",
+        GuildFinding.MuteRoleNotConfigured _ => ("No mute role is set.",
             $"run {style.Code("/Mutes Create")} to make one, or {style.Code("/Mutes Set")} to choose an existing role."),
-        GuildFinding.MuteRoleMissing => ("The mute role no longer exists.",
+        GuildFinding.MuteRoleMissing _ => ("The mute role no longer exists.",
             $"run {style.Code("/Mutes Create")} to make a new one, or {style.Code("/Mutes Set")} to choose another role."),
-        GuildFinding.BotMissingManageRoles => ("I don't have Manage Roles, so I can't mute, unmute or lock.",
+        GuildFinding.BotMissingManageRoles _ => ("I don't have Manage Roles, so I can't mute, unmute or lock.",
             "give my role Manage Roles."),
-        GuildFinding.MuteRoleAboveBot => ("The mute role is at or above my highest role, so I can't give it.",
+        GuildFinding.MuteRoleAboveBot _ => ("The mute role is at or above my highest role, so I can't give it.",
             "in Server Settings > Roles, drag my role above it."),
-        GuildFinding.BotMissingManageChannels => ($"I don't have Manage Channels, so {style.Code("/Lock")} refuses.",
+        GuildFinding.BotMissingManageChannels _ => ($"I don't have Manage Channels, so {style.Code("/Lock")} refuses.",
             "give my role Manage Channels."),
+        GuildFinding.BotMissingServerPermissions(var missing) => (MissingProblem(missing, style),
+            $"give my role {(missing.Count == 1 ? "that permission" : "those permissions")} in Server Settings > Roles, "
+            + $"which covers every channel; or give my role {style.Bold("Manage Permissions")} in each of those channels' "
+            + "permissions."),
         _ => throw new UnreachableException($"Unhandled setup finding {finding}.")
     };
+
+    /// <summary>
+    ///     "My role is missing **Connect** and **Speak** (4 voice channels) and **Send Text-to-Speech Messages** (30
+    ///     channels), so I can't deny them to muted members or in locked channels there.": permissions that want the same
+    ///     channels share their count. When one of them is never denied (Manage Messages, Embed Links), the reason is
+    ///     that mutes and locks can't fully work there.
+    /// </summary>
+    [Pure]
+    public static string MissingProblem(Seq<MissingPermission> missing, TextStyle style)
+    {
+        var parts = toSeq(missing.GroupBy(entry => string.Join(',', entry.Channels.Map(channel => channel.Id.Value)))
+            .Select(group => toSeq(group))
+            .Select(group => $"{And(group.Map(entry => style.Bold(LockPermissions.NameOf(entry.Permission))))} "
+                             + $"({ChannelCount(group.Head.Map(entry => entry.Channels).IfNone([]))})"));
+        var them = missing.Count == 1 ? "it" : "them";
+        var denied = missing.ForAll(entry =>
+            LockPermissions.SetFor(DiscordChannelType.Category).HasPermission(entry.Permission));
+        return denied
+            ? $"My role is missing {And(parts)}, so I can't deny {them} to muted members or in locked channels there."
+            : $"My role is missing {And(parts)}, so mutes and locks can't fully work there.";
+    }
+
+    /// <summary>"4 voice channels" when every one is a voice or stage channel, else "30 channels".</summary>
+    [Pure]
+    private static string ChannelCount(Seq<ChannelSnapshot> channels) =>
+        DiagnosticsEmbeds.Count(channels.Count,
+            channels.ForAll(channel => BotNeeds.IsVoice(channel.Type)) ? "voice channel" : "channel");
+
+    /// <summary>"a", "a and b", "a, b and c".</summary>
+    [Pure]
+    private static string And(Seq<string> items) =>
+        items.Count <= 1
+            ? string.Concat(items)
+            : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[items.Count - 1];
+
+    /// <summary>The attached report's list of each permission the bot's role lacks, with the channels that want it.</summary>
+    [Pure]
+    private static string ServerSection(DiagnosticsResult result, TextStyle style)
+    {
+        var missing = result.Setup.Choose(finding => finding is GuildFinding.BotMissingServerPermissions(var entries)
+            ? Some(entries)
+            : None).Bind(entries => entries);
+        if (missing.IsEmpty)
+            return string.Empty;
+
+        var text = new StringBuilder(DiagnosticsEmbeds.Heading("Permissions my role is missing"));
+        text.Append($"{style.Italic("Fix (by hand):")} give my role these permissions in Server Settings > Roles, which "
+                    + $"covers every channel; or give my role {style.Bold("Manage Permissions")} in each channel's "
+                    + "permissions.\n\n");
+        foreach (var entry in missing)
+        {
+            text.Append($"{style.Bold(LockPermissions.NameOf(entry.Permission))} ({ChannelCount(entry.Channels)})\n\n");
+            text.Append(MarkdownText.Table(entry.Channels.Map(channel => Named(channel, style)), 3)).Append('\n');
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>The section's summary: the roles left out, then no problems, or the setup problems and one line per kind.</summary>
     [Pure]
@@ -225,6 +287,7 @@ public static class ModerationDiagnosticsEmbeds
     {
         Remedy.Automatic => "automatic",
         Remedy.GrantIn(_, var permission) => $"grant {permission}",
+        Remedy.GrantInServer(_, var permission) => $"server {permission}",
         Remedy.AllowOrIgnore => "allow",
         _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
     };
@@ -235,6 +298,10 @@ public static class ModerationDiagnosticsEmbeds
     {
         Remedy.Automatic => $"{style.Italic("Fix (automatic):")} run {style.Code("/Diagnostics Fix")}.",
         Remedy.GrantIn(_, var permission) => $"{style.Italic("Fix (by hand):")} {Grant(permission)}.",
+        Remedy.GrantInServer(_, var permission) =>
+            $"{style.Italic("Fix (by hand):")} give my role {style.Bold(LockPermissions.NameOf(permission))} in Server "
+            + $"Settings > Roles, which covers every channel; or give my role {style.Bold("Manage Permissions")} in the "
+            + "channel's permissions.",
         Remedy.AllowOrIgnore => kind is FindingKind.MembersLeakWhenMuted or FindingKind.MembersLeakWhenLocked
             ? $"{style.Italic("Fix (by hand):")} remove their overwrite in the channel, or ignore them."
             : $"{style.Italic("Fix (by hand):")} remove the allow for those roles in the channel, or ignore the roles if "
@@ -266,6 +333,7 @@ public static class ModerationDiagnosticsEmbeds
         var fixedAt = finding.Remedy switch
         {
             Remedy.GrantIn(var where, _) => Some(where),
+            Remedy.GrantInServer(var where, _) => Some(where),
             Remedy.AllowOrIgnore(var where) => Some(where),
             _ => Option<ChannelId>.None
         };
@@ -346,7 +414,8 @@ public static class ModerationDiagnosticsEmbeds
         return text.ToString();
     }
 
+    /// <summary>The channel as the report names it, a category marked as one.</summary>
     [Pure]
-    private static string Named(ChannelSnapshot channel, TextStyle style) =>
+    public static string Named(ChannelSnapshot channel, TextStyle style) =>
         style.Channel(channel.Id) + (channel.Type is DiscordChannelType.Category ? " (category)" : string.Empty);
 }

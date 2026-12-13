@@ -165,7 +165,8 @@ public sealed class BotLacksTests
     private static readonly LockTarget _voiceTarget = LockTarget.Of(Voice).ShouldSucceed();
     private static readonly LockTarget _threadTarget = LockTarget.Of(ThreadChannel).ShouldSucceed();
 
-    private static readonly DiscordPermissions _seeing = new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
+    private static readonly DiscordPermissions _seeing =
+        new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles, DiscordPermission.Connect);
     private static readonly DiscordPermissions _noConnect = TextSet | DiscordPermission.Speak;
 
     [Fact]
@@ -180,8 +181,30 @@ public sealed class BotLacksTests
 
     [Fact]
     public void WithoutManageRolesThere_IsManageRoles() =>
-        LockPermissions.BotLacks(_voiceTarget, new DiscordPermissions(DiscordPermission.ViewChannel), VoiceSet, None,
+        LockPermissions.BotLacks(_voiceTarget,
+            new DiscordPermissions(DiscordPermission.ViewChannel, DiscordPermission.Connect), VoiceSet, None,
             DiscordPermissions.None).ShouldBe(DiscordPermission.ManageRoles);
+
+    /// <summary>Discord answers 50001 for any edit of a voice channel without Connect there.</summary>
+    [Fact]
+    public void AVoiceChannelWithoutConnectThere_IsConnect_BeforeManageRoles() =>
+        LockPermissions.BotLacks(_voiceTarget, new DiscordPermissions(DiscordPermission.ViewChannel), VoiceSet, None,
+            new DiscordPermissions(DiscordPermission.ManageRoles)).ShouldBe(DiscordPermission.Connect);
+
+    [Fact]
+    public void ALockBitIsAServerGrant_ButConnectMissingThereIsTheChannels()
+    {
+        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Speak, _seeing)
+            .ShouldBe(new Remedy.GrantInServer(VoiceId, DiscordPermission.Speak));
+        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Connect, _seeing)
+            .ShouldBe(new Remedy.GrantInServer(VoiceId, DiscordPermission.Connect));
+        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Connect,
+                new DiscordPermissions(DiscordPermission.ViewChannel))
+            .ShouldBe(new Remedy.GrantIn(VoiceId, DiscordPermission.Connect));
+        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.ManageRoles,
+                new DiscordPermissions(DiscordPermission.ViewChannel, DiscordPermission.Connect))
+            .ShouldBe(new Remedy.GrantIn(VoiceId, DiscordPermission.ManageRoles));
+    }
 
     /// <summary>Discord: only permissions the bot has in the guild can be denied.</summary>
     [Fact]
@@ -199,7 +222,7 @@ public sealed class BotLacksTests
         LockPermissions.BotLacks(_voiceTarget, _seeing, _noConnect, Some(new DiscordPermissions(DiscordPermission.Connect)),
             DiscordPermissions.None).ShouldBe(None);
 
-    /// <summary>Discord's exception: a Manage Roles overwrite for the bot in the channel (what /Mutes Refresh sets).</summary>
+    /// <summary>Discord's exception: a Manage Roles overwrite for the bot in the channel (which only a person can give it).</summary>
     [Fact]
     public void AManageRolesOverwrite_IsEnough() =>
         LockPermissions.BotLacks(_voiceTarget, _seeing, DiscordPermissions.None, None,
@@ -490,14 +513,14 @@ public sealed class OverwritesTests
     }
 }
 
-/// <summary>The overwrite /Mutes Refresh gives the bot.</summary>
+/// <summary>The overwrite /Diagnostics Fix gives the bot.</summary>
 public sealed class BotOverwriteTests
 {
     [Fact]
     public void TheSet_IsWhatLocksAndMutesNeed() =>
-        BotOverwrite.Allows.ShouldBe(new DiscordPermissions(DiscordPermission.ManageRoles,
-            DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
-            DiscordPermission.AddReactions, DiscordPermission.ManageMessages));
+        BotOverwrite.Allows.ShouldBe(new DiscordPermissions(DiscordPermission.ViewChannel,
+            DiscordPermission.SendMessages, DiscordPermission.EmbedLinks, DiscordPermission.AddReactions,
+            DiscordPermission.ManageMessages));
 
     [Fact]
     public void Merge_AddsOnlyTheAllows_AndKeepsEverythingElse()
@@ -510,11 +533,11 @@ public sealed class BotOverwriteTests
     }
 
     [Fact]
-    public void AnOverwriteThatAlreadyAllowsIt_IsSet()
+    public void Merge_KeepsAManageRolesAllowAPersonGave()
     {
-        BotOverwrite.IsSet(new Overwrite(BotOverwrite.Allows | DiscordPermission.Connect, DiscordPermissions.None))
-            .ShouldBeTrue();
-        BotOverwrite.IsSet(Overwrite.None).ShouldBeFalse();
+        var granted = new Overwrite(new DiscordPermissions(DiscordPermission.ManageRoles), DiscordPermissions.None);
+
+        BotOverwrite.Merge(granted).Allowed.HasPermission(DiscordPermission.ManageRoles).ShouldBeTrue();
     }
 }
 

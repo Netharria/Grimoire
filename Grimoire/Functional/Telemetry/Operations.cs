@@ -201,7 +201,13 @@ public enum Counter
     /// <summary>
     ///     <c>grimoire.moderation.diagnostics.findings</c>: a problem <c>/Diagnostics Check</c> found, by its kind.
     /// </summary>
-    DiagnosticsFindings
+    DiagnosticsFindings,
+
+    /// <summary>
+    ///     <c>grimoire.moderation.diagnostics.fix.writes</c>: an overwrite <c>/Diagnostics Fix</c> wrote or meant to,
+    ///     by its kind and outcome.
+    /// </summary>
+    DiagnosticsFixWrites
 }
 
 /// <summary>
@@ -278,6 +284,17 @@ public static class TelemetryNames
     public const string DiagnosticsByHand = "grimoire.diagnostics.by_hand";
     public const string DiagnosticsFixChannels = "grimoire.diagnostics.fix_channels";
     public const string DiagnosticsKind = "grimoire.diagnostics.kind";
+    public const string DiagnosticsFixSteps = "grimoire.diagnostics.fix.steps";
+    public const string DiagnosticsFixDone = "grimoire.diagnostics.fix.done";
+    public const string DiagnosticsFixFailed = "grimoire.diagnostics.fix.failed";
+    public const string DiagnosticsFixNotTried = "grimoire.diagnostics.fix.not_tried";
+    public const string DiagnosticsFixBlocked = "grimoire.diagnostics.fix.blocked";
+    public const string DiagnosticsFixStopped = "grimoire.diagnostics.fix.stopped";
+    public const string DiagnosticsProblemsBefore = "grimoire.diagnostics.problems_before";
+    public const string DiagnosticsProblemsAfter = "grimoire.diagnostics.problems_after";
+    public const string DiagnosticsFixKind = "grimoire.diagnostics.fix.kind";
+    public const string DiagnosticsFixOutcome = "grimoire.diagnostics.fix.outcome";
+    public const string MutesCreateSaved = "grimoire.mutes.create.saved";
     public const string ProgressStep = "grimoire.progress.step";
     public const string ProgressShown = "grimoire.progress.shown";
     public const string OutboxKind = "grimoire.outbox.kind";
@@ -317,6 +334,7 @@ public static class TelemetryNames
     public const string SpamCaught = "grimoire.moderation.spam.caught";
     public const string SpamTracked = "grimoire.spam.tracked";
     public const string DiagnosticsFindings = "grimoire.moderation.diagnostics.findings";
+    public const string DiagnosticsFixWrites = "grimoire.moderation.diagnostics.fix.writes";
     public const string OutboxDue = "grimoire.outbox.due";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>

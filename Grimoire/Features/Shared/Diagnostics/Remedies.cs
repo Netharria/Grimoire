@@ -64,6 +64,13 @@ public abstract record Remedy
     public sealed record GrantIn(ChannelId Where, DiscordPermission Permission) : Remedy;
 
     /// <summary>
+    ///     The bot's role needs <paramref name="Permission" /> in the server, which covers every channel; or Manage
+    ///     Permissions in <paramref name="Where" />, which lets it write any bit there. <paramref name="Where" /> is the
+    ///     category for a channel synced with it.
+    /// </summary>
+    public sealed record GrantInServer(ChannelId Where, DiscordPermission Permission) : Remedy;
+
+    /// <summary>
     ///     A role's or member's allow overwrite in <paramref name="Where" />: remove it, or ignore them if it's
     ///     intended. Never automatic.
     /// </summary>
@@ -75,24 +82,27 @@ public static class Remedies
 {
     /// <summary>
     ///     A fix the bot would make by editing the overwrites of <paramref name="edited" />: the channel alone, or a
-    ///     category and every channel synced with it, category first. If the bot can see each of them and has Manage
-    ///     Roles in each, <c>/Diagnostics Fix</c> can do it: it gives its own overwrite Manage Roles first, which lets it
-    ///     allow or deny any other bit there. Otherwise the moderators must grant the first of those two it lacks, in
-    ///     the first place it lacks it.
+    ///     category and every channel synced with it, category first. If the bot can see each of them, has Connect in
+    ///     each voice and stage channel, and has Manage Roles in each, <c>/Diagnostics Fix</c> can do it, for the bits
+    ///     it may write there. Otherwise the moderators must grant the first of those it lacks, in the first place it
+    ///     lacks it.
     /// </summary>
     [Pure]
-    public static Remedy ForBot(Seq<(ChannelId Channel, DiscordPermissions BotIn)> edited) =>
+    public static Remedy ForBot(Seq<(ChannelSnapshot Channel, DiscordPermissions BotIn)> edited) =>
         edited.Choose(Lacks).Head.Match(
             Some: Remedy (lacking) => lacking,
             None: () => new Remedy.Automatic());
 
     [Pure]
-    private static Option<Remedy> Lacks((ChannelId Channel, DiscordPermissions BotIn) edited) =>
-        !edited.BotIn.HasPermission(DiscordPermission.ViewChannel)
-            ? new Remedy.GrantIn(edited.Channel, DiscordPermission.ViewChannel)
-            : !edited.BotIn.HasPermission(DiscordPermission.ManageRoles)
-                ? new Remedy.GrantIn(edited.Channel, DiscordPermission.ManageRoles)
-                : Option<Remedy>.None;
+    private static Option<Remedy> Lacks((ChannelSnapshot Channel, DiscordPermissions BotIn) edited) =>
+        Needed(edited.Channel.Type).Find(permission => !edited.BotIn.HasPermission(permission))
+            .Map(Remedy (permission) => new Remedy.GrantIn(edited.Channel.Id, permission));
+
+    [Pure]
+    private static Seq<DiscordPermission> Needed(DiscordChannelType type) =>
+        type is DiscordChannelType.Voice or DiscordChannelType.Stage
+            ? [DiscordPermission.ViewChannel, DiscordPermission.Connect, DiscordPermission.ManageRoles]
+            : [DiscordPermission.ViewChannel, DiscordPermission.ManageRoles];
 
     /// <summary>
     ///     What resolves a finding in <paramref name="subject" />, from "run /Diagnostics Fix." to what to grant or
@@ -117,6 +127,10 @@ public static class Remedies
                 $"give my role {style.Bold(LockPermissions.NameOf(permission))} in "
                 + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions, or remove the "
                 + $"deny that takes it away.{Synced(where)}",
+            Remedy.GrantInServer(var where, var permission) =>
+                $"give my role {style.Bold(LockPermissions.NameOf(permission))} in Server Settings > Roles, which covers "
+                + $"every channel; or give my role {style.Bold("Manage Permissions")} in "
+                + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions.{Synced(where)}",
             Remedy.AllowOrIgnore(var where) => leak is LeakOf.Members
                 ? $"remove their overwrite in {Place(where)}, or ignore them.{Synced(where)}"
                 : $"remove the allow for those roles in {Place(where)}, or ignore the roles if that is intended."

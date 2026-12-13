@@ -40,7 +40,7 @@ public static class SpamEmbeds
             ? $"{Deleted(user, channel)} Their mute until {Timestamp(inForce.EndTime)} isn't in force yet: I couldn't "
               + "give the mute role, and I'm still trying."
             : $"{Deleted(user, channel)} They're already muted until {Timestamp(inForce.EndTime)}, but the mute role "
-              + "doesn't stop them posting there. Check the channel's permissions, or run `/Mutes Refresh`.";
+              + "doesn't stop them posting there. Check the channel's permissions, or run `/Diagnostics Fix`.";
 
     [Pure]
     private static string Deleted(UserId user, ChannelId channel) =>

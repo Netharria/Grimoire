@@ -83,7 +83,7 @@ public static class LockChecks<RT>
                 Overwrites.BotAllows(overwrites, bot))
             .Match(
                 Some: missing => Eff<RT, Unit>.Fail(LockPermissions.BotRefusal(guild, target.Snapshot, missing,
-                    Remedies.ForBot([(target.Snapshot.Id, inTarget)]))),
+                    LockPermissions.RemedyFor(target, missing, inTarget))),
                 None: Effect.Done<RT>)
         select overwrites;
 

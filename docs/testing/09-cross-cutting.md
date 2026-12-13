@@ -149,10 +149,10 @@ and `CommandMatrixTests.EveryRegisteredCommand_IsInTheTable` fails if a new comm
 | `/Unmute` | RequireGuild, RME, RUGP, RequirePermissions | all | ManageMessages (guild; legacy) | ManageRoles | Moderation |
 | `/Lock` | RequireGuild, RME, RequirePermissions | ManageMessages | ManageMessages (channel; legacy) | ManageChannels, ManageRoles | Moderation |
 | `/Unlock` | RequireGuild, RME, RequirePermissions | ManageMessages | ManageMessages (channel; legacy) | ManageChannels (**not** ManageRoles, observation 3) | Moderation |
-| `/Mutes Create` | class: RequireGuild, RME, RUGP, RequirePermissions | all | ManageGuild (guild) | ManageRoles | Moderation |
-| `/Mutes Set` | as Create | all | ManageGuild (guild) | ManageRoles | Moderation |
-| `/Mutes View` | as Create | all | ManageGuild (guild) | ManageRoles | Moderation |
-| `/Mutes Refresh` | as Create | all | ManageGuild (guild) | ManageRoles | Moderation |
+| `/Mutes Create` | class: RequireGuild, RUGP, RequirePermissions; method: ModuleGate, PrivateReply | all | ManageGuild (guild) | ManageRoles | Moderation |
+| `/Mutes Set` | class as Create; method: RME | all | ManageGuild (guild) | ManageRoles | Moderation |
+| `/Mutes View` | as Set | all | ManageGuild (guild) | ManageRoles | Moderation |
+| `/Diagnostics Fix` | `/Diagnostics`' class; method: ModuleGate, PrivateReply | all | ManageGuild (guild) | none (the plan says per channel what it can write) | Moderation |
 | `/Publish Ban` | class: RequireGuild, RME, RUGP | all | ManageMessages (guild) | none | Moderation |
 | `/Publish Unban` | as Ban | all | ManageMessages (guild) | none | Moderation |
 | `/Publish Kick` | as Ban | all | ManageMessages (guild) | none | Moderation |
@@ -255,7 +255,7 @@ is always on and can't be toggled. Disabling a module never stops timed mutes or
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| XC-70 | Each module off in turn, the others on | `admin` runs each module-gated command | "This module is disabled in this server." for each | **[auto]** `CommandMatrixTests.EachModuleGatedCommand_RefusesWithItsModuleOff` (35 commands). Not in that list, run by hand: `/Kick`, `/Publish Unban/Kick`, `/Mutes Create/Set/Refresh`, `/Diagnostics Ignore Add/Remove/View`, `/Log Message Set/Override/ViewOverrides`, `/Log User Set`, `/ModSettings PublicBanLog`, `/LevelSettings LogSet` |
+| XC-70 | Each module off in turn, the others on | `admin` runs each module-gated command | "This module is disabled in this server." for each | **[auto]** `CommandMatrixTests.EachModuleGatedCommand_RefusesWithItsModuleOff` (35 commands). Not in that list, run by hand: `/Kick`, `/Publish Unban/Kick`, `/Mutes Create/Set` (Fix: `DiagnosticsFixTests.Fix_WithModerationOff_IsRefused`), `/Diagnostics Ignore Add/Remove/View`, `/Log Message Set/Override/ViewOverrides`, `/Log User Set`, `/ModSettings PublicBanLog`, `/LevelSettings LogSet` |
 | XC-71 | Moderation off | `/ModSettings View`, then `/ModSettings AutoPardon` | View shows `**Module Enabled:** False`; AutoPardon refused | **[auto]** `ModSettingsTests.ModSettings_WithModerationDisabled_ViewShowsIt_AndChangesAreRefused` |
 | XC-72 | Leveling off | `/LevelSettings View`, then `Set` and `LogSet` | View shows `**Module Enabled:** False`; both changes refused | **[auto]** `LevelSettingsTests.LevelSettings_WithLevelingDisabled_ViewShowsIt_AndChangesAreRefused` |
 | XC-73 | MessageLog off, UserLog off | `/Log Message View`, `/Log User View` | Both refused, unlike the two Views above (observation 5) | **[auto]** `MessageLogSettingsGapTests.LogViews_WithTheirModulesOff_AreBothRefused` (KI-65) |

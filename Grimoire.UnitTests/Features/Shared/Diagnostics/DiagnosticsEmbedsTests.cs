@@ -26,23 +26,47 @@ public sealed class RemediesTests
     private static readonly ChannelSnapshot Inside = new(new ChannelId(201), Some(TestGuild), "inside",
         DiscordChannelType.Text, Some(Category));
 
+    private static readonly ChannelSnapshot Text = new(General, Some(TestGuild), "general", DiscordChannelType.Text, None);
+    private static readonly ChannelSnapshot Head = new(Category, Some(TestGuild), "staff", DiscordChannelType.Category, None);
+    private static readonly ChannelSnapshot Voice = new(new ChannelId(300), Some(TestGuild), "voice",
+        DiscordChannelType.Voice, None);
+
     [Fact]
     public void View_and_manage_roles_in_every_channel_is_automatic_whatever_else_is_missing()
-        => Remedies.ForBot([(General, Edits), (Category, Edits)]).ShouldBe(new Remedy.Automatic());
+        => Remedies.ForBot([(Text, Edits), (Head, Edits)]).ShouldBe(new Remedy.Automatic());
 
     [Fact]
     public void Without_view_channel_it_must_be_granted_there()
-        => Remedies.ForBot([(General, Only(DiscordPermission.ManageRoles))])
+        => Remedies.ForBot([(Text, Only(DiscordPermission.ManageRoles))])
             .ShouldBe(new Remedy.GrantIn(General, DiscordPermission.ViewChannel));
 
     [Fact]
     public void With_view_but_without_manage_roles_that_must_be_granted()
-        => Remedies.ForBot([(General, See)]).ShouldBe(new Remedy.GrantIn(General, DiscordPermission.ManageRoles));
+        => Remedies.ForBot([(Text, See)]).ShouldBe(new Remedy.GrantIn(General, DiscordPermission.ManageRoles));
 
     [Fact]
     public void Over_a_group_the_first_place_lacking_is_named_category_first()
-        => Remedies.ForBot([(Category, See), (General, DiscordPermissions.None)])
+        => Remedies.ForBot([(Head, See), (Text, DiscordPermissions.None)])
             .ShouldBe(new Remedy.GrantIn(Category, DiscordPermission.ManageRoles));
+
+    [Fact]
+    public void A_voice_channel_also_needs_connect_before_manage_roles()
+    {
+        Remedies.ForBot([(Voice, See)]).ShouldBe(new Remedy.GrantIn(Voice.Id, DiscordPermission.Connect));
+        Remedies.ForBot([(Voice, Edits | Only(DiscordPermission.Connect))]).ShouldBe(new Remedy.Automatic());
+        Remedies.ForBot([(Text, Edits)]).ShouldBe(new Remedy.Automatic());
+    }
+
+    [Fact]
+    public void A_server_grant_names_both_fixes_the_servers_and_the_channels()
+    {
+        Remedies.Text(new Remedy.GrantInServer(Inside.Id, DiscordPermission.Speak), Some(Inside), TextStyle.Markdown)
+            .ShouldBe("give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
+                      + "**Manage Permissions** in this channel's permissions.");
+        Remedies.Text(new Remedy.GrantInServer(Category, DiscordPermission.Speak), Some(Inside), TextStyle.Markdown)
+            .ShouldBe("give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
+                      + "**Manage Permissions** in <#200>'s permissions. This channel is synced with it.");
+    }
 
     [Fact]
     public void The_fix_text_for_each_remedy()

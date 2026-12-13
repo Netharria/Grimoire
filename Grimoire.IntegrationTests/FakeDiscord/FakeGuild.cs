@@ -267,6 +267,38 @@ public sealed class FakeGuild(ulong idOffset = 0)
         => this.BotHas(AdministratorPermission)
            || ((this.OverwriteOf(channelId, this.BotRoleId)?.Deny ?? 0) & ViewChannelPermission) == 0;
 
+    public const ulong ConnectPermission = 1UL << 20;
+
+    /// <summary>
+    ///     Why Discord would refuse the bot's write of <paramref name="allow" /> and <paramref name="deny" /> on
+    ///     <paramref name="targetId" />'s overwrite in a channel, as Discord's error code, or <c>null</c> when it
+    ///     wouldn't. An Administrator may write anything. Otherwise the bot needs Manage Roles (in the server, or a
+    ///     person's grant in the channel) and View Channel there (50013), and Connect on a voice or stage channel
+    ///     (50001). Without a person's grant it may not allow Manage Roles where the overwrite didn't, nor change a bit
+    ///     it doesn't hold in the server or through its role's allow on the category (50013).
+    /// </summary>
+    public int? OverwriteRefusal(ulong channelId, ulong targetId, ulong allow, ulong deny)
+    {
+        if (this.BotHas(AdministratorPermission))
+            return null;
+        var granted = (((this.OverwriteOf(channelId, this.Bot.Id)?.Allow ?? 0)
+                        | (this.OverwriteOf(channelId, this.BotRoleId)?.Allow ?? 0)) & ManageRolesPermission) != 0;
+        if (!(granted || this.BotHas(ManageRolesPermission)) || !this.BotCanView(channelId))
+            return 50013;
+        var channel = this.Channels.FirstOrDefault(candidate => candidate.Id == channelId);
+        if (channel is { Type: FakeChannel.VoiceType or FakeChannel.StageType }
+            && (this.ChannelPermissionsOf(this.Bot, channel) & ConnectPermission) == 0)
+            return 50001;
+        if (granted)
+            return null;
+        var before = this.OverwriteOf(channelId, targetId) ?? (0UL, 0UL);
+        if ((allow & ~before.Allow & ManageRolesPermission) != 0)
+            return 50013;
+        var category = channel is not null && this.ParentIdOf(channel) is { } parent ? this.OverwriteOf(parent, this.BotRoleId)?.Allow ?? 0 : 0;
+        var changed = (allow ^ before.Allow) | (deny ^ before.Deny);
+        return (changed & ~(this.BotPermissions | category)) == 0 ? null : 50013;
+    }
+
     /// <summary>Whether the bot can post in a guild channel: Administrator, or no overwrite on its role denying View or Send.</summary>
     public bool BotCanSend(ulong channelId)
         => this.BotHas(AdministratorPermission)

@@ -212,7 +212,7 @@ public sealed class CatchSpamTests
         Description(this.TheLog).ShouldBe(active
             ? $"Deleted spam from <@{Target.Value}> in <#{_channel.Value}>. They're already muted until "
               + $"<t:{At.AddHours(3).ToUnixTimeSeconds()}:f>, but the mute role doesn't stop them posting there. "
-              + "Check the channel's permissions, or run `/Mutes Refresh`."
+              + "Check the channel's permissions, or run `/Diagnostics Fix`."
             : $"Deleted spam from <@{Target.Value}> in <#{_channel.Value}>. Their mute until "
               + $"<t:{At.AddHours(3).ToUnixTimeSeconds()}:f> isn't in force yet: I couldn't give the mute role, and "
               + "I'm still trying.");

@@ -116,10 +116,14 @@ public interface IDiscordIO
     IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel);
 
     /// <summary>
-    ///     Sets @everyone's overwrite on the channel to exactly <paramref name="overwrite" />. Idempotent: the value is
-    ///     computed before the call, so a retry sends the same one.
+    ///     Sets the target's overwrite on the channel to exactly <paramref name="overwrite" />. Idempotent: the value is
+    ///     computed before the call, so a retry sends the same one. <c>NotFound</c> when the channel is gone;
+    ///     <c>Forbidden</c> when Discord refuses it.
     /// </summary>
-    IO<Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite, string reason);
+    IO<Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target, Overwrite overwrite, string reason);
+
+    /// <summary>Creates a role, as Discord answered it. Not idempotent: a second call makes a second role.</summary>
+    IO<RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions, string reason);
 
     /// <summary>Removes one user's reaction. Idempotent: an already removed reaction counts as removed.</summary>
     IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user, string reason);

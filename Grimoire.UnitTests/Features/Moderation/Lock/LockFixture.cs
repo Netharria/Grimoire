@@ -25,7 +25,7 @@ internal static class LockFixture
 {
     public const string PermissionsIn = "discord Discord.PermissionsIn";
     public const string GetOverwrites = "discord Discord.GetOverwrites";
-    public const string SetOverwrite = "discord Discord.SetEveryoneOverwrite";
+    public const string SetOverwrite = "discord Discord.SetOverwrite";
     public const string GetChannel = "discord Discord.GetChannel";
 
     public static readonly ChannelId CategoryId = new(500);

@@ -12,7 +12,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     <c>/Diagnostics</c> Check and Ignore (Add, Remove, View), and the report that follows <c>/Mutes Create</c>.
+///     <c>/Diagnostics</c> Check and Ignore (Add, Remove, View); Fix is in <c>DiagnosticsFixTests</c>.
 ///     The analysis itself is unit tested in <c>Features/Moderation/Diagnostics/</c>; these tests cover the commands,
 ///     the attached report file and the stored ignore list.
 /// </summary>
@@ -55,20 +55,6 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
         edits.Last().Files[ReportFile].ShouldNotBeNullOrWhiteSpace();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>The report that follows /Mutes Create carries the same file.</summary>
-    [Fact]
-    public async Task MutesCreate_FollowsUpWithTheReport()
-    {
-        var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
-
-        var followUp = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                           && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(15));
-
-        followUp.Json!["embeds"]![0]!["title"]!.GetValue<string>().ShouldBe("Server diagnostics");
-        followUp.Files[ReportFile].ShouldNotBeNullOrWhiteSpace();
     }
 
     /// <summary>Add stores roles and members, confirms them, and logs it.</summary>
@@ -165,5 +151,7 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
             SlashOption.Group("ignore", SlashOption.Subcommand(subcommand, items)));
 
     private async Task<IReadOnlySet<DiagnosticsTarget>> StoredIgnoresAsync()
-        => (await this.Settings.GetDiagnosticsIgnoredItemsAsync(this.GuildId)).ShouldSucceed();
+        => (await this._bot.RunEffectAsync(
+                Functional.Effects.Settings<Functional.Runtime.GrimoireRuntime>.Read<DiagnosticsIgnoreList>(this.GuildId)))
+            .Targets;
 }

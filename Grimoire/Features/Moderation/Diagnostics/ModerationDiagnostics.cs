@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 
-using System.Text;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Capabilities;
@@ -27,6 +26,7 @@ namespace Grimoire.Features.Moderation.Diagnostics;
 /// </summary>
 /// <param name="Candidates">The roles checked in each channel: all but @everyone, the mute role and those left out.</param>
 /// <param name="ChecksBot">False for an Administrator bot, or one without Manage Roles in the server.</param>
+/// <param name="Plan">What <c>/Diagnostics Fix</c> would change, for the bits it would leave out.</param>
 public sealed record DiagnosticsScope(
     GuildLayout Layout,
     SyncGroups Groups,
@@ -37,7 +37,12 @@ public sealed record DiagnosticsScope(
     Set<UserId> IgnoredMembers,
     Seq<RoleSnapshot> Candidates,
     Seq<GuildFinding> Setup,
-    bool ChecksBot);
+    bool ChecksBot,
+    FixPlan Plan)
+{
+    /// <summary>The layout as the plan's category edits leave it, which says what the bot may write elsewhere.</summary>
+    public GuildLayout Writable { get; } = Plan.CategoriesApplied(Layout);
+}
 
 /// <summary>
 ///     Where the mute role and channel locks would fail to stop someone, and where the bot couldn't lock or reply.
@@ -77,7 +82,7 @@ public static class ModerationDiagnostics
                         && !setup.Exists(finding => finding is GuildFinding.BotMissingManageRoles);
 
         return new DiagnosticsScope(layout, layout.Groups(), state, administrators, bots, ignored,
-            toSet(ignores.Members), candidates, setup, checksBot);
+            toSet(ignores.Members), candidates, setup, checksBot, FixPlan.Of(layout, state));
     }
 
     /// <summary>The channel's findings, mutes first, each with its remedy.</summary>
@@ -91,10 +96,56 @@ public static class ModerationDiagnostics
                + (scope.ChecksBot ? Bot(scope, channel, set) : []);
     }
 
+    /// <summary>The findings, with the server permissions the bot lacks as a setup problem when any channel needs them.</summary>
     [Pure]
-    public static DiagnosticsResult Result(DiagnosticsScope scope, Seq<ChannelFinding> channels) =>
-        new(scope.AdministratorRoles, scope.BotRoles, scope.IgnoredRoles,
-            toSeq(scope.IgnoredMembers.OrderBy(member => member.Value)), scope.Setup, channels);
+    public static DiagnosticsResult Result(DiagnosticsScope scope, Seq<ChannelFinding> channels)
+    {
+        var missing = MissingInServer(scope, channels);
+        return new DiagnosticsResult(scope.AdministratorRoles, scope.BotRoles, scope.IgnoredRoles,
+            toSeq(scope.IgnoredMembers.OrderBy(member => member.Value)),
+            missing.IsEmpty ? scope.Setup : scope.Setup.Add(new GuildFinding.BotMissingServerPermissions(missing)),
+            channels);
+    }
+
+    /// <summary>
+    ///     Each permission of <c>BotNeeds.Server</c> the bot lacks in the server, with the channels where it's wanted:
+    ///     where Fix's plan left it out, where a finding asks for it, and the voice channels Fix can't edit without
+    ///     Connect, for Connect and each bit of their lock set. A permission no channel wants isn't listed. Nothing for
+    ///     an Administrator.
+    /// </summary>
+    [Pure]
+    private static Seq<MissingPermission> MissingInServer(DiagnosticsScope scope, Seq<ChannelFinding> channels)
+    {
+        var bot = scope.Layout.Bot.Permissions;
+        if (bot.HasPermission(DiscordPermission.Administrator))
+            return [];
+
+        Seq<(ChannelId Channel, DiscordPermission Permission)> wanted =
+        [
+            .. scope.Plan.Trimmed.Map(bit => (bit.Channel.Id, bit.Permission)),
+            .. channels.Choose(finding => Wanted(finding.Remedy).Map(permission => (finding.Channel.Id, permission))),
+            .. scope.Plan.Blocked.Choose(blocked => Wanted(blocked.Remedy).Map(permission => (blocked.Channel.Id, permission))),
+            .. scope.Plan.Blocked
+                .Filter(blocked => blocked.Remedy is Remedy.GrantIn(_, DiscordPermission.Connect))
+                .Bind(blocked => toSeq(LockPermissions.SetFor(blocked.Channel.Type)).Map(permission => (blocked.Channel.Id, permission)))
+        ];
+        return toSeq(BotNeeds.Server)
+            .Filter(permission => !bot.HasPermission(permission))
+            .Map(permission => new MissingPermission(permission, scope.Layout.Channels
+                .Filter(channel => wanted.Exists(entry => entry.Channel == channel.Channel.Id
+                                                          && entry.Permission == permission))
+                .Map(channel => channel.Channel)))
+            .Filter(missing => !missing.Channels.IsEmpty);
+    }
+
+    /// <summary>The permission a remedy asks the bot's role for, if it asks for one.</summary>
+    [Pure]
+    private static Option<DiscordPermission> Wanted(Remedy remedy) => remedy switch
+    {
+        Remedy.GrantInServer(_, var permission) => Some(permission),
+        Remedy.GrantIn(_, var permission) => Some(permission),
+        _ => None
+    };
 
     /// <summary>Moderation's tags on the command's root span: the setup problems and the channels each action fails in.</summary>
     [Pure]
@@ -139,17 +190,19 @@ public static class ModerationDiagnostics
 
         var role = muteRole switch
         {
-            MuteRoleState.NotConfigured => Some(GuildFinding.MuteRoleNotConfigured),
-            MuteRoleState.Missing => Some(GuildFinding.MuteRoleMissing),
+            MuteRoleState.NotConfigured => Some<GuildFinding>(new GuildFinding.MuteRoleNotConfigured()),
+            MuteRoleState.Missing => Some<GuildFinding>(new GuildFinding.MuteRoleMissing()),
             MuteRoleState.Present => Option<GuildFinding>.None,
             _ => throw new UnreachableException($"Unhandled mute role state {muteRole}.")
         };
         var rank = !Has(DiscordPermission.ManageRoles)
-            ? Some(GuildFinding.BotMissingManageRoles)
+            ? Some<GuildFinding>(new GuildFinding.BotMissingManageRoles())
             : muteRole is MuteRoleState.Present(var present) && present.Position >= bot.TopRolePosition
-                ? Some(GuildFinding.MuteRoleAboveBot)
+                ? Some<GuildFinding>(new GuildFinding.MuteRoleAboveBot())
                 : None;
-        var channels = Has(DiscordPermission.ManageChannels) ? None : Some(GuildFinding.BotMissingManageChannels);
+        var channels = Has(DiscordPermission.ManageChannels)
+            ? None
+            : Some<GuildFinding>(new GuildFinding.BotMissingManageChannels());
         return role.ToSeq() + rank.ToSeq() + channels.ToSeq();
     }
 
@@ -167,7 +220,7 @@ public static class ModerationDiagnostics
         var everyone = scope.Layout.Everyone.Permissions;
         var muted = EffectivePermissions.In(channel, guild, everyone | mute.Permissions, [mute.Id], None);
         if (muted.HasAnyPermission(set))
-            return [new ChannelFinding.MuteRoleNotDenied(channel.Channel, BotRemedy(scope, channel))];
+            return [new ChannelFinding.MuteRoleNotDenied(channel.Channel, BotRemedy(scope, channel, muted & set))];
 
         var roles = scope.Candidates.Filter(role => EffectivePermissions
             .In(channel, guild, everyone | mute.Permissions | role.Permissions, [mute.Id, role.Id], None)
@@ -218,7 +271,6 @@ public static class ModerationDiagnostics
         var inTarget = BotIn(scope.Layout, channel);
         var inParent = channel.Channel.Parent.Bind(scope.Groups.Categories.Find).Map(parent => BotIn(scope.Layout, parent));
         var allows = Overwrites.BotAllows(channel.Overwrites, bot);
-        var remedy = BotRemedy(scope, channel);
 
         var cannotLock = IsLockable(type)
             ? LockPermissions.BotLacks(new LockTarget.Channel(channel.Channel, set), inTarget, bot.Permissions,
@@ -234,31 +286,13 @@ public static class ModerationDiagnostics
             : None;
 
         return cannotLock.Map(ChannelFinding (missing) =>
-                   new ChannelFinding.BotCannotLock(channel.Channel, missing, remedy)).ToSeq()
+                   new ChannelFinding.BotCannotLock(channel.Channel, missing, LockRemedy(scope, channel, missing))).ToSeq()
                + threads.Map(ChannelFinding (missing) =>
-                   new ChannelFinding.BotCannotLockThreads(channel.Channel, missing, remedy)).ToSeq()
+                   new ChannelFinding.BotCannotLockThreads(channel.Channel, missing,
+                       BotRemedy(scope, channel, new DiscordPermissions(missing)))).ToSeq()
                + reply.Map(ChannelFinding (missing) =>
-                   new ChannelFinding.CannotReplyWhenLocked(channel.Channel, missing, remedy)).ToSeq();
-    }
-
-    /// <summary>
-    ///     The report for the unported <c>/Mutes Create</c> and <c>/Mutes Refresh</c> follow-up: the same analysis and
-    ///     wording as <c>/Diagnostics Check</c>, over the guild as DSharpPlus's cache holds it.
-    /// </summary>
-    [Obsolete("Bridge for /Mutes until it calls /Diagnostics Fix; ported code uses ModerationDiagnostics<RT>.Report.")]
-    public static DiscordMessageBuilder Bridge(DiscordGuild guild, DiscordMember bot, RoleId muteRole,
-        IEnumerable<DiagnosticsTarget> ignored)
-    {
-        var layout = GuildLayout.From(guild, bot);
-        var ignores = DiagnosticsIgnoreList.Empty.Add(ignored).Document;
-        var result = Analyze(layout, Some(muteRole), ignores);
-        var plan = FixPlan.Of(layout, MuteRoleState.Of(Some(muteRole), layout));
-        var diagnosis = new Diagnosis(layout, [ModerationDiagnosticsEmbeds.Module(layout, result, plan)], [], plan);
-        var reply = DiagnosticsEmbeds.Report(diagnosis);
-        return reply.File.Match(
-            file => new DiscordMessageBuilder().AddEmbed(reply.Embed)
-                .AddFile(file.Name, new MemoryStream(Encoding.UTF8.GetBytes(file.Text))),
-            () => new DiscordMessageBuilder().AddEmbed(reply.Embed));
+                   new ChannelFinding.CannotReplyWhenLocked(channel.Channel, missing,
+                       BotRemedy(scope, channel, new DiscordPermissions(missing)))).ToSeq();
     }
 
     /// <summary>The bot's permissions in the channel: its server permissions, its roles' overwrites and its own.</summary>
@@ -267,10 +301,35 @@ public static class ModerationDiagnostics
         EffectivePermissions.In(channel, layout.Guild, layout.Bot.Permissions, layout.Bot.Roles,
             Some(layout.Bot.User.Id));
 
-    /// <summary>Whether <c>/Diagnostics Fix</c> could change the channel, with every channel fixed with it.</summary>
+    /// <summary>
+    ///     Whether <c>/Diagnostics Fix</c> could resolve a finding by writing <paramref name="needed" /> in the channel,
+    ///     with every channel fixed with it: what <c>Remedies.ForBot</c> says, then, when the bot may not write one of
+    ///     those bits there, the server grant for the first of them.
+    /// </summary>
     [Pure]
-    private static Remedy BotRemedy(DiagnosticsScope scope, ChannelLayout channel) =>
-        Remedies.ForBot(scope.Groups.For(channel).Map(member => (member.Channel.Id, BotIn(scope.Layout, member))));
+    private static Remedy BotRemedy(DiagnosticsScope scope, ChannelLayout channel, DiscordPermissions needed)
+    {
+        var group = scope.Groups.For(channel);
+        var remedy = Remedies.ForBot(group.Map(member => (member.Channel, BotIn(scope.Layout, member))));
+        if (remedy is not Remedy.Automatic)
+            return remedy;
+
+        var writable = BotNeeds.CanWriteAll(scope.Writable, group);
+        return toSeq(needed).Find(bit => !writable.HasPermission(bit)).Match(
+            Some: Remedy (bit) => new Remedy.GrantInServer(FixedAt(scope, channel), bit),
+            None: () => remedy);
+    }
+
+    /// <summary>
+    ///     <c>/Lock</c>'s missing permission: View Channel, Connect or Manage Roles as Fix's remedy; a lock bit only by
+    ///     hand, since Fix can't give the bot a bit it doesn't hold.
+    /// </summary>
+    [Pure]
+    private static Remedy LockRemedy(DiagnosticsScope scope, ChannelLayout channel, DiscordPermission missing) =>
+        missing is DiscordPermission.ViewChannel or DiscordPermission.ManageRoles
+        || (missing is DiscordPermission.Connect && !BotIn(scope.Layout, channel).HasPermission(missing))
+            ? BotRemedy(scope, channel, DiscordPermissions.None)
+            : new Remedy.GrantInServer(FixedAt(scope, channel), missing);
 
     /// <summary>Where the channel's overwrites are fixed: its category when it's synced with one.</summary>
     [Pure]
@@ -301,24 +360,25 @@ public static class ModerationDiagnostics<RT>
     /// <summary>The channels checked between two counted updates.</summary>
     public const int BatchSize = 100;
 
+    /// <param name="title">The progress title: the command's whose step this is.</param>
     public static Eff<RT, DiagnosticsResult> Check(GuildLayout layout, Option<RoleId> muteRole,
-        DiagnosticsIgnoreList ignores)
+        DiagnosticsIgnoreList ignores, string title)
     {
         var scope = ModerationDiagnostics.Scope(layout, muteRole, ignores);
         return toSeq(layout.Channels.Chunk(BatchSize))
             .Fold(Eff<RT, (Seq<ChannelFinding> Found, int Done)>.Pure(([], 0)),
-                (sofar, batch) => sofar.Bind(state => Batch(scope, state, toSeq(batch))))
+                (sofar, batch) => sofar.Bind(state => Batch(scope, state, toSeq(batch), title)))
             .Map(state => ModerationDiagnostics.Result(scope, state.Found));
     }
 
     private static Eff<RT, (Seq<ChannelFinding> Found, int Done)> Batch(DiagnosticsScope scope,
-        (Seq<ChannelFinding> Found, int Done) state, Seq<ChannelLayout> batch)
+        (Seq<ChannelFinding> Found, int Done) state, Seq<ChannelLayout> batch, string title)
     {
         var found = state.Found + batch.Bind(channel => ModerationDiagnostics.Check(scope, channel));
         var done = state.Done + batch.Count;
         var total = scope.Layout.Channels.Count;
         return Effect.When(total > BatchSize && done < total,
-                Command<RT>.Progress(DiagnosticsEmbeds.Title, DiagnosticsEmbeds.Checked(done, total), done, total))
+                Command<RT>.Progress(title, DiagnosticsEmbeds.Checked(done, total), done, total))
             .Map(_ => (found, done));
     }
 }
