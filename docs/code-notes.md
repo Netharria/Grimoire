@@ -1630,6 +1630,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `GuildLogs<RT>.Post`.
 - The queue waits when full: backpressure instead of unbounded memory growth.
 - `QueuedCount` feeds the `grimoire.guildlog.queue.depth` gauge (spec 1.6).
+- `PendingCount` (queued, or taken by the publisher and not yet `Finished`) is read only by the integration tests'
+  `GrimoireTestBot.SettleAsync`, which needs to know when no post is left (integration test performance, 2026-12-13).
 - `EnqueueAsync` keeps the span context beside the message so the publisher's span can link back to it (spec 1.6,
   section 3.7); the `GuildLogMessage` record itself stays free of tracing types.
 - `SendLogMessageAsync(GuildLogMessageBase)` is the bridge for code not yet ported. The time it's queued is when its
@@ -1655,6 +1657,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   posted it, and a retry would post it twice. The single reader moves straight on instead of holding every guild's logs
   for the length of a retry (defect 11).
 - Only shutdown may end the read loop.
+- Every post taken from the queue is marked `Finished` in a `finally`, whatever its outcome, so `GuildLog.PendingCount`
+  drops back to zero.
 - The span per post is spec 1.6, section 3.7.
 - The module and channel are checked again before posting: the setting can change while the message waits in the
   queue.
@@ -1717,9 +1721,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   The cache is write-through, so the read can't miss a setting the bot saved.
 - The pure class is `Cleanup`, not the spec's `SettingsCleanup`: a type named like its own namespace's last segment
   makes `SettingsCleanup.X` resolve to the namespace from the rest of `Grimoire.Features.Shared`.
-- An issue's text holds no names, only ids and mentions: its summary is also the operator alert's message. So the
-  `SettingsRemoved` issue names a channel or role by id; the plain moderation log line, which isn't an issue, uses the
-  name, as the ignore list's line always did.
+- The cleanup's messages describe the deleted channel or role by what it was set up as ("The delete log channel",
+  "The reward role for level 20"), with its name in parentheses when the event carried one (owner, 2026-12-13): the
+  thing is gone, so a mention shows nothing useful and an id means nothing to a moderator. So `SettingsRemoved` is
+  the one issue that holds a name, which also reaches the operator alert, whose message is the issue's summary.
 - `SettingReferences.LogOrder` lists the logs as the settings commands do, not in `GuildLogType`'s order.
 - `SettingReferencesTests` compares the documents' members that name a channel or role, found by reflection, with a
   table of samples, so a new setting fails the test until `SettingReferences.Of` and `Cleanup` cover it. The mute role
@@ -3477,14 +3482,52 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 #### `GrimoireCoreFactory` (`Grimoire.IntegrationTests/GrimoireCoreFactory.cs`)
 
-- `GrimoireCoreFactory.DataSource` is one pool for every test bot on the container. Before the bot built its own data
+- `GrimoireCoreFactory.DataSource` is one pool for every test bot on the fixture's database. Before the bot built its own data
   source (spec 1.3), every host shared Npgsql's process-wide pool for the connection string. A fresh pool per host
   makes each bot's startup open cold connections, which shifts its background timing.
-- `GrimoireCoreFactory.InitializeAsync` applies both schemas through the one migration chain (spec 2.0). Integration
-  tests run the whole bot, which also reads guild settings, so the settings schema must exist before Respawn takes its
-  table snapshot, or the settings tables would never be reset between tests.
+- `GrimoireCoreFactory.InitializeAsync` gets its database from `TestPostgres`, a copy of the template that has both
+  schemas through the one migration chain (spec 2.0). Integration tests run the whole bot, which also reads guild
+  settings, so the settings schema must exist before Respawn takes its table snapshot, or the settings tables would
+  never be reset between tests.
+- `GrimoireCoreFactory.AgeUsernamesAsync` replaces 2.5-second waits. `UpdatedUsernameEvent` takes the "before"
+  username from the newest row older than two seconds by the wall clock (`DateTime.UtcNow`, not a `TimeProvider`), so
+  a test that changes a username right after startup first moves the rows the startup sync wrote back a minute.
 - Respawn ignores `__EFMigrationsHistory`: the bot checks for pending migrations at startup, and wiping the history
   would make it re-run them.
+
+#### `TestPostgres` (`Grimoire.IntegrationTests/TestPostgres.cs`)
+
+- Added by the integration test performance work (2026-12-13), with `TestCollections`. One container for the run,
+  instead of one per collection fixture: copying a migrated template (`CREATE DATABASE … TEMPLATE`) takes well under
+  a second, while each container would start and run the whole chain.
+- Copies are made one at a time: Postgres refuses to copy a template while another session is connected to it. The
+  server and template connections don't pool, so no idle connection to the template stays open.
+- `max_connections` is raised to 500. Nine fixture databases each have the bot's data source plus the pools of the
+  connection strings the tests open, and Npgsql keeps idle connections for five minutes.
+- It is an assembly fixture only so the container is stopped when the run ends; fixtures reach it through its static
+  `CreateDatabaseAsync`.
+
+#### `TestCollections` (`Grimoire.IntegrationTests/TestCollections.cs`)
+
+- Before 2026-12-13 every harness and database test was in one `"Test collection"`, so they ran one at a time: 9m 40s
+  for the suite. Collections by area, each with its own database, run side by side (about 1m 40s).
+- `Serial` runs alone, after the others. It holds the tests that measure real time (spam message spacing in
+  `SpamEventsTests` and `SpamFilterTests`, the PluralKit token bucket and its "under a second" checks), which CPU
+  load from the other collections would skew, and the tests whose bot adds commands (`unregisteredCommands`):
+  DSharpPlus.Commands keeps its slash command map in a static field (DSP-11), so the last bot in the process to
+  register replaces every other bot's map. Command ids are the same in every host (`FakeDiscordRest.StableCommandId`),
+  so the shared commands still resolve, but a command only one bot added disappears from the map, and its
+  interaction fails as `CommandNotFound`.
+
+#### `TrackingEventDispatcher` (`Grimoire.IntegrationTests/TrackingEventDispatcher.cs`)
+
+- DSharpPlus's `DefaultEventDispatcher` starts each event's handlers and drops the task, so nothing outside it can
+  tell when they finish. This dispatcher does the same work and keeps the task.
+- The marker event is how `SettleAsync` knows earlier payloads are dispatched: `DiscordClient` handles gateway
+  payloads one at a time, in order, and passes an unknown event name to the dispatcher as `UnknownEventArgs`. When the
+  marker arrives, every earlier payload's handlers have been started. The test host turns `LogUnknownEvents` off, so
+  markers don't log a warning each.
+- Commands are covered too: DSharpPlus.Commands runs a command inside its interaction or message handler.
 
 #### `MigrationChain` (`Grimoire.IntegrationTests/MigrationChain.cs`)
 
@@ -3530,6 +3573,25 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   the extension's list when the client starts; they join the real ones.
 - `GrimoireTestBot.WaitUntilReadyAsync` waits for DSharpPlus's log line about the slash command mapping, because that line is the only signal that
   comes after the mapping is built.
+- It also waits until every cached channel's `Guild` answers. Right after `GUILD_CREATE` a cached channel can lack its
+  client, and `DiscordChannel.Guild` throws (DSP-4). With the collections running side by side, several bots start
+  while the code is still being JIT-compiled, which is when that window is widest, and `LiveDiscordTests` failed with
+  "Discord could not be reached" once.
+- `GrimoireTestBot.SettleAsync` replaced the fixed "nothing happens" windows (2 s each, in about 170 tests) and the
+  150–600 ms pauses between steps. A pass sends a marker through the gateway, waits for the handler runs dispatched
+  before it, then waits until the host is idle: no open root span on this host's `ActivitySource` (guild-log posts and
+  worker items run outside handlers), no guild-log post queued or being posted (`GuildLog.PendingCount`), and no REST
+  request being answered. It repeats until a
+  whole pass finds nothing running, so work that causes more events (a ban that sends `GUILD_BAN_ADD`) is followed.
+- The span listener samples nothing (`ActivitySamplingResult.None`), so it changes no sampling decision; Grimoire's
+  sampler already keeps every root span. It listens only to its own host's `ActivitySource`, so bots in other
+  collections don't count.
+- `GuildLog.PendingCount` was added for it: the queue's own count drops when the publisher takes a post, before
+  the post's span opens, and under load a settle pass could fall in that gap (1 in about 200 tries of a ban followed by
+  `SettleAsync`).
+- What `SettleAsync` can't see: `AlertService`'s queue (its post counts once the REST request starts), and work
+  inside a command that keeps running, such as a paginator waiting for clicks. `PaginationTests` keeps a window for
+  clicks on an open paginator.
 - `GrimoireTestBot.SeedActiveMuteAsync` replaces the `SettingsModule.AddMute` bridge
   removed in spec 3.7. `GrimoireTestBot.MuteInForceAsync` uses the spec 3.4 production statement. `GrimoireTestBot.LockThreadAsync` records
   through `/Lock`'s production record (spec 3.5).

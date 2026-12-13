@@ -17,12 +17,11 @@ namespace Grimoire.IntegrationTests.Moderation;
 ///     <c>/Diagnostics Ignore Add|Remove|View</c>. The basic add, remove and view cases are in
 ///     <see cref="DiagnosticsTests" />; these cover the mixed inputs, the gates, the list's limits and failures.
 /// </summary>
-[Collection("Test collection")]
+[Collection(TestCollections.Moderation)]
 public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private const string PermissionError = "You do not have the required permissions to use this command.";
     private const string ModuleDisabledError = "This module is disabled in this server.";
-    private static readonly TimeSpan _nothingHappensWindow = TimeSpan.FromSeconds(2);
 
     private GrimoireTestBot _bot = null!;
 
@@ -111,7 +110,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
 
         reply.Description.ShouldBe("Only roles and members can be on the ignore list.");
         reply.IsEphemeral.ShouldBeTrue();
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
     /// <summary>An empty list shows None for both.</summary>
@@ -165,8 +164,8 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         this._bot.Rest.DeleteRole(roleId);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == "The role **Temporary** was deleted, so I removed the level 20 reward, and it's no longer ignored by "
-            + "the diagnostics.");
+            == "The reward role for level 20 (@Temporary) was deleted, so I removed the reward, and it's no longer "
+            + "ignored by the diagnostics.");
         (await this.StoredAsync()).ShouldHaveSingleItem().ShouldBeOfType<DiagnosticsTarget.Member>().Id
             .ShouldBe(new UserId(this.Guild.User1.Id));
         (await this.Settings.GetLevelingRewardsAsync(this.GuildId, cancellationToken: TestContext.Current.CancellationToken))
@@ -186,10 +185,9 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
 
         this._bot.Rest.DeleteRole(roleId);
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
                 && request.Json?["embeds"]?[0]?["description"]?.GetValue<string>().Contains("no longer ignored",
-                    StringComparison.Ordinal) == true,
-            _nothingHappensWindow)).ShouldBeFalse();
+                    StringComparison.Ordinal) == true)).ShouldBeFalse();
         (await this.StoredAsync()).ShouldHaveSingleItem();
     }
 
@@ -205,7 +203,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
             reply.IsEphemeral.ShouldBeTrue();
         }
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this._bot.IsModLogPost, _nothingHappensWindow)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         (await this.StoredAsync()).ShouldBeEmpty();
     }
 

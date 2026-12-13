@@ -22,7 +22,7 @@ public sealed class ChannelDeletedTests
     private static readonly ChannelId Gone = new(500);
     private static readonly ModeratorId Bot = new(BotId.Value);
 
-    private static DeletedChannel Deleted(bool thread = false) => new(Guild, Gone, "old-logs", Bot, thread);
+    private static DeletedChannel Deleted(bool thread = false) => new(Guild, Gone, Some("old-logs"), Bot, thread);
 
     private static TestEnv Env(ModuleStates? modules = null)
     {
@@ -49,8 +49,8 @@ public sealed class ChannelDeletedTests
         env.Settings.Versions<MessageLogOverrides>(Guild).Last().Document.Channels.IsEmpty.ShouldBeTrue();
         var issue = env.GuildIssues.Reported.ShouldHaveSingleItem();
         issue.Code.ShouldBe("settings.removed:500");
-        issue.Summary.ShouldBe("The channel `500` was deleted, so I turned off the delete log, and removed its message "
-                               + "log override.");
+        issue.Summary.ShouldBe("The delete log channel (#old-logs) was deleted, so I turned off the delete log, and "
+                               + "removed its message log override.");
         env.GuildLog.Sent.ShouldBeEmpty();
     }
 
@@ -79,7 +79,8 @@ public sealed class ChannelDeletedTests
         var line = env.GuildLog.Sent.ShouldHaveSingleItem();
         line.Type.ShouldBe(GuildLogType.Moderation);
         line.Message.Embeds.Single().Description.ShouldBe(
-            "**#old-logs** was deleted, so I removed its spam filter override and its XP exclusion.");
+            "A channel with a spam filter override and excluded from XP (#old-logs) was deleted, so I removed its spam "
+            + "filter override and its XP exclusion.");
     }
 
     [Fact]
@@ -143,7 +144,7 @@ public sealed class RoleDeletedTests
 {
     private static readonly RoleId Helpers = new(401);
     private static readonly ModeratorId Bot = new(BotId.Value);
-    private static readonly DeletedRole Deleted = new(Guild, Helpers, "Helpers", Bot);
+    private static readonly DeletedRole Deleted = new(Guild, Helpers, Some("Helpers"), Bot);
 
     private static TestEnv Env(bool moderation = true, bool leveling = true)
     {
@@ -166,7 +167,7 @@ public sealed class RoleDeletedTests
         latest.Document.Roles.IsEmpty.ShouldBeTrue();
         latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(Bot);
         env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.Single().Description
-            .ShouldBe("The role **Helpers** was deleted, so it's no longer ignored by the diagnostics.");
+            .ShouldBe("A role ignored by the diagnostics (@Helpers) was deleted, so I removed it from the list.");
     }
 
     [Fact]
@@ -204,7 +205,7 @@ public sealed class RoleDeletedTests
         env.Settings.Versions<ModerationConfig>(Guild).Last().Document
             .ShouldBe(new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(3) });
         var issue = env.GuildIssues.Reported.ShouldHaveSingleItem();
-        issue.Summary.ShouldBe("The mute role (`401`) was deleted, so there's no mute role now.");
+        issue.Summary.ShouldBe("The mute role (@Helpers) was deleted, so there's no mute role now.");
         issue.SuggestedFix.ShouldContain("/Mutes Create");
         env.GuildLog.Sent.ShouldBeEmpty();
     }
@@ -221,7 +222,7 @@ public sealed class RoleDeletedTests
         env.Settings.Versions<LevelRewards>(Guild).Last().Document.Roles.IsEmpty.ShouldBeTrue();
         env.Settings.Versions<XpExclusions>(Guild).Last().Document.Roles.IsEmpty.ShouldBeTrue();
         env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.Single().Description
-            .ShouldBe("The role **Helpers** was deleted, so I removed the level 20 reward and its XP exclusion.");
+            .ShouldBe("The reward role for level 20 (@Helpers) was deleted, so I removed the reward and its XP exclusion.");
     }
 
     [Fact]

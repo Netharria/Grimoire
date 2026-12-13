@@ -17,19 +17,23 @@ public static class LogNames
 
     /// <summary>The log in words, with its article: "the delete log".</summary>
     [Pure]
-    public static string Of(GuildLogType type) => type switch
+    public static string Of(GuildLogType type) => $"the {Bare(type)}";
+
+    /// <summary>The log in words, without an article: "delete log".</summary>
+    [Pure]
+    public static string Bare(GuildLogType type) => type switch
     {
-        GuildLogType.Moderation => "the moderation log",
-        GuildLogType.PublicModeration => "the public ban log",
-        GuildLogType.MessageDeleted => "the delete log",
-        GuildLogType.BulkMessageDeleted => "the bulk delete log",
-        GuildLogType.MessageEdited => "the edit log",
-        GuildLogType.UserJoined => "the join log",
-        GuildLogType.UserLeft => "the leave log",
-        GuildLogType.UsernameUpdated => "the username log",
-        GuildLogType.NicknameUpdated => "the nickname log",
-        GuildLogType.AvatarUpdated => "the avatar log",
-        GuildLogType.Leveling => "the level log",
+        GuildLogType.Moderation => "moderation log",
+        GuildLogType.PublicModeration => "public ban log",
+        GuildLogType.MessageDeleted => "delete log",
+        GuildLogType.BulkMessageDeleted => "bulk delete log",
+        GuildLogType.MessageEdited => "edit log",
+        GuildLogType.UserJoined => "join log",
+        GuildLogType.UserLeft => "leave log",
+        GuildLogType.UsernameUpdated => "username log",
+        GuildLogType.NicknameUpdated => "nickname log",
+        GuildLogType.AvatarUpdated => "avatar log",
+        GuildLogType.Leveling => "level log",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 

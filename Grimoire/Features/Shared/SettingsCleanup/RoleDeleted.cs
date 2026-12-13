@@ -25,15 +25,15 @@ internal sealed class RoleDeletedHandler(EventRunner runner) : IEventHandler<Gui
 {
     public Task HandleEventAsync(DiscordClient sender, GuildRoleDeletedEventArgs args)
     {
-        var deleted = new DeletedRole(args.Guild.GetGuildId(), args.Role.GetRoleId(), args.Role.Name,
-            new ModeratorId(sender.CurrentUser.Id));
+        var deleted = new DeletedRole(args.Guild.GetGuildId(), args.Role.GetRoleId(),
+            Optional(args.Role.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id));
         return runner.Run(RoleDeleted<GrimoireRuntime>.Handler, deleted.Guild,
             () => RoleDeleted<GrimoireRuntime>.Run(deleted));
     }
 }
 
-/// <summary>A role Discord deleted, and the bot, who writes the change.</summary>
-public sealed record DeletedRole(GuildId Guild, RoleId Role, string Name, ModeratorId Bot);
+/// <summary>A role Discord deleted, and the bot, who writes the change. The name is only for the wording.</summary>
+public sealed record DeletedRole(GuildId Guild, RoleId Role, Option<string> Name, ModeratorId Bot);
 
 /// <summary>
 ///     A role is deleted in Discord: every setting of a module that's on that names it comes off (the mute role, a

@@ -18,66 +18,81 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 /// </summary>
 public static class SettingsCleanupEmbeds
 {
-    /// <summary>
-    ///     The guild issue for a deleted channel or thread. It names the channel by id: an issue holds no names.
-    /// </summary>
+    /// <summary>The guild issue for a deleted channel or thread.</summary>
     [Pure]
     public static GuildIssue Issue(DeletedChannel deleted, Seq<RemovedSetting> removed) =>
-        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Channel.Value,
-            Sentence(deleted.Thread ? $"A thread (`{deleted.Channel.Value}`)" : $"The channel `{deleted.Channel.Value}`",
-                removed),
+        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Channel.Value, Line(deleted, removed),
             Fix(removed));
 
-    /// <summary>The guild issue for a deleted role. It names the role by id: an issue holds no names.</summary>
+    /// <summary>The guild issue for a deleted role.</summary>
     [Pure]
     public static GuildIssue Issue(DeletedRole deleted, Seq<RemovedSetting> removed) =>
-        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Role.Value,
-            removed is [RemovedSetting.MuteRole]
-                ? $"The mute role (`{deleted.Role.Value}`) was deleted, so there's no mute role now."
-                : Sentence($"The role `{deleted.Role.Value}`", removed),
-            Fix(removed));
+        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Role.Value, Line(deleted, removed), Fix(removed));
 
-    /// <summary>The moderation log line when only collection entries went.</summary>
+    /// <summary>What the deletion removed, describing the channel or thread by what it was set up as.</summary>
     [Pure]
     public static string Line(DeletedChannel deleted, Seq<RemovedSetting> removed) =>
-        Sentence(deleted switch
-        {
-            { Thread: true } => deleted.Name.Match(name => $"The thread **{name}**",
-                () => $"A thread (`{deleted.Channel.Value}`)"),
-            _ => deleted.Name.Match(name => $"**#{name}**", () => $"The channel `{deleted.Channel.Value}`")
-        }, removed);
+        Sentence(deleted.Thread ? "thread" : "channel", deleted.Name.Map(name => $"#{name}"), removed);
 
-    /// <summary>The moderation log line when only collection entries went.</summary>
+    /// <summary>What the deletion removed, describing the role by what it was set up as.</summary>
     [Pure]
     public static string Line(DeletedRole deleted, Seq<RemovedSetting> removed) =>
-        Sentence($"The role **{deleted.Name}**", removed);
+        Sentence("role", deleted.Name.Map(name => $"@{name}"), removed);
 
     /// <summary>
-    ///     "{subject} was deleted, so I …": what each removal did, grouped, with the diagnostics ignore list last as its
-    ///     own clause.
+    ///     "{subject} was deleted, so I …". The subject is what the channel or role was set up as, the setting that
+    ///     matters most first (the mute role, then the logs, the user command channel, a reward, the entries), with its
+    ///     name in parentheses when known. Then what each removal did, grouped, with the diagnostics ignore list last as
+    ///     its own clause.
     /// </summary>
     [Pure]
-    public static string Sentence(string subject, Seq<RemovedSetting> removed)
+    public static string Sentence(string noun, Option<string> name, Seq<RemovedSetting> removed)
     {
-        var logs = removed.Choose(setting => setting is RemovedSetting.Log log ? Some(LogNames.Of(log.Type)) : None);
-        var gone = removed.Choose(Removal);
-        Seq<string> actions =
-        [
-            .. logs.IsEmpty ? Seq<string>() : [$"turned off {And(logs)}"],
-            .. removed.Exists(setting => setting is RemovedSetting.UserCommandChannel)
-                ? Seq("cleared the user command channel")
-                : [],
-            .. removed.Exists(setting => setting is RemovedSetting.MuteRole) ? Seq("cleared the mute role") : [],
-            .. gone.IsEmpty ? Seq<string>() : [$"removed {And(gone)}"]
-        ];
-        var ignored = removed.Exists(setting =>
-            setting is RemovedSetting.Entry { Collection: SettingsCollection.DiagnosticsIgnores });
-        return (actions.IsEmpty, ignored) switch
+        var named = name.Map(shown => $" ({shown})").IfNone(string.Empty);
+        var logs = removed.Choose(setting => setting is RemovedSetting.Log log ? Some(log.Type) : None);
+        var commands = removed.Exists(setting => setting is RemovedSetting.UserCommandChannel);
+        var mute = removed.Exists(setting => setting is RemovedSetting.MuteRole);
+        var reward = removed.Choose(setting => setting is RemovedSetting.Reward found ? Some(found.Level) : None)
+            .Head;
+        var entries = removed.Choose(setting => setting is RemovedSetting.Entry entry ? Some(entry.Collection) : None);
+        var ignored = entries.Exists(collection => collection is SettingsCollection.DiagnosticsIgnores);
+
+        var subject = mute ? $"The mute role{named}"
+            : logs.Count == 1 ? $"The {LogNames.Bare(logs[0])} {noun}{named}"
+            : logs.Count > 1 ? $"The {noun} for {And(logs.Map(LogNames.Of))}{named}"
+            : commands ? $"The user command {noun}{named}"
+            : reward.Match(level => $"The reward role for level {level}{named}",
+                () => $"A {noun} {And(entries.Map(Descriptor))}{named}");
+
+        if (removed is [RemovedSetting.MuteRole])
+            return $"{subject} was deleted, so there's no mute role now.";
+        if (mute || !logs.IsEmpty || commands || reward.IsSome)
         {
-            (true, _) => $"{subject} was deleted, so it's no longer ignored by the diagnostics.",
-            (false, true) => $"{subject} was deleted, so I {Clauses(actions)}, and it's no longer ignored by the diagnostics.",
-            (false, false) => $"{subject} was deleted, so I {Clauses(actions)}."
-        };
+            var subjectIsCommands = commands && !mute && logs.IsEmpty;
+            var subjectIsReward = reward.IsSome && !mute && logs.IsEmpty && !commands;
+            Seq<string> gone =
+            [
+                .. reward.Map(level => subjectIsReward ? "the reward" : $"the level {level} reward").ToSeq(),
+                .. entries.Choose(Removal)
+            ];
+            Seq<string> actions =
+            [
+                .. logs.IsEmpty ? Seq<string>() : [$"turned off {And(logs.Map(LogNames.Of))}"],
+                .. commands ? Seq(subjectIsCommands ? "cleared that setting" : "cleared the user command channel") : [],
+                .. mute ? Seq("cleared the mute role") : [],
+                .. gone.IsEmpty ? Seq<string>() : [$"removed {And(gone)}"]
+            ];
+            return ignored
+                ? $"{subject} was deleted, so I {Clauses(actions)}, and it's no longer ignored by the diagnostics."
+                : $"{subject} was deleted, so I {Clauses(actions)}.";
+        }
+
+        if (entries.Count == 1)
+            return $"{subject} was deleted, so I removed {Short(entries[0])}.";
+        var removals = entries.Choose(Removal);
+        return ignored
+            ? $"{subject} was deleted, so I removed {And(removals)}, and it's no longer ignored by the diagnostics."
+            : $"{subject} was deleted, so I removed {And(removals)}.";
     }
 
     /// <summary>What to set again, by the commands that set it.</summary>
@@ -100,12 +115,31 @@ public static class SettingsCleanupEmbeds
         return string.Join(' ', fixes);
     }
 
-    private static Option<string> Removal(RemovedSetting setting) => setting switch
+    /// <summary>An entry as part of the subject: "A channel with a spam filter override".</summary>
+    private static string Descriptor(SettingsCollection collection) => collection switch
     {
-        RemovedSetting.Reward reward => $"the level {reward.Level} reward",
-        RemovedSetting.Entry { Collection: SettingsCollection.XpExclusions } => "its XP exclusion",
-        RemovedSetting.Entry { Collection: SettingsCollection.MessageLogOverrides } => "its message log override",
-        RemovedSetting.Entry { Collection: SettingsCollection.SpamFilterOverrides } => "its spam filter override",
+        SettingsCollection.MessageLogOverrides => "with a message log override",
+        SettingsCollection.SpamFilterOverrides => "with a spam filter override",
+        SettingsCollection.XpExclusions => "excluded from XP",
+        SettingsCollection.DiagnosticsIgnores => "ignored by the diagnostics",
+        _ => throw new ArgumentOutOfRangeException(nameof(collection), collection, null)
+    };
+
+    /// <summary>The one entry the subject already described.</summary>
+    private static string Short(SettingsCollection collection) => collection switch
+    {
+        SettingsCollection.MessageLogOverrides or SettingsCollection.SpamFilterOverrides => "the override",
+        SettingsCollection.XpExclusions => "the exclusion",
+        SettingsCollection.DiagnosticsIgnores => "it from the list",
+        _ => throw new ArgumentOutOfRangeException(nameof(collection), collection, null)
+    };
+
+    /// <summary>An entry beside other removals; the ignore list is its own clause instead.</summary>
+    private static Option<string> Removal(SettingsCollection collection) => collection switch
+    {
+        SettingsCollection.XpExclusions => "its XP exclusion",
+        SettingsCollection.MessageLogOverrides => "its message log override",
+        SettingsCollection.SpamFilterOverrides => "its spam filter override",
         _ => None
     };
 

@@ -19,86 +19,120 @@ public sealed class SettingsCleanupEmbedsTests
     private static DeletedChannel Channel(Option<string> name, bool thread = false) =>
         new(Guild, new ChannelId(123456), name, Bot, thread);
 
-    private static readonly DeletedRole Veteran = new(Guild, new RoleId(400), "Veteran", Bot);
+    private static DeletedRole Role(Option<string> name) => new(Guild, new RoleId(400), name, Bot);
+
+    private static Seq<RemovedSetting> Entries(params SettingsCollection[] collections) =>
+        toSeq(collections).Map(RemovedSetting (collection) => new RemovedSetting.Entry(collection));
 
     [Fact]
-    public void Two_logs_and_an_override_are_one_issue_that_names_the_channel_by_id()
+    public void One_log_is_the_subject_with_the_channels_name()
     {
-        var issue = SettingsCleanupEmbeds.Issue(Channel("old-logs"), [
-            new RemovedSetting.Log(GuildLogType.MessageDeleted), new RemovedSetting.Log(GuildLogType.MessageEdited),
-            new RemovedSetting.Entry(SettingsCollection.MessageLogOverrides)
-        ]);
+        var issue = SettingsCleanupEmbeds.Issue(Channel("old-logs"),
+            [new RemovedSetting.Log(GuildLogType.MessageDeleted)]);
 
         issue.GuildId.ShouldBe(Guild);
         issue.Code.ShouldBe("settings.removed:123456");
-        issue.Summary.ShouldBe("The channel `123456` was deleted, so I turned off the delete log and the edit log, "
-                               + "and removed its message log override.");
+        issue.Summary.ShouldBe("The delete log channel (#old-logs) was deleted, so I turned off the delete log.");
         issue.SuggestedFix.ShouldBe("Choose another channel with `/Log Message Set`.");
-        issue.Summary.ShouldNotContain("old-logs");
     }
+
+    [Fact]
+    public void Two_logs_and_an_override_name_the_channel_for_both()
+        => SettingsCleanupEmbeds.Issue(Channel("old-logs"), [
+                new RemovedSetting.Log(GuildLogType.MessageDeleted), new RemovedSetting.Log(GuildLogType.MessageEdited),
+                new RemovedSetting.Entry(SettingsCollection.MessageLogOverrides)
+            ]).Summary
+            .ShouldBe("The channel for the delete log and the edit log (#old-logs) was deleted, so I turned off the "
+                      + "delete log and the edit log, and removed its message log override.");
+
+    [Fact]
+    public void Without_a_name_there_are_no_parentheses()
+        => SettingsCleanupEmbeds.Line(Channel(None), [new RemovedSetting.Log(GuildLogType.Leveling)])
+            .ShouldBe("The level log channel was deleted, so I turned off the level log.");
+
+    [Fact]
+    public void A_thread_is_called_a_thread()
+        => SettingsCleanupEmbeds.Line(Channel("help", thread: true), [new RemovedSetting.Log(GuildLogType.Leveling)])
+            .ShouldBe("The level log thread (#help) was deleted, so I turned off the level log.");
 
     [Fact]
     public void Logs_of_two_commands_and_the_user_command_channel_name_each_command()
     {
-        var removed = Seq<RemovedSetting>(new RemovedSetting.Log(GuildLogType.Moderation),
-            new RemovedSetting.UserCommandChannel(), new RemovedSetting.Log(GuildLogType.UserJoined));
+        Seq<RemovedSetting> removed = [new RemovedSetting.Log(GuildLogType.Moderation),
+            new RemovedSetting.UserCommandChannel(), new RemovedSetting.Log(GuildLogType.UserJoined)];
 
-        SettingsCleanupEmbeds.Issue(Channel(None), removed).Summary.ShouldBe(
-            "The channel `123456` was deleted, so I turned off the moderation log and the join log, and cleared the "
-            + "user command channel.");
+        SettingsCleanupEmbeds.Line(Channel("mod"), removed).ShouldBe(
+            "The channel for the moderation log and the join log (#mod) was deleted, so I turned off the moderation "
+            + "log and the join log, and cleared the user command channel.");
         SettingsCleanupEmbeds.Fix(removed).ShouldBe("Choose another channel with `/GeneralSettings ModLogChannel`, "
                                                     + "`/GeneralSettings UserCommands` and `/Log User Set`.");
     }
 
     [Fact]
+    public void The_user_command_channel_alone_is_the_subject()
+        => SettingsCleanupEmbeds.Line(Channel("bot"), [new RemovedSetting.UserCommandChannel()])
+            .ShouldBe("The user command channel (#bot) was deleted, so I cleared that setting.");
+
+    [Fact]
     public void The_mute_role_alone_says_there_is_none_now()
     {
-        var issue = SettingsCleanupEmbeds.Issue(Veteran, [new RemovedSetting.MuteRole()]);
+        var issue = SettingsCleanupEmbeds.Issue(Role("Muted"), [new RemovedSetting.MuteRole()]);
 
-        issue.Summary.ShouldBe("The mute role (`400`) was deleted, so there's no mute role now.");
+        issue.Summary.ShouldBe("The mute role (@Muted) was deleted, so there's no mute role now.");
         issue.SuggestedFix.ShouldBe("Run `/Mutes Create` to make a mute role, or `/Mutes Set` to choose one.");
-        issue.Summary.ShouldNotContain("Veteran");
     }
 
     [Fact]
-    public void The_mute_role_with_more_is_listed_with_them()
-        => SettingsCleanupEmbeds.Issue(Veteran, [new RemovedSetting.MuteRole(),
-                new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores)]).Summary
-            .ShouldBe("The role `400` was deleted, so I cleared the mute role, and it's no longer ignored by the "
-                      + "diagnostics.");
+    public void The_mute_role_with_more_lists_them()
+        => SettingsCleanupEmbeds.Line(Role("Muted"),
+                [new RemovedSetting.MuteRole(), .. Entries(SettingsCollection.DiagnosticsIgnores)])
+            .ShouldBe("The mute role (@Muted) was deleted, so I cleared the mute role, and it's no longer ignored by "
+                      + "the diagnostics.");
 
     [Fact]
-    public void A_reward_and_an_exclusion_are_one_line_with_the_roles_name()
-        => SettingsCleanupEmbeds.Line(Veteran, [new RemovedSetting.Reward(20),
-                new RemovedSetting.Entry(SettingsCollection.XpExclusions)])
-            .ShouldBe("The role **Veteran** was deleted, so I removed the level 20 reward and its XP exclusion.");
-
-    [Fact]
-    public void An_ignored_role_alone_is_no_longer_ignored()
-        => SettingsCleanupEmbeds.Line(Veteran with { Name = "Helpers" },
-                [new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores)])
-            .ShouldBe("The role **Helpers** was deleted, so it's no longer ignored by the diagnostics.");
-
-    [Fact]
-    public void Channels_and_threads_are_named_when_they_can_be()
+    public void A_reward_is_the_subject_by_its_level()
     {
-        Seq<RemovedSetting> removed = [new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides),
-            new RemovedSetting.Entry(SettingsCollection.XpExclusions)];
-
-        SettingsCleanupEmbeds.Line(Channel("general"), removed).ShouldBe(
-            "**#general** was deleted, so I removed its spam filter override and its XP exclusion.");
-        SettingsCleanupEmbeds.Line(Channel(None), removed).ShouldStartWith("The channel `123456` was deleted");
-        SettingsCleanupEmbeds.Line(Channel("help", thread: true), removed).ShouldStartWith(
-            "The thread **help** was deleted");
-        SettingsCleanupEmbeds.Line(Channel(None, thread: true), removed).ShouldStartWith(
-            "A thread (`123456`) was deleted");
-        SettingsCleanupEmbeds.Issue(Channel("help", thread: true), [new RemovedSetting.Log(GuildLogType.Leveling)])
-            .Summary.ShouldBe("A thread (`123456`) was deleted, so I turned off the level log.");
+        SettingsCleanupEmbeds.Line(Role("Veteran"), [new RemovedSetting.Reward(20)])
+            .ShouldBe("The reward role for level 20 (@Veteran) was deleted, so I removed the reward.");
+        SettingsCleanupEmbeds.Line(Role(None), [new RemovedSetting.Reward(20), .. Entries(SettingsCollection.XpExclusions)])
+            .ShouldBe("The reward role for level 20 was deleted, so I removed the reward and its XP exclusion.");
     }
 
     [Fact]
-    public void Three_parts_take_commas()
-        => SettingsCleanupEmbeds.Sentence("X", [new RemovedSetting.Log(GuildLogType.UserJoined),
+    public void A_reward_that_was_also_ignored_ends_with_the_ignore_clause()
+        => SettingsCleanupEmbeds.Line(Role("Temporary"),
+                [new RemovedSetting.Reward(20), .. Entries(SettingsCollection.DiagnosticsIgnores)])
+            .ShouldBe("The reward role for level 20 (@Temporary) was deleted, so I removed the reward, and it's no "
+                      + "longer ignored by the diagnostics.");
+
+    [Fact]
+    public void One_entry_alone_is_described_and_removed_in_short()
+    {
+        SettingsCleanupEmbeds.Line(Channel("general"), Entries(SettingsCollection.SpamFilterOverrides))
+            .ShouldBe("A channel with a spam filter override (#general) was deleted, so I removed the override.");
+        SettingsCleanupEmbeds.Line(Channel(None), Entries(SettingsCollection.XpExclusions))
+            .ShouldBe("A channel excluded from XP was deleted, so I removed the exclusion.");
+        SettingsCleanupEmbeds.Line(Role("Helpers"), Entries(SettingsCollection.DiagnosticsIgnores))
+            .ShouldBe("A role ignored by the diagnostics (@Helpers) was deleted, so I removed it from the list.");
+    }
+
+    [Fact]
+    public void Several_entries_alone_are_all_described()
+    {
+        SettingsCleanupEmbeds.Line(Channel("general"),
+                Entries(SettingsCollection.SpamFilterOverrides, SettingsCollection.XpExclusions))
+            .ShouldBe("A channel with a spam filter override and excluded from XP (#general) was deleted, so I "
+                      + "removed its spam filter override and its XP exclusion.");
+        SettingsCleanupEmbeds.Line(Role("Staff"),
+                Entries(SettingsCollection.XpExclusions, SettingsCollection.DiagnosticsIgnores))
+            .ShouldBe("A role excluded from XP and ignored by the diagnostics (@Staff) was deleted, so I removed its "
+                      + "XP exclusion, and it's no longer ignored by the diagnostics.");
+    }
+
+    [Fact]
+    public void Three_logs_take_commas()
+        => SettingsCleanupEmbeds.Sentence("channel", None, [new RemovedSetting.Log(GuildLogType.UserJoined),
                 new RemovedSetting.Log(GuildLogType.UserLeft), new RemovedSetting.Log(GuildLogType.AvatarUpdated)])
-            .ShouldBe("X was deleted, so I turned off the join log, the leave log and the avatar log.");
+            .ShouldBe("The channel for the join log, the leave log and the avatar log was deleted, so I turned off the "
+                      + "join log, the leave log and the avatar log.");
 }
