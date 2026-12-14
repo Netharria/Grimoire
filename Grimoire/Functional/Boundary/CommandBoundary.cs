@@ -25,7 +25,8 @@ public static class CommandBoundary
 }
 
 /// <summary>
-///     The command boundary: privacy, then the module gate, then validate, then defer, then act, then render. Every
+///     The command boundary: privacy, then the module gate, then the command's reads, then validate, then defer,
+///     then act, then render. Every
 ///     failure ends here as a reply, a log line and, for outages and defects, an alert; a failure to read the privacy
 ///     is answered as for a public command. A throw while building the input or the act is a defect. The effect never
 ///     fails with a Grimoire case; only a cancelled run can make it fail, which the runner handles.
@@ -55,9 +56,22 @@ public static class CommandBoundary<RT>
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act,
         Option<Module> gate = default) =>
+        Run(invocation, privacy, _ => Eff<RT, Unit>.Pure(unit), (valid, _) => input(valid), act, gate);
+
+    /// <summary>
+    ///     A command that reads before it validates: <paramref name="read" /> runs after the module gate, inside the
+    ///     root span, and its value goes to <paramref name="input" />. A failed read is answered as any failure.
+    /// </summary>
+    public static Eff<RT, CommandOutcome> Run<TRead, TIn>(
+        Invocation invocation,
+        Eff<RT, Privacy> privacy,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<TIn, Eff<RT, Reply>> act,
+        Option<Module> gate = default) =>
         Clock<RT>.UtcNow.Bind(now => Telemetry<RT>.Root(
             Operation.Command(invocation, now - invocation.CreatedAt),
-            Untraced(invocation, privacy, gate, input, act)
+            Untraced(invocation, privacy, gate, read, input, act)
                 .Bind(outcome => Finished(invocation, outcome).Map(_ => outcome))));
 
     /// <summary>
@@ -90,38 +104,40 @@ public static class CommandBoundary<RT>
         })
         select unit;
 
-    private static Eff<RT, CommandOutcome> Untraced<TIn>(
+    private static Eff<RT, CommandOutcome> Untraced<TRead, TIn>(
         Invocation invocation,
         Eff<RT, Privacy> privacy,
         Option<Module> gate,
-        Func<Invocation, Validation<Error, TIn>> input,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act) =>
-        Boundary<RT>.Attempt(privacy).Bind(read => read.Match(
+        Boundary<RT>.Attempt(privacy).Bind(privacyRead => privacyRead.Match(
             Fail: error => Failed(invocation, Delivery.Public, error),
             Succ: chosen => DeliveryRules.For(chosen, invocation.Kind).Match(
                 None: () => PrivateOnText(invocation),
-                Some: delivery => Gate(invocation, delivery, gate, input, act))));
+                Some: delivery => Gate(invocation, delivery, gate, read, input, act))));
 
     /// <summary>
     ///     The module gate: before validation, so a disabled module's command says so whatever its input, and before
     ///     the defer, so the refusal is the initial response. A failed lookup is a failure like any other: the generic
     ///     reply and an alert. A gated command run outside a guild is a defect.
     /// </summary>
-    private static Eff<RT, CommandOutcome> Gate<TIn>(
+    private static Eff<RT, CommandOutcome> Gate<TRead, TIn>(
         Invocation invocation,
         Delivery delivery,
         Option<Module> gate,
-        Func<Invocation, Validation<Error, TIn>> input,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act) =>
         gate.Match(
-            None: () => Validate(invocation, delivery, input, act),
+            None: () => Read(invocation, delivery, read, input, act),
             Some: module => invocation.Guild.Match(
                 None: () => Failed(invocation, delivery,
                     Error.New(new InvariantViolationException($"{invocation.Command} is gated on a module outside a guild."))),
-                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(read => read.Match(
+                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(gateRead => gateRead.Match(
                     Fail: error => Failed(invocation, delivery, error),
                     Succ: enabled => enabled
-                        ? Validate(invocation, delivery, input, act)
+                        ? Read(invocation, delivery, read, input, act)
                         : Failed(invocation, delivery, ModuleDisabled)))));
 
     private static Eff<RT, CommandOutcome> PrivateOnText(Invocation invocation) =>
@@ -131,12 +147,27 @@ public static class CommandBoundary<RT>
             "Could not react to the text use of {Command}", invocation.Command)
         select CommandOutcome.PrivateOnText;
 
-    private static Eff<RT, CommandOutcome> Validate<TIn>(
+    /// <summary>
+    ///     The command's reads, after the gate and before validation, so a refusal is still the initial response. A
+    ///     failed read is answered as any failure.
+    /// </summary>
+    private static Eff<RT, CommandOutcome> Read<TRead, TIn>(
         Invocation invocation,
         Delivery delivery,
-        Func<Invocation, Validation<Error, TIn>> input,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act) =>
-        Boundary<RT>.Attempt(Eff<RT, Validation<Error, TIn>>.Lift(() => input(invocation))
+        Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => read(invocation))).Bind(result => result.Match(
+            Fail: error => Failed(invocation, delivery, error),
+            Succ: value => Validate(invocation, delivery, value, input, act)));
+
+    private static Eff<RT, CommandOutcome> Validate<TRead, TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        TRead read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<TIn, Eff<RT, Reply>> act) =>
+        Boundary<RT>.Attempt(Eff<RT, Validation<Error, TIn>>.Lift(() => input(invocation, read))
                 .Bind(Effect.Validated<RT, TIn>))
             .Bind(valid => valid.Match(
                 Fail: error => Failed(invocation, delivery, error),

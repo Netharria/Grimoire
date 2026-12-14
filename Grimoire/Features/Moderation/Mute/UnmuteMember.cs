@@ -37,8 +37,8 @@ internal sealed class UnmuteCommand(CommandRunner runner)
         [Parameter("user")] [Description("The user to unmute.")]
         DiscordUser user)
         => runner.Run(ctx,
-            invocation => UnmuteRequest.Validate(invocation,
-                new UnmuteInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user))),
+            (invocation, call) => UnmuteRequest.Validate(invocation,
+                new UnmuteInput(call, UserSnapshot.From(user))),
             UnmuteMember<CommandRuntime>.Run);
 }
 

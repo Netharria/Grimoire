@@ -626,8 +626,12 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   Channel (10003) or Unknown Role (10011), which mean deleted, from Unknown Guild (10004), which means the scan must
   stop for that server. A 403 is `Hidden`, never deleted. A channel is looked up through `GetChannelAsync`, which
   also answers for threads and channels the bot can't see in the layout; one in another server is `OtherGuild`.
-- `ActingMembers.From` still reads the server and the bot from the cache; 3.5d moves that read into the runner,
-  through `Discord<RT>.GetMember`.
+- `ModeratorCallRead<RT>` (spec 3.5d) reads the server and the bot through `GetGuildAsync` and `GetMemberAsync`, but
+  takes the invoker from the command's `ctx.Member`. That isn't a cache read: DSharpPlus builds it from the
+  interaction's or the message's own payload. With the GuildMembers intent on, an interaction doesn't update the cached
+  member (`DiscordClient.UpdateUser`, `DiscordClient.cs:1167` at 6d4bff4d), so `GetMemberAsync` could return roles
+  older than the payload's, and the rank checks would use them. The lookup is only the fallback when there's no payload
+  member.
 - `GetLayout` reads through `GetGuildAsync`, which fills in a fetched guild's channels and their overwrites, and
   `GetMemberAsync` for the bot (spec 3.8, section 3.6).
 

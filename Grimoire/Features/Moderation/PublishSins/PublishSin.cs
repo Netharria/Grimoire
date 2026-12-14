@@ -55,8 +55,8 @@ public sealed class PublishCommands(CommandRunner runner)
 
     private Task Publish(CommandContext ctx, SinId sinId, PublishType what) =>
         runner.Run(ctx,
-            invocation => PublishRequest.Validate(invocation,
-                new PublishInput(ModeratorCallInput.From(ctx), sinId, what)),
+            (invocation, call) => PublishRequest.Validate(invocation,
+                new PublishInput(call, sinId, what)),
             PublishSin<CommandRuntime>.Run);
 }
 

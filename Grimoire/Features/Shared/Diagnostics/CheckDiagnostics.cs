@@ -31,7 +31,7 @@ internal sealed partial class DiagnosticsCommands(CommandRunner runner)
     [PrivateReply]
     public Task CheckAsync(CommandContext ctx)
         => runner.Run(ctx,
-            invocation => ModeratorCall.Of(invocation, ModeratorCallInput.From(ctx)),
+            (invocation, call) => ModeratorCall.Of(invocation, call),
             CheckDiagnostics<CommandRuntime>.Run);
 }
 

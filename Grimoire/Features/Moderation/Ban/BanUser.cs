@@ -45,8 +45,8 @@ internal sealed class Ban(CommandRunner runner)
         [Description("The reason for the ban. This can be updated later with the 'Reason' command.")]
         string? reason = null)
         => runner.Run(ctx,
-            invocation => BanRequest.Validate(invocation,
-                new BanInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), reason)),
+            (invocation, call) => BanRequest.Validate(invocation,
+                new BanInput(call, UserSnapshot.From(user), reason)),
             BanUser<CommandRuntime>.Run);
 }
 

@@ -33,8 +33,8 @@ internal sealed class UpdateSinReason(CommandRunner runner)
         [Description("The reason the sin will be updated to.")]
         string reason)
         => runner.Run(ctx,
-            invocation => UpdateReasonRequest.Validate(invocation,
-                new UpdateReasonInput(ModeratorCallInput.From(ctx), sinId, reason)),
+            (invocation, call) => UpdateReasonRequest.Validate(invocation,
+                new UpdateReasonInput(call, sinId, reason)),
             UpdateReason<CommandRuntime>.Run);
 }
 

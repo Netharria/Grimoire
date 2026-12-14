@@ -93,6 +93,11 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public IO<MemberSnapshot> GetMember(GuildId guild, UserId user) =>
         this.Call("Discord.GetMember", () => this._members.Value.Find((guild, user)), "That member");
 
+    /// <summary>The member set by <see cref="HasBot" />; <c>NotFound</c> without one.</summary>
+    public IO<MemberSnapshot> GetBotMember(GuildId guild) =>
+        this.Call("Discord.GetBotMember", () => this._bots.Value.Find(guild)
+            .Bind(bot => this._members.Value.Find((guild, bot))), "My own member");
+
     public IO<RoleSnapshot> GetRole(GuildId guild, RoleId role) =>
         this.Call("Discord.GetRole", () => this._roles.Value.Find((guild, role)), "That role");
 

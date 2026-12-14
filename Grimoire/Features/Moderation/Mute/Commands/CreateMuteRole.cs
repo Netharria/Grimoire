@@ -30,7 +30,7 @@ public partial class MuteAdminCommands
     [PrivateReply]
     public Task CreateMuteRoleAsync(CommandContext ctx)
         => runner.Run(ctx,
-            invocation => ModeratorCall.Of(invocation, ModeratorCallInput.From(ctx)),
+            (invocation, call) => ModeratorCall.Of(invocation, call),
             CreateMuteRole<CommandRuntime>.Run);
 }
 

@@ -27,7 +27,7 @@ internal sealed partial class DiagnosticsCommands
             [Parameter("items")] [Description("The roles or members to stop ignoring.")]
             params SnowflakeObject[] items)
             => runner.Run(ctx,
-                invocation => IgnoreRequest.Validate(invocation, IgnoreInput.From(ctx, items),
+                (invocation, call) => IgnoreRequest.Validate(invocation, IgnoreInput.From(call, items),
                     DiagnosticsEmbeds.NothingToStopIgnoring),
                 StopIgnoringForDiagnostics<CommandRuntime>.Run);
     }

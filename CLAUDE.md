@@ -123,7 +123,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   embeds and telemetry one file per kind per feature; helpers in the feature folder, the module's top level or
   `Features/Shared/` by how far they're shared (`docs/architecture.md` section 4.1). A string parameter that takes the rest of a text command needs
   `[RemainingText]`, or text keeps only the first word. Every moderator or admin command starts from a
-  `ModeratorCall` (`Functional/Boundary`, spec 3.5b): the shell copies `ModeratorCallInput.From(ctx)`, the request
+  `ModeratorCall` (`Functional/Boundary`, spec 3.5b): the shell calls the runner's moderator `Run` with an input
+  `(invocation, call) => …`, and the runner reads the `ModeratorCallInput` after the module gate
+  (`ModeratorCallRead<RT>`, spec 3.5d: the server and the bot through `Discord<RT>`, the invoker from the payload); the request
   holds a `Call` (guild, guild name, `ActingMembers`, time) from `ModeratorCall.Of` and only its own fields besides,
   and a settings write passes the call to `Settings<RT>.Update`. The call doesn't authorize; the check attributes do.
   The moderation commands also share `ModerationChecks`, the pure `ModerationRank.Check`, `BotRank.CanGive` and
@@ -155,7 +157,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   channel, and any edit of a voice or stage channel without Connect there (`BotNeeds.CanWrite`, spec 3.8b section 0). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
   `PermissionsFor`. For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
-  failure still fails). A whole guild's roles, channels and overwrites, with the bot, come from
+  failure still fails). The bot as a member comes from `Discord<RT>.GetBotMember`, never
+  `DiscordGuild.CurrentMember` (a cache read, `null` on a miss; spec 3.5d). A whole guild's roles, channels and overwrites, with the bot, come from
   `Discord<RT>.GetLayout` (a `GuildLayout`, through `GetGuildAsync`, spec 3.8). Live code calls DSharpPlus's API
   methods (`GetGuildAsync`, `GetChannelAsync`, `GetMemberAsync`), which check its cache first; it reads the cache
   directly only with a reason in `docs/code-notes.md` (`JoinedGuilds`). Guild logs are

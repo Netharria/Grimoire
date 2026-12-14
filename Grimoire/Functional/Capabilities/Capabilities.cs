@@ -79,6 +79,9 @@ public interface IDiscordIO
     IO<ChannelSnapshot> GetChannel(ChannelId channel);
     IO<UserSnapshot> GetUser(UserId user);
     IO<MemberSnapshot> GetMember(GuildId guild, UserId user);
+
+    /// <summary>The bot as a member of the guild, cache first. <c>NotFound</c> when the bot isn't in it.</summary>
+    IO<MemberSnapshot> GetBotMember(GuildId guild);
     IO<RoleSnapshot> GetRole(GuildId guild, RoleId role);
     IO<MessageSnapshot> GetMessage(ChannelId channel, MessageId message);
 

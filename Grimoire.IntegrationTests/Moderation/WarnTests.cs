@@ -6,6 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 
@@ -86,6 +88,47 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
+
+    /// <summary>
+    ///     The bot missing from DSharpPlus's member cache: the runner's lookup asks Discord, and the command runs as
+    ///     usual instead of crashing.
+    /// </summary>
+    [Fact]
+    public async Task Warn_WhenTheBotIsNotInTheMemberCache_AsksDiscord_AndWarns()
+    {
+        this._bot.EvictCachedMember(this.Guild.Bot);
+
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "be nice"));
+
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
+        this._bot.Rest.Requests.ShouldContain(request => request.Method == HttpMethod.Get
+                                                        && request.Path == this.BotMemberPath);
+        await using var dbContext = database.CreateDbContext();
+        (await dbContext.Sins.SingleAsync(Token)).SinType.ShouldBe(SinType.Warn);
+        this._bot.Logs.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>Discord down while the runner looks the bot up: the outage reply, privately, and nothing recorded.</summary>
+    [Fact]
+    public async Task Warn_WhenDiscordIsDownForTheBotsLookup_GivesTheGenericReply_AndRecordsNothing()
+    {
+        this._bot.EvictCachedMember(this.Guild.Bot);
+        this._bot.Rest.On(HttpMethod.Get, Regex.Escape(this.BotMemberPath),
+            _ => FakeDiscordRest.Error(HttpStatusCode.ServiceUnavailable, 0, "Service Unavailable"));
+
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("Warn", this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "be nice"));
+
+        reply.Description.ShouldStartWith("Something went wrong while running `/Warn`.");
+        reply.IsEphemeral.ShouldBeTrue();
+        await using var dbContext = database.CreateDbContext();
+        (await dbContext.Sins.AnyAsync(Token)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
+    }
+
+    private string BotMemberPath =>
+        $"guilds/{FakeUser.Snowflake(this.Guild.Id)}/members/{FakeUser.Snowflake(this.Guild.Bot.Id)}";
 
     /// <summary>
     ///     For slash commands DSharpPlus only checks the bot's own permissions; the ManageMessages gate on the

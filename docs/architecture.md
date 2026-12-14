@@ -107,8 +107,8 @@ DSharpPlus (plan C2): `CommandHandler` and `IClientErrorHandler` only see failur
 [Command("Warn")]
 public Task WarnAsync(CommandContext ctx, DiscordUser user, [RemainingText] string reason)
     => runner.Run(ctx,
-        invocation => WarnRequest.Validate(invocation,
-            new WarnInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), reason)),
+        (invocation, call) => WarnRequest.Validate(invocation,
+            new WarnInput(call, UserSnapshot.From(user), reason)),
         WarnUser<CommandRuntime>.Run);
 ```
 
@@ -129,8 +129,13 @@ commands follow as they're ported:
 - **Lookups before writes.** `/Warn` looks the member up before it records the sin, so an outage refuses it with
   nothing recorded. Once something is recorded, nothing after it may fail the command except the reply itself.
 - **Every moderator command starts from a `ModeratorCall`** (spec 3.5b, `Functional/Boundary/ModeratorCall.cs`): the
-  shell copies `ModeratorCallInput.From(ctx)` (the `ActingMembers` and the guild's name, from DSharpPlus's cache), and
-  the request's `Validate` applies `ModeratorCall.Of(invocation, input.Call)` with its own checks. The call holds the
+  shell calls the runner's moderator `Run`, whose input takes `(invocation, call)`. After the module gate the runner
+  reads the `ModeratorCallInput` through `ModeratorCallRead<RT>` (spec 3.5d): the server's name and owner
+  (`Discord<RT>.GetGuild`) and the bot (`Discord<RT>.GetBotMember`), cache first through DSharpPlus's API methods, and
+  the invoker as the interaction or message carried them (fresher than the cache, which an interaction doesn't
+  update), looked up with `GetMember` only when there's none. A failed read is answered like any failure: an outage
+  is the outage reply. The request's `Validate` applies `ModeratorCall.Of(invocation, input.Call)` with its own
+  checks. The call holds the
   guild, the guild's name, the acting members (the invoker, the bot and the owner; the moderator's `ModeratorId`,
   `Actor` and username are worked out from the invoker) and the time. Moderation, leveling, custom commands and the
   settings commands all start from it; a settings write passes it to `Settings<RT>.Update(call, change)`.
@@ -163,13 +168,15 @@ commands follow as they're ported:
    server."), red, before the defer. A failed lookup: the outage path below. Unported commands still use
    `[RequireModuleEnabled]`, DSharpPlus's check, which says "Could not load this server's settings" for a failed
    lookup (KI-105); a command never has both, and `[ModuleGate]` needs `[RequireGuild]` (unit tests check both).
-4. **Validate**: pure. A failure is refused at once, with no defer.
-5. **Defer** with the delivery.
-6. **Act**: the command's `Eff`, returning a `Reply` (an embed, follow-up pages, an optional guild log post, and
+4. **Read** (spec 3.5d): a moderator command's `ModeratorCallInput`, through `Discord<RT>`, inside the root span.
+   Other commands read nothing. A failure takes the paths below, before the defer.
+5. **Validate**: pure, over the invocation and what was read. A failure is refused at once, with no defer.
+6. **Defer** with the delivery.
+7. **Act**: the command's `Eff`, returning a `Reply` (an embed, follow-up pages, an optional guild log post, and
    since spec 3.8 an optional text file, `Reply.WithFile`). A long command shows its progress with
    `Command<RT>.Progress`: milestones at once, counted updates at most once a second; a failed edit never fails it.
    The gate has passed, so it reads its module's documents with `Settings<RT>.Read`.
-7. **Render**: the reply, then the log post; or the refusal; or, for an outage or a defect, a log line and an
+8. **Render**: the reply, then the log post; or the refusal; or, for an outage or a defect, a log line and an
    Urgent alert first, then the generic "[ID …]" reply.
 
 | Outcome | Slash | Text |
@@ -411,6 +418,9 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   in a test (plan C5). Each snapshot's `From` is the one place its entity is read. The live capability resolves ids
   with DSharpPlus's own lookups, which return its cached entity and ask REST only on a miss; Grimoire keeps no cache of
   Discord entities.
+- **The bot as a member** comes from `Discord<RT>.GetBotMember(guild)` (spec 3.5d), `GetMemberAsync` with the bot's
+  id, never `DiscordGuild.CurrentMember`, which reads the cache alone and is `null` on a miss. `GetLayout` uses the
+  same read.
 - **Only lookups and idempotent calls are retried** (Q25): three times, under 4 s, while the failure is transient.
   New messages, follow-ups, DMs, log posts and initial interaction responses are never retried, because a 502 may
   come after Discord already did it. Nor are the moderation actions (ban, unban, kick), though Discord treats them as

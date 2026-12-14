@@ -46,8 +46,8 @@ internal sealed class MuteCommand(CommandRunner runner)
         [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the mute.")]
         string? reason = null)
         => runner.Run(ctx,
-            invocation => MuteRequest.Validate(invocation,
-                new MuteInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), duration.Value, reason)),
+            (invocation, call) => MuteRequest.Validate(invocation,
+                new MuteInput(call, UserSnapshot.From(user), duration.Value, reason)),
             MuteMember<CommandRuntime>.Run);
 }
 

@@ -35,7 +35,7 @@ internal sealed partial class DiagnosticsCommands
             [Parameter("items")] [Description("The roles or members to ignore.")]
             params SnowflakeObject[] items)
             => runner.Run(ctx,
-                invocation => IgnoreRequest.Validate(invocation, IgnoreInput.From(ctx, items),
+                (invocation, call) => IgnoreRequest.Validate(invocation, IgnoreInput.From(call, items),
                     DiagnosticsEmbeds.NothingToIgnore),
                 IgnoreForDiagnostics<CommandRuntime>.Run);
     }
@@ -45,16 +45,16 @@ internal sealed partial class DiagnosticsCommands
 public sealed record IgnoreInput(ModeratorCallInput Call, Seq<DiagnosticsTarget> Targets, int Skipped)
 {
     /// <summary>A role (not @everyone) or a user becomes a target; anything else is counted as skipped.</summary>
-    public static IgnoreInput From(CommandContext ctx, IEnumerable<SnowflakeObject> items)
+    public static IgnoreInput From(ModeratorCallInput call, IEnumerable<SnowflakeObject> items)
     {
-        var guild = ctx.RequiredGuild.Id;
+        var guild = call.Acting.Invoker.Guild.Value;
         var targets = items.Select(item => item switch
         {
             DiscordRole role when role.Id != guild => Some<DiagnosticsTarget>(new DiagnosticsTarget.Role(new RoleId(role.Id))),
             DiscordUser user => Some<DiagnosticsTarget>(new DiagnosticsTarget.Member(new UserId(user.Id))),
             _ => None
         }).ToArray();
-        return new IgnoreInput(ModeratorCallInput.From(ctx), toSeq(targets).Somes(),
+        return new IgnoreInput(call, toSeq(targets).Somes(),
             targets.Count(target => target.IsNone));
     }
 }

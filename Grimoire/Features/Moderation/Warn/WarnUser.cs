@@ -36,8 +36,8 @@ internal sealed class Warn(CommandRunner runner)
         [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the warn.")]
         string reason)
         => runner.Run(ctx,
-            invocation => WarnRequest.Validate(invocation,
-                new WarnInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), reason)),
+            (invocation, call) => WarnRequest.Validate(invocation,
+                new WarnInput(call, UserSnapshot.From(user), reason)),
             WarnUser<CommandRuntime>.Run);
 }
 

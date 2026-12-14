@@ -521,6 +521,14 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         this.Gateway.Dispatch("GUILD_MEMBER_UPDATE", member);
     }
 
+    /// <summary>
+    ///     Takes a member out of DSharpPlus's member cache for the guild, as if it had never been cached. The fake
+    ///     REST still knows them, so a cache-first lookup asks it.
+    /// </summary>
+    public void EvictCachedMember(FakeUser user) =>
+        ((ConcurrentDictionary<ulong, DiscordMember>)this.Services.GetRequiredService<DiscordClient>()
+            .Guilds[this.Guild.Id].Members).TryRemove(user.Id, out _).ShouldBeTrue();
+
     /// <summary>A moderator bans someone from Discord's own client, not through the bot.</summary>
     public void BanFromClient(FakeUser moderator, FakeUser target, string? reason = null)
     {

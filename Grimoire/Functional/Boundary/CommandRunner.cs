@@ -8,6 +8,7 @@
 using System.Runtime.CompilerServices;
 using DSharpPlus.Commands.Processors.TextCommands;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
@@ -43,19 +44,41 @@ public sealed partial class CommandRunner(
         Func<TIn, Eff<CommandRuntime, Reply>> act)
         => this.Execute(ctx, privacy, input, act);
 
+    /// <summary>
+    ///     A moderator or admin command: after the module gate, the server and the bot are read through DSharpPlus's
+    ///     lookups (cache first), and with the invoker the interaction or message carried, handed to
+    ///     <paramref name="input" /> as the <see cref="ModeratorCallInput" />.
+    /// </summary>
+    public Task Run<TIn>(CommandContext ctx,
+        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
+        Func<TIn, Eff<CommandRuntime, Reply>> act)
+        => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
+            invocation => ModeratorCallRead<CommandRuntime>.Of(invocation,
+                Optional(ctx.Member).Map(MemberSnapshot.From)),
+            input, act);
+
     /// <summary>A command with nothing to validate.</summary>
     public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act)
         => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
             invocation => Success<Error, Invocation>(invocation), act);
 
-    private async Task Execute<TIn>(CommandContext ctx,
+    private Task Execute<TIn>(CommandContext ctx,
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
+        Func<TIn, Eff<CommandRuntime, Reply>> act)
+        => this.Execute(ctx, privacy, _ => Eff<CommandRuntime, Unit>.Pure(unit), (invocation, _) => input(invocation),
+            act);
+
+    private async Task Execute<TRead, TIn>(CommandContext ctx,
+        Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
+        Func<Invocation, Eff<CommandRuntime, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
     {
         var invocation = InvocationOf(ctx);
         var effect = CommandBoundary<CommandRuntime>.Run(invocation,
             Eff<CommandRuntime, Unit>.Pure(unit).Bind(_ => privacy(invocation)),
+            read,
             input,
             act,
             ModuleGateAttribute.Of(ctx.Command));

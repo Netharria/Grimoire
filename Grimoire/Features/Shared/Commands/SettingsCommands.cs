@@ -35,7 +35,7 @@ internal sealed class SettingsCommands(CommandRunner runner)
         [Parameter("setting")] [Description("The group of settings to show.")]
         SettingsHistoryChoice setting)
         => runner.Run(ctx,
-            invocation => SettingsHistoryRequest.Validate(invocation, ModeratorCallInput.From(ctx), setting),
+            (invocation, call) => SettingsHistoryRequest.Validate(invocation, call, setting),
             SettingsHistory.Run<CommandRuntime>);
 }
 

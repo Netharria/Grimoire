@@ -5,9 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain;
 using LanguageExt;
+using LanguageExt.Traits;
 
 namespace Grimoire.Functional.Boundary;
 
@@ -52,17 +55,52 @@ public sealed record ModeratorCall
             None: () => Fail<Error, ModeratorCall>(new Invalid(NotInAGuild)));
 }
 
-/// <summary>What every moderator command's shell copies, unchecked: who is acting and the server's name.</summary>
+/// <summary>What every moderator command starts from, as the runner read it: who is acting and the server's name.</summary>
 public sealed record ModeratorCallInput(ActingMembers Acting, string GuildName)
 {
-    public static ModeratorCallInput From(CommandContext ctx) =>
-        new(ActingMembers.From(ctx), ctx.RequiredGuild.Name);
+    /// <summary>The acting members and the server's name, from what was read.</summary>
+    [Pure]
+    public static ModeratorCallInput Of(GuildSnapshot guild, MemberSnapshot invoker, MemberSnapshot bot) =>
+        new(new ActingMembers(invoker, bot, guild.Owner), guild.Name);
 }
 
 /// <summary>
-///     Who is acting, as a command's shell copied it: the invoker and the bot as members, and the guild's owner. All
-///     three are in DSharpPlus's cache: copying them costs no request.
+///     Reads what a <see cref="ModeratorCall" /> is built from: the server and the bot through Discord's lookups, each
+///     answered from DSharpPlus's cache when it holds the entry, and the invoker as the interaction or message carried
+///     them, looked up only when it carried none.
 /// </summary>
+public static class ModeratorCallRead<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>What a refusal says when the invoker left the server before the command ran.</summary>
+    public const string InvokerGone = "You're no longer in this server.";
+
+    /// <summary>
+    ///     The server, the invoker and the bot. <paramref name="carried" /> is the invoker as the interaction or the
+    ///     message carried them, newer than any cache; without it the invoker is looked up. Fails with
+    ///     <see cref="Invalid" /> (<see cref="ModeratorCall.NotInAGuild" />) outside a guild, which <c>[RequireGuild]</c>
+    ///     makes unreachable, and with <see cref="NotFound" /> (<see cref="InvokerGone" />) when the looked-up invoker
+    ///     isn't a member any more.
+    /// </summary>
+    public static Eff<RT, ModeratorCallInput> Of(Invocation invocation, Option<MemberSnapshot> carried) =>
+        invocation.Guild.Match(
+            Some: guild => Read(guild, invocation.User, carried),
+            None: () => Eff<RT, ModeratorCallInput>.Fail(new Invalid(ModeratorCall.NotInAGuild)));
+
+    private static Eff<RT, ModeratorCallInput> Read(GuildId guild, UserId user, Option<MemberSnapshot> carried) =>
+        from server in Discord<RT>.GetGuild(guild)
+        from invoker in Invoker(guild, user, carried)
+        from bot in Discord<RT>.GetBotMember(guild)
+        select ModeratorCallInput.Of(server, invoker, bot);
+
+    private static Eff<RT, MemberSnapshot> Invoker(GuildId guild, UserId user, Option<MemberSnapshot> carried) =>
+        carried.Match(
+            Some: Eff<RT, MemberSnapshot>.Pure,
+            None: () => Discord<RT>.FindMember(guild, user).Bind(found => Effect.Require<RT, MemberSnapshot>(found,
+                new NotFound(InvokerGone))));
+}
+
+/// <summary>Who is acting, as the runner read it: the invoker and the bot as members, and the guild's owner.</summary>
 public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, UserId Owner)
 {
     /// <summary>The invoker, as rows, sins and settings versions record them.</summary>
@@ -73,11 +111,6 @@ public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, U
 
     /// <summary>The invoker's username, for an audit-log reason.</summary>
     public string ModeratorName => this.Invoker.User.Username.Value;
-
-    public static ActingMembers From(CommandContext ctx) =>
-        new(MemberSnapshot.From(ctx.RequiredMember),
-            MemberSnapshot.From(ctx.RequiredGuild.CurrentMember),
-            new UserId(ctx.RequiredGuild.OwnerId));
 }
 
 /// <summary>What Discord lets the bot do by its rank. Pure.</summary>

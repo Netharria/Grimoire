@@ -40,12 +40,12 @@ internal sealed class UnlockCommand(CommandRunner runner)
         [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the unlock.")]
         string? reason = null)
         => runner.Run(ctx,
-            invocation =>
+            (invocation, call) =>
             {
                 var (target, why) = LockArguments.Assemble(ChannelSnapshot.From(ctx.Channel), None,
                     channel?.Value ?? default, reason);
                 return UnlockRequest.Validate(invocation,
-                    new UnlockInput(ModeratorCallInput.From(ctx), target, why));
+                    new UnlockInput(call, target, why));
             },
             UnlockChannel<CommandRuntime>.Run);
 }

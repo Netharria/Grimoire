@@ -26,7 +26,7 @@ internal sealed partial class DiagnosticsCommands
         [Description("Shows the roles and members the diagnostics leave out.")]
         public Task ViewAsync(CommandContext ctx)
             => runner.Run(ctx,
-                invocation => ModeratorCall.Of(invocation, ModeratorCallInput.From(ctx)),
+                (invocation, call) => ModeratorCall.Of(invocation, call),
                 ViewDiagnosticsIgnores<CommandRuntime>.Run);
     }
 }

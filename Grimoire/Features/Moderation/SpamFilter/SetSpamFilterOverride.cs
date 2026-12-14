@@ -40,8 +40,8 @@ internal sealed class SpamFilterCommands(CommandRunner runner)
         [Description("The channel to override the spam filter settings of. Leave empty for current channel.")]
         DiscordChannel? channel = null)
         => runner.Run(ctx,
-            invocation => SpamFilterOverrideRequest.Validate(invocation,
-                new SpamFilterOverrideInput(ModeratorCallInput.From(ctx), ChannelSnapshot.From(channel ?? ctx.Channel),
+            (invocation, call) => SpamFilterOverrideRequest.Validate(invocation,
+                new SpamFilterOverrideInput(call, ChannelSnapshot.From(channel ?? ctx.Channel),
                     option)),
             SetSpamFilterOverride<CommandRuntime>.Run);
 
@@ -51,7 +51,7 @@ internal sealed class SpamFilterCommands(CommandRunner runner)
     [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
     public Task ViewAsync(CommandContext ctx)
         => runner.Run(ctx,
-            invocation => ModeratorCall.Of(invocation, ModeratorCallInput.From(ctx)),
+            (invocation, call) => ModeratorCall.Of(invocation, call),
             ViewSpamFilterOverrides<CommandRuntime>.Run);
 }
 

@@ -37,8 +37,8 @@ internal sealed class UserInfoCommand(CommandRunner runner)
         [Parameter("user")] [Description("The user to get the information of.")]
         DiscordUser user)
         => runner.Run(ctx,
-            invocation => UserInfoRequest.Validate(invocation,
-                new UserInfoInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user), Optional(user.BannerColor))),
+            (invocation, call) => UserInfoRequest.Validate(invocation,
+                new UserInfoInput(call, UserSnapshot.From(user), Optional(user.BannerColor))),
             ShowUserInfo<CommandRuntime>.Run);
 }
 

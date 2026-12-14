@@ -42,6 +42,12 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             _ => found.GetMemberAsync(user.Value))
         select MemberSnapshot.From(member);
 
+    public IO<MemberSnapshot> GetBotMember(GuildId guild) =>
+        from found in this.Guild(guild)
+        from bot in this.BotMember(found, new DiscordOperation("Discord.GetBotMember", "look up my own member",
+            "my own member", guild))
+        select MemberSnapshot.From(bot);
+
     public IO<RoleSnapshot> GetRole(GuildId guild, RoleId role) =>
         from found in this.Guild(guild)
         from value in Call(new DiscordOperation("Discord.GetRole", "look up that role", "that role", guild),
@@ -215,10 +221,13 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     /// </summary>
     public IO<GuildLayout> GetLayout(GuildId guild) =>
         from found in this.Guild(guild)
-        from bot in Call(new DiscordOperation("Discord.GetLayout", "read that server's channels and roles",
-                "that server", guild),
-            async _ => await found.GetMemberAsync(this.Client.CurrentUser.Id))
+        from bot in this.BotMember(found, new DiscordOperation("Discord.GetLayout",
+            "read that server's channels and roles", "that server", guild))
         select GuildLayout.From(found, bot);
+
+    /// <summary>The bot in a guild already found, through <c>GetMemberAsync</c>: cache first.</summary>
+    private IO<DiscordMember> BotMember(DiscordGuild guild, DiscordOperation operation) =>
+        Call(operation, async _ => await guild.GetMemberAsync(this.Client.CurrentUser.Id));
 
     public IO<Seq<GuildId>> JoinedGuilds =>
         IO.lift(() => toSeq(this.Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));

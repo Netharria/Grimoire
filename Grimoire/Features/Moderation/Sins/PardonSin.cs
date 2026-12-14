@@ -35,8 +35,8 @@ internal sealed class PardonSin(CommandRunner runner)
         [Description("The reason the sin is getting pardoned.")]
         string reason)
         => runner.Run(ctx,
-            invocation => PardonRequest.Validate(invocation,
-                new PardonInput(ModeratorCallInput.From(ctx), sinId, reason)),
+            (invocation, call) => PardonRequest.Validate(invocation,
+                new PardonInput(call, sinId, reason)),
             Pardon<CommandRuntime>.Run);
 }
 

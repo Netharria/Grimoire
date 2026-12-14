@@ -47,12 +47,12 @@ internal sealed class LockCommand(CommandRunner runner)
         [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the lock.")]
         string? reason = null)
         => runner.Run(ctx,
-            invocation =>
+            (invocation, call) =>
             {
                 var (target, why) = LockArguments.Assemble(ChannelSnapshot.From(ctx.Channel), duration.Target,
                     channel?.Value ?? default, reason);
                 return LockRequest.Validate(invocation,
-                    new LockInput(ModeratorCallInput.From(ctx), target, duration.Duration.Value, why));
+                    new LockInput(call, target, duration.Duration.Value, why));
             },
             LockChannel<CommandRuntime>.Run);
 }

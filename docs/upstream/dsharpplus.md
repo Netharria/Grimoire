@@ -32,6 +32,7 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 | DSP-9 | suspected, reproduced | Shutdown | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139) | spec 2.4 |
 | DSP-10 | confirmed | Entities | `DiscordMember.Hierarchy` throws when none of the member's roles is in the guild cache | spec 3.5b |
 | DSP-11 | confirmed | Commands | The slash command map and registration lists are static, shared by every client in a process | integration test performance (2026-12-13) |
+| DSP-13 | suspected, read in the source | Commands | `[RequireGuild]` and the text form of `[RequirePermissions]` read the guild and the bot from the cache, so a cache miss refuses or throws before the command runs | spec 3.5d |
 
 ## Entries
 
@@ -200,3 +201,18 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   (`ConfirmJoined`), and a stranded mute or lock expires only after a lookup answers Unknown Guild (spec 3.8d).
 - **To report:** on READY of a new session, drop cached servers READY doesn't list (or fire a delete for them).
 
+### DSP-13 Two context checks read the guild and the bot from the cache · suspected, read in the source
+
+- **Read in the source (6d4bff4d):** `RequireGuildCheck.ExecuteCheckAsync` refuses when `context.Guild` is `null`,
+  and a slash command's guild is `DiscordInteraction.Guild`, a cache read (`InternalGetCachedGuild(this.GuildId)`).
+  So a guild command run while its server isn't cached is refused with "This command must be executed in a guild.",
+  which is wrong: the interaction carries `guild_id`. `RequirePermissionsCheck`, for a text command, calls
+  `context.Guild!.CurrentMember.PermissionsIn(…)`, and `CurrentMember` is a `TryGetValue` on the member cache that
+  returns `null`, so a text command checked for the bot's permissions throws `NullReferenceException` when the bot's
+  member isn't cached. (Its slash form reads `Interaction.AppPermissions`, from the payload, and is fine.)
+- **Not reproduced:** both need a cache miss on the server or the bot, which the gateway normally fills.
+- **Grimoire:** spec 3.5d moved our own reads of the server and the bot to `GetGuildAsync` and `GetMemberAsync`
+  (cache first), so a miss there no longer crashes a ported command. These two checks run before our code and stay
+  as they are. No KI: no test fails.
+- **To report:** `RequireGuild` could test `GuildId` instead of `Guild`; the text form of `RequirePermissions` could
+  fetch the bot with `GetMemberAsync`, or refuse with its own message when `CurrentMember` is `null`.

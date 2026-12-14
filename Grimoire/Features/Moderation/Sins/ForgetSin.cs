@@ -30,7 +30,7 @@ internal sealed class ForgetSin(CommandRunner runner)
         [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be forgotten.")]
         SinId sinId)
         => runner.Run(ctx,
-            invocation => ForgetRequest.Validate(invocation, new ForgetInput(ModeratorCallInput.From(ctx), sinId)),
+            (invocation, call) => ForgetRequest.Validate(invocation, new ForgetInput(call, sinId)),
             Forget<CommandRuntime>.Run);
 }
 

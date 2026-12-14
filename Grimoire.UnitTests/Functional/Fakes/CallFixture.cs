@@ -50,6 +50,10 @@ internal static class CallFixture
     public static ActingMembers Acting(MemberSnapshot? invoker = null) =>
         new(invoker ?? TheModerator, TheBot, Owner);
 
-    /// <summary>What the shell copies: the moderator (or <paramref name="invoker" />) acting, in this guild.</summary>
+    /// <summary>What the runner reads: the moderator (or <paramref name="invoker" />) acting, in this guild.</summary>
     public static ModeratorCallInput Call(MemberSnapshot? invoker = null) => new(Acting(invoker), GuildName);
+
+    /// <summary>The guild, the moderator and the bot, for a test that reads them through Discord.</summary>
+    public static FakeDiscord Seed(FakeDiscord discord) =>
+        discord.Has(new GuildSnapshot(Guild, GuildName, Owner)).Has(TheModerator).HasBot(TheBot);
 }

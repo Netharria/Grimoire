@@ -116,6 +116,10 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, MemberSnapshot> GetMember(GuildId guild, UserId user) =>
         Retried(Operation.Discord("Discord.GetMember", guild), discord => discord.GetMember(guild, user));
 
+    /// <summary>The bot as a member of the guild, cache first.</summary>
+    public static Eff<RT, MemberSnapshot> GetBotMember(GuildId guild) =>
+        Retried(Operation.Discord("Discord.GetBotMember", guild), discord => discord.GetBotMember(guild));
+
     /// <summary>The member, or None when they aren't in the server: <see cref="GetMember" /> through <c>Effect.OrNone</c>.</summary>
     public static Eff<RT, Option<MemberSnapshot>> FindMember(GuildId guild, UserId user) =>
         Effect.OrNone(GetMember(guild, user));

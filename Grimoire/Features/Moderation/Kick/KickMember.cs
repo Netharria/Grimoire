@@ -36,8 +36,8 @@ internal sealed class Kick(CommandRunner runner)
         [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the kick.")]
         string? reason = null)
         => runner.Run(ctx,
-            invocation => KickRequest.Validate(invocation,
-                new KickInput(ModeratorCallInput.From(ctx), MemberSnapshot.From(member), reason)),
+            (invocation, call) => KickRequest.Validate(invocation,
+                new KickInput(call, MemberSnapshot.From(member), reason)),
             KickMember<CommandRuntime>.Run);
 }
 

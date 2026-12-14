@@ -32,8 +32,8 @@ internal sealed class Unban(CommandRunner runner)
         [Parameter("user")] [Description("The user to unban.")]
         DiscordUser user)
         => runner.Run(ctx,
-            invocation => UnbanRequest.Validate(invocation,
-                new UnbanInput(ModeratorCallInput.From(ctx), UserSnapshot.From(user))),
+            (invocation, call) => UnbanRequest.Validate(invocation,
+                new UnbanInput(call, UserSnapshot.From(user))),
             UnbanUser<CommandRuntime>.Run);
 }
 
