@@ -270,4 +270,9 @@ public sealed class MuteRolesTests
         { new NotFound("gone"), "the member or the mute role couldn't be found", Some(ItemFailure.TargetGone) },
         { Error.New(new InvalidOperationException("bug")), "something went wrong", Some(ItemFailure.Defect) }
     };
+
+    /// <summary>Only the stranded items' worker writes <c>BotRemoved</c>: no outbox try returns it.</summary>
+    [Fact]
+    public void NoError_IsBotRemoved() =>
+        Errors.Select(row => ItemFailures.Of(row.Data.Item1)).ShouldNotContain(Some(ItemFailure.BotRemoved));
 }

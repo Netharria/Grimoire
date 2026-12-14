@@ -147,6 +147,36 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await settingsContext.ChannelLocks.AnyAsync(row => row.State != "Active", TestContext.Current.CancellationToken)).ShouldBeFalse();
     }
 
+    /// <summary>
+    ///     A lock in a server the bot left expires at its end with BotRemoved once Discord says the server is gone. Moved
+    ///     back to the bot's server, as if it were invited back while the channel is still locked, <c>/Unlock</c> restores
+    ///     the overwrite the lock saved.
+    /// </summary>
+    [Fact]
+    public async Task ALockThatEndedWhileTheBotWasAway_ExpiresWithBotRemoved_AndUnlockRestoresTheSavedOverwrite()
+    {
+        var away = new GuildId(1_100_000_000_000_000_999);
+        await this.SeedExpiredChannelLockAsync(this.Guild.General, previouslyAllowed: SendMessages, guildId: away);
+        this.Guild.SetOverwrite(this.Guild.General.Id, this.Guild.Id, 0, 0, TextLock);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
+        await this._bot.SettleAsync();
+
+        await this._bot.RunEffectTickAsync<Grimoire.Features.Moderation.StrandedItemsService>();
+
+        var row = await this.SingleChannelUnlockAsync();
+        (row.State, row.LastFailure, row.EndedAt).ShouldBe(("Expired", "BotRemoved", row.EndTime));
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
+
+        await using (var settingsContext = database.CreateSettingsDbContext())
+            await settingsContext.ChannelLocks.ExecuteUpdateAsync(
+                update => update.SetProperty(locked => locked.GuildId, this.GuildId), TestContext.Current.CancellationToken);
+        await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "unlock", this.Guild.Moderator,
+            SlashOption.Channel("channel", this.Guild.General));
+
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((SendMessages, 0UL));
+        (await this.SingleChannelUnlockAsync()).State.ShouldBe("Expired");
+    }
+
     private int OverwritePuts() =>
         this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Put
                                                  && request.Path.Contains("/permissions/", StringComparison.Ordinal));

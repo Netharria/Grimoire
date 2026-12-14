@@ -60,6 +60,24 @@ public sealed class UnmuteCaseTests
     [Fact]
     public void AMute_AMember_NoRoleLeft_IsExplained() =>
         UnmuteCase.Of(_mute, Some(Muted()), None).ShouldBeOfType<UnmuteCase.NoRoleLeft>();
+
+    private static Settings.Domain.Mute Stranded(RoleId role) =>
+        AMute(new ItemState.Expired(At.AddHours(1)), At.AddHours(1), role) with
+        {
+            Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved))
+        };
+
+    [Fact]
+    public void AStrandedMutesRole_TheMemberHolds_IsTheRecordedRole() =>
+        UnmuteCase.HeldStrandedRole(Stranded(MuteRole), Some(Muted())).ShouldBe(Some(MuteRole));
+
+    [Fact]
+    public void AStrandedMutesRole_TheMemberDoesNotHold_IsNone() =>
+        UnmuteCase.HeldStrandedRole(Stranded(new RoleId(401)), Some(Muted())).IsNone.ShouldBeTrue();
+
+    [Fact]
+    public void NoStrandedMute_IsNone() =>
+        UnmuteCase.HeldStrandedRole(None, Some(Muted())).IsNone.ShouldBeTrue();
 }
 
 /// <summary>The whole /Unmute effect.</summary>
@@ -193,5 +211,48 @@ public sealed class UnmuteMemberTests
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Grimoire.Functional.Telemetry.Counter.MuteTransitions
             && count.Tags.Find(Grimoire.Functional.Telemetry.TelemetryNames.MuteTransition) == Some((object)"removed"));
         this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Author!.Name.ShouldBe("Unmuted");
+    }
+
+    private Task<Fin<Reply>> UnmuteAfterStranded(MemberSnapshot target, RoleId strandedRole)
+    {
+        this._env.Database.Returns(MuteSql.LatestUnliftedName,
+            Row(AMute(new ItemState.Expired(At), At, strandedRole) with
+            {
+                Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved))
+            }));
+        return this.Unmute(Some(target), None);
+    }
+
+    /// <summary>The mute role changed while the bot was away: the role the stranded mute gave comes off.</summary>
+    [Fact]
+    public async Task AfterAMuteEndedWhileTheBotWasAway_TheRoleItGaveComesOff()
+    {
+        var old = new RoleId(401);
+        this._env.Discord.Has(TheMuteRole with { Id = old });
+
+        await this.UnmuteAfterStranded(Member(Target, 10, more: (old, 40)), old).ShouldSucceed();
+
+        this._env.Discord.RoleChanges.Single().Role.ShouldBe(old);
+        this._env.Journal.Entries.ShouldNotContain(Remove);
+    }
+
+    [Fact]
+    public async Task AfterAMuteEndedWhileTheBotWasAway_ADeletedRole_FallsBackToTheConfiguredOne()
+    {
+        await this.UnmuteAfterStranded(Muted(), new RoleId(401)).ShouldSucceed();
+
+        this._env.Discord.RoleChanges.Single().Role.ShouldBe(MuteRole);
+    }
+
+    [Fact]
+    public async Task AfterAMuteEndedWhileTheBotWasAway_AMemberHoldingNeither_IsNotMuted()
+        => (await this.UnmuteAfterStranded(Muted(false), new RoleId(401))).ShouldFail().ShouldBeOfType<NotFound>();
+
+    [Fact]
+    public async Task AMuteInForce_NeverReadsTheStrandedOne()
+    {
+        await this.Unmute(Some(Muted()), Active()).ShouldSucceed();
+
+        this._env.Journal.Entries.ShouldNotContain("db Mutes.LatestUnlifted");
     }
 }

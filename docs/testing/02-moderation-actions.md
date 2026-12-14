@@ -374,6 +374,16 @@ couldn't be applied at 1, 5 and 15 minutes, then hourly until its end. The tries
 | MOD-212 | Message Log on with a delete log | `user1` posts in a locked thread **[auto]** `ThreadLockTests.ADeleteByTheLock_IsLoggedWithTheBotAsTheDeleter` | The delete log shows "Deleted By @Grimoire (thread locked)" (Q15) | `MessageDeletedByModeratorEntry` with the bot; no audit-log read |
 | MOD-213 | none | Text `!lock 2h` run in the channel it locks, with the bot lacking its own overwrite there | Check that the reply posts; record the result (spec 3.5, section 2.1) | row |
 
+### I6. Mutes and locks in a server the bot left (spec 3.8d)
+
+| ID | Precondition | Action | Expected | Expected DB / log |
+|----|--------------|--------|----------|-------------------|
+| MOD-214 | `/Mute user1 duration:2m`; `/Lock #general 2m` | Kick the bot from the server; wait past both ends and up to 5 minutes **[auto]** `MuteExpiryTests.AMuteInAServerTheBotLeft_ExpiresAtItsEnd` | Nothing is sent anywhere | Both rows `Expired`, `EndedAt` = `EndTime`, `LastFailure` = `BotRemoved`; an Information line per item under `Grimoire.Moderation.Outbox` |
+| MOD-215 | Continue MOD-214 | Invite the bot back | One "Setup problem": "While I was away, 1 mute and 1 lock ended, but I couldn't lift them." with `/Unmute` on `user1` and `/Unlock` on `#general` | A `moderation.ended-while-away` guild issue |
+| MOD-216 | Continue MOD-215; `user1` still has the mute role | `mod` runs `/Unmute user:user1` **[auto]** `MuteExpiryTests.Unmute_AfterAMuteExpiredWhileTheBotWasAway_TakesTheRoleOff` | The role comes off; an ordinary unmute reply and mod log line | The row stays `Expired` |
+| MOD-217 | Continue MOD-215; `#general` still locked | `mod` runs `/Unlock channel:#general` **[auto]** `LockExpiryTests.ALockThatEndedWhileTheBotWasAway_ExpiresWithBotRemoved_AndUnlockRestoresTheSavedOverwrite` | The overwrites from before the lock are back | The row stays `Expired` |
+| MOD-218 | Kick the bot, then invite it back before a mute's end | Wait past the end | The mute is lifted as usual (late by at most a tick) | `Expired`, no `BotRemoved` |
+
 ---
 
 ## J. Cross-checks for this area

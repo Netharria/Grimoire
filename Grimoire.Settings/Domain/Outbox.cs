@@ -23,7 +23,10 @@ public enum ItemFailure
     Refused,
 
     /// <summary>Anything else that isn't an outage. Also alerted.</summary>
-    Defect
+    Defect,
+
+    /// <summary>The bot wasn't in the server when the item ended, so its role or overwrite was never taken off.</summary>
+    BotRemoved
 }
 
 /// <summary>

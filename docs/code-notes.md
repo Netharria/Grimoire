@@ -1784,6 +1784,31 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   table of samples, so a new setting fails the test until `SettingReferences.Of` and `Cleanup` cover it. The mute role
   is the one setting that isn't a reference: Moderation's own diagnostics check it.
 
+#### Stranded items (`Grimoire/Features/Moderation/StrandedItems.cs`)
+
+- Spec 3.8d, Part B. The plan first said to purge the rows of a server the bot left; the owner chose instead (2026-12-14)
+  that they "act like the mute or lock expired": a row past its end in a server the bot isn't in becomes `Expired` at
+  its end time, the time it ended rather than when the worker noticed, with `LastFailure = 'BotRemoved'` for a mute or
+  a channel lock, since its role or overwrite was never taken off. A thread lock expires with no failure: nothing on
+  Discord needs undoing.
+- It waits for `GuildsDownloaded` and then asks Discord for each server (`GetGuild`, which isn't cached for a server
+  the bot left): only `NotFound` expires anything, so an outage or a stale cache never does. A server still in the
+  stale cache (DSP-12) keeps its items in force until a restart, which is the safe direction. With no server joined
+  at all the tick does nothing, as the mute and lock workers do.
+- At the end time, not the end plus the retry window: the window exists for refusals, which can't happen where the
+  bot can't act.
+- `ItemFailure.BotRemoved` is never an outbox try (`ItemFailures.Of` never returns it); only this worker writes it.
+  Migration `AddBotRemovedFailure` widens the `LastFailure` checks on `Mutes` and `ChannelLocks`.
+- `/Unlock` treats a `BotRemoved` expiry like a lift that gave up (`UnlockCase.GaveUp`). `/Unmute`, with no mute in
+  force, uses the role of the member's latest mute when it expired with `BotRemoved` (`MuteSql.LatestUnlifted`), but
+  only when the member still holds that role (`UnmuteCase.HeldStrandedRole`); otherwise the configured role, as
+  before. The spec passed it ahead of the configured role unconditionally, which would have said "is not muted" to a
+  member holding only the configured role while the old one still exists.
+- The rejoin notice (`StrandedItemsRejoin`) runs on `GuildCreated`, which DSharpPlus raises only for a server it didn't
+  have cached, so a restart's guild download (`GuildAvailable`) doesn't repeat it. It lists the `BotRemoved` items of
+  the past 30 days as one guild issue, `moderation.ended-while-away`, with mentions (ids, never names) and at most ten
+  of each kind.
+
 #### `GuildIssueReporter` (`Grimoire/Features/Shared/GuildIssues/GuildIssueReporter.cs`)
 
 - The Moderation log gets each problem only once a day so a repeating failure does not spam it.

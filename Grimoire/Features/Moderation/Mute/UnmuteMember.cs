@@ -85,6 +85,12 @@ public abstract record UnmuteCase
     /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
     public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
 
+    /// <summary>The stranded mute's role, when the member still holds it.</summary>
+    [Pure]
+    public static Option<RoleId> HeldStrandedRole(Option<Mute> stranded, Option<MemberSnapshot> member) =>
+        stranded.Bind(found => Optional(found.MuteRoleId))
+            .Filter(role => member.Exists(present => MuteRoles.Holds(present, role)));
+
     [Pure]
     public static UnmuteCase Of(Option<Mute> mute, Option<MemberSnapshot> member, Option<RoleId> role) =>
         (mute.Case, member.Case, role.Case) switch
@@ -118,10 +124,21 @@ public static class UnmuteMember<RT>
         from mute in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(request.Call.Guild, request.Target.Id))
             .Map(row => row.Map(record => record.ToMute()))
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
-        from role in MuteActions<RT>.ResolveRole(request.Call.Guild, mute.Bind(found => Optional(found.MuteRoleId)),
-            Optional(config.MuteRole))
+        from recorded in RecordedRole(request, mute, member)
+        from role in MuteActions<RT>.ResolveRole(request.Call.Guild, recorded, Optional(config.MuteRole))
         from reply in UnmuteFor(request, UnmuteCase.Of(mute, member, role), member)
         select reply;
+
+    /// <summary>
+    ///     The role the mute was given with: the mute in force's; with none in force, the role of the member's latest
+    ///     mute that ended while the bot was out of the server, when the member still holds it.
+    /// </summary>
+    private static Eff<RT, Option<RoleId>> RecordedRole(UnmuteRequest request, Option<Mute> inForce,
+        Option<MemberSnapshot> member) =>
+        inForce.IsSome || member.IsNone
+            ? Eff<RT, Option<RoleId>>.Pure(inForce.Bind(found => Optional(found.MuteRoleId)))
+            : Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.LatestUnlifted(request.Call.Guild, request.Target.Id))
+                .Map(latest => UnmuteCase.HeldStrandedRole(latest.Map(record => record.ToMute()), member));
 
     /// <summary>The role first, then the record: a refused role leaves the mute in force.</summary>
     private static Eff<RT, Reply> UnmuteFor(UnmuteRequest request, UnmuteCase what, Option<MemberSnapshot> member) =>

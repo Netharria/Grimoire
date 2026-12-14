@@ -333,6 +333,7 @@ public static class TelemetryNames
     public const string SettingsCleanupSetting = "grimoire.settings.cleanup.setting";
     public const string SettingsCleanupTrigger = "grimoire.settings.cleanup.trigger";
     public const string SettingsScanOutcome = "grimoire.settings.scan.outcome";
+    public const string StrandedExpired = "grimoire.moderation.stranded.expired";
     public const string SettingsScanMissing = "grimoire.settings.scan.missing";
     public const string SettingsScanLookups = "grimoire.settings.scan.lookups";
     public const string SettingsScanDeleted = "grimoire.settings.scan.deleted";

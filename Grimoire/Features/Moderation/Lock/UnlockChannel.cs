@@ -95,7 +95,10 @@ public abstract record UnlockCase
     /// <summary>In force: Removed, and out of the index.</summary>
     public sealed record Thread(ThreadLock Lock) : UnlockCase;
 
-    /// <summary>The expiry gave up and the channel may still be locked: restore only; the lock did end.</summary>
+    /// <summary>
+    ///     The expiry gave up, or ended while the bot was out of the server, and the channel may still be locked:
+    ///     restore only; the lock did end.
+    /// </summary>
     public sealed record GaveUp(ChannelLock Lock) : UnlockCase;
 
     [Pure]
@@ -108,7 +111,7 @@ public abstract record UnlockCase
             () => latest
                 .Filter(found => found.State is ItemState.Expired
                                  && found.Retry.LastFailure.Exists(failure => failure is ItemFailure.Refused
-                                     or ItemFailure.Defect))
+                                     or ItemFailure.Defect or ItemFailure.BotRemoved))
                 .Match<UnlockCase>(found => new GaveUp(found), () => new NotLocked())),
         _ => throw new UnreachableException($"Unhandled lock target {target}.")
     };

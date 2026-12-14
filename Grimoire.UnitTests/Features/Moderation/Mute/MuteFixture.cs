@@ -48,7 +48,8 @@ internal static class MuteFixture
             .Affects(MuteSql.RemoveName, 1)
             .Affects(MuteSql.FailedName, 1)
             .Affects(MuteSql.ParkName, 1)
-            .Returns<MuteSql.MuteRecord>(MuteSql.InForceName);
+            .Returns<MuteSql.MuteRecord>(MuteSql.InForceName)
+            .Returns<MuteSql.MuteRecord>(MuteSql.LatestUnliftedName);
         return env;
     }
 

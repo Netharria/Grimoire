@@ -133,6 +133,11 @@ public sealed class GuildIssueCatalogTests
             new IssueCheck.SetAgain([new RemovedSetting.Log(GuildLogType.MessageDeleted)]), IssueFix.ByHand
         },
         {
+            "ItemsEndedWhileAway",
+            GuildIssueCatalog.ItemsEndedWhileAway(_guild, [new UserId(3)], [_channel]),
+            new IssueCheck.None(), IssueFix.ByHand
+        },
+        {
             "SettingsRemovedByScan",
             GuildIssueCatalog.SettingsRemovedByScan(_guild, "s", "f", [new RemovedSetting.MuteRole()]),
             new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]), IssueFix.ByHand
@@ -196,6 +201,7 @@ public sealed class GuildIssueCatalogTests
             ["RewardRolesNotGrantable"] = "leveling.reward-roles-forbidden",
             ["RewardsForDeletedRolesRemoved"] = "leveling.reward-roles-deleted:5",
             ["SettingsRemoved"] = "settings.removed:9",
+            ["ItemsEndedWhileAway"] = "moderation.ended-while-away",
             ["SettingsRemovedByScan"] = "settings.removed:scan",
             ["CannotSendInChannel"] = "channel.cannot-send:7",
             ["CannotEmbedInChannel"] = "channel.cannot-embed:7",
@@ -432,5 +438,25 @@ public sealed class GuildIssueRecordTests
         : Grimoire.Features.Shared.Alerts.IAlertSender
     {
         public void Send(Grimoire.Features.Shared.Alerts.Alert alert) => sent.Add(alert);
+    }
+
+    [Fact]
+    public void ItemsEndedWhileAway_CountsAndListsEachKind()
+    {
+        var issue = GuildIssueCatalog.ItemsEndedWhileAway(_guild, [new UserId(3), new UserId(4)], [new ChannelId(7)]);
+
+        issue.Summary.ShouldBe("While I was away, 2 mutes and 1 lock ended, but I couldn't lift them.");
+        issue.SuggestedFix.ShouldBe("Use `/Unmute` on <@3> and <@4> and `/Unlock` on <#7> if they're still in place.");
+    }
+
+    [Fact]
+    public void ItemsEndedWhileAway_MutesOnly_PastTen_SaysHowManyMore()
+    {
+        var issue = GuildIssueCatalog.ItemsEndedWhileAway(_guild,
+            toSeq(Enumerable.Range(1, 12).Select(id => new UserId((ulong)id))), []);
+
+        issue.Summary.ShouldBe("While I was away, 12 mutes ended, but I couldn't lift them.");
+        issue.SuggestedFix.ShouldBe("Use `/Unmute` on <@1>, <@2>, <@3>, <@4>, <@5>, <@6>, <@7>, <@8>, <@9>, <@10> "
+                                    + "and 2 more if they're still in place.");
     }
 }

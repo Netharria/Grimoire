@@ -134,7 +134,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   and by the spam filter (`CatchSpam<RT>`, spec 3.7) through `RecordUnlessMuted`, which never replaces a mute in
   force. A mute's `SetBy` is a `ModerationActor`: the spam filter's is `System`, a `NULL` `ModeratorId`. The spam
   tracker is the `ISpamTrackerIO` capability (an `Atom` of immutable `SpamState`s, scored by the pure
-  `SpamScore.Next`), never a cache. Leaving the server never ends a mute early. A lock is recorded, set and restored only through `LockActions<RT>`
+  `SpamScore.Next`), never a cache. Leaving the server never ends a mute early. A mute or lock in a server the bot was removed from expires at its end with `ItemFailure.BotRemoved`, never purged (`StrandedItems`, spec 3.8d); `/Unmute` and `/Unlock` undo it if the bot is invited back. A lock is recorded, set and restored only through `LockActions<RT>`
   (`/Lock`, `/Unlock`, `LockProcessor`, spec 3.5); a thread lock is `Active` from its record and enforced from the
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
   converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text

@@ -692,7 +692,7 @@ namespace Grimoire.Settings.Migrations
                         {
                             t.HasCheckConstraint("CK_ChannelLocks_Attempts", "\"Attempts\" >= 0");
 
-                            t.HasCheckConstraint("CK_ChannelLocks_LastFailure", "\"LastFailure\" IN ('TargetGone', 'Refused', 'Defect')");
+                            t.HasCheckConstraint("CK_ChannelLocks_LastFailure", "\"LastFailure\" IN ('TargetGone', 'Refused', 'Defect', 'BotRemoved')");
 
                             t.HasCheckConstraint("CK_ChannelLocks_State", "(\"State\" = 'Pending' AND \"ActivatedAt\" IS NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Active' AND \"ActivatedAt\" IS NOT NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Expired' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Removed' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NOT NULL)");
                         });
@@ -800,7 +800,7 @@ namespace Grimoire.Settings.Migrations
                         {
                             t.HasCheckConstraint("CK_Mutes_Attempts", "\"Attempts\" >= 0");
 
-                            t.HasCheckConstraint("CK_Mutes_LastFailure", "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')");
+                            t.HasCheckConstraint("CK_Mutes_LastFailure", "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect', 'BotRemoved')");
 
                             t.HasCheckConstraint("CK_Mutes_State", "(\"State\" = 'Pending' AND \"ActivatedAt\" IS NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Active' AND \"ActivatedAt\" IS NOT NULL AND \"EndedAt\" IS NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Expired' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NULL AND \"RemoveReason\" IS NULL)\nOR (\"State\" = 'Removed' AND \"EndedAt\" IS NOT NULL AND \"RemovedBy\" IS NOT NULL)");
                         });

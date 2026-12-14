@@ -32,6 +32,10 @@ public static class MuteSql
     public const string RemoveName = "Mutes.Remove";
     public const string FailedName = "Mutes.Failed";
     public const string ParkName = "Mutes.Park";
+    public const string StrandedGuildsName = "Mutes.StrandedGuilds";
+    public const string ExpireStrandedName = "Mutes.ExpireStranded";
+    public const string LatestUnliftedName = "Mutes.LatestUnlifted";
+    public const string BotRemovedSinceName = "Mutes.BotRemovedSince";
 
     private const string Columns = """
         "SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State", "ActivatedAt",
@@ -190,6 +194,54 @@ public static class MuteSql
         Sql.Write(ParkName, """
             UPDATE "Settings"."Mutes" SET "NextAttemptAt" = @Next WHERE "SinId" = @Sin AND "State" = 'Pending'
             """, new { Sin = sin, Next = next });
+
+    /// <summary>The servers the bot isn't in that hold a mute in force past its end.</summary>
+    public static Sql StrandedGuilds(Seq<GuildId> joined, DateTimeOffset now) =>
+        Sql.Read(StrandedGuildsName, """
+            SELECT DISTINCT "GuildId"
+            FROM "Settings"."Mutes"
+            WHERE "State" IN ('Pending', 'Active') AND "EndTime" <= @Now AND NOT ("GuildId" = ANY(@Joined))
+            """, new { Now = now, Joined = DatabaseColumns.Ids(joined) });
+
+    /// <summary>
+    ///     The server's mutes in force past their end → Expired at their end, with <c>BotRemoved</c>: the role was never
+    ///     taken off. Returns each expired mute's sin and member.
+    /// </summary>
+    public static Sql ExpireStranded(GuildId guild, DateTimeOffset now) =>
+        Sql.Write(ExpireStrandedName, """
+            UPDATE "Settings"."Mutes"
+            SET "State" = 'Expired', "EndedAt" = "EndTime", "NextAttemptAt" = NULL, "LastFailure" = 'BotRemoved'
+            WHERE "GuildId" = @Guild AND "State" IN ('Pending', 'Active') AND "EndTime" <= @Now
+            RETURNING "SinId", "UserId", "EndTime"
+            """, new { Guild = guild, Now = now });
+
+    /// <summary>The member's newest mute, only when it expired while the bot was out of the server.</summary>
+    public static Sql LatestUnlifted(GuildId guild, UserId user) =>
+        Sql.Read(LatestUnliftedName, $"""
+            SELECT {Columns}
+            FROM (
+                SELECT {Columns}
+                FROM "Settings"."Mutes"
+                WHERE "GuildId" = @Guild AND "UserId" = @User
+                ORDER BY "SetAt" DESC
+                LIMIT 1) AS latest
+            WHERE "State" = 'Expired' AND "LastFailure" = 'BotRemoved'
+            """, new { Guild = guild, User = user });
+
+    /// <summary>The server's mutes that ended at or after <paramref name="since" /> while the bot was out of it.</summary>
+    public static Sql BotRemovedSince(GuildId guild, DateTimeOffset since) =>
+        Sql.Read(BotRemovedSinceName, """
+            SELECT "SinId", "UserId", "EndTime"
+            FROM "Settings"."Mutes"
+            WHERE "GuildId" = @Guild AND "State" = 'Expired' AND "LastFailure" = 'BotRemoved' AND "EndedAt" >= @Since
+            ORDER BY "EndTime", "SinId"
+            """, new { Guild = guild, Since = since });
+
+    /// <summary>A mute expired while the bot was out of its server.</summary>
+    public sealed record StrandedMuteRecord(long SinId, long UserId, DateTimeOffset EndTime)
+    {
+        public UserId User => new(unchecked((ulong)this.UserId));
+    }
 
     /// <summary>The mute as the insert left it: Pending, leased.</summary>
     private static Mute Recorded(NewMute mute) =>

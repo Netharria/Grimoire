@@ -327,4 +327,60 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await Should.ThrowAsync<PostgresException>(() => this.ExecuteRaw(
             """UPDATE "Settings"."ChannelLocks" SET "Attempts" = -1"""))).SqlState.ShouldBe(CheckViolation);
     }
+
+    private async Task<Seq<LockSql.StrandedLockRecord>> Expire(Grimoire.Functional.Data.Sql sql) =>
+        (await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
+            session.Query<LockSql.StrandedLockRecord>(sql)), Token)).ShouldSucceed();
+
+    [Fact]
+    public async Task StrandedGuilds_UnitesChannelAndThreadLocks_InServersNotJoined_PastTheirEnd()
+    {
+        await this.RecordChannel(Order(guild: _otherGuild)).ShouldSucceed();
+        await this.RecordThread(Order(guild: new GuildId(3UL), channel: new ChannelId(201UL))).ShouldSucceed();
+        await this.RecordChannel().ShouldSucceed();
+
+        var stranded = (await this._env.Run(Db<DatabaseRuntime>.Query<Grimoire.Features.Moderation.StrandedGuildRecord>(
+            LockSql.StrandedGuilds([_guild], _at.AddMinutes(11))), Token)).ShouldSucceed().Map(row => row.Guild);
+        stranded.OrderBy(guild => guild.Value).ShouldBe([_otherGuild, new GuildId(3UL)]);
+    }
+
+    [Fact]
+    public async Task ExpireStrandedChannels_ExpiresAtTheEnd_WithBotRemoved_KeepingTheSavedOverwrite()
+    {
+        await this.RecordChannel(allowed: 1024, denied: 2048).ShouldSucceed();
+
+        (await this.Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12))))
+            .ShouldBe([new LockSql.StrandedLockRecord((long)_channel.Value, _at.AddMinutes(10))]);
+
+        var expired = (await this.AllChannelLocks()).ShouldHaveSingleItem();
+        expired.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
+        expired.Retry.LastFailure.ShouldBe(Some(ItemFailure.BotRemoved));
+        (expired.PreviouslyAllowed.Permissions, expired.PreviouslyDenied.Permissions).ShouldBe((1024L, 2048L));
+    }
+
+    [Fact]
+    public async Task ExpireStrandedThreads_ExpiresAtTheEnd_WithNoFailure_AndLeavesLocksBeforeTheirEnd()
+    {
+        await this.RecordThread().ShouldSucceed();
+
+        (await this.Expire(LockSql.ExpireStrandedThreads(_guild, _at.AddMinutes(9)))).ShouldBeEmpty();
+        (await this.Expire(LockSql.ExpireStrandedThreads(_guild, _at.AddMinutes(12)))).Count.ShouldBe(1);
+
+        var expired = (await this.AllThreadLocks()).ShouldHaveSingleItem();
+        expired.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
+        expired.Retry.LastFailure.IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ChannelsBotRemovedSince_ListsOnlyBotRemovedExpiries()
+    {
+        await this.RecordChannel().ShouldSucceed();
+        await this.Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12)));
+
+        (await this._env.Run(Db<DatabaseRuntime>.Query<LockSql.StrandedLockRecord>(
+                LockSql.ChannelsBotRemovedSince(_guild, _at)), Token)).ShouldSucceed()
+            .Map(row => row.Channel).ShouldBe([_channel]);
+        (await this._env.Run(Db<DatabaseRuntime>.Query<LockSql.StrandedLockRecord>(
+                LockSql.ChannelsBotRemovedSince(_otherGuild, _at)), Token)).ShouldSucceed().ShouldBeEmpty();
+    }
 }

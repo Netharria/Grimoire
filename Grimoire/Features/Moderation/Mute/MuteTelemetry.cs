@@ -21,6 +21,7 @@ public static class MuteTelemetry
     public const string ViaRejoin = "rejoin";
     public const string ViaStartup = "startup";
     public const string ViaSpam = "spam";
+    public const string ViaLeftServer = "left_server";
 
     [Pure]
     public static string Of(MuteApplication application) => application switch

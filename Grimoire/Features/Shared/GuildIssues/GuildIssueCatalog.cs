@@ -197,6 +197,41 @@ public static class GuildIssueCatalog
             "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.",
             new IssueCheck.None(), IssueFix.ByHand);
 
+    /// <summary>
+    ///     Mutes and channel locks that ended while the bot was out of the server, so their role or overwrite may still be
+    ///     in place. Shown when the bot is invited back; one per guild.
+    /// </summary>
+    public static GuildIssue ItemsEndedWhileAway(GuildId guildId, Seq<UserId> muted, Seq<ChannelId> locked)
+    {
+        Seq<string> ended =
+        [
+            .. muted.IsEmpty ? Seq<string>() : [Count(muted.Count, "mute")],
+            .. locked.IsEmpty ? Seq<string>() : [Count(locked.Count, "lock")]
+        ];
+        Seq<string> steps =
+        [
+            .. muted.IsEmpty ? Seq<string>() : [$"`/Unmute` on {Listed(muted.Map(user => $"<@{user.Value}>"))}"],
+            .. locked.IsEmpty ? Seq<string>() : [$"`/Unlock` on {Listed(locked.Map(channel => $"<#{channel.Value}>"))}"]
+        ];
+        return new GuildIssue(guildId, "moderation.ended-while-away",
+            $"While I was away, {string.Join(" and ", ended)} ended, but I couldn't lift them.",
+            $"Use {string.Join(" and ", steps)} if they're still in place.",
+            new IssueCheck.None(), IssueFix.ByHand);
+    }
+
+    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    /// <summary>"a", "a and b", "a, b and c"; past ten, "and N more".</summary>
+    private static string Listed(Seq<string> items)
+    {
+        var shown = items.Take(10).ToSeq();
+        var rest = items.Count - shown.Count;
+        Seq<string> parts = rest > 0 ? shown.Add($"{rest} more") : shown;
+        return parts.Count == 1
+            ? parts[0]
+            : $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[parts.Count - 1]}";
+    }
+
     public static GuildIssue CannotMuteMember(GuildId guildId, UserId userId)
         => new(guildId, $"mute.cannot-mute:{userId}",
             $"I could not give the mute role to <@{userId}>. Their mute is recorded, and I will keep trying until it ends.",

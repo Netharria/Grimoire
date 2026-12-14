@@ -37,6 +37,10 @@ public static class LockSql
     public const string ChannelRemoveName = "ChannelLocks.Remove";
     public const string ThreadRemoveName = "ThreadLocks.Remove";
     public const string ChannelFailedName = "ChannelLocks.Failed";
+    public const string StrandedGuildsName = "Locks.StrandedGuilds";
+    public const string ExpireStrandedChannelsName = "ChannelLocks.ExpireStranded";
+    public const string ExpireStrandedThreadsName = "ThreadLocks.ExpireStranded";
+    public const string ChannelsBotRemovedSinceName = "ChannelLocks.BotRemovedSince";
 
     private const string ItemColumns = """
         "GuildId", "ChannelId", "SetAt", "Reason", "ModeratorId", "EndTime", "State", "ActivatedAt", "EndedAt",
@@ -235,6 +239,50 @@ public static class LockSql
             Failure = failure.ToString(),
             State = channelLock.State.Name
         });
+
+    /// <summary>The servers the bot isn't in that hold a channel or thread lock in force past its end.</summary>
+    public static Sql StrandedGuilds(Seq<GuildId> joined, DateTimeOffset now) =>
+        Sql.Read(StrandedGuildsName, """
+            SELECT "GuildId" FROM "Settings"."ChannelLocks"
+            WHERE "State" IN ('Pending', 'Active') AND "EndTime" <= @Now AND NOT ("GuildId" = ANY(@Joined))
+            UNION
+            SELECT "GuildId" FROM "Settings"."ThreadLocks"
+            WHERE "State" IN ('Pending', 'Active') AND "EndTime" <= @Now AND NOT ("GuildId" = ANY(@Joined))
+            """, new { Now = now, Joined = DatabaseColumns.Ids(joined) });
+
+    /// <summary>
+    ///     The server's channel locks in force past their end → Expired at their end, with <c>BotRemoved</c>: the
+    ///     overwrite was never restored, and the saved one stays on the row. Returns each channel and end.
+    /// </summary>
+    public static Sql ExpireStrandedChannels(GuildId guild, DateTimeOffset now) =>
+        ExpireStranded(ExpireStrandedChannelsName, "ChannelLocks", "'BotRemoved'", guild, now);
+
+    /// <summary>The server's thread locks in force past their end → Expired at their end; a thread lock needs no undo.</summary>
+    public static Sql ExpireStrandedThreads(GuildId guild, DateTimeOffset now) =>
+        ExpireStranded(ExpireStrandedThreadsName, "ThreadLocks", "NULL", guild, now);
+
+    /// <summary>The server's channel locks that ended at or after <paramref name="since" /> while the bot was out of it.</summary>
+    public static Sql ChannelsBotRemovedSince(GuildId guild, DateTimeOffset since) =>
+        Sql.Read(ChannelsBotRemovedSinceName, """
+            SELECT "ChannelId", "EndTime"
+            FROM "Settings"."ChannelLocks"
+            WHERE "GuildId" = @Guild AND "State" = 'Expired' AND "LastFailure" = 'BotRemoved' AND "EndedAt" >= @Since
+            ORDER BY "EndTime", "ChannelId"
+            """, new { Guild = guild, Since = since });
+
+    private static Sql ExpireStranded(string name, string table, string failure, GuildId guild, DateTimeOffset now) =>
+        Sql.Write(name, $"""
+            UPDATE "Settings"."{table}"
+            SET "State" = 'Expired', "EndedAt" = "EndTime", "NextAttemptAt" = NULL, "LastFailure" = {failure}
+            WHERE "GuildId" = @Guild AND "State" IN ('Pending', 'Active') AND "EndTime" <= @Now
+            RETURNING "ChannelId", "EndTime"
+            """, new { Guild = guild, Now = now });
+
+    /// <summary>A lock expired while the bot was out of its server.</summary>
+    public sealed record StrandedLockRecord(long ChannelId, DateTimeOffset EndTime)
+    {
+        public ChannelId Channel => new(unchecked((ulong)this.ChannelId));
+    }
 
     private static Sql Expire(string name, string table, GuildId guild, ChannelId channel, DateTimeOffset setAt,
         DateTimeOffset at, Option<ItemFailure> gaveUp) =>

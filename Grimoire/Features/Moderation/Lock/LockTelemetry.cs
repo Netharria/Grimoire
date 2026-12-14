@@ -19,6 +19,7 @@ public static class LockTelemetry
 {
     public const string ViaCommand = "command";
     public const string ViaProcessor = "processor";
+    public const string ViaLeftServer = "left_server";
     public const string Channel = "channel";
     public const string Thread = "thread";
 

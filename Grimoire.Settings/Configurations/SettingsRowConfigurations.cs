@@ -101,7 +101,7 @@ internal sealed class MuteRowConfiguration : IEntityTypeConfiguration<MuteRow>
         builder.ConfigureItem("Mutes");
 
         builder.ConfigureRetry("Mutes", ItemFailure.TargetGone, ItemFailure.RoleGone, ItemFailure.Refused,
-            ItemFailure.Defect);
+            ItemFailure.Defect, ItemFailure.BotRemoved);
 
         builder.HasIndex(row => new { row.GuildId, row.UserId })
             .HasDatabaseName("IX_Mutes_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);
@@ -122,7 +122,8 @@ internal sealed class ChannelLockRowConfiguration : IEntityTypeConfiguration<Cha
             .HasConversion(value => value.Permissions, value => new PreviouslyDeniedPermissions(value));
         builder.ConfigureItem("ChannelLocks");
 
-        builder.ConfigureRetry("ChannelLocks", ItemFailure.TargetGone, ItemFailure.Refused, ItemFailure.Defect);
+        builder.ConfigureRetry("ChannelLocks", ItemFailure.TargetGone, ItemFailure.Refused, ItemFailure.Defect,
+            ItemFailure.BotRemoved);
 
         builder.HasIndex(row => new { row.GuildId, row.ChannelId })
             .HasDatabaseName("IX_ChannelLocks_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);

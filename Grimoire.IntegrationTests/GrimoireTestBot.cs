@@ -19,6 +19,7 @@ using Grimoire.Features.Leveling;
 using Grimoire.Features.LogCleanup;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
@@ -64,7 +65,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         typeof(LockProcessor),
         typeof(MuteProcessor),
         typeof(LeaderboardRefreshBackgroundTask),
-        typeof(SettingsScanService)
+        typeof(SettingsScanService),
+        typeof(StrandedItemsService)
     ];
 
     private static readonly TimeSpan _settleTimeout = TimeSpan.FromSeconds(10);

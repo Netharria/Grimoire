@@ -462,6 +462,7 @@ public sealed class UnlockCaseTests
     [Theory]
     [InlineData(ItemFailure.Refused)]
     [InlineData(ItemFailure.Defect)]
+    [InlineData(ItemFailure.BotRemoved)]
     public void AGaveUpExpiry_IsGaveUp(ItemFailure failure)
     {
         var gaveUp = AChannelLock(new ItemState.Expired(At), At, failure: Some(failure));

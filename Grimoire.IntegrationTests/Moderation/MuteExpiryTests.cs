@@ -93,6 +93,55 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Rest.Requests.Count.ShouldBe(requestsBefore);
     }
 
+    /// <summary>A mute in a server Discord says the bot left expires at its end with BotRemoved; nothing is sent.</summary>
+    [Fact]
+    public async Task AMuteInAServerTheBotLeft_ExpiresAtItsEnd()
+    {
+        await this.MuteByHandAsync(this.Guild.User1, expired: true, guildId: new GuildId(1_100_000_000_000_000_999), giveRole: false);
+        var postsBefore = this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post);
+
+        await this._bot.RunEffectTickAsync<Grimoire.Features.Moderation.StrandedItemsService>();
+
+        var row = await this.StateAsync(this.Guild.User1);
+        (row.State, row.LastFailure).ShouldBe(("Expired", "BotRemoved"));
+        this._bot.Rest.Requests.ShouldContain(request => request.Path == "guilds/1100000000000000999");
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
+        this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post).ShouldBe(postsBefore);
+        this._bot.Logs.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    ///     The bot is invited back after a mute ended while it was away, and the mute role has changed since: <c>/Unmute</c>
+    ///     takes off the role that mute gave, and the moderators were told on the rejoin.
+    /// </summary>
+    [Fact]
+    public async Task Unmute_AfterAMuteExpiredWhileTheBotWasAway_TakesTheRoleOff()
+    {
+        await this.MuteByHandAsync(this.Guild.User1, expired: true);
+        await using (var settingsContext = database.CreateSettingsDbContext())
+            await settingsContext.Mutes.ExecuteUpdateAsync(update => update
+                .SetProperty(mute => mute.State, "Expired")
+                .SetProperty(mute => mute.EndedAt, mute => mute.EndTime)
+                .SetProperty(mute => mute.LastFailure, "BotRemoved"), Token);
+        var newRole = this._bot.Rest.CreateRole("Muted again");
+        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(newRole))).ShouldBeSaved();
+
+        this._bot.Gateway.Dispatch("GUILD_DELETE", new System.Text.Json.Nodes.JsonObject
+        {
+            ["id"] = FakeUser.Snowflake(this.Guild.Id)
+        });
+        await this._bot.SettleAsync();
+        this._bot.Gateway.Dispatch("GUILD_CREATE", this.Guild.GuildCreatePayload());
+        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
+            ?.StartsWith("While I was away, 1 mute ended", StringComparison.Ordinal) == true);
+
+        await this._bot.RunSlashCommandAndWaitAsync("unmute", this.Guild.Moderator, SlashOption.User("user", this.Guild.User1));
+
+        this._bot.Rest.Requests.Any(this.IsRoleRevoke(this.Guild.User1)).ShouldBeTrue();
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Expired");
+    }
+
     /// <summary>A timed-out revoke is retried, and both mutes end in the same tick.</summary>
     [Fact]
     public async Task ATimedOutRevoke_IsRetried_AndTheOthersAreStillHandled()

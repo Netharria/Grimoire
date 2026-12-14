@@ -280,4 +280,74 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await Should.ThrowAsync<PostgresException>(() => command.ExecuteNonQueryAsync(Token)))
             .ConstraintName.ShouldBe(constraint);
     }
+
+    private async Task<Seq<GuildId>> StrandedGuilds(DateTimeOffset now, params GuildId[] joined) =>
+        (await this._env.Run(Db<DatabaseRuntime>.Query<Grimoire.Features.Moderation.StrandedGuildRecord>(
+            MuteSql.StrandedGuilds(toSeq(joined), now)), Token)).ShouldSucceed().Map(row => row.Guild);
+
+    [Fact]
+    public async Task StrandedGuilds_OnlyServersNotJoined_WithAMuteInForcePastItsEnd()
+    {
+        await this.Record().ShouldSucceed();
+        await this.Record(guild: _otherGuild).ShouldSucceed();
+
+        (await this.StrandedGuilds(_at.AddMinutes(11), _guild)).ShouldBe([_otherGuild]);
+        (await this.StrandedGuilds(_at.AddMinutes(9))).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ExpireStranded_ExpiresAtTheEnd_WithBotRemoved_OnlyThatServersMutesPastTheirEnd()
+    {
+        var stranded = await this.Record().ShouldSucceed();
+        await this.Record(user: new UserId(101), at: _at.AddMinutes(5)).ShouldSucceed();
+        var elsewhere = await this.Record(guild: _otherGuild).ShouldSucceed();
+
+        var expired = (await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
+                session.Query<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStranded(_guild, _at.AddMinutes(12)))), Token))
+            .ShouldSucceed();
+
+        expired.ShouldBe([new MuteSql.StrandedMuteRecord(stranded.SinId.Value, (long)_user.Value, _at.AddMinutes(10))]);
+        var all = await this.All();
+        var after = all.Single(mute => mute.SinId == stranded.SinId);
+        after.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
+        after.Retry.LastFailure.ShouldBe(Some(ItemFailure.BotRemoved));
+        all.Single(mute => mute.UserId == new UserId(101)).State.ShouldBe(new ItemState.Pending());
+        all.Single(mute => mute.SinId == elsewhere.SinId).State.ShouldBe(new ItemState.Pending());
+    }
+
+    private async Task<Option<Mute>> LatestUnlifted(UserId? user = null) =>
+        (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<MuteSql.MuteRecord>(
+            MuteSql.LatestUnlifted(_guild, user ?? _user)), Token)).ShouldSucceed().Map(row => row.ToMute());
+
+    [Fact]
+    public async Task LatestUnlifted_IsTheNewestMute_OnlyWhenItExpiredWithBotRemoved()
+    {
+        var stranded = await this.Record().ShouldSucceed();
+        await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
+            session.Query<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStranded(_guild, _at.AddMinutes(12)))), Token);
+
+        (await this.LatestUnlifted()).ShouldBeSome().SinId.ShouldBe(stranded.SinId);
+        (await this.LatestUnlifted(new UserId(101))).IsNone.ShouldBeTrue();
+
+        var newer = await this.Record(at: _at.AddMinutes(20)).ShouldSucceed();
+        await this.Execute(MuteSql.Expire(newer.SinId, _at.AddMinutes(30), None)).ShouldSucceed();
+
+        (await this.LatestUnlifted()).IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task BotRemovedSince_ListsOnlyThatServersBotRemovedExpiries_SinceTheTime()
+    {
+        await this.Record().ShouldSucceed();
+        var ordinary = await this.Record(user: new UserId(101)).ShouldSucceed();
+        await this.Execute(MuteSql.Expire(ordinary.SinId, _at.AddMinutes(10), None)).ShouldSucceed();
+        await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
+            session.Query<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStranded(_guild, _at.AddMinutes(12)))), Token);
+
+        var listed = (await this._env.Run(Db<DatabaseRuntime>.Query<MuteSql.StrandedMuteRecord>(
+            MuteSql.BotRemovedSince(_guild, _at)), Token)).ShouldSucceed();
+        listed.Map(row => row.User).ShouldBe([_user]);
+        (await this._env.Run(Db<DatabaseRuntime>.Query<MuteSql.StrandedMuteRecord>(
+            MuteSql.BotRemovedSince(_guild, _at.AddHours(1))), Token)).ShouldSucceed().ShouldBeEmpty();
+    }
 }

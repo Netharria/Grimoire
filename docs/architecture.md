@@ -244,6 +244,12 @@ changes nothing in Discord, so it's recorded `Active` and the worker only expire
   `ModeratorId`, as on `Sins` (defect 28).
 - **Leaving doesn't end a mute.** The member-joined handler gives the role back, and a check after each guild
   download gives it back to members who rejoined while the bot couldn't see the join (`MuteRestore`).
+- **An item in a server the bot was removed from expires at its end** (spec 3.8d): the workers never act in a server
+  the bot isn't in, so `StrandedItemsService` (`Features/Moderation/StrandedItems.cs`) expires each item past its end
+  there, once Discord answers that the server is unknown, with `ItemFailure.BotRemoved` for a mute or channel lock
+  (its role or overwrite was never undone; a thread lock has nothing to undo). If the bot is invited back, one guild
+  issue lists them, `/Unmute` takes off the role such a mute gave, and `/Unlock` restores the overwrite such a lock
+  saved, as for a lift that gave up.
 
 ## 5. Data access
 

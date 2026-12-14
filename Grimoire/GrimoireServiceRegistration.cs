@@ -132,6 +132,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<ChannelDeletedHandler>()
                         .AddEventHandlers<RoleDeletedHandler>()
                         .AddEventHandlers<GuildDownloadHandler>()
+                        .AddEventHandlers<StrandedItemsRejoinHandler>()
                         .AddEventHandlers<GatewayEvents>()
                         .AddEventHandlers<GuildAdded>()
                         .AddEventHandlers<InviteEvents>()
@@ -215,6 +216,7 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<MuteProcessor>()
                 .AddHostedService<LockProcessor>()
                 .AddHostedService<SettingsScanService>()
+                .AddHostedService<StrandedItemsService>()
                 .AddHostedService<LeaderboardRefreshBackgroundTask>()
                 .AddHttpClient("Default")
                 .AddStandardResilienceHandler();
