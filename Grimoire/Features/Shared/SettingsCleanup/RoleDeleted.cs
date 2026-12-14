@@ -48,26 +48,9 @@ public static class RoleDeleted<RT>
 
     public static Eff<RT, Unit> Run(DeletedRole deleted) =>
         from modules in Settings<RT>.Read<ModuleStates>(deleted.Guild)
-        from removed in Cleanup<RT>.All(Cleanups(deleted, modules))
+        from removed in Cleanup<RT>.Many(deleted.Guild, deleted.Bot, modules, DeletedTargets.Role(deleted.Role))
         from _ in SettingsCleanupTelemetry<RT>.Removed(removed, CleanupTrigger.Role)
         from __ in Cleanup<RT>.Tell(deleted.Guild, removed,
             () => SettingsCleanupEmbeds.Issue(deleted, removed), () => SettingsCleanupEmbeds.Line(deleted, removed))
         select unit;
-
-    private static Seq<Eff<RT, Seq<RemovedSetting>>> Cleanups(DeletedRole deleted, ModuleStates modules) =>
-    [
-        Cleanup<RT>.WhenOn(modules, Module.Moderation,
-            Clean<ModerationConfig>(deleted, document => Cleanup.WithoutRole(document, deleted.Role))),
-        Cleanup<RT>.WhenOn(modules, Module.Moderation,
-            Clean<DiagnosticsIgnoreList>(deleted, document => Cleanup.WithoutRole(document, deleted.Role))),
-        Cleanup<RT>.WhenOn(modules, Module.Leveling,
-            Clean<LevelRewards>(deleted, document => Cleanup.WithoutRole(document, deleted.Role))),
-        Cleanup<RT>.WhenOn(modules, Module.Leveling,
-            Clean<XpExclusions>(deleted, document => Cleanup.WithoutRole(document, deleted.Role)))
-    ];
-
-    private static Eff<RT, Seq<RemovedSetting>> Clean<T>(DeletedRole deleted,
-        Func<T, (T Document, Seq<RemovedSetting> Removed)> without)
-        where T : class, ISettingsDocument<T> =>
-        Cleanup<RT>.Clean(deleted.Guild, deleted.Bot, without);
 }

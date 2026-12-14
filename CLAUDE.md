@@ -166,8 +166,10 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
 - **Settings (section 3.1)**: ported code reads guild settings through `Settings<RT>`: `Read<T>`, `IsEnabled`,
   `WhenEnabled<T>` (a module's documents, in events and workers; it never loads a disabled module's document),
   `Update<T>` (a pure change; `Write<T>.Unchanged` carries no wording, the command words it, DD-10) and `History<T>`.
-  Never `SettingsModule`. A setting that names a channel or role is declared in `SettingReferences` and `Cleanup`
-  (`Features/Shared/SettingsCleanup`), which clear it when Discord deletes that channel or role (spec 3.8c). A guild issue
+  Never `SettingsModule`. A setting that names a channel or role is declared in `SettingReferences`, `Cleanup` and
+  `Cleanup<RT>.Many` (`Features/Shared/SettingsCleanup`), which clear it when Discord deletes that channel or role
+  (spec 3.8c) and at the weekly scan (`SettingsScan`, spec 3.8d), which writes only after
+  `Discord<RT>.ConfirmJoined` says, past the cache, that the bot is still in the server. A guild issue
   is recorded per guild for a week (`GuildIssues`, spec 3.8c Part B) with an `IssueCheck` (how to recheck it) and an
   `IssueFix`; a new catalog entry gives both.
   Each document is cached for an hour in the `Settings` FusionCache, with fail-safe for a day

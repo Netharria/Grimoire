@@ -291,6 +291,52 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     /// <summary>Sets the guilds <see cref="JoinedGuilds" /> returns: an empty list is "before the guild download".</summary>
     public Option<Seq<GuildId>> Guilds { get; set; }
 
+    private readonly Atom<HashMap<SettingTarget, TargetExistence>> _existence =
+        Atom(HashMap<SettingTarget, TargetExistence>());
+
+    private readonly Atom<LanguageExt.HashSet<GuildId>> _notJoined = Atom(LanguageExt.HashSet<GuildId>.Empty);
+
+    /// <summary>Whether the guild download has finished. True unless a test says otherwise.</summary>
+    public bool Downloaded { get; set; } = true;
+
+    public IO<bool> GuildsDownloaded => IO.lift(() => this.Downloaded);
+
+    /// <summary>
+    ///     The answer set by <see cref="Answers" />; otherwise <c>Present</c> for a channel or role the fake holds (a
+    ///     channel of another guild is <c>OtherGuild</c>) and <c>Deleted</c> for one it doesn't.
+    /// </summary>
+    public IO<TargetExistence> Existence(GuildId guild, SettingTarget target) =>
+        this.Call("Discord.Existence", () => Some(this._existence.Value.Find(target).IfNone(() => target switch
+        {
+            SettingTarget.Channel channel => this._channels.Value.Find(channel.Id).Match(
+                Some: TargetExistence (found) => found.Guild == Some(guild)
+                    ? new TargetExistence.Present()
+                    : new TargetExistence.OtherGuild(),
+                None: () => new TargetExistence.Deleted()),
+            SettingTarget.Role role => this._roles.Value.Find((guild, role.Id)).IsSome
+                ? new TargetExistence.Present()
+                : new TargetExistence.Deleted(),
+            _ => throw new System.Diagnostics.UnreachableException($"Unhandled setting target {target}.")
+        })), "That channel or role");
+
+    /// <summary>What <see cref="Existence" /> answers for the target.</summary>
+    public FakeDiscord Answers(SettingTarget target, TargetExistence answer)
+    {
+        this._existence.Swap(answers => answers.AddOrUpdate(target, answer));
+        return this;
+    }
+
+    /// <summary>True unless <see cref="NotJoined" /> named the guild.</summary>
+    public IO<bool> ConfirmJoined(GuildId guild) =>
+        this.Call("Discord.ConfirmJoined", () => Some(!this._notJoined.Value.Contains(guild)), "That server");
+
+    /// <summary>Discord says the bot isn't in the guild, whatever the fake otherwise holds.</summary>
+    public FakeDiscord NotJoined(GuildId guild)
+    {
+        this._notJoined.Swap(guilds => guilds.TryAdd(guild));
+        return this;
+    }
+
     /// <summary>The role grants and revokes the code asked for, in order.</summary>
     public Seq<FakeRoleChange> RoleChanges => this._roleChanges.Value;
 

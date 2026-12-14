@@ -133,6 +133,11 @@ public sealed class GuildIssueCatalogTests
             new IssueCheck.SetAgain([new RemovedSetting.Log(GuildLogType.MessageDeleted)]), IssueFix.ByHand
         },
         {
+            "SettingsRemovedByScan",
+            GuildIssueCatalog.SettingsRemovedByScan(_guild, "s", "f", [new RemovedSetting.MuteRole()]),
+            new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]), IssueFix.ByHand
+        },
+        {
             "CannotSendInChannel", GuildIssueCatalog.CannotSendInChannel(_guild, _channel),
             new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ViewChannel, DiscordPermission.SendMessages]),
             IssueFix.DiagnosticsFix
@@ -191,6 +196,7 @@ public sealed class GuildIssueCatalogTests
             ["RewardRolesNotGrantable"] = "leveling.reward-roles-forbidden",
             ["RewardsForDeletedRolesRemoved"] = "leveling.reward-roles-deleted:5",
             ["SettingsRemoved"] = "settings.removed:9",
+            ["SettingsRemovedByScan"] = "settings.removed:scan",
             ["CannotSendInChannel"] = "channel.cannot-send:7",
             ["CannotEmbedInChannel"] = "channel.cannot-embed:7",
             ["LogChannelMissing"] = "log.channel-missing:MessageEdited",
@@ -296,7 +302,7 @@ public sealed class GuildIssueCatalogTests
             .Where(method => method.GetParameters().Any(parameter => parameter.ParameterType == typeof(string)))
             .Select(method => method.Name)
             .Order()
-            .ShouldBe(["BotMissingPermissions", "SettingsRemoved"]);
+            .ShouldBe(["BotMissingPermissions", "SettingsRemoved", "SettingsRemovedByScan"]);
 }
 
 public sealed class GuildIssuePostTests

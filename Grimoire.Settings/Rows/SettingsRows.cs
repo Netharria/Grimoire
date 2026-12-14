@@ -119,3 +119,10 @@ internal sealed class ThreadLockRow : ItemRow
             Retry = this.ToRetry()
         };
 }
+
+/// <summary>When a guild's settings were last scanned for channels and roles that no longer exist.</summary>
+internal sealed class SettingsScanRow
+{
+    public required GuildId GuildId { get; init; }
+    public required DateTimeOffset ScannedAt { get; init; }
+}

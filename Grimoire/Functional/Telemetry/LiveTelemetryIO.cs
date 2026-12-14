@@ -119,6 +119,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _settingsCleanup;
     private readonly Counter<long> _guildIssuesRecorded;
     private readonly Counter<long> _guildIssuesRechecked;
+    private readonly Counter<long> _settingsScanExistence;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -175,6 +176,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A guild issue kept for its guild, or a record that failed");
         this._guildIssuesRechecked = this.Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRechecked, "{issue}",
             "A recorded guild issue checked again by /Diagnostics Check or Fix, by whether it still holds");
+        this._settingsScanExistence = this.Meter.CreateCounter<long>(TelemetryNames.SettingsScanExistence, "{lookup}",
+            "A channel or role the settings scan looked up, by Discord's answer");
     }
 
     public Meter Meter { get; }
@@ -231,6 +234,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.SettingsCleanup => this._settingsCleanup,
             Counter.GuildIssuesRecorded => this._guildIssuesRecorded,
             Counter.GuildIssuesRechecked => this._guildIssuesRechecked,
+            Counter.SettingsScanExistence => this._settingsScanExistence,
             _ => null
         };
         instrument?.Add(1, pairs);

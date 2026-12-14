@@ -180,6 +180,41 @@ public abstract record OverwriteTarget
     public sealed record Member(UserId Id) : OverwriteTarget;
 }
 
+/// <summary>A channel or role a setting names.</summary>
+public abstract record SettingTarget
+{
+    private SettingTarget()
+    {
+    }
+
+    public sealed record Channel(ChannelId Id) : SettingTarget;
+
+    public sealed record Role(RoleId Id) : SettingTarget;
+}
+
+/// <summary>What Discord says about a channel or role a setting names. Only <c>Deleted</c> means it's gone.</summary>
+public abstract record TargetExistence
+{
+    private TargetExistence()
+    {
+    }
+
+    /// <summary>It exists in the server, from DSharpPlus's cache or from Discord.</summary>
+    public sealed record Present : TargetExistence;
+
+    /// <summary>Discord answered Unknown Channel or Unknown Role: it was deleted.</summary>
+    public sealed record Deleted : TargetExistence;
+
+    /// <summary>Discord refused to show it: it may exist.</summary>
+    public sealed record Hidden : TargetExistence;
+
+    /// <summary>A channel of another server.</summary>
+    public sealed record OtherGuild : TargetExistence;
+
+    /// <summary>Unknown Guild, or a 404 that names neither: the bot may not be in the server.</summary>
+    public sealed record GuildUnreachable : TargetExistence;
+}
+
 /// <summary>An overwrite's allows and denies, without whom it's for. None/None when a channel has none.</summary>
 public readonly record struct Overwrite(DiscordPermissions Allowed, DiscordPermissions Denied)
 {

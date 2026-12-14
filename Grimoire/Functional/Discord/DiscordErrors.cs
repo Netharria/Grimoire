@@ -115,7 +115,9 @@ public sealed class DiscordCallException : Exception
 
 internal static class DiscordErrors
 {
+    private const int UnknownChannel = 10003;
     private const int UnknownGuild = 10004;
+    private const int UnknownRole = 10011;
     private const int MissingAccess = 50001;
     private const int CannotSendToUser = 50007;
     private const int MissingPermissions = 50013;
@@ -144,6 +146,40 @@ internal static class DiscordErrors
                     failure),
             _ => Defect(operation, "failed", exception, failure)
         };
+
+    /// <summary>
+    ///     A failed lookup of a channel or role a setting names, as Discord's answer about it: <c>Deleted</c> only for
+    ///     Unknown Channel and Unknown Role; any other 404, Unknown Guild among them, <c>GuildUnreachable</c>; any 403
+    ///     <c>Hidden</c>. None for anything that isn't an answer about the target (an outage, a defect). Pure.
+    /// </summary>
+    public static Option<TargetExistence> ExistenceOf(DiscordFailure failure) =>
+        failure.Kind is DiscordFailureKind.Response
+            ? failure.Status.Bind(status => (status, failure.Code) switch
+            {
+                (HttpStatusCode.NotFound, UnknownChannel or UnknownRole) =>
+                    Some<TargetExistence>(new TargetExistence.Deleted()),
+                (HttpStatusCode.NotFound, _) => Some<TargetExistence>(new TargetExistence.GuildUnreachable()),
+                (HttpStatusCode.Forbidden, _) => Some<TargetExistence>(new TargetExistence.Hidden()),
+                _ => None
+            })
+            : None;
+
+    /// <summary>
+    ///     A failed lookup of the guild itself, asked past the cache: false when Discord says the bot can't reach it (a
+    ///     404, or a 403); None for anything else. Pure.
+    /// </summary>
+    public static Option<bool> JoinedOf(DiscordFailure failure) =>
+        failure.Kind is DiscordFailureKind.Response
+            ? failure.Status.Bind(status => status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden
+                ? Some(false)
+                : None)
+            : None;
+
+    /// <summary>A guild DSharpPlus holds as unavailable: Discord's outage for that server, not a missing one.</summary>
+    public static Unavailable GuildUnavailable(GuildId guild) =>
+        Unavailable.From("Discord could not be reached.",
+            new DiscordCallException($"Discord reports guild {guild.Value} as unavailable", true,
+                new InvalidOperationException("The guild is unavailable.")));
 
     /// <summary>Unavailable from a 5xx or from no answer. Not a rate limit, a refusal or a defect. Pure.</summary>
     public static bool IsTransient(Error error) =>

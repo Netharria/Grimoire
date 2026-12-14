@@ -135,4 +135,25 @@ public sealed class SettingsCleanupEmbedsTests
                 new RemovedSetting.Log(GuildLogType.UserLeft), new RemovedSetting.Log(GuildLogType.AvatarUpdated)])
             .ShouldBe("The channel for the join log, the leave log and the avatar log was deleted, so I turned off the "
                       + "join log, the leave log and the avatar log.");
+
+    [Fact]
+    public void A_scan_line_lists_logs_cleared_settings_rewards_and_counted_entries_in_order()
+        => SettingsCleanupEmbeds.ScanLine(
+            [
+                new RemovedSetting.Entry(SettingsCollection.XpExclusions),
+                new RemovedSetting.Reward(10),
+                new RemovedSetting.Log(GuildLogType.MessageDeleted),
+                new RemovedSetting.MuteRole(),
+                new RemovedSetting.Entry(SettingsCollection.XpExclusions),
+                new RemovedSetting.Reward(5),
+                new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores)
+            ])
+            .ShouldBe("Some channels and roles my settings named were deleted while I was offline or their module "
+                      + "was off, so I turned off the delete log, cleared the mute role, and removed the level 5 and "
+                      + "level 10 rewards, 2 XP exclusions and 1 role ignored by the diagnostics.");
+
+    [Fact]
+    public void A_scan_line_with_one_entry_is_singular()
+        => SettingsCleanupEmbeds.ScanLine([new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides)])
+            .ShouldEndWith("so I removed 1 spam filter override.");
 }

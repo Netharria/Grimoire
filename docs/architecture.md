@@ -330,6 +330,12 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   `ChannelDeleted`/`RoleDeleted` handlers clean every document of a module that's on, written as the bot, and tell
   the moderators: a guild issue when a log, the user command channel or the mute role must be set again, otherwise a
   line in the moderation log. A module that's off is left alone, as everywhere.
+- **The weekly settings scan** (spec 3.8d): `SettingsScanService` scans each joined server once a week for settings
+  naming channels and roles that are gone (deleted while the bot was offline or their module off). It asks Discord
+  about each one the layout lacks (`Discord<RT>.Existence`), removes only what Discord says is deleted, through the
+  same `Cleanup<RT>.Many` the delete handlers use, and writes only after `Discord<RT>.ConfirmJoined` says, past the
+  cache, that the bot is in the server. A document that names a channel or role is declared in `SettingReferences`,
+  `Cleanup` and `Cleanup<RT>.Many`.
 - **Guild issues are kept per guild** (spec 3.8c, Part B): `GuildIssueReporter` records each issue in `GuildIssues`
   (one row per guild and code, kept seven days, pruned by the daily warning report) before posting it, with an
   `IssueCheck` saying how to tell later whether it still holds and an `IssueFix` saying whether `/Diagnostics Fix` can

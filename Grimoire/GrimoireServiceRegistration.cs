@@ -45,6 +45,7 @@ using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.PluralKit;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Migrations;
@@ -102,6 +103,7 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<AlertChannels>()
                 .AddSingleton<WarningBuffer>()
                 .AddSingleton<GatewayHealth>()
+                .AddSingleton<GuildDownload>()
                 .AddSingleton<GuildIssueReporter>()
                 .AddSingleton<AlertService>()
                 .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
@@ -129,6 +131,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<SpamEvents>()
                         .AddEventHandlers<ChannelDeletedHandler>()
                         .AddEventHandlers<RoleDeletedHandler>()
+                        .AddEventHandlers<GuildDownloadHandler>()
                         .AddEventHandlers<GatewayEvents>()
                         .AddEventHandlers<GuildAdded>()
                         .AddEventHandlers<InviteEvents>()
@@ -211,6 +214,7 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<OutboxBacklog>()
                 .AddHostedService<MuteProcessor>()
                 .AddHostedService<LockProcessor>()
+                .AddHostedService<SettingsScanService>()
                 .AddHostedService<LeaderboardRefreshBackgroundTask>()
                 .AddHttpClient("Default")
                 .AddStandardResilienceHandler();

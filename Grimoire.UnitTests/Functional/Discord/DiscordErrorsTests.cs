@@ -347,4 +347,43 @@ public sealed class DiscordErrorsTests
             [new HttpRequestMessage(HttpMethod.Post, "https://discord.test/api/v10/channels/20/messages"),
                 (RestResponse)response], null)!;
     }
+
+    private static DiscordFailure Response(HttpStatusCode status, int code = 0) =>
+        new(DiscordFailureKind.Response, status, code, "");
+
+    [Theory]
+    [InlineData(10003)]
+    [InlineData(10011)]
+    public void Unknown_channel_or_role_is_deleted(int code)
+        => DiscordErrors.ExistenceOf(Response(HttpStatusCode.NotFound, code)).ShouldBe(
+            Some<TargetExistence>(new TargetExistence.Deleted()));
+
+    [Theory]
+    [InlineData(10004)]
+    [InlineData(0)]
+    public void Any_other_not_found_means_the_guild_is_out_of_reach(int code)
+        => DiscordErrors.ExistenceOf(Response(HttpStatusCode.NotFound, code)).ShouldBe(
+            Some<TargetExistence>(new TargetExistence.GuildUnreachable()));
+
+    [Fact]
+    public void Forbidden_is_hidden_never_deleted()
+        => DiscordErrors.ExistenceOf(Response(HttpStatusCode.Forbidden, 50001)).ShouldBe(
+            Some<TargetExistence>(new TargetExistence.Hidden()));
+
+    [Fact]
+    public void A_server_error_is_not_an_answer()
+    {
+        DiscordErrors.ExistenceOf(Response(HttpStatusCode.BadGateway)).IsNone.ShouldBeTrue();
+        DiscordErrors.ExistenceOf(new DiscordFailure(DiscordFailureKind.NoResponse)).IsNone.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public void Not_found_or_forbidden_for_the_guild_is_not_joined(HttpStatusCode status)
+        => DiscordErrors.JoinedOf(Response(status)).ShouldBe(Some(false));
+
+    [Fact]
+    public void A_server_error_does_not_say_whether_the_bot_is_joined()
+        => DiscordErrors.JoinedOf(Response(HttpStatusCode.ServiceUnavailable)).IsNone.ShouldBeTrue();
 }

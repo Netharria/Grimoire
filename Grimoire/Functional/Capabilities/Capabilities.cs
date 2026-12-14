@@ -137,6 +137,21 @@ public interface IDiscordIO
     /// <summary>The guilds in DSharpPlus's cache: none until the guild download. No request.</summary>
     IO<Seq<GuildId>> JoinedGuilds { get; }
 
+    /// <summary>True once DSharpPlus has raised GuildDownloadCompleted in this process; never false again after.</summary>
+    IO<bool> GuildsDownloaded { get; }
+
+    /// <summary>
+    ///     Whether the channel or role exists, through DSharpPlus's lookups (its cache, then Discord). Every answer
+    ///     Discord gives about the target is a <see cref="TargetExistence" />; only an outage or a defect fails.
+    /// </summary>
+    IO<TargetExistence> Existence(GuildId guild, SettingTarget target);
+
+    /// <summary>
+    ///     Whether Discord says now that the bot is in the server, never answered from the cache: true on success, false
+    ///     when Discord says the server is unknown or out of reach. Only an outage or a defect fails.
+    /// </summary>
+    IO<bool> ConfirmJoined(GuildId guild);
+
     /// <summary>
     ///     Bans the user, deleting none of their messages. Never retried. Works for a user who isn't a member.
     /// </summary>

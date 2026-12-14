@@ -392,6 +392,14 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                 _ => null
             },
             _ when GuildVanityUrl().IsMatch(request.Path) && get => this.VanityUrl(),
+            _ when GuildPath().Match(request.Path) is { Success: true } match && get
+                => ulong.Parse(match.Groups[1].Value) == this.Guild.Id && !this.Guild.Left
+                    ? Json(this.Guild.GuildCreatePayload())
+                    : Error(HttpStatusCode.NotFound, 10004, "Unknown Guild"),
+            _ when GuildChannels().Match(request.Path) is { Success: true } match && get
+                => ulong.Parse(match.Groups[1].Value) == this.Guild.Id && !this.Guild.Left
+                    ? Json(new JsonArray([.. this.Guild.Channels.Select((channel, index) => (JsonNode)this.Guild.ChannelJson(channel, index))]))
+                    : Error(HttpStatusCode.NotFound, 10004, "Unknown Guild"),
             _ when GuildInvites().IsMatch(request.Path) && get && !this.Guild.BotHas(FakeGuild.ManageGuildPermission)
                 => Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"),
             _ when GuildInvites().IsMatch(request.Path) && get
@@ -946,6 +954,12 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
 
     [GeneratedRegex(@"^guilds/\d+/invites$")]
     private static partial Regex GuildInvites();
+
+    [GeneratedRegex(@"^guilds/(\d+)$")]
+    private static partial Regex GuildPath();
+
+    [GeneratedRegex(@"^guilds/(\d+)/channels$")]
+    private static partial Regex GuildChannels();
 
     [GeneratedRegex(@"^guilds/\d+/vanity-url$")]
     private static partial Regex GuildVanityUrl();

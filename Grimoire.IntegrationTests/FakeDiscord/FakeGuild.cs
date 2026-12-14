@@ -105,6 +105,9 @@ public sealed class FakeGuild(ulong idOffset = 0)
     private readonly HashSet<ulong> _departed = [];
 
     public ulong Id { get; } = 1_100_000_000_000_000_001 + idOffset;
+
+    /// <summary>Discord no longer has the bot in this guild: the guild's own REST routes answer Unknown Guild.</summary>
+    public bool Left { get; set; }
     public string Name { get; } = "Grimoire Test Guild";
 
     /// <summary>

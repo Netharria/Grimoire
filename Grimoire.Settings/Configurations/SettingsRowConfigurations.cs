@@ -145,3 +145,13 @@ internal sealed class ThreadLockRowConfiguration : IEntityTypeConfiguration<Thre
             .HasDatabaseName("IX_ThreadLocks_InForce").IsUnique().HasFilter(ItemRowConfiguration.InForce);
     }
 }
+
+[ExcludeFromCodeCoverage]
+internal sealed class SettingsScanRowConfiguration : IEntityTypeConfiguration<SettingsScanRow>
+{
+    public void Configure(EntityTypeBuilder<SettingsScanRow> builder)
+    {
+        builder.HasKey(row => row.GuildId);
+        builder.Property(row => row.GuildId).ValueGeneratedNever();
+    }
+}

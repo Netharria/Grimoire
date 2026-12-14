@@ -605,10 +605,27 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `JoinedGuilds` (`Client.Guilds.Keys`) is the accepted exception (owner, 2026-12-12). The mute and lock workers use
   it every few seconds to pick only servers the bot is in. DSharpPlus has no cache-first method for "which servers
   am I in", and the API equivalent, Discord's paged list of the bot's servers, would be a rate-limited request on
-  every tick for what the gateway already keeps current. How the list behaves at the pinned commit
-  (`DiscordClient.OnGuildDeleteEventAsync`): a server the bot is removed from leaves it; one down in an outage stays,
-  marked unavailable; during startup it fills in server by server, and empty means nothing has arrived yet. Before
-  anything is deleted on the strength of a server's absence (3.8d's purge), one API lookup confirms it.
+  every tick for what the gateway already keeps current. How the list behaves at the pinned commit (corrected in
+  spec 3.8d, section 2.6): READY adds every server at once, each as an unavailable stub with no channels or roles,
+  and `GUILD_CREATE` fills each in; a server the bot is removed from while connected leaves it
+  (`OnGuildDeleteEventAsync`), one down in an outage stays, marked unavailable; the cache is cleared only when the
+  client is built, so a server the bot was removed from while disconnected stays until a restart (DSP-12). So the
+  list is "probably joined": before anything is written on the strength of a server being joined, the settings scan
+  asks Discord (`ConfirmJoined`), and the stranded items wait for a lookup that says Unknown Guild.
+- `GuildsDownloaded` is our own flag (`GuildDownload`, set by `GuildDownloadHandler`), not a DSharpPlus property:
+  `GuildDownloadCompleted` fires once per process and DSharpPlus keeps whether it fired private. Since READY fills
+  the list with stubs at once, a non-empty `JoinedGuilds` no longer means the download finished; the scan waits for
+  the flag. It's never cleared: a reconnect's servers are already cached.
+- `Guild` (and so `GetLayout`) fails with `Unavailable` for a cached server that's still an unavailable stub
+  (spec 3.8d, OQ-5): its empty channel and role lists would read as "everything deleted". `GetGuildAsync` returns the
+  stub from the cache without asking Discord.
+- `ConfirmJoined` calls `GetGuildAsync(guild, withCounts: true)`, which skips the cache (DSharpPlus asks REST for a
+  guild with counts, then its channels): the one place Grimoire bypasses the cache on purpose, because the question
+  is whether the cache is stale. Unknown Guild or Missing Access is `false`; an outage fails, as for any lookup.
+- `Existence` reads Discord's codes instead of going through `Classify`: a plain `NotFound` can't tell Unknown
+  Channel (10003) or Unknown Role (10011), which mean deleted, from Unknown Guild (10004), which means the scan must
+  stop for that server. A 403 is `Hidden`, never deleted. A channel is looked up through `GetChannelAsync`, which
+  also answers for threads and channels the bot can't see in the layout; one in another server is `OtherGuild`.
 - `ActingMembers.From` still reads the server and the bot from the cache; 3.5d moves that read into the runner,
   through `Discord<RT>.GetMember`.
 - `GetLayout` reads through `GetGuildAsync`, which fills in a fetched guild's channels and their overwrites, and
@@ -1748,6 +1765,20 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   "The reward role for level 20"), with its name in parentheses when the event carried one (owner, 2026-12-13): the
   thing is gone, so a mention shows nothing useful and an id means nothing to a moderator. So `SettingsRemoved` is
   the one issue that holds a name, which also reaches the operator alert, whose message is the issue's summary.
+- `Cleanup<RT>.Many` is the one list of documents the delete handlers and the weekly scan clean, in the order the
+  moderators are told about them (the spec's `CleanupDocuments`). Each entry says whether the document can name a
+  channel, a role or both, so a document that can't name what was deleted isn't read. `Cleanup.Without` folds several
+  ids through the single-id cleanups, so the scan writes each document once.
+- The weekly scan (spec 3.8d, `SettingsScan.cs`) catches what the delete events miss: a channel or role deleted while
+  the bot was offline, or while its module was off. It looks up only what the layout doesn't hold (a missing channel
+  may be a thread or one the bot can't see), removes only what Discord answers is deleted, and writes only after
+  `ConfirmJoined` (owner, 2026-12-14: "only make changes to guilds that we can confirm we currently are in"). A
+  server that can't be read, a lookup answering Unknown Guild, or an unconfirmed membership change nothing and aren't
+  recorded, so the server is tried again on the next tick. The mute role is looked up too, though it isn't a
+  `SettingReference`. The scan's message is one issue (`settings.removed:scan`, replaced by the next scan's) or one
+  line, never one per id, since the names are gone.
+- `SettingsScans` holds one row per server, the time of its last finished scan; a server is due after seven days,
+  never-scanned servers first, 25 a tick, each an item of its own.
 - `SettingReferences.LogOrder` lists the logs as the settings commands do, not in `GuildLogType`'s order.
 - `SettingReferencesTests` compares the documents' members that name a channel or role, found by reflection, with a
   table of samples, so a new setting fails the test until `SettingReferences.Of` and `Cleanup` cover it. The mute role

@@ -205,6 +205,20 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
     public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
 
+    /// <summary>Whether the startup guild download has finished. No span: it makes no request.</summary>
+    public static Eff<RT, bool> GuildsDownloaded => Trait.Bind(discord => discord.GuildsDownloaded.As());
+
+    /// <summary>
+    ///     Whether a channel or role a setting names still exists. A read, so retried; only Discord's Unknown Channel
+    ///     or Unknown Role is <c>Deleted</c>.
+    /// </summary>
+    public static Eff<RT, TargetExistence> Existence(GuildId guild, SettingTarget target) =>
+        Retried(Operation.Discord("Discord.Existence", guild), discord => discord.Existence(guild, target));
+
+    /// <summary>Whether Discord says now, past the cache, that the bot is in the server. A read, so retried.</summary>
+    public static Eff<RT, bool> ConfirmJoined(GuildId guild) =>
+        Retried(Operation.Discord("Discord.ConfirmJoined", guild), discord => discord.ConfirmJoined(guild));
+
     public static Eff<RT, BanSnapshot> GetBan(GuildId guild, UserId user) =>
         Retried(Operation.Discord("Discord.GetBan", guild), discord => discord.GetBan(guild, user));
 

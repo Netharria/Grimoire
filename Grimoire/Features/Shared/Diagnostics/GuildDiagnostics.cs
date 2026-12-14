@@ -204,7 +204,8 @@ public static class GuildDiagnostics<RT>
     /// </summary>
     public static Eff<RT, GuildState> Read(GuildId guild) =>
         from layout in Discord<RT>.GetLayout(guild)
-        from settings in Configured(guild)
+        from configured in ConfiguredSettings<RT>.Read(guild)
+        let settings = configured.Settings
         let references = SettingReferences.Of(settings)
         from lookups in SettingsDiagnostics<RT>.Lookups(layout, references)
         from recent in RecordedIssues<RT>.Recent(guild)
@@ -221,31 +222,6 @@ public static class GuildDiagnostics<RT>
                         error.Message),
                     None: Effect.Done<RT>),
                 Fail: Eff<RT, Unit>.Fail));
-
-    private static Eff<RT, ConfiguredSettings> Configured(GuildId guild) =>
-        from modules in Settings<RT>.Read<ModuleStates>(guild)
-        from general in Settings<RT>.Read<GeneralConfig>(guild)
-        from moderation in When<ModerationConfig>(guild, modules)
-        from ignores in When<DiagnosticsIgnoreList>(guild, modules)
-        from spam in When<SpamFilterOverrides>(guild, modules)
-        from messageLog in When<MessageLogConfig>(guild, modules)
-        from overrides in When<MessageLogOverrides>(guild, modules)
-        from userLog in When<UserLogConfig>(guild, modules)
-        from leveling in When<LevelingConfig>(guild, modules)
-        from rewards in When<LevelRewards>(guild, modules)
-        from exclusions in When<XpExclusions>(guild, modules)
-        select new ConfiguredSettings(general, moderation, ignores,
-            messageLog.Bind(config => overrides.Map(channels => (config, channels))),
-            userLog,
-            leveling.Bind(config => rewards.Bind(roles => exclusions.Map(excluded => (config, roles, excluded)))),
-            spam);
-
-    /// <summary>The module's document when its module is on; None, without reading it, when it's off.</summary>
-    private static Eff<RT, Option<T>> When<T>(GuildId guild, ModuleStates modules)
-        where T : class, IModuleDocument<T> =>
-        modules.IsEnabled(T.Module)
-            ? Settings<RT>.Read<T>(guild).Map(Optional)
-            : Eff<RT, Option<T>>.Pure(None);
 
     private static Eff<RT, Option<DiagnosticsResult>> Moderation(GuildState state) =>
         state.Moderation.Match(

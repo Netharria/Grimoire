@@ -105,4 +105,26 @@ public sealed class CleanupTests
             .Map(SettingsCleanupTelemetry.SettingOf)
             .ShouldBe(["log", "user_command_channel", "mute_role", "reward", "message_log_override",
                 "spam_filter_override", "xp_exclusion", "diagnostics_ignore"]);
+
+    [Fact]
+    public void Without_removes_every_deleted_channel_and_role_in_one_pass()
+    {
+        var exclusions = XpExclusions.Empty.Add([new XpTarget.Channel(new ChannelId(1)),
+            new XpTarget.Role(new RoleId(2)), new XpTarget.Channel(new ChannelId(3))]).Document;
+
+        var (document, removed) = Cleanup.Without(exclusions,
+            new DeletedTargets([new ChannelId(1)], [new RoleId(2)]), Cleanup.WithoutChannel, Cleanup.WithoutRole);
+
+        document.ShouldBe(XpExclusions.Empty.Add([new XpTarget.Channel(new ChannelId(3))]).Document);
+        removed.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Without_nothing_deleted_is_the_same_document()
+    {
+        var config = new MessageLogConfig { DeleteLogChannel = new ChannelId(1) };
+
+        Cleanup.Without(config, new DeletedTargets([], []), Cleanup.WithoutChannel,
+            (MessageLogConfig same, RoleId _) => (same, Seq<RemovedSetting>())).ShouldBe((config, Seq<RemovedSetting>()));
+    }
 }

@@ -223,7 +223,13 @@ public enum Counter
     ///     <c>grimoire.guild_issues.rechecked</c>: a recorded guild issue <c>/Diagnostics Check</c> or <c>Fix</c> checked
     ///     again, by whether it still holds and how it was checked.
     /// </summary>
-    GuildIssuesRechecked
+    GuildIssuesRechecked,
+
+    /// <summary>
+    ///     <c>grimoire.settings.scan.existence</c>: a channel or role the settings scan looked up, by Discord's answer
+    ///     and the kind of target.
+    /// </summary>
+    SettingsScanExistence
 }
 
 /// <summary>
@@ -326,6 +332,12 @@ public static class TelemetryNames
     public const string SettingsCleanupRemoved = "grimoire.settings.cleanup.removed";
     public const string SettingsCleanupSetting = "grimoire.settings.cleanup.setting";
     public const string SettingsCleanupTrigger = "grimoire.settings.cleanup.trigger";
+    public const string SettingsScanOutcome = "grimoire.settings.scan.outcome";
+    public const string SettingsScanMissing = "grimoire.settings.scan.missing";
+    public const string SettingsScanLookups = "grimoire.settings.scan.lookups";
+    public const string SettingsScanDeleted = "grimoire.settings.scan.deleted";
+    public const string SettingsScanAnswer = "grimoire.settings.scan.answer";
+    public const string SettingsScanTarget = "grimoire.settings.scan.target";
     public const string GuildIssueOutcome = "grimoire.guild_issues.outcome";
     public const string OutboxKind = "grimoire.outbox.kind";
     public const string OutboxPhase = "grimoire.outbox.phase";
@@ -369,6 +381,7 @@ public static class TelemetryNames
     public const string SettingsCleanup = "grimoire.settings.cleanup";
     public const string GuildIssuesRecorded = "grimoire.guild_issues.recorded";
     public const string GuildIssuesRechecked = "grimoire.guild_issues.rechecked";
+    public const string SettingsScanExistence = "grimoire.settings.scan.existence";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

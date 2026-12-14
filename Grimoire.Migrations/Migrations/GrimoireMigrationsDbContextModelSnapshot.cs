@@ -806,6 +806,20 @@ namespace Grimoire.Settings.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Grimoire.Settings.Rows.SettingsScanRow", b =>
+                {
+                    b.Property<long>("GuildId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ScannedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GuildId")
+                        .HasName("PK_SettingsScans");
+
+                    b.ToTable("SettingsScans", "Settings");
+                });
+
             modelBuilder.Entity("Grimoire.Settings.Rows.ThreadLockRow", b =>
                 {
                     b.Property<long>("GuildId")

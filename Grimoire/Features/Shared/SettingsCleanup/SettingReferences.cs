@@ -79,6 +79,16 @@ public sealed record ConfiguredSettings(
     Option<(LevelingConfig Config, LevelRewards Rewards, XpExclusions Exclusions)> Leveling,
     Option<SpamFilterOverrides> SpamFilter);
 
+/// <summary>Channels and roles confirmed deleted, whose settings are to be removed.</summary>
+public sealed record DeletedTargets(Seq<ChannelId> Channels, Seq<RoleId> Roles)
+{
+    public bool IsEmpty => this.Channels.IsEmpty && this.Roles.IsEmpty;
+
+    public static DeletedTargets Channel(ChannelId channel) => new([channel], []);
+
+    public static DeletedTargets Role(RoleId role) => new([], [role]);
+}
+
 /// <summary>A setting taken off because what it named was deleted. Wording is the renderer's.</summary>
 public abstract record RemovedSetting
 {
@@ -160,6 +170,21 @@ public static class SettingReferences
 /// </summary>
 public static class Cleanup
 {
+    /// <summary>
+    ///     The document without every deleted channel and role it names, one id after another through the single-id
+    ///     cleanups, and everything that removed. The same document, with nothing removed, when it names none.
+    /// </summary>
+    [Pure]
+    public static (T Document, Seq<RemovedSetting> Removed) Without<T>(T document, DeletedTargets deleted,
+        Func<T, ChannelId, (T Document, Seq<RemovedSetting> Removed)> withoutChannel,
+        Func<T, RoleId, (T Document, Seq<RemovedSetting> Removed)> withoutRole)
+    {
+        var afterChannels = deleted.Channels.Fold((Document: document, Removed: Seq<RemovedSetting>()),
+            (state, channel) => Joined(state.Removed, withoutChannel(state.Document, channel)));
+        return deleted.Roles.Fold(afterChannels,
+            (state, role) => Joined(state.Removed, withoutRole(state.Document, role)));
+    }
+
     [Pure]
     public static (GeneralConfig Document, Seq<RemovedSetting> Removed) WithoutChannel(GeneralConfig document,
         ChannelId channel)
@@ -239,6 +264,10 @@ public static class Cleanup
         return (without, toSeq(removed).Map(RemovedSetting (_) =>
             new RemovedSetting.Entry(SettingsCollection.XpExclusions)));
     }
+
+    private static (T Document, Seq<RemovedSetting> Removed) Joined<T>(Seq<RemovedSetting> before,
+        (T Document, Seq<RemovedSetting> Removed) step) =>
+        (step.Document, before + step.Removed);
 
     private static (T Document, Seq<RemovedSetting> Removed) WithoutLogs<T>(T document, ChannelId channel)
         where T : class, ILogChannelDocument<T> =>

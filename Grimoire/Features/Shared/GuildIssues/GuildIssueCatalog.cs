@@ -128,6 +128,11 @@ public static class GuildIssueCatalog
         => new(guildId, $"settings.removed:{deletedId}", summary, fix, new IssueCheck.SetAgain(removed),
             IssueFix.ByHand);
 
+    /// <summary>The weekly settings scan removed settings that must be set again. One per guild; a later one replaces it.</summary>
+    public static GuildIssue SettingsRemovedByScan(GuildId guildId, string summary, string fix,
+        Seq<RemovedSetting> removed)
+        => new(guildId, "settings.removed:scan", summary, fix, new IssueCheck.SetAgain(removed), IssueFix.ByHand);
+
     public static GuildIssue CannotSendInChannel(GuildId guildId, ChannelId channelId)
         => new(guildId, $"channel.cannot-send:{channelId}",
             $"I could not post in <#{channelId}>.",

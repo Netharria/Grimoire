@@ -223,6 +223,74 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     public IO<Seq<GuildId>> JoinedGuilds =>
         IO.lift(() => toSeq(this.Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));
 
+    public IO<bool> GuildsDownloaded => IO.lift(() => services.GetRequiredService<GuildDownload>().Completed);
+
+    /// <summary>
+    ///     A channel through <c>GetChannelAsync</c>, a role through its guild's <c>GetRoleAsync</c>: each answers from
+    ///     DSharpPlus's cache when it holds the target, and asks Discord when it doesn't.
+    /// </summary>
+    public IO<TargetExistence> Existence(GuildId guild, SettingTarget target)
+    {
+        var operation = new DiscordOperation("Discord.Existence", "look up a channel or role my settings name",
+            "that channel or role", guild);
+        return IO.liftAsync(async env =>
+        {
+            try
+            {
+                return target switch
+                {
+                    SettingTarget.Channel channel => Fin.Succ(InGuild(
+                        await this.Client.GetChannelAsync(channel.Id.Value), guild)),
+                    SettingTarget.Role role => await this.RoleExistence(guild, role.Id),
+                    _ => throw new UnreachableException($"Unhandled setting target {target}.")
+                };
+            }
+            catch (Exception exception) when (exception is not UnreachableException)
+            {
+                var failure = DiscordFailure.Read(exception);
+                return DiscordErrors.ExistenceOf(failure).Match(
+                    Some: Fin.Succ,
+                    None: () => Fin.Fail<TargetExistence>(DiscordErrors.Classify(exception, operation, env.Token)));
+            }
+        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<TargetExistence>));
+    }
+
+    /// <summary>
+    ///     <c>GetGuildAsync</c> with counts, which DSharpPlus never answers from its cache: the cache can still hold a
+    ///     server the bot was removed from.
+    /// </summary>
+    public IO<bool> ConfirmJoined(GuildId guild)
+    {
+        var operation = new DiscordOperation("Discord.ConfirmJoined", "reach that server", "that server", guild,
+            IsGuildLookup: true);
+        return IO.liftAsync(async env =>
+        {
+            try
+            {
+                await this.Client.GetGuildAsync(guild.Value, withCounts: true);
+                return Fin.Succ(true);
+            }
+            catch (Exception exception)
+            {
+                return DiscordErrors.JoinedOf(DiscordFailure.Read(exception)).Match(
+                    Some: Fin.Succ,
+                    None: () => Fin.Fail<bool>(DiscordErrors.Classify(exception, operation, env.Token)));
+            }
+        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<bool>));
+    }
+
+    private async Task<Fin<TargetExistence>> RoleExistence(GuildId guild, RoleId role)
+    {
+        var found = await this.Client.GetGuildAsync(guild.Value);
+        if (found.IsUnavailable)
+            return Fin.Fail<TargetExistence>(DiscordErrors.GuildUnavailable(guild));
+        await found.GetRoleAsync(role.Value);
+        return Fin.Succ<TargetExistence>(new TargetExistence.Present());
+    }
+
+    private static TargetExistence InGuild(DiscordChannel channel, GuildId guild) =>
+        channel.GuildId == guild.Value ? new TargetExistence.Present() : new TargetExistence.OtherGuild();
+
     /// <summary>The member and the role from DSharpPlus's cache when it has them, else REST; then the change.</summary>
     private IO<Unit> ChangeRole(DiscordOperation operation, GuildId guild, UserId user, RoleId role,
         Func<DiscordMember, DiscordRole, Task> change) =>
@@ -261,9 +329,16 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     /// <summary>The reason as DSharpPlus takes it: null for None, which sends no audit-log reason header.</summary>
     private static string Reason(Option<string> reason) => reason.Match(text => text, () => null!);
 
+    /// <summary>
+    ///     The guild, cache first. One DSharpPlus holds as unavailable (an outage, or the moment after a new session)
+    ///     has no channels or roles, so it fails as an outage instead of passing for an empty server.
+    /// </summary>
     private IO<DiscordGuild> Guild(GuildId guild) =>
         Call(new DiscordOperation("Discord.GetGuild", "reach that server", "that server", guild, IsGuildLookup: true),
-            _ => this.Client.GetGuildAsync(guild.Value));
+                _ => this.Client.GetGuildAsync(guild.Value))
+            .Bind(found => found.IsUnavailable
+                ? IO.fail<DiscordGuild>(DiscordErrors.GuildUnavailable(guild))
+                : IO.pure(found));
 
     private IO<DiscordChannel> Channel(ChannelId channel) =>
         Call(ChannelOperation(channel), _ => this.Client.GetChannelAsync(channel.Value));

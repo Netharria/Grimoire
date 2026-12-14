@@ -61,34 +61,10 @@ public static class ChannelDeleted<RT>
 
     public static Eff<RT, Unit> Run(DeletedChannel deleted) =>
         from modules in Settings<RT>.Read<ModuleStates>(deleted.Guild)
-        from removed in Cleanup<RT>.All(Cleanups(deleted, modules))
+        from removed in Cleanup<RT>.Many(deleted.Guild, deleted.Bot, modules, DeletedTargets.Channel(deleted.Channel))
         from _ in SettingsCleanupTelemetry<RT>.Removed(removed,
             deleted.Thread ? CleanupTrigger.Thread : CleanupTrigger.Channel)
         from __ in Cleanup<RT>.Tell(deleted.Guild, removed,
             () => SettingsCleanupEmbeds.Issue(deleted, removed), () => SettingsCleanupEmbeds.Line(deleted, removed))
         select unit;
-
-    private static Seq<Eff<RT, Seq<RemovedSetting>>> Cleanups(DeletedChannel deleted, ModuleStates modules) =>
-    [
-        Clean<GeneralConfig>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel)),
-        Cleanup<RT>.WhenOn(modules, Module.Moderation,
-            Clean<ModerationConfig>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel))),
-        Cleanup<RT>.WhenOn(modules, Module.AntiSpam,
-            Clean<SpamFilterOverrides>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel))),
-        Cleanup<RT>.WhenOn(modules, Module.MessageLog,
-            Clean<MessageLogConfig>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel))),
-        Cleanup<RT>.WhenOn(modules, Module.MessageLog,
-            Clean<MessageLogOverrides>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel))),
-        Cleanup<RT>.WhenOn(modules, Module.UserLog,
-            Clean<UserLogConfig>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel))),
-        Cleanup<RT>.WhenOn(modules, Module.Leveling,
-            Clean<LevelingConfig>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel))),
-        Cleanup<RT>.WhenOn(modules, Module.Leveling,
-            Clean<XpExclusions>(deleted, document => Cleanup.WithoutChannel(document, deleted.Channel)))
-    ];
-
-    private static Eff<RT, Seq<RemovedSetting>> Clean<T>(DeletedChannel deleted,
-        Func<T, (T Document, Seq<RemovedSetting> Removed)> without)
-        where T : class, ISettingsDocument<T> =>
-        Cleanup<RT>.Clean(deleted.Guild, deleted.Bot, without);
 }

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
@@ -19,7 +20,8 @@ public enum CleanupTrigger
 {
     Channel,
     Thread,
-    Role
+    Role,
+    Scan
 }
 
 /// <summary>The cleanup's tag values. Every value is bounded. Pure.</summary>
@@ -39,6 +41,30 @@ public static class SettingsCleanupTelemetry
         RemovedSetting.Entry { Collection: SettingsCollection.DiagnosticsIgnores } => "diagnostics_ignore",
         _ => throw new InvariantViolationException($"Unknown removed setting {removed.GetType().Name}.")
     };
+
+    /// <summary>A scan's outcome as the span tags it.</summary>
+    [Pure]
+    public static string OutcomeOf(ScanOutcome outcome) => outcome switch
+    {
+        ScanOutcome.Clean => "clean",
+        ScanOutcome.Removed => "removed",
+        ScanOutcome.GuildGone => "guild_gone",
+        ScanOutcome.GuildUnreachable => "guild_unreachable",
+        ScanOutcome.NotJoined => "not_joined",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
+    };
+
+    /// <summary>A lookup's answer as the counter tags it.</summary>
+    [Pure]
+    public static string AnswerOf(TargetExistence answer) => answer switch
+    {
+        TargetExistence.Present => "present",
+        TargetExistence.Deleted => "deleted",
+        TargetExistence.Hidden => "hidden",
+        TargetExistence.OtherGuild => "other_guild",
+        TargetExistence.GuildUnreachable => "guild_unreachable",
+        _ => throw new InvariantViolationException($"Unknown answer {answer.GetType().Name}.")
+    };
 }
 
 public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
@@ -48,6 +74,24 @@ public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITeleme
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsCleanupRemoved, removed.Count)))
         from __ in Counted(removed, trigger)
         select unit;
+
+    /// <summary>How a guild's scan ended, on its item span.</summary>
+    public static Eff<RT, Unit> Scanned(ScanOutcome outcome) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsScanOutcome, SettingsCleanupTelemetry.OutcomeOf(outcome))));
+
+    /// <summary>How many targets were missing from the layout, how many were looked up and how many were deleted.</summary>
+    public static Eff<RT, Unit> Asked(int missing, Option<Seq<(SettingTarget Target, TargetExistence Answer)>> answers) =>
+        Telemetry<RT>.Tag(Tags.Of(
+            (TelemetryNames.SettingsScanMissing, missing),
+            (TelemetryNames.SettingsScanLookups, answers.Map(found => found.Count).IfNone(0)),
+            (TelemetryNames.SettingsScanDeleted, answers
+                .Map(found => found.Count(answer => answer.Answer is TargetExistence.Deleted)).IfNone(0))));
+
+    /// <summary>One lookup's answer, counted by the answer and the kind of target.</summary>
+    public static Eff<RT, Unit> Existence(SettingTarget target, TargetExistence answer) =>
+        Telemetry<RT>.Count(Counter.SettingsScanExistence, Tags.Of(
+            (TelemetryNames.SettingsScanAnswer, SettingsCleanupTelemetry.AnswerOf(answer)),
+            (TelemetryNames.SettingsScanTarget, target is SettingTarget.Channel ? "channel" : "role")));
 
     private static Eff<RT, Unit> Counted(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
         removed.Fold(Effect.Done<RT>(), (counted, setting) => counted.Bind(_ =>

@@ -42,6 +42,49 @@ public static class Cleanup<RT>
         Eff<RT, Seq<RemovedSetting>> clean) =>
         modules.IsEnabled(module) ? clean : Nothing;
 
+    /// <summary>
+    ///     Every document of a module that's on (General's always) without the deleted channels and roles, each written
+    ///     at most once, as the bot, in the order the moderators are told about them. A document that can't name a
+    ///     channel isn't read for a deleted channel, nor one that can't name a role for a deleted role.
+    /// </summary>
+    public static Eff<RT, Seq<RemovedSetting>> Many(GuildId guild, ModeratorId bot, ModuleStates modules,
+        DeletedTargets deleted) =>
+        All(
+        [
+            Document<GeneralConfig>(guild, bot, modules, deleted, None, Cleanup.WithoutChannel, null),
+            Document<ModerationConfig>(guild, bot, modules, deleted, Module.Moderation, Cleanup.WithoutChannel,
+                Cleanup.WithoutRole),
+            Document<DiagnosticsIgnoreList>(guild, bot, modules, deleted, Module.Moderation, null,
+                Cleanup.WithoutRole),
+            Document<SpamFilterOverrides>(guild, bot, modules, deleted, Module.AntiSpam, Cleanup.WithoutChannel, null),
+            Document<MessageLogConfig>(guild, bot, modules, deleted, Module.MessageLog, Cleanup.WithoutChannel, null),
+            Document<MessageLogOverrides>(guild, bot, modules, deleted, Module.MessageLog, Cleanup.WithoutChannel,
+                null),
+            Document<UserLogConfig>(guild, bot, modules, deleted, Module.UserLog, Cleanup.WithoutChannel, null),
+            Document<LevelingConfig>(guild, bot, modules, deleted, Module.Leveling, Cleanup.WithoutChannel, null),
+            Document<LevelRewards>(guild, bot, modules, deleted, Module.Leveling, null, Cleanup.WithoutRole),
+            Document<XpExclusions>(guild, bot, modules, deleted, Module.Leveling, Cleanup.WithoutChannel,
+                Cleanup.WithoutRole)
+        ]);
+
+    /// <summary>One document's cleanup, or nothing, without a read, when it can't name what was deleted.</summary>
+    private static Eff<RT, Seq<RemovedSetting>> Document<T>(GuildId guild, ModeratorId bot, ModuleStates modules,
+        DeletedTargets deleted, Option<Module> module,
+        Func<T, ChannelId, (T Document, Seq<RemovedSetting> Removed)>? withoutChannel,
+        Func<T, RoleId, (T Document, Seq<RemovedSetting> Removed)>? withoutRole)
+        where T : class, ISettingsDocument<T>
+    {
+        var named = new DeletedTargets(withoutChannel is null ? [] : deleted.Channels,
+            withoutRole is null ? [] : deleted.Roles);
+        if (named.IsEmpty)
+            return Nothing;
+        var clean = Clean<T>(guild, bot, document => Cleanup.Without(document, named,
+            withoutChannel ?? Unchanged<T, ChannelId>, withoutRole ?? Unchanged<T, RoleId>));
+        return module.Match(Some: on => WhenOn(modules, on, clean), None: () => clean);
+    }
+
+    private static (T Document, Seq<RemovedSetting> Removed) Unchanged<T, TId>(T document, TId _) => (document, []);
+
     /// <summary>Runs the cleanups in order, keeping the writes made before one that fails.</summary>
     public static Eff<RT, Seq<RemovedSetting>> All(Seq<Eff<RT, Seq<RemovedSetting>>> cleanups) =>
         cleanups.Fold(Nothing, (done, next) => done.Bind(removed => next.Map(more => removed + more)));
@@ -56,4 +99,35 @@ public static class Cleanup<RT>
         : removed.Exists(setting => setting.NeedsSettingAgain) ? GuildIssues<RT>.Report(issue())
         : GuildLogs<RT>.Post(guild, GuildLogType.Moderation, Clock<RT>.UtcNow.Map(now =>
             GuildLogMessage.Text(guild, GuildLogType.Moderation, now, line(), GrimoireColor.Purple)));
+}
+
+/// <summary>Reads the documents of a guild's modules that are on, as Check, Fix and the settings scan see them.</summary>
+public static class ConfiguredSettings<RT>
+    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+{
+    /// <summary>The module states and General's document always; each other module's documents only while it's on.</summary>
+    public static Eff<RT, (ModuleStates Modules, ConfiguredSettings Settings)> Read(GuildId guild) =>
+        from modules in Settings<RT>.Read<ModuleStates>(guild)
+        from general in Settings<RT>.Read<GeneralConfig>(guild)
+        from moderation in When<ModerationConfig>(guild, modules)
+        from ignores in When<DiagnosticsIgnoreList>(guild, modules)
+        from spam in When<SpamFilterOverrides>(guild, modules)
+        from messageLog in When<MessageLogConfig>(guild, modules)
+        from overrides in When<MessageLogOverrides>(guild, modules)
+        from userLog in When<UserLogConfig>(guild, modules)
+        from leveling in When<LevelingConfig>(guild, modules)
+        from rewards in When<LevelRewards>(guild, modules)
+        from exclusions in When<XpExclusions>(guild, modules)
+        select (modules, new ConfiguredSettings(general, moderation, ignores,
+            messageLog.Bind(config => overrides.Map(channels => (config, channels))),
+            userLog,
+            leveling.Bind(config => rewards.Bind(roles => exclusions.Map(excluded => (config, roles, excluded)))),
+            spam));
+
+    /// <summary>The module's document when its module is on; None, without reading it, when it's off.</summary>
+    private static Eff<RT, Option<T>> When<T>(GuildId guild, ModuleStates modules)
+        where T : class, IModuleDocument<T> =>
+        modules.IsEnabled(T.Module)
+            ? Settings<RT>.Read<T>(guild).Map(Optional)
+            : Eff<RT, Option<T>>.Pure(None);
 }

@@ -17,6 +17,7 @@ public sealed class SettingsDbContext(DbContextOptions<SettingsDbContext> option
     internal DbSet<ChannelLockRow> ChannelLocks { get; init; }
     internal DbSet<ThreadLockRow> ThreadLocks { get; init; }
     internal DbSet<MuteRow> Mutes { get; init; }
+    internal DbSet<SettingsScanRow> SettingsScans { get; init; }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         => configurationBuilder.ConfigureStronglyTypedIds();

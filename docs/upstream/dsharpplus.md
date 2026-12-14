@@ -187,3 +187,16 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 - **Grimoire:** production runs one client per process, so it isn't affected. The tests whose bot adds commands run
   in the `Serial` collection.
 - **To report:** keep the map and the lists per processor instance.
+
+### DSP-12 A new session's READY doesn't drop servers it doesn't list · suspected, read in the source
+
+- **Read in the source (6d4bff4d):** `DiscordClient`'s READY handling adds each server READY lists to `Guilds` as an
+  unavailable stub; nothing removes a cached server READY doesn't list. The guild cache is cleared only in the
+  constructor, and a server leaves it only through `GUILD_DELETE` without `unavailable`. A server the bot was
+  removed from while the gateway was disconnected (an identify after the session was lost) stays in `Guilds` until
+  the process restarts.
+- **Not reproduced:** it needs a removal while disconnected and a fresh session, not a resume.
+- **Grimoire:** `JoinedGuilds` is treated as "probably joined". The settings scan asks Discord before writing
+  (`ConfirmJoined`), and a stranded mute or lock expires only after a lookup answers Unknown Guild (spec 3.8d).
+- **To report:** on READY of a new session, drop cached servers READY doesn't list (or fire a delete for them).
+
