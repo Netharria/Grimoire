@@ -58,7 +58,7 @@ public sealed class SettingsCheckPipelineTests
     {
         var reply = await Check(LogGuild.Env()).ShouldSucceed();
 
-        reply.Embed.Description.ShouldStartWith("### General\n- I can't post the moderation log in <#1000>: I need "
+        reply.Embed.Description!.ShouldStartWith("### General\n- I can't post the moderation log in <#1000>: I need "
                                                 + "**Embed Links** there. *Automatic:* run `/Diagnostics Fix`.");
         reply.Embed.Description!.ShouldContain("**`/Diagnostics Fix` can fix 1 of 1 problem.** It would update 1 channel:\n"
                                               + "- make sure I can post the moderation log in 1 channel");
@@ -76,6 +76,17 @@ public sealed class SettingsCheckPipelineTests
                                               + "channel with `/GeneralSettings ModLogChannel`, or turn the setting off.");
         env.Journal.Entries.Count(entry => entry.Contains("Discord.GetChannel", StringComparison.Ordinal)).ShouldBe(1);
         env.Telemetry.Spans.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_log_set_to_another_servers_channel_is_gone()
+    {
+        var env = LogGuild.Env(LogGuild.Deleted, denied: false);
+        env.Discord.Has(new ChannelSnapshot(LogGuild.Deleted, Some(new GuildId(98765)), "elsewhere",
+            DiscordChannelType.Text, None));
+
+        (await Check(env).ShouldSucceed()).Embed.Description!
+            .ShouldContain("The moderation log's channel no longer exists.");
     }
 
     [Fact]
@@ -141,6 +152,53 @@ public sealed class SettingsCheckPipelineTests
 
         (await Check(env).ShouldSucceed()).Embed.Description!.ShouldContain("Cleared 1 problem that is fixed now.");
     }
+
+    [Fact]
+    public async Task Only_the_documents_of_modules_that_are_on_are_read()
+    {
+        var env = LogGuild.Env();
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = LogGuild.Logs });
+
+        await Check(env).ShouldSucceed();
+
+        var reads = env.Journal.Entries.Filter(entry => entry.StartsWith("settings.read ", StringComparison.Ordinal))
+            .Map(entry => entry["settings.read ".Length..]).Distinct();
+        reads.ShouldBe(["Modules", "General"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Each_settings_finding_is_counted_by_its_module_and_kind()
+    {
+        var env = LogGuild.Env();
+
+        await Check(env).ShouldSucceed();
+
+        env.Telemetry.Counts.Filter(count => count.Counter is Counter.DiagnosticsFindings)
+            .Map(count => toSeq(count.Tags.Items.Map(tag => $"{tag.Name}={tag.Value}")))
+            .ShouldBe([["grimoire.diagnostics.module=general", "grimoire.diagnostics.kind=log_channel_cannot_post"]]);
+    }
+
+    [Fact]
+    public async Task Each_recorded_issue_is_counted_with_its_status_and_check()
+    {
+        var env = LogGuild.Env(denied: false);
+        env.Database.Returns(GuildIssueSql.RecentName,
+                LogGuild.Row(new IssueCheck.PermissionsIn(LogGuild.Logs, [DiscordPermission.ManageMessages]), "fixed"),
+                LogGuild.Row(new IssueCheck.None(), "unknown"),
+                LogGuild.Row(new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), "audit"))
+            .Affects(GuildIssueSql.ResolveName, 1);
+
+        var reply = await Check(env).ShouldSucceed();
+
+        reply.Embed.Description!.ShouldContain("- Summary of audit. *By hand:* give my role **Manage Messages**.");
+        env.Telemetry.Counts.Filter(count => count.Counter is Counter.GuildIssuesRechecked)
+            .Map(count => toSeq(count.Tags.Items.Map(tag => $"{tag.Name}={tag.Value}")))
+            .ShouldBe([
+                ["grimoire.guild_issues.status=resolved", "grimoire.guild_issues.check=permissions_in"],
+                ["grimoire.guild_issues.status=unknown", "grimoire.guild_issues.check=none"],
+                ["grimoire.guild_issues.status=holds", "grimoire.guild_issues.check=permission_in_server"]
+            ], ignoreOrder: true);
+    }
 }
 
 public sealed class SettingsFixPipelineTests
@@ -151,6 +209,8 @@ public sealed class SettingsFixPipelineTests
     public async Task With_moderation_off_it_repairs_a_log_channel_and_writes_nothing_else()
     {
         var env = LogGuild.Env();
+        env.Database.Returns(GuildIssueSql.RecentName,
+            LogGuild.Row(new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), "audit"));
 
         var reply = await Fix(env).ShouldSucceed();
 
@@ -160,23 +220,35 @@ public sealed class SettingsFixPipelineTests
         change.Overwrite.ShouldBe(new Overwrite(new DiscordPermissions(DiscordPermission.EmbedLinks),
             DiscordPermissions.None));
         change.Reason.ShouldEndWith(": so I can post the logs here.");
-        reply.Embed.Description.ShouldBe("**Fixed 1 of 1 problem.** I updated 1 channel:\n"
-                                         + "- make sure I can post the moderation log in 1 channel");
-        reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Green);
+        reply.Embed.Description!.ShouldStartWith("**Fixed 1 of 2 problems.** I updated 1 channel:\n"
+                                                + "- make sure I can post the moderation log in 1 channel");
+        reply.Embed.Description!.ShouldContain("**Still to do by hand:**\n- Summary of audit.");
     }
 
     [Fact]
     public async Task With_moderation_off_and_nothing_to_repair_it_writes_nothing_and_lists_what_is_left()
     {
         var env = LogGuild.Env(LogGuild.Deleted, denied: false);
+        env.Database.Returns(GuildIssueSql.RecentName,
+            LogGuild.Row(new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), "audit"));
 
         var reply = await Fix(env).ShouldSucceed();
 
         env.Discord.OverwriteChanges.ShouldBeEmpty();
-        reply.Embed.Description.ShouldStartWith(FixEmbeds.NothingICanChange);
+        reply.Embed.Description!.ShouldStartWith(FixEmbeds.NothingICanChange);
         reply.Embed.Description!.ShouldContain("**Still to do by hand:**\n- The moderation log's channel no longer exists.");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
-        reply.File.ShouldBeSome().Text.ShouldContain("### General\n\n- The moderation log's channel no longer exists.");
+        reply.Embed.Description!.ShouldContain("2 problems need you");
+        reply.Embed.Description!.ShouldContain("**Still to do by hand:**\n- The moderation log's channel no longer "
+                                               + "exists. *By hand:* choose another channel with `/GeneralSettings "
+                                               + "ModLogChannel`, or turn the setting off.\n- Summary of audit. *By "
+                                               + "hand:* give my role **Manage Messages**. — last seen <t:86400:R>, 2 "
+                                               + "times.");
+        var file = reply.File.ShouldBeSome().Text;
+        file.ShouldContain("— last seen 1970-01-02 00:00 UTC, 2 times.");
+        file.ShouldNotContain("### Moderation settings");
+        file.ShouldContain("### General\n\n- The moderation log's channel no longer exists.");
+        file.ShouldContain("### Recent problems\n\n- Summary of audit.");
     }
 
     [Fact]
@@ -207,5 +279,43 @@ public sealed class SettingsFixPipelineTests
 
         env.Discord.OverwriteChanges.Filter(change => change.Channel == LogGuild.Logs && change.Target == FixGuild.Bot)
             .ShouldHaveSingleItem().Overwrite.Allowed.HasPermission(DiscordPermission.EmbedLinks).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_log_of_a_module_that_is_off_is_not_repaired()
+    {
+        var env = LogGuild.Env(LogGuild.Deleted);
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = LogGuild.Logs });
+
+        await Fix(env).ShouldSucceed();
+
+        env.Discord.OverwriteChanges.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task With_moderation_on_the_manual_steps_follow_the_summary_and_leave_out_what_it_repaired()
+    {
+        var env = LogGuild.Env();
+        env.Settings.Has(Guild, new ModuleStates { Moderation = true });
+        env.Database.Returns(GuildIssueSql.RecentName,
+            LogGuild.Row(new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), "audit"));
+
+        var description = (await Fix(env).ShouldSucceed()).Embed.Description!;
+
+        description.ShouldStartWith("**Fixed ");
+        description.IndexOf("**Still to do by hand:**", StringComparison.Ordinal).ShouldBeGreaterThan(0);
+        description.ShouldContain("- Summary of audit.");
+        description.ShouldNotContain("I can't post the moderation log");
+    }
+
+    [Fact]
+    public async Task With_moderation_on_its_leftovers_are_in_the_file_under_moderation_settings()
+    {
+        var env = LogGuild.Env(denied: false);
+        env.Settings.Has(Guild, new ModuleStates { Moderation = true })
+            .Has(Guild, DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(new RoleId(999))]).Document);
+
+        (await Fix(env).ShouldSucceed()).File.ShouldBeSome().Text
+            .ShouldContain("### Moderation settings\n\n- Ignored by the diagnostics: role `999` (deleted)\n");
     }
 }

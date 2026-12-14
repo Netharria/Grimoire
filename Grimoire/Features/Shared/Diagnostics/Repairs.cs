@@ -22,9 +22,9 @@ public static class Repairs
 {
     /// <summary>
     ///     Each log channel's <c>LogChannelRules.Needs</c> (the references hold only modules that are on), and each
-    ///     recorded issue that still holds and is about a channel: <c>PermissionsIn</c>'s bits, <c>LogPostable</c>'s
-    ///     log, <c>CanLock</c>'s missing bit. Only what the bot lacks there, in the channel whose overwrites apply: a
-    ///     thread's parent. A channel the layout doesn't hold gets none.
+    ///     recorded issue that still holds and is about a channel: <c>PermissionsIn</c>'s bits, <c>CanLock</c>'s missing
+    ///     bit. A <c>LogPostable</c> issue's log is among the log channels already. Only what the bot lacks there, in
+    ///     the channel whose overwrites apply: a thread's parent. A channel the layout doesn't hold gets none.
     /// </summary>
     [Pure]
     public static Seq<Repair> Of(GuildLayout layout, Seq<SettingReference> references,
@@ -36,8 +36,6 @@ public static class Repairs
         {
             IssueCheck.PermissionsIn(var channel, var permissions) =>
                 Lacking(layout, channel, permissions, FixPurpose.RefusedPermission).ToSeq(),
-            IssueCheck.LogPostable(var type) => logs.Filter(log => log.Type == type)
-                .Bind(log => Log(layout, log, lookups).ToSeq()),
             IssueCheck.CanLock(var channel) => layout.Channel(channel)
                 .Bind(found => IssueChecks.LockLacks(layout, found))
                 .Bind(missing => Lacking(layout, channel, [missing], FixPurpose.RefusedPermission))

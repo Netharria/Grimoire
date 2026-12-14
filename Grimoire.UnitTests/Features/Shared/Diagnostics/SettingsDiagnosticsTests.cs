@@ -12,6 +12,7 @@ using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Discord;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Features.GuildIssues;
@@ -441,6 +442,13 @@ public sealed class FixPlanMergeTests
                 .Map(channel => channel.Channel.Id).Distinct().Count.ShouldBe(plan.Channels, $"seed {seed}");
 
             var after = GuildState.Applied(layout, plan);
+            var edited = toSet(plan.Edits.Map(edit => edit.Channel.Id));
+            SettingsDiagnostics.Check(layout, after, references, []).Findings
+                .Choose(finding => finding is SettingFinding.LogChannelCannotPost { Remedy: Remedy.Automatic } post
+                    ? Some(post.Channel.Id)
+                    : None)
+                .Filter(channel => !edited.Contains(channel))
+                .ShouldBeEmpty($"seed {seed}: every automatic finding has an edit");
             var trimmed = plan.Trimmed.Map(bit => (bit.Channel.Id, bit.Permission));
             var blocked = toSet(plan.Blocked.Map(entry => entry.Channel.Id));
             foreach (var log in references.Choose(reference => reference is SettingReference.Log found ? Some(found) : None))
@@ -585,4 +593,136 @@ public sealed class SettingsDiagnosticsWordingTests
             "d1\nd2\n"));
         first.Append(second with { Summary = string.Empty }).Summary.ShouldBe("one");
     }
+}
+
+public sealed class SettingsReportTests
+{
+    private static readonly ConfiguredSettings Off = new(GeneralConfig.Empty, None, None, None, None, None, None);
+
+    private static readonly ConfiguredSettings LevelingOn = Off with
+    {
+        Leveling = Some((LevelingConfig.Empty, LevelRewards.Empty, XpExclusions.Empty))
+    };
+
+    private static readonly SettingReference.Reward Gone = new(new RoleId(999), 30);
+
+    private static GuildState State(ConfiguredSettings settings, params SettingReference[] references) =>
+        new(SettingsData.Layout(SettingsData.PostsLogs), settings, toSeq(references),
+            HashMap<ChannelId, ChannelLookup>(), []);
+
+    [Fact]
+    public void A_module_without_settings_has_nothing_set_up_and_one_with_them_no_problems()
+    {
+        var state = State(LevelingOn, new SettingReference.Reward(SettingsData.Veteran, 5));
+
+        SettingsDiagnosticsEmbeds.Module(Module.General, state, SettingsResult.Empty).Embed.Summary
+            .ShouldBe(SettingsDiagnosticsEmbeds.NothingSetUp);
+        SettingsDiagnosticsEmbeds.Module(Module.Leveling, state, SettingsResult.Empty).Embed.Summary
+            .ShouldBe(SettingsDiagnosticsEmbeds.NoProblems);
+        SettingsDiagnosticsEmbeds.Module(Module.Leveling, state, SettingsResult.Empty).Embed.Details.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_section_lists_its_problems_then_its_leftovers_and_the_file_lists_them_by_id()
+    {
+        var booster = new RoleSnapshot(SettingsData.Booster, TestGuild, "Booster", 6, DiscordPermissions.None, true);
+        var reward = new SettingReference.Reward(SettingsData.Booster, 10);
+        var result = new SettingsResult([], [new SettingFinding.RewardRoleManaged(reward, booster)], [Gone]);
+
+        var section = SettingsDiagnosticsEmbeds.Module(Module.Leveling, State(LevelingOn, reward, Gone), result).Embed;
+
+        section.Summary.ShouldBe("- <@&61> (the level 10 reward) is managed by an integration, so nobody can give it. "
+                                 + "*By hand:* remove the reward with `/Rewards Remove`.\n"
+                                 + "- 1 setting names a channel or role that no longer exists: 1 reward. It does nothing.");
+        section.Details.ShouldBe("### Leveling: left over\n\n- Reward at level 30: role `999` (deleted)\n\n");
+        section.Kinds.ShouldBe(["reward_role_managed"]);
+    }
+
+    [Fact]
+    public void Moderations_section_is_kept_as_it_is_without_settings_problems_and_gains_them_otherwise()
+    {
+        var moderation = new DiagnosticsSection(Module.Moderation, 0, 0, [], "Mute role fine.", string.Empty);
+        var diagnosis = new ModuleDiagnosis(moderation, moderation);
+        var ignored = new SettingReference.Entry(SettingsCollection.DiagnosticsIgnores,
+            new EntryTarget.Role(new RoleId(999)));
+
+        SettingsDiagnosticsEmbeds.WithModeration(diagnosis, State(Off), SettingsResult.Empty).ShouldBeSameAs(diagnosis);
+        SettingsDiagnosticsEmbeds.WithModeration(diagnosis, State(Off, ignored), new SettingsResult([], [], [ignored]))
+            .Embed.Summary.ShouldBe("Mute role fine.\n\n- 1 setting names a channel or role that no longer exists: 1 "
+                                    + "ignored role. It does nothing.");
+    }
+
+    [Fact]
+    public void The_leveling_setup_problem()
+        => SettingsDiagnosticsEmbeds.Lines(new SettingsResult([SettingsSetupFinding.LevelingBotMissingManageRoles], [], []),
+                TextStyle.Markdown)
+            .ShouldBe(["I don't have **Manage Roles**, so I can't give the level rewards. *By hand:* give my role "
+                       + "**Manage Roles** in Server Settings > Roles."]);
+
+    [Theory]
+    [InlineData(DiscordChannelType.Category, "category")]
+    [InlineData(DiscordChannelType.GuildForum, "forum")]
+    [InlineData(DiscordChannelType.GuildMedia, "media channel")]
+    [InlineData(DiscordChannelType.Directory, "directory channel")]
+    [InlineData(DiscordChannelType.Group, "channel")]
+    public void A_log_that_cannot_hold_messages_names_the_kind_of_channel(DiscordChannelType type, string kind)
+        => SettingsDiagnosticsEmbeds.Line(new SettingFinding.LogChannelCannotHoldMessages(
+                    SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs),
+                    new ChannelSnapshot(SettingsData.Logs, Some(TestGuild), "x", type, None)),
+                TextStyle.Markdown)
+            .ShouldStartWith($"The delete log is set to <#300>, a {kind}, which can't hold messages. *By hand:* choose "
+                             + "another channel with ");
+
+    [Theory]
+    [InlineData(SettingsCollection.MessageLogOverrides, "message log override", "Message log override")]
+    [InlineData(SettingsCollection.SpamFilterOverrides, "spam filter override", "Spam filter override")]
+    [InlineData(SettingsCollection.XpExclusions, "XP exclusion", "XP exclusion")]
+    [InlineData(SettingsCollection.DiagnosticsIgnores, "ignored role", "Ignored by the diagnostics")]
+    public void Each_collections_leftover_is_named(SettingsCollection collection, string noun, string title)
+    {
+        var channel = new SettingReference.Entry(collection, new EntryTarget.Channel(new ChannelId(5)));
+        var role = new SettingReference.Entry(collection, new EntryTarget.Role(new RoleId(6)));
+
+        SettingsDiagnosticsEmbeds.LeftoverLine([channel])
+            .ShouldBe($"1 setting names a channel or role that no longer exists: 1 {noun}. It does nothing.");
+        SettingsDiagnosticsEmbeds.Leftover(channel, TextStyle.Markdown).ShouldBe($"{title}: channel `5` (deleted)");
+        SettingsDiagnosticsEmbeds.Leftover(role, TextStyle.Markdown).ShouldBe($"{title}: role `6` (deleted)");
+        SettingsDiagnosticsEmbeds.LeftoverLine([]).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_report_totals_add_up_every_modules_problems()
+    {
+        var section = new DiagnosticsSection(Module.General, 3, 1, [], "x", string.Empty);
+        var diagnosis = new Diagnosis(Guild([]), [new ModuleDiagnosis(section, section),
+            new ModuleDiagnosis(section with { Module = Module.Leveling }, section)], [], FixPlan.Empty);
+
+        diagnosis.Automatic.ShouldBe(2);
+        section.Append(section).Automatic.ShouldBe(2);
+        DiagnosticsTelemetry.Tags(State(Off), diagnosis).Items.Map(tag => $"{tag.Name}={tag.Value}")
+            .ShouldContain("grimoire.diagnostics.by_hand=4");
+    }
+
+    [Fact]
+    public void A_log_is_repaired_in_its_own_channel_unless_it_is_a_thread()
+    {
+        var inCategory = Channel(SettingsData.Logs, DiscordChannelType.Text, Some(SettingsData.Category),
+            Role(BotRole, deny: Only(DiscordPermission.EmbedLinks)));
+        var layout = Guild([Channel(SettingsData.Category, DiscordChannelType.Category, None), inCategory],
+            SettingsData.WithRewards, SettingsData.PostsLogs);
+        var thread = new ChannelSnapshot(SettingsData.Thread, Some(TestGuild), "t", DiscordChannelType.PublicThread,
+            Some(SettingsData.Logs));
+        var state = new GuildState(layout, Off,
+            [SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs),
+                SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread)],
+            HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread))), []);
+
+        state.Logs.Map(log => log.At).ShouldBe([SettingsData.Logs, SettingsData.Logs]);
+        SettingsDiagnostics.Where(layout, inCategory.Channel).ShouldBe(SettingsData.Logs);
+    }
+
+    [Fact]
+    public void A_user_command_channel_that_exists_is_neither_a_problem_nor_a_leftover()
+        => SettingsData.Checked(SettingsData.Layout(DiscordPermissions.None),
+            [new SettingReference.UserCommandChannel(SettingsData.Logs)]).ShouldBe(SettingsResult.Empty);
 }
