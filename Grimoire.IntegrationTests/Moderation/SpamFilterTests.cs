@@ -13,7 +13,7 @@ using Grimoire.Settings.Domain.Documents;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     The spam filter (<c>SpamEvents</c>, <c>SpamTrackerModule</c>) and <c>/SpamFilter</c> Override and View.
+///     The spam filter (<c>CatchSpam</c>, the message pipeline's spam step) and <c>/SpamFilter</c> Override and View.
 ///     Four identical messages in a row score over the threshold. The filter mutes with a System actor. The "not
 ///     filtered" tests also assert that no error is logged.
 /// </summary>

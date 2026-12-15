@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Discord;
@@ -298,7 +299,7 @@ public sealed class LockDetailTests
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddDays(30)));
 
         await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Reaction(Guild, ThreadId, new MessageId(1),
-            ReactionEmoji.Standard.Create("👍").ShouldSucceed(), Target, true)).ShouldSucceed();
+            ReactionEmoji.Standard.Create("👍").ShouldSucceed(), PosterOf(Target, bot: true))).ShouldSucceed();
 
         var count = this._env.Telemetry.Counts.Single(entry => entry.Counter == Counter.ThreadLockEnforced);
         count.Tags.Find(TelemetryNames.ThreadLockWhat).ShouldBe(Some((object)"reaction"));
@@ -311,8 +312,8 @@ public sealed class LockDetailTests
         this._env.Discord.Has(Member(Target, 5));
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddDays(30)));
 
-        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, new MessageId(1),
-            new ThreadPoster.Webhook())).ShouldSucceed();
+        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Remove(Guild, ThreadId, new MessageId(1),
+            new Poster.Webhook())).ShouldSucceed();
 
         this._env.Telemetry.Counts.Single(entry => entry.Counter == Counter.ThreadLockEnforced).Tags
             .Find(TelemetryNames.ThreadLockWhat).ShouldBe(Some((object)"message"));
@@ -324,8 +325,8 @@ public sealed class LockDetailTests
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddDays(30)));
         this._env.Discord.Fails("Discord.DeleteMessage", FakeDiscord.Outage());
 
-        (await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, new MessageId(1),
-            new ThreadPoster.Webhook()))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Remove(Guild, ThreadId, new MessageId(1),
+            new Poster.Webhook()))).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }
@@ -335,8 +336,8 @@ public sealed class LockDetailTests
     {
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddDays(30)));
 
-        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, new MessageId(1),
-            new ThreadPoster.Webhook())).ShouldSucceed();
+        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Remove(Guild, ThreadId, new MessageId(1),
+            new Poster.Webhook())).ShouldSucceed();
 
         this._env.BotDeletions.Take(new MessageId(1)).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
     }

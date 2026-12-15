@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Utilities;
 using Microsoft.Extensions.DependencyInjection;
+using Serilog.Events;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -483,7 +484,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         => (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(logType,
             new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new ChannelId(channelId))).ShouldBeSetOrUnchanged();
 
-    /// <summary>A failed save is raised as an error.</summary>
+    /// <summary>A failed save is raised as an error, named as the message pipeline's log step.</summary>
     [Fact]
     public async Task AMessageThatCannotBeSaved_IsRaisedAsAnError()
     {
@@ -496,8 +497,9 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         {
             this._bot.SendMessage(this.Guild.User1, this.Channel, "lost");
 
-            await this._bot.Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text.StartsWith(
-                "Unhandled exception in event handler", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+            await this._bot.Logs.WaitForAsync(logEvent => logEvent.Level == LogEventLevel.Error
+                && logEvent.RenderMessage().Contains("MessageCreated.message_log", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10));
         }
         finally
         {

@@ -34,6 +34,45 @@ public static class EventBoundary<RT>
                 Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success),
                 Fail: error => Failed(handler, guild, error))));
 
+    /// <summary>
+    ///     A handler made of steps, inside its root span. Each failed step is reported under
+    ///     <c>handler.step</c>, and the span's outcome is the worst of them; a failure of the whole effect is reported as
+    ///     <see cref="Run" /> reports it.
+    /// </summary>
+    public static Eff<RT, CommandOutcome> RunSteps(string handler, Option<GuildId> guild,
+        Eff<RT, Seq<StepFailure>> steps) =>
+        Telemetry<RT>.Root(Operation.Event(handler, guild),
+            Boundary<RT>.Attempt(steps).Bind(result => result.Match(
+                Succ: failures => StepsFailed(handler, guild, failures),
+                Fail: error => Failed(handler, guild, error))));
+
+    private static Eff<RT, CommandOutcome> StepsFailed(string handler, Option<GuildId> guild,
+        Seq<StepFailure> failures) =>
+        failures.IsEmpty
+            ? Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
+            : from shuttingDown in Boundary<RT>.ShuttingDown
+              from _ in ReportSteps(handler, guild, failures, shuttingDown)
+              select Outcome.Classify(Error.Many(failures.Map(failure => failure.Error)), shuttingDown);
+
+    private static Eff<RT, Unit> ReportSteps(string handler, Option<GuildId> guild, Seq<StepFailure> failures,
+        bool shuttingDown) =>
+        failures.Fold(Eff<RT, Unit>.Pure(unit),
+            (reported, failure) => reported.Bind(_ => StepFailed(handler, guild, failure, shuttingDown)));
+
+    private static Eff<RT, Unit> StepFailed(string handler, Option<GuildId> guild, StepFailure failure,
+        bool shuttingDown) =>
+        from outcome in Eff<RT, CommandOutcome>.Pure(Outcome.Classify(failure.Error, shuttingDown))
+        from _ in Telemetry<RT>.Event(TelemetryNames.StepFailedEvent, Tags.Of(
+            (TelemetryNames.Step, failure.Step),
+            (TelemetryNames.Outcome, outcome.ToString())))
+        from __ in Telemetry<RT>.Count(Counter.StepFailures, Tags.Of(
+            (TelemetryNames.Handler, handler),
+            (TelemetryNames.Step, failure.Step),
+            (TelemetryNames.Outcome, outcome.ToString())))
+        from ___ in LogOrReport($"{handler}.{failure.Step}", guild, failure.Error, outcome)
+        from ____ in BotRefusals<RT>.Report(failure.Error, Category)
+        select unit;
+
     private static Eff<RT, CommandOutcome> Failed(string handler, Option<GuildId> guild, Error error) =>
         from shuttingDown in Boundary<RT>.ShuttingDown
         let outcome = Outcome.Classify(error, shuttingDown)
@@ -86,13 +125,22 @@ public static class EventBoundary<RT>
 ///     Where a handler's effect meets DSharpPlus. The handler builds its effect from a Grimoire record copied out of the
 ///     event args and hands it here; a throw while building it is caught and reported as a defect.
 /// </summary>
+/// <summary>A step of a handler that failed: its name, bounded, and its error.</summary>
+public sealed record StepFailure(string Step, Error Error);
+
 public sealed partial class EventRunner(GrimoireEnv env, IHostApplicationLifetime lifetime, ILogger<EventRunner> logger)
 {
-    public async Task Run(string handler, Option<GuildId> guild, Func<Eff<GrimoireRuntime, Unit>> effect)
-    {
-        var boundary = EventBoundary<GrimoireRuntime>.Run(handler, guild,
-            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => effect()));
+    public Task Run(string handler, Option<GuildId> guild, Func<Eff<GrimoireRuntime, Unit>> effect) =>
+        this.Execute(handler, EventBoundary<GrimoireRuntime>.Run(handler, guild,
+            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => effect())));
 
+    /// <summary>A handler made of steps, each reported by its name (<see cref="EventBoundary{RT}.RunSteps" />).</summary>
+    public Task RunSteps(string handler, Option<GuildId> guild, Func<Eff<GrimoireRuntime, Seq<StepFailure>>> steps) =>
+        this.Execute(handler, EventBoundary<GrimoireRuntime>.RunSteps(handler, guild,
+            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => steps())));
+
+    private async Task Execute(string handler, Eff<GrimoireRuntime, CommandOutcome> boundary)
+    {
         using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
         var envIO = linkedEnvIO.Env;
         var result = await boundary.RunAsync(new GrimoireRuntime(env), envIO);

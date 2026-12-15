@@ -21,12 +21,12 @@ public sealed partial class TextCustomCommandProcessor(
     GuildIssueReporter issueReporter,
     CommandsExtension commands,
     ILogger<TextCustomCommandProcessor> logger)
-    : IEventHandler<MessageCreatedEventArgs>
+   
 {
     /// <summary>Discord's "Cannot send an empty message" error.</summary>
     private const int EmptyMessageCode = 50006;
 
-    public async Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs eventArgs) =>
+    public async Task HandleAsync(DiscordClient sender, MessageCreatedEventArgs eventArgs) =>
         await Success<Error, MessageCreatedEventArgs>(eventArgs)
             .Bind(ev => ev switch
             {

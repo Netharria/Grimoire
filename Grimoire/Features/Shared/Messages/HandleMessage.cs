@@ -1,0 +1,281 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.CustomCommands;
+using Grimoire.Features.Leveling.Events;
+using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation.SpamFilter;
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Services;
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
+
+namespace Grimoire.Features.Shared.Messages;
+
+/// <summary>
+///     The one <c>MessageCreated</c> handler: it copies the message and hands the steps to the runner. The unported
+///     steps run as bridges over their old handlers.
+/// </summary>
+[JetBrains.Annotations.UsedImplicitly]
+internal sealed class MessageEvents(
+    EventRunner runner,
+    AddMessageEvent messageLog,
+    TextCustomCommandProcessor customCommands,
+    GainUserXp xp) : IEventHandler<MessageCreatedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
+        MessageContext.From(args, sender.CurrentUser.Id).Match(
+            Some: message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
+                () => HandleMessage<GrimoireRuntime>.Run(message, new BridgeSteps<GrimoireRuntime>(
+                    Bridge(() => messageLog.HandleAsync(sender, args)),
+                    Bridge(() => customCommands.HandleAsync(sender, args)),
+                    Bridge(() => xp.HandleAsync(sender, args))))),
+            None: () => Task.CompletedTask);
+
+    private static Eff<GrimoireRuntime, Unit> Bridge(Func<Task> handle) =>
+        Eff<GrimoireRuntime, Unit>.LiftIO(IO.liftAsync(async () =>
+        {
+            await handle();
+            return unit;
+        }));
+}
+
+/// <summary>A message's kind, as the steps' gates see it.</summary>
+public enum MessageKind
+{
+    /// <summary>A member's own message or reply.</summary>
+    Regular,
+
+    /// <summary>A system message ("X pinned a message"), a command's reply, and the like.</summary>
+    Other
+}
+
+/// <summary>Who posted a message.</summary>
+public abstract record Poster
+{
+    private Poster()
+    {
+    }
+
+    /// <summary>The <c>grimoire.message.poster</c> tag: <c>member</c>, <c>bot</c> or <c>webhook</c>.</summary>
+    public abstract string Tag { get; }
+
+    /// <summary>A member, a bot's included.</summary>
+    public sealed record Member(MemberSnapshot Snapshot, bool OwnsTheGuild) : Poster
+    {
+        public override string Tag => this.Snapshot.User.IsBot ? "bot" : "member";
+    }
+
+    /// <summary>A webhook, such as a PluralKit proxy.</summary>
+    public sealed record Webhook : Poster
+    {
+        public override string Tag => "webhook";
+    }
+}
+
+/// <summary>What the steps need of a message, copied once.</summary>
+public sealed record MessageContext(
+    GuildId Guild,
+    string GuildName,
+    ChannelId Channel,
+    bool InThread,
+    IReadOnlyDictionary<ChannelId, ChannelId?> Parents,
+    MessageId Message,
+    MessageKind Kind,
+    Poster Poster,
+    MessageFacts Facts)
+{
+    /// <summary>
+    ///     None for a DM, the bot's own message, and an author that's neither a member nor a webhook: no step acts on
+    ///     those.
+    /// </summary>
+    public static Option<MessageContext> From(MessageCreatedEventArgs args, ulong botId)
+    {
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (args.Guild is null || args.Author.Id == botId)
+            return None;
+
+        Poster? poster = args.Message.WebhookId is not null
+            ? new Poster.Webhook()
+            : args.Author is DiscordMember member
+                ? new Poster.Member(MemberSnapshot.From(member), member.IsOwner)
+                : null;
+        if (poster is null)
+            return None;
+
+        var content = args.Message.Content ?? string.Empty;
+        return new MessageContext(
+            args.Guild.GetGuildId(),
+            args.Guild.Name,
+            args.Channel.GetChannelId(),
+            args.Channel.IsThread,
+            args.Channel.BuildChannelTree().ToDictionary(),
+            args.Message.GetMessageId(),
+            args.Message.MessageType is DiscordMessageType.Default or DiscordMessageType.Reply
+                ? MessageKind.Regular
+                : MessageKind.Other,
+            poster,
+            new MessageFacts(
+                args.Message.GetMessageId(),
+                args.Message.Timestamp,
+                content.Length,
+                content.GetHashCode(StringComparison.Ordinal),
+                content.Count(character => character == '\n'),
+                args.Message.Attachments.Count > 0,
+                args.Message.Embeds.Count,
+                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count));
+    }
+}
+
+/// <summary>Which messages each step looks at. Pure.</summary>
+public static class MessageGates
+{
+    /// <summary>Every kind of message in a thread, from a member, a bot or a webhook.</summary>
+    [Pure]
+    public static bool ThreadLock(MessageContext message, ModuleStates modules) =>
+        modules.Moderation && message.InThread;
+
+    [Pure]
+    public static bool SpamFilter(MessageContext message, ModuleStates modules) =>
+        modules.AntiSpam && FromAPerson(message);
+
+    /// <summary>Regular messages and replies from anyone, PluralKit's proxies included.</summary>
+    [Pure]
+    public static bool MessageLog(MessageContext message, ModuleStates modules) =>
+        modules.MessageLog && message.Kind is MessageKind.Regular;
+
+    [Pure]
+    public static bool CustomCommands(MessageContext message, ModuleStates modules) =>
+        modules.Commands && FromAPerson(message);
+
+    [Pure]
+    public static bool Xp(MessageContext message, ModuleStates modules) =>
+        modules.Leveling && FromAPerson(message);
+
+    /// <summary>A regular message or reply from a member who isn't a bot.</summary>
+    private static bool FromAPerson(MessageContext message) =>
+        message.Kind is MessageKind.Regular && message.Poster is Poster.Member { Snapshot.User.IsBot: false };
+}
+
+/// <summary>What becomes of a message, from the lock's and the spam filter's decisions.</summary>
+public abstract record MessageFate
+{
+    private MessageFate()
+    {
+    }
+
+    /// <summary>The <c>grimoire.message.fate</c> tag.</summary>
+    public abstract string Tag { get; }
+
+    public sealed record Kept : MessageFate
+    {
+        public override string Tag => "kept";
+    }
+
+    public sealed record ThreadLocked : MessageFate
+    {
+        public override string Tag => "thread_locked";
+    }
+
+    public sealed record Spam : MessageFate
+    {
+        public override string Tag => "spam";
+    }
+
+    /// <summary>The lock first. A decision that failed or wasn't made keeps the message. Pure.</summary>
+    [Pure]
+    public static MessageFate Of(Fin<ThreadLockVerdict> threadLock, Fin<SpamCheck> spam) =>
+        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
+            ? new ThreadLocked()
+            : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam))
+                ? new Spam()
+                : new Kept();
+}
+
+/// <summary>The steps not ported yet, each a whole handler body the shell closes over.</summary>
+public sealed record BridgeSteps<RT>(Eff<RT, Unit> MessageLog, Eff<RT, Unit> CustomCommands, Eff<RT, Unit> Xp);
+
+public static class HandleMessage<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
+    Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
+    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IBotDeletionIO>, Has<Eff<RT>, ISpamTrackerIO>,
+    Has<Eff<RT>, IThreadLockIO>
+{
+    public const string Handler = "MessageCreated";
+    public const string ThreadLockStep = "thread_lock";
+    public const string SpamFilterStep = "spam_filter";
+    public const string MessageLogStep = "message_log";
+    public const string CustomCommandsStep = "custom_commands";
+    public const string XpStep = "xp";
+
+    /// <summary>
+    ///     The steps in order: the lock and the spam filter decide, the log saves the message, then the lock or the
+    ///     spam filter removes it, or the custom command and XP run. Each step is attempted on its own; the failed ones
+    ///     are returned for the boundary to report.
+    /// </summary>
+    public static Eff<RT, Seq<StepFailure>> Run(MessageContext message, BridgeSteps<RT> bridges) =>
+        Settings<RT>.Read<ModuleStates>(message.Guild).Bind(modules => Steps(message, modules, bridges));
+
+    private static Eff<RT, Seq<StepFailure>> Steps(MessageContext message, ModuleStates modules,
+        BridgeSteps<RT> bridges) =>
+        from threadLock in Boundary<RT>.Attempt(ThreadLock(message, modules))
+        from spam in Boundary<RT>.Attempt(Spam(message, modules, threadLock))
+        from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules), bridges.MessageLog))
+        from fate in Eff<RT, MessageFate>.Pure(MessageFate.Of(threadLock, spam))
+        from acted in Act(message, modules, fate, bridges)
+        from _ in MessageTelemetry<RT>.Handled(fate, message.Poster)
+        select Failed(ThreadLockStep, threadLock) + Failed(SpamFilterStep, spam) + Failed(MessageLogStep, logged)
+               + acted;
+
+    private static Eff<RT, ThreadLockVerdict> ThreadLock(MessageContext message, ModuleStates modules) =>
+        MessageGates.ThreadLock(message, modules)
+            ? ThreadLockEnforcement<RT>.Decide(message.Guild, message.Channel, message.Poster)
+            : Eff<RT, ThreadLockVerdict>.Pure(new ThreadLockVerdict.NotChecked());
+
+    /// <summary>Not scored when the lock removes the message.</summary>
+    private static Eff<RT, SpamCheck> Spam(MessageContext message, ModuleStates modules,
+        Fin<ThreadLockVerdict> threadLock) =>
+        threadLock is not Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
+        && MessageGates.SpamFilter(message, modules)
+            ? SpamMessage.Of(message).Match(
+                Some: CatchSpam<RT>.Score,
+                None: () => Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked()))
+            : Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked());
+
+    private static Eff<RT, Seq<StepFailure>> Act(MessageContext message, ModuleStates modules, MessageFate fate,
+        BridgeSteps<RT> bridges) =>
+        fate switch
+        {
+            MessageFate.ThreadLocked => Step(ThreadLockStep,
+                ThreadLockEnforcement<RT>.Remove(message.Guild, message.Channel, message.Message, message.Poster)),
+            MessageFate.Spam => Step(SpamFilterStep, Effect.ForSome(SpamMessage.Of(message), CatchSpam<RT>.Catch)),
+            _ => Kept(message, modules, bridges)
+        };
+
+    /// <summary>The custom command first, so its reply doesn't wait for XP.</summary>
+    private static Eff<RT, Seq<StepFailure>> Kept(MessageContext message, ModuleStates modules,
+        BridgeSteps<RT> bridges) =>
+        from commands in Step(CustomCommandsStep,
+            Effect.When(MessageGates.CustomCommands(message, modules), bridges.CustomCommands))
+        from xp in Step(XpStep, Effect.When(MessageGates.Xp(message, modules), bridges.Xp))
+        select commands + xp;
+
+    private static Eff<RT, Seq<StepFailure>> Step(string name, Eff<RT, Unit> step) =>
+        Boundary<RT>.Attempt(step).Map(result => Failed(name, result));
+
+    private static Seq<StepFailure> Failed<A>(string step, Fin<A> result) =>
+        result.Match(
+            Succ: _ => Seq<StepFailure>(),
+            Fail: error => Seq(new StepFailure(step, error)));
+}

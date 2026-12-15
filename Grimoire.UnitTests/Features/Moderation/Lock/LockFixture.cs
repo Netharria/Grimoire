@@ -8,6 +8,7 @@
 using Grimoire.Functional.Boundary;
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Discord;
 using Grimoire.Structs;
 using Grimoire.Settings.Domain.Documents;
@@ -24,6 +25,9 @@ namespace Grimoire.UnitTests.Features.Moderation.Lock;
 internal static class LockFixture
 {
     public const string PermissionsIn = "discord Discord.PermissionsIn";
+
+    /// <summary>A member's post: <paramref name="user" />'s, ranked 5, a bot's if <paramref name="bot" />.</summary>
+    public static Poster.Member PosterOf(UserId user, bool bot = false) => new(Member(user, 5, bot: bot), false);
     public const string GetOverwrites = "discord Discord.GetOverwrites";
     public const string SetOverwrite = "discord Discord.SetOverwrite";
     public const string GetChannel = "discord Discord.GetChannel";

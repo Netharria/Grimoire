@@ -26,6 +26,7 @@ using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
@@ -108,14 +109,15 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<AlertService>()
                 .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
                 .AddSingleton<IInviteService, InviteService>()
+                .AddTransient<AddMessageEvent>()
+                .AddTransient<TextCustomCommandProcessor>()
+                .AddTransient<GainUserXp>()
                 .AddTelemetry(configuration)
                 .AddEffectRuntime()
                 .AddPluralKit()
                 .ConfigureEventHandlers(eventHandlerBuilder =>
                     eventHandlerBuilder
-                        .AddEventHandlers<TextCustomCommandProcessor>()
-                        .AddEventHandlers<GainUserXp>()
-                        .AddEventHandlers<AddMessageEvent>()
+                        .AddEventHandlers<MessageEvents>()
                         .AddEventHandlers<DeleteMessageEvent>()
                         .AddEventHandlers<BulkMessageDeletedEvent>()
                         .AddEventHandlers<UpdateMessageEvent>()
@@ -128,7 +130,6 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<BanEventHandlers>()
                         .AddEventHandlers<MuteEventHandlers>()
                         .AddEventHandlers<ThreadLockEvents>()
-                        .AddEventHandlers<SpamEvents>()
                         .AddEventHandlers<ChannelDeletedHandler>()
                         .AddEventHandlers<RoleDeletedHandler>()
                         .AddEventHandlers<GuildDownloadHandler>()

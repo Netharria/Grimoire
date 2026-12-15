@@ -111,7 +111,10 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
   never throwing to DSharpPlus. Commands call `CommandRunner.Run(ctx, input, act)` (privacy from `[PrivateReply]`, or
-  a privacy function); event handlers call `EventRunner.Run(name, guild, () => effect)`; workers derive from
+  a privacy function); event handlers call `EventRunner.Run(name, guild, () => effect)`, except `MessageCreated`, which is one
+  handler (`MessageEvents`, spec 3.9) whose features are ordered steps of `HandleMessage<RT>`, each with a pure gate in
+  `MessageGates` and reported by name through `EventRunner.RunSteps`: a feature adds a step, never its own
+  `IEventHandler<MessageCreatedEventArgs>`; workers derive from
   `EffectBackgroundService` and run items through `Items.Item(key, work)`. A reply can carry one text file
   (`Reply.WithFile`), and a long command shows its progress with `Command<RT>.Progress` (milestones at once, counted
   updates at most once a second; a failed edit never fails the command; spec 3.8). New code doesn't call `TryDeferAsync` or

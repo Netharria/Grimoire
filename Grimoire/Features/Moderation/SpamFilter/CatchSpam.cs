@@ -9,6 +9,7 @@ using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -28,19 +29,6 @@ namespace Grimoire.Features.Moderation.SpamFilter;
 ///     The spam filter's shell: it skips what isn't a member's own message, copies what the core needs and hands the
 ///     effect to the runner.
 /// </summary>
-[JetBrains.Annotations.UsedImplicitly]
-internal sealed class SpamEvents(EventRunner runner) : IEventHandler<MessageCreatedEventArgs>
-{
-    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
-        SpamMessage.From(args) is { } message
-            ? runner.Run(CatchSpam<GrimoireRuntime>.Handler, message.Guild,
-                () => CatchSpam<GrimoireRuntime>.Run(message))
-            : Task.CompletedTask;
-}
-
-/// <summary>A message the spam filter looks at, as the shell copied it.</summary>
-/// <param name="Parents">The channel's tree, each channel to its parent, for the overrides' walk.</param>
-/// <param name="Bot">The bot as a member, from DSharpPlus's cache, for the rank check without a REST call.</param>
 public sealed record SpamMessage(
     GuildId Guild,
     string GuildName,
@@ -48,45 +36,29 @@ public sealed record SpamMessage(
     IReadOnlyDictionary<ChannelId, ChannelId?> Parents,
     MessageFacts Facts,
     MemberSnapshot Author,
-    bool AuthorOwnsTheGuild,
-    MemberSnapshot Bot)
+    bool AuthorOwnsTheGuild)
 {
-    /// <summary>
-    ///     None for anything but a member's own regular message or reply: no system messages, no bots, no webhooks such
-    ///     as PluralKit's proxies.
-    /// </summary>
-    public static SpamMessage? From(MessageCreatedEventArgs args)
-    {
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        if (args.Guild is null
-            || args.Message.MessageType is not DiscordMessageType.Default and not DiscordMessageType.Reply
-            || args.Message.WebhookId is not null
-            || args.Author is not DiscordMember { IsBot: false } member
-            || args.Guild.CurrentMember is not { } bot)
-            return null;
-
-        var content = args.Message.Content ?? string.Empty;
-        return new SpamMessage(
-            args.Guild.GetGuildId(),
-            args.Guild.Name,
-            args.Channel.GetChannelId(),
-            args.Channel.BuildChannelTree().ToDictionary(),
-            new MessageFacts(
-                args.Message.GetMessageId(),
-                args.Message.Timestamp,
-                content.Length,
-                content.GetHashCode(StringComparison.Ordinal),
-                content.Count(character => character == '\n'),
-                args.Message.Attachments.Count > 0,
-                args.Message.Embeds.Count,
-                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count),
-            MemberSnapshot.From(member),
-            member.IsOwner,
-            MemberSnapshot.From(bot));
-    }
+    /// <summary>The spam filter's view of a member's message; None for a webhook's.</summary>
+    public static Option<SpamMessage> Of(MessageContext message) =>
+        message.Poster is Poster.Member(var author, var ownsTheGuild)
+            ? new SpamMessage(message.Guild, message.GuildName, message.Channel, message.Parents, message.Facts,
+                author, ownsTheGuild)
+            : None;
 }
 
-/// <summary>Why caught spam was deleted without a mute.</summary>
+/// <summary>What scoring a message came to.</summary>
+public abstract record SpamCheck
+{
+    private SpamCheck()
+    {
+    }
+
+    /// <summary>Not scored: the author is exempt, or the channel isn't filtered.</summary>
+    public sealed record NotChecked : SpamCheck;
+
+    public sealed record Scored(SpamVerdict Verdict) : SpamCheck;
+}
+
 public enum NotMutedBecause
 {
     /// <summary>The Moderation module is off.</summary>
@@ -143,32 +115,28 @@ public static class CatchSpam<RT>
         Succ: reason => reason,
         Fail: _ => throw new UnreachableException("The spam reason is a valid reason."));
 
-    public static Eff<RT, Unit> Run(SpamMessage message) =>
-        from enabled in Settings<RT>.IsEnabled(message.Guild, Module.AntiSpam)
-        from _ in Effect.When(enabled && !SpamRules.Exempt(message.Author, message.AuthorOwnsTheGuild),
-            Filtered(message))
-        select unit;
+    /// <summary>
+    ///     Scores the message, unless its author is exempt or its channel isn't filtered. Changes nothing but the
+    ///     author's points: a verdict is acted on by <see cref="Catch" />.
+    /// </summary>
+    public static Eff<RT, SpamCheck> Score(SpamMessage message) =>
+        SpamRules.Exempt(message.Author, message.AuthorOwnsTheGuild)
+            ? Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked())
+            : Settings<RT>.Read<SpamFilterOverrides>(message.Guild).Bind(overrides =>
+                overrides.Filters(message.Channel, message.Parents)
+                    ? Scored(message)
+                    : Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked()));
 
-    private static Eff<RT, Unit> Filtered(SpamMessage message) =>
-        from overrides in Settings<RT>.Read<SpamFilterOverrides>(message.Guild)
-        from _ in Effect.When(overrides.Filters(message.Channel, message.Parents), Scored(message))
-        select unit;
-
-    private static Eff<RT, Unit> Scored(SpamMessage message) =>
+    private static Eff<RT, SpamCheck> Scored(SpamMessage message) =>
         from verdict in SpamTracker<RT>.Score(new SpamKey(message.Guild, message.Author.User.Id), message.Facts)
         from _ in SpamTelemetry<RT>.Scored(verdict)
-        from __ in WhenSpam(message, verdict)
-        select unit;
-
-    /// <summary>Catches the message when the verdict is <see cref="SpamVerdict.Spam" />.</summary>
-    private static Eff<RT, Unit> WhenSpam(SpamMessage message, SpamVerdict verdict) =>
-        Effect.When(verdict is SpamVerdict.Spam, Caught(message));
+        select (SpamCheck)new SpamCheck.Scored(verdict);
 
     /// <summary>
-    ///     A verdict: act, tell the mod log, then delete. Nothing after the record fails the handler before the delete:
+    ///     Catches spam: act, tell the mod log, then delete. Nothing after the record fails the step before the delete:
     ///     the log is only queued, its enqueue is caught, and the DM and the grant never fail.
     /// </summary>
-    private static Eff<RT, Unit> Caught(SpamMessage message) =>
+    public static Eff<RT, Unit> Catch(SpamMessage message) =>
         from at in Clock<RT>.UtcNow
         from outcome in Act(message, ItemState.Stored(at))
         from _ in Boundary<RT>.Quietly(GuildLogs<RT>.Post(LogOf(message, outcome, at)), Category,
@@ -194,13 +162,17 @@ public static class CatchSpam<RT>
     private static Eff<RT, SpamOutcome> WithRole(SpamMessage message, DateTimeOffset at, ModerationConfig config,
         RoleId role) =>
         from found in Effect.OrNone(Discord<RT>.GetRole(message.Guild, role))
-        from outcome in found.Match(
+        from outcome in WithFoundRole(message, at, config, role, found)
+        select outcome;
+
+    private static Eff<RT, SpamOutcome> WithFoundRole(SpamMessage message, DateTimeOffset at,
+        ModerationConfig config, RoleId role, Option<RoleSnapshot> found) =>
+        found.Match(
             None: () => Refused(GuildIssueCatalog.SpamMuteRoleMissing(message.Guild), NotMutedBecause.MuteRoleMissing),
-            Some: snapshot => SpamRules.CanMute(message.Bot, snapshot)
+            Some: snapshot => Discord<RT>.GetBotMember(message.Guild).Bind(bot => SpamRules.CanMute(bot, snapshot)
                 ? Mute(message, at, config, role)
                 : Refused(GuildIssueCatalog.CannotGiveSpamMuteRole(message.Guild, role),
-                    NotMutedBecause.CannotGiveRole))
-        select outcome;
+                    NotMutedBecause.CannotGiveRole)));
 
     /// <summary>The escalation, then the record, which never replaces a mute in force.</summary>
     private static Eff<RT, SpamOutcome> Mute(SpamMessage message, DateTimeOffset at, ModerationConfig config,

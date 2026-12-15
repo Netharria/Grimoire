@@ -229,7 +229,10 @@ public enum Counter
     ///     <c>grimoire.settings.scan.existence</c>: a channel or role the settings scan looked up, by Discord's answer
     ///     and the kind of target.
     /// </summary>
-    SettingsScanExistence
+    SettingsScanExistence,
+
+    /// <summary><c>grimoire.event.step.failures</c>: a step of an event handler that failed, by its case.</summary>
+    StepFailures
 }
 
 /// <summary>
@@ -302,6 +305,9 @@ public static class TelemetryNames
     public const string SpamVerdict = "grimoire.spam.verdict";
     public const string SpamOutcome = "grimoire.spam.outcome";
     public const string SpamPoints = "grimoire.spam.points";
+    public const string Step = "grimoire.step";
+    public const string MessageFate = "grimoire.message.fate";
+    public const string MessagePoster = "grimoire.message.poster";
     public const string DiagnosticsSetup = "grimoire.diagnostics.setup";
     public const string DiagnosticsMuteChannels = "grimoire.diagnostics.mute_channels";
     public const string DiagnosticsLockChannels = "grimoire.diagnostics.lock_channels";
@@ -351,6 +357,7 @@ public static class TelemetryNames
     public const string BanClaimedEvent = "grimoire.ban.claimed";
     public const string OutboxFailedEvent = "outbox.failed";
     public const string ProgressEvent = "progress";
+    public const string StepFailedEvent = "step.failed";
 
     public const string CommandDuration = "grimoire.command.duration";
     public const string EventDuration = "grimoire.event.duration";
@@ -383,6 +390,7 @@ public static class TelemetryNames
     public const string GuildIssuesRecorded = "grimoire.guild_issues.recorded";
     public const string GuildIssuesRechecked = "grimoire.guild_issues.rechecked";
     public const string SettingsScanExistence = "grimoire.settings.scan.existence";
+    public const string StepFailures = "grimoire.event.step.failures";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

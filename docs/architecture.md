@@ -212,6 +212,17 @@ failure; only outages and defects fail the handler. Nothing after a handler's wr
 guild log post is only queued (`GuildLogs<RT>.Post` into `GuildLog`'s channel, posted by `GuildLogPublisher`), and a
 failed enqueue is caught and logged.
 
+**`MessageCreated` is one handler** (spec 3.9, Q14), `MessageEvents` in `Features/Shared/Messages/HandleMessage.cs`.
+It copies the message once into a `MessageContext`, reads the `Modules` document once, and runs the features as
+steps of `HandleMessage<RT>`, in order: the thread lock and the spam filter decide (nothing deleted yet), the message
+log saves the message, then the lock or the spam filter removes it, or the custom command and then XP run. A message
+the lock or the spam filter removes earns no XP and runs no custom command, and the delete log always finds its row.
+Each step's gate is a pure function in `MessageGates`; each step is attempted on its own, and
+`EventRunner.RunSteps` reports a failed one under `MessageCreated.<step>` (its own alert, a `step.failed` span event)
+while the others go on. A feature adds a step and its gate there, never its own `IEventHandler<MessageCreatedEventArgs>`.
+Until 3.10, 3.14 and 3.17 port them, the message log, XP and custom commands run as `BridgeSteps`: their old handler
+bodies, lifted into `Eff`.
+
 ### 4.3 Workers
 
 A worker derives from `EffectBackgroundService` and returns one `Eff` tick, which runs on `Schedule.spaced`. Each

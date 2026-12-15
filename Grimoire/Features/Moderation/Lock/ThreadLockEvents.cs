@@ -6,9 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -20,32 +22,10 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>The thread lock's event shells: they copy the ids and hand the effect to the runner.</summary>
+/// <summary>The thread lock's reaction shell: it copies the ids and hands the effect to the runner.</summary>
 [JetBrains.Annotations.UsedImplicitly]
-internal sealed class ThreadLockEvents(EventRunner runner)
-    : IEventHandler<MessageCreatedEventArgs>, IEventHandler<MessageReactionAddedEventArgs>
+internal sealed class ThreadLockEvents(EventRunner runner) : IEventHandler<MessageReactionAddedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
-    {
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        if (args.Guild is null || !args.Channel.IsThread || args.Author.Id == sender.CurrentUser.Id)
-            return Task.CompletedTask;
-
-        ThreadPoster? poster = args.Message.WebhookId is not null
-            ? new ThreadPoster.Webhook()
-            : args.Author is DiscordMember member
-                ? new ThreadPoster.Member(member.GetUserId(), member.IsBot)
-                : null;
-        if (poster is null)
-            return Task.CompletedTask;
-
-        var guild = args.Guild.GetGuildId();
-        var thread = args.Channel.GetChannelId();
-        var message = args.Message.GetMessageId();
-        return runner.Run(ThreadLockEnforcement<GrimoireRuntime>.Handler, guild,
-            () => ThreadLockEnforcement<GrimoireRuntime>.Message(guild, thread, message, poster));
-    }
-
     public Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args)
     {
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -57,51 +37,45 @@ internal sealed class ThreadLockEvents(EventRunner runner)
         var guild = args.Guild.GetGuildId();
         var thread = args.Channel.GetChannelId();
         var message = args.Message.GetMessageId();
-        var user = member.GetUserId();
+        var poster = new Poster.Member(MemberSnapshot.From(member), member.IsOwner);
         return runner.Run(ThreadLockEnforcement<GrimoireRuntime>.Handler, guild,
-            () => ThreadLockEnforcement<GrimoireRuntime>.Reaction(guild, thread, message, emoji, user, member.IsBot));
+            () => ThreadLockEnforcement<GrimoireRuntime>.Reaction(guild, thread, message, emoji, poster));
     }
 }
 
-/// <summary>Who posted or reacted in a thread, as the lock needs to know.</summary>
-public abstract record ThreadPoster
+/// <summary>What the lock decided about a post in a thread.</summary>
+public abstract record ThreadLockVerdict
 {
-    private ThreadPoster()
+    private ThreadLockVerdict()
     {
     }
 
-    /// <summary>A member, a bot's included: exempt only with Manage Messages there.</summary>
-    public sealed record Member(UserId User, bool IsBot) : ThreadPoster;
+    /// <summary>Not looked at: not in a thread, or the Moderation module is off.</summary>
+    public sealed record NotChecked : ThreadLockVerdict;
 
-    /// <summary>A webhook, such as a PluralKit proxy: never exempt.</summary>
-    public sealed record Webhook : ThreadPoster;
+    public sealed record NotLocked : ThreadLockVerdict;
+
+    /// <summary>Locked, but its poster keeps posting: Manage Messages in the thread.</summary>
+    public sealed record Exempt : ThreadLockVerdict;
+
+    /// <summary>Locked, and the post goes.</summary>
+    public sealed record Remove : ThreadLockVerdict;
 }
 
-/// <summary>Who a thread lock spares. Pure.</summary>
 public static class ThreadLockRules
 {
     /// <summary>Staff keep posting: Manage Messages (or Administrator) in the thread. A webhook is never spared.</summary>
     [Pure]
-    public static bool Exempt(ThreadPoster poster, DiscordPermissions inThread) =>
-        poster is ThreadPoster.Member
+    public static bool Exempt(Poster poster, DiscordPermissions inThread) =>
+        poster is Poster.Member
         && (inThread.HasPermission(DiscordPermission.ManageMessages)
             || inThread.HasPermission(DiscordPermission.Administrator));
 
     /// <summary>The <c>grimoire.thread_lock.author</c> tag.</summary>
     [Pure]
-    public static string AuthorTag(ThreadPoster poster) => poster switch
-    {
-        ThreadPoster.Webhook => "webhook",
-        ThreadPoster.Member { IsBot: true } => "bot",
-        _ => "member"
-    };
+    public static string AuthorTag(Poster poster) => poster.Tag;
 }
 
-/// <summary>
-///     A message or reaction in a locked thread is removed. The cheap checks first: the cached module flag, then the
-///     in-memory index; only a post in a locked thread costs a permission lookup. A message's delete is announced to
-///     the delete log first.
-/// </summary>
 public static class ThreadLockEnforcement<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IBotDeletionIO>,
@@ -111,47 +85,51 @@ public static class ThreadLockEnforcement<RT>
     public const string DeleteReason = "Thread is locked.";
     private const string Category = "Grimoire.Moderation.Lock";
 
-    public static Eff<RT, Unit> Message(GuildId guild, ChannelId thread, MessageId message, ThreadPoster poster) =>
-        Enforce(guild, thread, poster, "message",
+    /// <summary>Whether a post in the thread goes. Writes nothing: the removal is <see cref="Remove" />.</summary>
+    public static Eff<RT, ThreadLockVerdict> Decide(GuildId guild, ChannelId thread, Poster poster) =>
+        from now in Clock<RT>.UtcNow
+        from locked in ThreadLocks<RT>.Enforces(guild, thread, now)
+        from verdict in WhenLocked(guild, thread, poster, locked)
+        select verdict;
+
+    /// <summary>Removes a message <see cref="Decide" /> judged, announced to the delete log first.</summary>
+    public static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread, MessageId message, Poster poster) =>
+        Removed(guild, thread, poster, "message",
             from _ in BotDeletions<RT>.Expect(message, BotDeletionReason.ThreadLocked)
             from __ in Discord<RT>.DeleteMessage(thread, message, DeleteReason)
             select unit);
 
     public static Eff<RT, Unit> Reaction(GuildId guild, ChannelId thread, MessageId message, ReactionEmoji emoji,
-        UserId user, bool isBot) =>
-        Enforce(guild, thread, new ThreadPoster.Member(user, isBot), "reaction",
-            Discord<RT>.DeleteReaction(guild, thread, message, emoji, user, DeleteReason));
-
-    private static Eff<RT, Unit> Enforce(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
-        Eff<RT, Unit> remove) =>
+        Poster.Member poster) =>
         from enabled in Settings<RT>.IsEnabled(guild, Module.Moderation)
-        from _ in Effect.When(enabled, WhenLocked(guild, thread, poster, what, remove))
+        from _ in Effect.When(enabled, ReactionWhenOn(guild, thread, message, emoji, poster))
         select unit;
 
-    private static Eff<RT, Unit> WhenLocked(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
-        Eff<RT, Unit> remove) =>
-        from now in Clock<RT>.UtcNow
-        from locked in ThreadLocks<RT>.Enforces(guild, thread, now)
-        from _ in Effect.When(locked, UnlessExempt(guild, thread, poster, what, remove))
-        select unit;
+    private static Eff<RT, Unit> ReactionWhenOn(GuildId guild, ChannelId thread, MessageId message,
+        ReactionEmoji emoji, Poster.Member poster) =>
+        Decide(guild, thread, poster).Bind(verdict => Effect.When(verdict is ThreadLockVerdict.Remove,
+            Removed(guild, thread, poster, "reaction",
+                Discord<RT>.DeleteReaction(guild, thread, message, emoji, poster.Snapshot.User.Id, DeleteReason))));
 
-    private static Eff<RT, Unit> UnlessExempt(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
-        Eff<RT, Unit> remove) =>
-        from inThread in PermissionsOf(guild, thread, poster)
-        from _ in Effect.Unless(ThreadLockRules.Exempt(poster, inThread), Remove(guild, thread, poster, what, remove))
-        select unit;
+    private static Eff<RT, ThreadLockVerdict> WhenLocked(GuildId guild, ChannelId thread, Poster poster,
+        bool locked) =>
+        locked
+            ? PermissionsOf(guild, thread, poster).Map(inThread => ThreadLockRules.Exempt(poster, inThread)
+                ? (ThreadLockVerdict)new ThreadLockVerdict.Exempt()
+                : new ThreadLockVerdict.Remove())
+            : Eff<RT, ThreadLockVerdict>.Pure(new ThreadLockVerdict.NotLocked());
 
     /// <summary>A member's permissions in the thread; a webhook has none to look up.</summary>
-    private static Eff<RT, DiscordPermissions> PermissionsOf(GuildId guild, ChannelId thread, ThreadPoster poster) =>
-        poster is ThreadPoster.Member(var user, _)
-            ? Discord<RT>.PermissionsIn(guild, thread, user)
+    private static Eff<RT, DiscordPermissions> PermissionsOf(GuildId guild, ChannelId thread, Poster poster) =>
+        poster is Poster.Member member
+            ? Discord<RT>.PermissionsIn(guild, thread, member.Snapshot.User.Id)
             : Eff<RT, DiscordPermissions>.Pure(DiscordPermissions.None);
 
     /// <summary>
     ///     Removes the post. When the bot lacks Manage Messages in the thread, the post stays, the guild is told once a
-    ///     day, and the handler succeeds; any other failure fails it.
+    ///     day, and the step succeeds; any other failure fails it.
     /// </summary>
-    private static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread, ThreadPoster poster, string what,
+    private static Eff<RT, Unit> Removed(GuildId guild, ChannelId thread, Poster poster, string what,
         Eff<RT, Unit> remove) =>
         Boundary<RT>.Attempt(remove).Bind(result => result.Match(
             Succ: _ => Telemetry<RT>.Count(Counter.ThreadLockEnforced,

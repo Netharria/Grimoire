@@ -24,7 +24,7 @@ public sealed partial class GainUserXp(
     GuildLog guildLog,
     IAlertSender alerts,
     GuildIssueReporter issueReporter,
-    ILogger<GainUserXp> logger) : IEventHandler<MessageCreatedEventArgs>
+    ILogger<GainUserXp> logger)
 {
     private static readonly Func<GrimoireDbContext, UserId, GuildId, Task<DateTimeOffset?>>
         _getUserXpInfoQuery = EF.CompileAsyncQuery((GrimoireDbContext context, UserId userId, GuildId guildId) =>
@@ -34,7 +34,7 @@ public sealed partial class GainUserXp(
 
     private readonly ILogger<GainUserXp> _logger = logger;
 
-    public async Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
+    public async Task HandleAsync(DiscordClient sender, MessageCreatedEventArgs args)
     {
         if (args.Message.MessageType is not DiscordMessageType.Default and not DiscordMessageType.Reply
             || args.Author is not DiscordMember member

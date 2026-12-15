@@ -8,6 +8,7 @@
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.Extensions.Logging;
@@ -92,5 +93,69 @@ public sealed class EventBoundaryTests
                 throw new InvariantViolationException("bad args"))));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
+    }
+}
+
+/// <summary>A handler made of steps: each failed step is reported by its name.</summary>
+public sealed class EventBoundaryStepsTests
+{
+    private static readonly GuildId _guild = new(10);
+    private readonly TestEnv _env = new();
+
+    private Task<Fin<CommandOutcome>> Run(params StepFailure[] failures) =>
+        this._env.Run(EventBoundary<GrimoireRuntime>.RunSteps("ProbeHandler", _guild,
+            Eff<GrimoireRuntime, Seq<StepFailure>>.Pure(toSeq(failures))));
+
+    [Fact]
+    public async Task NoFailures_IsASuccess_WithNothingReported()
+    {
+        (await this.Run()).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+
+        this._env.Alerts.Sent.ShouldBeEmpty();
+        this._env.Log.Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task EachFailedStep_IsAlertedByItsName_AndTheWorstIsTheOutcome()
+    {
+        var outcome = await this.Run(new StepFailure("xp", new Forbidden("no Manage Roles")),
+            new StepFailure("message_log", Unavailable.From("db down", new TimeoutException())));
+
+        outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
+        this._env.Alerts.Sent.Map(alert => (alert.Discriminator, alert.Severity)).ShouldBe(
+            [("ProbeHandler.xp", AlertSeverity.Warning), ("ProbeHandler.message_log", AlertSeverity.Urgent)]);
+        var span = this._env.Telemetry.Single("event ProbeHandler");
+        span.Outcome.ShouldBe(nameof(CommandOutcome.Unavailable));
+        span.Events.Map(@event => @event.Tags.Find(TelemetryNames.Step)).ShouldBe(
+            [Some((object)"xp"), Some((object)"message_log")]);
+        this._env.Telemetry.Counts.Count(count => count.Counter == Counter.StepFailures).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ANotFoundStep_IsADebugLine_WithNoAlert()
+    {
+        (await this.Run(new StepFailure("xp", new NotFound("gone")))).ShouldSucceed()
+            .ShouldBe(CommandOutcome.NotFound);
+
+        this._env.Alerts.Sent.ShouldBeEmpty();
+        this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Debug);
+    }
+
+    [Fact]
+    public async Task AThrowingStep_IsADefect()
+    {
+        (await this.Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug"))))).ShouldSucceed()
+            .ShouldBe(CommandOutcome.Defect);
+
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
+    }
+
+    [Fact]
+    public async Task AFailureOfTheWhole_IsReportedUnderTheHandler()
+    {
+        await this._env.Run(EventBoundary<GrimoireRuntime>.RunSteps("ProbeHandler", _guild,
+            Eff<GrimoireRuntime, Seq<StepFailure>>.Fail(new Unavailable("settings down"))));
+
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Discriminator.ShouldBe("ProbeHandler");
     }
 }

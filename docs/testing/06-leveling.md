@@ -49,7 +49,8 @@ XP is stored as rows in `XpHistory` (`Type` = Earned, Awarded, Reclaimed, Migrat
 
 ## A. XP gain (`GainUserXp`)
 
-Gates: the Leveling module must be on. Only Default and Reply messages count; bots, webhooks (including PluralKit
+XP is the last step of the message pipeline (spec 3.9): a message the thread lock or the spam filter removes earns
+nothing (MOD-212a, SPAM-36a). Gates: the Leveling module must be on. Only Default and Reply messages count; bots, webhooks (including PluralKit
 proxies) and system messages earn nothing. A message is skipped if the author, one of their roles, or the channel is
 ignored. If the ignore list can't be read, nothing is earned. A member earns once per timeout: the newest row's
 `TimeOut` must be in the past. Each earned row stores `TimeOut` = now + the timeout. Crossing a level posts an embed

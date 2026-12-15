@@ -55,8 +55,8 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     /// <summary>
     ///     The lock tells the delete log first, so the delete is logged with the bot as the deleter, and costs no
-    ///     audit-log read. The fake REST doesn't send <c>MESSAGE_DELETE</c> by itself, so the test
-    ///     waits for the bot's delete and the saved row, then sends it.
+    ///     audit-log read. The fake REST doesn't send <c>MESSAGE_DELETE</c> by itself, so the test waits for the
+    ///     bot's delete, then sends it. The message is saved before the delete is sent, so the row is there at once.
     /// </summary>
     [Fact]
     public async Task ADeleteByTheLock_IsLoggedWithTheBotAsTheDeleter()
@@ -70,12 +70,9 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var messageId = this._bot.SendMessage(this.Guild.User1, thread, "posted in a locked thread");
         await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, messageId));
-        (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
-                TestContext.Current.CancellationToken);
-        }, saved => saved)).ShouldBeTrue();
+        await using (var dbContext = database.CreateDbContext())
+            (await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
+                TestContext.Current.CancellationToken)).ShouldBeTrue();
         this._bot.DeleteMessage(messageId, thread);
 
         var log = await this._bot.WaitForModLogEmbedAsync(embed =>

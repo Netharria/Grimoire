@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Discord;
@@ -546,7 +547,7 @@ public sealed class ThreadLockRulesTests
 {
     [Fact]
     public void AWebhook_IsNeverSpared() =>
-        ThreadLockRules.Exempt(new ThreadPoster.Webhook(), new DiscordPermissions(DiscordPermission.Administrator))
+        ThreadLockRules.Exempt(new Poster.Webhook(), new DiscordPermissions(DiscordPermission.Administrator))
             .ShouldBeFalse();
 
     [Theory]
@@ -554,20 +555,20 @@ public sealed class ThreadLockRulesTests
     [InlineData(DiscordPermission.Administrator, true)]
     [InlineData(DiscordPermission.SendMessages, false)]
     public void AMember_IsSparedWithManageMessages(DiscordPermission permission, bool spared) =>
-        ThreadLockRules.Exempt(new ThreadPoster.Member(Target, false), new DiscordPermissions(permission))
+        ThreadLockRules.Exempt(PosterOf(Target), new DiscordPermissions(permission))
             .ShouldBe(spared);
 
     /// <summary>Another bot is a member like any other.</summary>
     [Fact]
     public void ABot_IsNotSparedByBeingABot() =>
-        ThreadLockRules.Exempt(new ThreadPoster.Member(Target, true), DiscordPermissions.None).ShouldBeFalse();
+        ThreadLockRules.Exempt(PosterOf(Target, bot: true), DiscordPermissions.None).ShouldBeFalse();
 
     [Fact]
     public void TheAuthorTag_IsBounded()
     {
-        ThreadLockRules.AuthorTag(new ThreadPoster.Webhook()).ShouldBe("webhook");
-        ThreadLockRules.AuthorTag(new ThreadPoster.Member(Target, true)).ShouldBe("bot");
-        ThreadLockRules.AuthorTag(new ThreadPoster.Member(Target, false)).ShouldBe("member");
+        ThreadLockRules.AuthorTag(new Poster.Webhook()).ShouldBe("webhook");
+        ThreadLockRules.AuthorTag(PosterOf(Target, bot: true)).ShouldBe("bot");
+        ThreadLockRules.AuthorTag(PosterOf(Target)).ShouldBe("member");
     }
 }
 

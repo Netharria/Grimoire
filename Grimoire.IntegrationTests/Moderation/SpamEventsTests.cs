@@ -15,7 +15,7 @@ using LanguageExt;
 namespace Grimoire.IntegrationTests.Moderation;
 
 /// <summary>
-///     The spam filter's events (<c>SpamEvents</c>, <c>SpamTrackerModule</c>): escalation, scoring, who is filtered,
+///     The spam filter's step of the message pipeline (<c>CatchSpam</c>): escalation, scoring, who is filtered,
 ///     overrides up the channel tree, notifications, refused mutes, where points live, and the module switches. The
 ///     cases already in <c>SpamFilterTests</c> are not repeated.
 /// </summary>

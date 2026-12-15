@@ -18,15 +18,15 @@ processors:
                 error_mode: ignore
                 span:
                   - 'attributes["grimoire.worker.items"] == 0 and attributes["grimoire.outcome"] == "Success"'
-      - name: drop-clean-spam-checks
+      - name: drop-quiet-messages
         type: drop
         drop:
           drop_sub_policy:
-            - name: clean-successful-spam-check
+            - name: kept-successful-message
               type: ottl_condition
               ottl_condition:
                 error_mode: ignore
                 span:
-                  - 'attributes["grimoire.handler"] == "SpamFilter" and attributes["grimoire.outcome"] == "Success" and (attributes["grimoire.spam.verdict"] == nil or attributes["grimoire.spam.verdict"] == "clean")'
+                  - 'attributes["grimoire.handler"] == "MessageCreated" and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.message.fate"] == "kept"'
       - name: keep-everything-else
         type: always_sample

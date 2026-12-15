@@ -21,7 +21,7 @@ Do the standard preflight from `00-environment.md` first. Also:
 
 ---
 
-## A. The spam filter (`SpamEvents`)
+## A. The spam filter (`CatchSpam`, a step of the message pipeline)
 
 Gates: runs on every new message in a guild. It skips bots (this includes PluralKit's webhook messages), the guild
 owner, and any member with Manage Channels at guild level (so `admin` is skipped, but `mod` is not). It does nothing
@@ -87,6 +87,7 @@ Four quick repeats is just over the threshold.
 | SPAM-34 | `user1` is muted, but `#leaky` has an allow Send Messages overwrite for a role `user1` holds | `user1` spams in `#leaky` **[auto]** `SpamEventsTests.SpamWhileStillMuted_IsDeleted_AndTheModLogToldTheMuteLeaks` | Not muted again, so the first mute isn't cut short (spec 3.7, OQ-1). The spam is deleted, and `#modlog` gets a yellow line: "Deleted spam from @user1 in #leaky. They're already muted until <time>, but the mute role doesn't stop them posting there. Check the channel's permissions, or run `/Mutes Refresh`." (If the first mute is still Pending, the line says it isn't in force yet instead.) | Still one Mute sin and one mute row |
 | SPAM-35 | none | `user1` pins 8 messages quickly (or 8 members join) **[auto]** `SpamFilterTests.SystemMessages_AreNotScored` | Nothing happens: system messages aren't scored (Q14b, defect 15) | No sin |
 | SPAM-36 | Message log on, delete log set | `user1` spams **[auto]** `SpamFilterTests.TheSpamsDelete_IsLoggedWithTheBotAsTheDeleter` | The delete log names the bot as the deleter, "(spam)", with no audit-log read (Q15) | Deleted-by-moderator history row with the bot |
+| SPAM-36a | Leveling and Commands on, a custom command `hello` | `user1` spams, the last message being `!hello` **[auto]** `HandleMessageTests.Spam_IsLoggedThenCaught_AndEarnsNothing` (unit) | The message that tips the score is deleted and `hello` doesn't answer it (spec 3.9, OQ-2). Earlier messages of the burst earn and answer as usual | No Earned row for the spam message |
 
 Automated in `Grimoire.IntegrationTests/Moderation/SpamFilterTests.cs` (SPAM-01, 02, 07, 08, 12, 15 to 19, 25, 35, 36) and
 `SpamEventsTests.cs` (SPAM-03 to 06, 09 to 11, 13, 20 to 24, 26 to 30, 32 to 34). Since migration 3.7 the scoring cases

@@ -195,7 +195,9 @@ the audit log for a message delete in the same channel against the same author i
 went up since it last looked. A match records a deleted-by-moderator entry and adds a "Deleted By" field. The log has
 the author "Message deleted in #channel", fields Channel, Message Id, Author, Deleted By, "**Content**", a
 "**[Reply To](...)**" description for a reply, and re-uploads image attachments. With the delete log off, the entry is
-written but nothing is downloaded.
+written but nothing is downloaded. A message the thread lock or the spam filter deletes is always saved first (the
+message pipeline saves it before the delete, spec 3.9), so its delete is always logged, naming the bot (MOD-212,
+SPAM-36).
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|

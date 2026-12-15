@@ -372,6 +372,8 @@ couldn't be applied at 1, 5 and 15 minutes, then hourly until its end. The tries
 | MOD-211a | Continue MOD-210: also give the bot's role Manage Permissions in `voice` | `/Lock channel:voice` | The lock works | none |
 | MOD-211 | `pk` proxies a message in a locked thread | Post as `pk` **[auto]** `PluralKitAcrossFeaturesTests.InALockedThread_TheProxyIsDeletedToo` | The original and the proxy are both deleted (KI-112) | none |
 | MOD-212 | Message Log on with a delete log | `user1` posts in a locked thread **[auto]** `ThreadLockTests.ADeleteByTheLock_IsLoggedWithTheBotAsTheDeleter` | The delete log shows "Deleted By @Grimoire (thread locked)" (Q15) | `MessageDeletedByModeratorEntry` with the bot; no audit-log read |
+| MOD-212a | Leveling and Commands on, a custom command `hello`, `user1` with no XP | `user1` posts `!hello` in a locked thread **[auto]** `MessagePipelineTests.ACustomCommandInALockedThread_IsSavedThenDeleted_AndEarnsNothing` | Deleted; no reply (Q15, spec 3.9) | No Earned row; the message row saved before the delete |
+| MOD-212b | As MOD-212a, `mod` has Manage Messages in the thread | `mod` posts `!hello` in the locked thread | The message stays and `hello` answers: staff are exempt from the lock, so every step runs | One Earned row for `mod` |
 | MOD-213 | none | Text `!lock 2h` run in the channel it locks, with the bot lacking its own overwrite there | Check that the reply posts; record the result (spec 3.5, section 2.1) | row |
 
 ### I6. Mutes and locks in a server the bot left (spec 3.8d)

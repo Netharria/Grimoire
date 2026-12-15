@@ -12,6 +12,7 @@ using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain;
@@ -48,21 +49,26 @@ public sealed class CatchSpamTests
             .Affects(MuteSql.InsertPendingUnlessInForceName, 1);
         this._env.Discord.Has(new MessageSnapshot(_message, _channel, Guild, Target, "spam", At, None, []));
         this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
+        this._env.Discord.HasBot(Bot);
     }
 
     private static MemberSnapshot Bot =>
         TheBot with { Permissions = new DiscordPermissions(DiscordPermission.ManageRoles) };
 
-    private static SpamMessage Message(MemberSnapshot? author = null, bool owner = false, MemberSnapshot? bot = null) =>
+    private static SpamMessage Message(MemberSnapshot? author = null, bool owner = false) =>
         new(Guild, GuildName, _channel, new Dictionary<ChannelId, ChannelId?> { [_channel] = _category, [_category] = null },
-            new MessageFacts(_message, At, 4, 0, 0, false, 0, 0), author ?? Muted(false), owner, bot ?? Bot);
+            new MessageFacts(_message, At, 4, 0, 0, false, 0, 0), author ?? Muted(false), owner);
 
-    private async Task Run(SpamMessage? message = null)
+    /// <summary>What the pipeline does with a scored message: score it, then catch it on a spam verdict.</summary>
+    private Task<Fin<Unit>> Attempt(SpamMessage? message = null)
     {
-        var member = (message ?? Message()).Author;
-        this._env.Discord.Has(member);
-        (await this._env.Run(CatchSpam<GrimoireRuntime>.Run(message ?? Message()))).ShouldSucceed();
+        var spam = message ?? Message();
+        this._env.Discord.Has(spam.Author);
+        return this._env.Run(CatchSpam<GrimoireRuntime>.Score(spam).Bind(check =>
+            Effect.When(check is SpamCheck.Scored(SpamVerdict.Spam), CatchSpam<GrimoireRuntime>.Catch(spam))));
     }
+
+    private async Task Run(SpamMessage? message = null) => (await this.Attempt(message)).ShouldSucceed();
 
     /// <summary>The recorded mute's length: its end time less its set time.</summary>
     private TimeSpan Length() =>
@@ -76,16 +82,6 @@ public sealed class CatchSpamTests
     private static SinSql.SinRow MuteRow(long id, DateTimeOffset at, bool pardoned = false) =>
         new(id, (int)SinType.Mute, (long)Target.Value, (long)Guild.Value, null, at, None,
             pardoned ? Some(new ModeratorId(9)) : None, pardoned ? Some(at) : None, None);
-
-    [Fact]
-    public async Task WithAntiSpamOff_NothingIsScored()
-    {
-        this._env.Settings.Has(Guild, new ModuleStates { Moderation = true, AntiSpam = false });
-
-        await this.Run();
-
-        this._env.Journal.Entries.ShouldNotContain(Score);
-    }
 
     [Theory]
     [InlineData(DiscordPermission.ManageChannels, false)]
@@ -189,7 +185,7 @@ public sealed class CatchSpamTests
     {
         this._env.Database.Fails(SinSql.InsertName, new Unavailable("down"));
 
-        (await this._env.Run(CatchSpam<GrimoireRuntime>.Run(Message()))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldNotContain(Grant);
         this._env.Journal.Entries.ShouldNotContain(DeleteMessage);
@@ -246,7 +242,7 @@ public sealed class CatchSpamTests
                 ? Seq<MuteSql.MuteRecord>()
                 : Seq(Row(AMute(new ItemState.Pending(), At.AddHours(3)))));
 
-        (await this._env.Run(CatchSpam<GrimoireRuntime>.Run(Message()))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
@@ -295,14 +291,37 @@ public sealed class CatchSpamTests
     [InlineData(true)]
     public async Task ABotThatCantGiveTheRole_IsAGuildIssue(bool hasManageRoles)
     {
-        var bot = hasManageRoles ? Bot with { TopRolePosition = 40 } : TheBot;
+        this._env.Discord.HasBot(hasManageRoles ? Bot with { TopRolePosition = 40 } : TheBot);
 
-        await this.Run(Message(bot: bot));
+        await this.Run();
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("spam.cannot-mute");
         this._env.Journal.Entries.ShouldNotContain(InsertSin);
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
         Description(this.TheLog).ShouldEndWith("Nobody was muted: I can't give the mute role.");
+    }
+
+    [Fact]
+    public async Task ACleanMessage_ReadsNoBot()
+    {
+        this._env.SpamTracker.Says(new SpamVerdict.Clean());
+
+        await this.Run();
+
+        this._env.Journal.Entries.ShouldNotContain("discord Discord.GetBotMember");
+    }
+
+    /// <summary>A failed read of the bot fails the catch before anything is recorded or deleted.</summary>
+    [Fact]
+    public async Task AFailedBotRead_FailsTheCatch_BeforeTheDelete()
+    {
+        this._env.Discord.Fails("Discord.GetBotMember", FakeDiscord.Outage());
+        this._env.Discord.Has(Message().Author);
+
+        (await this._env.Run(CatchSpam<GrimoireRuntime>.Catch(Message()))).ShouldFail().ShouldBeOfType<Unavailable>();
+
+        this._env.Journal.Entries.ShouldNotContain(InsertSin);
+        this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     /// <summary>A refused delete is the guild's setup, so the handler succeeds after telling it.</summary>
@@ -322,7 +341,7 @@ public sealed class CatchSpamTests
     {
         this._env.Discord.Fails("Discord.DeleteMessage", new Unavailable("down"));
 
-        (await this._env.Run(CatchSpam<GrimoireRuntime>.Run(Message()))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldContain(Grant);
         this._env.GuildLog.Sent.ShouldHaveSingleItem();

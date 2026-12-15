@@ -223,7 +223,9 @@ cases are automated in `Grimoire.IntegrationTests/CustomCommands/CustomCommandAu
 
 ## I. Text trigger (`TextCustomCommandProcessor`)
 
-Runs on every message create. It handles only Default and Reply messages from a non-bot member, starting with `!`.
+Runs on every message create, as a step of the message pipeline (spec 3.9): a message the thread lock or the spam
+filter removes runs no command (MOD-212a, SPAM-36a). It handles only Default and Reply messages from a non-bot member,
+starting with `!`.
 The text after `!` is split on spaces (repeated spaces are dropped); the first word is the name. If the command holds
 `%Mention` and the second word is a user or role mention that resolves, it fills `%Mention` and the rest fills
 `%Message`; otherwise every word after the name is the message. Checks the Commands module (cached settings), then the

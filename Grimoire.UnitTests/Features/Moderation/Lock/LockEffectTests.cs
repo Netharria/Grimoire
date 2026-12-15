@@ -7,8 +7,10 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -499,15 +501,21 @@ public sealed class ThreadLockEnforcementTests
 
     public ThreadLockEnforcementTests() => this._env.Discord.Has(Member(Target, 5));
 
-    private Task<Fin<Unit>> Message(ThreadPoster poster) =>
-        this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, _post, poster));
+    /// <summary>What the pipeline does with a thread's message: decide, then remove it when the lock says so.</summary>
+    private Task<Fin<Unit>> Message(Poster poster) =>
+        this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Decide(Guild, ThreadId, poster)
+            .Bind(verdict => Effect.When(verdict is ThreadLockVerdict.Remove,
+                ThreadLockEnforcement<GrimoireRuntime>.Remove(Guild, ThreadId, _post, poster))));
+
+    private async Task<ThreadLockVerdict> Decide(Poster poster) =>
+        (await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Decide(Guild, ThreadId, poster))).ShouldSucceed();
 
     [Fact]
     public async Task AMembersPost_IsDeleted_AfterTheHandoff()
     {
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
 
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
+        await this.Message(PosterOf(Target)).ShouldSucceed();
 
         var entries = this._env.Journal.Entries.ToList();
         entries.IndexOf("deletions Expect").ShouldBeLessThan(entries.IndexOf("discord Discord.DeleteMessage"));
@@ -522,7 +530,7 @@ public sealed class ThreadLockEnforcementTests
     {
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
 
-        await this.Message(new ThreadPoster.Webhook()).ShouldSucceed();
+        await this.Message(new Poster.Webhook()).ShouldSucceed();
 
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _post)]);
         this._env.Journal.Entries.ShouldNotContain(PermissionsIn);
@@ -534,7 +542,7 @@ public sealed class ThreadLockEnforcementTests
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
         this._env.Discord.HasPermissions(ThreadId, Target, new DiscordPermissions(DiscordPermission.ManageMessages));
 
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
+        await this.Message(PosterOf(Target)).ShouldSucceed();
 
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
@@ -544,7 +552,7 @@ public sealed class ThreadLockEnforcementTests
     {
         this._env.ThreadLocks.Has(Guild);
 
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
+        await this.Message(PosterOf(Target)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(PermissionsIn);
         this._env.Discord.Deleted.ShouldBeEmpty();
@@ -557,8 +565,8 @@ public sealed class ThreadLockEnforcementTests
         this._env.Database.Returns(LockSql.ThreadsInForceName,
             new LockSql.LockedThreadRecord((long)ThreadId.Value, At.AddHours(1)));
 
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
+        await this.Message(PosterOf(Target)).ShouldSucceed();
+        await this.Message(PosterOf(Target)).ShouldSucceed();
 
         this._env.Journal.Entries.Count(entry => entry == $"db {LockSql.ThreadsInForceName}").ShouldBe(1);
         this._env.Discord.Deleted.Count.ShouldBe(2);
@@ -570,23 +578,19 @@ public sealed class ThreadLockEnforcementTests
     {
         this._env.ThreadLocks.Has(Guild, (ThreadId, this._env.Clock.Now.AddMinutes(-1)));
 
-        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Message(Guild, ThreadId, _post,
-            new ThreadPoster.Member(Target, false))).ShouldSucceed();
-
-        this._env.Discord.Deleted.ShouldBeEmpty();
+        (await this.Decide(PosterOf(Target))).ShouldBeOfType<ThreadLockVerdict.NotLocked>();
     }
 
-    /// <summary>Moderation off, nothing is deleted, and the index isn't asked.</summary>
     [Fact]
-    public async Task WithModerationOff_NothingHappens()
+    public async Task TheVerdicts_RemoveExemptAndNotLocked()
     {
-        this._env.Settings.Has(Guild, new Grimoire.Settings.Domain.Documents.ModuleStates { Moderation = false });
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
+        this._env.Discord.HasPermissions(ThreadId, Moderator, new DiscordPermissions(DiscordPermission.ManageMessages));
 
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
-
-        this._env.Journal.Entries.ShouldNotContain("index Enforces");
-        this._env.Discord.Deleted.ShouldBeEmpty();
+        (await this.Decide(PosterOf(Target))).ShouldBeOfType<ThreadLockVerdict.Remove>();
+        (await this.Decide(PosterOf(Moderator))).ShouldBeOfType<ThreadLockVerdict.Exempt>();
+        (await this.Decide(new Poster.Webhook())).ShouldBeOfType<ThreadLockVerdict.Remove>();
+        this._env.Discord.Deleted.ShouldBeEmpty("deciding deletes nothing");
     }
 
     [Fact]
@@ -595,7 +599,7 @@ public sealed class ThreadLockEnforcementTests
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
         this._env.Discord.Fails("Discord.DeleteMessage", FakeDiscord.MissingPermission(Guild, "Manage Messages"));
 
-        await this.Message(new ThreadPoster.Member(Target, false)).ShouldSucceed();
+        await this.Message(PosterOf(Target)).ShouldSucceed();
 
         this._env.GuildIssues.Reported.ShouldContain(issue => issue.Code == $"lock.cannot-enforce:{ThreadId.Value}");
     }
@@ -606,8 +610,7 @@ public sealed class ThreadLockEnforcementTests
         this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
         var emoji = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
 
-        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Reaction(Guild, ThreadId, _post, emoji, Target,
-            false)).ShouldSucceed();
+        await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Reaction(Guild, ThreadId, _post, emoji, PosterOf(Target))).ShouldSucceed();
 
         this._env.Discord.ReactionRemovals.ShouldHaveSingleItem()
             .ShouldBe(new FakeReactionRemoval(ThreadId, _post, emoji, Target, "Thread is locked."));

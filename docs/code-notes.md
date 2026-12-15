@@ -871,20 +871,23 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ### Moderation: spam filter
 
-#### `SpamEvents`, `SpamMessage`, `NotMutedBecause`, `SpamOutcome`, `CatchSpam<RT>` (`Grimoire/Features/Moderation/SpamFilter/CatchSpam.cs`)
+#### `SpamMessage`, `SpamCheck`, `NotMutedBecause`, `SpamOutcome`, `CatchSpam<RT>` (`Grimoire/Features/Moderation/SpamFilter/CatchSpam.cs`)
 
-- The spam filter is spec 3.7. The shell and the flow are section 2.1, `SpamMessage` section 3.1, `NotMutedBecause`
-  section 3.3. The shell copies what the core needs (C5). It replaced the old handler of the same name and
-  `SpamTrackerModule`.
-- `SpamMessage.From` skips system messages (Q14b, defect 15), bots, and webhooks such as PluralKit's proxies
-  (SPAM-31). Its `ReSharper disable` is there because DSharpPlus hasn't finished its nullable annotations.
+- The spam filter is spec 3.7. The flow is section 2.1, `SpamMessage` section 3.1, `NotMutedBecause` section 3.3. It
+  replaced the old `SpamEvents` handler and `SpamTrackerModule`.
+- It's a step of the `MessageCreated` pipeline (spec 3.9): `Score` decides, and the pipeline calls `Catch` after the
+  message log has saved the message. The step's gate (`MessageGates.SpamFilter`) skips system messages (Q14b,
+  defect 15), bots, and webhooks such as PluralKit's proxies (SPAM-31). `SpamMessage.Of` is built from the pipeline's
+  `MessageContext`.
+- The bot is read through `Discord<RT>.GetBotMember`, and only when a spam verdict finds the mute role (spec 3.9,
+  OQ-10): 3.7 copied `DiscordGuild.CurrentMember`, a cache read that's null on a miss.
 - `NotMutedBecause.ModerationOff` and `NoMuteRole` come from KI-107 and OQ-3; `MuteRoleMissing` from SPAM-29;
   `CannotGiveRole` from SPAM-27 and SPAM-28.
 - A mute in force stands and nothing is recorded (OQ-1).
 - The spam mute goes through `/Mute`'s steps (Q35, SIN-12) and follows `/Mute`'s order after the record (spec 3.4):
   the first try at the role, then the DM (Q3b). The escalation follows OQ-2 and DD-1.
 - `CatchSpam.Reason` is one value (SIN-10), not a string turned back into a reason.
-- `CatchSpam.WhenSpam` is its own method, not a pattern test in the query, so the query's `SelectMany` is plain to
+- `CatchSpam.WithFoundRole` is its own method, not a `Match` in the query, so the query's `SelectMany` is plain to
   Rider.
 - The setup checks run before any write so a setup problem records nothing (SPAM-27 to SPAM-29).
 - The mod log uses `/Mute`'s embed for a mute (SIN-12, UX 1) and a yellow line otherwise (UX 3, UX 4).
@@ -1043,10 +1046,12 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### Thread lock enforcement (`Grimoire/Features/Moderation/Lock/ThreadLockEvents.cs`)
 
-- The shells copy the ids and hand the effect to the runner (C5). Their `ReSharper disable` lines are there because
-  DSharpPlus hasn't finished its nullable annotations.
-- `ThreadPoster`, `ThreadLockRules` and `ThreadLockEnforcement` are spec 3.5, section 2.5. Enforcement replaced
-  `LockedThreadEvents`.
+- The reaction shell copies the ids and hands the effect to the runner (C5). Its `ReSharper disable` line is there
+  because DSharpPlus hasn't finished its nullable annotations. A message has no shell here: it's a step of the
+  `MessageCreated` pipeline (spec 3.9).
+- `ThreadLockRules` and `ThreadLockEnforcement` are spec 3.5, section 2.5. Enforcement replaced
+  `LockedThreadEvents`. Spec 3.9 split a message's enforcement into `Decide` and `Remove`, so the message log can save
+  the message in between, and replaced `ThreadPoster` with the pipeline's `Poster`.
 - A bot is a member and is exempt only with Manage Messages (KI-12). A webhook, such as a PluralKit proxy (KI-112), is
   never exempt (OQ-3).
 - A message's delete is announced to the delete log first (Q15).
@@ -1459,6 +1464,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `TextCustomCommandProcessor` (`Grimoire/Features/CustomCommands/TextCustomCommandProcessor.cs`)
 
+- Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `custom_commands` bridge step (spec
+  3.9) until 3.17 ports it. Its own checks of the message and the module repeat the pipeline's gate until then.
+
 - A custom command named like a bot command doesn't answer: the bot's own command runs instead, as a text command.
   Learn refuses these names, but a command saved before that check, or before the bot command existed, must not answer
   as well (KI-85).
@@ -1481,6 +1489,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   usernames, and little changes between ticks.
 
 #### `GainUserXp` (`Grimoire/Features/Leveling/Events/GainUserXp.cs`)
+
+- Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `xp` bridge step (spec 3.9) until
+  3.14 ports it. Its own checks repeat the pipeline's gate until then.
 
 - If the ignore list can't be read, no XP is awarded: XP given to an ignored member can't be taken back cleanly.
 - When the leveling settings can't be read, an alert is sent: without settings XP silently stops for the guild.
@@ -1540,6 +1551,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   is no "Private" case (Q37).
 
 #### `AddMessageEvent` (`Grimoire/Features/Logging/MessageLogging/AddMessageEvent.cs`)
+
+- Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `message_log` bridge step (spec 3.9)
+  until 3.10 ports it. The pipeline runs it before the thread lock's or the spam filter's delete, so the delete log
+  finds the row (spec 3.9, OQ-1).
 
 - The bot's own posts are not saved. They are mostly logs: saving them would log their purge as a delete, and that log
   would be purged and logged in turn, forever.
@@ -1730,6 +1745,25 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `LiveBotDeletionIO` is an `AtomHashMap` (C6).
 - `LiveBotDeletionIO.MaxAge` is a minute because a delete's gateway event comes within seconds; an entry older than
   that belongs to a delete that failed.
+
+#### The `MessageCreated` pipeline (`Grimoire/Features/Shared/Messages/HandleMessage.cs`, `MessageTelemetry.cs`)
+
+- One handler instead of five is Q14 (HOT-3, HOT-4 part 1), confirmed by the owner again on 2026-12-14 over separate
+  handlers with a handoff (spec 3.9, OQ-7): it gives one order, one copy of the message, one read of `Modules`, and
+  failures by step name.
+- The lock and the spam filter decide before the message log saves, and delete after it (OQ-1): a delete that reached
+  `DeleteMessageEvent` before the row was saved wasn't logged at all.
+- A message the lock or the spam filter removes runs no custom command and earns no XP (Q15, OQ-2). The fate follows
+  the decision, not the delete (OQ-4), and a decision that failed keeps the message (OQ-3).
+- The lock's gate takes every kind of message, as before the pipeline; the others take regular messages and replies
+  (OQ-5). The custom command runs before XP so its reply doesn't wait for XP (OQ-6).
+- A failed `Modules` read fails the whole handler (OQ-9): running with every module off would ignore the guild's
+  choice just the same.
+- No span per step (OQ-8): the calls' own spans show the detail, and a failed step is a span event.
+- `MessageContext.From`'s `ReSharper disable` is there because DSharpPlus hasn't finished its nullable annotations.
+  The guild's name and the owner flag come from the event's guild, as 3.7's copy did.
+- `BridgeSteps` holds the three unported handlers' bodies; 3.10, 3.14 and 3.17 each replace one field, and 3.17
+  deletes it.
 
 #### `GuildIssueCatalog` (`Grimoire/Features/Shared/GuildIssues/GuildIssueCatalog.cs`)
 

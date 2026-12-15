@@ -14,11 +14,11 @@ namespace Grimoire.Features.Logging.MessageLogging;
 public sealed partial class AddMessageEvent(
     IDbContextFactory<GrimoireDbContext> dbContextFactory,
     SettingsModule settingsModule,
-    ILogger<AddMessageEvent> logger) : IEventHandler<MessageCreatedEventArgs>
+    ILogger<AddMessageEvent> logger)
 {
     private readonly ILogger<AddMessageEvent> _logger = logger;
 
-    public async Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args)
+    public async Task HandleAsync(DiscordClient sender, MessageCreatedEventArgs args)
     {
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (args.Guild is null
