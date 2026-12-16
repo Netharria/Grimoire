@@ -157,8 +157,7 @@ public static class GuildIssueCatalog
             new IssueCheck.LogPostable(logType), IssueFix.ByHand);
 
     /// <summary>
-    ///     Discord refused a log post. Lists what the log needs, since Discord's refusal doesn't say which bit was
-    ///     missing; <c>/Diagnostics Check</c> names it.
+    ///     Discord refused a log post. Lists everything the log needs; <c>/Diagnostics Check</c> names the bit missing.
     /// </summary>
     public static GuildIssue LogChannelCannotPost(GuildId guildId, GuildLogType logType, ChannelId channelId)
         => new(guildId, $"log.cannot-post:{logType}",

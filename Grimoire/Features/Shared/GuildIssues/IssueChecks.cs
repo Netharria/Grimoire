@@ -78,8 +78,8 @@ public static class IssueChecks
 {
     /// <summary>
     ///     Whether the issue still holds, over the layout and the documents of the modules that are on.
-    ///     <c>Resolved</c> too when its module is off, or its log is off, since it can't happen then. <c>None</c>, and a
-    ///     channel the layout doesn't hold (a thread, or one deleted or hidden), are <c>Unknown</c>.
+    ///     <c>Resolved</c> too when its module is off, or its log is off. <c>None</c>, and a channel the layout doesn't
+    ///     hold (a thread, or one deleted or hidden), are <c>Unknown</c>.
     /// </summary>
     [Pure]
     public static IssueStatus StillHolds(IssueCheck check, GuildLayout layout, ConfiguredSettings settings) =>

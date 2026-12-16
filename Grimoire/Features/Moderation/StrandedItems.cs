@@ -44,8 +44,8 @@ internal sealed class StrandedItemsService(GrimoireEnv env) : EffectBackgroundSe
 
 /// <summary>
 ///     Mutes and locks in servers the bot was removed from. Each ends at its end time as if it expired, with nothing
-///     done on Discord: a mute or channel lock with <see cref="ItemFailure.BotRemoved" />, since its role or overwrite
-///     was never taken off, so <c>/Unmute</c> and <c>/Unlock</c> undo it if the bot is invited back.
+///     done on Discord: a mute or channel lock with <see cref="ItemFailure.BotRemoved" />, which <c>/Unmute</c> and
+///     <c>/Unlock</c> undo if the bot is invited back.
 /// </summary>
 public static class StrandedItems<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>

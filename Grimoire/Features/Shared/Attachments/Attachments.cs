@@ -103,7 +103,7 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
 
     /// <summary>
     ///     The whole image, read into memory now, while its signed URL is fresh. A file over <see cref="MaxFileSize" />
-    ///     counts as failed; the read stops one buffer past the limit, so a body sent without a length can't fill memory.
+    ///     counts as failed; the read stops one buffer past the limit.
     /// </summary>
     private async Task<AttachmentDownload> DownloadImage(AttachmentRef file, CancellationToken token)
     {

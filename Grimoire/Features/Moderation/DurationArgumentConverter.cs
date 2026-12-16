@@ -15,7 +15,7 @@ namespace Grimoire.Features.Moderation;
 
 /// <summary>
 ///     A moderation length as typed, unparsed: "5m", "2 hours". The command's validation parses it with
-///     <see cref="ModerationDuration.Parse" />, so a bad length gets Grimoire's own error message.
+///     <see cref="ModerationDuration.Parse" />.
 /// </summary>
 public readonly record struct DurationText(string Value) : ISpanOption
 {

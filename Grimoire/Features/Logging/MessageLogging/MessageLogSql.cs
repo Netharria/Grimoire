@@ -77,7 +77,7 @@ public static class MessageLogSql
         """;
 
     /// <summary>
-    ///     Saves the message, its first text and its attachments in one statement, so there's no separate transaction.
+    ///     Saves the message, its first text and its attachments in one statement.
     ///     A message already saved (a replay) writes nothing. Returns the messages saved, 0 or 1: run it with
     ///     <c>Db.WriteReturning</c>.
     /// </summary>

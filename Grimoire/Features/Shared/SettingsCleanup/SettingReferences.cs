@@ -166,7 +166,7 @@ public static class SettingReferences
 
 /// <summary>
 ///     Each document without a deleted channel or role, and what that removed. A document that doesn't name it comes
-///     back as it was, with nothing removed. Uses the documents' own methods, so it writes no shape a setter couldn't.
+///     back as it was, with nothing removed. Uses the documents' own methods.
 /// </summary>
 public static class Cleanup
 {

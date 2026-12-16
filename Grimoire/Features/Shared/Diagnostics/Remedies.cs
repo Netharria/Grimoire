@@ -31,8 +31,7 @@ public sealed record TextStyle(
         channel => $"<#{channel.Value}>", role => $"<@&{role.Id.Value}>", member => $"<@{member.Value}>");
 
     /// <summary>
-    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, since a file can't render
-    ///     mentions, escaped so a name can't change the formatting; members by id.
+    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, escaped; members by id.
     /// </summary>
     [Pure]
     public static TextStyle File(GuildLayout layout) => new(

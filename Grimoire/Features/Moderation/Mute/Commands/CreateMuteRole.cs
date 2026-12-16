@@ -36,8 +36,7 @@ public partial class MuteAdminCommands
 
 /// <summary>
 ///     <c>/Mutes Create</c>: makes a role with no permissions, saves it as the mute role, logs it, then runs Fix with
-///     the role added to the layout it read, so the gateway's role event needn't have arrived. Refused while the mute
-///     role is set and present. A role saved by nobody, because the settings couldn't be written, is a reply, not a
+///     the role added to the layout it read. Refused while the mute role is set and present. A role saved by nobody, because the settings couldn't be written, is a reply, not a
 ///     failure: nothing after the save runs.
 /// </summary>
 public static class CreateMuteRole<RT>

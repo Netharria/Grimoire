@@ -110,7 +110,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     /// <summary>
     ///     The initial response if none was sent yet (not retried), otherwise an edit of it. Each attempt builds its own
-    ///     message, since an attempt reads the file's stream to its end.
+    ///     message.
     /// </summary>
     private async Task FirstResponseAsync(DiscordEmbed embed, Option<ReplyFile> file, bool ephemeral)
     {

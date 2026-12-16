@@ -160,8 +160,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         this.Channel(channel).Map(found => toSeq(found.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
 
     /// <summary>
-    ///     The channel, then the target through the guild's lookups, since DSharpPlus's overwrite calls take entities;
-    ///     then the overwrite. The cache sees the change only when Discord's channel update arrives.
+    ///     The channel, then the target through the guild's lookups, then the overwrite. The cache sees the change only when Discord's channel update arrives.
     /// </summary>
     public IO<Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target, Overwrite overwrite,
         string reason) =>

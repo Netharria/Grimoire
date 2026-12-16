@@ -26,8 +26,7 @@ public sealed partial class SettingsModule
         };
 
     /// <summary>
-    ///     Whether this log has a channel, so a caller can skip building a log nobody will see. A failed lookup counts
-    ///     as no.
+    ///     Whether this log has a channel. A failed lookup counts as no.
     /// </summary>
     public async Task<bool> IsLogChannelSet(GuildLogType guildLogType, GuildId guildId,
         CancellationToken cancellationToken = default)

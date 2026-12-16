@@ -13,8 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     The join, leave, nickname, username and avatar cases <see cref="UserLogTests" /> leaves out. Every user log points at the guild's <c>#modlog</c> unless a case says
-///     otherwise.
+///     The join, leave, nickname, username and avatar cases <see cref="UserLogTests" /> leaves out. Every user log
+///     points at the guild's <c>#modlog</c> unless a case says otherwise.
 /// </summary>
 [Collection(TestCollections.Logging)]
 public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncLifetime

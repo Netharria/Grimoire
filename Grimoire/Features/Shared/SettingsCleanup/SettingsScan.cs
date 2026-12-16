@@ -72,8 +72,8 @@ public static class ScanPlan
 {
     /// <summary>
     ///     The distinct channels and roles the settings name that the layout doesn't hold, channels first, each in the
-    ///     order the settings list them, the mute role last among the roles. A channel missing from the layout may be a
-    ///     thread or one the bot can't see, so it's looked up, never taken as deleted.
+    ///     order the settings list them, the mute role last among the roles. A channel missing from the layout is looked
+    ///     up, never taken as deleted.
     /// </summary>
     [Pure]
     public static Seq<SettingTarget> Of(GuildLayout layout, ConfiguredSettings settings)

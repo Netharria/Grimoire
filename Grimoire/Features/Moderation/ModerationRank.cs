@@ -17,8 +17,8 @@ public static class ModerationRank
     /// <summary>
     ///     Whether the invoker may act on <paramref name="target" />. The bot refuses, with its own message, the owner
     ///     and anyone at or above its top role. The invoker is refused for anyone ranked at or above them, unless they
-    ///     own the server. The mute role doesn't count towards the target's rank. Acting on yourself is refused
-    ///     earlier, in each command's validation, so it has no exemption here.
+    ///     own the server. The mute role doesn't count towards the target's rank. Acting on yourself isn't checked
+    ///     here.
     /// </summary>
     /// <param name="action">The verb, lower case: "ban", "kick".</param>
     [Pure]

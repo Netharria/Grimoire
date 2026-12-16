@@ -48,7 +48,7 @@ public abstract record CachedAuthor
 }
 
 /// <summary>A delete, copied from the event.</summary>
-/// <param name="CreatedAt">From the message's id, so it's known for an uncached message too.</param>
+/// <param name="CreatedAt">From the message's id.</param>
 /// <param name="Bot">The bot's own id.</param>
 public sealed record DeletedMessage(
     GuildId Guild,

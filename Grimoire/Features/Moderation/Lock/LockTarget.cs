@@ -175,7 +175,7 @@ public static class LockPermissions
     /// <summary>
     ///     What fixes the bot's lack of <paramref name="missing" /> in the target: View Channel, Connect or Manage Roles
     ///     as <c>Remedies.ForBot</c> says; a lock bit only by hand, in the server or with Manage Permissions in the
-    ///     target, since the bot can't deny a bit it doesn't hold.
+    ///     target.
     /// </summary>
     [Pure]
     public static Remedy RemedyFor(LockTarget target, DiscordPermission missing, DiscordPermissions inTarget) =>

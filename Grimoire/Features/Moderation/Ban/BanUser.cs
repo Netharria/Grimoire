@@ -80,7 +80,7 @@ public sealed record BanRequest
 
 /// <summary>
 ///     Everything <c>/Ban</c> does, in order: the member lookup, the rank check for a member, the DM, the claim, the
-///     ban, then the wait for the event to record the sin. The event posts the mod log, so the reply isn't logged. A
+///     ban, then the wait for the event to record the sin. The event posts the mod log; the reply isn't logged. A
 ///     user who isn't in the server is still banned, with no rank check; a bot is looked up and rank-checked too.
 /// </summary>
 public static class BanUser<RT>
@@ -110,7 +110,7 @@ public static class BanUser<RT>
             ModerationRank.Check(request.Call.Acting, member, Optional(config.MuteRole), Action)
                 .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail));
 
-    /// <summary>The ban, cancelling the claim on any failure, so it can't be pinned on a later outside ban.</summary>
+    /// <summary>The ban, cancelling the claim on any failure.</summary>
     private static Eff<RT, Unit> Banned(BanRequest request) =>
         Boundary<RT>.Attempt(Discord<RT>.Ban(request.Call.Guild, request.Target.Id,
                 request.Reason.Map(reason => reason.Value)))

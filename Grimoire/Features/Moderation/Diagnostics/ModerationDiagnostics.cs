@@ -322,7 +322,7 @@ public static class ModerationDiagnostics
 
     /// <summary>
     ///     <c>/Lock</c>'s missing permission: View Channel, Connect or Manage Roles as Fix's remedy; a lock bit only by
-    ///     hand, since Fix can't give the bot a bit it doesn't hold.
+    ///     hand.
     /// </summary>
     [Pure]
     private static Remedy LockRemedy(DiagnosticsScope scope, ChannelLayout channel, DiscordPermission missing) =>

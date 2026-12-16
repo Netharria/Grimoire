@@ -25,7 +25,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Mute;
 /// <summary>
 ///     <c>/Mute</c>: the shell. It copies what the core needs and hands it to the runner. It takes any user, not only a
-///     member, so someone who left can be muted for when they return.
+///     member: someone who left is muted for when they return.
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
@@ -130,7 +130,7 @@ public static class MuteMember<RT>
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>
-    ///     The mute role at or above the bot's highest role: Discord would refuse every grant, so nothing is recorded.
+    ///     The mute role at or above the bot's highest role: nothing is recorded.
     ///     The refusal renders the missing-permission help and raises the guild issue.
     /// </summary>
     public static Forbidden RoleAboveTheBot(GuildId guild) =>

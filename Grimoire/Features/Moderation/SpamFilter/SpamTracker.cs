@@ -30,11 +30,11 @@ public interface ISpamTrackerIO
 public sealed class LiveSpamTrackerIO : ISpamTrackerIO
 {
     /// <summary>
-    ///     An entry idle this long has decayed to 0 (60 points at 2 a second), so forgetting it changes no verdict.
+    ///     How long an entry stays idle before it's forgotten; by then it has decayed to 0 (60 points at 2 a second).
     /// </summary>
     public static readonly TimeSpan IdleFor = TimeSpan.FromSeconds(30);
 
-    /// <summary>The prune walks the whole map, so it runs at most this often.</summary>
+    /// <summary>The least time between two prunes of the whole map.</summary>
     public static readonly TimeSpan PruneEvery = TimeSpan.FromMinutes(1);
 
     private readonly Atom<TrackedStates> _tracked =

@@ -33,7 +33,7 @@ internal sealed partial class DiagnosticsCommands
 
 /// <summary>
 ///     <c>/Diagnostics Ignore View</c>: the list, with roles Discord has deleted left out, as pages. Members stay, in
-///     the server or not, since one can be ignored before they join.
+///     the server or not.
 /// </summary>
 public static class ViewDiagnosticsIgnores<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>

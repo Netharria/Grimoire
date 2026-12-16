@@ -305,8 +305,8 @@ public interface IDatabaseIO
 
     /// <summary>
     ///     Runs the body in one transaction on one connection: commits when it succeeds, rolls back when it fails.
-    ///     The body is <c>IO</c>, not <c>Eff</c>, so only SQL and pure code run inside: no Discord call holds a
-    ///     transaction open. The session can't start another, so transactions don't nest. Never retried.
+    ///     The body is <c>IO</c>: only SQL and pure code run inside. The session can't start another, so transactions
+    ///     don't nest. Never retried.
     /// </summary>
     IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body, IsolationLevel isolation = IsolationLevel.ReadCommitted)
         where A : notnull;

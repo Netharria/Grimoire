@@ -194,8 +194,8 @@ public static class CommandBoundary<RT>
               select outcome;
 
     /// <summary>
-    ///     Discord refuses a DM only when the bot sends it, so a DM-only text command learns that the member's DMs
-    ///     are closed at the defer or at the first reply. Either way it answers with the 🔒 reaction instead.
+    ///     A DM-only text command finds the member's DMs closed at the defer or at the first reply. Either way it
+    ///     answers with the 🔒 reaction instead.
     /// </summary>
     private static bool IsDirectMessageClosed(Delivery delivery, Error error) =>
         delivery is Delivery.DirectMessage && Outcome.Classify(error, false) is CommandOutcome.Forbidden;
@@ -250,7 +250,7 @@ public static class CommandBoundary<RT>
 
     /// <summary>
     ///     Every refusal and the generic reply are ephemeral on slash, even for a public command. A text command
-    ///     has no private reply, so it answers the way its replies go: publicly, or by DM.
+    ///     answers the way its replies go: publicly, or by DM.
     /// </summary>
     private static Delivery RefusalDelivery(InvocationKind kind, Delivery delivery) =>
         kind is InvocationKind.Slash ? Delivery.Ephemeral : delivery;

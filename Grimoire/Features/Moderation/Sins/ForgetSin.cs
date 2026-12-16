@@ -59,8 +59,7 @@ public static class Forget<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
     public const string MuteInForce = "This sin's mute is still in force. Use `/Unmute` first, then forget it.";
 
     /// <summary>
-    ///     Refuses a mute that's still in force. A mute only moves forward and is created with its sin, so once the
-    ///     lookup sees none in force, none can appear before the delete. The delete cascades.
+    ///     Refuses a mute that's still in force. The delete cascades.
     /// </summary>
     public static Eff<RT, Reply> Run(ForgetRequest request) =>
         from found in SinLookup<RT>.Find(request.Call.Guild, request.Sin)

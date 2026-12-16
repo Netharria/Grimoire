@@ -166,9 +166,8 @@ public static class DeleteAttribution<RT>
             entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, None)));
 
     /// <summary>
-    ///     A delete of a message the log never saved still uses up its unit, so a later delete isn't credited to the
-    ///     moderator. By the author when the cache knew them; otherwise only when one entry in the channel has a unit
-    ///     left.
+    ///     A delete of a message the log never saved still uses up its unit. By the author when the cache knew them;
+    ///     otherwise only when one entry in the channel has a unit left.
     /// </summary>
     public static Eff<RT, Unit> AbsorbUnsaved(GuildId guild, ChannelId channel, Option<UserId> author) =>
         Attributed(guild, DeleteAuditKind.Message,

@@ -17,7 +17,7 @@ public static partial class CommandContextExtension
     extension(CommandContext ctx)
     {
         /// <summary>
-        ///     Defers a reply only the invoker sees. A text command can't reply privately, so it defers as usual.
+        ///     Defers a reply only the invoker sees. A text command defers as usual.
         /// </summary>
         public ValueTask DeferPrivateAsync()
             => ctx is SlashCommandContext slashContext

@@ -282,7 +282,7 @@ public static class HandleMessage<RT>
             _ => Kept(message, modules, bridges)
         };
 
-    /// <summary>The custom command first, so its reply doesn't wait for XP.</summary>
+    /// <summary>The custom command, then XP.</summary>
     private static Eff<RT, Seq<StepFailure>> Kept(MessageContext message, ModuleStates modules,
         BridgeSteps<RT> bridges) =>
         from commands in Step(CustomCommandsStep,

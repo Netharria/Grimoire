@@ -39,7 +39,7 @@ public sealed record Sin
 
 /// <summary>
 ///     A sin to record: what happened, with no id yet. Only the database makes a <see cref="Sin" />, by inserting this.
-///     Every combination is a valid sin, so the factories return it directly.
+///     The factories return it directly.
 /// </summary>
 public sealed record NewSin
 {

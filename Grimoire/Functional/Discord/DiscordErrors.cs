@@ -13,7 +13,7 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Discord;
 
-/// <summary>What kind of exception a Discord call threw, read once so the decision below is pure data.</summary>
+/// <summary>What kind of exception a Discord call threw.</summary>
 internal enum DiscordFailureKind
 {
     /// <summary>Discord answered with an error status: <see cref="DiscordFailure.Status" /> says which.</summary>

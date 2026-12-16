@@ -13,7 +13,7 @@ namespace Grimoire.Features.Moderation.Ban;
 
 /// <summary>
 ///     What <c>/Ban</c> knew that Discord's ban event doesn't: who asked, why, when, and whether the DM arrived. The
-///     event takes it and records the sin with it, so the log matches the reply.
+///     event takes it and records the sin with it.
 /// </summary>
 public sealed record BanClaim(
     ModeratorId Moderator,
@@ -47,7 +47,7 @@ public sealed class PendingBan
 
 /// <summary>
 ///     Where <c>/Ban</c> and <c>/Unban</c> leave who asked, for the ban events to take. The events are the only writers
-///     of ban sins, so a ban can't be recorded twice however the two race. In memory, per instance.
+///     of ban sins. In memory, per instance.
 /// </summary>
 public interface IBanHandoffIO
 {

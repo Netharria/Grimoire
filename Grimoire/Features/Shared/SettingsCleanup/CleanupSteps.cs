@@ -90,8 +90,7 @@ public static class Cleanup<RT>
         cleanups.Fold(Nothing, (done, next) => done.Bind(removed => next.Map(more => removed + more)));
 
     /// <summary>
-    ///     A guild issue when something must be set again, so it's recorded even when the moderation log itself went;
-    ///     otherwise a plain line to the moderation log. Nothing when nothing was removed.
+    ///     A guild issue when something must be set again; otherwise a plain line to the moderation log. Nothing when nothing was removed.
     /// </summary>
     public static Eff<RT, Unit> Tell(GuildId guild, Seq<RemovedSetting> removed, Func<GuildIssue> issue,
         Func<string> line) =>

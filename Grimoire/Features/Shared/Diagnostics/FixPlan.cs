@@ -109,8 +109,8 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     }
 
     /// <summary>
-    ///     The layout with the plan's category edits made: what the bot may write in a category's other channels
-    ///     depends on what it holds in the category, so they're planned, and checked, against this.
+    ///     The layout with the plan's category edits made, which a category's other channels are planned, and
+    ///     checked, against.
     /// </summary>
     [Pure]
     public GuildLayout CategoriesApplied(GuildLayout layout)
@@ -139,7 +139,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
 
     /// <summary>
     ///     The mute role's deny on channels a muted member could post in but where nobody muted can post today, which
-    ///     Fix adds so a later change can't open them.
+    ///     Fix adds.
     /// </summary>
     [Pure]
     public int Preventive(DiagnosticsResult result) => this.PreventiveChannels(result).Count;
@@ -193,7 +193,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
 
     /// <summary>
     ///     Every change to one target as one: the allows joined, the denies joined, the purposes joined. A bit both
-    ///     allowed and denied is allowed, since a deny on the bot's own overwrite would stop it working.
+    ///     allowed and denied is allowed.
     /// </summary>
     [Pure]
     private static (OverwriteTarget Target, DiscordPermissions Allow, DiscordPermissions Deny, Set<FixPurpose> Purposes)

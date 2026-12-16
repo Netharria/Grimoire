@@ -23,7 +23,7 @@ namespace Grimoire.Features.Moderation.Mute;
 
 using Mute = Grimoire.Settings.Domain.Mute;
 
-/// <summary><c>/Unmute</c>: the shell. It takes any user, so a waiting mute can be cancelled.</summary>
+/// <summary><c>/Unmute</c>: the shell. It takes any user, and cancels a waiting mute too.</summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
