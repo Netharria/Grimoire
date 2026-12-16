@@ -7,10 +7,10 @@
 
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
@@ -39,12 +39,24 @@ public abstract record SettingFinding
 {
     private SettingFinding(SettingReference reference, Remedy remedy)
     {
-        this.Reference = reference;
-        this.Remedy = remedy;
+        Reference = reference;
+        Remedy = remedy;
     }
 
     public SettingReference Reference { get; }
     public Remedy Remedy { get; }
+
+    /// <summary>The finding's kind, as the counter names it.</summary>
+    public SettingFindingKind Kind => this switch
+    {
+        LogChannelGone => SettingFindingKind.LogChannelGone,
+        LogChannelCannotHoldMessages => SettingFindingKind.LogChannelCannotHoldMessages,
+        LogChannelCannotPost => SettingFindingKind.LogChannelCannotPost,
+        UserCommandChannelGone => SettingFindingKind.UserCommandChannelGone,
+        RewardRoleManaged => SettingFindingKind.RewardRoleManaged,
+        RewardRoleAboveBot => SettingFindingKind.RewardRoleAboveBot,
+        _ => throw new UnreachableException($"Unhandled setting finding {this}.")
+    };
 
     /// <summary>The log's channel was deleted.</summary>
     public sealed record LogChannelGone(SettingReference.Log Log)
@@ -72,18 +84,6 @@ public abstract record SettingFinding
     /// <summary>The reward's role is at or above the bot's highest role.</summary>
     public sealed record RewardRoleAboveBot(SettingReference.Reward Reward, RoleSnapshot Role)
         : SettingFinding(Reward, new Remedy.MoveBotAbove(Reward.Role));
-
-    /// <summary>The finding's kind, as the counter names it.</summary>
-    public SettingFindingKind Kind => this switch
-    {
-        LogChannelGone => SettingFindingKind.LogChannelGone,
-        LogChannelCannotHoldMessages => SettingFindingKind.LogChannelCannotHoldMessages,
-        LogChannelCannotPost => SettingFindingKind.LogChannelCannotPost,
-        UserCommandChannelGone => SettingFindingKind.UserCommandChannelGone,
-        RewardRoleManaged => SettingFindingKind.RewardRoleManaged,
-        RewardRoleAboveBot => SettingFindingKind.RewardRoleAboveBot,
-        _ => throw new UnreachableException($"Unhandled setting finding {this}.")
-    };
 }
 
 /// <summary>A kind of setting finding, for the counter.</summary>
@@ -114,17 +114,17 @@ public sealed record SettingsResult(
     public static SettingsResult Empty { get; } = new([], [], []);
 
     /// <summary>Every problem: the setup problems and the findings. Leftovers aren't problems.</summary>
-    public int Problems => this.Setup.Count + this.Findings.Count;
+    public int Problems => Setup.Count + Findings.Count;
 
     /// <summary>The findings <c>/Diagnostics Fix</c> resolves.</summary>
-    public int Automatic => this.Findings.Count(finding => finding.Remedy is Remedy.Automatic);
+    public int Automatic => Findings.Count(finding => finding.Remedy is Remedy.Automatic);
 
     /// <summary>One module's part.</summary>
     [Pure]
     public SettingsResult For(Module module) =>
-        new(this.Setup.Filter(finding => ModuleOf(finding) == module),
-            this.Findings.Filter(finding => finding.Reference.Module == module),
-            this.Leftovers.Filter(reference => reference.Module == module));
+        new(Setup.Filter(finding => ModuleOf(finding) == module),
+            Findings.Filter(finding => finding.Reference.Module == module),
+            Leftovers.Filter(reference => reference.Module == module));
 
     [Pure]
     public static Module ModuleOf(SettingsSetupFinding finding) => finding switch
@@ -282,14 +282,14 @@ public static class SettingsDiagnostics<RT>
 
     private static Eff<RT, ChannelLookup> Lookup(GuildId guild, ChannelId channel) =>
         Discord<RT>.GetChannel(channel)
-            .Match(Succ: found => Fin.Succ<ChannelLookup>(found.Guild == Some(guild)
+            .Match(found => Fin.Succ<ChannelLookup>(found.Guild == Some(guild)
                     ? new ChannelLookup.Found(found)
                     : new ChannelLookup.Gone()),
-                Fail: error => error switch
+                error => error switch
                 {
                     NotFound => Fin.Succ<ChannelLookup>(new ChannelLookup.Gone()),
                     Forbidden => Fin.Succ<ChannelLookup>(new ChannelLookup.Hidden()),
                     _ => Fin.Fail<ChannelLookup>(error)
                 })
-            .Bind(result => result.Match(Succ: Eff<RT, ChannelLookup>.Pure, Fail: Eff<RT, ChannelLookup>.Fail));
+            .Bind(result => result.Match(Eff<RT, ChannelLookup>.Pure, Eff<RT, ChannelLookup>.Fail));
 }

@@ -24,19 +24,17 @@ public sealed partial class AlertService(
     private const int QueueCapacity = 256;
     private static readonly TimeSpan _urgentCooldown = TimeSpan.FromMinutes(5);
 
-    private readonly AlertCooldown _cooldown = new(_urgentCooldown, timeProvider);
-
     private readonly Channel<Alert> _channel = Channel.CreateBounded<Alert>(new BoundedChannelOptions(QueueCapacity)
     {
-        SingleReader = true,
-        SingleWriter = false,
-        FullMode = BoundedChannelFullMode.DropWrite
+        SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.DropWrite
     });
+
+    private readonly AlertCooldown _cooldown = new(_urgentCooldown, timeProvider);
 
     public void Send(Alert alert)
     {
         var written = this._channel.Writer.TryWrite(alert);
-        metrics?.CountAlert(alert.Severity.ToString(), alert.Type, dropped: !written);
+        metrics?.CountAlert(alert.Severity.ToString(), alert.Type, !written);
         if (!written)
             LogAlertDropped(logger, alert.Type);
     }
@@ -46,7 +44,7 @@ public sealed partial class AlertService(
         await foreach (var alert in this._channel.Reader.ReadAllAsync(cancellationToken))
             try
             {
-                await this.ProcessAsync(alert, cancellationToken);
+                await ProcessAsync(alert, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

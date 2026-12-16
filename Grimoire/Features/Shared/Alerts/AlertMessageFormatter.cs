@@ -22,7 +22,7 @@ public static class AlertMessageFormatter
     /// </summary>
     public static string? TraceLink(Alert alert, string? traceUrlTemplate) =>
         alert.TraceId is { Length: 32 } traceId && !string.IsNullOrWhiteSpace(traceUrlTemplate)
-            && traceUrlTemplate.Contains("{traceId}", StringComparison.Ordinal)
+                                                && traceUrlTemplate.Contains("{traceId}", StringComparison.Ordinal)
             ? $"[View trace](<{traceUrlTemplate.Replace("{traceId}", traceId, StringComparison.Ordinal)}>)"
             : null;
 
@@ -31,7 +31,8 @@ public static class AlertMessageFormatter
         var header = new StringBuilder("**[URGENT]** ").Append(alert.Type);
         if (alert.Discriminator is not null) header.Append(" `").Append(alert.Discriminator).Append('`');
         if (alert.GuildId is { } guildId) header.Append(" (guild ").Append(guildId).Append(')');
-        if (suppressedRepeats > 0) header.Append(" — repeated ").Append(suppressedRepeats).Append(" more times since the last alert");
+        if (suppressedRepeats > 0)
+            header.Append(" — repeated ").Append(suppressedRepeats).Append(" more times since the last alert");
 
         var body = new StringBuilder(header.ToString()).Append('\n').Append(alert.Message);
         if (TraceLink(alert, traceUrlTemplate) is { } link)
@@ -39,7 +40,9 @@ public static class AlertMessageFormatter
         if (alert.Exception is not null)
             body.Append("\n```csharp\n").Append(FormatException(alert.Exception)).Append("\n```");
 
-        return body.Length <= DiscordMessageLimit ? body.ToString() : body.ToString()[..(DiscordMessageLimit - 3)] + "...";
+        return body.Length <= DiscordMessageLimit
+            ? body.ToString()
+            : body.ToString()[..(DiscordMessageLimit - 3)] + "...";
     }
 
     private static string FormatException(Exception exception)

@@ -6,9 +6,10 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Effects;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using LanguageExt;
@@ -31,6 +32,9 @@ public sealed partial class GuildLogPublisher(
     IDbContextFactory<GrimoireDbContext> dbContextFactory)
     : BackgroundService
 {
+    /// <summary>The module or the channel was turned off while the post waited.</summary>
+    private const string Off = "Off";
+
     private readonly ILogger<GuildLogPublisher> _logger = logger;
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
@@ -38,7 +42,7 @@ public sealed partial class GuildLogPublisher(
         await foreach (var (message, origin) in queue.Reader.ReadAllAsync(cancellationToken))
             try
             {
-                await this.TracedAsync(message, origin, cancellationToken);
+                await TracedAsync(message, origin, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -66,7 +70,7 @@ public sealed partial class GuildLogPublisher(
             LinkedTo = origin is { } context && context != default ? Some(context) : None
         };
         using var envIO = EnvIO.New();
-        await env.Telemetry.Span(operation, IO.liftAsync(() => this.PublishAsync(message, cancellationToken)),
+        await env.Telemetry.Span(operation, IO.liftAsync(() => PublishAsync(message, cancellationToken)),
                 ended => ended)
             .RunAsync(envIO);
     }
@@ -89,35 +93,32 @@ public sealed partial class GuildLogPublisher(
         switch (posted)
         {
             case Fin<MessageId>.Succ(var id) when ShouldPurgeMessageAfterInterval(message.Type):
-                await this.ScheduleMessagePurge(id, logChannel, message.Guild, cancellationToken);
+                await ScheduleMessagePurge(id, logChannel, message.Guild, cancellationToken);
                 break;
             case Fin<MessageId>.Succ:
                 break;
             case Fin<MessageId>.Fail(NotFound):
-                this.Report(GuildIssueCatalog.LogChannelMissing(message.Guild, message.Type, logChannel),
+                Report(GuildIssueCatalog.LogChannelMissing(message.Guild, message.Type, logChannel),
                     cancellationToken);
                 break;
             case Fin<MessageId>.Fail(Forbidden refused):
                 LogPostRefused(this._logger, message.Guild, message.Type, refused.Message);
-                this.Report(GuildIssueCatalog.LogChannelCannotPost(message.Guild, message.Type, logChannel),
+                Report(GuildIssueCatalog.LogChannelCannotPost(message.Guild, message.Type, logChannel),
                     cancellationToken);
                 break;
             case Fin<MessageId>.Fail(var error) when cancellationToken.IsCancellationRequested:
                 LogShutdown(this._logger, message.Guild, message.Type, error.Message);
                 break;
             case Fin<MessageId>.Fail(var error):
-                LogPostLost(this._logger, Functional.Boundary.Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
+                LogPostLost(this._logger, Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
                     message.Guild, message.Type, error.Message);
                 break;
         }
 
         return posted.Match(
-            Succ: _ => SpanResult.Succeeded(),
-            Fail: error => SpanResult.OfError(error, cancellationToken.IsCancellationRequested));
+            _ => SpanResult.Succeeded(),
+            error => SpanResult.OfError(error, cancellationToken.IsCancellationRequested));
     }
-
-    /// <summary>The module or the channel was turned off while the post waited.</summary>
-    private const string Off = "Off";
 
     /// <summary>
     ///     Reports the issue without waiting for it to be queued; a failed report is logged.
@@ -149,14 +150,16 @@ public sealed partial class GuildLogPublisher(
     [LoggerMessage(
         EventId = 1002,
         Level = LogLevel.Warning,
-        Message = "A guild log post was lost, not retried (Q25). GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
+        Message =
+            "A guild log post was lost, not retried (Q25). GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
     private static partial void LogPostLost(ILogger logger, Exception? exception, GuildId guildId,
         GuildLogType guildLogType, string reason);
 
     [LoggerMessage(
         EventId = 1003,
         Level = LogLevel.Error,
-        Message = "Failed to process guild log: Discord refused the post. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
+        Message =
+            "Failed to process guild log: Discord refused the post. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
     private static partial void LogPostRefused(ILogger logger, GuildId guildId, GuildLogType guildLogType,
         string reason);
 
@@ -174,10 +177,7 @@ public sealed partial class GuildLogPublisher(
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var logMessage = new OldLogMessage
         {
-            ChannelId = channelId,
-            GuildId = guildId,
-            Id = messageId,
-            CreatedAt = DateTimeOffset.UtcNow
+            ChannelId = channelId, GuildId = guildId, Id = messageId, CreatedAt = DateTimeOffset.UtcNow
         };
         await dbContext.OldLogMessages.AddAsync(logMessage, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);

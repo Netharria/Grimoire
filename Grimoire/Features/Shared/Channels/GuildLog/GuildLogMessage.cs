@@ -68,7 +68,7 @@ public abstract record GuildLogMessageBase
 
     /// <summary>The message as a <see cref="GuildLogMessage" />, stamped with the time it was queued.</summary>
     public GuildLogMessage ToMessage(DateTimeOffset queuedAt) =>
-        GuildLogMessage.Of(this.GuildId, this.GuildLogType, queuedAt, this.GetMessageBuilder(queuedAt));
+        GuildLogMessage.Of(GuildId, GuildLogType, queuedAt, GetMessageBuilder(queuedAt));
 }
 
 /// <summary>A text log post: one embed with a title, description, footer, colour and timestamp.</summary>
@@ -81,8 +81,8 @@ public record GuildLogTextMessage : GuildLogMessageBase
     public DiscordColor? Color { get; init; }
 
     public override DiscordMessageBuilder GetMessageBuilder(DateTimeOffset queuedAt)
-        => GuildLogMessage.Text(this.GuildId, this.GuildLogType, this.Timestamp ?? queuedAt, this.Description,
-            this.Color, this.Title, this.Footer).Message;
+        => GuildLogMessage.Text(GuildId, GuildLogType, Timestamp ?? queuedAt, Description,
+            Color, Title, Footer).Message;
 }
 
 public record GuildLogMessageCustomEmbed : GuildLogMessageBase

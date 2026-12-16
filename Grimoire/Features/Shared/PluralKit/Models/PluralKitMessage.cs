@@ -17,7 +17,8 @@ namespace Grimoire.Features.Shared.PluralKit.Models;
 /// </summary>
 public sealed record PluralKitMessage(
     [property: JsonPropertyName("id")] string? Id,
-    [property: JsonPropertyName("original")] string? OriginalId,
+    [property: JsonPropertyName("original")]
+    string? OriginalId,
     [property: JsonPropertyName("system")] PluralKitMessage.Entity? PluralKitSystem,
     [property: JsonPropertyName("member")] PluralKitMessage.Entity? Member)
 {
@@ -27,17 +28,17 @@ public sealed record PluralKitMessage(
     /// </summary>
     public Fin<ProxyLookup> Classify(MessageId deleted)
     {
-        if (Snowflake(this.Id).Case is not ulong proxy || Snowflake(this.OriginalId).Case is not ulong original)
+        if (Snowflake(Id).Case is not ulong proxy || Snowflake(OriginalId).Case is not ulong original)
             return PluralKitErrors.Unreadable("the message ids are missing or not snowflakes");
         if (proxy == deleted.Value)
             return new ProxyLookup.IsTheProxy();
         return original == deleted.Value
-            ? this.Replaced(new MessageId(proxy), new MessageId(original))
+            ? Replaced(new MessageId(proxy), new MessageId(original))
             : PluralKitErrors.Unreadable("the answer is about another message");
     }
 
     private Fin<ProxyLookup> Replaced(MessageId proxy, MessageId original) =>
-        (this.PluralKitSystem?.Id, this.Member?.Id) switch
+        (PluralKitSystem?.Id, Member?.Id) switch
         {
             (null, _) or (_, null) => new ProxyLookup.ReplacedByProxyOfDeletedMember(proxy),
             var (system, member) =>

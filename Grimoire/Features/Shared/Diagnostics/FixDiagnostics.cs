@@ -6,14 +6,13 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text;
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -21,7 +20,7 @@ namespace Grimoire.Features.Shared.Diagnostics;
 
 internal sealed partial class DiagnosticsCommands
 {
-    [JetBrains.Annotations.UsedImplicitly]
+    [UsedImplicitly]
     [Command("Fix")]
     [Description("Updates channel permissions so mutes, locks and the logs work wherever the bot can change them.")]
     [PrivateReply]
@@ -62,7 +61,7 @@ public sealed record FixReport(
     RecentProblems ProblemsAfter,
     FixExtras Extras)
 {
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static FixReport Of(GuildState state, FixOutcome outcome)
     {
         var settingsBefore = state.Check(state.Layout);
@@ -73,20 +72,26 @@ public sealed record FixReport(
         var lines = modules.Map(module =>
             (Module: module, Lines: SettingsDiagnosticsEmbeds.ByHand(settingsAfter.For(module), TextStyle.Markdown)));
         var embed = lines.Bind(entry => entry.Lines)
-                    + problemsAfter.Shown.Map(problem => DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false));
+                    + problemsAfter.Shown.Map(problem =>
+                        DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false));
         var extras = new FixExtras(
             state.Moderation.IsSome,
             settingsBefore.Problems + problemsBefore.Shown.Count,
             settingsAfter.Problems + problemsAfter.Shown.Count,
             settingsAfter.Problems - settingsAfter.Automatic + problemsAfter.Shown.Count,
             state.Logs,
-            embed.IsEmpty ? string.Empty : "**Still to do by hand:**\n" + string.Join("\n", embed.Map(line => $"- {line}")),
+            embed.IsEmpty
+                ? string.Empty
+                : "**Still to do by hand:**\n" + string.Join("\n", embed.Map(line => $"- {line}")),
             File(settingsAfter, problemsAfter, modules, TextStyle.File(outcome.After)));
         return new FixReport(settingsBefore, settingsAfter, problemsBefore, problemsAfter, extras);
     }
 
-    /// <summary>The attached report's "Still to do" past Moderation's: each module's lines and leftovers, then the recent problems.</summary>
-    [Pure]
+    /// <summary>
+    ///     The attached report's "Still to do" past Moderation's: each module's lines and leftovers, then the recent
+    ///     problems.
+    /// </summary>
+    [System.Diagnostics.Contracts.Pure]
     private static string File(SettingsResult settings, RecentProblems problems, Seq<Module> modules,
         TextStyle style)
     {

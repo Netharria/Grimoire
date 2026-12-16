@@ -45,8 +45,8 @@ public sealed record PluralKitOptions(Uri Endpoint, string UserAgent, string Tok
             select new PluralKitOptions(validEndpoint, validUserAgent, validToken);
 
         return options.Match(
-            Some: Either.Right<Seq<string>, PluralKitOptions>,
-            None: () => Either.Left<Seq<string>, PluralKitOptions>(problems));
+            Either.Right<Seq<string>, PluralKitOptions>,
+            () => Either.Left<Seq<string>, PluralKitOptions>(problems));
     }
 
     private static Option<string> Value(IConfiguration configuration, string key) =>

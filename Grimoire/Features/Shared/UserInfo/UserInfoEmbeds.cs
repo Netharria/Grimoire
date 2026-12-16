@@ -16,7 +16,7 @@ public static class UserInfoEmbeds
     public const string NotOnServer = "Not On Server";
 
     /// <summary>The profile, then each section whose module is on.</summary>
-    [System.Diagnostics.Contracts.Pure]
+    [Pure]
     public static DiscordEmbed Info(Profile profile, Option<NameHistory> names, Option<LevelSection> level,
         Option<SinCounts> sins)
     {
@@ -28,7 +28,8 @@ public static class UserInfoEmbeds
 
         names.IfSome(history => embed
             .AddField("Usernames", ListOr(history.Usernames.Map(name => name.Value), "Unknown Usernames"), true)
-            .AddField("Display Names", ListOr(history.DisplayNames.Map(name => name.Value), "Unknown Display Names"), true));
+            .AddField("Display Names", ListOr(history.DisplayNames.Map(name => name.Value), "Unknown Display Names"),
+                true));
 
         level.IfSome(section => embed
             .AddField("Level", section.Level.ToString(CultureInfo.InvariantCulture), true)

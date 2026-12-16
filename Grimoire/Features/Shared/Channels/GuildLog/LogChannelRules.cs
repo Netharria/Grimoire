@@ -23,10 +23,10 @@ public static class LogChannelRules
     [Pure]
     public static Seq<DiscordPermission> Needs(GuildLogType type, DiscordChannelType channel) =>
         Seq(DiscordPermission.ViewChannel,
-                IsThread(channel) ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages,
-                DiscordPermission.EmbedLinks)
-            + (SendsFiles(type) ? Seq(DiscordPermission.AttachFiles) : [])
-            + (IsVoice(channel) ? Seq(DiscordPermission.Connect) : []);
+            IsThread(channel) ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages,
+            DiscordPermission.EmbedLinks)
+        + (SendsFiles(type) ? Seq(DiscordPermission.AttachFiles) : [])
+        + (IsVoice(channel) ? Seq(DiscordPermission.Connect) : []);
 
     /// <summary>The logs that attach files: the deleted messages' text and attachments, and the old avatar.</summary>
     [Pure]

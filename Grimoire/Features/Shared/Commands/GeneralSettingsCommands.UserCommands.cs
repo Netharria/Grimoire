@@ -26,6 +26,6 @@ internal sealed partial class GeneralSettingsCommands
         await ChannelSettingCommand.SetAsync(ctx, this._guildLog, option, channel, "the User Command Channel",
             channelId => this._settingsModule.SetUserCommandChannelSetting(ctx.RequiredGuild.GetGuildId(),
                 ctx.GetModeratorId(), channelId),
-            botNeeds: []);
+            []);
     }
 }

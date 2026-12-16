@@ -10,6 +10,7 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -25,7 +26,7 @@ namespace Grimoire.Features.Shared.Diagnostics;
 [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
 internal sealed partial class DiagnosticsCommands(CommandRunner runner)
 {
-    [JetBrains.Annotations.UsedImplicitly]
+    [UsedImplicitly]
     [Command("Check")]
     [Description("Checks whether the bot can do its job in this server: mutes, locks and more.")]
     [PrivateReply]

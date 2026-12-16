@@ -25,7 +25,7 @@ public sealed class GatewayHealth(TimeProvider timeProvider)
     {
         lock (this._lock)
         {
-            var downtime = this.DisconnectedFor();
+            var downtime = DisconnectedFor();
             this._disconnectedSince = null;
             return downtime;
         }

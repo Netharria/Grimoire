@@ -5,13 +5,13 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using LanguageExt.Traits;
-using System.Text.RegularExpressions;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Diagnostics;
@@ -34,10 +34,10 @@ public static partial class DiagnosticsTelemetry
     [Pure]
     public static Tags Tags(GuildState state, Diagnosis diagnosis) =>
         diagnosis.Modules.Fold(Functional.Telemetry.Tags.Of(
-                (TelemetryNames.DiagnosticsAutomatic, diagnosis.Automatic),
-                (TelemetryNames.DiagnosticsByHand, diagnosis.Problems - diagnosis.Automatic),
-                (TelemetryNames.DiagnosticsFixChannels, diagnosis.FixChannels))
-            .Add(Read(state, diagnosis.Settings, diagnosis.Recent)),
+                    (TelemetryNames.DiagnosticsAutomatic, diagnosis.Automatic),
+                    (TelemetryNames.DiagnosticsByHand, diagnosis.Problems - diagnosis.Automatic),
+                    (TelemetryNames.DiagnosticsFixChannels, diagnosis.FixChannels))
+                .Add(Read(state, diagnosis.Settings, diagnosis.Recent)),
             (tags, module) => tags.Add(module.Embed.Tags));
 
     /// <summary>What Check and Fix both tag: the leftovers, the lookups, the recent issues and those cleared.</summary>

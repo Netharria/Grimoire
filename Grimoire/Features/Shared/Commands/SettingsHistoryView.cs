@@ -31,7 +31,8 @@ internal static class SettingsHistoryView
     {
         var title = $"{name} settings: {history.Total} version{(history.Total == 1 ? "" : "s")}";
         if (history.Newest.IsEmpty)
-            return Reply.Of(GrimoireColor.Purple, $"Nothing has been changed in the {name.ToLowerInvariant()} settings yet.",
+            return Reply.Of(GrimoireColor.Purple,
+                $"Nothing has been changed in the {name.ToLowerInvariant()} settings yet.",
                 title);
 
         var shown = history.Newest.Take(Shown).ToSeq();
@@ -152,8 +153,8 @@ internal static class SettingsHistoryView
     private static Seq<string> Entries<K, V>(Map<K, V> before, Map<K, V> after, Func<K, string> key,
         Func<V, string> value, Func<V, V, string> changed) where V : notnull =>
         after.Pairs.ToSeq().Choose(pair => before.Find(pair.Key).Match(
-                None: () => Some($"{key(pair.Key)} added {value(pair.Value)}"),
-                Some: was => Equals(was, pair.Value) ? None : Some($"{key(pair.Key)} {changed(was, pair.Value)}")))
+            None: () => Some($"{key(pair.Key)} added {value(pair.Value)}"),
+            Some: was => Equals(was, pair.Value) ? None : Some($"{key(pair.Key)} {changed(was, pair.Value)}")))
         + before.Keys.ToSeq().Filter(old => !after.ContainsKey(old)).Map(old => $"{key(old)} removed");
 
     private static string Override(MessageLogOverrideOption option) =>

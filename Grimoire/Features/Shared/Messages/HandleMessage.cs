@@ -17,6 +17,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -27,7 +28,7 @@ namespace Grimoire.Features.Shared.Messages;
 ///     The one <c>MessageCreated</c> handler: it copies the message and hands the steps to the runner. The unported
 ///     steps run as bridges over their old handlers.
 /// </summary>
-[JetBrains.Annotations.UsedImplicitly]
+[UsedImplicitly]
 internal sealed class MessageEvents(
     EventRunner runner,
     TextCustomCommandProcessor customCommands,
@@ -35,11 +36,11 @@ internal sealed class MessageEvents(
 {
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
         MessageContext.From(args, sender.CurrentUser.Id).Match(
-            Some: message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
+            message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
                 () => HandleMessage<GrimoireRuntime>.Run(message, new BridgeSteps<GrimoireRuntime>(
                     Bridge(() => customCommands.HandleAsync(sender, args)),
                     Bridge(() => xp.HandleAsync(sender, args))))),
-            None: () => Task.CompletedTask);
+            () => Task.CompletedTask);
 
     private static Eff<GrimoireRuntime, Unit> Bridge(Func<Task> handle) =>
         Eff<GrimoireRuntime, Unit>.LiftIO(IO.liftAsync(async () =>
@@ -72,7 +73,7 @@ public abstract record Poster
     /// <summary>A member, a bot's included.</summary>
     public sealed record Member(MemberSnapshot Snapshot, bool OwnsTheGuild) : Poster
     {
-        public override string Tag => this.Snapshot.User.IsBot ? "bot" : "member";
+        public override string Tag => Snapshot.User.IsBot ? "bot" : "member";
     }
 
     /// <summary>A webhook, such as a PluralKit proxy.</summary>
@@ -158,27 +159,27 @@ public sealed record MessageCopy(
 public static class MessageGates
 {
     /// <summary>Every kind of message in a thread, from a member, a bot or a webhook.</summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static bool ThreadLock(MessageContext message, ModuleStates modules) =>
         modules.Moderation && message.InThread;
 
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static bool SpamFilter(MessageContext message, ModuleStates modules) =>
         modules.AntiSpam && FromAPerson(message);
 
     /// <summary>
     ///     Regular messages and replies from members who aren't bots, and from webhooks, PluralKit's proxies among them.
     /// </summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static bool MessageLog(MessageContext message, ModuleStates modules) =>
         modules.MessageLog && message.Kind is MessageKind.Regular
                            && message.Poster is Poster.Webhook or Poster.Member { Snapshot.User.IsBot: false };
 
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static bool CustomCommands(MessageContext message, ModuleStates modules) =>
         modules.Commands && FromAPerson(message);
 
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static bool Xp(MessageContext message, ModuleStates modules) =>
         modules.Leveling && FromAPerson(message);
 
@@ -197,6 +198,15 @@ public abstract record MessageFate
     /// <summary>The <c>grimoire.message.fate</c> tag.</summary>
     public abstract string Tag { get; }
 
+    /// <summary>The lock first. A decision that failed or wasn't made keeps the message. Pure.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static MessageFate Of(Fin<ThreadLockVerdict> threadLock, Fin<SpamCheck> spam) =>
+        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
+            ? new ThreadLocked()
+            : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam))
+                ? new Spam()
+                : new Kept();
+
     public sealed record Kept : MessageFate
     {
         public override string Tag => "kept";
@@ -211,15 +221,6 @@ public abstract record MessageFate
     {
         public override string Tag => "spam";
     }
-
-    /// <summary>The lock first. A decision that failed or wasn't made keeps the message. Pure.</summary>
-    [Pure]
-    public static MessageFate Of(Fin<ThreadLockVerdict> threadLock, Fin<SpamCheck> spam) =>
-        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
-            ? new ThreadLocked()
-            : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam))
-                ? new Spam()
-                : new Kept();
 }
 
 /// <summary>The steps not ported yet, each a whole handler body the shell closes over.</summary>
@@ -250,7 +251,8 @@ public static class HandleMessage<RT>
         BridgeSteps<RT> bridges) =>
         from threadLock in Boundary<RT>.Attempt(ThreadLock(message, modules))
         from spam in Boundary<RT>.Attempt(Spam(message, modules, threadLock))
-        from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules), SaveMessage<RT>.Run(message)))
+        from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules),
+            SaveMessage<RT>.Run(message)))
         from fate in Eff<RT, MessageFate>.Pure(MessageFate.Of(threadLock, spam))
         from acted in Act(message, modules, fate, bridges)
         from _ in MessageTelemetry<RT>.Handled(fate, message.Poster)
@@ -268,8 +270,8 @@ public static class HandleMessage<RT>
         threadLock is not Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
         && MessageGates.SpamFilter(message, modules)
             ? SpamMessage.Of(message).Match(
-                Some: CatchSpam<RT>.Score,
-                None: () => Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked()))
+                CatchSpam<RT>.Score,
+                () => Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked()))
             : Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked());
 
     private static Eff<RT, Seq<StepFailure>> Act(MessageContext message, ModuleStates modules, MessageFate fate,
@@ -295,6 +297,6 @@ public static class HandleMessage<RT>
 
     private static Seq<StepFailure> Failed<A>(string step, Fin<A> result) =>
         result.Match(
-            Succ: _ => Seq<StepFailure>(),
-            Fail: error => Seq(new StepFailure(step, error)));
+            _ => Seq<StepFailure>(),
+            error => Seq(new StepFailure(step, error)));
 }

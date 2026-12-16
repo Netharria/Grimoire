@@ -52,7 +52,10 @@ public static class DeletedMessageLookup<RT>
 
         return from _ in Log<RT>.Write(new LogEntry(level, Category,
                 "PluralKit lookup for message {MessageId} failed ({Problem}), so it's handled as an ordinary message: {Reason}",
-                [deleted.Value, problem.Map(found => found.ToString()).IfNone("Unexpected"), ReasonOf(error, exception)],
+                [
+                    deleted.Value, problem.Map(found => found.ToString()).IfNone("Unexpected"),
+                    ReasonOf(error, exception)
+                ],
                 exception))
             from __ in Effect.When(alert,
                 Alerts<RT>.Send(new Alert

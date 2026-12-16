@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using System.Text;
-using Grimoire.Utilities;
 
 namespace Grimoire.Features.Shared.Alerts;
 
@@ -36,7 +35,8 @@ public static class WarningReportFormatter
             : message;
     }
 
-    public static DiscordEmbedBuilder Build(IReadOnlyList<AlertOccurrence> occurrences) => BuildEmbed(occurrences).Embed;
+    public static DiscordEmbedBuilder Build(IReadOnlyList<AlertOccurrence> occurrences) =>
+        BuildEmbed(occurrences).Embed;
 
     private static (DiscordEmbedBuilder Embed, int Shown) BuildEmbed(IReadOnlyList<AlertOccurrence> occurrences)
     {
@@ -53,7 +53,8 @@ public static class WarningReportFormatter
         }
 
         if (ordered.Count > shown)
-            description.Append("…and ").Append(ordered.Count - shown).Append(" more warning types, in the attached file.");
+            description.Append("…and ").Append(ordered.Count - shown)
+                .Append(" more warning types, in the attached file.");
 
         return (new DiscordEmbedBuilder()
             .WithColor(GrimoireColor.Yellow)
@@ -71,12 +72,15 @@ public static class WarningReportFormatter
         var report = new StringBuilder($"# Daily warning report, {date:yyyy-MM-dd}\n\n");
         foreach (var occurrence in occurrences.OrderByDescending(x => x.Count))
         {
-            report.Append("## ").Append(occurrence.Count).Append("× ").Append(MarkdownText.Escape(occurrence.AlertType));
+            report.Append("## ").Append(occurrence.Count).Append("× ")
+                .Append(MarkdownText.Escape(occurrence.AlertType));
             if (occurrence.ExceptionType is not null)
                 report.Append(" (`").Append(occurrence.ExceptionType).Append("`)");
             report.Append("\n\n")
-                .Append("- First seen: ").Append(occurrence.FirstSeen.ToString("u", CultureInfo.InvariantCulture)).Append('\n')
-                .Append("- Last seen: ").Append(occurrence.LastSeen.ToString("u", CultureInfo.InvariantCulture)).Append('\n');
+                .Append("- First seen: ").Append(occurrence.FirstSeen.ToString("u", CultureInfo.InvariantCulture))
+                .Append('\n')
+                .Append("- Last seen: ").Append(occurrence.LastSeen.ToString("u", CultureInfo.InvariantCulture))
+                .Append('\n');
             if (occurrence.GuildIds.Length > 0)
                 report.Append("- Guilds: ").AppendJoin(", ", occurrence.GuildIds).Append('\n');
             report.Append('\n').Append(MarkdownText.Fence(occurrence.SampleMessage)).Append('\n');

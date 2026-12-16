@@ -20,20 +20,6 @@ internal sealed partial class GatewayEvents(
         IEventHandler<SessionCreatedEventArgs>,
         IEventHandler<SessionResumedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, SocketClosedEventArgs eventArgs)
-    {
-        health.MarkDisconnected();
-        LogSocketClosed(logger, eventArgs.CloseCode, eventArgs.CloseMessage);
-        return Task.CompletedTask;
-    }
-
-    public Task HandleEventAsync(DiscordClient sender, ZombiedEventArgs eventArgs)
-    {
-        health.MarkDisconnected();
-        LogZombied(logger, eventArgs.Failures);
-        return Task.CompletedTask;
-    }
-
     public Task HandleEventAsync(DiscordClient sender, SessionCreatedEventArgs eventArgs)
     {
         var downtime = health.MarkConnected();
@@ -53,6 +39,20 @@ internal sealed partial class GatewayEvents(
         return Task.CompletedTask;
     }
 
+    public Task HandleEventAsync(DiscordClient sender, SocketClosedEventArgs eventArgs)
+    {
+        health.MarkDisconnected();
+        LogSocketClosed(logger, eventArgs.CloseCode, eventArgs.CloseMessage);
+        return Task.CompletedTask;
+    }
+
+    public Task HandleEventAsync(DiscordClient sender, ZombiedEventArgs eventArgs)
+    {
+        health.MarkDisconnected();
+        LogZombied(logger, eventArgs.Failures);
+        return Task.CompletedTask;
+    }
+
     private static Alert Reconnected(string type, string message) => new()
     {
         Severity = AlertSeverity.Warning, Type = type, Message = message
@@ -64,7 +64,8 @@ internal sealed partial class GatewayEvents(
     [LoggerMessage(LogLevel.Warning, "Gateway connection zombied after {Failures} failed heartbeats")]
     private static partial void LogZombied(ILogger logger, int failures);
 
-    [LoggerMessage(LogLevel.Information, "Gateway session created for {GuildCount} guilds (down for {DowntimeSeconds}s)")]
+    [LoggerMessage(LogLevel.Information,
+        "Gateway session created for {GuildCount} guilds (down for {DowntimeSeconds}s)")]
     private static partial void LogSessionCreated(ILogger logger, int guildCount, double? downtimeSeconds);
 
     [LoggerMessage(LogLevel.Information, "Gateway session resumed (down for {DowntimeSeconds}s)")]

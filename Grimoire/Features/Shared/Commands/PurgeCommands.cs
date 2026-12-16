@@ -30,7 +30,7 @@ internal sealed class PurgeCommands(GuildLog guildLog)
             .PurgeMessagesAsync(count, $"{ctx.User.Username} purged these messages.");
         await ctx.ReplyAsync(GrimoireColor.Green,
             PurgeMessageBuilder(messagesDeleted));
-        await this.LogPurgeAsync(ctx, messagesDeleted);
+        await LogPurgeAsync(ctx, messagesDeleted);
     }
 
     [UsedImplicitly]
@@ -48,7 +48,7 @@ internal sealed class PurgeCommands(GuildLog guildLog)
                 messages => messages.Author is not null && messages.Author == user);
         await ctx.ReplyAsync(GrimoireColor.Green,
             PurgeMessageBuilder(messagesDeleted));
-        await this.LogPurgeAsync(ctx, messagesDeleted, user);
+        await LogPurgeAsync(ctx, messagesDeleted, user);
     }
 
     private async ValueTask LogPurgeAsync(CommandContext ctx, int messagesDeleted, DiscordUser? target = null)
@@ -61,9 +61,10 @@ internal sealed class PurgeCommands(GuildLog guildLog)
             GuildId = guild.GetGuildId(),
             GuildLogType = GuildLogType.Moderation,
             Color = GrimoireColor.Purple,
-            Description = $"{ctx.User.Mention} purged {messagesDeleted} {(messagesDeleted == 1 ? "message" : "messages")}"
-                          + (target is null ? "" : $" from {target.Mention}")
-                          + $" in {ctx.Channel.Mention}"
+            Description =
+                $"{ctx.User.Mention} purged {messagesDeleted} {(messagesDeleted == 1 ? "message" : "messages")}"
+                + (target is null ? "" : $" from {target.Mention}")
+                + $" in {ctx.Channel.Mention}"
         });
     }
 

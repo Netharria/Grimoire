@@ -47,8 +47,8 @@ internal sealed partial class RequireModuleEnabledCheck : IContextCheck<RequireM
     /// <summary>The check's answer: null to pass. <paramref name="unreadable" /> runs only for a failed lookup.</summary>
     internal static string? Answer(Fin<bool> enabled, Action<Error> unreadable)
         => enabled.Match(
-            Succ: on => on ? null : Disabled,
-            Fail: error =>
+            on => on ? null : Disabled,
+            error =>
             {
                 unreadable(error);
                 return Unreadable;

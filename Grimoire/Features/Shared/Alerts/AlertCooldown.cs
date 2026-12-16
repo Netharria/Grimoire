@@ -34,7 +34,8 @@ public sealed class AlertCooldown(TimeSpan window, TimeProvider timeProvider)
         }
 
         if (this._entries.Count >= PruneThreshold)
-            foreach (var expired in this._entries.Where(e => now - e.Value.LastSent >= window).Select(e => e.Key).ToList())
+            foreach (var expired in this._entries.Where(e => now - e.Value.LastSent >= window).Select(e => e.Key)
+                         .ToList())
                 this._entries.Remove(expired);
 
         this._entries[key] = (now, 0);

@@ -41,7 +41,7 @@ public sealed record Alert
     /// </summary>
     public string? TraceId { get; init; }
 
-    public string Key => AlertKey.Compute(this.Type, this.Discriminator, this.Exception);
+    public string Key => AlertKey.Compute(Type, Discriminator, Exception);
 }
 
 public static class AlertKey
@@ -55,9 +55,9 @@ public static class AlertKey
 
     private static string? TopFrame(Exception? exception)
         => exception?.StackTrace?
-            .Split('\n')
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith("at Grimoire", StringComparison.Ordinal))
+                .Split('\n')
+                .Select(line => line.Trim())
+                .FirstOrDefault(line => line.StartsWith("at Grimoire", StringComparison.Ordinal))
             is { } frame
             ? frame.Split(" in ", 2)[0]
             : null;

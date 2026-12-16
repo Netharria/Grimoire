@@ -82,16 +82,16 @@ public static class ApplyFix<RT>
         FixGroup group, Seq<FixStep> steps) =>
         steps.Fold(Eff<RT, Seq<StepResult>>.Pure(sofar), (results, step) => results.Bind(done =>
             FixSteps.Skip(done, group, step).Match(
-                Some: because => Eff<RT, Seq<StepResult>>.Pure(done.Add(new StepResult.NotTried(step, because))),
-                None: () => Step(call.Guild, step, FixEmbeds.Reason(caller, call, step.Purposes)).Map(done.Add))));
+                because => Eff<RT, Seq<StepResult>>.Pure(done.Add(new StepResult.NotTried(step, because))),
+                () => Step(call.Guild, step, FixEmbeds.Reason(caller, call, step.Purposes)).Map(done.Add))));
 
     /// <summary>One write. A refusal, a gone channel or an outage is the step's result; anything else fails the command.</summary>
     private static Eff<RT, StepResult> Step(GuildId guild, FixStep step, string reason) =>
         Discord<RT>.SetOverwrite(guild, step.Channel.Id, step.Target, step.Value, reason)
-            .Match(Succ: _ => Fin.Succ<StepResult>(new StepResult.Done(step)), Fail: Fin.Fail<StepResult>)
+            .Match(_ => Fin.Succ<StepResult>(new StepResult.Done(step)), Fin.Fail<StepResult>)
             .Bind(written => written.Match(
-                Succ: Eff<RT, StepResult>.Pure,
-                Fail: error => FixSteps.IsResult(error)
+                Eff<RT, StepResult>.Pure,
+                error => FixSteps.IsResult(error)
                     ? Eff<RT, StepResult>.Pure(new StepResult.Failed(step, error))
                     : Eff<RT, StepResult>.Fail(error)));
 
@@ -101,8 +101,8 @@ public static class ApplyFix<RT>
         groups.IsEmpty
             ? Eff<RT, DiagnosticsResult>.Pure(found)
             : Command<RT>.Progress(caller.Title, FixEmbeds.CheckingAgain).Bind(_ => moderation.Match(
-                Some: on => ModerationDiagnostics<RT>.Check(after, on.MuteRole, on.Ignores, caller.Title),
-                None: () => Eff<RT, DiagnosticsResult>.Pure(found)));
+                on => ModerationDiagnostics<RT>.Check(after, on.MuteRole, on.Ignores, caller.Title),
+                () => Eff<RT, DiagnosticsResult>.Pure(found)));
 
     /// <summary>The mod log line, when a write succeeded.</summary>
     private static Eff<RT, Unit> Logged(ModeratorCall call, FixCaller caller, FixOutcome outcome) =>

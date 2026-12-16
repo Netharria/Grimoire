@@ -5,13 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using System.Text;
+using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
-using Grimoire.Utilities;
 using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
@@ -67,7 +66,8 @@ public static class FixEmbeds
     public static FixCaller Create { get; } = new(CreateTitle, CreateCommand);
 
     [Pure]
-    public static string Updating(int channels) => $"Step 2 of 3: updating {DiagnosticsEmbeds.Count(channels, "channel")}…";
+    public static string Updating(int channels) =>
+        $"Step 2 of 3: updating {DiagnosticsEmbeds.Count(channels, "channel")}…";
 
     [Pure]
     public static string Updated(int done, int total) => $"Updated {done} of {total} channels…";
@@ -107,7 +107,8 @@ public static class FixEmbeds
     [Pure]
     public static Reply Created(RoleSnapshot role, FixOutcome outcome) =>
         WithReport(Embed(CreateTitle, Colour(outcome),
-            $"Created <@&{role.Id.Value}> and saved it as the mute role.\n\n{Body(outcome, TextStyle.Markdown)}"), outcome);
+                $"Created <@&{role.Id.Value}> and saved it as the mute role.\n\n{Body(outcome, TextStyle.Markdown)}"),
+            outcome);
 
     /// <summary><c>/Mutes Create</c>'s refusal when the mute role is already set and present.</summary>
     [Pure]
@@ -126,7 +127,8 @@ public static class FixEmbeds
     [Pure]
     public static GuildLogMessage RoleCreated(ModeratorCall call, RoleSnapshot role) =>
         GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-            $"<@{call.Acting.Moderator.Value}> created <@&{role.Id.Value}> to use as the mute role.", GrimoireColor.Purple);
+            $"<@{call.Acting.Moderator.Value}> created <@&{role.Id.Value}> to use as the mute role.",
+            GrimoireColor.Purple);
 
     /// <summary>
     ///     The mod log line, with no channel names: "@admin ran `/Diagnostics Fix`: updated 15 channels so mutes and
@@ -261,7 +263,7 @@ public static class FixEmbeds
         if (parts.IsEmpty)
             return string.Empty;
 
-        var where = parts.Count > 1 ? (parts.Count == 2 ? "Both are" : "All are") : "It's";
+        var where = parts.Count > 1 ? parts.Count == 2 ? "Both are" : "All are" : "It's";
         return string.Join(" ", parts) + $" {where} in the attached report.";
     }
 
@@ -272,6 +274,7 @@ public static class FixEmbeds
         Seq<ChannelId> ChannelsOf(FixPurpose purpose) =>
             outcome.Results.Filter(result => result is StepResult.Done && result.Step.Purposes.Contains(purpose))
                 .Map(result => result.Step.Channel.Id).Distinct();
+
         int ChannelsFor(FixPurpose purpose) => ChannelsOf(purpose).Count;
 
         var mute = ChannelsFor(FixPurpose.MuteRoleDeny);
@@ -283,9 +286,11 @@ public static class FixEmbeds
             ? "made sure I can lock 1 channel and still reply in it once it's locked"
             : $"made sure I can lock {which} and still reply in them once they're locked";
         return Seq(
-                mute > 0 ? Some($"blocked muted members from posting in {DiagnosticsEmbeds.Count(mute, "channel")}") : None,
-                bot > 0 ? Some(lockable) : Option<string>.None)
-            .Somes()
+                       mute > 0
+                           ? Some($"blocked muted members from posting in {DiagnosticsEmbeds.Count(mute, "channel")}")
+                           : None,
+                       bot > 0 ? Some(lockable) : Option<string>.None)
+                   .Somes()
                + Repaired(extras.Logs, ChannelsOf(FixPurpose.LogChannel), ChannelsFor(FixPurpose.RefusedPermission),
                    "make sure I can post", "give myself");
     }
@@ -322,14 +327,16 @@ public static class FixEmbeds
         var text = new StringBuilder("## What I changed\n\n");
         foreach (var purpose in Enum.GetValues<FixPurpose>())
         {
-            var channels = toSeq(done.Filter(result => result.Step.Purposes.Contains(purpose)).Map(result => result.Step.Channel)
+            var channels = toSeq(done.Filter(result => result.Step.Purposes.Contains(purpose))
+                .Map(result => result.Step.Channel)
                 .DistinctBy(channel => channel.Id));
             if (channels.IsEmpty)
                 continue;
 
             text.Append($"{style.Bold(ModerationDiagnosticsEmbeds.Purpose(purpose))} "
                         + $"({DiagnosticsEmbeds.Count(channels.Count, "channel")})\n\n");
-            text.Append(MarkdownText.Table(channels.Map(channel => ModerationDiagnosticsEmbeds.Named(channel, style)), 3))
+            text.Append(MarkdownText.Table(channels.Map(channel => ModerationDiagnosticsEmbeds.Named(channel, style)),
+                    3))
                 .Append('\n');
         }
 

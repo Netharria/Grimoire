@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Capabilities;
 using LanguageExt;
 using LanguageExt.Traits;
 using Microsoft.Extensions.Configuration;
@@ -76,8 +75,8 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     internal const long MaxFileSize = 10 * 1024 * 1024;
 
     private readonly HttpClient _httpClient;
-    private readonly ILogger<LiveAttachmentIO> _logger;
     private readonly IReadOnlyList<string> _imageExtensions;
+    private readonly ILogger<LiveAttachmentIO> _logger;
 
     public LiveAttachmentIO(IHttpClientFactory httpClientFactory, IConfiguration configuration,
         ILogger<LiveAttachmentIO> logger)
@@ -94,11 +93,11 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
         IO.liftAsync(async env => toSeq(await Task.WhenAll(urls
             .Filter(url => !string.IsNullOrWhiteSpace(url))
             .Map(AttachmentRef.Parse)
-            .Map(file => this.Fetch(file, env.Token)))));
+            .Map(file => Fetch(file, env.Token)))));
 
     private Task<AttachmentDownload> Fetch(AttachmentRef file, CancellationToken token) =>
         this._imageExtensions.Contains(Path.GetExtension(file.Name), StringComparer.OrdinalIgnoreCase)
-            ? this.DownloadImage(file, token)
+            ? DownloadImage(file, token)
             : Task.FromResult<AttachmentDownload>(new AttachmentDownload.NotAnImage(file.Name));
 
     /// <summary>

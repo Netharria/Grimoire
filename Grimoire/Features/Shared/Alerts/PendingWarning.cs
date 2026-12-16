@@ -32,9 +32,9 @@ public sealed record PendingWarning(
 
     public PendingWarning Merge(PendingWarning other) => this with
     {
-        Count = this.Count + other.Count,
-        FirstSeen = this.FirstSeen < other.FirstSeen ? this.FirstSeen : other.FirstSeen,
-        LastSeen = this.LastSeen > other.LastSeen ? this.LastSeen : other.LastSeen,
-        GuildIds = this.GuildIds.Union(other.GuildIds).Take(MaxGuildIds).ToHashSet()
+        Count = Count + other.Count,
+        FirstSeen = FirstSeen < other.FirstSeen ? FirstSeen : other.FirstSeen,
+        LastSeen = LastSeen > other.LastSeen ? LastSeen : other.LastSeen,
+        GuildIds = GuildIds.Union(other.GuildIds).Take(MaxGuildIds).ToHashSet()
     };
 }

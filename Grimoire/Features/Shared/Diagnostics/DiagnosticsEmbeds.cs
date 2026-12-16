@@ -5,9 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Text;
+using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Channels.GuildLog;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -41,6 +42,12 @@ public static class DiagnosticsEmbeds
 
     /// <summary>Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.</summary>
     private const int MaxFieldTextPerPage = 5500;
+
+    public const string RecentTitle = "Recent problems";
+
+    /// <summary>The modules in the report's order.</summary>
+    public static readonly Seq<Module> Order =
+        [Module.Moderation, Module.General, Module.AntiSpam, Module.MessageLog, Module.UserLog, Module.Leveling];
 
     [Pure]
     public static string Checking(int channels, int roles) =>
@@ -82,10 +89,6 @@ public static class DiagnosticsEmbeds
                 + RepairSection(diagnosis.Plan, style)).TrimEnd('\n') + "\n";
     }
 
-    /// <summary>The modules in the report's order.</summary>
-    public static readonly Seq<Module> Order =
-        [Module.Moderation, Module.General, Module.AntiSpam, Module.MessageLog, Module.UserLog, Module.Leveling];
-
     /// <summary>A module in words, as its section is headed.</summary>
     [Pure]
     public static string Name(Module module) => module switch
@@ -104,8 +107,6 @@ public static class DiagnosticsEmbeds
     [Pure]
     public static string Skipped(Module module) => $"{Name(module)} is off, so its checks were skipped.";
 
-    public const string RecentTitle = "Recent problems";
-
     /// <summary>
     ///     "Recent problems": the recorded issues that still hold or can't be checked, newest first, each with its fix
     ///     (automatic when Fix's plan would clear it), when it was last seen and how often; and how many were cleared.
@@ -121,7 +122,9 @@ public static class DiagnosticsEmbeds
                 : $"{style.Heading(RecentTitle)}\nCleared {Count(cleared, "problem")} that {(cleared == 1 ? "is" : "are")} fixed now.";
 
         var intro = "Problems I ran into in the past week that are still there, newest first."
-                    + (cleared > 0 ? $" I cleared {cleared} that {(cleared == 1 ? "is" : "are")} fixed now." : string.Empty);
+                    + (cleared > 0
+                        ? $" I cleared {cleared} that {(cleared == 1 ? "is" : "are")} fixed now."
+                        : string.Empty);
         return $"{style.Heading(RecentTitle)}\n{intro}\n"
                + string.Join("\n", recent.Shown.Map(problem => "- " + RecentLine(problem, style, file)));
     }
@@ -135,7 +138,7 @@ public static class DiagnosticsEmbeds
             ? $"{style.Italic("Automatic:")} run {style.Code("/Diagnostics Fix")}."
             : $"{style.Italic("By hand:")} {Uncapitalised(issue.SuggestedFix)}";
         var seen = file
-            ? issue.LastSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            ? issue.LastSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
               + " UTC"
             : $"<t:{issue.LastSeen.ToUnixTimeSeconds()}:R>";
         return $"{issue.Summary} {fix} — last seen {seen}" + (issue.Count > 1 ? $", {issue.Count} times." : ".");
@@ -160,10 +163,10 @@ public static class DiagnosticsEmbeds
             if (channels.IsEmpty)
                 continue;
 
-            text.Append($"{style.Bold(Moderation.Diagnostics.ModerationDiagnosticsEmbeds.Purpose(purpose))} "
+            text.Append($"{style.Bold(ModerationDiagnosticsEmbeds.Purpose(purpose))} "
                         + $"({Count(channels.Count, "channel")})\n\n");
-            text.Append(Utilities.MarkdownText.Table(channels.Map(channel =>
-                Moderation.Diagnostics.ModerationDiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
+            text.Append(MarkdownText.Table(channels.Map(channel =>
+                ModerationDiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
         }
 
         return text.Length == 0

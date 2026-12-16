@@ -7,8 +7,8 @@
 
 using DSharpPlus.Entities.AuditLogs;
 using DSharpPlus.Exceptions;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Shared.GuildIssues;
 using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Shared.Events;

@@ -29,10 +29,18 @@ namespace Grimoire.Features.Shared.Diagnostics;
 /// <param name="Kinds">Each problem's kind, for the findings counter: <c>mute_role_not_denied</c>, ….</param>
 /// <param name="Summary">The section's part of the summary: no problems, or one line per kind.</param>
 /// <param name="Details">The section's part of the attached report, after every summary.</param>
-public sealed record DiagnosticsSection(Module Module, int Problems, int Automatic, Seq<string> Kinds, string Summary,
+public sealed record DiagnosticsSection(
+    Module Module,
+    int Problems,
+    int Automatic,
+    Seq<string> Kinds,
+    string Summary,
     string Details)
 {
-    /// <summary>What <c>/Diagnostics Fix</c> would do for the module, by purpose: "block muted members from posting in 7 channels".</summary>
+    /// <summary>
+    ///     What <c>/Diagnostics Fix</c> would do for the module, by purpose: "block muted members from posting in 7
+    ///     channels".
+    /// </summary>
     public Seq<string> FixChanges { get; init; }
 
     /// <summary>The module's own tags for the command's root span.</summary>
@@ -46,11 +54,11 @@ public sealed record DiagnosticsSection(Module Module, int Problems, int Automat
     public DiagnosticsSection Append(DiagnosticsSection more) =>
         this with
         {
-            Problems = this.Problems + more.Problems,
-            Automatic = this.Automatic + more.Automatic,
-            Kinds = this.Kinds + more.Kinds,
-            Summary = more.Summary.Length == 0 ? this.Summary : $"{this.Summary}\n\n{more.Summary}",
-            Details = this.Details + more.Details
+            Problems = Problems + more.Problems,
+            Automatic = Automatic + more.Automatic,
+            Kinds = Kinds + more.Kinds,
+            Summary = more.Summary.Length == 0 ? Summary : $"{Summary}\n\n{more.Summary}",
+            Details = Details + more.Details
         };
 }
 
@@ -82,12 +90,12 @@ public sealed record Diagnosis(GuildLayout Layout, Seq<ModuleDiagnosis> Modules,
     public SettingsResult Settings { get; init; } = SettingsResult.Empty;
 
     /// <summary>Every problem: each section's, and each recent problem still shown, which only people can clear.</summary>
-    public int Problems => this.Modules.Sum(module => module.Embed.Problems) + this.Recent.Shown.Count;
+    public int Problems => Modules.Sum(module => module.Embed.Problems) + Recent.Shown.Count;
 
-    public int Automatic => this.Modules.Sum(module => module.Embed.Automatic);
+    public int Automatic => Modules.Sum(module => module.Embed.Automatic);
 
     /// <summary>The distinct channels Fix would change.</summary>
-    public int FixChannels => this.Plan.Channels;
+    public int FixChannels => Plan.Channels;
 }
 
 /// <summary>
@@ -103,13 +111,13 @@ public sealed record GuildState(
 {
     /// <summary>What Moderation's part of Fix needs, while Moderation is on.</summary>
     public Option<ModerationFix> Moderation =>
-        this.Settings.Moderation.Map(config => new ModerationFix(Optional(config.MuteRole),
-            this.Settings.Ignores.IfNone(DiagnosticsIgnoreList.Empty)));
+        Settings.Moderation.Map(config => new ModerationFix(Optional(config.MuteRole),
+            Settings.Ignores.IfNone(DiagnosticsIgnoreList.Empty)));
 
     /// <summary>Each logged log that's on, with the channel whose overwrites it uses: a thread's parent.</summary>
     public Seq<(GuildLogType Type, ChannelId At)> Logs =>
-        this.References.Choose(reference => reference is SettingReference.Log log
-            ? Some((log.Type, SettingsDiagnostics.Resolve(this.Layout, log.Channel, this.Lookups)
+        References.Choose(reference => reference is SettingReference.Log log
+            ? Some((log.Type, SettingsDiagnostics.Resolve(Layout, log.Channel, Lookups)
                 .Map(channel => LogChannelRules.IsThread(channel.Type)
                     ? channel.Parent.IfNone(channel.Id)
                     : channel.Id)
@@ -119,23 +127,23 @@ public sealed record GuildState(
     /// <summary>Each recorded issue checked again over <paramref name="layout" />.</summary>
     [Pure]
     public Seq<(RecordedIssue Issue, IssueStatus Status)> Rechecked(GuildLayout layout) =>
-        this.Recent.Map(issue => (issue, IssueChecks.StillHolds(issue.Check, layout, this.Settings)));
+        Recent.Map(issue => (issue, IssueChecks.StillHolds(issue.Check, layout, Settings)));
 
     /// <summary>The repairs Fix makes over <paramref name="layout" />: the logs, and the issues that still hold there.</summary>
     [Pure]
     public Seq<ChannelChange> RepairChanges(GuildLayout layout) =>
-        Repairs.Changes(layout, Repairs.Of(layout, this.References, this.Lookups,
-            this.Rechecked(layout).Filter(entry => entry.Status is IssueStatus.Holds).Map(entry => entry.Issue)));
+        Repairs.Changes(layout, Repairs.Of(layout, References, Lookups,
+            Rechecked(layout).Filter(entry => entry.Status is IssueStatus.Holds).Map(entry => entry.Issue)));
 
     /// <summary>Everything Fix would change over <paramref name="layout" />: Moderation's while it's on, and the repairs.</summary>
     [Pure]
     public FixPlan Plan(GuildLayout layout) =>
-        FixPlan.Of(layout, FixChanges.Of(layout, this.Moderation, this.RepairChanges));
+        FixPlan.Of(layout, FixChanges.Of(layout, Moderation, RepairChanges));
 
     /// <summary>The settings check over <paramref name="layout" />, with Fix's plan over it for the automatic findings.</summary>
     [Pure]
     public SettingsResult Check(GuildLayout layout) =>
-        SettingsDiagnostics.Check(layout, Applied(layout, this.Plan(layout)), this.References, this.Lookups);
+        SettingsDiagnostics.Check(layout, Applied(layout, Plan(layout)), References, Lookups);
 
     /// <summary>
     ///     The recorded issues checked again over <paramref name="layout" />: those still holding or unknown are shown,
@@ -144,13 +152,13 @@ public sealed record GuildState(
     [Pure]
     public RecentProblems Problems(GuildLayout layout)
     {
-        var afterFix = Applied(layout, this.Plan(layout));
-        var rechecked = this.Rechecked(layout);
+        var afterFix = Applied(layout, Plan(layout));
+        var rechecked = Rechecked(layout);
         return new RecentProblems(
             rechecked.Filter(entry => entry.Status is not IssueStatus.Resolved)
                 .Map(entry => new RecentProblem(entry.Issue, entry.Status,
                     entry.Status is IssueStatus.Holds
-                    && IssueChecks.StillHolds(entry.Issue.Check, afterFix, this.Settings) is IssueStatus.Resolved)),
+                    && IssueChecks.StillHolds(entry.Issue.Check, afterFix, Settings) is IssueStatus.Resolved)),
             rechecked.Filter(entry => entry.Status is IssueStatus.Resolved).Map(entry => entry.Issue));
     }
 
@@ -164,11 +172,11 @@ public sealed record GuildState(
     public bool IsOn(Module module) => module switch
     {
         Module.General => true,
-        Module.Moderation => this.Settings.Moderation.IsSome,
-        Module.AntiSpam => this.Settings.SpamFilter.IsSome,
-        Module.MessageLog => this.Settings.MessageLog.IsSome,
-        Module.UserLog => this.Settings.UserLog.IsSome,
-        Module.Leveling => this.Settings.Leveling.IsSome,
+        Module.Moderation => Settings.Moderation.IsSome,
+        Module.AntiSpam => Settings.SpamFilter.IsSome,
+        Module.MessageLog => Settings.MessageLog.IsSome,
+        Module.UserLog => Settings.UserLog.IsSome,
+        Module.Leveling => Settings.Leveling.IsSome,
         _ => false
     };
 }
@@ -214,20 +222,20 @@ public static class GuildDiagnostics<RT>
     /// <summary>Deletes the cleared issues. A failed delete is logged: the reply is right either way.</summary>
     public static Eff<RT, Unit> Resolve(GuildId guild, Seq<RecordedIssue> cleared) =>
         RecordedIssues<RT>.Resolve(guild, cleared)
-            .Match(Succ: _ => Fin.Succ(Option<Error>.None), Fail: error => Fin.Succ(Some(error)))
+            .Match(_ => Fin.Succ(Option<Error>.None), error => Fin.Succ(Some(error)))
             .Bind(result => result.Match(
-                Succ: failed => failed.Match(
-                    Some: error => Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
+                failed => failed.Match(
+                    error => Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                         "Could not clear {Count} fixed issues for guild {GuildId}: {Reason}", cleared.Count, guild,
                         error.Message),
-                    None: Effect.Done<RT>),
-                Fail: Eff<RT, Unit>.Fail));
+                    Effect.Done<RT>),
+                Eff<RT, Unit>.Fail));
 
     private static Eff<RT, Option<DiagnosticsResult>> Moderation(GuildState state) =>
         state.Moderation.Match(
-            Some: on => ModerationDiagnostics<RT>.Check(state.Layout, on.MuteRole, on.Ignores, DiagnosticsEmbeds.Title)
+            on => ModerationDiagnostics<RT>.Check(state.Layout, on.MuteRole, on.Ignores, DiagnosticsEmbeds.Title)
                 .Map(Some),
-            None: () => Eff<RT, Option<DiagnosticsResult>>.Pure(None));
+            () => Eff<RT, Option<DiagnosticsResult>>.Pure(None));
 
     /// <summary>The sections, in the report's order, from the state, Moderation's result and Fix's plan.</summary>
     [Pure]

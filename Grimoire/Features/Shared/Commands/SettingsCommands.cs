@@ -43,15 +43,23 @@ internal sealed class SettingsCommands(CommandRunner runner)
 public enum SettingsHistoryChoice
 {
     [ChoiceDisplayName("Modules")] Modules,
-    [ChoiceDisplayName("General (mod log, user command channel)")] General,
+
+    [ChoiceDisplayName("General (mod log, user command channel)")]
+    General,
     [ChoiceDisplayName("Leveling")] Leveling,
     [ChoiceDisplayName("Rewards")] Rewards,
     [ChoiceDisplayName("XP ignores")] XpIgnores,
     [ChoiceDisplayName("Message log")] MessageLog,
-    [ChoiceDisplayName("Message log overrides")] MessageLogOverrides,
+
+    [ChoiceDisplayName("Message log overrides")]
+    MessageLogOverrides,
     [ChoiceDisplayName("Moderation")] Moderation,
-    [ChoiceDisplayName("Spam filter overrides")] SpamFilterOverrides,
-    [ChoiceDisplayName("Diagnostics ignores")] DiagnosticsIgnores,
+
+    [ChoiceDisplayName("Spam filter overrides")]
+    SpamFilterOverrides,
+
+    [ChoiceDisplayName("Diagnostics ignores")]
+    DiagnosticsIgnores,
     [ChoiceDisplayName("User log")] UserLog
 }
 
@@ -60,8 +68,8 @@ public sealed record SettingsHistoryRequest
 {
     private SettingsHistoryRequest(ModeratorCall call, SettingsHistoryChoice setting)
     {
-        this.Call = call;
-        this.Setting = setting;
+        Call = call;
+        Setting = setting;
     }
 
     public ModeratorCall Call { get; }

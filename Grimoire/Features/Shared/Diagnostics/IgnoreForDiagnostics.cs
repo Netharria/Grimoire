@@ -12,6 +12,7 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -28,9 +29,10 @@ internal sealed partial class DiagnosticsCommands
     [Description("Manage the roles and members that the diagnostics leave out.")]
     internal sealed partial class IgnoreCommands(CommandRunner runner)
     {
-        [JetBrains.Annotations.UsedImplicitly]
+        [UsedImplicitly]
         [Command("Add")]
-        [Description("Leave roles or members out of the diagnostics, e.g. moderators who may speak in locked channels.")]
+        [Description(
+            "Leave roles or members out of the diagnostics, e.g. moderators who may speak in locked channels.")]
         public Task AddAsync(CommandContext ctx,
             [Parameter("items")] [Description("The roles or members to ignore.")]
             params SnowflakeObject[] items)
@@ -50,7 +52,8 @@ public sealed record IgnoreInput(ModeratorCallInput Call, Seq<DiagnosticsTarget>
         var guild = call.Acting.Invoker.Guild.Value;
         var targets = items.Select(item => item switch
         {
-            DiscordRole role when role.Id != guild => Some<DiagnosticsTarget>(new DiagnosticsTarget.Role(new RoleId(role.Id))),
+            DiscordRole role when role.Id != guild => Some<DiagnosticsTarget>(
+                new DiagnosticsTarget.Role(new RoleId(role.Id))),
             DiscordUser user => Some<DiagnosticsTarget>(new DiagnosticsTarget.Member(new UserId(user.Id))),
             _ => None
         }).ToArray();
@@ -64,17 +67,20 @@ public sealed record IgnoreRequest
 {
     private IgnoreRequest(ModeratorCall call, Seq<DiagnosticsTarget> targets, int skipped)
     {
-        this.Call = call;
-        this.Targets = targets;
-        this.Skipped = skipped;
+        Call = call;
+        Targets = targets;
+        Skipped = skipped;
     }
 
     public ModeratorCall Call { get; }
     public Seq<DiagnosticsTarget> Targets { get; }
     public int Skipped { get; }
 
-    /// <summary>Pure and applicative: the call, and at least one target, else <c>Invalid</c> with <paramref name="noTargets" />.</summary>
-    [Pure]
+    /// <summary>
+    ///     Pure and applicative: the call, and at least one target, else <c>Invalid</c> with
+    ///     <paramref name="noTargets" />.
+    /// </summary>
+    [System.Diagnostics.Contracts.Pure]
     public static Validation<Error, IgnoreRequest> Validate(Invocation invocation, IgnoreInput input,
         string noTargets) =>
         (ModeratorCall.Of(invocation, input.Call),
@@ -99,6 +105,6 @@ public static class IgnoreForDiagnostics<RT>
                 return Fin.Succ((document, toSeq(added)));
             })
             .Map(write => write.Match(
-                saved: added => DiagnosticsEmbeds.Saved(request, added, true),
-                unchanged: () => Reply.Of(GrimoireColor.Yellow, DiagnosticsEmbeds.AlreadyIgnored)));
+                added => DiagnosticsEmbeds.Saved(request, added, true),
+                () => Reply.Of(GrimoireColor.Yellow, DiagnosticsEmbeds.AlreadyIgnored)));
 }

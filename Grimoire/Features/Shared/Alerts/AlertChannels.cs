@@ -23,5 +23,5 @@ public sealed class AlertChannels(DiscordClient client, IConfiguration configura
     }]);
 
     public Task<DiscordChannel?> GetAsync(AlertSeverity severity)
-        => client.GetChannelOrDefaultAsync(this.ConfiguredId(severity));
+        => client.GetChannelOrDefaultAsync(ConfiguredId(severity));
 }

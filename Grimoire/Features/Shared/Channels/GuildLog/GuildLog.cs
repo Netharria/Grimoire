@@ -27,9 +27,7 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
     private readonly Channel<QueuedLog> _channel =
         Channel.CreateBounded<QueuedLog>(new BoundedChannelOptions(QueueCapacity)
         {
-            SingleReader = true,
-            SingleWriter = false,
-            FullMode = BoundedChannelFullMode.Wait
+            SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait
         });
 
     private int _pendingCount;
@@ -67,7 +65,7 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
     ///     Converts the message and queues it, stamped with the time it's queued.
     /// </summary>
     public ValueTask SendLogMessageAsync(GuildLogMessageBase message, CancellationToken cancellationToken = default)
-        => this.EnqueueAsync(message.ToMessage(timeProvider.GetUtcNow()), cancellationToken);
+        => EnqueueAsync(message.ToMessage(timeProvider.GetUtcNow()), cancellationToken);
 
     /// <summary>
     ///     Builds and queues the log only when someone will see it. <paramref name="build" /> runs on the caller, never
@@ -76,8 +74,8 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
     public async ValueTask SendLogMessageAsync(GuildId guildId, GuildLogType type,
         Func<ValueTask<GuildLogMessageBase>> build, CancellationToken cancellationToken = default)
     {
-        if (await this.IsLoggedAsync(guildId, type, cancellationToken))
-            await this.SendLogMessageAsync(await build(), cancellationToken);
+        if (await IsLoggedAsync(guildId, type, cancellationToken))
+            await SendLogMessageAsync(await build(), cancellationToken);
     }
 
     /// <summary>
@@ -87,7 +85,7 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
     public async Task<bool> IsLoggedAsync(GuildId guildId, GuildLogType type,
         CancellationToken cancellationToken = default)
         => (await settingsModule.IsModuleEnabled(type.GetLogTypeModule(), guildId, cancellationToken))
-           .Match(Succ: enabled => enabled, Fail: _ => false)
+           .Match(enabled => enabled, _ => false)
            && await settingsModule.IsLogChannelSet(type, guildId, cancellationToken);
 
     /// <summary>

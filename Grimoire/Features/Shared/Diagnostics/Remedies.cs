@@ -10,7 +10,6 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Discord;
-using Grimoire.Utilities;
 using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
@@ -100,8 +99,8 @@ public static class Remedies
     [Pure]
     public static Remedy ForBot(Seq<(ChannelSnapshot Channel, DiscordPermissions BotIn)> edited) =>
         edited.Choose(Lacks).Head.Match(
-            Some: Remedy (lacking) => lacking,
-            None: () => new Remedy.Automatic());
+            Remedy (lacking) => lacking,
+            () => new Remedy.Automatic());
 
     [Pure]
     private static Option<Remedy> Lacks((ChannelSnapshot Channel, DiscordPermissions BotIn) edited) =>
@@ -124,6 +123,7 @@ public static class Remedies
     {
         bool IsSubject(ChannelId where) => subject.Exists(channel => channel.Id == where);
         string Place(ChannelId where) => IsSubject(where) ? "this channel" : style.Channel(where);
+
         string Synced(ChannelId where) => subject.Filter(channel => channel.Id != where).Match(
             channel => channel.Parent == Some(where)
                 ? " This channel is synced with it."

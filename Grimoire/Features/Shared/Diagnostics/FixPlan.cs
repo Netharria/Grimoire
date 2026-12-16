@@ -69,6 +69,9 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     /// <summary>Nothing to change.</summary>
     public static FixPlan Empty { get; } = new([], []);
 
+    /// <summary>The distinct channels Fix would change.</summary>
+    public int Channels => Edits.Map(edit => edit.Channel.Id).Distinct().Count;
+
     /// <summary>
     ///     Every module's changes, grouped: by where the fix is made (the channel, or a category with every channel
     ///     synced with it, so they stay synced), then by target, into one edit per overwrite, the merge of every change
@@ -84,7 +87,8 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     {
         var groups = layout.Groups();
         var byHead = changes
-            .Choose(change => layout.Channel(change.Channel).Map(channel => (Group: groups.For(channel), Change: change)))
+            .Choose(change =>
+                layout.Channel(change.Channel).Map(channel => (Group: groups.For(channel), Change: change)))
             .Fold(HashMap<ChannelId, (Seq<ChannelLayout> Group, Seq<ChannelChange> Changes)>(), (all, entry) =>
             {
                 var head = entry.Group.Head.Map(first => first.Channel.Id).IfNone(entry.Change.Channel);
@@ -117,7 +121,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     {
         var categories = toSet(layout.Channels.Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
             .Map(channel => channel.Channel.Id));
-        return layout.Apply(this.Edits.Filter(edit => categories.Contains(edit.FixedAt))
+        return layout.Apply(Edits.Filter(edit => categories.Contains(edit.FixedAt))
             .Map(edit => (edit.Channel.Id, edit.Target, edit.After)));
     }
 
@@ -125,24 +129,21 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     private static bool IsCategoryGroup(Seq<ChannelLayout> group) =>
         group.Head.Exists(head => head.Channel.Type is DiscordChannelType.Category);
 
-    /// <summary>The distinct channels Fix would change.</summary>
-    public int Channels => this.Edits.Map(edit => edit.Channel.Id).Distinct().Count;
-
     /// <summary>The distinct channels where Fix would change the overwrite for <paramref name="purpose" />.</summary>
     [Pure]
-    public int ChannelsFor(FixPurpose purpose) => this.ChannelIdsFor(purpose).Count;
+    public int ChannelsFor(FixPurpose purpose) => ChannelIdsFor(purpose).Count;
 
     /// <summary>The channels <see cref="ChannelsFor" /> counts.</summary>
     [Pure]
     public Seq<ChannelId> ChannelIdsFor(FixPurpose purpose) =>
-        this.Edits.Filter(edit => edit.Purposes.Contains(purpose)).Map(edit => edit.Channel.Id).Distinct();
+        Edits.Filter(edit => edit.Purposes.Contains(purpose)).Map(edit => edit.Channel.Id).Distinct();
 
     /// <summary>
     ///     The mute role's deny on channels a muted member could post in but where nobody muted can post today, which
     ///     Fix adds.
     /// </summary>
     [Pure]
-    public int Preventive(DiagnosticsResult result) => this.PreventiveChannels(result).Count;
+    public int Preventive(DiagnosticsResult result) => PreventiveChannels(result).Count;
 
     /// <summary>The channels <see cref="Preventive" /> counts.</summary>
     [Pure]
@@ -151,7 +152,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
         var leaking = toSet(result.Channels
             .Filter(finding => finding is ChannelFinding.MuteRoleNotDenied)
             .Map(finding => finding.Channel.Id));
-        return this.Edits
+        return Edits
             .Filter(edit => edit.Purposes.Contains(FixPurpose.MuteRoleDeny)
                             && ModerationDiagnostics.IsMuteChecked(edit.Channel.Type)
                             && !leaking.Contains(edit.Channel.Id))
