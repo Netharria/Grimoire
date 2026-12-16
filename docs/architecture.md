@@ -229,6 +229,18 @@ Until 3.14 and 3.17 port them, XP and custom commands run as `BridgeSteps`: thei
 `Eff`. The edit, delete and bulk delete logs are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
 `BulkDeleteEvents`), since those events aren't `MessageCreated`.
 
+**The user log** (spec 3.11, `Features/Logging/UserLogging`) compares a member's profile against what Grimoire
+recorded, never against DSharpPlus's before values (DSP-1). `IKnownProfilesIO` holds each member's values as last
+recorded (`StoredProfile`, an `AtomHashMap` keyed by guild and user): the startup sync and `GuildCreated` fill it
+(`SyncProfiles<RT>`, which adds only missing entries), a join fills its member's entry, a leave forgets it and
+`GuildDeleted` forgets the guild's. A member update (`LogProfileChange<RT>`) reads the entry, or the newest stored rows
+on a miss, and diffs with the pure `ProfileDiff.Of`. A change is written under a per-user advisory lock by one
+statement of conditional inserts (`UserLogSql.Record`: a row only when it differs from the newest one), then the entry
+is moved with a compare-and-set `Claim`; only the event whose claim succeeds posts, so two events carrying one change
+log it once per guild. History is always recorded; only the posts depend on User Log. Avatars compare by `AvatarKey`
+(the image's hash or default number), never by URL, so a stored URL of another size or format is the same avatar.
+The join's invite comes from `IInviteIO`, a bridge over `IInviteService` until 3.19.
+
 ### 4.3 Workers
 
 A worker derives from `EffectBackgroundService` and returns one `Eff` tick, which runs on `Schedule.spaced`. Each

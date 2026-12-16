@@ -88,7 +88,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     ///     Without Manage Server the bot can't tell which invite was used, and the join log says so, even when the guild
     ///     has a vanity URL.
     /// </summary>
-    [Fact(Skip = "Fails: an unknown invite reads \"Vanity Invite\" whenever the guild has a vanity URL, even without Manage Server. KI-67")]
+    [Fact]
     public async Task LOG142_WithoutManageServer_AVanityGuildsJoin_IsAnUnknownInvite()
     {
         var invite = new FakeInvite("normal", new FakeGuild().Admin, uses: 1);
@@ -103,7 +103,8 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
 
-        Field(await this.WaitForLogAsync("User Joined", this.Guild.User1), "Invite Used").ShouldBe("Unknown Invite");
+        Field(await this.WaitForLogAsync("User Joined", this.Guild.User1), "Invite Used")
+            .ShouldBe("Unknown (I need Manage Server to see invites)");
     }
 
     /// <summary>An account under 7 days old makes the embed yellow and adds a "New Account" field.</summary>
@@ -188,45 +189,43 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             $"I can't post the join log in {this.Guild.Private.Mention}.", StringComparison.Ordinal) == true);
     }
 
-    /// <summary>Clearing a nickname logs Before "Uno", After "`None`", and stores a row with no nickname.</summary>
+    /// <summary>Clearing a nickname logs the name shown instead (the global name) as After, and stores it.</summary>
     [Fact]
-    public async Task LOG162_ClearingANickname_IsLoggedAsNone_AndStored()
+    public async Task LOG162_ClearingANickname_IsLoggedAsTheNameShownInstead_AndStored()
     {
         await this.StartAsync();
-        await this.SeedNicknameAsync(this.Guild.User1, "Uno");
+        await this.SetNicknameAsync(this.Guild.User1, "Uno");
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "");
 
-        var embed = await this.WaitForLogAsync("Nickname Updated");
+        var embed = await this.WaitForDisplayNameLogAsync("user1");
         Field(embed, "Before").ShouldBe("Uno");
-        Field(embed, "After").ShouldBe("`None`");
-        var newest = await GrimoireTestBot.EventuallyAsync(() => this.NewestNicknameAsync(this.Guild.User1),
-            row => row is { DisplayName: null });
-        newest.ShouldNotBeNull().DisplayName.ShouldBeNull();
+        (await GrimoireTestBot.EventuallyAsync(() => this.NewestNicknameAsync(this.Guild.User1),
+            row => row?.DisplayName?.Value == "user1")).ShouldNotBeNull();
     }
 
-    /// <summary>A change of case only is not a nickname change.</summary>
+    /// <summary>A change of case only is a display name change: it is logged and stored.</summary>
     [Fact]
-    public async Task LOG163_ACaseOnlyNicknameChange_IsNeitherLoggedNorStored()
+    public async Task LOG163_ACaseOnlyNicknameChange_IsLoggedAndStored()
     {
         await this.StartAsync();
-        await this.SeedNicknameAsync(this.Guild.User1, "Uno");
+        await this.SetNicknameAsync(this.Guild.User1, "Uno");
         var before = await this.NicknameRowsAsync();
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "UNO");
 
-        (await this._bot.SentAfterSettlingAsync(this.IsLog("Nickname Updated"))).ShouldBeFalse();
-        (await this.NicknameRowsAsync()).ShouldBe(before);
+        Field(await this.WaitForDisplayNameLogAsync("UNO"), "Before").ShouldBe("Uno");
+        await this._bot.SettleAsync();
+        (await this.NicknameRowsAsync()).ShouldBe(before + 1);
     }
 
     /// <summary>
     ///     A username is global: one change is logged in every guild the member shares with the bot, and stored once.
     /// </summary>
-    [Fact(Skip = "Fails: one username change writes a UsernameHistory row per guild. KI-68")]
+    [Fact]
     public async Task LOG166_AUsernameChangeSeenInTwoGuilds_IsLoggedInBoth_AndStoredOnce()
     {
         await this.StartAsync(secondGuild: true);
-        await Task.Delay(TimeSpan.FromSeconds(2.5), Token);
 
         this.UpdateUser(this.Guild, this.Guild.User1, "renamed", "renamed");
         this.UpdateUser(this._bot.SecondGuild!, this.Guild.User1, "renamed", "renamed");
@@ -241,15 +240,14 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     ///     When the second guild's update arrives later, for example after a reconnect, that guild is still told.
     ///     The first guild's new row already matches, so nothing more is logged there.
     /// </summary>
-    [Fact(Skip = "Fails: a guild whose update arrives more than 2 seconds after the first logs nothing. KI-68")]
+    [Fact]
     public async Task LOG166_AUsernameChangeReachingTheSecondGuildLater_IsStillLoggedThere()
     {
         await this.StartAsync(secondGuild: true);
-        await Task.Delay(TimeSpan.FromSeconds(2.5), Token);
 
         this.UpdateUser(this.Guild, this.Guild.User1, "renamed", "renamed");
         await this.WaitForLogAsync("Username Updated", guild: this.Guild);
-        await Task.Delay(TimeSpan.FromSeconds(2.5), Token);
+        await this._bot.SettleAsync();
         this.UpdateUser(this._bot.SecondGuild!, this.Guild.User1, "renamed", "renamed");
 
         var embed = await this.WaitForLogAsync("Username Updated", guild: this._bot.SecondGuild);
@@ -257,9 +255,12 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         Field(embed, "After").ShouldBe("renamed");
     }
 
-    /// <summary>Display names (global names) aren't tracked: changing only that does nothing.</summary>
+    /// <summary>
+    ///     Changing only the global name of a member without a nickname is a display name change, not a username
+    ///     change.
+    /// </summary>
     [Fact]
-    public async Task LOG167_ADisplayNameOnlyChange_IsNeitherLoggedNorStored()
+    public async Task LOG167_AGlobalNameOnlyChange_IsADisplayNameChange()
     {
         await this.StartAsync();
         await this._bot.SettleAsync();
@@ -267,6 +268,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         this.UpdateUser(this.Guild, this.Guild.User1, "user1", "Shiny Display Name");
 
+        Field(await this.WaitForDisplayNameLogAsync("Shiny Display Name"), "Before").ShouldBe("user1");
         (await this._bot.SentAfterSettlingAsync(this.IsLog("Username Updated"))).ShouldBeFalse();
         (await this.UsernamesOfAsync(this.Guild.User1)).ShouldBe(["user1"]);
     }
@@ -303,24 +305,20 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Gateway.Dispatch("GUILD_MEMBER_UPDATE", member);
     }
 
-    /// <summary>
-    ///     Stands in for a member who had a nickname when the bot started: an older row holding the nickname replaces
-    ///     the startup sync's empty-nickname row, so rows written later sort after it.
-    /// </summary>
-    private async Task SeedNicknameAsync(FakeUser user, string nickname)
+    /// <summary>Gives the member a nickname through Discord, and waits until its log is posted.</summary>
+    private async Task SetNicknameAsync(FakeUser user, string nickname)
     {
-        await using var seed = database.CreateDbContext();
-        await seed.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(user.Id) && row.GuildId == new GuildId(this.Guild.Id))
-            .ExecuteDeleteAsync(Token);
-        seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-        {
-            UserId = new UserId(user.Id),
-            GuildId = new GuildId(this.Guild.Id),
-            DisplayName = Nickname.Create(nickname).ShouldSucceed(),
-            Timestamp = DateTimeOffset.UtcNow.AddMinutes(-1)
-        });
-        await seed.SaveChangesAsync(Token);
+        this._bot.UpdateProfile(user, nickname: nickname);
+        await this.WaitForDisplayNameLogAsync(nickname);
+        await this._bot.SettleAsync();
     }
+
+    private async Task<JsonNode> WaitForDisplayNameLogAsync(string after)
+        => (await this._bot.Rest.WaitForRequestAsync(request => this.IsLogPost(request, this.Guild)
+                                                                && request.Json?["embeds"]?[0] is { } embed
+                                                                && embed["author"]?["name"]?.GetValue<string>() == "Display Name Updated"
+                                                                && FieldOrNull(embed, "After") == after))
+            .Json!["embeds"]![0]!;
 
     private async Task<int> NicknameRowsAsync()
     {
@@ -351,7 +349,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         => (await this._bot.Rest.WaitForRequestAsync(request => this.IsLogPost(request, guild ?? this.Guild)
                                                                 && request.Json?["embeds"]?[0] is { } embed
                                                                 && embed["author"]?["name"]?.GetValue<string>() == title
-                                                                && (user is null || FieldOrNull(embed, "Name") == user.MemberMention)))
+                                                                && (user is null || FieldOrNull(embed, "Name") == user.Mention)))
             .Json!["embeds"]![0]!;
 
     private Func<RecordedRequest, bool> IsLog(string title)

@@ -137,7 +137,7 @@ Repeat GEN-80..83 for each of the six choices (Leveling, UserLog, Moderation, Me
 | GEN-85 | Toggle in Test-A | Check Test-B | B unchanged | Only A row changed |
 | GEN-86 | Moderation disabled | Run `/Modules Set module:Moderation enable:True` | Works (Modules is not module gated, no lock-out) | Enabled |
 | GEN-87 | `mod` | Run `/Modules Set` | Permission error | Unchanged |
-| GEN-88 | Behavioural side effects | Disable Leveling, send messages as `user1`; disable UserLog, change nickname; disable MessageLog, send/edit/delete | No XP row, no nickname history, no message log rows while disabled. (Detail lives in areas 05/06; here just confirm the flag is honoured.) | No new rows in `XpHistory`, `NicknameHistory`, message log tables |
+| GEN-88 | Behavioural side effects | Disable Leveling, send messages as `user1`; disable UserLog, change nickname; disable MessageLog, send/edit/delete | No XP row, no user log post, no message log rows while disabled. The display name history is still written (it is always kept). (Detail lives in areas 05/06; here just confirm the flag is honoured.) | No new rows in `XpHistory` or the message log tables; a new `ServerDisplayNameHistory` row |
 | GEN-90 | AntiSpam enabled | `/Modules Set module:AntiSpam enable:False`, then trip the spam filter as `user1` | Reply "Disabled AntiSpam"; `/Modules View` shows Anti Spam False. **Spam handling should stop; see code observation 5, `SpamEvents` may not read this flag yet.** | AntiSpam setting false; check for a mute row |
 | GEN-89 | Mod log uses `ctx.User.Username`, other commands use mention | Compare the mod log line to GEN-30 | Cosmetic: username text, not a mention | none |
 
@@ -165,7 +165,7 @@ history (Moderation on) and a level reward at a level `user1` has reached.
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
 | GEN-100 | All modules enabled, seed data present | `admin` runs `/UserInfo user:user1` | Embed with all three sections; Joined On is a Discord timestamp; colour = member role colour | Compare to `UsernameHistory`, `NicknameHistory`, `XpHistory`, `Sins` |
-| GEN-101 | Same | Check Usernames / Nicknames | Newest first, max 3 each; `Unknown Usernames` / `Unknown Nicknames` when empty | Matches history tables, null nicknames excluded |
+| GEN-101 | Same | Check Usernames / Display Names | Newest first, max 3 each; `Unknown Usernames` / `Unknown Display Names` when empty | Matches history tables, rows with no display name excluded |
 | GEN-102 | Same | Check Level | Level matches `/Level user1`; sum of `RawXp` for this guild only | Compare `XpHistory` sum |
 | GEN-103 | `user1` has XP in Test-B only | UserInfo in Test-A | Test-A level ignores Test-B XP | none |
 | GEN-104 | `user1` has an ignored role / ignored-user entry | Run UserInfo | `Can Gain Xp: No`; remove ignore, `Yes` | none |

@@ -122,6 +122,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _settingsScanExistence;
     private readonly Counter<long> _stepFailures;
     private readonly Counter<long> _attributionFailures;
+    private readonly Counter<long> _userProfileCache;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -184,6 +185,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A step of an event handler that failed, tagged with the handler, the step and the case");
         this._attributionFailures = this.Meter.CreateCounter<long>(TelemetryNames.AttributionFailures, "{read}",
             "An audit-log read for a deleted message that failed, tagged with the case");
+        this._userProfileCache = this.Meter.CreateCounter<long>(TelemetryNames.UserProfileCache, "{lookup}",
+            "A member update's lookup in the last-known profile cache, tagged hit or miss");
     }
 
     public Meter Meter { get; }
@@ -243,6 +246,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.SettingsScanExistence => this._settingsScanExistence,
             Counter.StepFailures => this._stepFailures,
             Counter.AttributionFailures => this._attributionFailures,
+            Counter.UserProfileCache => this._userProfileCache,
             _ => null
         };
         instrument?.Add(1, pairs);

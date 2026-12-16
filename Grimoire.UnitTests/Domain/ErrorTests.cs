@@ -51,25 +51,25 @@ public sealed class ErrorTests
     [Fact]
     public void Validation_collects_every_failed_check()
     {
-        var both = (Nickname.Create(""), CustomCommandName.Create("has space"))
-            .Apply((nickname, name) => (nickname, name))
+        var both = (CustomCommandContent.Create(""), CustomCommandName.Create("has space"))
+            .Apply((content, name) => (content, name))
             .As();
 
         var error = both.ShouldFail();
         error.ShouldBeOfType<ManyErrors>();
         error.AsIterable().Select(e => e.Message).ToArray().ShouldBe(
-            ["Nickname cannot be empty.", "A command name cannot contain spaces."]);
+            ["Command content cannot be empty.", "A command name cannot contain spaces."]);
     }
 
     [Fact]
     public void ToFin_keeps_every_error_of_a_failed_validation()
     {
-        var both = (Nickname.Create(""), CustomCommandName.Create("has space"))
-            .Apply((nickname, name) => (nickname, name))
+        var both = (CustomCommandContent.Create(""), CustomCommandName.Create("has space"))
+            .Apply((content, name) => (content, name))
             .As();
 
         both.ToFin().ShouldFail().Messages
-            .ShouldBe("Nickname cannot be empty.; A command name cannot contain spaces.");
+            .ShouldBe("Command content cannot be empty.; A command name cannot contain spaces.");
     }
 
     [Fact]

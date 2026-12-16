@@ -45,8 +45,8 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   the event is raised, and `DiscordMember.Username` and `.AvatarHash` read through `Discord.UserCache[Id]`. An
   uncached member's "before" is built from the new payload.
 - **Verified:** 2026-11-10, by reading the source (design decision Q17).
-- **Grimoire:** compares against stored history and its own last-known cache (Q17d), never DSharpPlus's before
-  values.
+- **Grimoire:** since spec 3.11, reads no before value at all: `LogProfileChange` compares the member's current
+  values against its own last-known cache (`KnownProfiles`, Q17d), or the newest stored rows on a miss.
 - **To report:** the before values should be captured before the cache update, and the args should say whether the
   member was cached.
 

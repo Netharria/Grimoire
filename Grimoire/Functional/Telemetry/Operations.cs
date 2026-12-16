@@ -237,7 +237,10 @@ public enum Counter
     /// <summary>
     ///     <c>grimoire.message_log.attribution.failures</c>: a delete's audit-log read that failed, by its case.
     /// </summary>
-    AttributionFailures
+    AttributionFailures,
+
+    /// <summary><c>grimoire.user_log.cache</c>: a member update's lookup in the last-known cache, by hit or miss.</summary>
+    UserProfileCache
 }
 
 /// <summary>
@@ -318,6 +321,14 @@ public static class TelemetryNames
     public const string MessageAttribution = "grimoire.message.attribution";
     public const string BulkCount = "grimoire.message.bulk.count";
     public const string BulkSaved = "grimoire.message.bulk.saved";
+    public const string UserChanges = "grimoire.user.changes";
+    public const string UserCache = "grimoire.user.cache";
+    public const string UserSilent = "grimoire.user.silent";
+    public const string SyncMembers = "grimoire.user.sync.members";
+    public const string SyncUsernames = "grimoire.user.sync.usernames";
+    public const string SyncDisplayNames = "grimoire.user.sync.display_names";
+    public const string SyncAvatars = "grimoire.user.sync.avatars";
+    public const string JoinInvite = "grimoire.join.invite";
     public const string DiagnosticsSetup = "grimoire.diagnostics.setup";
     public const string DiagnosticsMuteChannels = "grimoire.diagnostics.mute_channels";
     public const string DiagnosticsLockChannels = "grimoire.diagnostics.lock_channels";
@@ -402,6 +413,7 @@ public static class TelemetryNames
     public const string SettingsScanExistence = "grimoire.settings.scan.existence";
     public const string StepFailures = "grimoire.event.step.failures";
     public const string AttributionFailures = "grimoire.message_log.attribution.failures";
+    public const string UserProfileCache = "grimoire.user_log.cache";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

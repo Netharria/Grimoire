@@ -80,8 +80,8 @@ public sealed record Profile(DiscordColor Colour, string Name, string AvatarUrl,
         string.IsNullOrEmpty(avatar) ? user.AvatarUrl : avatar;
 }
 
-/// <summary>The User Log section: the newest usernames and nicknames.</summary>
-public sealed record NameHistory(Seq<Username> Usernames, Seq<Nickname> Nicknames);
+/// <summary>The User Log section: the newest usernames and display names.</summary>
+public sealed record NameHistory(Seq<Username> Usernames, Seq<DisplayName> DisplayNames);
 
 /// <summary>
 ///     The Leveling section. <c>CanGainXp</c> is None when the exclusions couldn't be read, and shows as "Unknown".
@@ -92,7 +92,7 @@ public static class ShowUserInfo<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>,
     Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>
 {
-    /// <summary>How many usernames and nicknames the User Log section shows.</summary>
+    /// <summary>How many usernames and display names the User Log section shows.</summary>
     public const int NamesShown = 3;
 
     public static Eff<RT, Reply> Run(UserInfoRequest request) =>
@@ -106,9 +106,9 @@ public static class ShowUserInfo<RT>
     private static Eff<RT, Option<NameHistory>> Names(UserInfoRequest request) =>
         Settings<RT>.IsEnabled(request.Call.Guild, Module.UserLog).Bind(enabled => enabled
             ? from usernames in Db<RT>.Query<Username>(UserInfoSql.Usernames(request.Target.Id, NamesShown))
-              from nicknames in Db<RT>.Query<Nickname>(UserInfoSql.Nicknames(request.Call.Guild, request.Target.Id,
+              from displayNames in Db<RT>.Query<DisplayName>(UserInfoSql.DisplayNames(request.Call.Guild, request.Target.Id,
                   NamesShown))
-              select Some(new NameHistory(usernames, nicknames))
+              select Some(new NameHistory(usernames, displayNames))
             : Eff<RT, Option<NameHistory>>.Pure(None));
 
     /// <summary>

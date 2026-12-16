@@ -64,26 +64,6 @@ public static class DiscordClientExtensions
             }
         }
 
-        public Task<string?> GetUserAvatar(UserId? userId, DiscordGuild? guild = null)
-            => userId is not { } id
-                ? Task.FromResult<string?>(null)
-                : client.GetUserAvatar(id, guild);
-
-        public async Task<string?> GetUserAvatar(UserId userId,
-            DiscordGuild? guild = null)
-        {
-            if (guild is not null)
-            {
-                var member = await guild.GetMemberOrDefaultAsync(userId);
-                var guildAvatar = member?.GetGuildAvatarUrl(MediaFormat.Auto);
-                if (guildAvatar is not null)
-                    return guildAvatar;
-            }
-
-            var user = await client.GetUserOrDefaultAsync(userId);
-            return user?.GetAvatarUrl(MediaFormat.Auto);
-        }
-
         public ModeratorId GetGrimoireModeratorId() => new(client.CurrentUser.Id);
     }
 }

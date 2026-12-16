@@ -282,19 +282,20 @@ Automated in `Grimoire.IntegrationTests/Logging/ReactionTests.cs`.
 
 ---
 
-## J. Join and leave (`GuildMemberAddedEvent`, `GuildMemberRemovedEvent`)
+## J. Join and leave (`RecordJoin`, `LogLeave`)
 
 Both need the UserLog module. The join log, "User Joined", has Name, Created, Invite Used and a "Total Members: n"
 footer. Invite Used is "<url> (n uses)\n**Created By:** <inviter>" when the used invite is found, "Vanity Invite" when
 it isn't and the guild has a vanity URL, and "Unknown Invite" otherwise. Without Manage Server the invites can't be
-listed. An account under 7 days old makes the embed yellow and adds a "New Account" field. The leave log, "User Left",
+listed, and it reads "Unknown (I need Manage Server to see invites)", vanity URL or not. A join also records the
+member's username, display name and avatar quietly, whatever the log settings. An account under 7 days old makes the embed yellow and adds a "New Account" field. The leave log, "User Left",
 has Name, Created, Joined and "Roles[n]" (split over fields when long), in red. Kicks and bans show as plain leaves.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
 | LOG-140 | Join log `#userlog`; an invite made by `admin` with 2 uses | `user2` joins with it | "User Joined": Invite Used "<url> (3 uses)", "**Created By:** admin", green **[auto]** `UserLogEventGapTests.LOG140_AJoin_ShowsTheInviteWithItsNewCountAndCreator_InGreen` | none (member rows are area 08) |
 | LOG-141 | A single-use invite | `user2` joins with it | Invite shown with "(1 uses)" **[auto]** (KI-50 fixed) | none |
-| LOG-142 | Bot lacks Manage Server | `user2` joins | Invite Used "Unknown Invite" **[auto]**; with a vanity URL, "Vanity Invite" (see Code observations) **[auto]** `UserLogEventGapTests.LOG142_WithoutManageServer_AVanityGuildsJoin_IsAnUnknownInvite`, skipped (KI-67) | none |
+| LOG-142 | Bot lacks Manage Server | `user2` joins | Invite Used "Unknown (I need Manage Server to see invites)", also with a vanity URL **[auto]** `UserLogEventGapTests.LOG142_WithoutManageServer_AVanityGuildsJoin_IsAnUnknownInvite` (KI-67 fixed) | none |
 | LOG-143 | An account under 7 days old | It joins | Yellow embed with "New Account" field **[auto]** `UserLogEventGapTests.LOG143_ANewAccountsJoin_IsYellow_WithANewAccountField` | none |
 | LOG-144 | Bot just started | `user2` joins in the first seconds | May be logged with no invite or not at all (KI-52) | none |
 | LOG-145 | Leave log `#userlog`; `user2` has two roles | `user2` leaves | "User Left" with "Roles[2]" and both mentions, red **[auto]** | none |
@@ -308,39 +309,42 @@ has Name, Created, Joined and "Roles[n]" (split over fields when long), in red. 
 Automated in `UserLogTests` (`Join_IsLogged_WithTheInviteUnknown`, `Leave_*`, `WithTheUserLogOff_NothingIsLogged`) and
 `GuildSyncAndInviteTests` (`AJoin_ShowsTheInviteThatWasUsed`, `AJoin_WithASingleUseInvite_CountsTheUse`).
 
-## K. Nickname, username and avatar changes
+## K. Display name, username and avatar changes
 
-All three listen to member updates and need the UserLog module. Each compares against the newest stored row and does
-nothing when there is no row yet (the first one comes from the member sync in `MemberAdded`, area 08).
+One handler (`LogProfileChange`) compares each member update against the values last recorded (kept in memory, read
+from the newest stored rows on a miss). History is always recorded; the UserLog module and the log channels decide
+only the posts. A value with no stored row yet is recorded quietly. Names compare exactly, so a change of case counts.
 
-- **Nickname** (per guild): ignores case-only changes. Logs "Nickname Updated" with User, Before and After; "`None`"
-  for no nickname.
-- **Username** (global, one history for all guilds): ignores rows from the last 2 seconds and case-only changes. Logs
-  "Username Updated" with User, Before and After. Display name (global name) changes are not tracked.
-- **Avatar** (per guild, the guild avatar if set): logs "Avatar Updated" with "**User:** @user", "Old avatar in
+- **Display name** (per guild): what the member shows in the server, nickname, else global name, else username. Logs
+  "Display Name Updated" with User, Before and After; "`None`" Before only for a row the old bot stored as "no
+  nickname".
+- **Username** (global, one history for all guilds): logs "Username Updated" with User, Before and After in every guild
+  the member shares with the bot, and stores one row.
+- **Avatar** (per guild, the guild avatar if set; compared by image, not URL, so another size or format is the same
+  avatar): logs "Avatar Updated" with "**User:** @user", "Old avatar in
   thumbnail. New avatar down below", the old avatar as thumbnail and the new one uploaded. With the avatar log off, the
   history row is still written and nothing is downloaded.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| LOG-160 | Nickname log `#userlog`; `user1` nicknamed "One" | Change to "Uno" | "Nickname Updated": Before "One", After "Uno" **[auto]** | `ServerDisplayNameHistory` row "Uno" |
-| LOG-161 | `user1` has no nickname | Set "One" | Before "`None`", After "One" **[auto]** (KI-40 fixed) | Row |
-| LOG-162 | As LOG-160 | Clear the nickname | Before "Uno", After "`None`" **[auto]** `UserLogEventGapTests.LOG162_ClearingANickname_IsLoggedAsNone_AndStored` | Row with no nickname |
-| LOG-163 | As LOG-160 | Change "Uno" to "UNO" | Nothing **[auto]** `UserLogEventGapTests.LOG163_ACaseOnlyNicknameChange_IsNeitherLoggedNorStored` | No row |
-| LOG-164 | none | Give `user1` a role | No nickname, username or avatar log **[auto]** | No rows |
+| LOG-160 | Nickname log `#userlog`; `user1` nicknamed "One" | Change to "Uno" | "Display Name Updated": Before "One", After "Uno" **[auto]** | `ServerDisplayNameHistory` row "Uno" |
+| LOG-161 | `user1` has no nickname | Set "One" | Before "user1" (the global name), After "One" **[auto]** | Row |
+| LOG-162 | As LOG-160 | Clear the nickname | Before "Uno", After "user1" (the global name) **[auto]** `UserLogEventGapTests.LOG162_ClearingANickname_IsLoggedAsTheNameShownInstead_AndStored` | Row "user1" |
+| LOG-163 | As LOG-160 | Change "Uno" to "UNO" | "Display Name Updated": Before "Uno", After "UNO" **[auto]** `UserLogEventGapTests.LOG163_ACaseOnlyNicknameChange_IsLoggedAndStored` | Row "UNO" |
+| LOG-164 | none | Give `user1` a role | No display name, username or avatar log, even with an avatar stored at another size **[auto]** `GuildSyncGapTests.KI118_AnAvatarStoredAtAnotherSize_IsNotAChange` | No rows, no query |
 | LOG-165 | Username log `#userlog` | `user1` changes their Discord username | "Username Updated": Before old, After new **[auto]** | `UsernameHistory` row |
-| LOG-166 | `user1` is in Test-A and Test-B, both with the username log | Change username | Logged in both guilds **[auto]** `UserLogEventGapTests.LOG166_*` (two), skipped (KI-68) | Two new `UsernameHistory` rows for one change (see Code observations) |
-| LOG-167 | none | `user1` changes only their display name | Nothing **[auto]** `UserLogEventGapTests.LOG167_ADisplayNameOnlyChange_IsNeitherLoggedNorStored` | No row |
+| LOG-166 | `user1` is in Test-A and Test-B, both with the username log | Change username | Logged in both guilds, also when one guild's update comes later **[auto]** `UserLogEventGapTests.LOG166_*` (two) (KI-68 fixed) | One new `UsernameHistory` row |
+| LOG-167 | `user1` has no nickname | `user1` changes only their global name | "Display Name Updated", no username log **[auto]** `UserLogEventGapTests.LOG167_AGlobalNameOnlyChange_IsADisplayNameChange` | `ServerDisplayNameHistory` row, no `UsernameHistory` row |
 | LOG-168 | Avatar log `#userlog` | `user1` changes their avatar | "Avatar Updated" with the old thumbnail and the new image attached **[auto]** | `Avatars` row |
 | LOG-169 | none | `user1` sets a guild avatar in Test-A | Logged in Test-A only **[auto]** | Test-A `Avatars` row |
 | LOG-170 | Avatar log off | Change avatar | Nothing posted; no download **[auto]** | `Avatars` row still written |
-| LOG-171 | `user1` has no stored avatar (row deleted) | Change avatar | Nothing **[auto]** | No row |
+| LOG-171 | `user1` has no stored avatar (left, rows deleted) | Rejoins | Only "User Joined" **[auto]** `UserLogTests.AFirstJoin_StoresTheAvatar_WithoutAnAvatarLog` | One `Avatars` row |
 | LOG-172 | `user1` left and rejoins | Watch `#userlog` | Only "User Joined"; no avatar or username log **[auto]** (KI-49 fixed) | One `UsernameHistory` row |
 | LOG-173 | Avatar log `#noembed` (Attach Files removed after Set) | Change avatar | Post fails; `#modlog` report if Discord answers 403 **[auto]** `UserLogEventGapTests.LOG173_AnAvatarLogDiscordRefuses_IsReportedInTheModLog_AndTheAvatarIsStored` (a 403 stands in for the missing Attach Files) | `Avatars` row |
-| LOG-174 | UserLog disabled | Nickname, username and avatar changes | Nothing **[auto]** | No rows |
+| LOG-174 | UserLog disabled | Display name, username and avatar changes | Nothing posted **[auto]** `ModuleToggleTests.UserLogOff_StoresTheNicknameChangeWithoutLoggingIt_AndTheNextLogStartsFromIt` | Rows written (history is always kept) |
 
 Automated in `UserLogTests` (`NicknameChange_*`, `FirstNickname_*`, `UsernameChange_*`, `AvatarChange_*`,
-`GuildAvatarChange_*`, `AnUpdateRightAfterAFirstJoin_IsNotLoggedAsAChange`, `AnAvatarUpdate_WithNoStoredAvatar_IsNotLogged`,
+`GuildAvatarChange_*`, `AnUpdateRightAfterAFirstJoin_IsNotLoggedAsAChange`, `AFirstJoin_StoresTheAvatar_WithoutAnAvatarLog`,
 `RoleChange_IsNotLoggedAsAnAvatarChange`) and `GuildSyncAndInviteTests.ARejoin_DoesNotCauseAFalseAvatarChange`.
 
 ---
@@ -391,12 +395,12 @@ Automated in `Grimoire.IntegrationTests/Logging/LogCleanupTests.cs`. Phase 10 ad
 3. **Set replies use code names** (new, low). `LogSettingsCommands.Message.Set.cs:52` and `User.Set.cs:58` pass
    `logSetting.ToString()`, so the reply and mod log read "Updated DeleteLog to ..." and "Disabled JoinLog." rather
    than "Delete Message Log". The tests pin the current text. LOG-01, LOG-40.
-4. **"Vanity Invite" when the invite is simply unknown** (new, low). `GuildMemberAddedEvent.cs:35` shows "Vanity
+4. **Fixed in 3.11 (KI-67). "Vanity Invite" when the invite is simply unknown** (new, low). `GuildMemberAddedEvent.cs:35` shows "Vanity
    Invite" whenever no invite was matched and the guild has a vanity URL. That includes the bot lacking Manage Server
    and the startup window. LOG-142.
 5. **A join right after startup can go unlogged** (KI-52). `InviteService.cs:41` throws "Could not find guild." when
    the startup sync hasn't stored the guild's invites yet, so the join log is lost. LOG-144.
-6. **One username change writes a history row per guild** (new, low). `UpdatedUsernameEvent.cs:32` ignores rows from
+6. **Fixed in 3.11 (KI-68). One username change writes a history row per guild** (new, low). `UpdatedUsernameEvent.cs:32` ignores rows from
    the last 2 seconds so every guild's update event can log the change. Each guild then adds its own
    `UsernameHistory` row for the same change. If a guild's event arrives more than 2 seconds after the first, that
    guild sees the new name as current and logs nothing. LOG-166.

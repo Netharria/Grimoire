@@ -16,14 +16,5 @@ public static class DiscordMemberExtensions
 
         [Pure]
         public GuildId GetGuildId() => new(member.Guild.Id);
-
-        [Pure]
-        public Nickname? GetNickname() => Nickname.CreateIfNotEmpty(member.Nickname);
-
-        /// <summary>
-        ///     The avatar shown in this guild: the guild avatar if the member set one, else the global one.
-        /// </summary>
-        [Pure]
-        public AvatarFileName GetAvatarFileName() => AvatarFileName.Create(member.DisplayAvatarUrl);
     }
 }

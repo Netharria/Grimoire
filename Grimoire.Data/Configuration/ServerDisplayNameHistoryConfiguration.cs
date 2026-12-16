@@ -21,6 +21,6 @@ internal sealed class ServerDisplayNameHistoryConfiguration : IEntityTypeConfigu
             .HasDefaultValueSql("now()");
 
         builder.Property(e => e.DisplayName)
-            .HasConversion(e => e.GetValueOrDefault().Value, value => Nickname.FromDatabase(value));
+            .HasConversion(e => e.GetValueOrDefault().Value, value => DisplayName.FromDatabase(value));
     }
 }

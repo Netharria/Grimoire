@@ -1,0 +1,70 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.Settings.Enums;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
+
+namespace Grimoire.Features.Logging.UserLogging;
+
+/// <summary>The shell: copies the member who joined.</summary>
+[UsedImplicitly]
+internal sealed class MemberJoinEvents(EventRunner runner) : IEventHandler<GuildMemberAddedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, GuildMemberAddedEventArgs args)
+    {
+        var joined = JoinedMember.From(args);
+        return runner.Run(RecordJoin<GrimoireRuntime>.Handler, joined.Profile.Guild,
+            () => RecordJoin<GrimoireRuntime>.Run(joined));
+    }
+}
+
+/// <summary>A member who joined.</summary>
+/// <param name="Created">When the account was created.</param>
+/// <param name="MemberCount">The guild's members, this one included.</param>
+public sealed record JoinedMember(MemberProfile Profile, DateTimeOffset Created, int MemberCount)
+{
+    [Pure]
+    public static JoinedMember From(GuildMemberAddedEventArgs args) =>
+        new(MemberProfile.From(args.Guild.GetGuildId(), args.Member), args.Member.CreationTimestamp,
+            args.Guild.MemberCount);
+}
+
+/// <summary>
+///     A join. What changed while the member was away is recorded quietly, whatever the modules say; then the join is
+///     logged with the invite it used.
+/// </summary>
+public static class RecordJoin<RT>
+    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
+    Has<Eff<RT>, IKnownProfilesIO>, Has<Eff<RT>, IInviteIO>
+{
+    public const string Handler = "GuildMemberAdded";
+
+    public static Eff<RT, Unit> Run(JoinedMember joined) =>
+        from at in Clock<RT>.UtcNow
+        from stored in ProfileHistory<RT>.Latest(joined.Profile.Guild, joined.Profile.User)
+        let changes = ProfileDiff.Of(stored, joined.Profile, DiffMode.Sync)
+        from _ in UserLogTelemetry<RT>.Changes(changes)
+        from __ in ProfileHistory<RT>.Record(joined.Profile, changes, at)
+        from ___ in KnownProfiles<RT>.Fill(joined.Profile.Guild, [(joined.Profile.User, StoredProfile.Of(joined.Profile))])
+        from ____ in GuildLogs<RT>.Post(joined.Profile.Guild, GuildLogType.UserJoined, JoinLog(joined, at))
+        select unit;
+
+    /// <summary>The invite is read only when the join log is on.</summary>
+    private static Eff<RT, GuildLogMessage> JoinLog(JoinedMember joined, DateTimeOffset at) =>
+        from invite in Invites<RT>.Used(joined.Profile.Guild)
+        from _ in UserLogTelemetry<RT>.Invite(invite)
+        select GuildLogMessage.Embed(joined.Profile.Guild, GuildLogType.UserJoined, at,
+            UserLogEmbeds.Joined(joined, invite, at));
+}

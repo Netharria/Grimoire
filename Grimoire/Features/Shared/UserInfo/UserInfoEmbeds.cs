@@ -28,7 +28,7 @@ public static class UserInfoEmbeds
 
         names.IfSome(history => embed
             .AddField("Usernames", ListOr(history.Usernames.Map(name => name.Value), "Unknown Usernames"), true)
-            .AddField("Nicknames", ListOr(history.Nicknames.Map(name => name.Value), "Unknown Nicknames"), true));
+            .AddField("Display Names", ListOr(history.DisplayNames.Map(name => name.Value), "Unknown Display Names"), true));
 
         level.IfSome(section => embed
             .AddField("Level", section.Level.ToString(CultureInfo.InvariantCulture), true)

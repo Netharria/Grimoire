@@ -166,7 +166,7 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
             {
                 var at = DateTimeOffset.UtcNow.AddDays(-10 + i);
                 seed.Avatars.Add(new Avatar { UserId = user, GuildId = this.GuildId, FileName = AvatarFileName.Create($"https://cdn/{i}.png"), Timestamp = at });
-                seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory { UserId = user, GuildId = this.GuildId, DisplayName = Nickname.Create($"nick{i}").ShouldSucceed(), Timestamp = at });
+                seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory { UserId = user, GuildId = this.GuildId, DisplayName = DisplayName.FromDiscord($"nick{i}"), Timestamp = at });
                 seed.UsernameHistory.Add(new UsernameHistory { UserId = user, Username = Username.Create($"name{i}"), Timestamp = at });
             }
 

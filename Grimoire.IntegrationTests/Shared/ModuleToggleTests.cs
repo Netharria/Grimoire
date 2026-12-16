@@ -76,29 +76,28 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     A nickname change while UserLog is off is neither stored nor logged. Once UserLog is back
-    ///     on, the next change logs the value stored before it was turned off as "Before", not the one set while off.
+    ///     A nickname change while UserLog is off is stored but not logged. Once UserLog is back on, the next change
+    ///     logs the value set while it was off as "Before".
     /// </summary>
     [Fact]
-    public async Task UserLogOff_StoresAndLogsNoNicknameChange_AndTheNextLogShowsTheOlderValue()
+    public async Task UserLogOff_StoresTheNicknameChangeWithoutLoggingIt_AndTheNextLogStartsFromIt()
     {
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.UserLog, false);
         (await this.Settings.SetLogChannelSetting(GuildLogType.NicknameUpdated, this.GuildId, this.Owner,
             new ChannelId(this.Guild.ModLog.Id), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
-        await this.SeedNicknameAsync(this.Guild.User1, "first");
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "second");
 
         (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                && request.Json?["embeds"]?[0]?["author"]?["name"]?.GetValue<string>() == "Nickname Updated")).ShouldBeFalse();
-        (await this.NicknamesOfAsync(this.Guild.User1)).ShouldNotContain("second");
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.GetValue<string>() == "Display Name Updated")).ShouldBeFalse();
+        (await this.NicknamesOfAsync(this.Guild.User1)).ShouldContain("second");
 
         await this._bot.SetModuleAsync(Module.UserLog, true);
         this._bot.UpdateProfile(this.Guild.User1, nickname: "third");
 
-        var embed = await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Nickname Updated");
-        Field(embed, "Before").ShouldBe("first");
+        var embed = await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Display Name Updated");
+        Field(embed, "Before").ShouldBe("second");
         Field(embed, "After").ShouldBe("third");
     }
 
@@ -232,19 +231,6 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await using var dbContext = database.CreateDbContext();
         return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
-    }
-
-    private async Task SeedNicknameAsync(FakeUser user, string nickname)
-    {
-        await using var seed = database.CreateDbContext();
-        seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-        {
-            UserId = new UserId(user.Id),
-            GuildId = this.GuildId,
-            DisplayName = Nickname.Create(nickname).ShouldSucceed(),
-            Timestamp = DateTimeOffset.UtcNow.AddSeconds(1)
-        });
-        await seed.SaveChangesAsync(Token);
     }
 
     private async Task<List<string>> NicknamesOfAsync(FakeUser user)

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
@@ -38,7 +39,9 @@ public sealed record GrimoireEnv(
     IBotDeletionIO BotDeletions,
     ISpamTrackerIO SpamTracker,
     IDeleteClaimIO DeleteClaims,
-    IAttachmentIO Attachments);
+    IAttachmentIO Attachments,
+    IKnownProfilesIO KnownProfiles,
+    IInviteIO Invites);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -60,7 +63,9 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IBotDeletionIO>,
     Has<Eff<GrimoireRuntime>, ISpamTrackerIO>,
     Has<Eff<GrimoireRuntime>, IDeleteClaimIO>,
-    Has<Eff<GrimoireRuntime>, IAttachmentIO>
+    Has<Eff<GrimoireRuntime>, IAttachmentIO>,
+    Has<Eff<GrimoireRuntime>, IKnownProfilesIO>,
+    Has<Eff<GrimoireRuntime>, IInviteIO>
 {
     static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
     static K<Eff<GrimoireRuntime>, ILogIO> Has<Eff<GrimoireRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
@@ -104,6 +109,12 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, IAttachmentIO> Has<Eff<GrimoireRuntime>, IAttachmentIO>.Ask =>
         Get(rt => rt.Env.Attachments);
 
+    static K<Eff<GrimoireRuntime>, IKnownProfilesIO> Has<Eff<GrimoireRuntime>, IKnownProfilesIO>.Ask =>
+        Get(rt => rt.Env.KnownProfiles);
+
+    static K<Eff<GrimoireRuntime>, IInviteIO> Has<Eff<GrimoireRuntime>, IInviteIO>.Ask =>
+        Get(rt => rt.Env.Invites);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -129,6 +140,8 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, ISpamTrackerIO>,
     Has<Eff<CommandRuntime>, IDeleteClaimIO>,
     Has<Eff<CommandRuntime>, IAttachmentIO>,
+    Has<Eff<CommandRuntime>, IKnownProfilesIO>,
+    Has<Eff<CommandRuntime>, IInviteIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
@@ -166,6 +179,12 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, IAttachmentIO> Has<Eff<CommandRuntime>, IAttachmentIO>.Ask =>
         Get(rt => rt.Env.Attachments);
+
+    static K<Eff<CommandRuntime>, IKnownProfilesIO> Has<Eff<CommandRuntime>, IKnownProfilesIO>.Ask =>
+        Get(rt => rt.Env.KnownProfiles);
+
+    static K<Eff<CommandRuntime>, IInviteIO> Has<Eff<CommandRuntime>, IInviteIO>.Ask =>
+        Get(rt => rt.Env.Invites);
     static K<Eff<CommandRuntime>, ICommandIO> Has<Eff<CommandRuntime>, ICommandIO>.Ask => Get(rt => rt.Command);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);

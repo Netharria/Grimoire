@@ -81,7 +81,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         this._bot.MemberLeaves(this.Guild.User1);
         this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
 
-        Field(await this.WaitForJoinLogAsync(), "Invite Used").ShouldBe("Unknown Invite");
+        Field(await this.WaitForJoinLogAsync(), "Invite Used").ShouldBe("Unknown (I need Manage Server to see invites)");
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{this.Guild.Id}/invites");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -231,7 +231,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
     private async Task<JsonNode> WaitForJoinLogAsync(FakeUser? user = null)
         => await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "User Joined"
-                                                            && Field(embed, "Name") == (user ?? this.Guild.User1).MemberMention);
+                                                            && Field(embed, "Name") == (user ?? this.Guild.User1).Mention);
 
     private async Task<(List<UsernameHistory> Usernames, List<ServerDisplayNameHistory> Nicknames, List<Avatar> Avatars)> HistoryAsync()
     {

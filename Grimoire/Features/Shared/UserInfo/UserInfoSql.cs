@@ -13,7 +13,7 @@ namespace Grimoire.Features.Shared.UserInfo;
 public static class UserInfoSql
 {
     public const string UsernamesName = "UserInfo.Usernames";
-    public const string NicknamesName = "UserInfo.Nicknames";
+    public const string DisplayNamesName = "UserInfo.DisplayNames";
     public const string TotalXpName = "UserInfo.TotalXp";
 
     /// <summary>The user's newest usernames, newest first.</summary>
@@ -25,9 +25,9 @@ public static class UserInfoSql
             LIMIT @Limit
             """, new { User = user, Limit = limit });
 
-    /// <summary>The member's newest nicknames in this guild, newest first; a cleared nickname isn't one.</summary>
-    public static Sql Nicknames(GuildId guild, UserId user, int limit) =>
-        Sql.Read(NicknamesName, """
+    /// <summary>The member's newest display names in this guild, newest first, without rows that hold none.</summary>
+    public static Sql DisplayNames(GuildId guild, UserId user, int limit) =>
+        Sql.Read(DisplayNamesName, """
             SELECT "DisplayName" FROM "ServerDisplayNameHistory"
             WHERE "UserId" = @User AND "GuildId" = @Guild AND "DisplayName" IS NOT NULL
             ORDER BY "Timestamp" DESC

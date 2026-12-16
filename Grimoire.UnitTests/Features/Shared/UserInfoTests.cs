@@ -72,11 +72,11 @@ public sealed class UserInfoTests
     {
         this.Modules(userLog: true);
         this._env.Database.Returns("UserInfo.Usernames", Username.Create("new"), Username.Create("old"))
-            .Returns<Nickname>("UserInfo.Nicknames");
+            .Returns<DisplayName>("UserInfo.DisplayNames");
 
         var reply = await this.Info().ShouldSucceed();
 
-        (Field(reply.Embed, "Usernames"), Field(reply.Embed, "Nicknames")).ShouldBe(("new\nold", "Unknown Nicknames"));
+        (Field(reply.Embed, "Usernames"), Field(reply.Embed, "Display Names")).ShouldBe(("new\nold", "Unknown Display Names"));
         Value(this._env.Database.Calls[0].Parameters!, "Limit").ShouldBe(3);
     }
 
@@ -169,7 +169,7 @@ public sealed class UserInfoTests
             new NameHistory([Username.Create("a")], []), new LevelSection(2, Some(true), []), new SinCounts(1, 2, 3, 4));
 
         embed.Fields!.Select(field => (field.Name, field.Inline)).ShouldBe([
-            ("Joined On", true), ("Usernames", true), ("Nicknames", true), ("Level", true), ("Can Gain Xp", true),
+            ("Joined On", true), ("Usernames", true), ("Display Names", true), ("Level", true), ("Can Gain Xp", true),
             ("Earned Rewards", true), ("Warns", true), ("Mutes", true), ("Bans", true)
         ]);
         (Field(embed, "Usernames"), Field(embed, "Earned Rewards"), Field(embed, "Bans")).ShouldBe(("a", "None", "3"));
@@ -181,7 +181,7 @@ public sealed class UserInfoTests
     {
         var embed = UserInfoEmbeds.Info(Profile.Of(User(Target), None, None), new NameHistory([], []), None, None);
 
-        (Field(embed, "Usernames"), Field(embed, "Nicknames")).ShouldBe(("Unknown Usernames", "Unknown Nicknames"));
+        (Field(embed, "Usernames"), Field(embed, "Display Names")).ShouldBe(("Unknown Usernames", "Unknown Display Names"));
     }
 
 }

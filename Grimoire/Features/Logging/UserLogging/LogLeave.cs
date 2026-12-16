@@ -1,0 +1,70 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.Settings.Enums;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
+
+namespace Grimoire.Features.Logging.UserLogging;
+
+/// <summary>The shell: copies the member who left.</summary>
+[UsedImplicitly]
+internal sealed class MemberLeaveEvents(EventRunner runner) : IEventHandler<GuildMemberRemovedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, GuildMemberRemovedEventArgs args)
+    {
+        var left = LeftMember.From(args);
+        return runner.Run(LogLeave<GrimoireRuntime>.Handler, left.Guild, () => LogLeave<GrimoireRuntime>.Run(left));
+    }
+}
+
+/// <summary>A member who left, as DSharpPlus knew them.</summary>
+/// <param name="Joined">When the member joined; None when it isn't known.</param>
+/// <param name="Roles">The member's roles, without @everyone.</param>
+/// <param name="MemberCount">The guild's members, without this one.</param>
+public sealed record LeftMember(
+    GuildId Guild,
+    UserId User,
+    string Avatar,
+    DateTimeOffset Created,
+    Option<DateTimeOffset> Joined,
+    Seq<RoleId> Roles,
+    int MemberCount)
+{
+    [Pure]
+    public static LeftMember From(GuildMemberRemovedEventArgs args) =>
+        new(args.Guild.GetGuildId(),
+            args.Member.GetUserId(),
+            args.Member.DisplayAvatarUrl,
+            args.Member.CreationTimestamp,
+            args.Member.JoinedAt == default ? None : Some(args.Member.JoinedAt),
+            toSeq(args.Member.Roles.Where(role => role.Id != args.Guild.Id).Select(role => new RoleId(role.Id))
+                .ToArray()),
+            args.Guild.MemberCount);
+}
+
+/// <summary>A leave: the member's cache entry goes, and the leave is logged. Their history stays as it is.</summary>
+public static class LogLeave<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
+    Has<Eff<RT>, IKnownProfilesIO>
+{
+    public const string Handler = "GuildMemberRemoved";
+
+    public static Eff<RT, Unit> Run(LeftMember left) =>
+        from at in Clock<RT>.UtcNow
+        from _ in KnownProfiles<RT>.Forget(left.Guild, left.User)
+        from __ in GuildLogs<RT>.Post(GuildLogMessage.Embed(left.Guild, GuildLogType.UserLeft, at,
+            UserLogEmbeds.Left(left, at)))
+        select unit;
+}

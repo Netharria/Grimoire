@@ -47,7 +47,7 @@ public static class DapperTypeHandlers
         AddWithOption(new Int64Handler<PositiveXpAmount>(amount => amount.Value, PositiveXpAmount.FromDatabase));
         AddWithOption(new Int64Handler<NegativeXpAmount>(amount => amount.Value, NegativeXpAmount.FromDatabase));
 
-        AddWithOption(new TextHandler<Nickname>(value => value.Value, Nickname.FromDatabase));
+        AddWithOption(new TextHandler<DisplayName>(value => value.Value, DisplayName.FromDatabase));
         AddWithOption(new TextHandler<Username>(value => value.Value, Username.Create));
         AddWithOption(new TextHandler<ModerationReason>(value => value.Value, ModerationReason.FromDatabase));
         AddWithOption(new TextHandler<MessageContent>(value => value.Content, MessageContent.FromDatabase));

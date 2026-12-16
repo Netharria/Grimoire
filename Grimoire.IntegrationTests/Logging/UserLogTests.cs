@@ -37,6 +37,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.UserLog, true);
+        await this._bot.SettleAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -99,7 +100,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.MemberJoins(this.Guild.User1);
 
         var embed = await this.WaitForLogAsync("User Joined");
-        Field(embed, "Name").ShouldBe(this.Guild.User1.MemberMention);
+        Field(embed, "Name").ShouldBe(this.Guild.User1.Mention);
         Field(embed, "Invite Used").ShouldBe("Unknown Invite");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -112,7 +113,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.MemberLeaves(this.Guild.Moderator);
 
         var embed = await this.WaitForLogAsync("User Left");
-        Field(embed, "Name").ShouldBe(this.Guild.Moderator.MemberMention);
+        Field(embed, "Name").ShouldBe(this.Guild.Moderator.Mention);
         Field(embed, "Roles[1]").ShouldBe($"<@&{this.Guild.ModeratorRoleId}>");
     }
 
@@ -120,12 +121,12 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task NicknameChange_IsRecorded_AndLogged()
     {
+        await this.SetNicknameAsync(this.Guild.User1, "first");
         await this.PointUserLogsAtModLogAsync();
-        await this.SeedNicknameAsync(this.Guild.User1, "first");
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "second");
 
-        var embed = await this.WaitForLogAsync("Nickname Updated");
+        var embed = await this.WaitForLogAsync("Display Name Updated");
         Field(embed, "Before").ShouldBe("first");
         Field(embed, "After").ShouldBe("second");
         await using var dbContext = database.CreateDbContext();
@@ -142,7 +143,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.UpdateProfile(this.Guild.User1, nickname: "newnick");
 
-        Field(await this.WaitForLogAsync("Nickname Updated"), "After").ShouldBe("newnick");
+        Field(await this.WaitForLogAsync("Display Name Updated"), "After").ShouldBe("newnick");
     }
 
     [Fact]
@@ -221,16 +222,20 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(1);
     }
 
-    /// <summary>With no stored avatar yet, there is nothing to say it changed from.</summary>
+    /// <summary>A first join stores the avatar without an avatar log.</summary>
     [Fact]
-    public async Task AnAvatarUpdate_WithNoStoredAvatar_IsNotLogged()
+    public async Task AFirstJoin_StoresTheAvatar_WithoutAnAvatarLog()
     {
         await this.PointUserLogsAtModLogAsync();
+        this._bot.MemberLeaves(this.Guild.User1);
+        await this._bot.SettleAsync();
         await this.ForgetHistoryAsync(this.Guild.User1);
 
-        this._bot.UpdateProfile(this.Guild.User1, avatarHash: "0123456789abcdef0123456789abcdef");
+        this._bot.MemberJoins(this.Guild.User1);
 
+        await this.WaitForLogAsync("User Joined");
         (await this._bot.SentAfterSettlingAsync(this.IsLog("Avatar Updated"))).ShouldBeFalse();
+        (await this.AvatarsOfAsync(this.Guild.User1)).ShouldHaveSingleItem();
     }
 
     /// <summary>Roles past a field's 1,024 characters (about 45) are split across fields, and the leave is still logged.</summary>
@@ -289,21 +294,18 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
         => (await this.Settings.GetLogChannelSetting(logType, this.GuildId)).ShouldSucceed().ToNullable()?.Value;
 
-    /// <summary>
-    ///     Stands in for a member who had a nickname when the bot started. The fake members start without one, and the
-    ///     row is stamped just after the startup sync's empty-nickname row so it reads as the newest.
-    /// </summary>
-    private async Task SeedNicknameAsync(FakeUser user, string nickname)
+    /// <summary>Gives the member a nickname through Discord, and waits until it is stored.</summary>
+    private async Task SetNicknameAsync(FakeUser user, string nickname)
     {
-        await using var seed = database.CreateDbContext();
-        seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
+        this._bot.UpdateProfile(user, nickname: nickname);
+        await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            UserId = new UserId(user.Id),
-            GuildId = this.GuildId,
-            DisplayName = Nickname.Create(nickname).ShouldSucceed(),
-            Timestamp = DateTimeOffset.UtcNow.AddSeconds(1)
-        });
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await using var dbContext = database.CreateDbContext();
+            return await dbContext.ServerDisplayNameHistory.AsNoTracking()
+                .Where(row => row.UserId == new UserId(user.Id) && row.GuildId == this.GuildId)
+                .OrderByDescending(row => row.Timestamp).Select(row => row.DisplayName).FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+        }, name => name.HasValue && name.Value.Value == nickname);
+        await this._bot.SettleAsync();
     }
 
     private async Task ForgetHistoryAsync(FakeUser user)

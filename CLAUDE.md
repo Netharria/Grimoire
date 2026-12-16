@@ -109,6 +109,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   where it stands (active, lapsed, pardoned) comes only from `SinStanding.Of` (DD-1, spec 3.6), never from SQL; whether
   a logged message is live or deleted, and its text, come only from `MessageState.Of` over its history (DD-3, spec
   3.10). A
+  member's history (usernames, display names, avatars) is written only through `UserLogSql.Record`/`RecordMany`,
+  which add a row only when it differs from the newest, and compared against `KnownProfiles<RT>` (what was last
+  recorded), never DSharpPlus's before values; avatars compare by `AvatarKey`, never by URL (spec 3.11). A
   write that must find its parent row selects it `FOR KEY SHARE` in a CTE and reports whether it was found. An outbox item's retries (mutes since spec 3.4: `Attempts`,
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,

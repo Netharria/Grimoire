@@ -1365,16 +1365,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - The SQL form of `GetCustomCommand.IsUserAuthorized` exists so the policy in `spec-custom-command-role-policy.md` can
   filter before paging.
 
-#### `UserDatabaseQueryHelpers` (`Grimoire/DatabaseQueryHelpers/UserDatabaseQueryHelpers.cs`)
-
-- The latest-username helper falls back to the mention because users who left before username history was kept have
-  no stored name (KI-33), and an empty name can't go in an embed field.
-
-#### `DiscordMemberExtensions` (`Grimoire/Extensions/DiscordMemberExtensions.cs`)
-
-- Avatars are stored per guild, and every writer stores the guild-shown form, so comparing stored avatars finds only
-  real changes.
-
 #### `DiscordEmojiExtensions` (`Grimoire/Extensions/DiscordEmojiExtensions.cs`)
 
 - DSharpPlus gives standard Unicode emoji an id of 0; every custom emoji has a real id.
@@ -1646,16 +1636,36 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### User logging (`Grimoire/Features/Logging/UserLogging/`)
 
-- `GuildMemberAddedEvent`: without Manage Server the invites can't be listed, so the join is logged with no invite.
-- `GuildMemberRemovedEvent`: about 45 role mentions pass a field's 1,024 characters, so roles are split across fields.
+- A profile is compared against what Grimoire recorded, never DSharpPlus's before values, which equal the new ones on
+  the pinned nightly (DSP-1).
+- `KnownProfiles` holds each member's values as last recorded, so a member update that changes nothing (roles, most
+  updates) costs no query (Q17d). An entry is moved only after its write commits, by a compare-and-set `Claim`: of two
+  events carrying the same change, only the one whose claim succeeds posts, so a change is logged once per guild
+  (KI-68). A failed write leaves the old entry, so the next update logs the change.
+- `Fill` adds only missing entries: the sync's members are a snapshot taken before it runs, and an update that arrived
+  meanwhile is newer. `GuildDeleted` forgets a guild's entries, so a guild the bot comes back to is filled afresh.
+- The startup sync reads each guild's members from DSharpPlus's cache (OQ-6): the guild download the event announces
+  has just filled it, and a REST listing costs a request per thousand members per guild at every start.
+- `UserLogSql.Record` writes a row only when it differs from the newest one (`IS DISTINCT FROM`), under a per-user
+  `pg_advisory_xact_lock` keyed by the user id as a `bigint`, so two guilds' events for one username change write one
+  row. Nothing else takes advisory locks keyed by a user id. The sync's `RecordMany` takes no lock: an update in the
+  seconds of a startup sync can, rarely, write the same value twice, which only repeats a history row.
+- Avatars compare by `AvatarKey`, the image's hash (a user's or a server's) or the default avatar's number, never by
+  URL: `main` stored `?size=128` URLs and this code stores DSharpPlus's `?size=1024` ones, for the same image (KI-118).
+  A URL with no key (not Discord's CDN) is replaced quietly. The stored URLs aren't rewritten (OQ-5).
+- `DisplayName` replaces `Nickname`: the row holds what the member shows in the server (nickname, else global name,
+  else username, TD-9), so a global name change of a member without a nickname is a display name change. A `null` row
+  was written by `main` for "no nickname"; it's brought up to date quietly, or, with a nickname now, logged from
+  `None`.
+- Names compare ordinally, so a change of case is a change (Q17b).
+- History is recorded whatever the User Log settings (TD-8); only the posts are gated, and the avatar log downloads the
+  new avatar only when it will be posted (LOG-2).
+- About 45 role mentions pass a field's 1,024 characters, so a leave's roles are split across fields.
+- `InviteUsed.CannotSee` says the bot needs Manage Server, rather than showing an unknown invite, even with a vanity
+  URL (KI-67). `LiveInviteIO` is a bridge over `IInviteService` until 3.19; it answers any failure with `Unknown`, so
+  the join is still logged.
 - `InviteService`: when an invite reaches its max uses, an `InviteDelete` event may have removed it first. It's gone
   either way, so the delete's result is ignored.
-- `UpdatedUsernameEvent`, `UpdatedAvatarEvent`: no stored row yet means `MemberAdded` hasn't stored the first one, and
-  there is nothing to compare against.
-- `UpdatedNicknameEvent`: a row with no nickname is a member without one; only a missing row means there's no history
-  yet.
-- `UpdatedAvatarEvent`: the history is kept either way, but the log downloads the new avatar to re-upload it, so it's
-  built only when someone will see it (LOG-2).
 
 ### Shared: user info, attributes, alerts, gateway
 
@@ -1984,11 +1994,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `DiscordStartService` (`Grimoire/Utilities/DiscordStartService.cs`)
 
 - Migrations are applied as one chain for both schemas (spec 2.0).
-
-#### `DiscordImageEmbedService` (`Grimoire/Utilities/DiscordImageEmbedService.cs`)
-
-- A bridge for the unported avatar log, over `IAttachmentIO` and `AttachmentEmbeds`, so there's one implementation
-  of the layout until 3.11 removes it.
 
 #### `Attachments`, `AttachmentEmbeds` (`Grimoire/Features/Shared/Attachments/Attachments.cs`)
 
@@ -3680,9 +3685,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   schemas through the one migration chain (spec 2.0). Integration tests run the whole bot, which also reads guild
   settings, so the settings schema must exist before Respawn takes its table snapshot, or the settings tables would
   never be reset between tests.
-- `GrimoireCoreFactory.AgeUsernamesAsync` replaces 2.5-second waits. `UpdatedUsernameEvent` takes the "before"
-  username from the newest row older than two seconds by the wall clock (`DateTime.UtcNow`, not a `TimeProvider`), so
-  a test that changes a username right after startup first moves the rows the startup sync wrote back a minute.
+- `GrimoireCoreFactory.AgeUsernamesAsync` moves the startup sync's username rows back a minute, so a test's newer
+  rows sort after them.
 - Respawn ignores `__EFMigrationsHistory`: the bot checks for pending migrations at startup, and wiping the history
   would make it re-run them.
 
@@ -3749,7 +3753,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - `unregisteredCommands` exists so the logic of command classes production forgot to register can still be tested.
   Each use should cite the known issue that tracks the missing registration.
 - `GrimoireTestBot.StartAsync` configuration: a test can pass its own connection string, such as an empty database
-  for the startup tests. `validImageExtensions` is read by `DiscordImageEmbedService`, which the user-log handlers
+  for the startup tests. `validImageExtensions` is read by `Attachments`, which the logs
   need; it has the same value as `appsettings.json`.
 - The shared container's `NpgsqlDataSource` is registered as an instance, so disposing one test host leaves the pool
   open for the next.

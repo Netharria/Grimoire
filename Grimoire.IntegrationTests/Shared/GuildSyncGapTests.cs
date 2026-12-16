@@ -100,7 +100,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             dbContext.UsernameHistory.Add(new UsernameHistory { UserId = user, Username = Username.Create("oldname"), Timestamp = earlier });
             dbContext.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
             {
-                UserId = user, GuildId = guild, DisplayName = Nickname.Create("oldnick").ShouldSucceed(), Timestamp = earlier
+                UserId = user, GuildId = guild, DisplayName = DisplayName.FromDiscord("oldnick"), Timestamp = earlier
             });
             dbContext.Avatars.Add(new Avatar
             {
@@ -119,11 +119,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
                                                                         .EndsWith("Updated", StringComparison.Ordinal) == true)).ShouldBeFalse("the startup sync is silent");
     }
 
-    /// <summary>
-    ///     A member of two guilds whose username isn't stored should get one row. The second guild's
-    ///     lookup can't see the first guild's unsaved row.
-    /// </summary>
-    [Fact(Skip = "Fails: the startup sync adds a UsernameHistory row per guild for a member of both. KI-97")]
+    /// <summary>A member of two guilds whose username isn't stored gets one row at startup.</summary>
+    [Fact]
     public async Task GLD04_AMemberOfTwoGuilds_GetsOneUsernameRowAtStartup()
     {
         await this.StartAsync(secondGuild: true);
@@ -144,7 +141,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{this.A.Id}/invites");
         this.Leave(this.A, this.A.User1);
         this.Join(this.A, this.A.User1);
-        Field(await this.WaitForJoinLogAsync(this.A, this.A.User1), "Invite Used").ShouldBe("Unknown Invite");
+        Field(await this.WaitForJoinLogAsync(this.A, this.A.User1), "Invite Used").ShouldBe(CannotSeeInvites);
         this.Leave(this.B, this.B.User1);
         this.Join(this.B, this.B.User1);
         Field(await this.WaitForJoinLogAsync(this.B, this.B.User1), "Invite Used").ShouldBe("Unknown Invite");
@@ -214,7 +211,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
     /// <summary>
     ///     Re-adding the bot without Manage Server raises no error, stores the history, and joins there show
-    ///     "Unknown Invite".
+    ///     that it needs Manage Server to see invites.
     /// </summary>
     [Fact]
     public async Task GLD22_ReaddingTheBotWithoutManageServer_SyncsTheGuild_WithNoInvites()
@@ -232,7 +229,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await this.WaitForHistoryAsync(this.B);
         this.Leave(this.B, this.B.User1);
         this.Join(this.B, this.B.User1, invite);
-        Field(await this.WaitForJoinLogAsync(this.B, this.B.User1), "Invite Used").ShouldBe("Unknown Invite");
+        Field(await this.WaitForJoinLogAsync(this.B, this.B.User1), "Invite Used").ShouldBe(CannotSeeInvites);
         this.InviteRequests(this.B).ShouldBe(inviteRequestsBefore);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -415,9 +412,11 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Username Updated")).ShouldBeFalse();
     }
 
-    /// <summary>A member who had a nickname loses it by leaving, so the rejoin stores a row with none.</summary>
+    /// <summary>
+    ///     A member who had a nickname loses it by leaving; the rejoin stores the name they show instead, quietly.
+    /// </summary>
     [Fact]
-    public async Task GLD63_ARejoinAfterLosingANickname_StoresARowWithNoNickname()
+    public async Task GLD63_ARejoinAfterLosingANickname_StoresTheNameShownInstead()
     {
         await this.StartAsync();
         await using (var seed = this._database.CreateDbContext())
@@ -426,7 +425,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
             {
                 UserId = new UserId(this.A.User1.Id), GuildId = new GuildId(this.A.Id),
-                DisplayName = Nickname.Create("One").ShouldSucceed(), Timestamp = DateTimeOffset.UtcNow.AddMinutes(-1)
+                DisplayName = DisplayName.FromDiscord("One"), Timestamp = DateTimeOffset.UtcNow.AddMinutes(-1)
             });
             await seed.SaveChangesAsync(Token);
         }
@@ -434,9 +433,39 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this.Leave(this.A, this.A.User1);
         this.Join(this.A, this.A.User1);
 
-        var newest = await GrimoireTestBot.EventuallyAsync(this.NewestNicknameOfUser1Async, row => row is { DisplayName: null },
-            TimeSpan.FromSeconds(5));
-        newest.ShouldNotBeNull().DisplayName.ShouldBeNull();
+        var newest = await GrimoireTestBot.EventuallyAsync(this.NewestNicknameOfUser1Async,
+            row => row?.DisplayName?.Value == this.A.User1.Username, TimeSpan.FromSeconds(5));
+        newest.ShouldNotBeNull();
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Display Name Updated")).ShouldBeFalse();
+    }
+
+    /// <summary>
+    ///     An avatar stored at another size is the same avatar: the startup sync stores no new row, and a later role
+    ///     change logs no avatar update.
+    /// </summary>
+    [Fact]
+    public async Task KI118_AnAvatarStoredAtAnotherSize_IsNotAChange()
+    {
+        var user = new FakeGuild().User1;
+        await using (var seed = this._database.CreateDbContext())
+        {
+            seed.Avatars.Add(new Avatar
+            {
+                UserId = new UserId(user.Id), GuildId = new GuildId(new FakeGuild().Id),
+                FileName = AvatarFileName.Create(
+                    $"https://cdn.discordapp.com/embed/avatars/{(user.Id >> 22) % 6}.png?size=128"),
+                Timestamp = DateTimeOffset.UtcNow.AddDays(-1)
+            });
+            await seed.SaveChangesAsync(Token);
+        }
+
+        await this.StartAsync();
+        this._bot.SetRolesByHand(this.A.User1, this.A.KickerRoleId);
+
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated")).ShouldBeFalse();
+        (await this.RowCountsOfAsync(this.A.User1)).Avatars.ShouldBe(1);
     }
 
     /// <summary>Fails <c>GET guilds/{id}/invites</c> for one guild, before the fake REST is reached.</summary>
@@ -528,7 +557,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
                                                                 && request.Path == $"channels/{guild.ModLog.Id}/messages"
                                                                 && request.Json?["embeds"]?[0] is { } embed
                                                                 && embed["author"]?["name"]?.GetValue<string>() == "User Joined"
-                                                                && FieldOrNull(embed, "Name") == user.MemberMention))
+                                                                && FieldOrNull(embed, "Name") == user.Mention))
             .Json!["embeds"]![0]!;
 
     private async Task ForgetHistoryAsync(FakeGuild guild)
@@ -543,6 +572,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await using var dbContext = this._database.CreateDbContext();
         return await dbContext.ServerDisplayNameHistory.CountAsync(row => row.GuildId == new GuildId(guild.Id), Token);
     }
+
+    private const string CannotSeeInvites = "Unknown (I need Manage Server to see invites)";
 
     private async Task<ServerDisplayNameHistory?> NewestNicknameOfUser1Async()
     {

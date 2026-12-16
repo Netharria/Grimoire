@@ -10,44 +10,31 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 /// <summary>
-///     A member's name on a server over time. It records nicknames; a <c>null</c> means the nickname was cleared.
+///     A member's display name on a server over time. A <c>null</c> means the member had no nickname.
 /// </summary>
 [UsedImplicitly]
 public sealed record ServerDisplayNameHistory
 {
-    public required Nickname? DisplayName { get; init; }
+    public required DisplayName? DisplayName { get; init; }
     public required DateTimeOffset Timestamp { get; init; }
     public required UserId UserId { get; init; }
     public required GuildId GuildId { get; init; }
 }
 
-public readonly record struct Nickname
+/// <summary>A member's name as the server shows it: their nickname, else their global name, else their username.</summary>
+public readonly record struct DisplayName
 {
-    private Nickname(string value)
+    private DisplayName(string value)
     {
         Value = value;
     }
 
     public string Value { get; }
 
-    internal static Nickname FromDatabase(string value) => new(value);
+    internal static DisplayName FromDatabase(string value) => new(value);
 
-    public static Validation<Error, Nickname> Create(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return new Invalid("Nickname cannot be empty.");
-        var trimmed = value.Trim();
-        return trimmed.Length > 32
-            ? new Invalid("Nickname cannot exceed 32 characters.")
-            : Success<Error, Nickname>(new Nickname(trimmed));
-    }
-
-    public static Nickname? CreateIfNotEmpty(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : new Nickname(value.Trim());
-
-    [Pure]
-    public bool Equals(Nickname other, StringComparison comparison)
-        => string.Equals(Value, other.Value, comparison);
+    /// <summary>The value Discord sent, trimmed.</summary>
+    public static DisplayName FromDiscord(string value) => new(value.Trim());
 
     public override string ToString() => Value;
 }

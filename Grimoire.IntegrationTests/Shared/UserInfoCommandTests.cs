@@ -49,7 +49,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("User info for user1");
         embed["thumbnail"]!["url"]!.GetValue<string>().ShouldNotBeNullOrEmpty();
-        FieldNames(embed).ShouldBe(["Joined On", "Usernames", "Nicknames", "Level", "Can Gain Xp", "Earned Rewards", "Warns", "Mutes", "Bans"]);
+        FieldNames(embed).ShouldBe(["Joined On", "Usernames", "Display Names", "Level", "Can Gain Xp", "Earned Rewards", "Warns", "Mutes", "Bans"]);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -80,7 +80,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
                 {
                     UserId = userId,
                     GuildId = this.GuildId,
-                    DisplayName = Nickname.Create($"nick-{name}").ShouldSucceed(),
+                    DisplayName = DisplayName.FromDiscord($"nick-{name}"),
                     Timestamp = start.AddMinutes(minutes)
                 });
             }
@@ -98,7 +98,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         var embed = await this.UserInfoAsync(this.Guild.User1);
 
         Field(embed, "Usernames").ShouldBe("fourth\nthird\nsecond");
-        Field(embed, "Nicknames").ShouldBe("nick-fourth\nnick-third\nnick-second");
+        Field(embed, "Display Names").ShouldBe("nick-fourth\nnick-third\nnick-second");
     }
 
     /// <summary>A user with no history at all, who has never been in the server.</summary>
@@ -203,7 +203,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
             await this._bot.SetModuleAsync(other, false);
         await this._bot.SetModuleAsync(Module.UserLog, true);
 
-        FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", "Usernames", "Nicknames"]);
+        FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", "Usernames", "Display Names"]);
     }
 
     [Fact]

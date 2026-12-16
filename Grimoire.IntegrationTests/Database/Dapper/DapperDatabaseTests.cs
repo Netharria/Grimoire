@@ -109,7 +109,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         text.ShouldNotContain("Seq Scan");
     }
 
-    private sealed record TextRow(ModerationReason Reason, SinType Type, ReactionEmoji Emoji, Option<Nickname> Nickname);
+    private sealed record TextRow(ModerationReason Reason, SinType Type, ReactionEmoji Emoji, Option<DisplayName> Nickname);
 
     [Fact]
     public async Task TextValues_AndEnumsAsText_RoundTrip()
@@ -124,7 +124,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
                 new
                 {
                     Reason = ModerationReason.FromDatabase("spam"), Type = SinType.Mute.ToString(), Emoji = emoji,
-                    Nickname = Option<Nickname>.None
+                    Nickname = Option<DisplayName>.None
                 }))
             from row in session.QuerySingle<TextRow>(Sql.Read("Test.SelectText", "SELECT * FROM text_values"))
             select row), Token);

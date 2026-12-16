@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Shared.Attachments;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
@@ -62,6 +63,8 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<ISpamTrackerIO, LiveSpamTrackerIO>()
                 .AddSingleton<IDeleteClaimIO, LiveDeleteClaimIO>()
                 .AddSingleton<IAttachmentIO, LiveAttachmentIO>()
+                .AddSingleton<IKnownProfilesIO, LiveKnownProfilesIO>()
+                .AddSingleton<IInviteIO, LiveInviteIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -78,7 +81,9 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IBotDeletionIO>(),
                     provider.GetRequiredService<ISpamTrackerIO>(),
                     provider.GetRequiredService<IDeleteClaimIO>(),
-                    provider.GetRequiredService<IAttachmentIO>()))
+                    provider.GetRequiredService<IAttachmentIO>(),
+                    provider.GetRequiredService<IKnownProfilesIO>(),
+                    provider.GetRequiredService<IInviteIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }
