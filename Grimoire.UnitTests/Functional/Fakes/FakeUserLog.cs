@@ -46,6 +46,6 @@ public sealed class FakeInvites(Journal journal) : IInviteIO
         IO.lift(() =>
         {
             journal.Add("invites Used");
-            return this.Answer;
+            return Answer;
         });
 }

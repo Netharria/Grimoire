@@ -30,7 +30,7 @@ public abstract record CustomCommand
         {
             CreatedAt = createdAt,
             ModeratorId = moderatorId,
-            Roles = [.. this.Roles.Select(role => role with { CreatedAt = createdAt, CustomCommand = null })]
+            Roles = [.. Roles.Select(role => role with { CreatedAt = createdAt, CustomCommand = null })]
         };
 
     /// <summary>

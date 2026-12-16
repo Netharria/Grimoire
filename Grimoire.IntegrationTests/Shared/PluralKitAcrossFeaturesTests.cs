@@ -8,9 +8,9 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Grimoire.Settings.Domain.Documents;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -24,23 +24,27 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Serial)]
 public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private readonly FakePluralKit _pluralKit = new();
-    private readonly FakeUser _webhook = new(1_100_000_000_000_006_001, "Alice", IsBot: true);
+    private readonly FakeUser _webhook = new(1_100_000_000_000_006_001, "Alice", true);
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
     private FakeChannel Channel => this._bot.Guild.General;
     private FakeUser Pk => this._bot.Guild.User1;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
-    private ModeratorId Owner => new(this.Guild.Owner.Id);
+    private GuildId GuildId => new(Guild.Id);
+    private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private Func<RecordedRequest, bool> IsDeleteLog
+        => request => this._bot.IsModLogPost(request)
+                      && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                          .StartsWith("Message deleted", StringComparison.Ordinal) == true;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.StartAsync(new Dictionary<string, string?> { ["pluralkitToken"] = "fake-token" });
+        await StartAsync(new Dictionary<string, string?> { ["pluralkitToken"] = "fake-token" });
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -56,8 +60,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        (await this.Settings.SetLogChannelSetting(GuildLogType.MessageDeleted, this.GuildId, this.Owner,
-            new ChannelId(this.Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId, Owner,
+            new ChannelId(Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
     }
 
     /// <summary>
@@ -67,16 +71,15 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     [Fact]
     public async Task WithoutAnApiEndpoint_AQuickDelete_IsStillLogged()
     {
-        await this.StartAsync(new Dictionary<string, string?>
+        await StartAsync(new Dictionary<string, string?>
         {
-            ["pluralkitToken"] = "fake-token",
-            ["pluralkitApiEndpoint"] = ""
+            ["pluralkitToken"] = "fake-token", ["pluralkitApiEndpoint"] = ""
         });
-        var messageId = await this.SendLoggedAsync(this.Pk, "plain");
+        var messageId = await SendLoggedAsync(Pk, "plain");
 
-        this._bot.DeleteMessage(messageId, this.Channel);
+        this._bot.DeleteMessage(messageId, Channel);
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(this.IsDeleteLog, TimeSpan.FromSeconds(5))).ShouldBeTrue();
+        (await this._bot.Rest.ReceivesRequestWithinAsync(IsDeleteLog, TimeSpan.FromSeconds(5))).ShouldBeTrue();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.MessageHistory.OfType<MessageDeletedEntry>().AnyAsync(Token)).ShouldBeTrue();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -89,16 +92,17 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     [Fact]
     public async Task DeletingAnOldProxy_UsesTheStoredLink_WithoutALookup()
     {
-        var original = await this.SendLoggedAsync(this.Pk, "a:hello");
-        var proxy = await this.SendOldProxyAsync("hello", DateTimeOffset.UtcNow.AddMinutes(-2));
-        this._pluralKit.AddProxy(original, proxy, this.Pk, this.Guild, "abcde", "fghij");
-        this._bot.DeleteMessage(original, this.Channel);
-        await GrimoireTestBot.EventuallyAsync(this.LinkCountAsync, count => count > 0);
+        var original = await SendLoggedAsync(Pk, "a:hello");
+        var proxy = await SendOldProxyAsync("hello", DateTimeOffset.UtcNow.AddMinutes(-2));
+        this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
+        this._bot.DeleteMessage(original, Channel);
+        await GrimoireTestBot.EventuallyAsync(LinkCountAsync, count => count > 0);
 
-        this._bot.DeleteMessage(proxy, this.Channel);
+        this._bot.DeleteMessage(proxy, Channel);
 
-        var embed = await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{this.Channel.Name}");
-        Field(embed, "Original Author").ShouldBe(this.Pk.Mention);
+        var embed = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}");
+        Field(embed, "Original Author").ShouldBe(Pk.Mention);
         Field(embed, "System Id").ShouldBe("abcde");
         Field(embed, "Member Id").ShouldBe("fghij");
         this._pluralKit.Lookups.ShouldNotContain($"messages/{proxy}");
@@ -115,28 +119,28 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     {
         var pairs = new List<(ulong Original, ulong Proxy)>();
         for (var i = 0; i < 5; i++)
-            pairs.Add(await this.ProxyAsync($"hello {i}"));
+            pairs.Add(await ProxyAsync($"hello {i}"));
 
         foreach (var (original, _) in pairs)
-            this._bot.DeleteMessage(original, this.Channel);
+            this._bot.DeleteMessage(original, Channel);
 
-        (await GrimoireTestBot.EventuallyAsync(this.LinkCountAsync, count => count >= pairs.Count)).ShouldBe(pairs.Count);
-        (await this._bot.SentAfterSettlingAsync(this.IsDeleteLog)).ShouldBeFalse();
+        (await GrimoireTestBot.EventuallyAsync(LinkCountAsync, count => count >= pairs.Count)).ShouldBe(pairs.Count);
+        (await this._bot.SentAfterSettlingAsync(IsDeleteLog)).ShouldBeFalse();
     }
 
     /// <summary>In a channel the message log never logs, neither message is saved and PluralKit isn't asked.</summary>
     [Fact]
     public async Task InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked()
     {
-        (await this.Settings.SetChannelLogOverride(new ChannelId(this.Channel.Id), this.GuildId, this.Owner,
+        (await Settings.SetChannelLogOverride(new ChannelId(Channel.Id), GuildId, Owner,
             MessageLogOverrideOption.NeverLog, Token)).ShouldBeSetOrUnchanged();
-        var original = this._bot.SendMessage(this.Pk, this.Channel, "a:hello");
-        var proxy = this._bot.SendMessage(this._webhook, this.Channel, "hello");
-        this._pluralKit.AddProxy(original, proxy, this.Pk, this.Guild, "abcde", "fghij");
+        var original = this._bot.SendMessage(Pk, Channel, "a:hello");
+        var proxy = this._bot.SendMessage(this._webhook, Channel, "hello");
+        this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
 
-        this._bot.DeleteMessage(original, this.Channel);
+        this._bot.DeleteMessage(original, Channel);
 
-        (await this._bot.SentAfterSettlingAsync(this.IsDeleteLog)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(IsDeleteLog)).ShouldBeFalse();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Messages.AnyAsync(Token)).ShouldBeFalse();
         this._pluralKit.Lookups.ShouldBeEmpty();
@@ -151,12 +155,12 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
 
-        await this.ProxyAsync("hello");
-        (await this.WaitForXpAsync(this.Pk, 1)).Count.ShouldBe(1);
-        await this.ProxyAsync("hello again");
+        await ProxyAsync("hello");
+        (await WaitForXpAsync(Pk, 1)).Count.ShouldBe(1);
+        await ProxyAsync("hello again");
 
-        (await this._bot.AfterSettlingAsync(() => this.XpAsync(this.Pk))).Count.ShouldBe(1);
-        (await this.XpAsync(this._webhook)).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => XpAsync(Pk))).Count.ShouldBe(1);
+        (await XpAsync(this._webhook)).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -165,17 +169,18 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     public async Task LevellingUpThroughProxies_RewardsTheMember()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await this.Settings.SetLogChannelSetting(GuildLogType.Leveling, this.GuildId, this.Owner,
-            new ChannelId(this.Guild.LevelLog.Id), Token)).ShouldBeSetOrUnchanged();
-        (await this.Settings.SetLevelingSettings(this.GuildId, this.Owner, LevelSettings.Amount, 15, Token)).ShouldBeSaved();
-        (await this.Settings.SetRewardAsync(this.GuildId, this.Owner, new RewardEntry(new RoleId(this.Guild.KickerRoleId), 2, null), Token)).ShouldSucceed();
+        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
+            new ChannelId(Guild.LevelLog.Id), Token)).ShouldBeSetOrUnchanged();
+        (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.Amount, 15, Token)).ShouldBeSaved();
+        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), 2, null), Token))
+            .ShouldSucceed();
 
-        await this.ProxyAsync("level me");
+        await ProxyAsync("level me");
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Pk.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
-        this.Guild.GetMember(this.Pk).RoleIds.ShouldContain(this.Guild.KickerRoleId);
-        (await this._bot.AfterSettlingAsync(() => this.XpAsync(this._webhook))).ShouldBeEmpty();
+                                                       == $"{Pk.MemberMention} has earned <@&{Guild.KickerRoleId}>");
+        Guild.GetMember(Pk).RoleIds.ShouldContain(Guild.KickerRoleId);
+        (await this._bot.AfterSettlingAsync(() => XpAsync(this._webhook))).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -187,29 +192,31 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await this.Settings.SetMuteRole(this.GuildId, this.Owner, new RoleId(muteRoleId), Token)).ShouldBeSaved();
+        (await Settings.SetMuteRole(GuildId, Owner, new RoleId(muteRoleId), Token)).ShouldBeSaved();
         var proxies = new List<ulong>();
         this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+",
             _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message"));
 
         for (var i = 0; i < 6; i++)
         {
-            var original = this._bot.SendMessage(this.Pk, this.Channel, "a:buy cheap gold now");
-            var proxy = this._bot.SendMessage(this._webhook, this.Channel, "buy cheap gold now");
-            this._pluralKit.AddProxy(original, proxy, this.Pk, this.Guild, "abcde", "fghij");
+            var original = this._bot.SendMessage(Pk, Channel, "a:buy cheap gold now");
+            var proxy = this._bot.SendMessage(this._webhook, Channel, "buy cheap gold now");
+            this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
             proxies.Add(proxy);
             await Task.Delay(TimeSpan.FromMilliseconds(30), Token);
         }
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path.EndsWith($"/members/{this.Pk.Id}/roles/{muteRoleId}", StringComparison.Ordinal));
+                                                            && request.Path.EndsWith(
+                                                                $"/members/{Pk.Id}/roles/{muteRoleId}",
+                                                                StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
         await this._bot.SettleAsync();
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.ToListAsync(Token)).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(this.Pk.Id));
+        (await dbContext.Sins.ToListAsync(Token)).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(Pk.Id));
         this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Delete)
             .Select(request => request.Path)
-            .ShouldNotContain(path => proxies.Any(proxy => path == $"channels/{this.Channel.Id}/messages/{proxy}"));
+            .ShouldNotContain(path => proxies.Any(proxy => path == $"channels/{Channel.Id}/messages/{proxy}"));
     }
 
     /// <summary>
@@ -222,33 +229,34 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     public async Task AProxiedTrigger_RunsOnlyFromTheOriginal(string original, int expectedPosts)
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("learn",
+        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
             SlashOption.String("name", "hello"), SlashOption.String("content", "Hello there!")));
 
-        this._bot.SendMessage(this.Pk, this.Channel, original);
-        this._bot.SendMessage(this._webhook, this.Channel, "!hello");
+        this._bot.SendMessage(Pk, Channel, original);
+        this._bot.SendMessage(this._webhook, Channel, "!hello");
 
         if (expectedPosts > 0)
-            await this._bot.Rest.WaitForRequestAsync(this.IsPostInChannel);
+            await this._bot.Rest.WaitForRequestAsync(IsPostInChannel);
         await this._bot.SettleAsync();
-        this._bot.Rest.Requests.Count(this.IsPostInChannel).ShouldBe(expectedPosts);
+        this._bot.Rest.Requests.Count(IsPostInChannel).ShouldBe(expectedPosts);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use => use.UserId.Value)
-            .ShouldBe(Enumerable.Repeat(this.Pk.Id, expectedPosts));
+            .ShouldBe(Enumerable.Repeat(Pk.Id, expectedPosts));
     }
 
     /// <summary>In a locked thread, the lock deletes <c>pk</c>'s original.</summary>
     [Fact]
     public async Task InALockedThread_TheOriginalIsDeleted()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        var original = this._bot.SendMessage(this.Pk, thread, "a:can I still post?");
+        var original = this._bot.SendMessage(Pk, thread, "a:can I still post?");
         this._bot.SendMessage(this._webhook, thread, "can I still post?");
 
         (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                             && request.Path == $"channels/{thread.Id}/messages/{original}"))
+                                                             && request.Path ==
+                                                             $"channels/{thread.Id}/messages/{original}"))
             .AuditLogReason.ShouldBe("Thread is locked.");
     }
 
@@ -258,69 +266,73 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     [Fact]
     public async Task InALockedThread_TheProxyIsDeletedToo()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        this._bot.SendMessage(this.Pk, thread, "a:can I still post?");
+        this._bot.SendMessage(Pk, thread, "a:can I still post?");
         var proxy = this._bot.SendMessage(this._webhook, thread, "can I still post?");
 
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Delete
-            && request.Path == $"channels/{thread.Id}/messages/{proxy}")).ShouldBeTrue();
+                                                           && request.Path == $"channels/{thread.Id}/messages/{proxy}"))
+            .ShouldBeTrue();
     }
 
     /// <summary><c>/Purge User</c> on <c>pk</c> leaves the proxies, whose author is the webhook.</summary>
     [Fact]
     public async Task PurgeUser_OnTheMember_LeavesTheProxies()
     {
-        var ids = this._bot.Rest.SeedHistory(this.Channel, [.. Enumerable.Range(0, 6)
-            .Select(i => (i % 2 == 0 ? this.Pk : this._webhook, DateTimeOffset.UtcNow.AddMinutes(-60 + i)))]);
+        var ids = this._bot.Rest.SeedHistory(Channel, [
+            .. Enumerable.Range(0, 6)
+                .Select(i => (i % 2 == 0 ? Pk : this._webhook, DateTimeOffset.UtcNow.AddMinutes(-60 + i)))
+        ]);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("purge", this.Guild.Moderator,
-            SlashOption.Subcommand("user", SlashOption.User("user", this.Pk), SlashOption.Integer("count", 10)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("purge", Guild.Moderator,
+            SlashOption.Subcommand("user", SlashOption.User("user", Pk), SlashOption.Integer("count", 10)));
 
         reply.Description.ShouldBe("Purged 3 messages");
-        this._bot.Rest.HistoryIds(this.Channel).ShouldBe([ids[1], ids[3], ids[5]]);
+        this._bot.Rest.HistoryIds(Channel).ShouldBe([ids[1], ids[3], ids[5]]);
     }
 
     /// <summary>The original, then the proxy PluralKit posts in its place, both saved by the message log.</summary>
     private async Task<(ulong Original, ulong Proxy)> ProxyAsync(string content)
     {
-        var original = await this.SendLoggedAsync(this.Pk, $"a:{content}");
-        var proxy = await this.SendLoggedAsync(this._webhook, content);
-        this._pluralKit.AddProxy(original, proxy, this.Pk, this.Guild, "abcde", "fghij");
+        var original = await SendLoggedAsync(Pk, $"a:{content}");
+        var proxy = await SendLoggedAsync(this._webhook, content);
+        this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
         return (original, proxy);
     }
 
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
-        => await this.WaitUntilSavedAsync(this._bot.SendMessage(author, this.Channel, content));
+        => await WaitUntilSavedAsync(this._bot.SendMessage(author, Channel, content));
 
     /// <summary>A proxy posted at <paramref name="at" />, so its snowflake dates it then, saved by the message log.</summary>
     private async Task<ulong> SendOldProxyAsync(string content, DateTimeOffset at)
     {
         const long discordEpochMilliseconds = 1_420_070_400_000;
         var messageId = (ulong)(at.ToUnixTimeMilliseconds() - discordEpochMilliseconds) << 22;
-        this._bot.Gateway.Dispatch("MESSAGE_CREATE", new JsonObject
-        {
-            ["id"] = messageId.ToString(),
-            ["channel_id"] = this.Channel.Id.ToString(),
-            ["guild_id"] = this.Guild.Id.ToString(),
-            ["author"] = this._webhook.ToJson(),
-            ["webhook_id"] = this._webhook.Id.ToString(),
-            ["content"] = content,
-            ["timestamp"] = at.ToString("O"),
-            ["edited_timestamp"] = null,
-            ["tts"] = false,
-            ["mention_everyone"] = false,
-            ["mentions"] = new JsonArray(),
-            ["mention_roles"] = new JsonArray(),
-            ["attachments"] = new JsonArray(),
-            ["embeds"] = new JsonArray(),
-            ["components"] = new JsonArray(),
-            ["pinned"] = false,
-            ["type"] = 0,
-            ["flags"] = 0
-        });
-        return await this.WaitUntilSavedAsync(messageId);
+        this._bot.Gateway.Dispatch("MESSAGE_CREATE",
+            new JsonObject
+            {
+                ["id"] = messageId.ToString(),
+                ["channel_id"] = Channel.Id.ToString(),
+                ["guild_id"] = Guild.Id.ToString(),
+                ["author"] = this._webhook.ToJson(),
+                ["webhook_id"] = this._webhook.Id.ToString(),
+                ["content"] = content,
+                ["timestamp"] = at.ToString("O"),
+                ["edited_timestamp"] = null,
+                ["tts"] = false,
+                ["mention_everyone"] = false,
+                ["mentions"] = new JsonArray(),
+                ["mention_roles"] = new JsonArray(),
+                ["attachments"] = new JsonArray(),
+                ["embeds"] = new JsonArray(),
+                ["components"] = new JsonArray(),
+                ["pinned"] = false,
+                ["type"] = 0,
+                ["flags"] = 0
+            });
+        return await WaitUntilSavedAsync(messageId);
     }
 
     private async Task<ulong> WaitUntilSavedAsync(ulong messageId)
@@ -340,7 +352,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     }
 
     private Task<List<EarnedXp>> WaitForXpAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => this.XpAsync(user), earned => earned.Count >= count);
+        => GrimoireTestBot.EventuallyAsync(() => XpAsync(user), earned => earned.Count >= count);
 
     private async Task<List<EarnedXp>> XpAsync(FakeUser user)
     {
@@ -351,13 +363,9 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     }
 
     private bool IsPostInChannel(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{this.Channel.Id}/messages";
-
-    private Func<RecordedRequest, bool> IsDeleteLog
-        => request => this._bot.IsModLogPost(request)
-            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                                                                   .StartsWith("Message deleted", StringComparison.Ordinal) == true;
+        => request.Method == HttpMethod.Post && request.Path == $"channels/{Channel.Id}/messages";
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

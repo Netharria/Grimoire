@@ -77,7 +77,7 @@ public sealed class MigrationModelTests
             CreateTableOperation table => table.Schema,
             CreateIndexOperation index => index.Schema,
             AddForeignKeyOperation foreignKey => foreignKey.Schema,
-            _ => $"<{operation.GetType().Name}>",
+            _ => $"<{operation.GetType().Name}>"
         };
 
     private static string Describe(MigrationOperation operation)
@@ -85,12 +85,13 @@ public sealed class MigrationModelTests
         {
             CreateTableOperation table => $"CreateTable {table.Schema}.{table.Name}",
             CreateIndexOperation index => $"CreateIndex {index.Schema}.{index.Table}.{index.Name}",
-            AddForeignKeyOperation foreignKey => $"AddForeignKey {foreignKey.Schema}.{foreignKey.Table}.{foreignKey.Name}",
+            AddForeignKeyOperation foreignKey =>
+                $"AddForeignKey {foreignKey.Schema}.{foreignKey.Table}.{foreignKey.Name}",
             DropPrimaryKeyOperation key => $"DropPrimaryKey {key.Schema}.{key.Table}.{key.Name}",
             AddPrimaryKeyOperation key => $"AddPrimaryKey {key.Schema}.{key.Table}.{key.Name}",
             RenameIndexOperation index => $"RenameIndex {index.Schema}.{index.Table}.{index.Name} to {index.NewName}",
             ColumnOperation column => $"{operation.GetType().Name} {column.Schema}.{column.Table}.{column.Name}",
-            _ => $"{operation.GetType().Name} {SchemaOf(operation)}",
+            _ => $"{operation.GetType().Name} {SchemaOf(operation)}"
         };
 
     private static DbContextOptions<TContext> Options<TContext>() where TContext : DbContext

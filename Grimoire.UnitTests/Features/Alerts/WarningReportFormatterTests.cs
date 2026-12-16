@@ -80,8 +80,12 @@ public sealed class WarningReportFormatterTests
     public void Report_with_long_types_stays_within_the_limit_and_says_how_many_were_left_out()
     {
         var occurrences = Enumerable.Range(0, WarningReportFormatter.MaxEntries)
-            .Select(i => Occurrence($"UnhandledException in command handler number {i:D2} of the moderation feature", 100 - i,
-                new string('x', 1000)) with { ExceptionType = "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException" })
+            .Select(i => Occurrence($"UnhandledException in command handler number {i:D2} of the moderation feature",
+                    100 - i,
+                    new string('x', 1000)) with
+                {
+                    ExceptionType = "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException"
+                })
             .ToList();
 
         var description = Describe(occurrences);
@@ -92,7 +96,8 @@ public sealed class WarningReportFormatterTests
 
     [Fact]
     public void A_report_that_fits_has_no_file()
-        => WarningReportFormatter.BuildMessage([Occurrence("A", 3), Occurrence("B", 4)], DateOnly.FromDateTime(_at.UtcDateTime))
+        => WarningReportFormatter
+            .BuildMessage([Occurrence("A", 3), Occurrence("B", 4)], DateOnly.FromDateTime(_at.UtcDateTime))
             .Files.ShouldBeEmpty();
 
     /// <summary>Whatever the embed leaves out is in the attached file, in full: every type, whole samples, every guild.</summary>
@@ -112,7 +117,8 @@ public sealed class WarningReportFormatterTests
             text.ShouldContain($"Type{i:D2}");
         text.ShouldContain("sample 0 " + new string('x', 500));
         text.ShouldContain("Guilds: 1");
-        text.IndexOf("Type00", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("Type17", StringComparison.Ordinal));
+        text.IndexOf("Type00", StringComparison.Ordinal)
+            .ShouldBeLessThan(text.IndexOf("Type17", StringComparison.Ordinal));
         text.ShouldStartWith("# Daily warning report, 2026-11-08\n\n## 100× Type00");
         text.ShouldContain("```\nsample 0 ");
     }

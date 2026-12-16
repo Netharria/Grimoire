@@ -10,7 +10,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using JetBrains.Annotations;
 using LanguageExt;
@@ -27,16 +26,16 @@ internal sealed class ChannelDeletedHandler(EventRunner runner)
     public Task HandleEventAsync(DiscordClient sender, ChannelDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
-            : this.Run(new DeletedChannel(args.Guild.GetGuildId(), args.Channel.GetChannelId(),
+            : Run(new DeletedChannel(args.Guild.GetGuildId(), args.Channel.GetChannelId(),
                 Optional(args.Channel.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id),
-                Thread: false));
+                false));
 
     public Task HandleEventAsync(DiscordClient sender, ThreadDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
-            : this.Run(new DeletedChannel(args.Guild.GetGuildId(), new ChannelId(args.Thread.Id),
+            : Run(new DeletedChannel(args.Guild.GetGuildId(), new ChannelId(args.Thread.Id),
                 Optional(args.Thread.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id),
-                Thread: true));
+                true));
 
     private Task Run(DeletedChannel deleted) =>
         runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, deleted.Guild,
@@ -47,7 +46,12 @@ internal sealed class ChannelDeletedHandler(EventRunner runner)
 ///     A channel or thread Discord deleted, and the bot, who writes the change. The name is only for the moderation log
 ///     line, and a thread's event may come without one.
 /// </summary>
-public sealed record DeletedChannel(GuildId Guild, ChannelId Channel, Option<string> Name, ModeratorId Bot, bool Thread);
+public sealed record DeletedChannel(
+    GuildId Guild,
+    ChannelId Channel,
+    Option<string> Name,
+    ModeratorId Bot,
+    bool Thread);
 
 /// <summary>
 ///     A channel or thread is deleted in Discord: every setting of a module that's on that names it comes off, written

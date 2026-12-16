@@ -1,6 +1,7 @@
 # Section 10: Leveling
 
-Reviewed 2026-11-09, against the code as it will be once every fix in `review-decisions.md` is in (X-1 to X-13, S-1, S-4,
+Reviewed 2026-11-09, against the code as it will be once every fix in `review-decisions.md` is in (X-1 to X-13, S-1,
+S-4,
 S-12, D-5, P-2, I-4, I-5 and the `RequiredGuild` ruling).
 
 The biggest wins are three. First, cache the ignore list as three id sets instead of a bag of records (LVL-1). That
@@ -14,6 +15,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 ## Findings
 
 #### LVL-1 Cache the ignore list as three id sets, not a set of records  `state` `perf` `remove` · **med**
+
 - **Where:** `Grimoire.Settings/Services/SettingsModule.Leveling.Ignores.cs:17-48` (`IsMessageIgnored`,
   `IsMemberIgnored`, each with a `_ => throw new InvariantViolationException()` arm), `:51` (`GetAllIgnoredItems`,
   cached as `FrozenSet<XpIgnoredItem>`), `GainUserXp.HandleEventAsync` (`GainUserXp.cs:50-56`, which builds
@@ -48,6 +50,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
   `closed XpTrackedItem` still covers `BuildIgnoreList`'s `_` arm. These two arms go without waiting for cs15.
 
 #### LVL-2 The leaderboard view: refresh every guild every 15 minutes, or query one guild on demand  `perf` `remove` · **med**
+
 - **Where:** `LeaderboardRefreshBackgroundTask.RunTask` (`LeaderboardRefreshBackgroundTask.cs:20-26`, on a 15-minute
   timer), migration `20251025193658_LeaderboardView`, `Grimoire.Domain/LeaderboardView.cs`,
   `LeaderboardViewConfiguration.cs`, `GrimoireDbContext.LeaderboardView`, and `GetLeaderboard.GetLeaderboardAsync`
@@ -93,6 +96,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
   called the lag deliberate, so this needs an owner decision (see Questions).
 
 #### LVL-3 The leveling commands measured against T-1  `pipe` `state` · **med**
+
 - **Where:** all eleven command methods under `Grimoire/Features/Leveling`. Each one defers first. Errors are
   reported through `SendErrorResponseAsync` (Rewards View, Ignore View, LevelSettings View), a public yellow
   `ReplyAsync` (`GetLevel.cs:52`, `IgnoreCommandGroup.cs:43`, `GetLeaderboard.cs:42`), a public red `ReplyAsync`
@@ -109,20 +113,20 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
   - Paged replies (Rewards View, Ignore View) keep `ReplyPagedAsync`. Only their F-1 error branch and the empty-list
     reply move into the shape.
 
-  | File | Lines today | Target | Main source of the cut |
-  |---|---|---|---|
-  | `Awards/AwardUserXp.cs` | 54 | ~40 | unwrap, Reply/Log pair |
-  | `Awards/ReclaimUserXp.cs` | 90 | ~62 (~50 with LVL-8) | `ReportReclaimAsync`, `MatchAsync` tail |
-  | `Rewards/RewardCommandGroup.AddReward.cs` | 93 | ~50 | `OnFail`, `OnAddSuccess` (F-1's sketch) |
-  | `Rewards/RewardCommandGroup.RemoveReward.cs` | 58 | ~38 | `OnRemoveSuccess` |
-  | `Rewards/RewardCommandGroup.GetRewards.cs` | 50 | ~42 | F-1 error branch |
-  | `Settings/LevelSettingsCommandGroup.SetLevelSettings.cs` | 94 | ~85 (~75 with LVL-11) | `ReplyResultAsync` → `RunAsync` |
-  | `Settings/LevelSettingsCommandGroup.GetLevelSettings.cs` | 52 | ~42 | F-1 error branch |
-  | `Settings/IgnoreCommandGroup.cs` | 83 | ~68 | empty check becomes input validation, Reply/Log |
-  | `Settings/IgnoreCommandGroup.GetIgnoredItems.cs` | 64 | ~48 (with LVL-1) | F-1 error branch, `BuildMessage` |
-  | `UserCommands/GetLevel.cs` | 92 | ~72 (with LVL-9, LVL-10) | settings error branch |
-  | `UserCommands/GetLeaderboard.cs` | 101 | ~78 (with LVL-8, LVL-9) | pre-defer warning, `Match` tail |
-  | **Total** | **831** | **~625** | about −150 from the shape, the rest from the findings named |
+  | File                                                     | Lines today | Target                   | Main source of the cut                                      |
+  |----------------------------------------------------------|-------------|--------------------------|-------------------------------------------------------------|
+  | `Awards/AwardUserXp.cs`                                  | 54          | ~40                      | unwrap, Reply/Log pair                                      |
+  | `Awards/ReclaimUserXp.cs`                                | 90          | ~62 (~50 with LVL-8)     | `ReportReclaimAsync`, `MatchAsync` tail                     |
+  | `Rewards/RewardCommandGroup.AddReward.cs`                | 93          | ~50                      | `OnFail`, `OnAddSuccess` (F-1's sketch)                     |
+  | `Rewards/RewardCommandGroup.RemoveReward.cs`             | 58          | ~38                      | `OnRemoveSuccess`                                           |
+  | `Rewards/RewardCommandGroup.GetRewards.cs`               | 50          | ~42                      | F-1 error branch                                            |
+  | `Settings/LevelSettingsCommandGroup.SetLevelSettings.cs` | 94          | ~85 (~75 with LVL-11)    | `ReplyResultAsync` → `RunAsync`                             |
+  | `Settings/LevelSettingsCommandGroup.GetLevelSettings.cs` | 52          | ~42                      | F-1 error branch                                            |
+  | `Settings/IgnoreCommandGroup.cs`                         | 83          | ~68                      | empty check becomes input validation, Reply/Log             |
+  | `Settings/IgnoreCommandGroup.GetIgnoredItems.cs`         | 64          | ~48 (with LVL-1)         | F-1 error branch, `BuildMessage`                            |
+  | `UserCommands/GetLevel.cs`                               | 92          | ~72 (with LVL-9, LVL-10) | settings error branch                                       |
+  | `UserCommands/GetLeaderboard.cs`                         | 101         | ~78 (with LVL-8, LVL-9)  | pre-defer warning, `Match` tail                             |
+  | **Total**                                                | **831**     | **~625**                 | about −150 from the shape, the rest from the findings named |
 - **Size:** about −200 lines across 11 files, of which about −150 come from F-5 itself.
 - **Needs:** F-5 (and F-3, F-4). F-1 for the error branches.
 - **Interacts with:** KI-80 and KI-81 (both fixed by the shape), X-6 (Rewards logs go to `Moderation`), X-7 (Remove's
@@ -130,6 +134,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
   `RewardCommandsTests.Add_ARoleAboveTheBot_IsRefused` (as F-5 says).
 
 #### LVL-4 `GainUserXp`'s settings-outage block goes under F-1  `pipe` `remove` · **low**
+
 - **Where:** `GainUserXp.HandleEventAsync` (`GainUserXp.cs:68-82`), `LogSettingsUnavailable` (`:225-226`), and the
   `IAlertSender alerts` constructor parameter (`:23`).
 - **Now:** 15 lines turn a `Result.Fail` from `GetLevelingSettings` back into a log line and a hand-built `Alert`. They
@@ -143,6 +148,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** F-4, S-4.
 
 #### LVL-5 `ApplyRewards`: a pure reward plan, then the I/O  `pipe` `perf` · **low**
+
 - **Where:** `GainUserXp.ApplyRewards` (`GainUserXp.cs:116-180`), `RemoveRewardsForDeletedRolesAsync` (`:186-200`) and
   `SendRewardMessageAsync` (`:202-219`). These run on every XP gain, once per cooldown per active member.
 - **Now:** one 65-line method looks up the rewards, finds orphans, computes the due rewards with
@@ -173,6 +179,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** X-1, X-2, KI-41, KI-75 (the `catch (UnauthorizedException)` is unchanged here).
 
 #### LVL-6 Cache rewards as a level-sorted table  `state` `perf` · **low**
+
 - **Where:** `SettingsModule.GetLevelingRewardsAsync` (`SettingsModule.Leveling.Rewards.cs:17-39`, cached as
   `IReadOnlySet<RewardEntry>`). Its consumers: `GetLevel.cs:62-64` (`OrderBy` then `FirstOrDefault`),
   `RewardCommandGroup.DescribeRewards` (`OrderBy`), `GainUserXp.cs:134` and `UserInfoCommands.cs:149`
@@ -188,6 +195,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** KI-42 (the order fix becomes structural), section 4 (cache shape only).
 
 #### LVL-7 Level math: one threshold function, and no offset parameter  `state` `remove` · **low**
+
 - **Where:** `LevelingSettingEntry.IsAbove` (`LevelingSettingEntry.cs:52-53`) and `GetXpNeededForLevel(int level,
   int levelModifier = 0)` (`:55-64`). The callers are `GetLevel.cs:57-58` and `GetLevelFromXp`.
 - **Now:** the curve `Base + round(Base·Modifier/100·s)·s` is written twice. `IsAbove` computes it in `Int128` because
@@ -209,6 +217,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** X-9 (keeps its binary search).
 
 #### LVL-8 An option enum that decides whether another parameter counts  `state` · **low**
+
 - **Where:** `ReclaimUserXp.XpOption` with `int amount = 0` (`ReclaimUserXp.cs:18-25`, `:38-41`), `ValidateOption`
   (`:54-57`), and `GetLeaderboard.LeaderboardOption` with `DiscordUser? user` (`GetLeaderboard.cs:19-24`, `:40-44`,
   `:56-62`, including one of T-4's six enum `_` guards).
@@ -225,6 +234,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** KI-81 (the branch it reports goes), X-13 (the `xpToTake <= 0` check stays).
 
 #### LVL-9 The "user command channel" visibility rule is written twice  `remove` `pipe` · **low**
+
 - **Where:** `GetLevel.LevelAsync` (`GetLevel.cs:32-40`) and `GetLeaderboard.LeaderboardAsync`
   (`GetLeaderboard.cs:46-54`).
 - **Now:** both make the same nine-line decision. A member without Manage Messages, outside the user-command channel,
@@ -234,12 +244,14 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
   /// <summary>Private outside the user-command channel, unless a moderator asks. Null: a text command there gets no reply.</summary>
   public async Task<Visibility?> UserCommandVisibilityAsync(SettingsModule settings) { ... }
   ```
-  Each command becomes `if (await ctx.UserCommandVisibilityAsync(...) is { } visibility) await ctx.RunAsync(..., visibility);`.
+  Each command becomes
+  `if (await ctx.UserCommandVisibilityAsync(...) is { } visibility) await ctx.RunAsync(..., visibility);`.
 - **Size:** about −12 lines, 3 files.
 - **Needs:** F-5 for `Visibility` (or a `bool ephemeral` before it).
 - **Interacts with:** F-1 (`GetOrElse` goes).
 
 #### LVL-10 `/Level` fetches the reward role it only mentions, and waits on independent lookups in turn  `perf` · **low**
+
 - **Where:** `GetLevel.LevelAsync` (`GetLevel.cs:44-47`, `:66-68`, `:73-75`), once per `/Level`.
 - **Now:** `GetRoleOrDefaultAsync(nextReward.RoleId)` exists only to print `roleReward.Mention`. If the role isn't
   cached it can mean a REST call, and if the role was deleted it shows "None" (KI-79). The XP `Sum` and
@@ -252,6 +264,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** KI-79, X-10.
 
 #### LVL-11 `LevelSettingsOptions` duplicates `LevelSettings` only to carry display names  `remove` · **low**
+
 - **Where:** `LevelSettingsCommandGroup.LevelSettingsOptions` and `ToLevelSettings`
   (`LevelSettingsCommandGroup.SetLevelSettings.cs:22-45`, one of T-4's six enum `_` guards). The second enum is
   `Grimoire.Settings/Enums/LevelSettings.cs`.
@@ -267,6 +280,7 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** none.
 
 #### LVL-12 Field copies of primary-constructor parameters  `remove` · **optional**
+
 - **Where:** `GainUserXp.cs:33-36`, `AwardUserXp.cs:17-18`, `ReclaimUserXp.cs:27-28`, `RewardCommandGroup.cs:17-18`,
   `IgnoreCommandGroup.cs:20-21`, `LevelSettingsCommandGroup.cs:17-18`, `GetLevel.cs:19-20`, `GetLeaderboard.cs:26-27`
   and `LeaderboardRefreshBackgroundTask.cs:18`.

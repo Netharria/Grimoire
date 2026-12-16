@@ -38,7 +38,8 @@ public sealed class FindMemberTests
     {
         this._env.Discord.Fails("Discord.GetMember", FakeDiscord.Outage("Discord.GetMember"));
 
-        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target))).ShouldFail()
+            .ShouldBeOfType<Unavailable>();
     }
 
     [Fact]

@@ -8,9 +8,9 @@
 using System.ComponentModel;
 using DSharpPlus.Commands;
 using DSharpPlus.Commands.ContextChecks;
-using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
+using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Structs;
 using LanguageExt;
 
@@ -52,7 +52,7 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AModuleThatIsOff_IsRefusedEphemerally_InRed_AndTheCommandDoesNotRun()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("gate_probe", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("gate_probe", Guild.User1,
             SlashOption.Subcommand("run"));
 
         reply.Description.ShouldBe("This module is disabled in this server.");
@@ -65,7 +65,7 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("gate_probe", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("gate_probe", Guild.User1,
             SlashOption.Subcommand("run"));
 
         reply.Description.ShouldBe(ModuleGateProbeCommands.Ran);
@@ -74,10 +74,11 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AsText_AModuleThatIsOff_IsRefusedPublicly()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!gate_probe run");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!gate_probe run");
 
         var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-            && request.Path == $"channels/{this.Guild.General.Id}/messages");
+                                                                       && request.Path ==
+                                                                       $"channels/{Guild.General.Id}/messages");
         post.Json?["embeds"]?.AsArray().FirstOrDefault()?["description"]?.GetValue<string>()
             .ShouldBe("This module is disabled in this server.");
     }
@@ -86,10 +87,11 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task AsText_AModuleThatIsOn_LetsTheCommandRun()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!gate_probe run");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!gate_probe run");
 
         var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-            && request.Path == $"channels/{this.Guild.General.Id}/messages");
+                                                                       && request.Path ==
+                                                                       $"channels/{Guild.General.Id}/messages");
         post.Json?["embeds"]?.AsArray().FirstOrDefault()?["description"]?.GetValue<string>()
             .ShouldBe(ModuleGateProbeCommands.Ran);
     }

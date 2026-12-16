@@ -31,17 +31,22 @@ public sealed class SettingsDocumentTests
         });
         RoundTrip(new MessageLogConfig
         {
-            DeleteLogChannel = new ChannelId(4), BulkDeleteLogChannel = new ChannelId(5), EditLogChannel = new ChannelId(6)
+            DeleteLogChannel = new ChannelId(4),
+            BulkDeleteLogChannel = new ChannelId(5),
+            EditLogChannel = new ChannelId(6)
         });
         RoundTrip(new ModerationConfig
         {
-            PublicModerationLogChannel = new ChannelId(7), AutoPardonAfter = TimeSpan.FromDays(30),
+            PublicModerationLogChannel = new ChannelId(7),
+            AutoPardonAfter = TimeSpan.FromDays(30),
             MuteRole = new RoleId(8)
         });
         RoundTrip(new UserLogConfig
         {
-            JoinLogChannel = new ChannelId(9), LeaveLogChannel = new ChannelId(10),
-            UsernameLogChannel = new ChannelId(11), NicknameLogChannel = new ChannelId(12),
+            JoinLogChannel = new ChannelId(9),
+            LeaveLogChannel = new ChannelId(10),
+            UsernameLogChannel = new ChannelId(11),
+            NicknameLogChannel = new ChannelId(12),
             AvatarLogChannel = new ChannelId(13)
         });
     }

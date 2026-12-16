@@ -10,6 +10,7 @@ using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Runtime;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.MessageLogFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -77,9 +78,6 @@ public sealed class DeleteDecisionTests
 
 public sealed class ProxyCheckTests
 {
-    private static DeletedMessage Deleted(Option<CachedAuthor> cached) =>
-        new(Guild, Channel, "general", TheMessage, Created, cached, BotId);
-
     public static TheoryData<string, bool, bool> Cases => new()
     {
         { "uncached", false, true },
@@ -89,6 +87,9 @@ public sealed class ProxyCheckTests
         { "uncached", true, false },
         { "person", true, false }
     };
+
+    private static DeletedMessage Deleted(Option<CachedAuthor> cached) =>
+        new(Guild, Channel, "general", TheMessage, Created, cached, BotId);
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -111,7 +112,7 @@ public sealed class DeleteClaimsTests
     [Fact]
     public void ACountOfTwo_GivesTwoClaims_ThenNone()
     {
-        var entry = Entry(1, count: 2);
+        var entry = Entry(1, 2);
 
         var (first, one) = Claim(DeleteClaimState.Empty, ClaimRule.Newest, entry);
         var (second, two) = Claim(first, ClaimRule.Newest, entry);
@@ -146,7 +147,7 @@ public sealed class DeleteClaimsTests
     [Fact]
     public void Whole_TakesEveryUnit_AndNeverTheSameEntryTwice()
     {
-        var bulk = Entry(1, count: 5, kind: DeleteAuditKind.Bulk);
+        var bulk = Entry(1, 5, kind: DeleteAuditKind.Bulk);
 
         var (state, first) = Claim(DeleteClaimState.Empty, ClaimRule.Whole, bulk);
         var (_, second) = Claim(state, ClaimRule.Whole, bulk);
@@ -190,7 +191,7 @@ public sealed class DeleteClaimsTests
     [Fact]
     public void ABulkEntryExactlyAMinuteOld_IsACandidate()
     {
-        var edge = Entry(1, count: 2, minutesAgo: 1, kind: DeleteAuditKind.Bulk);
+        var edge = Entry(1, 2, 1, kind: DeleteAuditKind.Bulk);
 
         DeleteClaims.ForBulk([edge], Channel, 2, At).ShouldBe([edge]);
     }
@@ -202,11 +203,11 @@ public sealed class DeleteClaimsTests
     [Fact]
     public void TheBulkCandidates_MatchTheChannelAndCount_WithinAMinute()
     {
-        var match = Entry(1, count: 3, kind: DeleteAuditKind.Bulk);
+        var match = Entry(1, 3, kind: DeleteAuditKind.Bulk);
         Seq<DeleteAuditEntry> entries =
         [
-            match, Entry(2, count: 4, kind: DeleteAuditKind.Bulk),
-            Entry(3, count: 3, minutesAgo: 2, kind: DeleteAuditKind.Bulk), Entry(4, count: 3)
+            match, Entry(2, 4, kind: DeleteAuditKind.Bulk),
+            Entry(3, 3, 2, kind: DeleteAuditKind.Bulk), Entry(4, 3)
         ];
 
         DeleteClaims.ForBulk(entries, Channel, 3, At).ShouldBe([match]);
@@ -225,7 +226,7 @@ public sealed class MessageLogTagTests
     [InlineData(MessageLogged.AlreadyDeleted, "already_deleted")]
     [InlineData(MessageLogged.LinkedProxy, "linked_proxy")]
     public void EachOutcome_HasTheTagTheSamplerMatches(MessageLogged logged, string tag) =>
-        MessageLogTelemetry<Grimoire.Functional.Runtime.GrimoireRuntime>.TagOf(logged).ShouldBe(tag);
+        MessageLogTelemetry<GrimoireRuntime>.TagOf(logged).ShouldBe(tag);
 
     [Fact]
     public void EachDeleter_HasItsTag()

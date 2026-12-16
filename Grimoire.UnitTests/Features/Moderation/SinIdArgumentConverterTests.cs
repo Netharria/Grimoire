@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.Converters;
+using DSharpPlus.Entities;
 using Grimoire.Features.Moderation;
 using NSubstitute;
 
@@ -16,7 +17,7 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// </summary>
 public sealed class SinIdArgumentConverterTests
 {
-    private static async Task<DSharpPlus.Entities.Optional<SinId>> ConvertAsync(object? argument)
+    private static async Task<Optional<SinId>> ConvertAsync(object? argument)
     {
         var context = Substitute.For<ConverterContext>();
         context.Argument.Returns(argument);

@@ -8,7 +8,6 @@
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Services;

@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Functional.Boundary;
 using LanguageExt;
 
@@ -14,6 +15,9 @@ namespace Grimoire.Features.Moderation;
 /// </summary>
 public static class ModerationChecks
 {
+    /// <summary>The message for a blank reason where one is required.</summary>
+    public const string EmptyReason = "The reason can't be empty.";
+
     /// <summary>Acting on yourself is always refused, with "You can't {action} yourself.".</summary>
     [Pure]
     public static Validation<Error, UserId> NotSelf(Invocation invocation, UserId target, string action) =>
@@ -28,9 +32,6 @@ public static class ModerationChecks
     [Pure]
     public static Validation<Error, Option<ModerationReason>> OptionalReason(string? reason) =>
         ModerationReason.CreateIfNotBlank(reason);
-
-    /// <summary>The message for a blank reason where one is required.</summary>
-    public const string EmptyReason = "The reason can't be empty.";
 
     /// <summary>
     ///     A reason that must be given: /Warn, /Pardon and /Reason. Blank is refused with <see cref="EmptyReason" />.

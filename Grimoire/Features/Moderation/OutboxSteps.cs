@@ -25,8 +25,8 @@ public static class OutboxSteps<RT>
     /// <summary>Turns any failure into <paramref name="settle" />'s value, except shutdown, which still stops the work.</summary>
     public static Eff<RT, A> Settled<A>(Eff<RT, A> work, Func<Error, A> settle) =>
         Boundary<RT>.Attempt(work).Bind(result => result.Match(
-            Succ: Eff<RT, A>.Pure,
-            Fail: error => RethrowAtShutdown(error).Map(_ => settle(error))));
+            Eff<RT, A>.Pure,
+            error => RethrowAtShutdown(error).Map(_ => settle(error))));
 
     /// <summary>Fails with <paramref name="error" /> at shutdown; otherwise does nothing.</summary>
     public static Eff<RT, Unit> RethrowAtShutdown(Error error) =>

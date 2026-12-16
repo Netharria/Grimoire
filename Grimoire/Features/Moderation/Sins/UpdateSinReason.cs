@@ -12,9 +12,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Sins;
 
@@ -29,7 +29,9 @@ internal sealed class UpdateSinReason(CommandRunner runner)
     public Task ReasonAsync(CommandContext ctx,
         [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be updated.")]
         SinId sinId,
-        [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")]
+        [MinMaxLength(maxLength: 1000)]
+        [RemainingText]
+        [Parameter("reason")]
         [Description("The reason the sin will be updated to.")]
         string reason)
         => runner.Run(ctx,
@@ -44,9 +46,9 @@ public sealed record UpdateReasonRequest
 {
     private UpdateReasonRequest(ModeratorCall call, SinId sin, ModerationReason reason)
     {
-        this.Call = call;
-        this.Sin = sin;
-        this.Reason = reason;
+        Call = call;
+        Sin = sin;
+        Reason = reason;
     }
 
     public ModeratorCall Call { get; }

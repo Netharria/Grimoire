@@ -24,7 +24,8 @@ public partial class LogSettingsCommands
 
             var guild = ctx.RequiredGuild;
 
-            Task<string> Describe(GuildLogType logType) => DescribeLogChannelAsync(this._settingsModule, guild, logType);
+            Task<string> Describe(GuildLogType logType) =>
+                DescribeLogChannelAsync(this._settingsModule, guild, logType);
 
             await ctx.ReplyAsync(
                 title: "Current Logging System Settings",

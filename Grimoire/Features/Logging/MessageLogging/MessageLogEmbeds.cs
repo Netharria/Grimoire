@@ -25,7 +25,8 @@ public static class MessageLogEmbeds
 
     /// <summary>The edit log: one embed, or two when the texts together reach <see cref="EditSplitLength" />.</summary>
     [Pure]
-    public static Seq<DiscordEmbedBuilder> Edited(StoredMessage stored, EditedMessage edit, Option<MessageContent> before,
+    public static Seq<DiscordEmbedBuilder> Edited(StoredMessage stored, EditedMessage edit,
+        Option<MessageContent> before,
         MessageContent after)
     {
         var lead = Lead(stored, $"Message edited in #{edit.ChannelName}", edit.Channel, edit.Message, edit.At)
@@ -107,10 +108,10 @@ public static class MessageLogEmbeds
             .WithTimestamp(at);
         stored.Avatar.IfSome(avatar => embed.WithThumbnail(avatar));
         return stored.Proxy.Match(
-            Some: proxy => embed.AddField("Original Author", UserExtensions.Mention(proxy.OriginalUserId), true)
+            proxy => embed.AddField("Original Author", UserExtensions.Mention(proxy.OriginalUserId), true)
                 .AddField("System Id", proxy.SystemId.Value, true)
                 .AddField("Member Id", proxy.MemberId.Value, true),
-            None: () => embed.AddField("Author", UserExtensions.Mention(stored.Author), true));
+            () => embed.AddField("Author", UserExtensions.Mention(stored.Author), true));
     }
 
     private static DiscordEmbedBuilder Before(DiscordEmbedBuilder embed, string text) =>

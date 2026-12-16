@@ -38,7 +38,7 @@ public sealed class RetryBackoffTests
         this._time.Advance(RetryBackoff.FirstDelay);
         backoff.RecordFailure("a");
 
-        this._time.Advance(RetryBackoff.FirstDelay * 2 - TimeSpan.FromSeconds(1));
+        this._time.Advance((RetryBackoff.FirstDelay * 2) - TimeSpan.FromSeconds(1));
         backoff.ShouldAttempt("a").ShouldBeFalse();
         this._time.Advance(TimeSpan.FromSeconds(1));
         backoff.ShouldAttempt("a").ShouldBeTrue();

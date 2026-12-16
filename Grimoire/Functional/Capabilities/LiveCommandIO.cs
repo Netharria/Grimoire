@@ -32,7 +32,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     public IO<Option<long>> LastProgress => IO.lift(() => this._lastProgress.Value);
 
     public IO<Unit> Defer(Delivery delivery) =>
-        this.Call("Discord.Defer", "answer this command", async () =>
+        Call("Discord.Defer", "answer this command", async () =>
         {
             this._deferred.Swap(_ => Some(delivery));
             switch (ctx, delivery)
@@ -41,7 +41,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                     await slash.DeferResponseAsync(delivery is Delivery.Ephemeral);
                     break;
                 case (_, Delivery.DirectMessage):
-                    await this.DirectMessageChannelAsync();
+                    await DirectMessageChannelAsync();
                     break;
                 default:
                     await ctx.DeferResponseAsync();
@@ -51,18 +51,18 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     public IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
         Option<ReplyFile> file) =>
-        this.Call("Discord.Reply", "reply to this command", async () =>
+        Call("Discord.Reply", "reply to this command", async () =>
         {
             if (delivery is Delivery.DirectMessage)
             {
-                var channel = await this.DirectMessageChannelAsync();
+                var channel = await DirectMessageChannelAsync();
                 await channel.SendMessageAsync(Message(embed, file));
                 foreach (var page in followUps)
                     await channel.SendMessageAsync(page);
                 return;
             }
 
-            await this.FirstResponseAsync(embed, file, ephemeral: delivery is Delivery.Ephemeral);
+            await FirstResponseAsync(embed, file, delivery is Delivery.Ephemeral);
             foreach (var page in followUps)
                 _ = ctx is SlashCommandContext slash
                     ? await slash.FollowupAsync(page, delivery is Delivery.Ephemeral)
@@ -74,12 +74,12 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     ///     follow-up.
     /// </summary>
     public IO<Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
-        this.Call("Discord.Refuse", "reply to this command", async () =>
+        Call("Discord.Refuse", "reply to this command", async () =>
         {
             switch (ctx, delivery)
             {
-                case (_, Delivery.DirectMessage) when ctx is not SlashCommandContext:
-                    await (await this.DirectMessageChannelAsync()).SendMessageAsync(embed);
+                case (not SlashCommandContext, Delivery.DirectMessage):
+                    await (await DirectMessageChannelAsync()).SendMessageAsync(embed);
                     break;
                 case (SlashCommandContext
                 {
@@ -89,7 +89,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                     await slash.FollowupAsync(embed, true);
                     break;
                 default:
-                    await this.FirstResponseAsync(embed, None, ephemeral: true);
+                    await FirstResponseAsync(embed, None, true);
                     break;
             }
         });
@@ -97,12 +97,12 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     public IO<Unit> Progress(DiscordEmbed embed, long at) =>
         IO.lift(() => this._lastProgress.Swap(_ => Some(at)))
             .Bind(_ => this._deferred.Value.Filter(delivery => delivery is not Delivery.DirectMessage).Match(
-                _ => this.Call("Discord.Progress", "show this command's progress", async () =>
+                _ => Call("Discord.Progress", "show this command's progress", async () =>
                     await ctx.EditResponseAsync(embed)),
                 () => IO.pure(unit)));
 
     public IO<Unit> React(string emoji) =>
-        this.Call("Discord.React", "react to your message", async () =>
+        Call("Discord.React", "react to your message", async () =>
         {
             if (ctx is TextCommandContext text)
                 await text.Message.CreateReactionAsync(DiscordEmoji.FromUnicode(emoji));
@@ -116,14 +116,21 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     {
         switch (ctx)
         {
-            case SlashCommandContext { Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged } slash:
-                await slash.RespondAsync(new DiscordInteractionResponseBuilder(Message(embed, file)).AsEphemeral(ephemeral));
+            case SlashCommandContext
+            {
+                Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
+            } slash:
+                await slash.RespondAsync(
+                    new DiscordInteractionResponseBuilder(Message(embed, file)).AsEphemeral(ephemeral));
                 break;
             case TextCommandContext { Response: null }:
                 await ctx.RespondAsync(Message(embed, file));
                 break;
             default:
-                await DiscordRetryPolicy.RetryDiscordRead(async _ => { await ctx.EditResponseAsync(Message(embed, file)); });
+                await DiscordRetryPolicy.RetryDiscordRead(async _ =>
+                {
+                    await ctx.EditResponseAsync(Message(embed, file));
+                });
                 break;
         }
     }
@@ -152,12 +159,12 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     ///     with the channel, so the boundary tells the guild; an interaction reply needs no channel permission.
     /// </summary>
     private IO<Unit> Call(string name, string action, Func<Task> call) =>
-        LiveDiscordIO.Attempt(this.Operation(name, action), async _ =>
+        LiveDiscordIO.Attempt(Operation(name, action), async _ =>
             {
                 await call();
                 return unit;
             })
-            .Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<Unit>));
+            .Bind(result => result.Match(IO.pure, IO.fail<Unit>));
 
     private DiscordOperation Operation(string name, string action) =>
         ctx is TextCommandContext

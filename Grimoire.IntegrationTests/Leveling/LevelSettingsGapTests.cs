@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -15,24 +16,24 @@ using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.Lev
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/LevelSettings</c> cases that <see cref="LevelSettingsTests" /> doesn't cover: a deleted log channel, repeating a value, the new values taking effect, and the LogSet
+///     <c>/LevelSettings</c> cases that <see cref="LevelSettingsTests" /> doesn't cover: a deleted log channel, repeating
+///     a value, the new values taking effect, and the LogSet
 ///     channel checks.
 /// </summary>
 [Collection(TestCollections.Leveling)]
 public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.StartAsync();
+        await StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -50,31 +51,31 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     [Fact(Skip = "Fails: View shows \"**Log-Channel:** \" blank when the channel was deleted. KI-78")]
     public async Task View_WithADeletedLogChannel_ShowsItsIdOrSaysItIsGone()
     {
-        (await this.LogSetAsync(ChannelOption.SelectChannel, this.Guild.Announcements)).Description
-            .ShouldBe($"Updated the level log to {this.Guild.Announcements.Mention}");
-        this._bot.DeleteChannel(this.Guild.Announcements);
+        (await LogSetAsync(ChannelOption.SelectChannel, Guild.Announcements)).Description
+            .ShouldBe($"Updated the level log to {Guild.Announcements.Mention}");
+        this._bot.DeleteChannel(Guild.Announcements);
         await this._bot.SettleAsync();
 
-        var line = (await this.LevelSettingsAsync("view")).Description.ShouldNotBeNull()
+        var line = (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .Split('\n').Single(text => text.StartsWith("**Log-Channel:**", StringComparison.Ordinal));
 
         line.ShouldNotBe("**Log-Channel:** ");
         line.ShouldNotBe("**Log-Channel:** None");
-        line.ShouldContain(this.Guild.Announcements.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        line.ShouldContain(Guild.Announcements.Id.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>Setting the value it already has still replies and logs again.</summary>
     [Fact]
     public async Task Set_TheSameValueAgain_StillRepliesAndLogs()
     {
-        var expectedLog = $"{this.Guild.Admin.MemberMention} updated Amount level setting to 5";
-        (await this.SetAsync(Option.Amount, 5)).Description.ShouldBe("Updated Amount level setting to 5");
+        var expectedLog = $"{Guild.Admin.MemberMention} updated Amount level setting to 5";
+        (await SetAsync(Option.Amount, 5)).Description.ShouldBe("Updated Amount level setting to 5");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == expectedLog);
 
-        (await this.SetAsync(Option.Amount, 5)).Description.ShouldBe("Updated Amount level setting to 5");
+        (await SetAsync(Option.Amount, 5)).Description.ShouldBe("Updated Amount level setting to 5");
 
-        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.ModLogPostsWith(expectedLog)), count => count == 2);
-        this.ModLogPostsWith(expectedLog).ShouldBe(2);
+        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(ModLogPostsWith(expectedLog)), count => count == 2);
+        ModLogPostsWith(expectedLog).ShouldBe(2);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -82,29 +83,29 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task Set_TextTime_GivesThatTimeout()
     {
-        await this.SetAsync(Option.TextTime, 10);
+        await SetAsync(Option.TextTime, 10);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        var earned = (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem();
+        this._bot.SendMessage(Guild.User1, Guild.General, "first");
+        var earned = (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem();
         earned.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(10), TimeSpan.FromSeconds(30));
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "second");
-        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Count.ShouldBe(1);
+        this._bot.SendMessage(Guild.User1, Guild.General, "second");
+        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
     }
 
     /// <summary>With Base 30, a member at 20 XP is level 1 with 20/30 progress.</summary>
     [Fact]
     public async Task Set_Base_ChangesTheLevelCurve()
     {
-        await this.SetAsync(Option.Base, 30);
+        await SetAsync(Option.Base, 30);
         await using (var seed = database.CreateDbContext())
         {
-            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(20).ShouldSucceed(), new UserId(this.Guild.User1.Id),
-                this.GuildId, DateTimeOffset.UtcNow.AddMinutes(-10)));
+            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(20).ShouldSucceed(), new UserId(Guild.User1.Id),
+                GuildId, DateTimeOffset.UtcNow.AddMinutes(-10)));
             await seed.SaveChangesAsync(Token);
         }
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
         Field(embed, "Level").ShouldBe("1");
         Field(embed, "Progress").ShouldBe("20/30");
@@ -114,48 +115,50 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task LogSet_CurrentChannel_UsesTheChannelItRanIn()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(this.Guild.Announcements, "level_settings", this.Guild.Admin,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.Announcements, "level_settings", Guild.Admin,
             SlashOption.Subcommand("log_set", SlashOption.Enum("option", ChannelOption.CurrentChannel)));
 
-        reply.Description.ShouldBe($"Updated the level log to {this.Guild.Announcements.Mention}");
-        (await this.LogChannelAsync()).ShouldBe(this.Guild.Announcements.Id);
+        reply.Description.ShouldBe($"Updated the level log to {Guild.Announcements.Mention}");
+        (await LogChannelAsync()).ShouldBe(Guild.Announcements.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.Admin.MemberMention} updated the level log to {this.Guild.Announcements.Mention}.");
+                                                     ==
+                                                     $"{Guild.Admin.MemberMention} updated the level log to {Guild.Announcements.Mention}.");
     }
 
     /// <summary>Off clears the log and says so in the mod log.</summary>
     [Fact]
     public async Task LogSet_Off_IsLogged()
     {
-        await this.LogSetAsync(ChannelOption.SelectChannel, this.Guild.General);
+        await LogSetAsync(ChannelOption.SelectChannel, Guild.General);
 
-        (await this.LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level log.");
+        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level log.");
 
-        (await this.LogChannelAsync()).ShouldBeNull();
+        (await LogChannelAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.Admin.MemberMention} disabled the level log.");
+                                                     == $"{Guild.Admin.MemberMention} disabled the level log.");
     }
 
     /// <summary>Select Channel without a channel is refused.</summary>
     [Fact]
     public async Task LogSet_SelectChannel_WithoutAChannel_IsRefused()
     {
-        var reply = await this.LogSetAsync(ChannelOption.SelectChannel);
+        var reply = await LogSetAsync(ChannelOption.SelectChannel);
 
         reply.Description.ShouldBe("Select a channel when using the Select Channel option.");
         reply.IsEphemeral.ShouldBeTrue();
-        (await this.LogChannelAsync()).ShouldBeNull();
+        (await LogChannelAsync()).ShouldBeNull();
     }
 
     /// <summary>A channel where the bot can send but not embed links is refused.</summary>
     [Fact]
     public async Task LogSet_WhereTheBotCannotEmbedLinks_IsRefused()
     {
-        await this.StartAsync(guild => guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission);
+        await StartAsync(guild =>
+            guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission);
 
-        (await this.LogSetAsync(ChannelOption.SelectChannel, this.Guild.General)).Description
-            .ShouldBe($"{this.Guild.Bot.MemberMention} also needs **Embed Links** in that channel to post these logs.");
-        (await this.LogChannelAsync()).ShouldBeNull();
+        (await LogSetAsync(ChannelOption.SelectChannel, Guild.General)).Description
+            .ShouldBe($"{Guild.Bot.MemberMention} also needs **Embed Links** in that channel to post these logs.");
+        (await LogChannelAsync()).ShouldBeNull();
     }
 
     /// <summary>A category or a forum can't hold messages.</summary>
@@ -164,11 +167,11 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     [InlineData("forum")]
     public async Task LogSet_ACategoryOrForum_IsRefused(string kind)
     {
-        var channel = kind == "category" ? this.Guild.Category : this.Guild.Forum;
+        var channel = kind == "category" ? Guild.Category : Guild.Forum;
 
-        (await this.LogSetAsync(ChannelOption.SelectChannel, channel)).Description
+        (await LogSetAsync(ChannelOption.SelectChannel, channel)).Description
             .ShouldBe($"{channel.Mention} can't hold messages. Pick a text channel.");
-        (await this.LogChannelAsync()).ShouldBeNull();
+        (await LogChannelAsync()).ShouldBeNull();
     }
 
     private int ModLogPostsWith(string description)
@@ -176,31 +179,33 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
             .Count(request => request.Json?["embeds"]?[0]?["description"]?.GetValue<string>() == description);
 
     private Task<FakeReply> LevelSettingsAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Admin, SlashOption.Subcommand(subcommand, options));
+        => this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
+            SlashOption.Subcommand(subcommand, options));
 
     private Task<FakeReply> SetAsync(Option option, int value)
-        => this.LevelSettingsAsync("set", SlashOption.Enum("setting", option), SlashOption.Integer("value", value));
+        => LevelSettingsAsync("set", SlashOption.Enum("setting", option), SlashOption.Integer("value", value));
 
     private Task<FakeReply> LogSetAsync(ChannelOption option, FakeChannel? channel = null)
-        => this.LevelSettingsAsync("log_set",
+        => LevelSettingsAsync("log_set",
         [
             SlashOption.Enum("option", option),
             .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)]
         ]);
 
     private async Task<ulong?> LogChannelAsync()
-        => (await this.Settings.GetLogChannelSetting(GuildLogType.Leveling, this.GuildId)).ShouldSucceed().ToNullable()?.Value;
+        => (await Settings.GetLogChannelSetting(GuildLogType.Leveling, GuildId)).ShouldSucceed().ToNullable()?.Value;
 
     private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(user), earned => earned.Count >= count);
+        => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
     private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
     {
         await using var dbContext = database.CreateDbContext();
         return await dbContext.XpHistory.OfType<EarnedXp>()
-            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId).ToListAsync(Token);
+            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId).ToListAsync(Token);
     }
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

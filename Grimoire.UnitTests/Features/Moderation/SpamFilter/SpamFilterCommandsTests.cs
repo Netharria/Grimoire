@@ -53,15 +53,16 @@ public sealed class SetSpamFilterOverrideTests
         "<#20> and its sub channels/threads will now follow the parent channel's spam filter setting.")]
     public async Task EachSetting_RepliesAsToday(SpamFilterOverrideSetting setting, string reply)
     {
-        this._env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(new ChannelId(20), SpamFilterOverrideOption.AlwaysFilter));
+        this._env.Settings.Has(Guild,
+            SpamFilterOverrides.Empty.With(new ChannelId(20), SpamFilterOverrideOption.AlwaysFilter));
 
-        (await this.Run(setting).ShouldSucceed()).Embed.Description.ShouldBe(reply);
+        (await Run(setting).ShouldSucceed()).Embed.Description.ShouldBe(reply);
     }
 
     [Fact]
     public async Task ASavedChange_IsStored_AndLogged()
     {
-        var reply = await this.Run(SpamFilterOverrideSetting.Never).ShouldSucceed();
+        var reply = await Run(SpamFilterOverrideSetting.Never).ShouldSucceed();
 
         this._env.Settings.Versions<SpamFilterOverrides>(Guild).Last().Document.For(new ChannelId(20))
             .ShouldBe(Some(SpamFilterOverrideOption.NeverFilter));
@@ -73,7 +74,7 @@ public sealed class SetSpamFilterOverrideTests
     [Fact]
     public async Task AnUnchangedWrite_RepliesTheSame_WithNoLog()
     {
-        var reply = await this.Run(SpamFilterOverrideSetting.Inherit).ShouldSucceed();
+        var reply = await Run(SpamFilterOverrideSetting.Inherit).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(
             "<#20> and its sub channels/threads will now follow the parent channel's spam filter setting.");
@@ -98,17 +99,17 @@ public sealed class ViewSpamFilterOverridesTests
 
     [Fact]
     public async Task NoOverrides_SaysNone()
-        => (await this.View().ShouldSucceed()).Embed.Description.ShouldBe("None");
+        => (await View().ShouldSucceed()).Embed.Description.ShouldBe("None");
 
     [Fact]
     public async Task EachOverride_IsListed_AndADeletedChannelLeftOut()
     {
         this._env.Settings.Has(Guild, SpamFilterOverrides.Empty
-            .With(this.Channel(20), SpamFilterOverrideOption.NeverFilter)
-            .With(this.Channel(21), SpamFilterOverrideOption.AlwaysFilter)
+            .With(Channel(20), SpamFilterOverrideOption.NeverFilter)
+            .With(Channel(21), SpamFilterOverrideOption.AlwaysFilter)
             .With(new ChannelId(22), SpamFilterOverrideOption.NeverFilter));
 
-        var reply = await this.View().ShouldSucceed();
+        var reply = await View().ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Spam Filter Override Settings");
         reply.Embed.Description.ShouldBe("<#20> - Never Filter\n<#21> - Always Filter\n");
@@ -117,10 +118,11 @@ public sealed class ViewSpamFilterOverridesTests
     [Fact]
     public async Task AFailedLookup_FailsTheCommand()
     {
-        this._env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(new ChannelId(20), SpamFilterOverrideOption.NeverFilter));
+        this._env.Settings.Has(Guild,
+            SpamFilterOverrides.Empty.With(new ChannelId(20), SpamFilterOverrideOption.NeverFilter));
         this._env.Discord.Fails("Discord.GetChannel", new Unavailable("down"));
 
-        (await this.View().ShouldFail()).ShouldBeOfType<Unavailable>();
+        (await View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
@@ -128,7 +130,7 @@ public sealed class ViewSpamFilterOverridesTests
     {
         this._env.Settings.Fails<SpamFilterOverrides>(new Unavailable("down"));
 
-        (await this.View().ShouldFail()).ShouldBeOfType<Unavailable>();
+        (await View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
 
     /// <summary>Many overrides are paged, the first page the reply and the rest follow-ups.</summary>
@@ -136,10 +138,10 @@ public sealed class ViewSpamFilterOverridesTests
     public async Task ManyOverrides_ArePaged()
     {
         var overrides = Enumerable.Range(100, 150).Aggregate(SpamFilterOverrides.Empty,
-            (document, id) => document.With(this.Channel((ulong)id), SpamFilterOverrideOption.NeverFilter));
+            (document, id) => document.With(Channel((ulong)id), SpamFilterOverrideOption.NeverFilter));
         this._env.Settings.Has(Guild, overrides);
 
-        var reply = await this.View().ShouldSucceed();
+        var reply = await View().ShouldSucceed();
 
         reply.FollowUps.IsEmpty.ShouldBeFalse();
         reply.FollowUps.ShouldAllBe(page => page.Author!.Name == "Spam Filter Override Settings");

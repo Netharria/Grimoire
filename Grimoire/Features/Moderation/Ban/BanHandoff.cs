@@ -26,7 +26,10 @@ public sealed class PendingBan
 {
     private readonly TaskCompletionSource<SinId> _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal PendingBan(BanClaim claim) => this.Claim = claim;
+    internal PendingBan(BanClaim claim)
+    {
+        Claim = claim;
+    }
 
     public BanClaim Claim { get; }
 

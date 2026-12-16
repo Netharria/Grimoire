@@ -8,7 +8,6 @@
 using System.Runtime.CompilerServices;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.Settings.Rows;
 using Microsoft.EntityFrameworkCore;
 

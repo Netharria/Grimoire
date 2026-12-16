@@ -21,23 +21,23 @@ public sealed class SchemaIndexTests(GrimoireCoreFactory database)
     ///     don't count: they constrain or cover something the key doesn't.
     /// </summary>
     private const string IndexesRepeatingThePrimaryKey = """
-        SELECT n.nspname || '.' || i.relname
-        FROM pg_index x
-        JOIN pg_class i ON i.oid = x.indexrelid
-        JOIN pg_namespace n ON n.oid = i.relnamespace
-        JOIN pg_constraint c ON c.conrelid = x.indrelid AND c.contype = 'p'
-        CROSS JOIN LATERAL (SELECT least(x.indnkeyatts, cardinality(c.conkey)) AS k) m
-        WHERE NOT x.indisprimary
-          AND NOT x.indisunique
-          AND x.indpred IS NULL
-          AND n.nspname NOT IN ('pg_catalog', 'information_schema')
-          AND ARRAY(SELECT unnest((x.indkey::int2[])[0:m.k - 1])) = ARRAY(SELECT unnest(c.conkey[1:m.k]))
-        """;
+                                                         SELECT n.nspname || '.' || i.relname
+                                                         FROM pg_index x
+                                                         JOIN pg_class i ON i.oid = x.indexrelid
+                                                         JOIN pg_namespace n ON n.oid = i.relnamespace
+                                                         JOIN pg_constraint c ON c.conrelid = x.indrelid AND c.contype = 'p'
+                                                         CROSS JOIN LATERAL (SELECT least(x.indnkeyatts, cardinality(c.conkey)) AS k) m
+                                                         WHERE NOT x.indisprimary
+                                                           AND NOT x.indisunique
+                                                           AND x.indpred IS NULL
+                                                           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                                                           AND ARRAY(SELECT unnest((x.indkey::int2[])[0:m.k - 1])) = ARRAY(SELECT unnest(c.conkey[1:m.k]))
+                                                         """;
 
 
     [Fact]
     public async Task NoIndexRepeatsThePrimaryKey()
-        => (await this.QueryNamesAsync(IndexesRepeatingThePrimaryKey)).ShouldBeEmpty();
+        => (await QueryNamesAsync(IndexesRepeatingThePrimaryKey)).ShouldBeEmpty();
 
     /// <summary>
     ///     Indexes no query uses. Most repeat the primary key, which the test above catches, but
@@ -46,7 +46,7 @@ public sealed class SchemaIndexTests(GrimoireCoreFactory database)
     /// </summary>
     [Fact]
     public async Task TheRedundantIndexesAreDropped()
-        => (await this.QueryNamesAsync("SELECT indexname FROM pg_indexes WHERE indexname = ANY(@names)",
+        => (await QueryNamesAsync("SELECT indexname FROM pg_indexes WHERE indexname = ANY(@names)",
                 new NpgsqlParameter("names", (string[])
                 [
                     "IX_XpHistory_GuildId_Xp", "IX_Sin_Id_GuildId", "IX_Pardons_SinId_SetAt",

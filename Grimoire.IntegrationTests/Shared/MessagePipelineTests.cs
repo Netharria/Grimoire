@@ -30,8 +30,9 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.ConfigureMessageLogAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("learn",
-            [SlashOption.String("name", "hello"), SlashOption.String("content", "Hello there!")]));
+        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
+                SlashOption.String("content", "Hello there!")));
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -39,12 +40,12 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task AnOrdinaryMessage_IsLogged_EarnsXp_AndRunsACustomCommand()
     {
-        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
+        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
 
-        (await this._bot.Rest.WaitForRequestAsync(this.IsPostIn(this.Guild.General))).Json!["content"]!
+        (await this._bot.Rest.WaitForRequestAsync(IsPostIn(Guild.General))).Json!["content"]!
             .GetValue<string>().ShouldBe("Hello there!");
-        (await GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(), earned => earned > 0)).ShouldBe(1);
-        (await this.IsSavedAsync(messageId)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => EarnedAsync(), earned => earned > 0)).ShouldBe(1);
+        (await IsSavedAsync(messageId)).ShouldBeTrue();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -55,16 +56,17 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task ACustomCommandInALockedThread_IsSavedThenDeleted_AndEarnsNothing()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        var messageId = this._bot.SendMessage(this.Guild.User1, thread, "!hello");
+        var messageId = this._bot.SendMessage(Guild.User1, thread, "!hello");
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-            && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}");
-        (await this.IsSavedAsync(messageId)).ShouldBeTrue("the log's step runs before the delete");
-        (await this._bot.SentAfterSettlingAsync(this.IsPostIn(thread))).ShouldBeFalse();
-        (await this.EarnedAsync()).ShouldBe(0);
+                                                            && request.Path ==
+                                                            $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}");
+        (await IsSavedAsync(messageId)).ShouldBeTrue("the log's step runs before the delete");
+        (await this._bot.SentAfterSettlingAsync(IsPostIn(thread))).ShouldBeFalse();
+        (await EarnedAsync()).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -81,6 +83,6 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     {
         await using var dbContext = database.CreateDbContext();
         return await dbContext.XpHistory.OfType<EarnedXp>()
-            .CountAsync(xp => xp.UserId == new UserId(this.Guild.User1.Id), Token);
+            .CountAsync(xp => xp.UserId == new UserId(Guild.User1.Id), Token);
     }
 }

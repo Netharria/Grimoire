@@ -20,6 +20,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 ## Findings
 
 #### SH-1 `Program.cs` re-adds `appsettings.json` above the environment variables  `remove` · **high**
+
 - **Where:** `Grimoire/Program.cs:15-22` (`ConfigureAppConfiguration`). Also `Grimoire/appsettings.json`, which is
   tracked and copied to the output (`Grimoire.csproj:45-47`), and `docker-compose.yml:10-20`.
 - **Now:** `Host.CreateDefaultBuilder` already loads `appsettings.json` (optional, reload on change), then the
@@ -40,7 +41,9 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** I-18 (the missing `appsettings.example.json`), KI-101.
 
 #### SH-2 The PluralKit limiter refuses calls instead of queueing them  `perf` `state` · **med**
-- **Where:** `GrimoireServiceRegistration.AddGrimoire` (`GrimoireServiceRegistration.cs:72-81`, `QueueLimit = 0`, and the
+
+- **Where:** `GrimoireServiceRegistration.AddGrimoire` (`GrimoireServiceRegistration.cs:72-81`, `QueueLimit = 0`, and
+  the
   pipeline at `:252-258`). The caller is `DeleteMessageEvent.cs:74-75`, which runs on every delete of a logged message
   under 60 seconds old.
 - **Now:** a sliding window with `SegmentsPerWindow = 1`, which is a fixed window, of 2 permits a second and no queue.
@@ -65,7 +68,9 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** I-3 (keeps its catch, which now runs only on real outages), L-8, LOG-4.
 
 #### SH-3 One `OrNullIfNotFound` instead of six try/catch copies, and the unused overloads go  `remove` · **low**
-- **Where:** `DiscordClientExtensions.cs:21-85`, `DiscordGuildExtensions.cs:41-92` and `DiscordChannelExtensions.cs:54-70`.
+
+- **Where:** `DiscordClientExtensions.cs:21-85`, `DiscordGuildExtensions.cs:41-92` and
+  `DiscordChannelExtensions.cs:54-70`.
 - **Now:** `GetChannelOrDefaultAsync` (client and guild), `GetUserOrDefaultAsync`, `GetGuildOrDefaultAsync`,
   `GetRoleOrDefaultAsync`, `GetMemberOrDefaultAsync` and `GetMessageOrDefaultAsync` each repeat the same
   `try { return await …; } catch (NotFoundException) { return null; }`, and each has a twin that takes a nullable id.
@@ -98,11 +103,14 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** KI-19 (the "NotFound only" rule, which now lives in one place).
 
 #### SH-4 `GetUserAvatar` makes a second lookup when the member has no guild avatar  `perf` · **low**
-- **Where:** `DiscordClientExtensions.GetUserAvatar` (`DiscordClientExtensions.cs:72-85`). It runs on every delete and edit
+
+- **Where:** `DiscordClientExtensions.GetUserAvatar` (`DiscordClientExtensions.cs:72-85`). It runs on every delete and
+  edit
   log (`DeleteMessageEvent.cs:160`, `UpdateMessageEvent.cs:79`).
 - **Now:** the member is fetched, and if they have no guild avatar, the user is fetched too, just for the global avatar.
   `DiscordMember.DisplayAvatarUrl` already falls back to it, and `GetAvatarFileName` relies on that.
-- **Proposed:** `(await guild.GetMemberOrDefaultAsync(id))?.DisplayAvatarUrl ?? (await client.GetUserOrDefaultAsync(id))?.AvatarUrl`.
+- **Proposed:**
+  `(await guild.GetMemberOrDefaultAsync(id))?.DisplayAvatarUrl ?? (await client.GetUserOrDefaultAsync(id))?.AvatarUrl`.
   The user fetch is then only for authors who left. Either form can be a REST call on a cache miss.
 - **Size:** about −6 lines, 1 file.
 - **Needs:** nothing.
@@ -110,7 +118,9 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
   the method).
 
 #### SH-5 The audit-log parser: a name that says it claims, and a moderator instead of an entry  `pipe` `state` · **low**
-- **Where:** `DiscordAuditLogParserService.ParseAuditLogForDeletedMessageAsync` (`Utilities/DiscordAuditLogParserService.cs:31-80`).
+
+- **Where:** `DiscordAuditLogParserService.ParseAuditLogForDeletedMessageAsync`
+  (`Utilities/DiscordAuditLogParserService.cs:31-80`).
   The only caller is `DeleteMessageEvent.cs:115-120, 166-167`.
 - **Now:** it's called "Parse", but it does REST calls, reports guild issues and writes the cache. A second call for the
   same delete returns null, because the first one used up the count. It returns DSharpPlus's
@@ -125,7 +135,9 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** SET-8 (atomic claim), KI-64, F-1, SH-6 (the interface).
 
 #### SH-6 Interfaces with one implementation, lifetimes, and a redundant registration  `remove` · **low**
-- **Where:** `IPluralkitService` (`PluralkitService.cs:18`), `IDiscordImageEmbedService` (`DiscordImageEmbedService.cs:14`),
+
+- **Where:** `IPluralkitService` (`PluralkitService.cs:18`), `IDiscordImageEmbedService`
+  (`DiscordImageEmbedService.cs:14`),
   `IDiscordAuditLogParserService` (`DiscordAuditLogParserService.cs:15`) and `IAlertSender` (`Alerts/IAlertSender.cs`),
   with its forwarding registration at `GrimoireServiceRegistration.cs:118`. Also the scoped registrations at `:107-108`,
   and `services.AddHttpClient()` at `:233`.
@@ -134,7 +146,8 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
   `AlertTests` resolves `IAlertSender`, but it could resolve `AlertService`. The two scoped services hold no state.
   DSharpPlus makes a scope per event, so `DiscordImageEmbedService` re-reads and splits `validImageExtensions`, and
   calls `CreateClient`, on every delete-log and avatar event. This is the same reason `PluralkitService` was made a
-  singleton (I-15). `AddHttpClient("Default")` already registers the factory, so the bare `AddHttpClient()` does nothing.
+  singleton (I-15). `AddHttpClient("Default")` already registers the factory, so the bare `AddHttpClient()` does
+  nothing.
 - **Proposed:** delete the four interfaces and register the classes as singletons. `DiscordImageEmbedService` then calls
   `CreateClient("Default")` per download instead of keeping the client in a field, so handler rotation still works.
   The validated extension set becomes a field (SH-17). Delete `services.AddHttpClient()`. `IInviteService` is LOG-8's.
@@ -144,8 +157,10 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** I-15, LOG-8.
 
 #### SH-7 Shared helpers read the wall clock, though a `TimeProvider` is registered  `state` · **low**
+
 - **Where:** `GetRecentAuditLogAsync` (`DiscordGuildExtensions.cs:33-39`, with `int allowedTimeSpan` in milliseconds),
-  `DiscordAuditLogParserService.cs:65`, `PluralkitService.cs:51`, `PurgeMessagesAsync` (`DiscordChannelExtensions.cs:26`),
+  `DiscordAuditLogParserService.cs:65`, `PluralkitService.cs:51`, `PurgeMessagesAsync`
+  (`DiscordChannelExtensions.cs:26`),
   `GuildLogMessage.GetMessageBuilder` (`GuildLogMessage.cs:33`), `GuildLogPublisher.ScheduleMessagePurge` (`:138`),
   `InviteEvents.cs:38`, `CommandHandler.GetElapsedMilliseconds` (`:198`) and `CommandContextExtension.BuildReplyEmbed`
   (`:147`). `TimeProvider.System` is registered at `GrimoireServiceRegistration.cs:112`.
@@ -158,10 +173,12 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
   (SH-10). `DurationType` is MOD-5.
 - **Size:** about ±0 lines, 8 files. It changes signatures only.
 - **Needs:** nothing.
-- **Interacts with:** MOD-5, F-12 (`GenericBackgroundService` builds its `RetryBackoff` with `TimeProvider.System`, which
+- **Interacts with:** MOD-5, F-12 (`GenericBackgroundService` builds its `RetryBackoff` with `TimeProvider.System`,
+  which
   is the same gap), LOG-6's retention dates.
 
 #### SH-8 Mentions as C# 14 extension properties on the id types  `remove` · **optional**
+
 - **Where:** `ChannelExtensions.Mention(ChannelId?)` and `Mention(ulong?)` (`ChannelExtensions.cs:13-22`),
   `UserExtensions.Mention(UserId?)`/`(ModeratorId?)`/`(ModerationActor)` (`UserExtensions.cs:12-28`) and
   `RoleExtensions.Mention(RoleId)`. There are about 20 hand-written `$"<@{…}>"`/`<#…>`/`<@&…>` strings, in
@@ -169,7 +186,8 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Now:** the helpers are static methods called as `UserExtensions.Mention(id)`. Every `ChannelExtensions.Mention`
   caller checks for null first and shows "None", so the "Unknown Channel" arm never runs, and the `ulong?` overload
   exists only for a `.Value` caller. Half the code doesn't use the helpers at all.
-- **Proposed:** `extension(UserId id) { public string Mention => $"<@{id}>"; }`, and likewise for `ModeratorId`, `RoleId`,
+- **Proposed:** `extension(UserId id) { public string Mention => $"<@{id}>"; }`, and likewise for `ModeratorId`,
+  `RoleId`,
   `ChannelId` and `ModerationActor`. Callers write `x.UserId.Mention`, or `id?.Mention ?? "None"`. Delete the nullable
   and `ulong` overloads and the three static classes. With cs15 `closed`, `ModerationActor.Mention` loses its `_` arm
   (T-4).
@@ -178,6 +196,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** T-4 (the `ModerationActor` arm), LVL's `RoleExtensions.Mention` use.
 
 #### SH-9 `AddMessageTextToFields`: a pure splitter with no regex and no static logger  `remove` `pipe` · **low**
+
 - **Where:** `DiscordEmbedBuilderExtensions.AddMessageTextToFields` (`DiscordEmbedBuilderExtensions.cs:20-52`). It has 9
   callers, which build the delete, edit, bulk-delete and custom-command logs.
 - **Now:** a 1-second-timeout regex splits the text at whitespace. When it skips characters, as happens on a run of more
@@ -194,6 +213,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** I-17 (keeps its blank-chunk rule), LOG-5.
 
 #### SH-10 `GuildLog`: three message kinds where one record would do, and a hand-rolled fast path  `remove` `state` · **low**
+
 - **Where:** `GuildLogMessageBase` and its three subclasses (`Channels/GuildLog/GuildLogMessage.cs:12-53`, with 25
   `new GuildLogMessage`, 16 `new GuildLogMessageCustomEmbed` and 3 `new GuildLogMessageCustomMessage`), and
   `GuildLog.SendLogMessageAsync` (`GuildLog.cs:32-41`).
@@ -225,6 +245,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** LOG-2, T-1 (`Reply.Logged`), T-3.
 
 #### SH-11 Warnings go through the urgent queue and can crowd it out  `state` `perf` · **low**
+
 - **Where:** `AlertService.Send` and `ProcessAsync` (`Alerts/AlertService.cs:32-36, 57-64`) and `WarningBuffer.Add`
   (`WarningBuffer.cs:19`).
 - **Now:** every alert, warning or urgent, goes into one 256-slot queue that drops writes when full. A warning only
@@ -245,6 +266,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** KI-91, KI-92 (unchanged), KI-94 (the buffer is now the only place a warning waits).
 
 #### SH-12 Alerts: a one-caller wrapper and the merge rule written twice  `remove` · **low**
+
 - **Where:** `GuildIssueThrottle` (`GuildIssues/GuildIssueThrottle.cs`, whose only user is `GuildIssueReporter`),
   `AlertCooldown` (`Alerts/AlertCooldown.cs`), `PendingWarning.Merge` (`PendingWarning.cs:33-39`) and
   `AlertOccurrenceStore.UpsertAsync` (`AlertOccurrenceStore.cs:23-29`).
@@ -260,6 +282,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** KI-96 (unchanged).
 
 #### SH-13 `GuildAdded` and `UpdateAllGuilds` are one sync written twice  `remove` · **low**
+
 - **Where:** `GuildAdded.HandleEventAsync` (`Events/GuildAdded.cs:21-41`) and `UpdateAllGuilds.HandleEventAsync`
   (`Events/UpdateAllGuilds.cs:20-53`). These run at startup and when the bot joins a guild.
 - **Now:** both set the status, run the three `AddMissing…HistoryAsync` backfills, fetch the invites with the same
@@ -273,6 +296,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** LOG-1, LOG-8, KI-89, KI-97, KI-100.
 
 #### SH-14 `CommandHandler`: a zero guild id, one alert path, and a pure argument formatter  `state` · **low**
+
 - **Where:** `CommandHandler.HandleEventAsync(CommandErroredEventArgs)` (`Features/Shared/CommandHandler.cs:100-101`,
   `new GuildId(args.Context.Guild?.Id ?? 0)`), `BuildCommandLogAsync` (`:58-64`), `SendErrorAlert`/`SendWarning`/
   `HandleGatewayError` (`:39-92`, which find `IAlertSender` three ways), and the `//todo` at `:25`.
@@ -289,6 +313,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** F-8 (same file; the reply path is F-8's), S-12/D-5 (no zero ids).
 
 #### SH-15 One retry policy for every Discord call, idempotent or not  `state` · **low**
+
 - **Where:** `DiscordRetryPolicy` (`Utilities/DiscordRetryPolicy.cs:16-24`: 4 retries, 3 s exponential base, jitter).
   It's used by `CommandContextExtension.ReplyAsync`/`FollowUpAsync` (`:34-46`), `GuildLogPublisher.cs:62` and
   `MuteAdminCommands.cs:74`.
@@ -298,7 +323,8 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
   502 after Discord already created the message is sent again, which posts a duplicate log or follow-up. The single
   reader in `GuildLogPublisher` also waits out the whole retry, so one bad send holds up every guild's logs for that
   long.
-- **Proposed:** two named pipelines. `RetryDiscordRead` keeps today's policy, for edits, deletes, fetches and overwrites.
+- **Proposed:** two named pipelines. `RetryDiscordRead` keeps today's policy, for edits, deletes, fetches and
+  overwrites.
   `RetryDiscordSend` makes 1 retry after about 1 second, for new messages and follow-ups. Initial responses get no
   retry. That's about 6 lines. The default-value overload stays.
 - **Size:** about +6 lines, 3 files.
@@ -306,6 +332,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** I-6 and I-7 (the publisher's retry re-uploads files, which this keeps), KI-54.
 
 #### SH-16 Helpers left with a single caller or an unused parameter  `remove` · **low**
+
 - **Where:** `DiscordChannelExtensions.GetMessageAsync(MessageId, bool skipCache)` (`:79-81`, where nothing passes
   `skipCache`; its one caller is `PublishCommands.cs:133`), `BuildChannelTree` (`:42-50`, one caller, which immediately
   calls `.ToDictionary()` at `AddMessageEvent.cs:37`), `DiscordClientExtensions.GetGrimoireModeratorId` (`:87`, one
@@ -321,6 +348,7 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Interacts with:** X-12 (the channel tree feeds the thread ignore), MOD-14 (`RevertLockPermissions(long)`).
 
 #### SH-17 `DiscordImageEmbedService`: a set for the extensions, a pooled buffer, and no mode flag  `remove` `cs15` · **low**
+
 - **Where:** the constructor (`Utilities/DiscordImageEmbedService.cs:34-43`), `IsImage` (`:79-80`), `GetImage`'s copy
   loop (`:101-108`), and `bool displayFileNames` (`:45-46`; only `UpdatedAvatarEvent.cs:74` passes `false`).
 - **Now:** `IsImage` does a linear `Contains` with a comparer over a list, and runs twice per file (images, then
@@ -329,7 +357,8 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 - **Proposed:** net10: `FrozenSet<string>` built once, with `StringComparer.OrdinalIgnoreCase` (singleton, SH-6), and
   `files.ToLookup(IsImage)` to split them in one pass. Copy with `body.CopyToAsync(capped)` into a `MemoryStream` that
   refuses to grow past `MaxFileSize`, or rent the buffer from `ArrayPool<byte>.Shared`. **cs15**: if a `HashSet` is
-  preferred over the frozen set, write it as `HashSet<string> set = [with(StringComparer.OrdinalIgnoreCase), .. split];`.
+  preferred over the frozen set, write it as
+  `HashSet<string> set = [with(StringComparer.OrdinalIgnoreCase), .. split];`.
   Replace the flag with an avatar-specific overload,
   `BuildImageEmbedAsync(string url, UserId, DiscordEmbed)`, which can also skip the name lists. LOG-5 wants the files
   returned separately from the embed, so do both in one pass.
@@ -339,25 +368,25 @@ permission parse is MOD-14. KI-89, KI-91 to KI-101 and KI-106 are open known iss
 
 ## Line deltas
 
-| Finding | Approx. change |
-|---|---|
-| SH-1 | −9 |
-| SH-2 | ±0 |
-| SH-3 | −53 |
-| SH-4 | −6 |
-| SH-5 | ±0 |
-| SH-6 | −30 |
-| SH-7 | ±0 |
-| SH-8 | −12 |
-| SH-9 | −16 |
-| SH-10 | −25 |
-| SH-11 | −4 |
-| SH-12 | −20 |
-| SH-13 | −25 |
-| SH-14 | −12 |
-| SH-15 | +6 |
-| SH-16 | −8 |
-| SH-17 | −6 |
+| Finding   | Approx. change                                                                                |
+|-----------|-----------------------------------------------------------------------------------------------|
+| SH-1      | −9                                                                                            |
+| SH-2      | ±0                                                                                            |
+| SH-3      | −53                                                                                           |
+| SH-4      | −6                                                                                            |
+| SH-5      | ±0                                                                                            |
+| SH-6      | −30                                                                                           |
+| SH-7      | ±0                                                                                            |
+| SH-8      | −12                                                                                           |
+| SH-9      | −16                                                                                           |
+| SH-10     | −25                                                                                           |
+| SH-11     | −4                                                                                            |
+| SH-12     | −20                                                                                           |
+| SH-13     | −25                                                                                           |
+| SH-14     | −12                                                                                           |
+| SH-15     | +6                                                                                            |
+| SH-16     | −8                                                                                            |
+| SH-17     | −6                                                                                            |
 | **Total** | **about −220 in Shared/Extensions/Utilities, about −190 net once call-site churn is counted** |
 
 ## Questions for the owner

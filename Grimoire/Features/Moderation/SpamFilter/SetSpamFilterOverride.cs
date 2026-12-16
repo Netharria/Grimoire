@@ -12,10 +12,10 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -29,7 +29,7 @@ namespace Grimoire.Features.Moderation.SpamFilter;
 [ModuleGate(Module.AntiSpam)]
 internal sealed class SpamFilterCommands(CommandRunner runner)
 {
-    [JetBrains.Annotations.UsedImplicitly]
+    [UsedImplicitly]
     [Command("Override")]
     [Description("Overrides the default spam filter settings. Use this to control which channels are filtered.")]
     [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
@@ -45,7 +45,7 @@ internal sealed class SpamFilterCommands(CommandRunner runner)
                     option)),
             SetSpamFilterOverride<CommandRuntime>.Run);
 
-    [JetBrains.Annotations.UsedImplicitly]
+    [UsedImplicitly]
     [Command("View")]
     [Description("Views spam filter settings.")]
     [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
@@ -76,9 +76,9 @@ public sealed record SpamFilterOverrideRequest
 
     private SpamFilterOverrideRequest(ModeratorCall call, ChannelSnapshot channel, SpamFilterOverrideSetting setting)
     {
-        this.Call = call;
-        this.Channel = channel;
-        this.Setting = setting;
+        Call = call;
+        Channel = channel;
+        Setting = setting;
     }
 
     public ModeratorCall Call { get; }
@@ -86,7 +86,7 @@ public sealed record SpamFilterOverrideRequest
     public SpamFilterOverrideSetting Setting { get; }
 
     /// <summary>What the document stores for the setting: <c>Inherit</c> is no entry.</summary>
-    public Option<SpamFilterOverrideOption> Option => this.Setting switch
+    public Option<SpamFilterOverrideOption> Option => Setting switch
     {
         SpamFilterOverrideSetting.Always => SpamFilterOverrideOption.AlwaysFilter,
         SpamFilterOverrideSetting.Never => SpamFilterOverrideOption.NeverFilter,
@@ -121,29 +121,30 @@ public static class SetSpamFilterOverride<RT>
         Settings<RT>.Update<SpamFilterOverrides>(request.Call,
                 overrides => Fin.Succ(overrides.With(request.Channel.Id, request.Option)))
             .Map(write => write.Match(
-                saved: _ => Reply.Of(GrimoireColor.Purple, Wording(request))
+                _ => Reply.Of(GrimoireColor.Purple, Wording(request))
                     .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
                         Logged(request), GrimoireColor.Purple)),
-                unchanged: () => Reply.Of(GrimoireColor.Purple, Wording(request))));
+                () => Reply.Of(GrimoireColor.Purple, Wording(request))));
 
     /// <summary>The reply for the setting.</summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static string Wording(SpamFilterOverrideRequest request) => request.Setting switch
     {
         SpamFilterOverrideSetting.Always =>
             $"Will now always filter spam messages from {Mention(request)} and its sub channels/threads.",
         SpamFilterOverrideSetting.Never =>
             $"Will now never filter spam messages from {Mention(request)} and its sub channels/threads.",
-        _ => $"{Mention(request)} and its sub channels/threads will now follow the parent channel's spam filter setting."
+        _ =>
+            $"{Mention(request)} and its sub channels/threads will now follow the parent channel's spam filter setting."
     };
 
     /// <summary>The mod log line.</summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static string Logged(SpamFilterOverrideRequest request) =>
         $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)} set the spam filter override of "
         + $"{Mention(request)} to {request.Setting}.";
 
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     private static string Mention(SpamFilterOverrideRequest request) =>
         ChannelExtensions.Mention(request.Channel.Id);
 }

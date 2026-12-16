@@ -9,6 +9,7 @@ using System.Text.Json;
 using Grimoire.Settings;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
+using Microsoft.Extensions.Logging;
 
 namespace Grimoire.UnitTests.SettingsLayer.Services;
 
@@ -17,18 +18,19 @@ public sealed class SettingsModuleBridgeTests
 {
     private static readonly GuildId _guild = new(10);
     private static readonly ModeratorId _moderator = new(30);
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private readonly Journal _journal = new();
-    private readonly FakeSettings _settings;
-    private readonly SettingsModule _module;
     private readonly RecordingLogger<SettingsModule> _logger = new();
+    private readonly SettingsModule _module;
+    private readonly FakeSettings _settings;
 
     public SettingsModuleBridgeTests()
     {
         this._settings = new FakeSettings(this._journal);
         this._module = new SettingsModule(this._settings, new NoDatabase(), this._logger);
     }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task General_IsOn_WithoutARead()
@@ -60,10 +62,11 @@ public sealed class SettingsModuleBridgeTests
     {
         this._settings.Fails(Error.New(new JsonException("bad document")));
 
-        var error = (await this._module.GetAutoPardonDuration(_guild, Token)).ShouldFail().ShouldBeOfType<Unavailable>();
+        var error = (await this._module.GetAutoPardonDuration(_guild, Token)).ShouldFail()
+            .ShouldBeOfType<Unavailable>();
         error.Message.ShouldBe($"Failed when retrieving the Moderation settings for guild {_guild}");
         var (level, _, exception) = this._logger.Entries.ShouldHaveSingleItem();
-        level.ShouldBe(Microsoft.Extensions.Logging.LogLevel.Error);
+        level.ShouldBe(LogLevel.Error);
         exception.ShouldBeOfType<JsonException>();
     }
 

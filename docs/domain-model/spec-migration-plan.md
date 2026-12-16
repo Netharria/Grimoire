@@ -1,11 +1,19 @@
 # Spec: Migration Plan
 
-> **Implemented spec, historical record.** Later decisions may have changed the details: check [`../review/design-decisions.md`](../review/design-decisions.md) and the migration plan.
+> **Implemented spec, historical record.** Later decisions may have changed the details: check [
+> `../review/design-decisions.md`](../review/design-decisions.md) and the migration plan.
 
 
-> **Status: Implemented** — Single migration `20260524033203_ModelRedesign` generated and verified. Key corrections applied: XpHistory.Type conversion uses raw SQL `ALTER COLUMN TYPE USING CASE` (PostgreSQL requires explicit USING for int→varchar); old XpHistory FKs/indexes manually dropped (they existed in DB but were absent from the model snapshot); ModerationActor.System actor uses `NULL` in the `ModeratorId` column so both Sins and SinReasonHistory keep that column nullable (`.IsRequired(false)` added to both EF configurations); all data migration SQL (SinReasonHistory INSERT, Pardons data copy, CustomCommands/Role backfill, MessageHistory discriminator backfill, ProxiedMessages NULL cleanup) runs before the corresponding DDL drops.
+> **Status: Implemented** — Single migration `20260524033203_ModelRedesign` generated and verified. Key corrections
+> applied: XpHistory.Type conversion uses raw SQL `ALTER COLUMN TYPE USING CASE` (PostgreSQL requires explicit USING for
+> int→varchar); old XpHistory FKs/indexes manually dropped (they existed in DB but were absent from the model snapshot);
+> ModerationActor.System actor uses `NULL` in the `ModeratorId` column so both Sins and SinReasonHistory keep that column
+> nullable (`.IsRequired(false)` added to both EF configurations); all data migration SQL (SinReasonHistory INSERT,
+> Pardons data copy, CustomCommands/Role backfill, MessageHistory discriminator backfill, ProxiedMessages NULL cleanup)
+> runs before the corresponding DDL drops.
 
-> **Later:** `DropRedundantIndexes` (2026-11-09) drops `IX_SinReasonHistory_SinId_SetAt`, `IX_Pardons_SinId_SetAt` and `IX_CustomCommandUsages_GuildId_Name_UserId` below: each table's primary key serves the same queries (review P-5).
+> **Later:** `DropRedundantIndexes` (2026-11-09) drops `IX_SinReasonHistory_SinId_SetAt`, `IX_Pardons_SinId_SetAt` and
+> `IX_CustomCommandUsages_GuildId_Name_UserId` below: each table's primary key serves the same queries (review P-5).
 
 All schema changes from the current feature branch collected into a single EF Core migration.
 Steps are ordered by dependency. Each step notes which spec it comes from.
@@ -21,6 +29,7 @@ complete across all specs.
 **Depends on:** `Sins` table
 
 **Up:**
+
 ```sql
 CREATE TABLE "SinReasonHistory" (
     "SinId"       bigint        NOT NULL,
@@ -47,6 +56,7 @@ ALTER TABLE "Sins" DROP COLUMN "Reason";
 ```
 
 **Down:**
+
 ```sql
 ALTER TABLE "Sins" ADD COLUMN "Reason" varchar(1000) NOT NULL DEFAULT '';
 
@@ -66,8 +76,7 @@ DROP TABLE "SinReasonHistory";
 
 ## Step 2 — `SinType` enum: add `Kick`
 
-**Source:** existing pending work
-**Depends on:** nothing
+**Source:** existing pending work **Depends on:** nothing
 
 No SQL required. `SinType` is stored as `int`. `Kick = 3` is a new value that does not conflict
 with existing rows (`Warn = 0`, `Mute = 1`, `Ban = 2`). EF handles this via the C# enum.
@@ -76,8 +85,7 @@ with existing rows (`Warn = 0`, `Mute = 1`, `Ban = 2`). EF handles this via the 
 
 ## Step 3 — `PublishType` enum: add `Kick`
 
-**Source:** existing pending work
-**Depends on:** nothing
+**Source:** existing pending work **Depends on:** nothing
 
 No SQL required. `PublishType` is stored as `int`. `Kick = 2` (`Ban = 0`, `Unban = 1`, `Kick = 2`).
 No existing rows use value 2.
@@ -86,8 +94,7 @@ No existing rows use value 2.
 
 ## Step 4 — `Pardons` table: composite PK + add `SetAt`
 
-**Source:** existing pending work
-**Depends on:** nothing
+**Source:** existing pending work **Depends on:** nothing
 
 > **Note:** EF Core generates an ADD COLUMN + DROP COLUMN pair rather than RENAME COLUMN. The
 > explicit `UPDATE` below must run before `PardonDate` is dropped, otherwise all existing pardon
@@ -95,6 +102,7 @@ No existing rows use value 2.
 > `DropColumn` calls in the C# migration.
 
 **Up:**
+
 ```sql
 ALTER TABLE "Pardons" ADD COLUMN "SetAt" timestamptz NOT NULL DEFAULT '0001-01-01T00:00:00Z';
 
@@ -110,6 +118,7 @@ ALTER TABLE "Pardons" DROP COLUMN "PardonDate";
 ```
 
 **Down:**
+
 ```sql
 DROP INDEX "IX_Pardons_SinId_SetAt";
 
@@ -133,20 +142,21 @@ ALTER TABLE "Pardons" DROP COLUMN "SetAt";
 
 ## Step 5 — `Trackers` table: drop
 
-**Source:** existing pending work
-**Depends on:** nothing
+**Source:** existing pending work **Depends on:** nothing
 
 The `Trackers` table is being removed. The `FK_Mutes_Sins_SinId` foreign key (which used
 `RESTRICT` delete behaviour) is also dropped in this step, since EF no longer maps a navigation
 from `Mutes` back to `Sins` through a tracked-user scope.
 
 **Up:**
+
 ```sql
 ALTER TABLE "Mutes" DROP CONSTRAINT "FK_Mutes_Sins_SinId";
 DROP TABLE "Trackers";
 ```
 
 **Down:**
+
 ```sql
 CREATE TABLE "Trackers" (
     "UserId"       numeric(20,0) NOT NULL,
@@ -171,12 +181,14 @@ ALTER TABLE "Mutes"
 **Depends on:** nothing
 
 This step restructures `CustomCommands` and `CustomCommandsRole` to support:
+
 - TPH inheritance (`TextCustomCommand` / `EmbedCustomCommand` via `CommandType` discriminator)
 - TPH inheritance (`CustomCommandAllowRole` / `CustomCommandDenyRole` via `RoleType` discriminator)
 - Version history (composite PK with `CreatedAt`)
 - Usage tracking (`CustomCommandUsages` table)
 
 **Up:**
+
 ```sql
 -- 1. Add new CustomCommands columns with safe defaults.
 ALTER TABLE "CustomCommands"
@@ -254,6 +266,7 @@ CREATE INDEX "IX_CustomCommandUsages_GuildId_Name_UserId"
 ```
 
 **Down:**
+
 ```sql
 DROP TABLE "CustomCommandUsages";
 DROP INDEX "IX_CustomCommands_GuildId_Name";
@@ -304,10 +317,10 @@ ALTER TABLE "CustomCommands"
 
 ## Step 7 — `MessageHistory`: TPH discriminator + rename columns
 
-**Source:** existing pending work
-**Depends on:** nothing
+**Source:** existing pending work **Depends on:** nothing
 
 **Up:**
+
 ```sql
 -- Add string discriminator with a safe default; backfill from the integer Action enum.
 -- Old enum values: 0 = Created, 1 = Edited, 2 = Deleted (DeletedByModeratorId present → DeletedByModerator).
@@ -334,6 +347,7 @@ ALTER TABLE "MessageHistory" DROP COLUMN "Action";
 ```
 
 **Down:**
+
 ```sql
 ALTER TABLE "MessageHistory" ADD COLUMN "Action" int NOT NULL DEFAULT 0;
 
@@ -353,10 +367,10 @@ ALTER TABLE "MessageHistory" DROP COLUMN "Discriminator";
 
 ## Step 8 — `ProxiedMessages`: enforce `NOT NULL` on `SystemId` / `MemberId`
 
-**Source:** existing pending work
-**Depends on:** nothing
+**Source:** existing pending work **Depends on:** nothing
 
 **Up:**
+
 ```sql
 DELETE FROM "ProxiedMessages"
 WHERE "SystemId" IS NULL OR "MemberId" IS NULL;
@@ -367,6 +381,7 @@ ALTER TABLE "ProxiedMessages"
 ```
 
 **Down:**
+
 ```sql
 ALTER TABLE "ProxiedMessages"
     ALTER COLUMN "SystemId" DROP NOT NULL,
@@ -381,6 +396,7 @@ ALTER TABLE "ProxiedMessages"
 **Depends on:** nothing (no structural schema changes; TPH columns are unchanged)
 
 **Up:**
+
 ```sql
 -- Fail fast if any Awarded row is missing an AwarderId.
 -- These rows are invalid under the new model and must be resolved manually first.
@@ -414,8 +430,8 @@ analytical value. Stale `AwarderId` nulls cannot be recovered without the origin
 
 The following specs require EF configuration or C# code changes only. No migration SQL is needed.
 
-| Spec | Reason |
-|---|---|
-| [`spec-sin-actor-model.md`](spec-sin-actor-model.md) | `AuditActor` is stored via a value converter on the existing nullable `ModeratorId` column. No column added or removed. |
-| [`spec-settings-layer-fixes.md`](spec-settings-layer-fixes.md) Fix 1 — `XpIgnoredItem` | The `Id` column stays; only the EF mapping changes to use `HasColumnName("Id")` on the typed property. |
-| [`spec-settings-layer-fixes.md`](spec-settings-layer-fixes.md) Fixes 2–9 | Validation guards, method renames, style fixes, and EF value converter additions. No schema impact. |
+| Spec                                                                                   | Reason                                                                                                                  |
+|----------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| [`spec-sin-actor-model.md`](spec-sin-actor-model.md)                                   | `AuditActor` is stored via a value converter on the existing nullable `ModeratorId` column. No column added or removed. |
+| [`spec-settings-layer-fixes.md`](spec-settings-layer-fixes.md) Fix 1 — `XpIgnoredItem` | The `Id` column stays; only the EF mapping changes to use `HasColumnName("Id")` on the typed property.                  |
+| [`spec-settings-layer-fixes.md`](spec-settings-layer-fixes.md) Fixes 2–9               | Validation guards, method renames, style fixes, and EF value converter additions. No schema impact.                     |

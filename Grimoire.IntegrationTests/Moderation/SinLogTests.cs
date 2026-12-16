@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +22,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -35,17 +37,18 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task All_ListsEverySin_WithItsNewestReasonAndModerator()
     {
-        var warn = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, "first reason", "newer reason");
-        var ban = await this.SeedSinAsync(SinType.Ban, this.Guild.User1, this.Guild.Admin, "spam");
+        var warn = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator, "first reason", "newer reason");
+        var ban = await SeedSinAsync(SinType.Ban, Guild.User1, Guild.Admin, "spam");
 
-        var reply = await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1);
+        var reply = await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1);
 
         reply.IsEphemeral.ShouldBeFalse();
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Sin log for user1");
         var log = reply.Description.ShouldNotBeNull();
-        log.ShouldContain($"**{warn.Id} : Warn** : <t:{warn.SinOn.ToUnixTimeSeconds()}:f>\n\tReason: newer reason\n\tModerator: <@{this.Guild.Moderator.Id}>\n");
+        log.ShouldContain(
+            $"**{warn.Id} : Warn** : <t:{warn.SinOn.ToUnixTimeSeconds()}:f>\n\tReason: newer reason\n\tModerator: <@{Guild.Moderator.Id}>\n");
         log.ShouldContain($"**{ban.Id} : Ban** :");
-        log.ShouldContain($"\tModerator: <@{this.Guild.Admin.Id}>");
+        log.ShouldContain($"\tModerator: <@{Guild.Admin.Id}>");
         log.ShouldNotContain("first reason");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -59,9 +62,9 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ATypeFilter_ListsOnlyThatType(SinQueryType type, string shown)
     {
         foreach (var sinType in new[] { SinType.Warn, SinType.Mute, SinType.Ban, SinType.Kick })
-            await this.SeedSinAsync(sinType, this.Guild.User1, this.Guild.Moderator);
+            await SeedSinAsync(sinType, Guild.User1, Guild.Moderator);
 
-        var log = (await this.SinLogAsync(this.Guild.Moderator, type, this.Guild.User1)).Description.ShouldNotBeNull();
+        var log = (await SinLogAsync(Guild.Moderator, type, Guild.User1)).Description.ShouldNotBeNull();
 
         log.Split("\n").Count(line => line.StartsWith("**", StringComparison.Ordinal)).ShouldBe(1);
         log.ShouldContain($" : {shown}**");
@@ -70,9 +73,9 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task WithoutAUser_ShowsYourOwnLog()
     {
-        await this.SeedSinAsync(SinType.Warn, this.Guild.Moderator, this.Guild.Admin);
+        await SeedSinAsync(SinType.Warn, Guild.Moderator, Guild.Admin);
 
-        (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All)).Embed!["author"]!["name"]!.GetValue<string>()
+        (await SinLogAsync(Guild.Moderator, SinQueryType.All)).Embed!["author"]!["name"]!.GetValue<string>()
             .ShouldBe("Sin log for mod");
     }
 
@@ -80,20 +83,20 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AMemberWithoutManageMessages_SeesOnlyTheirOwnLog_Privately()
     {
-        await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator);
+        await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
 
-        var own = await this.SinLogAsync(this.Guild.User1, SinQueryType.All);
+        var own = await SinLogAsync(Guild.User1, SinQueryType.All);
         own.IsEphemeral.ShouldBeTrue();
         own.Description.ShouldNotBeNull().ShouldContain(" : Warn**");
 
-        var other = await this.SinLogAsync(this.Guild.User1, SinQueryType.All, this.Guild.Admin);
+        var other = await SinLogAsync(Guild.User1, SinQueryType.All, Guild.Admin);
         other.IsEphemeral.ShouldBeTrue();
         other.Description.ShouldBe("You do not have permission to view other users' logs.");
     }
 
     [Fact]
     public async Task WithNoSins_SaysSo()
-        => (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description
+        => (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description
             .ShouldBe("That user does not have any logs");
 
     /// <summary>Sins older than the auto-pardon window are left out, with a count of them at the end.</summary>
@@ -101,11 +104,13 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task SinsOlderThanTheAutoPardonWindow_AreLeftOut()
     {
         (await this._bot.Services.GetRequiredService<SettingsModule>()
-            .SetAutoPardonDuration(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TimeSpan.FromDays(30), TestContext.Current.CancellationToken)).ShouldBeSaved();
-        var recent = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator);
-        var old = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, at: DateTimeOffset.UtcNow.AddDays(-40));
+            .SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
+                TestContext.Current.CancellationToken)).ShouldBeSaved();
+        var recent = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
+        var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
+            at: DateTimeOffset.UtcNow.AddDays(-40));
 
-        var log = (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description.ShouldNotBeNull();
+        var log = (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description.ShouldNotBeNull();
 
         log.ShouldContain($"**{recent.Id} : Warn**");
         log.ShouldNotContain($"**{old.Id} : Warn**");
@@ -117,11 +122,13 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ShowFull_ListsTheOlderSins_AsLapsed()
     {
         (await this._bot.Services.GetRequiredService<SettingsModule>()
-            .SetAutoPardonDuration(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TimeSpan.FromDays(30), TestContext.Current.CancellationToken)).ShouldBeSaved();
-        var old = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, at: DateTimeOffset.UtcNow.AddDays(-40));
+            .SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
+                TestContext.Current.CancellationToken)).ShouldBeSaved();
+        var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
+            at: DateTimeOffset.UtcNow.AddDays(-40));
 
-        var log = (await this._bot.RunSlashCommandAndWaitAsync("sin_log", this.Guild.Moderator,
-                SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", this.Guild.User1),
+        var log = (await this._bot.RunSlashCommandAndWaitAsync("sin_log", Guild.Moderator,
+                SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", Guild.User1),
                 SlashOption.Enum("show", SinLogRange.Full)))
             .Description.ShouldNotBeNull();
 
@@ -137,15 +144,17 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ShowFull_AsText(string command)
     {
         (await this._bot.Services.GetRequiredService<SettingsModule>()
-            .SetAutoPardonDuration(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TimeSpan.FromDays(30), TestContext.Current.CancellationToken)).ShouldBeSaved();
-        var old = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, at: DateTimeOffset.UtcNow.AddDays(-40));
+            .SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
+                TestContext.Current.CancellationToken)).ShouldBeSaved();
+        var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
+            at: DateTimeOffset.UtcNow.AddDays(-40));
 
-        this._bot.SendMessageMentioning(this.Guild.Moderator, this.Guild.General,
-            string.Format(System.Globalization.CultureInfo.InvariantCulture, command, this.Guild.User1.Mention),
-            this.Guild.User1);
+        this._bot.SendMessageMentioning(Guild.Moderator, Guild.General,
+            string.Format(CultureInfo.InvariantCulture, command, Guild.User1.Mention),
+            Guild.User1);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
+            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
                                               && request.Json?["embeds"]?[0]?["description"] is not null);
         post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith($"~~**{old.Id} : Warn**");
     }
@@ -164,23 +173,21 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task APardonedSin_IsStruckThrough_AndSaysWhoPardonedIt()
     {
-        var sin = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator);
+        var sin = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
         var pardonedAt = DateTimeOffset.UtcNow.AddMinutes(-5);
         await using (var seed = database.CreateDbContext())
         {
             seed.Pardons.Add(new Pardon
             {
-                SinId = sin.Id,
-                ModeratorId = new ModeratorId(this.Guild.Admin.Id),
-                SetAt = pardonedAt
+                SinId = sin.Id, ModeratorId = new ModeratorId(Guild.Admin.Id), SetAt = pardonedAt
             });
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var log = (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description.ShouldNotBeNull();
+        var log = (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description.ShouldNotBeNull();
 
         log.ShouldStartWith($"~~**{sin.Id} : Warn**");
-        log.ShouldContain($"~~**Pardoned by: <@{this.Guild.Admin.Id}> on <t:{pardonedAt.ToUnixTimeSeconds()}:f>**");
+        log.ShouldContain($"~~**Pardoned by: <@{Guild.Admin.Id}> on <t:{pardonedAt.ToUnixTimeSeconds()}:f>**");
     }
 
     /// <summary>
@@ -189,48 +196,48 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ARePardonedSin_StillNamesTheFirstModeratorAndDate()
     {
-        var sin = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator);
+        var sin = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
         var pardonedAt = DateTimeOffset.UtcNow.AddHours(-2);
         await using (var seed = database.CreateDbContext())
         {
             seed.Pardons.Add(new Pardon
             {
                 SinId = sin.Id,
-                ModeratorId = new ModeratorId(this.Guild.Admin.Id),
+                ModeratorId = new ModeratorId(Guild.Admin.Id),
                 SetAt = pardonedAt,
                 ReasonHistory =
                 [
                     PardonReasonHistory.Create(sin.Id, ModerationReason.Create("first").ShouldSucceed(),
-                        new ModeratorId(this.Guild.Admin.Id), pardonedAt)
+                        new ModeratorId(Guild.Admin.Id), pardonedAt)
                 ]
             });
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await this._bot.RunSlashCommandAndWaitAsync("pardon", this.Guild.Moderator,
+        await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
             SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "second"));
 
-        (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description.ShouldNotBeNull()
-            .ShouldContain($"**Pardoned by: <@{this.Guild.Admin.Id}> on <t:{pardonedAt.ToUnixTimeSeconds()}:f>**");
+        (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description.ShouldNotBeNull()
+            .ShouldContain($"**Pardoned by: <@{Guild.Admin.Id}> on <t:{pardonedAt.ToUnixTimeSeconds()}:f>**");
     }
 
     /// <summary>A sin without a reason shows a blank reason.</summary>
     [Fact]
     public async Task ASinWithoutAReason_SaysNoReasonGiven()
     {
-        await this.SeedSinAsync(SinType.Ban, this.Guild.User1, this.Guild.Moderator);
+        await SeedSinAsync(SinType.Ban, Guild.User1, Guild.Moderator);
 
-        (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description.ShouldNotBeNull()
-            .ShouldContain($"\tReason: No reason given\n\tModerator: <@{this.Guild.Moderator.Id}>\n");
+        (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description.ShouldNotBeNull()
+            .ShouldContain($"\tReason: No reason given\n\tModerator: <@{Guild.Moderator.Id}>\n");
     }
 
     /// <summary>A sin with no known moderator shows System.</summary>
     [Fact]
     public async Task ASinWithNoKnownModerator_ShowsSystem()
     {
-        await this.SeedSinAsync(SinType.Ban, this.Guild.User1, moderator: null);
+        await SeedSinAsync(SinType.Ban, Guild.User1, null);
 
-        (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All, this.Guild.User1)).Description.ShouldNotBeNull()
+        (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description.ShouldNotBeNull()
             .ShouldContain("\tModerator: System\n");
     }
 
@@ -238,13 +245,13 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Mod_CountsTheModeratorsBansMutesWarnsAndKicks()
     {
-        await this.SeedSinAsync(SinType.Ban, this.Guild.User1, this.Guild.Moderator);
-        await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator);
-        await this.SeedSinAsync(SinType.Warn, this.Guild.Admin, this.Guild.Moderator);
-        await this.SeedSinAsync(SinType.Kick, this.Guild.User1, this.Guild.Moderator);
-        await this.SeedSinAsync(SinType.Mute, this.Guild.User1, this.Guild.Admin);
+        await SeedSinAsync(SinType.Ban, Guild.User1, Guild.Moderator);
+        await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
+        await SeedSinAsync(SinType.Warn, Guild.Admin, Guild.Moderator);
+        await SeedSinAsync(SinType.Kick, Guild.User1, Guild.Moderator);
+        await SeedSinAsync(SinType.Mute, Guild.User1, Guild.Admin);
 
-        var embed = (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.Mod)).Embed!;
+        var embed = (await SinLogAsync(Guild.Moderator, SinQueryType.Mod)).Embed!;
 
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Moderation log for mod");
         Fields(embed).ShouldBe([("Bans", "1"), ("Mutes", "0"), ("Warns", "2"), ("Kicks", "1")]);
@@ -253,9 +260,9 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Mod_ForAnotherModerator_CountsTheirActions()
     {
-        await this.SeedSinAsync(SinType.Ban, this.Guild.User1, this.Guild.Admin);
+        await SeedSinAsync(SinType.Ban, Guild.User1, Guild.Admin);
 
-        Fields((await this.SinLogAsync(this.Guild.Moderator, SinQueryType.Mod, this.Guild.Admin)).Embed!)
+        Fields((await SinLogAsync(Guild.Moderator, SinQueryType.Mod, Guild.Admin)).Embed!)
             .ShouldContain(("Bans", "1"));
     }
 
@@ -264,21 +271,25 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ALongLog_ShowsEveryPage()
     {
         var reason = new string('x', 300);
-        var first = await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, reason, at: DateTimeOffset.UtcNow.AddDays(-1));
+        var first = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator, reason,
+            at: DateTimeOffset.UtcNow.AddDays(-1));
         for (var i = 0; i < 9; i++)
-            await this.SeedSinAsync(SinType.Warn, this.Guild.User1, this.Guild.Moderator, reason);
+            await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator, reason);
 
-        var interaction = this._bot.RunSlashCommand("sin_log", this.Guild.Moderator,
-            SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", this.Guild.User1));
+        var interaction = this._bot.RunSlashCommand("sin_log", Guild.Moderator,
+            SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", Guild.User1));
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
         await this._bot.SettleAsync();
 
-        var visible = this._bot.Rest.Requests.Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal))
+        var visible = this._bot.Rest.Requests
+            .Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal))
             .Where(request => request.Method == HttpMethod.Post || request.Method == HttpMethod.Patch)
             .Select(request => request.Json?["embeds"]?[0]?["description"]?.ToString() ?? "")
             .ToList();
         visible.Count(page => page.Contains($"**{first.Id} : Warn**", StringComparison.Ordinal)).ShouldBe(1);
-        this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal))
+        this._bot.Rest.Requests.Count(request =>
+                request.Method == HttpMethod.Post &&
+                request.Path.EndsWith($"/{interaction.Token}", StringComparison.Ordinal))
             .ShouldBeGreaterThan(0, "later pages should be follow-ups, not edits");
     }
 
@@ -287,7 +298,8 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        (await this.SinLogAsync(this.Guild.Moderator, SinQueryType.All)).Description.ShouldBe("This module is disabled in this server.");
+        (await SinLogAsync(Guild.Moderator, SinQueryType.All)).Description.ShouldBe(
+            "This module is disabled in this server.");
     }
 
     private Task<FakeReply> SinLogAsync(FakeUser invoker, SinQueryType type, FakeUser? user = null)
@@ -306,20 +318,22 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
             : new ModerationActor.Moderator(new ModeratorId(moderator.Id));
         var sinOn = at ?? DateTimeOffset.UtcNow.AddMinutes(-30);
         var userId = new UserId(user.Id);
-        var sin = (type switch
+        var sin = type switch
         {
-            SinType.Warn => SinRows.Warn(actor, userId, this.GuildId, sinOn),
-            SinType.Mute => SinRows.Mute(actor, userId, this.GuildId, sinOn),
-            SinType.Ban => SinRows.Ban(actor, userId, this.GuildId, sinOn),
-            _ => SinRows.Kick(actor, userId, this.GuildId, sinOn)
-        });
+            SinType.Warn => SinRows.Warn(actor, userId, GuildId, sinOn),
+            SinType.Mute => SinRows.Mute(actor, userId, GuildId, sinOn),
+            SinType.Ban => SinRows.Ban(actor, userId, GuildId, sinOn),
+            _ => SinRows.Kick(actor, userId, GuildId, sinOn)
+        };
         sin = sin with
         {
             ReasonHistory =
             [
                 .. new[] { reason, newerReason }.OfType<string>().Select((text, index) => new SinReasonHistory
                 {
-                    SinId = default, Reason = ModerationReason.Create(text).ShouldSucceed(), Actor = actor,
+                    SinId = default,
+                    Reason = ModerationReason.Create(text).ShouldSucceed(),
+                    Actor = actor,
                     SetAt = sinOn.AddMinutes(index)
                 })
             ]
@@ -330,6 +344,10 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         return sin;
     }
 
-    private static (string, string)[] Fields(System.Text.Json.Nodes.JsonNode embed)
-        => [.. embed["fields"]!.AsArray().Select(field => (field!["name"]!.GetValue<string>(), field["value"]!.GetValue<string>()))];
+    private static (string, string)[] Fields(JsonNode embed)
+        =>
+        [
+            .. embed["fields"]!.AsArray()
+                .Select(field => (field!["name"]!.GetValue<string>(), field["value"]!.GetValue<string>()))
+        ];
 }

@@ -27,9 +27,9 @@ internal sealed class MessageDeleteEvents(EventRunner runner) : IEventHandler<Me
 {
     public Task HandleEventAsync(DiscordClient sender, MessageDeletedEventArgs args) =>
         DeletedMessage.From(args, sender.CurrentUser.Id).Match(
-            Some: deleted => runner.Run(LogDelete<GrimoireRuntime>.Handler, deleted.Guild,
+            deleted => runner.Run(LogDelete<GrimoireRuntime>.Handler, deleted.Guild,
                 () => LogDelete<GrimoireRuntime>.Run(deleted)),
-            None: () => Task.CompletedTask);
+            () => Task.CompletedTask);
 }
 
 /// <summary>What DSharpPlus's cache knew of a deleted message's author.</summary>
@@ -109,8 +109,8 @@ public static class LogDelete<RT>
     private static Eff<RT, Unit> Read(DeletedMessage deleted) =>
         Db<RT>.QueryOptional<MessageLogSql.StoredRow>(MessageLogSql.ForDelete(deleted.Guild, deleted.Message))
             .Bind(row => row.Match(
-                Some: found => Decide(deleted, found.ToStored()),
-                None: () => Unsaved(deleted)));
+                found => Decide(deleted, found.ToStored()),
+                () => Unsaved(deleted)));
 
     /// <summary>A delete of a message never saved uses up its audit unit, unless the cache knew a bot wrote it.</summary>
     private static Eff<RT, Unit> Unsaved(DeletedMessage deleted) =>
@@ -123,8 +123,8 @@ public static class LogDelete<RT>
     private static Eff<RT, Unit> Decide(DeletedMessage deleted, StoredMessage stored) =>
         DeleteDecision.ShouldLog(stored, deleted.Bot)
             ? BotDeletions<RT>.Take(deleted.Message).Bind(reason => reason.Match(
-                Some: why => Record(deleted, stored, new Deleter.Bot(why)),
-                None: () => Lookup(deleted, stored)))
+                why => Record(deleted, stored, new Deleter.Bot(why)),
+                () => Lookup(deleted, stored)))
             : MessageLogTelemetry<RT>.Logged(MessageLogged.AlreadyDeleted);
 
     private static Eff<RT, Unit> Lookup(DeletedMessage deleted, StoredMessage stored) =>

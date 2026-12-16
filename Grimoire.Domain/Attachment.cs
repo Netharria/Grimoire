@@ -14,8 +14,10 @@ public sealed record Attachment
 {
     public required MessageId MessageId { get; init; }
     public Message? Message { get; init; }
+
     /// <summary>The attachment's full signed URL, which the delete log downloads the file from.</summary>
     public required AttachmentUrl AttachmentUrl { get; init; }
+
     public required AttachmentId Id { get; init; }
 }
 

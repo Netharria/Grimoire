@@ -5,13 +5,13 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Boundary;
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Messages;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
-using Grimoire.Structs;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -25,9 +25,6 @@ namespace Grimoire.UnitTests.Features.Moderation.Lock;
 internal static class LockFixture
 {
     public const string PermissionsIn = "discord Discord.PermissionsIn";
-
-    /// <summary>A member's post: <paramref name="user" />'s, ranked 5, a bot's if <paramref name="bot" />.</summary>
-    public static Poster.Member PosterOf(UserId user, bool bot = false) => new(Member(user, 5, bot: bot), false);
     public const string GetOverwrites = "discord Discord.GetOverwrites";
     public const string SetOverwrite = "discord Discord.SetOverwrite";
     public const string GetChannel = "discord Discord.GetChannel";
@@ -38,10 +35,17 @@ internal static class LockFixture
     public static readonly ChannelId ThreadId = new(503);
     public static readonly ChannelId NewsId = new(504);
 
-    public static readonly ChannelSnapshot Category = new(CategoryId, Some(Guild), "category", DiscordChannelType.Category, None);
-    public static readonly ChannelSnapshot Text = new(TextId, Some(Guild), "general", DiscordChannelType.Text, Some(CategoryId));
+    public static readonly ChannelSnapshot Category = new(CategoryId, Some(Guild), "category",
+        DiscordChannelType.Category, None);
+
+    public static readonly ChannelSnapshot Text = new(TextId, Some(Guild), "general", DiscordChannelType.Text,
+        Some(CategoryId));
+
     public static readonly ChannelSnapshot Voice = new(VoiceId, Some(Guild), "voice", DiscordChannelType.Voice, None);
-    public static readonly ChannelSnapshot ThreadChannel = new(ThreadId, Some(Guild), "thread", DiscordChannelType.PublicThread, Some(TextId));
+
+    public static readonly ChannelSnapshot ThreadChannel =
+        new(ThreadId, Some(Guild), "thread", DiscordChannelType.PublicThread, Some(TextId));
+
     public static readonly ChannelSnapshot News = new(NewsId, Some(Guild), "news", DiscordChannelType.News, None);
 
     public static readonly DiscordPermissions TextSet = PermissionValues.LockPermissions;
@@ -50,7 +54,11 @@ internal static class LockFixture
     public static readonly ModerationDuration TwoHours = ModerationDuration.From(DurationType.Hours, 2).ShouldSucceed();
 
     /// <summary>The bot as an administrator: every check passes unless a test narrows it.</summary>
-    public static MemberSnapshot AdminBot => TheBot with { Permissions = new DiscordPermissions(DiscordPermission.Administrator) };
+    public static MemberSnapshot AdminBot =>
+        TheBot with { Permissions = new DiscordPermissions(DiscordPermission.Administrator) };
+
+    /// <summary>A member's post: <paramref name="user" />'s, ranked 5, a bot's if <paramref name="bot" />.</summary>
+    public static Poster.Member PosterOf(UserId user, bool bot = false) => new(Member(user, 5, bot), false);
 
     public static ActingMembers ActingWith(MemberSnapshot bot) => new(TheModerator, bot, Owner);
 

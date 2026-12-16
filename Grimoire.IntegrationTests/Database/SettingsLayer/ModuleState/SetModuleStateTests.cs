@@ -127,9 +127,10 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     {
         await using var db = factory.CreateDbContext();
         db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, version: 1, setBy: _modId, setAt: DateTimeOffset.UtcNow.AddHours(-2)));
+            SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, 1, _modId,
+                DateTimeOffset.UtcNow.AddHours(-2)));
         db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, ModuleStates.Empty, version: 2, setBy: _modId, setAt: DateTimeOffset.UtcNow.AddHours(-1)));
+            SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
@@ -141,9 +142,10 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     {
         await using var db = factory.CreateDbContext();
         db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, version: 1, setBy: _modId, setAt: DateTimeOffset.UtcNow.AddHours(-2)));
+            SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, 1, _modId,
+                DateTimeOffset.UtcNow.AddHours(-2)));
         db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, ModuleStates.Empty, version: 2, setBy: _modId, setAt: DateTimeOffset.UtcNow.AddHours(-1)));
+            SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, false,
@@ -182,7 +184,8 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
         await using (var db = factory.CreateDbContext())
         {
             db.GuildSettings.Add(
-                SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, version: 1, setBy: _modId, setAt: DateTimeOffset.UtcNow.AddHours(-2)));
+                SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, 1, _modId,
+                    DateTimeOffset.UtcNow.AddHours(-2)));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
@@ -192,7 +195,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
         await using (var db = factory.CreateDbContext())
         {
             db.GuildSettings.Add(
-                SettingsRows.Document(_guildId, ModuleStates.Empty, version: 2, setBy: _modId, setAt: DateTimeOffset.UtcNow.AddHours(-1)));
+                SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

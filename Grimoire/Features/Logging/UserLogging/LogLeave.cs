@@ -11,9 +11,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;

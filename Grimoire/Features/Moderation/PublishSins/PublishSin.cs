@@ -35,7 +35,7 @@ public sealed class PublishCommands(CommandRunner runner)
     public Task PublishBanAsync(CommandContext ctx,
         [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be published.")]
         SinId sinId)
-        => this.Publish(ctx, sinId, PublishType.Ban);
+        => Publish(ctx, sinId, PublishType.Ban);
 
     [UsedImplicitly]
     [Command("Kick")]
@@ -43,7 +43,7 @@ public sealed class PublishCommands(CommandRunner runner)
     public Task PublishKickAsync(CommandContext ctx,
         [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be published.")]
         SinId sinId)
-        => this.Publish(ctx, sinId, PublishType.Kick);
+        => Publish(ctx, sinId, PublishType.Kick);
 
     [UsedImplicitly]
     [Command("Unban")]
@@ -51,7 +51,7 @@ public sealed class PublishCommands(CommandRunner runner)
     public Task PublishUnbanAsync(CommandContext ctx,
         [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be published.")]
         SinId sinId)
-        => this.Publish(ctx, sinId, PublishType.Unban);
+        => Publish(ctx, sinId, PublishType.Unban);
 
     private Task Publish(CommandContext ctx, SinId sinId, PublishType what) =>
         runner.Run(ctx,
@@ -66,9 +66,9 @@ public sealed record PublishRequest
 {
     private PublishRequest(ModeratorCall call, SinId sin, PublishType what)
     {
-        this.Call = call;
-        this.Sin = sin;
-        this.What = what;
+        Call = call;
+        Sin = sin;
+        What = what;
     }
 
     public ModeratorCall Call { get; }
@@ -76,12 +76,12 @@ public sealed record PublishRequest
     public PublishType What { get; }
 
     /// <summary>The sin type, from what is published: Kick for a kick, Ban for a ban or an unban.</summary>
-    public SinType SinType => this.What is PublishType.Kick ? SinType.Kick : SinType.Ban;
+    public SinType SinType => What is PublishType.Kick ? SinType.Kick : SinType.Ban;
 
     /// <summary>"ban", "kick" or "unban", as the replies name it.</summary>
-    public string Noun => this.What.ToString().ToLowerInvariant();
+    public string Noun => What.ToString().ToLowerInvariant();
 
-    [System.Diagnostics.Contracts.Pure]
+    [Pure]
     public static Validation<Error, PublishRequest> Validate(Invocation invocation, PublishInput input) =>
         ModeratorCall.Of(invocation, input.Call).Map(call => new PublishRequest(call, input.Sin, input.What));
 }
@@ -89,7 +89,10 @@ public sealed record PublishRequest
 /// <summary>What happened to the public post. Only Posted and Reposted are remembered; an edit keeps its id.</summary>
 public abstract record PublishPost
 {
-    private PublishPost(MessageId message) => this.Message = message;
+    private PublishPost(MessageId message)
+    {
+        Message = message;
+    }
 
     public MessageId Message { get; }
 
@@ -168,15 +171,15 @@ public static class PublishSin<RT>
 
     private static Eff<RT, PublishPost> Post(ChannelId channel, Option<MessageId> stored, DiscordEmbed embed) =>
         stored.Match(
-            Some: message => Edit(channel, message, embed),
-            None: () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Posted(id)));
+            message => Edit(channel, message, embed),
+            () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Posted(id)));
 
     /// <summary>An edit; when the old post was deleted, a new one.</summary>
     private static Eff<RT, PublishPost> Edit(ChannelId channel, MessageId message, DiscordEmbed embed) =>
         Effect.OrNone(Discord<RT>.EditMessage(channel, message, new DiscordMessageBuilder().AddEmbed(embed)))
             .Bind(edited => edited.Match(
-                Some: _ => Eff<RT, PublishPost>.Pure(new PublishPost.Edited(message)),
-                None: () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Reposted(id))));
+                _ => Eff<RT, PublishPost>.Pure(new PublishPost.Edited(message)),
+                () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Reposted(id))));
 
     /// <summary>Posts the embed. Never retried.</summary>
     private static Eff<RT, MessageId> Send(ChannelId channel, DiscordEmbed embed) =>

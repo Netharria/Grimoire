@@ -31,7 +31,7 @@ public sealed class DbEffectTests
     [Fact]
     public async Task ARead_ThatFailsTwice_IsRetried_AndSucceeds()
     {
-        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Transient(_read), times: 2);
+        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Transient(_read), 2);
 
         (await this._env.Run(Db<GrimoireRuntime>.QuerySingle<long>(_read))).ShouldSucceed().ShouldBe(7L);
 
@@ -51,7 +51,7 @@ public sealed class DbEffectTests
     [Fact]
     public async Task ARead_ThatFailsWithADefect_IsNotRetried()
     {
-        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Defect(_read), times: 1);
+        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Defect(_read), 1);
 
         (await this._env.Run(Db<GrimoireRuntime>.Query<long>(_read))).ShouldFail();
 
@@ -61,7 +61,7 @@ public sealed class DbEffectTests
     [Fact]
     public async Task AWrite_IsNeverRetried()
     {
-        this._env.Database.Affects(_write.Name, 1).Fails(_write.Name, Transient(_write), times: 1);
+        this._env.Database.Affects(_write.Name, 1).Fails(_write.Name, Transient(_write), 1);
 
         (await this._env.Run(Db<GrimoireRuntime>.Execute(_write))).ShouldFail().ShouldBeOfType<Unavailable>();
 
@@ -71,7 +71,7 @@ public sealed class DbEffectTests
     [Fact]
     public async Task AWriteWithReturning_ThroughQuery_IsNotRetried()
     {
-        this._env.Database.Returns(_returning.Name, 1L).Fails(_returning.Name, Transient(_returning), times: 1);
+        this._env.Database.Returns(_returning.Name, 1L).Fails(_returning.Name, Transient(_returning), 1);
 
         (await this._env.Run(Db<GrimoireRuntime>.Query<long>(_returning))).ShouldFail();
 
@@ -111,7 +111,7 @@ public sealed class DbEffectTests
     [Fact]
     public async Task ATransaction_RollsBack_WhenAStatementFails_AndIsNotRetried()
     {
-        this._env.Database.Returns(_returning.Name, 42L).Fails(_returning.Name, Transient(_returning), times: 1);
+        this._env.Database.Returns(_returning.Name, 42L).Fails(_returning.Name, Transient(_returning), 1);
 
         var result = await this._env.Run(Db<GrimoireRuntime>.Transaction(session =>
             session.QuerySingle<long>(_returning)));
@@ -164,7 +164,7 @@ public sealed class DbEffectTests
     [Fact]
     public async Task WriteReturning_IsNeverRetried()
     {
-        this._env.Database.Returns(_returning.Name, 42L).Fails(_returning.Name, Transient(_returning), times: 1);
+        this._env.Database.Returns(_returning.Name, 42L).Fails(_returning.Name, Transient(_returning), 1);
 
         (await this._env.Run(Db<GrimoireRuntime>.WriteReturning<long>(_returning))).ShouldFail()
             .ShouldBeOfType<Unavailable>();
@@ -179,7 +179,8 @@ public sealed class DbEffectTests
 
         var error = await this._env.Run(Db<GrimoireRuntime>.WriteReturning<long>(_read)).ShouldFail();
 
-        error.Exception.ShouldBeSome().ShouldBeOfType<InvariantViolationException>().Message.ShouldContain("Test.Count");
+        error.Exception.ShouldBeSome().ShouldBeOfType<InvariantViolationException>().Message
+            .ShouldContain("Test.Count");
         this._env.Database.Calls.ShouldBeEmpty();
     }
 

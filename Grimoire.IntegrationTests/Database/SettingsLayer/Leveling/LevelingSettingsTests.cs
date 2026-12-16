@@ -5,9 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Domain.Values;
-
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Leveling;
 
@@ -55,8 +54,8 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
     /// <summary>The definition: count thresholds one at a time. Only for amounts small enough to count.</summary>
     private static int CountUp(int levelBase, int modifier, long xp)
     {
-        for (var i = 0; ; i++)
-            if (xp < levelBase + (long)Math.Round(levelBase * (modifier / 100.0) * i) * i)
+        for (var i = 0;; i++)
+            if (xp < levelBase + ((long)Math.Round(levelBase * (modifier / 100.0) * i) * i))
                 return i + 1;
     }
 
@@ -69,15 +68,17 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
     {
         await using (var dbContext = factory.CreateDbContext())
         {
-            dbContext.GuildSettings.Add(SettingsRows.Document(_guildId, new LevelingConfig
-            {
-                LevelScalingBase = LevelScalingBase.FromDatabase(1000),
-                XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
-            }, setBy: _modId));
+            dbContext.GuildSettings.Add(SettingsRows.Document(_guildId,
+                new LevelingConfig
+                {
+                    LevelScalingBase = LevelScalingBase.FromDatabase(1000),
+                    XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
+                }, setBy: _modId));
             await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var settings = (await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed();
+        var settings = (await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken))
+            .ShouldSucceed();
 
         settings.Base.Value.ShouldBe(1000);
         settings.XpTimeoutPeriod.Value.ShouldBe(TimeSpan.FromHours(25));

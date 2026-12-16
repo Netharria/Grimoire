@@ -30,7 +30,7 @@ public sealed class EffectGuardTests
     [InlineData(false, 0)]
     public async Task When_RunsTheEffectOnlyIfTheConditionHolds(bool condition, int runs)
     {
-        (await this._env.Run(Effect.When(condition, this.Counted))).ShouldSucceed();
+        (await this._env.Run(Effect.When(condition, Counted))).ShouldSucceed();
 
         this._runs.ShouldBe(runs);
     }
@@ -40,7 +40,7 @@ public sealed class EffectGuardTests
     [InlineData(false, 1)]
     public async Task Unless_RunsTheEffectOnlyIfTheConditionDoesNotHold(bool condition, int runs)
     {
-        (await this._env.Run(Effect.Unless(condition, this.Counted))).ShouldSucceed();
+        (await this._env.Run(Effect.Unless(condition, Counted))).ShouldSucceed();
 
         this._runs.ShouldBe(runs);
     }

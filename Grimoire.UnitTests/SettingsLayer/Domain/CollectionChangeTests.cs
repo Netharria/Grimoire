@@ -18,6 +18,19 @@ public sealed class CollectionChangeTests
     private static readonly RoleId _role = new(1);
     private static readonly RewardMessage? _message = RewardMessage.FromDatabase("Well done");
 
+    private static readonly UserId _member = new(20);
+    private static readonly RoleId _excludedRole = new(30);
+    private static readonly ChannelId _channel = new(10);
+
+    private static readonly ChannelId _category = new(1);
+    private static readonly ChannelId _text = new(2);
+    private static readonly ChannelId _thread = new(3);
+
+    private static readonly Dictionary<ChannelId, ChannelId?> _parents = new()
+    {
+        [_category] = null, [_text] = _category, [_thread] = _text
+    };
+
     [Fact]
     public void ARewardForANewRole_IsAdded()
     {
@@ -72,10 +85,6 @@ public sealed class CollectionChangeTests
         start.Remove([new RoleId(2)]).Removed.ShouldBeEmpty();
     }
 
-    private static readonly UserId _member = new(20);
-    private static readonly RoleId _excludedRole = new(30);
-    private static readonly ChannelId _channel = new(10);
-
     private static XpExclusions Excluding(params XpTarget[] targets) => XpExclusions.Empty.Add(targets).Document;
 
     private static IReadOnlySet<RoleId> Roles(params RoleId[] roles) => new HashSet<RoleId>(roles);
@@ -89,7 +98,7 @@ public sealed class CollectionChangeTests
 
         added.ShouldBe([new XpTarget.Channel(_channel)]);
         exclusions.Targets.ShouldBe([new XpTarget.Member(_member), new XpTarget.Channel(_channel)],
-            ignoreOrder: true);
+            true);
     }
 
     [Fact]
@@ -183,15 +192,6 @@ public sealed class CollectionChangeTests
         removed.ShouldBe([new DiagnosticsTarget.Role(new RoleId(5))]);
         ignores.Targets.ShouldBe([new DiagnosticsTarget.Role(new RoleId(6))]);
     }
-
-    private static readonly ChannelId _category = new(1);
-    private static readonly ChannelId _text = new(2);
-    private static readonly ChannelId _thread = new(3);
-
-    private static readonly Dictionary<ChannelId, ChannelId?> _parents = new()
-    {
-        [_category] = null, [_text] = _category, [_thread] = _text
-    };
 
     [Fact]
     public void WithNone_ClearsTheOverride_AndSettingTheSameValueChangesNothing()

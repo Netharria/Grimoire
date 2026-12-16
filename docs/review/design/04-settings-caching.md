@@ -1,6 +1,7 @@
 # Section 4: Settings and caching
 
-Reviewed 2026-11-09 against the code as it will be once every fix in `review-decisions.md` is in. Read only, nothing run.
+Reviewed 2026-11-09 against the code as it will be once every fix in `review-decisions.md` is in. Read only, nothing
+run.
 
 The biggest win is one cached `GuildConfig` snapshot per guild in place of 24 separately cached settings (SET-1). It
 removes the `CachedSetting` hierarchy and the second leveling-settings key that `SetGuildSetting` never clears, and it
@@ -17,15 +18,15 @@ Every settings read on a message or event path is already served from the cache.
 the database on a warm cache, except `GetActiveMute` on member join, which is rare enough to leave alone. The uncached
 reads that matter are all in `GrimoireDbContext`:
 
-| Reader | Event, and how often | Settings reads (cache) | `GrimoireDbContext` reads | Finding |
-|---|---|---|---|---|
-| `GainUserXp.HandleEventAsync` | every message in a Leveling guild | module, ignores, level settings, rewards | timeout `MAX` on every message, plus `SUM` when the member gains XP | SET-4 |
-| `AddMessageEvent` | every message in a MessageLog guild | module, plus one override per level of the channel tree | none (insert only) | SET-3 |
-| `SpamTrackerModule.CheckSpam` | every message in an AntiSpam guild | one override per level of the channel tree | none | SET-3, SET-8 |
-| `TextCustomCommandProcessor.FetchCommandAsync` | every `!` message from a non-bot | module | one `CustomCommands` lookup | SET-5 |
-| `UpdatedNicknameEvent`, `UpdatedAvatarEvent`, `UpdatedUsernameEvent` | every `GuildMemberUpdated` in a UserLog guild, including role changes and the bot's own reward grants | module (×3) | three "latest row" queries | SET-6 |
-| `LockedThreadEvents` | every message and reaction in a thread | module, thread-lock set | none | none |
-| `GuildLogPublisher`, `RequireModuleEnabledCheck` | every log, every gated command | module, log channel | none | SET-1 |
+| Reader                                                               | Event, and how often                                                                                  | Settings reads (cache)                                  | `GrimoireDbContext` reads                                           | Finding      |
+|----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------|---------------------------------------------------------------------|--------------|
+| `GainUserXp.HandleEventAsync`                                        | every message in a Leveling guild                                                                     | module, ignores, level settings, rewards                | timeout `MAX` on every message, plus `SUM` when the member gains XP | SET-4        |
+| `AddMessageEvent`                                                    | every message in a MessageLog guild                                                                   | module, plus one override per level of the channel tree | none (insert only)                                                  | SET-3        |
+| `SpamTrackerModule.CheckSpam`                                        | every message in an AntiSpam guild                                                                    | one override per level of the channel tree              | none                                                                | SET-3, SET-8 |
+| `TextCustomCommandProcessor.FetchCommandAsync`                       | every `!` message from a non-bot                                                                      | module                                                  | one `CustomCommands` lookup                                         | SET-5        |
+| `UpdatedNicknameEvent`, `UpdatedAvatarEvent`, `UpdatedUsernameEvent` | every `GuildMemberUpdated` in a UserLog guild, including role changes and the bot's own reward grants | module (×3)                                             | three "latest row" queries                                          | SET-6        |
+| `LockedThreadEvents`                                                 | every message and reaction in a thread                                                                | module, thread-lock set                                 | none                                                                | none         |
+| `GuildLogPublisher`, `RequireModuleEnabledCheck`                     | every log, every gated command                                                                        | module, log channel                                     | none                                                                | SET-1        |
 
 A cold cache costs one query per key. With per-channel keys (SET-3), a message in a thread nobody has posted in yet
 today costs two queries (log override and spam override for the thread), and a new channel costs up to six.
@@ -33,6 +34,7 @@ today costs two queries (log override and spam override for the thread), and a n
 ## Findings
 
 #### SET-1 One cached `GuildConfig` per guild instead of one entry per setting  `perf` `remove` `state` · **high**
+
 - **Where:** `SettingsModule.GetGuildSetting` (`Grimoire.Settings/Services/SettingsModule.cs:31`), `ToCachedSetting`
   (`:70`), the `CachedSetting` records (`:171-177`), `ParseChannelId`/`ParseRoleId` (`:158-169`);
   `SettingsModule.ModuleEnabled.cs` (`IsModuleEnabled`, `GetAllModuleState`, `ParseEnabled`);
@@ -84,6 +86,7 @@ today costs two queries (log override and spam override for the thread), and a n
   `.AsTask()` callers go), I-14, KI-103, KI-105, F-1, F-3 (`NotModified` from `SetGuildSetting`).
 
 #### SET-2 Two private helpers for cached reads and append-then-invalidate writes  `remove` `pipe` · **med**
+
 - **Where:** each cached read: `GetLevelingRewardsAsync` (`SettingsModule.Leveling.Rewards.cs:17`),
   `GetAllIgnoredItems` (`SettingsModule.Leveling.Ignores.cs:51`), `GetDiagnosticsIgnoredItemsAsync`
   (`SettingsModule.Moderation.DiagnosticsIgnores.cs:17`), `GetChannelLogOverride`
@@ -129,9 +132,11 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** S-4, S-5 (the active-lock queries stay as they are), F-1, F-3.
 
 #### SET-3 Per-guild override maps, and one resolver for both channel-tree walks  `perf` `remove` · **med**
+
 - **Where:** `SettingsModule.ShouldLogMessage` and `GetChannelLogOverride`
   (`SettingsModule.MessageLog.ChannelOverrides.cs:18-69`), `GetAllOverriddenChannels` (`:100`);
-  `GetSpamFilterOverrideAsync` and `GetAllSpamFilterOverrideAsync` (`SettingsModule.Moderation.SpamFilterOverrides.cs:17-69`);
+  `GetSpamFilterOverrideAsync` and `GetAllSpamFilterOverrideAsync`
+  (`SettingsModule.Moderation.SpamFilterOverrides.cs:17-69`);
   the walk in `SpamTrackerModule.CheckSpam` (`Grimoire/Features/Moderation/SpamFilter/SpamTrackerModule.cs:47-62`);
   `CacheKey.LogOverride`/`SpamFilterOverride`.
 - **Now:** both overrides are cached per channel. Most channels have no override, so most entries hold `Inherit`, and
@@ -159,6 +164,7 @@ today costs two queries (log override and spam override for the thread), and a n
   overrides on deleted channels could be filtered out), F-1. Section 5 should cite this for the per-message lookups.
 
 #### SET-4 Gate `GainUserXp` on an in-memory "next eligible" time per member  `perf` `state` · **high**
+
 - **Where:** `GainUserXp.HandleEventAsync` (`Grimoire/Features/Leveling/Events/GainUserXp.cs:58-62`) and
   `_getUserXpInfoQuery` (`:27`).
 - **Now:** every message from a non-ignored member in a Leveling guild opens a context and runs the compiled
@@ -178,7 +184,9 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** X-7..X-10 (unchanged). Sections 5 and 10 should cite this rather than re-report the timeout query.
 
 #### SET-5 Cache each guild's custom command names  `perf` · **low**
-- **Where:** `TextCustomCommandProcessor.FetchCommandAsync` (`Grimoire/Features/CustomCommands/TextCustomCommandProcessor.cs:87-100`).
+
+- **Where:** `TextCustomCommandProcessor.FetchCommandAsync`
+  (`Grimoire/Features/CustomCommands/TextCustomCommandProcessor.cs:87-100`).
   Writers: `CustomCommandSettings.Learn`, `.Revert`, `.Forget` (`CustomCommandSettings.Forget.cs:44`).
 - **Now:** every `!` message from a non-bot member in a Commands guild runs one indexed `CustomCommands` query. In
   guilds that also run `!`-prefixed music or utility bots, nearly all of those are misses.
@@ -190,7 +198,9 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** C-6, C-9, D-8, F-10. Section 11 owns the processor itself.
 
 #### SET-6 Identity "latest row" reads on every `GuildMemberUpdated`  `perf` · **med**
-- **Where:** `UpdatedNicknameEvent.HandleEventAsync` (`Grimoire/Features/Logging/UserLogging/UpdatedNicknameEvent.cs:27-33`),
+
+- **Where:** `UpdatedNicknameEvent.HandleEventAsync`
+  (`Grimoire/Features/Logging/UserLogging/UpdatedNicknameEvent.cs:27-33`),
   `UpdatedAvatarEvent` (`UpdatedAvatarEvent.cs:31-37`), `UpdatedUsernameEvent` (`UpdatedUsernameEvent.cs:28-35`).
 - **Now:** `GuildMemberUpdated` fires for any member change, including roles, timeouts, boosts and every reward role
   `GainUserXp` grants. In a UserLog guild, each event runs three module lookups and three database queries to find
@@ -207,10 +217,12 @@ today costs two queries (log override and spam override for the thread), and a n
   Section 5 counts the role-grant echo from `GainUserXp`.
 
 #### SET-7 Delete `IsChannelLocked` and its cache entry  `remove` · **low**
+
 - **Where:** `SettingsModule.IsChannelLocked` (`SettingsModule.Moderation.Locks.cs:18-35`), `CacheKey.ChannelLocks`, and
   the `RemoveAsync(CacheKey.ChannelLocks(...))` calls in `AddChannelLock` (`:73`) and `RemoveChannelLock` (`:92`).
 - **Now:** no production code calls it. Channel locks are enforced by Discord permission overwrites, and only thread
-  locks need a per-message check. Its only users are four tests in `Grimoire.Settings.Tests/Moderation/ChannelLockTests.cs`.
+  locks need a per-message check. Its only users are four tests in
+  `Grimoire.Settings.Tests/Moderation/ChannelLockTests.cs`.
   So every channel lock and unlock clears a key that is never read.
 - **Proposed:** delete it, the key and the two invalidations. The tests assert through `GetActiveChannelLockAsync`.
 - **Size:** about −22 lines, 2 files plus 4 test edits.
@@ -218,8 +230,10 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** S-9 (another unused method), S-10.
 
 #### SET-8 `HybridCache` used as a mutable in-process store  `state` `perf` · **low**
+
 - **Where:** `SpamTrackerModule.CheckSpam` (`SpamTrackerModule.cs:64-104`, the `SpamTracker` record at `:107`);
-  `DiscordAuditLogParserService.ParseAuditLogForDeletedMessageAsync` (`Grimoire/Utilities/DiscordAuditLogParserService.cs:68-79`).
+  `DiscordAuditLogParserService.ParseAuditLogForDeletedMessageAsync`
+  (`Grimoire/Utilities/DiscordAuditLogParserService.cs:68-79`).
 - **Now:** `SpamTrackerModule` gets a mutable `record` from `HybridCache` and `lock`s on it. That works only because
   FusionCache without a second level returns the same reference. The `HybridCache` contract allows a copy per call,
   so adding a distributed level would reset every tracker silently. The tracker also keeps each member's whole last
@@ -241,6 +255,7 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** KI-53 (the reset stays inside `Next`), KI-64, F-7. Section 8 owns the scoring constants.
 
 #### SET-9 A cache fill in flight across a write caches the old value for a day  `state` · **low**
+
 - **Where:** every write that does `SaveChangesAsync` then `RemoveAsync`: `SetGuildSetting` (`SettingsModule.cs:92-94`)
   and the writers listed in SET-2. The one-day entry options are at `SettingsModule.cs:26`.
 - **Now:** if a reader's factory query starts before a write commits and finishes after the `RemoveAsync`, the factory
@@ -256,6 +271,7 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** SET-1, SET-10.
 
 #### SET-10 Configure the cache once, and let fail-safe cover outages  `pipe` `remove` · **med**
+
 - **Where:** `GrimoireServiceRegistration.cs:238` (`services.AddFusionCache().AsHybridCache()`, with no options), the
   per-class `HybridCacheEntryOptions` in `SettingsModule.cs:26`, `SpamTrackerModule.cs:32` and
   `DiscordAuditLogParserService.cs:27`.
@@ -275,6 +291,7 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** F-1 (makes it cheap to accept), S-2, S-4, SET-9.
 
 #### SET-11 Rewards for deleted roles: one batch write, one invalidation  `perf` · **low**
+
 - **Where:** `GainUserXp.RemoveRewardsForDeletedRolesAsync` (`GainUserXp.cs:186-200`), which calls
   `SettingsModule.SetRewardAsync` (`SettingsModule.Leveling.Rewards.cs:41`) once per role.
 - **Now:** N orphaned rewards cost N contexts, N saves and N cache removals. Between removals, a concurrent message in
@@ -287,6 +304,7 @@ today costs two queries (log override and spam override for the thread), and a n
 - **Interacts with:** X-2. Section 10 owns the rest of `ApplyRewards`.
 
 #### SET-12 Remaining `_` arms in Settings  `cs15` `state` · **low**
+
 - **Where:** `IsMessageIgnored`/`IsMemberIgnored` (`SettingsModule.Leveling.Ignores.cs:31`, `:47`, over
   `XpIgnoredItem`); `Key` (`SettingsModule.Moderation.DiagnosticsIgnores.cs:103-108`, which throws
   `ArgumentOutOfRangeException` over `DiagnosticsIgnoredItem`); `CreateLevelingSetting` (`Levelsettings.cs:81`, an
@@ -311,15 +329,15 @@ shapes (bool, channel, role, duration, four level values), and SET-1's record sa
 generic key object would bring the stringly typed lookup back. The two pairs that are truly the same shape (log and
 spam overrides, channel and thread locks) are handled by SET-3's resolver and S-5/S-10.
 
-| File today | Lines | After SET-1/2/3/7 (and F-1) |
-|---|---|---|
-| `SettingsModule.cs` | 178 | ~90: constructor, the two helpers, `SetGuildSetting`, `ApplyGuildSetting` |
-| `.LogChannels`, `.ModuleEnabled`, `.Moderation.AutoPardon`, `.Leveling.Levelsettings`, mute-role half of `.Moderation.Mutes` | 34 + 75 + 47 + 83 + ~40 | one `SettingsModule.GuildSettings.cs` ~110, plus `GuildConfig` ~45 |
-| `.MessageLog.ChannelOverrides`, `.Moderation.SpamFilterOverrides` | 126 + 101 | ~120 for both, in one `.ChannelOverrides.cs` |
-| `.Leveling.Ignores`, `.Leveling.Rewards`, `.Moderation.DiagnosticsIgnores` | 106 + 52 + 109 | ~180 |
-| `.Moderation.Locks` | 202 | ~120 (with S-5, S-10) |
-| `.Moderation.Mutes` (rest) | ~112 | ~80 |
-| **Total** | **1,265 in 12 files** | **about 865 in 8 files, about −400** (about −250 without F-1's catches) |
+| File today                                                                                                                   | Lines                   | After SET-1/2/3/7 (and F-1)                                               |
+|------------------------------------------------------------------------------------------------------------------------------|-------------------------|---------------------------------------------------------------------------|
+| `SettingsModule.cs`                                                                                                          | 178                     | ~90: constructor, the two helpers, `SetGuildSetting`, `ApplyGuildSetting` |
+| `.LogChannels`, `.ModuleEnabled`, `.Moderation.AutoPardon`, `.Leveling.Levelsettings`, mute-role half of `.Moderation.Mutes` | 34 + 75 + 47 + 83 + ~40 | one `SettingsModule.GuildSettings.cs` ~110, plus `GuildConfig` ~45        |
+| `.MessageLog.ChannelOverrides`, `.Moderation.SpamFilterOverrides`                                                            | 126 + 101               | ~120 for both, in one `.ChannelOverrides.cs`                              |
+| `.Leveling.Ignores`, `.Leveling.Rewards`, `.Moderation.DiagnosticsIgnores`                                                   | 106 + 52 + 109          | ~180                                                                      |
+| `.Moderation.Locks`                                                                                                          | 202                     | ~120 (with S-5, S-10)                                                     |
+| `.Moderation.Mutes` (rest)                                                                                                   | ~112                    | ~80                                                                       |
+| **Total**                                                                                                                    | **1,265 in 12 files**   | **about 865 in 8 files, about −400** (about −250 without F-1's catches)   |
 
 ## Checked, no finding
 

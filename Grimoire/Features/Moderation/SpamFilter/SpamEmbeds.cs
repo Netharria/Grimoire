@@ -12,7 +12,8 @@ namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
 ///     The spam filter's wording. The mod log embed for a mute is <c>/Mute</c>'s
-///     (<see cref="MuteEmbeds.Muted(MuteNotice, DirectMessageOutcome, MuteApplication, LanguageExt.Option{ChannelId})" />).
+///     (<see cref="MuteEmbeds.Muted(MuteNotice, DirectMessageOutcome, MuteApplication, LanguageExt.Option{ChannelId})" />
+///     ).
 ///     Pure.
 /// </summary>
 public static class SpamEmbeds

@@ -24,55 +24,55 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
     private readonly Atom<Seq<(Option<SettingsDocument> Kind, Error Error, int Remaining)>> _failures =
         Atom(Seq<(Option<SettingsDocument>, Error, int)>());
 
+    /// <summary>When set, every write fails with this error; reads still answer.</summary>
+    public Option<Error> WritesFail { get; set; }
+
     public IO<T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
-        this.Call($"settings.read {T.Kind}", T.Kind,
-            () => this.Latest<T>(guild).Map(stored => stored.Document).IfNone(T.Empty));
+        Call($"settings.read {T.Kind}", T.Kind,
+            () => Latest<T>(guild).Map(stored => stored.Document).IfNone(T.Empty));
 
     public IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T> =>
-        this.WritesFail.Match(error => IO.lift(() =>
+        WritesFail.Match(error => IO.lift(() =>
             {
                 journal.Add($"settings.write {T.Kind}");
                 return unit;
             }).Bind(_ => IO.fail<Write<R>>(error)),
-            () => this.Write(guild, by, at, change));
-
-    /// <summary>When set, every write fails with this error; reads still answer.</summary>
-    public Option<Error> WritesFail { get; set; }
-
-    private IO<Write<R>> Write<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
-        Func<T, Fin<(T Document, R Result)>> change)
-        where T : class, ISettingsDocument<T> =>
-        this.Call($"settings.write {T.Kind}", T.Kind, () => DocumentWrite.Plan(this.Latest<T>(guild), change)
-                .Map(plan => plan switch
-                {
-                    WritePlan<T, R>.Insert(var version, var document, var result) => this.Store(guild, version,
-                        document, new Provenance.SetBy(by, at), result),
-                    _ => new Write<R>.Unchanged()
-                }))
-            .Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<Write<R>>));
+            () => Write(guild, by, at, change));
 
     public IO<SettingsHistory<T>> History<T>(GuildId guild, int limit) where T : class, ISettingsDocument<T> =>
-        this.Call($"settings.history {T.Kind}", T.Kind, () =>
+        Call($"settings.history {T.Kind}", T.Kind, () =>
         {
-            var versions = this.VersionsOf(guild, T.Kind);
+            var versions = VersionsOf(guild, T.Kind);
             return new SettingsHistory<T>(
                 versions.Rev().Take(limit).Map(stored => new SettingsVersion<T>(stored.Version, (T)stored.Document,
                     stored.Provenance)).ToSeq(),
                 versions.Count);
         });
 
+    private IO<Write<R>> Write<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
+        Func<T, Fin<(T Document, R Result)>> change)
+        where T : class, ISettingsDocument<T> =>
+        Call($"settings.write {T.Kind}", T.Kind, () => DocumentWrite.Plan(Latest<T>(guild), change)
+                .Map(plan => plan switch
+                {
+                    WritePlan<T, R>.Insert(var version, var document, var result) => Store(guild, version,
+                        document, new Provenance.SetBy(by, at), result),
+                    _ => new Write<R>.Unchanged()
+                }))
+            .Bind(result => result.Match(IO.pure, IO.fail<Write<R>>));
+
     /// <summary>Seeds a document as one more version, by a test moderator.</summary>
     public FakeSettings Has<T>(GuildId guild, T document) where T : class, ISettingsDocument<T> =>
-        this.Has(guild, document, new Provenance.SetBy(new ModeratorId(1), DateTimeOffset.UnixEpoch));
+        Has(guild, document, new Provenance.SetBy(new ModeratorId(1), DateTimeOffset.UnixEpoch));
 
     /// <summary>Seeds a document as one more version, made by <paramref name="provenance" />.</summary>
     public FakeSettings Has<T>(GuildId guild, T document, Provenance provenance)
         where T : class, ISettingsDocument<T>
     {
-        var next = this.VersionsOf(guild, T.Kind).Count + 1;
-        this.Store<T, Unit>(guild, next, document, provenance, unit);
+        var next = VersionsOf(guild, T.Kind).Count + 1;
+        Store<T, Unit>(guild, next, document, provenance, unit);
         return this;
     }
 
@@ -92,11 +92,11 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
 
     /// <summary>What was stored for the document, oldest first.</summary>
     public Seq<SettingsVersion<T>> Versions<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
-        this.VersionsOf(guild, T.Kind)
+        VersionsOf(guild, T.Kind)
             .Map(stored => new SettingsVersion<T>(stored.Version, (T)stored.Document, stored.Provenance));
 
     private Option<StoredDocument<T>> Latest<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
-        this.VersionsOf(guild, T.Kind).Last.Map(stored => new StoredDocument<T>(stored.Version, (T)stored.Document));
+        VersionsOf(guild, T.Kind).Last.Map(stored => new StoredDocument<T>(stored.Version, (T)stored.Document));
 
     private Seq<StoredVersion> VersionsOf(GuildId guild, SettingsDocument kind) =>
         this._documents.Value.Find((guild, kind)).IfNone(Seq<StoredVersion>());
@@ -105,7 +105,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         where T : class, ISettingsDocument<T>
     {
         this._documents.Swap(documents => documents.AddOrUpdate((guild, T.Kind),
-            this.VersionsOf(guild, T.Kind).Add(new StoredVersion(version, document, provenance))));
+            VersionsOf(guild, T.Kind).Add(new StoredVersion(version, document, provenance))));
         return new Write<R>.Saved(result);
     }
 
@@ -113,8 +113,8 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         IO.lift<Fin<A>>(() =>
         {
             journal.Add(entry);
-            return this.TakeFailure(kind).Match(Some: Fin.Fail<A>, None: () => Fin.Succ(answer()));
-        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<A>));
+            return TakeFailure(kind).Match(Fin.Fail<A>, () => Fin.Succ(answer()));
+        }).Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     /// <summary>Takes one use of the first failure that applies to <paramref name="kind" />.</summary>
     private Option<Error> TakeFailure(SettingsDocument kind)
@@ -124,7 +124,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         {
             taken = None;
             var index = failures.Select((failure, at) => (failure, at))
-                .Where(pair => pair.failure.Kind.Match(Some: k => k == kind, None: () => true))
+                .Where(pair => pair.failure.Kind.Match(k => k == kind, () => true))
                 .Select(pair => pair.at)
                 .DefaultIfEmpty(-1)
                 .First();

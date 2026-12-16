@@ -6,8 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Structs;
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Structs;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Logging.UserLogging.UserLogFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -16,7 +16,8 @@ namespace Grimoire.UnitTests.Features.Logging.UserLogging;
 
 public sealed class UserLogEmbedsTests
 {
-    private static string Field(DiscordEmbed embed, string name) => embed.Fields!.Single(field => field.Name == name).Value!;
+    private static string Field(DiscordEmbed embed, string name) =>
+        embed.Fields!.Single(field => field.Name == name).Value!;
 
     [Fact]
     public void Username_ShowsBeforeAndAfter_WithTheUsersOwnAvatar()
@@ -28,7 +29,7 @@ public sealed class UserLogEmbedsTests
         Field(embed, "Before").ShouldBe("old");
         Field(embed, "After").ShouldBe("new");
         embed.Thumbnail!.Url!.ToString().ShouldBe(UserAvatar("abc"));
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Mint);
+        embed.Color.ShouldBe(GrimoireColor.Mint);
     }
 
     [Fact]
@@ -44,11 +45,12 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void Avatar_ShowsTheOldOneAsThumbnail()
     {
-        var embed = UserLogEmbeds.AvatarChanged(Profile(), AvatarFileName.Create("https://cdn.discordapp.com/avatars/40/old.png?size=128"), At).Build();
+        var embed = UserLogEmbeds.AvatarChanged(Profile(),
+            AvatarFileName.Create("https://cdn.discordapp.com/avatars/40/old.png?size=128"), At).Build();
 
         embed.Author!.Name.ShouldBe("Avatar Updated");
         embed.Thumbnail!.Url!.ToString().ShouldBe("https://cdn.discordapp.com/avatars/40/old.png?size=128");
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Purple);
+        embed.Color.ShouldBe(GrimoireColor.Purple);
     }
 
     [Fact]
@@ -58,7 +60,7 @@ public sealed class UserLogEmbedsTests
         var embed = UserLogEmbeds.Joined(joined,
             new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/abc"), 3, Username.Create("inviter")), At);
 
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Green);
+        embed.Color.ShouldBe(GrimoireColor.Green);
         Field(embed, "Invite Used").ShouldBe("https://discord.gg/abc (3 uses)\n**Created By:** inviter");
         embed.Footer!.Text.ShouldBe("Total Members: 42");
         embed.Fields!.ShouldNotContain(field => field.Name == "New Account");
@@ -69,14 +71,14 @@ public sealed class UserLogEmbedsTests
     {
         var embed = UserLogEmbeds.Joined(new JoinedMember(Profile(), At.AddDays(-6), 2), new InviteUsed.Unknown(), At);
 
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Yellow);
+        embed.Color.ShouldBe(GrimoireColor.Yellow);
         embed.Fields!.ShouldContain(field => field.Name == "New Account");
     }
 
     [Fact]
     public void AnAccountExactlySevenDaysOld_IsNotNew() =>
         UserLogEmbeds.Joined(new JoinedMember(Profile(), At.AddDays(-7), 2), new InviteUsed.Unknown(), At)
-            .Color.ShouldBe((DiscordColor?)GrimoireColor.Green);
+            .Color.ShouldBe(GrimoireColor.Green);
 
     [Fact]
     public void TheInviteText_SaysWhyItIsUnknown()
@@ -95,7 +97,7 @@ public sealed class UserLogEmbedsTests
             [new RoleId(7), new RoleId(8)], 41);
         var embed = UserLogEmbeds.Left(left, At);
 
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Red);
+        embed.Color.ShouldBe(GrimoireColor.Red);
         Field(embed, "Roles[2]").ShouldBe("<@&7> <@&8>");
         Field(embed, "Joined").ShouldStartWith("<t:");
     }
@@ -112,7 +114,8 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void ALeave_WithManyRoles_SplitsThemAcrossFields()
     {
-        var roles = toSeq(Enumerable.Range(1, 120).Select(id => new RoleId((ulong)id + 1_000_000_000_000_000L)).ToArray());
+        var roles = toSeq(Enumerable.Range(1, 120).Select(id => new RoleId((ulong)id + 1_000_000_000_000_000L))
+            .ToArray());
         var embed = UserLogEmbeds.Left(new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, roles, 1), At);
 
         embed.Fields!.Count.ShouldBeGreaterThan(4);
@@ -140,7 +143,10 @@ public sealed class UserLogEmbedsTests
     public void InviteUsed_AMatch_IsThatInvite() =>
         InviteUsed.Of(Fin.Succ(Some(new Invite
             {
-                Code = InviteCode.Create("abc"), Inviter = null, Uses = 4, MaxUses = 0,
+                Code = InviteCode.Create("abc"),
+                Inviter = null,
+                Uses = 4,
+                MaxUses = 0,
                 Url = InviteUrl.Create("https://discord.gg/abc")
             })), true)
             .ShouldBe(new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/abc"), 4, None));

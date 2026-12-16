@@ -22,7 +22,6 @@ namespace Grimoire.IntegrationTests.Shared.Boundary;
 [Collection(TestCollections.Serial)]
 public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private readonly RecordingAlerts _alerts = new();
     private readonly BoundaryProbeWorkerControl _worker = new();
     private GrimoireTestBot _bot = null!;
@@ -48,7 +47,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task APublicCommand_DefersPublicly_AndEditsTheResponse()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", Guild.User1,
             SlashOption.String("mode", "ok"));
 
         reply.WasDeferred.ShouldBeTrue();
@@ -59,7 +58,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task APrivateCommand_DefersEphemerally()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_private", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_private", Guild.User1,
             SlashOption.String("mode", "ok"));
 
         reply.WasDeferred.ShouldBeTrue();
@@ -70,7 +69,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AFailedCheck_IsAnEphemeralResponse_WithNoDefer()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", Guild.User1,
             SlashOption.String("mode", "invalid"));
 
         reply.WasDeferred.ShouldBeFalse();
@@ -81,7 +80,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ARefusalAfterTheDefer_DeletesTheResponse_AndFollowsUpEphemerally()
     {
-        var interaction = this._bot.RunSlashCommand("probe_public", this.Guild.User1,
+        var interaction = this._bot.RunSlashCommand("probe_public", Guild.User1,
             SlashOption.String("mode", "notfound"));
 
         var reply = await FakeReply.WaitForAsync(this._bot.Rest, interaction);
@@ -97,7 +96,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData("unavailable", "Unavailable")]
     public async Task AnOutageOrADefect_GetsTheGenericReply_AndOneUrgentAlertWithItsId(string mode, string type)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", Guild.User1,
             SlashOption.String("mode", mode));
 
         reply.IsEphemeral.ShouldBeTrue();
@@ -107,13 +106,13 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         alert.Type.ShouldBe(type);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Message.ShouldContain(errorId);
-        alert.GuildId.ShouldBe(new GuildId(this.Guild.Id));
+        alert.GuildId.ShouldBe(new GuildId(Guild.Id));
     }
 
     [Fact]
     public async Task ADefect_NeverReachesDSharpPlussErrorEvent()
     {
-        await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
+        await this._bot.RunSlashCommandAndWaitAsync("probe_public", Guild.User1,
             SlashOption.String("mode", "defect"));
 
         var finished = await this._bot.Logs.WaitForAsync(IsFinishedLine, TimeSpan.FromSeconds(10));
@@ -125,7 +124,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task TheFinishedLogLine_CarriesTheOutcome()
     {
-        await this._bot.RunSlashCommandAndWaitAsync("probe_public", this.Guild.User1,
+        await this._bot.RunSlashCommandAndWaitAsync("probe_public", Guild.User1,
             SlashOption.String("mode", "invalid"));
 
         var finished = await this._bot.Logs.WaitForAsync(IsFinishedLine, TimeSpan.FromSeconds(10));
@@ -135,58 +134,60 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task APublicTextCommand_RepliesPublicly()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!probe_public ok");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!probe_public ok");
 
-        var post = await this._bot.Rest.WaitForRequestAsync(this.IsGeneralPost);
+        var post = await this._bot.Rest.WaitForRequestAsync(IsGeneralPost);
         DescriptionOf(post).ShouldBe(BoundaryProbeCommands.Ok);
     }
 
     [Fact]
     public async Task APublicTextCommand_IsRefusedPublicly()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!probe_public invalid");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!probe_public invalid");
 
-        var post = await this._bot.Rest.WaitForRequestAsync(this.IsGeneralPost);
+        var post = await this._bot.Rest.WaitForRequestAsync(IsGeneralPost);
         DescriptionOf(post).ShouldBe("probe refused");
     }
 
     [Fact]
     public async Task APrivateTextCommand_ReactsWithALock_AndSendsNothing()
     {
-        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!probe_private ok");
+        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!probe_private ok");
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-            && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
-        (await this._bot.SentAfterSettlingAsync(this.IsGeneralPost)).ShouldBeFalse();
+                                                            && request.Path ==
+                                                            $"channels/{Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
+        (await this._bot.SentAfterSettlingAsync(IsGeneralPost)).ShouldBeFalse();
     }
 
     [Fact]
     public async Task ADirectMessageTextCommand_RepliesInTheDms_NotTheChannel()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!probe_dm ok");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!probe_dm ok");
 
-        var post = await this._bot.Rest.WaitForRequestAsync(this.IsDirectMessageTo(this.Guild.User1));
+        var post = await this._bot.Rest.WaitForRequestAsync(IsDirectMessageTo(Guild.User1));
         DescriptionOf(post).ShouldBe(BoundaryProbeCommands.Ok);
-        (await this._bot.SentAfterSettlingAsync(this.IsGeneralPost)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(IsGeneralPost)).ShouldBeFalse();
     }
 
     [Fact]
     public async Task ADirectMessageTextCommand_WithClosedDms_ReactsWithALockInstead()
     {
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.User1.Id + 1000}/messages",
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.User1.Id + 1000}/messages",
             _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
 
-        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!probe_dm ok");
+        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!probe_dm ok");
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-            && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
+                                                            && request.Path ==
+                                                            $"channels/{Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
         this._alerts.Sent.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AnEventHandlerDefect_IsOneUrgentAlert_AndNotDSharpPlussErrorHandler()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, BoundaryProbeEventHandler.Trigger);
+        this._bot.SendMessage(Guild.User1, Guild.General, BoundaryProbeEventHandler.Trigger);
 
         var alerts = await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._alerts.Sent),
             sent => sent.Any(alert => alert.Discriminator == nameof(BoundaryProbeEventHandler)));
@@ -214,7 +215,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
            && logEvent.Properties["Command"].ToString().Contains("probe_public");
 
     private bool IsGeneralPost(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages";
+        => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages";
 
     private Func<RecordedRequest, bool> IsDirectMessageTo(FakeUser user)
         => request => request.Method == HttpMethod.Post && request.Path == $"channels/{user.Id + 1000}/messages";

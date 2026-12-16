@@ -23,7 +23,7 @@ public partial class IgnoreCommandGroup
         DiscordChannel? channel = null,
         [VariadicArgument(24)] [Parameter("items")] [Description("The users or roles to ignore.")]
         SnowflakeObject[]? items = null)
-        => this.UpdateIgnoredAsync(ctx, channel, items,
+        => UpdateIgnoredAsync(ctx, channel, items,
             (guildId, setBy, targets) => this._settingsModule.IgnoreXpAsync(guildId, setBy, targets),
             "are now ignored for xp gain.", "were already ignored.");
 }

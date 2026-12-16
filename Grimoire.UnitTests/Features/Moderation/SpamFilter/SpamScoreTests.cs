@@ -44,15 +44,15 @@ public sealed class SpamScoreTests
         var (state, verdict) = SpamScore.Next(None, Message(1, content: "hello"));
 
         verdict.ShouldBeOfType<SpamVerdict.Clean>();
-        state.Points.ShouldBe(10 + 5 * SpamScore.PointsPerCharacter, 1e-9);
+        state.Points.ShouldBe(10 + (5 * SpamScore.PointsPerCharacter), 1e-9);
     }
 
     [Fact]
     public void Points_DecayByTwoASecond_NeverBelowZero()
     {
         var (first, _) = SpamScore.Next(None, Message(1, content: ""));
-        var (afterTwo, _) = SpamScore.Next(first, Message(2, 2, content: ""));
-        var (afterAMinute, _) = SpamScore.Next(afterTwo, Message(3, 62, content: ""));
+        var (afterTwo, _) = SpamScore.Next(first, Message(2, 2, ""));
+        var (afterAMinute, _) = SpamScore.Next(afterTwo, Message(3, 62, ""));
 
         afterTwo.Points.ShouldBe(10 - 4 + 10, 1e-9);
         afterAMinute.Points.ShouldBe(10, 1e-9, "the 16 points decayed to 0, not below, before this message's 10");
@@ -61,8 +61,8 @@ public sealed class SpamScoreTests
     [Fact]
     public void AnEventHandledOutOfOrder_AddsNoPoints_AndDoesntMoveTheClockBack()
     {
-        var (first, _) = SpamScore.Next(None, Message(1, 10, content: ""));
-        var (late, _) = SpamScore.Next(first, Message(2, 5, content: ""));
+        var (first, _) = SpamScore.Next(None, Message(1, 10, ""));
+        var (late, _) = SpamScore.Next(first, Message(2, 5, ""));
 
         late.Points.ShouldBe(20, 1e-9);
         late.At.ShouldBe(_start.AddSeconds(10));
@@ -71,8 +71,8 @@ public sealed class SpamScoreTests
     [Fact]
     public void ALaterMessage_MovesTheClockOn()
     {
-        var (first, _) = SpamScore.Next(None, Message(1, 10, content: ""));
-        var (later, _) = SpamScore.Next(first, Message(2, 15, content: ""));
+        var (first, _) = SpamScore.Next(None, Message(1, 10, ""));
+        var (later, _) = SpamScore.Next(first, Message(2, 15, ""));
 
         later.At.ShouldBe(_start.AddSeconds(15));
     }
@@ -85,8 +85,9 @@ public sealed class SpamScoreTests
     [Fact]
     public void Embeds_LineBreaks_AndMentions_EachAdd()
         => SpamScore.PointsOf(Message(1, content: "a\nb", embeds: 2, mentions: 3))
-            .ShouldBe(10 + 2 * SpamScore.EmbedPoints + 3 * SpamScore.PointsPerCharacter + SpamScore.PointsPerLineBreak
-                      + 3 * SpamScore.PointsPerMention, 1e-9);
+            .ShouldBe(10 + (2 * SpamScore.EmbedPoints) + (3 * SpamScore.PointsPerCharacter) +
+                      SpamScore.PointsPerLineBreak
+                      + (3 * SpamScore.PointsPerMention), 1e-9);
 
     [Fact]
     public void TheSameContent_Again_AddsTheDuplicatesTen()
@@ -111,7 +112,7 @@ public sealed class SpamScoreTests
     /// <summary>Two ordinary messages are nowhere near.</summary>
     [Fact]
     public void OrdinaryMessages_AreClean()
-        => Score(Message(1, content: "hello"), Message(2, 5, content: "how is everyone"))
+        => Score(Message(1, content: "hello"), Message(2, 5, "how is everyone"))
             .ShouldAllBe(verdict => verdict is SpamVerdict.Clean);
 
     /// <summary>6 × 10 = 60 isn't over the threshold; the seventh is.</summary>
@@ -165,7 +166,7 @@ public sealed class SpamScoreTests
     {
         var before = new SpamState(55, new MessageId(1), 0, _start);
 
-        var (after, verdict) = SpamScore.Next(before, Message(1, 1, content: "a very long message indeed"));
+        var (after, verdict) = SpamScore.Next(before, Message(1, 1, "a very long message indeed"));
 
         after.ShouldBeSameAs(before);
         verdict.ShouldBeOfType<SpamVerdict.Clean>();

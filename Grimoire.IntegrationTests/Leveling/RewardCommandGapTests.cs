@@ -11,7 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Rewards Add</c> cases that <see cref="RewardCommandsTests" /> doesn't cover: a level-0 reward and a blank message.
+///     <c>/Rewards Add</c> cases that <see cref="RewardCommandsTests" /> doesn't cover: a level-0 reward and a blank
+///     message.
 /// </summary>
 [Collection(TestCollections.Leveling)]
 public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -20,7 +21,7 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -45,10 +46,10 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
             .Single(option => option!["name"]!.GetValue<string>() == "level")!;
         level["min_value"]!.GetValue<int>().ShouldBe(1);
 
-        (await this.AddAsync("add", SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 0)))
+        (await AddAsync("add", SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 0)))
             .Description.ShouldNotBeNull().ShouldNotContain("is now a reward");
 
-        (await this.Settings.GetLevelingRewardsAsync(this.GuildId, TestContext.Current.CancellationToken))
+        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeEmpty();
     }
 
@@ -56,14 +57,15 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task Add_WithABlankMessage_IsRefused()
     {
-        (await this.AddAsync("add", SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 2),
+        (await AddAsync("add", SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 2),
                 SlashOption.String("message", "   ")))
             .Description.ShouldBe("Was not able to update the rewards for the server:\n" +
                                   "Reward message must be 1–4096 non-whitespace characters.");
 
-        (await this.Settings.GetLevelingRewardsAsync(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeEmpty();
+        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .ShouldBeEmpty();
     }
 
     private Task<FakeReply> AddAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand(subcommand, options));
+        => this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand(subcommand, options));
 }

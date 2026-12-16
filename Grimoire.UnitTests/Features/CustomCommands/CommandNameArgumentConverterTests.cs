@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.Converters;
+using DSharpPlus.Entities;
 using NSubstitute;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;
@@ -15,7 +16,7 @@ namespace Grimoire.UnitTests.Features.CustomCommands;
 /// </summary>
 public sealed class CommandNameArgumentConverterTests
 {
-    private static async Task<DSharpPlus.Entities.Optional<CustomCommandName>> ConvertAsync(object? argument)
+    private static async Task<Optional<CustomCommandName>> ConvertAsync(object? argument)
     {
         var context = Substitute.For<ConverterContext>();
         context.Argument.Returns(argument);

@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license.See LICENSE file in the project root for full license information.
 
+using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Moderation.Mute.Commands;
@@ -31,7 +32,7 @@ public partial class MuteAdminCommands
         await ctx.ReplyPagedAsync(
             new DiscordEmbedBuilder().AddField("Mute Role", role?.Mention ?? "None"),
             ["**Muted Users**", .. users.Length == 0 ? ["None"] : users],
-            ephemeral: true);
+            true);
     }
 
     private static async Task<string> DescribeMutedUserAsync(DiscordGuild guild, Settings.Domain.Mute mute)
@@ -45,9 +46,9 @@ public partial class MuteAdminCommands
     internal static string Describe(Settings.Domain.Mute mute, string? mention)
         => (mention, mute.State) switch
         {
-            (null, Settings.Domain.ItemState.Pending) => $"`{mute.UserId}` (waiting for them to rejoin)",
+            (null, ItemState.Pending) => $"`{mute.UserId}` (waiting for them to rejoin)",
             (null, _) => $"`{mute.UserId}` (left the server)",
-            (_, Settings.Domain.ItemState.Pending) => $"{mention} (queued)",
+            (_, ItemState.Pending) => $"{mention} (queued)",
             _ => mention
         };
 }

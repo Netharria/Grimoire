@@ -19,6 +19,14 @@ public abstract record MuteRoleState
     {
     }
 
+    [Pure]
+    public static MuteRoleState Of(Option<RoleId> setting, GuildLayout layout) =>
+        setting.Match(
+            id => layout.Roles.Find(role => role.Id == id).Match(
+                MuteRoleState (role) => new Present(role),
+                () => new Missing(id)),
+            () => new NotConfigured());
+
     /// <summary>No mute role is set.</summary>
     public sealed record NotConfigured : MuteRoleState;
 
@@ -26,14 +34,6 @@ public abstract record MuteRoleState
     public sealed record Missing(RoleId Id) : MuteRoleState;
 
     public sealed record Present(RoleSnapshot Role) : MuteRoleState;
-
-    [Pure]
-    public static MuteRoleState Of(Option<RoleId> setting, GuildLayout layout) =>
-        setting.Match(
-            Some: id => layout.Roles.Find(role => role.Id == id).Match(
-                Some: MuteRoleState (role) => new Present(role),
-                None: () => new Missing(id)),
-            None: () => new NotConfigured());
 }
 
 /// <summary>A server-wide setup problem.</summary>
@@ -42,6 +42,18 @@ public abstract record GuildFinding
     private GuildFinding()
     {
     }
+
+    /// <summary>The problem's kind, as the counter names it.</summary>
+    public SetupKind Kind => this switch
+    {
+        MuteRoleNotConfigured => SetupKind.MuteRoleNotConfigured,
+        MuteRoleMissing => SetupKind.MuteRoleMissing,
+        BotMissingManageRoles => SetupKind.BotMissingManageRoles,
+        MuteRoleAboveBot => SetupKind.MuteRoleAboveBot,
+        BotMissingManageChannels => SetupKind.BotMissingManageChannels,
+        BotMissingServerPermissions => SetupKind.BotMissingServerPermissions,
+        _ => throw new UnreachableException($"Unhandled setup finding {this}.")
+    };
 
     public sealed record MuteRoleNotConfigured : GuildFinding;
 
@@ -58,18 +70,6 @@ public abstract record GuildFinding
     ///     with the channels where mutes or locks fall short for want of it.
     /// </summary>
     public sealed record BotMissingServerPermissions(Seq<MissingPermission> Missing) : GuildFinding;
-
-    /// <summary>The problem's kind, as the counter names it.</summary>
-    public SetupKind Kind => this switch
-    {
-        MuteRoleNotConfigured => SetupKind.MuteRoleNotConfigured,
-        MuteRoleMissing => SetupKind.MuteRoleMissing,
-        BotMissingManageRoles => SetupKind.BotMissingManageRoles,
-        MuteRoleAboveBot => SetupKind.MuteRoleAboveBot,
-        BotMissingManageChannels => SetupKind.BotMissingManageChannels,
-        BotMissingServerPermissions => SetupKind.BotMissingServerPermissions,
-        _ => throw new UnreachableException($"Unhandled setup finding {this}.")
-    };
 }
 
 /// <summary>A kind of setup problem, for the counter.</summary>
@@ -98,14 +98,28 @@ public abstract record ChannelFinding
 {
     private ChannelFinding(ChannelSnapshot channel, Affects affects, Remedy remedy)
     {
-        this.Channel = channel;
-        this.Affects = affects;
-        this.Remedy = remedy;
+        Channel = channel;
+        Affects = affects;
+        Remedy = remedy;
     }
 
     public ChannelSnapshot Channel { get; }
     public Affects Affects { get; }
     public Remedy Remedy { get; }
+
+    /// <summary>The finding's kind, as the counter and the summary name it.</summary>
+    public FindingKind Kind => this switch
+    {
+        MuteRoleNotDenied => FindingKind.MuteRoleNotDenied,
+        RolesLeak { Affects: Affects.Mutes } => FindingKind.RolesLeakWhenMuted,
+        RolesLeak => FindingKind.RolesLeakWhenLocked,
+        MembersLeak { Affects: Affects.Mutes } => FindingKind.MembersLeakWhenMuted,
+        MembersLeak => FindingKind.MembersLeakWhenLocked,
+        BotCannotLock => FindingKind.BotCannotLock,
+        BotCannotLockThreads => FindingKind.BotCannotLockThreads,
+        CannotReplyWhenLocked => FindingKind.CannotReplyWhenLocked,
+        _ => throw new UnreachableException($"Unhandled channel finding {this}.")
+    };
 
     /// <summary>A member holding only the mute role can still post or speak in the channel.</summary>
     public sealed record MuteRoleNotDenied(ChannelSnapshot Channel, Remedy Remedy)
@@ -130,20 +144,6 @@ public abstract record ChannelFinding
     /// <summary>Once the channel is locked, the bot would lack <paramref name="Missing" /> there, so it couldn't reply.</summary>
     public sealed record CannotReplyWhenLocked(ChannelSnapshot Channel, DiscordPermission Missing, Remedy Remedy)
         : ChannelFinding(Channel, Affects.Locks, Remedy);
-
-    /// <summary>The finding's kind, as the counter and the summary name it.</summary>
-    public FindingKind Kind => this switch
-    {
-        MuteRoleNotDenied => FindingKind.MuteRoleNotDenied,
-        RolesLeak { Affects: Affects.Mutes } => FindingKind.RolesLeakWhenMuted,
-        RolesLeak => FindingKind.RolesLeakWhenLocked,
-        MembersLeak { Affects: Affects.Mutes } => FindingKind.MembersLeakWhenMuted,
-        MembersLeak => FindingKind.MembersLeakWhenLocked,
-        BotCannotLock => FindingKind.BotCannotLock,
-        BotCannotLockThreads => FindingKind.BotCannotLockThreads,
-        CannotReplyWhenLocked => FindingKind.CannotReplyWhenLocked,
-        _ => throw new UnreachableException($"Unhandled channel finding {this}.")
-    };
 }
 
 /// <summary>A kind of channel finding, in the order the summary lists them: mutes, then locks.</summary>
@@ -175,16 +175,16 @@ public sealed record DiagnosticsResult(
     /// <summary>Nothing checked: Moderation is off.</summary>
     public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
 
-    public bool HasFindings => !this.Setup.IsEmpty || !this.Channels.IsEmpty;
+    public bool HasFindings => !Setup.IsEmpty || !Channels.IsEmpty;
 
     /// <summary>Every problem: the setup problems and the channel findings.</summary>
-    public int Problems => this.Setup.Count + this.Channels.Count;
+    public int Problems => Setup.Count + Channels.Count;
 
     /// <summary>The channel findings <c>/Diagnostics Fix</c> can resolve.</summary>
-    public int Automatic => this.Channels.Count(finding => finding.Remedy is Remedy.Automatic);
+    public int Automatic => Channels.Count(finding => finding.Remedy is Remedy.Automatic);
 
     /// <summary>The distinct channels where <paramref name="affects" /> may not work.</summary>
     [Pure]
     public int ChannelsAffected(Affects affects) =>
-        this.Channels.Filter(finding => finding.Affects == affects).Map(finding => finding.Channel.Id).Distinct().Count;
+        Channels.Filter(finding => finding.Affects == affects).Map(finding => finding.Channel.Id).Distinct().Count;
 }

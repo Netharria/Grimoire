@@ -35,10 +35,11 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task AColourWithAHash_IsStoredWithoutIt()
     {
-        (await this.LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true), SlashOption.String("embed_color", "#00FF00")))
+        (await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true),
+                SlashOption.String("embed_color", "#00FF00")))
             .Description.ShouldBe("Added rules custom command.");
 
-        (await this.VersionsAsync("rules")).ShouldHaveSingleItem().ShouldBeOfType<EmbedCustomCommand>()
+        (await VersionsAsync("rules")).ShouldHaveSingleItem().ShouldBeOfType<EmbedCustomCommand>()
             .EmbedColor!.Value.Value.ShouldBe("00FF00");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -48,11 +49,12 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task ARoleGivenTwice_IsSavedOnce()
     {
-        await this.LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", this.Guild.KickerRoleId), SlashOption.Role("permission_role_2", this.Guild.KickerRoleId));
+        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
+            SlashOption.Role("permission_role_0", Guild.KickerRoleId),
+            SlashOption.Role("permission_role_2", Guild.KickerRoleId));
 
-        (await this.VersionsAsync("secret")).ShouldHaveSingleItem().Roles.ShouldHaveSingleItem()
-            .ShouldBeOfType<CustomCommandAllowRole>().RoleId.ShouldBe(new RoleId(this.Guild.KickerRoleId));
+        (await VersionsAsync("secret")).ShouldHaveSingleItem().Roles.ShouldHaveSingleItem()
+            .ShouldBeOfType<CustomCommandAllowRole>().RoleId.ShouldBe(new RoleId(Guild.KickerRoleId));
     }
 
     /// <summary>
@@ -62,13 +64,14 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task RolesWithoutRestrictedUse_BecomeDenyRoles()
     {
-        await this.LearnAsync("open", "hi", SlashOption.Role("permission_role_0", this.Guild.ModeratorRoleId));
+        await LearnAsync("open", "hi", SlashOption.Role("permission_role_0", Guild.ModeratorRoleId));
 
-        (await this.VersionsAsync("open")).ShouldHaveSingleItem().Roles.ShouldHaveSingleItem()
-            .ShouldBeOfType<CustomCommandDenyRole>().RoleId.ShouldBe(new RoleId(this.Guild.ModeratorRoleId));
-        var denied = this._bot.RunSlashCommand("command", this.Guild.Moderator, SlashOption.String("command_name", "open"));
+        (await VersionsAsync("open")).ShouldHaveSingleItem().Roles.ShouldHaveSingleItem()
+            .ShouldBeOfType<CustomCommandDenyRole>().RoleId.ShouldBe(new RoleId(Guild.ModeratorRoleId));
+        var denied = this._bot.RunSlashCommand("command", Guild.Moderator, SlashOption.String("command_name", "open"));
         await this._bot.Rest.WaitForRequestAsync(denied.IsOriginalResponseDelete);
-        (await this._bot.RunSlashCommandAndWaitAsync("command", this.Guild.User1, SlashOption.String("command_name", "open")))
+        (await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
+                SlashOption.String("command_name", "open")))
             .Message["content"]!.GetValue<string>().ShouldBe("hi");
     }
 
@@ -76,26 +79,27 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task LearningAnExistingName_SaysUpdated()
     {
-        (await this.LearnAsync("hello", "first")).Description.ShouldBe("Added hello custom command.");
+        (await LearnAsync("hello", "first")).Description.ShouldBe("Added hello custom command.");
 
-        (await this.LearnAsync("hello", "second")).Description.ShouldBe("Updated hello custom command.");
+        (await LearnAsync("hello", "second")).Description.ShouldBe("Updated hello custom command.");
     }
 
     /// <summary>Each version carries its own roles: learning without them opens the command to all.</summary>
     [Fact]
     public async Task ANewVersionWithoutRoles_OpensTheCommand()
     {
-        await this.LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", this.Guild.ModeratorRoleId));
-        await this.LearnAsync("secret", "open now");
+        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
+            SlashOption.Role("permission_role_0", Guild.ModeratorRoleId));
+        await LearnAsync("secret", "open now");
 
-        var versions = await this.VersionsAsync("secret");
+        var versions = await VersionsAsync("secret");
         versions.Count.ShouldBe(2);
         versions.MaxBy(version => version.CreatedAt)!.Roles.ShouldBeEmpty();
         versions.MinBy(version => version.CreatedAt)!.Roles.ShouldHaveSingleItem();
-        (await this._bot.RunSlashCommandAndWaitAsync("command", this.Guild.User1, SlashOption.String("command_name", "secret")))
+        (await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
+                SlashOption.String("command_name", "secret")))
             .Message["content"]!.GetValue<string>().ShouldBe("open now");
-        await GrimoireTestBot.EventuallyAsync(this.UseCountAsync, count => count == 1);
+        await GrimoireTestBot.EventuallyAsync(UseCountAsync, count => count == 1);
     }
 
     /// <summary>Blank names and blank content are refused with a reason.</summary>
@@ -105,7 +109,7 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [InlineData("hello", @"\n", "Command content cannot be empty.")]
     public async Task BlankNameOrContent_IsRefused(string name, string content, string error)
     {
-        var reply = await this.LearnAsync(name, content);
+        var reply = await LearnAsync(name, content);
 
         reply.Description.ShouldBe(error);
         reply.IsEphemeral.ShouldBeTrue();
@@ -117,20 +121,20 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task ABackslashPath_IsStoredAsTyped()
     {
-        await this.LearnAsync("path", @"C:\temp\files");
+        await LearnAsync("path", @"C:\temp\files");
 
-        (await this.VersionsAsync("path")).ShouldHaveSingleItem().Content.Value.ShouldBe(@"C:\temp\files");
+        (await VersionsAsync("path")).ShouldHaveSingleItem().Content.Value.ShouldBe(@"C:\temp\files");
     }
 
     /// <summary>Names are case-sensitive: these are two commands.</summary>
     [Fact]
     public async Task NamesDifferingOnlyInCase_AreSeparateCommands()
     {
-        await this.LearnAsync("Hello", "upper");
-        await this.LearnAsync("hello", "lower");
+        await LearnAsync("Hello", "upper");
+        await LearnAsync("hello", "lower");
 
-        (await this.VersionsAsync("Hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("upper");
-        (await this.VersionsAsync("hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("lower");
+        (await VersionsAsync("Hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("upper");
+        (await VersionsAsync("hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("lower");
     }
 
     /// <summary>The owner and an Administrator pass the Manage Guild gate.</summary>
@@ -139,13 +143,13 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     [InlineData("admin")]
     public async Task TheOwnerAndAnAdministrator_CanLearn(string who)
     {
-        var invoker = who == "owner" ? this.Guild.Owner : this.Guild.Admin;
+        var invoker = who == "owner" ? Guild.Owner : Guild.Admin;
 
         (await this._bot.RunSlashCommandAndWaitAsync("commands", invoker, SlashOption.Subcommand("learn",
                 SlashOption.String("name", "hello"), SlashOption.String("content", "hi"))))
             .Description.ShouldBe("Added hello custom command.");
 
-        (await this.VersionsAsync("hello")).ShouldHaveSingleItem().ModeratorId.ShouldBe(new ModeratorId(invoker.Id));
+        (await VersionsAsync("hello")).ShouldHaveSingleItem().ModeratorId.ShouldBe(new ModeratorId(invoker.Id));
     }
 
     /// <summary>With no mod log set, Learn still works and posts nowhere.</summary>
@@ -153,19 +157,22 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
     public async Task WithoutAModLog_LearnStillWorks()
     {
         (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.Moderation,
-            new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), null, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+                new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), null, TestContext.Current.CancellationToken))
+            .ShouldBeSetOrUnchanged();
 
-        (await this.LearnAsync("hello", "hi")).Description.ShouldBe("Added hello custom command.");
+        (await LearnAsync("hello", "hi")).Description.ShouldBe("Added hello custom command.");
 
-        (await this.VersionsAsync("hello")).ShouldHaveSingleItem();
+        (await VersionsAsync("hello")).ShouldHaveSingleItem();
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-            && request.Path.StartsWith("channels/", StringComparison.Ordinal)
-            && request.Path.EndsWith("/messages", StringComparison.Ordinal))).ShouldBeFalse();
+                                                           && request.Path.StartsWith("channels/",
+                                                               StringComparison.Ordinal)
+                                                           && request.Path.EndsWith("/messages",
+                                                               StringComparison.Ordinal))).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("learn",
+        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
             [SlashOption.String("name", name), SlashOption.String("content", content), .. options]));
 
     private async Task<List<CustomCommand>> VersionsAsync(string name)
@@ -173,7 +180,8 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         await using var dbContext = database.CreateDbContext();
         var commandName = CustomCommandName.Create(name).ShouldSucceed();
         return await dbContext.CustomCommands.AsNoTracking().Include(command => command.Roles)
-            .Where(command => command.GuildId == new GuildId(this.Guild.Id) && command.Name == commandName).ToListAsync(Token);
+            .Where(command => command.GuildId == new GuildId(Guild.Id) && command.Name == commandName)
+            .ToListAsync(Token);
     }
 
     private async Task<int> UseCountAsync()

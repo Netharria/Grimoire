@@ -35,7 +35,8 @@ public sealed class ReactionEmojiTests
     public void Custom_WithNameDiscordWouldReject_IsInvalid(string name)
         => ReactionEmoji.Custom.Create(new EmojiId(555), name, false)
             .ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A custom emoji name must be 2 to 32 letters, digits or underscores.");
+            .ShouldBeOfType<Invalid>().Message
+            .ShouldBe("A custom emoji name must be 2 to 32 letters, digits or underscores.");
 
     [Theory]
     [InlineData("👍")]

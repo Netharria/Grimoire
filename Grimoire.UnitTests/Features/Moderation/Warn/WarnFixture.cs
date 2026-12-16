@@ -32,10 +32,12 @@ internal static class WarnFixture
     public static MemberSnapshot MemberOf(UserSnapshot user) =>
         new(Guild, user, None, user.AvatarUrl, [], 0, DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);
 
-    public static WarnInput Input(UserSnapshot target, string reason = "be nice") => new(CallFixture.Call(), target, reason);
+    public static WarnInput Input(UserSnapshot target, string reason = "be nice") =>
+        new(CallFixture.Call(), target, reason);
 
     public static WarnRequest Request(UserSnapshot target, string reason = "be nice") =>
         WarnRequest.Validate(Slash, Input(target, reason)).ShouldSucceed();
 
-    public static string Field(DiscordEmbed embed, string name) => embed.Fields!.Single(field => field.Name == name).Value!;
+    public static string Field(DiscordEmbed embed, string name) =>
+        embed.Fields!.Single(field => field.Name == name).Value!;
 }

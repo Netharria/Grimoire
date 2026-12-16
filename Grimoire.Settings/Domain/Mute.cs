@@ -29,14 +29,14 @@ public sealed record Mute(
     /// <summary>The outbox's progress on it. None for a mute nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 
-    public bool InForce => this.State.InForce;
+    public bool InForce => State.InForce;
 
-    public Fin<Mute> Activate(DateTimeOffset at) => this.State.Activate(at).Map(state => this with { State = state });
+    public Fin<Mute> Activate(DateTimeOffset at) => State.Activate(at).Map(state => this with { State = state });
 
-    public Fin<Mute> Expire(DateTimeOffset at) => this.State.Expire(at).Map(state => this with { State = state });
+    public Fin<Mute> Expire(DateTimeOffset at) => State.Expire(at).Map(state => this with { State = state });
 
     public Fin<Mute> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => this.State.Remove(by, reason, at).Map(state => this with { State = state });
+        => State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
 /// <summary>
@@ -45,27 +45,30 @@ public sealed record Mute(
 /// </summary>
 public sealed record MuteOrder
 {
-    public MuteOrder(GuildId guild, UserId user, ModerationActor setBy, DateTimeOffset setAt, ModerationDuration duration,
+    public MuteOrder(GuildId guild, UserId user, ModerationActor setBy, DateTimeOffset setAt,
+        ModerationDuration duration,
         RoleId muteRole)
     {
-        this.Guild = guild;
-        this.User = user;
-        this.SetBy = setBy;
-        this.SetAt = ItemState.Stored(setAt);
-        this.Duration = duration;
-        this.MuteRole = muteRole;
+        Guild = guild;
+        User = user;
+        SetBy = setBy;
+        SetAt = ItemState.Stored(setAt);
+        Duration = duration;
+        MuteRole = muteRole;
     }
 
     public GuildId Guild { get; }
     public UserId User { get; }
+
     /// <summary>A moderator for <c>/Mute</c>; the system for a spam mute.</summary>
     public ModerationActor SetBy { get; }
+
     public DateTimeOffset SetAt { get; }
     public ModerationDuration Duration { get; }
     public RoleId MuteRole { get; }
 
     /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
-    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
+    public DateTimeOffset EndTime => SetAt + Duration.Value;
 }
 
 /// <summary>A mute to record: an order with the sin the same transaction just inserted.</summary>
@@ -73,8 +76,8 @@ public sealed record NewMute
 {
     private NewMute(MuteOrder order, SinId sin)
     {
-        this.Order = order;
-        this.SinId = sin;
+        Order = order;
+        SinId = sin;
     }
 
     public MuteOrder Order { get; }

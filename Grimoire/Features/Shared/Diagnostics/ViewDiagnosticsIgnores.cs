@@ -12,6 +12,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -21,7 +22,7 @@ internal sealed partial class DiagnosticsCommands
 {
     internal sealed partial class IgnoreCommands
     {
-        [JetBrains.Annotations.UsedImplicitly]
+        [UsedImplicitly]
         [Command("View")]
         [Description("Shows the roles and members the diagnostics leave out.")]
         public Task ViewAsync(CommandContext ctx)
@@ -48,7 +49,7 @@ public static class ViewDiagnosticsIgnores<RT>
 public static class ViewDiagnosticsIgnores
 {
     /// <summary>The ignored roles that still exist, in the server's order, and every ignored member, by id.</summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static Reply Render(DiagnosticsIgnoreList ignores, GuildLayout layout) =>
         DiagnosticsEmbeds.View(
             layout.Roles.Map(role => role.Id).Filter(role => ignores.Roles.Contains(role)),

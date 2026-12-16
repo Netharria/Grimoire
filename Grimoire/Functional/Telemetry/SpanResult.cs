@@ -9,6 +9,7 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.PluralKit;
+using Grimoire.Functional.Runtime;
 using LanguageExt;
 
 namespace Grimoire.Functional.Telemetry;
@@ -32,7 +33,7 @@ public static class SpanResult
     public const string Success = "Success";
 
     public static SpanEnd Of<A>(Fin<A> result, bool shuttingDown, Func<A, SpanEnd> ended) =>
-        result.Match(Succ: ended, Fail: error => OfError(error, shuttingDown));
+        result.Match(ended, error => OfError(error, shuttingDown));
 
     /// <summary>A success, labelled: "Success", or a value's own case such as <c>NotProxied</c>.</summary>
     public static SpanEnd Succeeded(string outcome = Success) => new(outcome, false, Tags.Empty, None, None);
@@ -53,7 +54,7 @@ public static class SpanResult
             return new SpanEnd(outcome.ToString(), false, tags, None, None);
 
         var worst = Outcome.WorstOf(error, shuttingDown);
-        var exception = Boundary<Runtime.GrimoireRuntime>.ExceptionOf(worst);
+        var exception = Boundary<GrimoireRuntime>.ExceptionOf(worst);
         var errorType = outcome is CommandOutcome.Defect
             ? exception.Map(value => value.GetType().Name).IfNone(nameof(CommandOutcome.Defect))
             : outcome.ToString();
@@ -78,7 +79,7 @@ public static class TelemetryTags
         if (worst is Forbidden forbidden)
             tags = tags.Add(TelemetryNames.Permission, forbidden.Refusal.Map(refusal => refusal.Permission).OrNull());
 
-        return Boundary<Runtime.GrimoireRuntime>.ExceptionOf(worst).Match(
+        return Boundary<GrimoireRuntime>.ExceptionOf(worst).Match(
             exception => tags.Add(FromException(exception)),
             () => tags);
     }

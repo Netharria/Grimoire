@@ -45,10 +45,14 @@ public sealed class FakePluralKit : HttpMessageHandler
     }
 
     /// <summary>Registers a proxied message: the member's original, the webhook's proxy, and the system and member ids.</summary>
-    public void AddProxy(ulong originalId, ulong proxyId, FakeUser sender, FakeGuild guild, string systemId, string memberId)
+    public void AddProxy(ulong originalId, ulong proxyId, FakeUser sender, FakeGuild guild, string systemId,
+        string memberId)
     {
         var json = Message(originalId, proxyId, sender, guild);
-        json["system"] = new JsonObject { ["id"] = systemId, ["uuid"] = Guid.NewGuid().ToString(), ["privacy"] = new JsonObject() };
+        json["system"] = new JsonObject
+        {
+            ["id"] = systemId, ["uuid"] = Guid.NewGuid().ToString(), ["privacy"] = new JsonObject()
+        };
         json["member"] = new JsonObject
         {
             ["id"] = memberId,
@@ -87,9 +91,9 @@ public sealed class FakePluralKit : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath.Trim('/');
         this._lookups.Enqueue(path);
         this._arrivals.Enqueue(DateTimeOffset.UtcNow);
-        this.LastHeaders = request.Headers;
-        if (this.Delay > TimeSpan.Zero)
-            await Task.Delay(this.Delay, cancellationToken);
+        LastHeaders = request.Headers;
+        if (Delay > TimeSpan.Zero)
+            await Task.Delay(Delay, cancellationToken);
         if (this._failure is var (status, body))
             return Json(status, body);
         var at = path.LastIndexOf("messages/", StringComparison.Ordinal);

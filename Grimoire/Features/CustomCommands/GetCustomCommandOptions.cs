@@ -20,7 +20,8 @@ internal sealed class GetCustomCommandOptions(IDbContextFactory<GrimoireDbContex
         if (context is not { Guild: { } guild, Member: { } member })
             return [];
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        var cleanedText = context.UserInput?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { } word
+        var cleanedText = context.UserInput?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is
+            { } word
             ? word[..Math.Min(word.Length, 24)]
             : null;
         return await GetChoicesAsync(dbContext, guild.GetGuildId(), member, cleanedText);

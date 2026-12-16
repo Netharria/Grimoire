@@ -12,7 +12,10 @@ namespace Grimoire.Domain;
 /// <summary>How long a sin counts. A guild with no setting gets <see cref="Default" />, about 30 years.</summary>
 public readonly record struct AutoPardonWindow
 {
-    private AutoPardonWindow(TimeSpan length) => this.Length = length;
+    private AutoPardonWindow(TimeSpan length)
+    {
+        Length = length;
+    }
 
     /// <summary>30 years: in practice, sins never lapse unless a guild sets a window.</summary>
     public static AutoPardonWindow Default { get; } = new(TimeSpan.FromDays(10_950));
@@ -29,11 +32,11 @@ public readonly record struct AutoPardonWindow
 
     /// <summary>When a sin committed at <paramref name="at" /> stops counting.</summary>
     [Pure]
-    public DateTimeOffset LapsesAt(DateTimeOffset at) => at + this.Length;
+    public DateTimeOffset LapsesAt(DateTimeOffset at) => at + Length;
 
     /// <summary>Inside the window at <paramref name="now" />: it lapses only once its time plus the window has come.</summary>
     [Pure]
-    public bool Covers(DateTimeOffset at, DateTimeOffset now) => this.LapsesAt(at) > now;
+    public bool Covers(DateTimeOffset at, DateTimeOffset now) => LapsesAt(at) > now;
 }
 
 /// <summary>Where a sin stands now. Computed, never stored: a change to the window moves it.</summary>
@@ -72,10 +75,10 @@ public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
 
     public int this[SinType type] => type switch
     {
-        SinType.Warn => this.Warns,
-        SinType.Mute => this.Mutes,
-        SinType.Ban => this.Bans,
-        SinType.Kick => this.Kicks,
+        SinType.Warn => Warns,
+        SinType.Mute => Mutes,
+        SinType.Ban => Bans,
+        SinType.Kick => Kicks,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
@@ -91,10 +94,10 @@ public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
 
     private SinCounts Add(SinType type, int count) => type switch
     {
-        SinType.Warn => this with { Warns = this.Warns + count },
-        SinType.Mute => this with { Mutes = this.Mutes + count },
-        SinType.Ban => this with { Bans = this.Bans + count },
-        SinType.Kick => this with { Kicks = this.Kicks + count },
+        SinType.Warn => this with { Warns = Warns + count },
+        SinType.Mute => this with { Mutes = Mutes + count },
+        SinType.Ban => this with { Bans = Bans + count },
+        SinType.Kick => this with { Kicks = Kicks + count },
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 }

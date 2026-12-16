@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -45,8 +46,8 @@ public sealed record UnbanRequest
 {
     private UnbanRequest(ModeratorCall call, UserSnapshot target)
     {
-        this.Call = call;
-        this.Target = target;
+        Call = call;
+        Target = target;
     }
 
     public ModeratorCall Call { get; }
@@ -78,8 +79,8 @@ public static class UnbanUser<RT>
     private static Eff<RT, Unit> Unbanned(UnbanRequest request) =>
         Boundary<RT>.Attempt(Discord<RT>.Unban(request.Call.Guild, request.Target.Id))
             .Bind(result => result.Match(
-                Succ: Eff<RT, Unit>.Pure,
-                Fail: error => BanHandoff<RT>.CancelUnban(request.Call.Guild, request.Target.Id)
+                Eff<RT, Unit>.Pure,
+                error => BanHandoff<RT>.CancelUnban(request.Call.Guild, request.Target.Id)
                     .Bind(_ => Eff<RT, Unit>.Fail(error is NotFound
                         ? new NotFound(
                             $"{request.Target.Username.Value} was not unbanned because user is not banned.")

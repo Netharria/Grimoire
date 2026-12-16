@@ -16,6 +16,7 @@ using Grimoire.Settings.Helpers;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ZiggyCreatures.Caching.Fusion;
 using Row = Grimoire.Functional.Settings.SettingsSql.DocumentRow<Grimoire.Settings.Domain.Documents.ModuleStates>;
 
@@ -30,11 +31,11 @@ public sealed class LiveSettingsIOTests : IDisposable
     private static readonly GuildId _guild = new(10);
     private static readonly ModeratorId _moderator = new(30);
     private static readonly string _key = SettingsCache.Document(SettingsDocument.Modules, _guild);
+    private readonly IFusionCache _cache;
+    private readonly TestEnv _env = new();
+    private readonly RecordingLogger<LiveSettingsIO> _logger = new();
 
     private readonly ServiceProvider _services;
-    private readonly TestEnv _env = new();
-    private readonly IFusionCache _cache;
-    private readonly RecordingLogger<LiveSettingsIO> _logger = new();
 
     public LiveSettingsIOTests()
     {
@@ -49,30 +50,30 @@ public sealed class LiveSettingsIOTests : IDisposable
         this._services = services.BuildServiceProvider();
         var caches = this._services.GetRequiredService<IFusionCacheProvider>();
         this._cache = caches.GetCache(SettingsCache.Name);
-        this.Live = new LiveSettingsIO(this._env.Database, this._env.Telemetry, caches, this._logger);
+        Live = new LiveSettingsIO(this._env.Database, this._env.Telemetry, caches, this._logger);
     }
 
     private LiveSettingsIO Live { get; }
 
-    private GrimoireRuntime Runtime => new(this._env.Env with { Settings = this.Live });
+    private GrimoireRuntime Runtime => new(this._env.Env with { Settings = Live });
+
+    private int Loads => this._env.Journal.Entries.Count(entry => entry == $"db {SettingsSql.LatestDocumentName}");
+
+    private RecordedSpan ReadSpan => this._env.Telemetry.Spans.Last(span => span.Name == "settings Modules.Read");
 
     public void Dispose() => this._services.Dispose();
 
     private async Task<Fin<A>> Run<A>(Eff<GrimoireRuntime, A> effect)
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
-        return await effect.RunAsync(this.Runtime, linked.Env);
+        return await effect.RunAsync(Runtime, linked.Env);
     }
 
-    private Task<Fin<ModuleStates>> Read() => this.Run(Settings<GrimoireRuntime>.Read<ModuleStates>(_guild));
+    private Task<Fin<ModuleStates>> Read() => Run(Settings<GrimoireRuntime>.Read<ModuleStates>(_guild));
 
     private Task<Fin<Write<bool>>> TurnOnLeveling() =>
-        this.Run(Settings<GrimoireRuntime>.Update<ModuleStates, bool>(_guild, _moderator,
+        Run(Settings<GrimoireRuntime>.Update<ModuleStates, bool>(_guild, _moderator,
             modules => modules.With(Module.Leveling, true).Map(updated => (updated, true))));
-
-    private int Loads => this._env.Journal.Entries.Count(entry => entry == $"db {SettingsSql.LatestDocumentName}");
-
-    private RecordedSpan ReadSpan => this._env.Telemetry.Spans.Last(span => span.Name == "settings Modules.Read");
 
     private static Error Outage() => new Unavailable("down");
 
@@ -84,12 +85,12 @@ public sealed class LiveSettingsIOTests : IDisposable
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
             new Row(3, new Jsonb<ModuleStates>(new ModuleStates { Leveling = true })));
 
-        (await this.Read()).ShouldSucceed().Leveling.ShouldBeTrue();
-        this.ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("miss"));
-        (await this.Read()).ShouldSucceed().Leveling.ShouldBeTrue();
+        (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
+        ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("miss"));
+        (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
 
-        this.Loads.ShouldBe(1);
-        this.ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("hit"));
+        Loads.ShouldBe(1);
+        ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("hit"));
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName);
 
-        await this.Read();
+        await Read();
 
         this._env.Telemetry.Single($"db {SettingsSql.LatestDocumentName}").Parent
             .ShouldBe(Some("settings Modules.Read"));
@@ -108,10 +109,10 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName);
 
-        (await this.Read()).ShouldSucceed().ShouldBe(ModuleStates.Empty);
-        await this.Read();
+        (await Read()).ShouldSucceed().ShouldBe(ModuleStates.Empty);
+        await Read();
 
-        this.Loads.ShouldBe(1);
+        Loads.ShouldBe(1);
     }
 
     [Fact]
@@ -119,7 +120,7 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Fails(SettingsSql.LatestDocumentName, Outage());
 
-        (await this.Read()).ShouldFail().ShouldBeOfType<Unavailable>().Message.ShouldBe("down");
+        (await Read()).ShouldFail().ShouldBeOfType<Unavailable>().Message.ShouldBe("down");
     }
 
     [Fact]
@@ -127,7 +128,7 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Fails(SettingsSql.LatestDocumentName, Unparsable());
 
-        (await this.Read()).ShouldFail().IsExceptional.ShouldBeTrue();
+        (await Read()).ShouldFail().IsExceptional.ShouldBeTrue();
     }
 
     [Fact]
@@ -135,13 +136,13 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
             new Row(1, new Jsonb<ModuleStates>(new ModuleStates { Moderation = true })));
-        await this.Read();
+        await Read();
         await this._cache.ExpireAsync(_key, token: TestContext.Current.CancellationToken);
         this._env.Database.Fails(SettingsSql.LatestDocumentName, Outage());
 
-        (await this.Read()).ShouldSucceed().Moderation.ShouldBeTrue();
+        (await Read()).ShouldSucceed().Moderation.ShouldBeTrue();
 
-        var span = this.ReadSpan;
+        var span = ReadSpan;
         span.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("stale"));
         span.Events.ShouldContain(e => e.Name == TelemetryNames.FailSafeEvent);
         span.Events.Single(e => e.Name == TelemetryNames.FailSafeEvent).Tags.Find(TelemetryNames.Outcome)
@@ -150,7 +151,7 @@ public sealed class LiveSettingsIOTests : IDisposable
         counter.ShouldBe(Counter.SettingsStale);
         tags.Find(TelemetryNames.SettingsDocument).ShouldBe(Some<object>("Modules"));
         tags.Find(TelemetryNames.ErrorType).ShouldBe(Some<object>("Unavailable"), "the load failed: it wasn't slow");
-        this._logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(Microsoft.Extensions.Logging.LogLevel.Warning);
+        this._logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
     }
 
     [Fact]
@@ -158,16 +159,16 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
             new Row(1, new Jsonb<ModuleStates>(new ModuleStates { Moderation = true })));
-        await this.Read();
+        await Read();
         await this._cache.ExpireAsync(_key, token: TestContext.Current.CancellationToken);
         this._env.Database.Fails(SettingsSql.LatestDocumentName, Unparsable());
 
-        (await this.Read()).ShouldSucceed().Moderation.ShouldBeTrue();
-        this.ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("stale"));
+        (await Read()).ShouldSucceed().Moderation.ShouldBeTrue();
+        ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("stale"));
         this._env.Telemetry.Counts.ShouldHaveSingleItem().Tags.Find(TelemetryNames.ErrorType)
             .ShouldBe(Some<object>("Defect"));
         var (level, _, exception) = this._logger.Entries.ShouldHaveSingleItem();
-        level.ShouldBe(Microsoft.Extensions.Logging.LogLevel.Error, "a document that doesn't parse is a defect");
+        level.ShouldBe(LogLevel.Error, "a document that doesn't parse is a defect");
         exception.ShouldBeOfType<JsonException>();
     }
 
@@ -175,16 +176,17 @@ public sealed class LiveSettingsIOTests : IDisposable
     public async Task AWrite_StoresTheNextVersion_AndCachesIt()
     {
         this._env.Database
-            .Returns(SettingsSql.LatestDocumentName, new Row(2, new Jsonb<ModuleStates>(new ModuleStates { UserLog = true })))
+            .Returns(SettingsSql.LatestDocumentName,
+                new Row(2, new Jsonb<ModuleStates>(new ModuleStates { UserLog = true })))
             .Affects(SettingsSql.InsertNextVersionName, 1);
 
-        (await this.TurnOnLeveling()).ShouldBeSaved().ShouldBeTrue();
+        (await TurnOnLeveling()).ShouldBeSaved().ShouldBeTrue();
 
         var insert = this._env.Database.Calls.Single(sql => sql.Name == SettingsSql.InsertNextVersionName);
         insert.Parameters.ShouldNotBeNull().GetType().GetProperty("Expected")!.GetValue(insert.Parameters).ShouldBe(2);
-        var loadsBefore = this.Loads;
-        (await this.Read()).ShouldSucceed().ShouldBe(new ModuleStates { UserLog = true, Leveling = true });
-        this.Loads.ShouldBe(loadsBefore, "write-through: the read after a write is a hit");
+        var loadsBefore = Loads;
+        (await Read()).ShouldSucceed().ShouldBe(new ModuleStates { UserLog = true, Leveling = true });
+        Loads.ShouldBe(loadsBefore, "write-through: the read after a write is a hit");
         var write = this._env.Telemetry.Single("settings Modules.Write");
         write.Tagged.Find(TelemetryNames.SettingsWrite).ShouldBe(Some<object>("saved"));
         write.Tagged.Find(TelemetryNames.SettingsAttempts).ShouldBe(Some<object>(1));
@@ -195,9 +197,10 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName).Affects(SettingsSql.InsertNextVersionName, 1);
 
-        await this.TurnOnLeveling();
+        await TurnOnLeveling();
 
-        var parameters = this._env.Database.Calls.Single(sql => sql.Name == SettingsSql.InsertNextVersionName).Parameters!;
+        var parameters = this._env.Database.Calls.Single(sql => sql.Name == SettingsSql.InsertNextVersionName)
+            .Parameters!;
         parameters.GetType().GetProperty("SetAt")!.GetValue(parameters).ShouldBe(this._env.Clock.Now);
         parameters.GetType().GetProperty("SetBy")!.GetValue(parameters).ShouldBe(_moderator);
     }
@@ -206,14 +209,14 @@ public sealed class LiveSettingsIOTests : IDisposable
     public async Task AWriteThatChangesNothing_StoresNothing_AndCachesWhatItRead()
     {
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName);
-        await this.Read();
+        await Read();
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
             new Row(7, new Jsonb<ModuleStates>(new ModuleStates { Leveling = true })));
 
-        (await this.TurnOnLeveling()).ShouldBeUnchanged();
+        (await TurnOnLeveling()).ShouldBeUnchanged();
 
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == SettingsSql.InsertNextVersionName);
-        (await this.Read()).ShouldSucceed().Leveling.ShouldBeTrue();
+        (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
         this._env.Telemetry.Spans.Last(span => span.Name == "settings Modules.Write").Tagged
             .Find(TelemetryNames.SettingsWrite).ShouldBe(Some<object>("unchanged"));
     }
@@ -222,14 +225,15 @@ public sealed class LiveSettingsIOTests : IDisposable
     public async Task ARefusedChange_StoresNothing_AndLeavesTheCacheAlone()
     {
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName);
-        await this.Read();
+        await Read();
 
-        var refused = await this.Run(Settings<GrimoireRuntime>.Update<ModuleStates>(_guild, _moderator,
+        var refused = await Run(Settings<GrimoireRuntime>.Update<ModuleStates>(_guild, _moderator,
             modules => modules.With(Module.General, false)));
 
         refused.ShouldFail().ShouldBeOfType<Invalid>();
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == SettingsSql.InsertNextVersionName);
-        (await this._cache.TryGetAsync<ModuleStates>(_key, token: TestContext.Current.CancellationToken)).HasValue.ShouldBeTrue();
+        (await this._cache.TryGetAsync<ModuleStates>(_key, token: TestContext.Current.CancellationToken)).HasValue
+            .ShouldBeTrue();
     }
 
     [Fact]
@@ -243,9 +247,9 @@ public sealed class LiveSettingsIOTests : IDisposable
         var inserts = 0;
         this._env.Database.Affects(SettingsSql.InsertNextVersionName, _ => inserts++ == 0 ? 0 : 1);
 
-        (await this.TurnOnLeveling()).ShouldBeSaved();
+        (await TurnOnLeveling()).ShouldBeSaved();
 
-        (await this.Read()).ShouldSucceed().ShouldBe(new ModuleStates { AntiSpam = true, Leveling = true });
+        (await Read()).ShouldSucceed().ShouldBe(new ModuleStates { AntiSpam = true, Leveling = true });
         var span = this._env.Telemetry.Single("settings Modules.Write");
         span.Events.ShouldContain(e => e.Name == TelemetryNames.ConflictEvent);
         span.Tagged.Find(TelemetryNames.SettingsAttempts).ShouldBe(Some<object>(2));
@@ -256,7 +260,7 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName).Affects(SettingsSql.InsertNextVersionName, 0);
 
-        (await this.TurnOnLeveling()).ShouldFail().ShouldBeOfType<Unavailable>().Message
+        (await TurnOnLeveling()).ShouldFail().ShouldBeOfType<Unavailable>().Message
             .ShouldBe("The Modules settings kept changing while they were being saved.");
         this._env.Database.Calls.Count(sql => sql.Name == SettingsSql.InsertNextVersionName)
             .ShouldBe(LiveSettingsIO.WriteAttempts);
@@ -268,7 +272,7 @@ public sealed class LiveSettingsIOTests : IDisposable
         this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName)
             .Fails(SettingsSql.InsertNextVersionName, Outage());
 
-        (await this.TurnOnLeveling()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await TurnOnLeveling()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Database.Calls.Count(sql => sql.Name == SettingsSql.InsertNextVersionName).ShouldBe(1);
     }
@@ -278,14 +282,14 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
             new Row(1, new Jsonb<ModuleStates>(ModuleStates.Empty)));
-        await this.Read();
+        await Read();
         this._env.Database.Returns(SettingsSql.LatestDocumentName,
                 new Row(5, new Jsonb<ModuleStates>(new ModuleStates { Commands = true })))
             .Affects(SettingsSql.InsertNextVersionName, 1);
 
-        await this.TurnOnLeveling();
+        await TurnOnLeveling();
 
-        (await this.Read()).ShouldSucceed().ShouldBe(new ModuleStates { Commands = true, Leveling = true });
+        (await Read()).ShouldSucceed().ShouldBe(new ModuleStates { Commands = true, Leveling = true });
     }
 
     [Fact]
@@ -298,7 +302,7 @@ public sealed class LiveSettingsIOTests : IDisposable
             new SettingsSql.HistoryRow<ModuleStates>(1, new Jsonb<ModuleStates>(ModuleStates.Empty), 0,
                 DateTimeOffset.MinValue, 2));
 
-        var history = (await this.Run(Settings<GrimoireRuntime>.History<ModuleStates>(_guild, 11))).ShouldSucceed();
+        var history = (await Run(Settings<GrimoireRuntime>.History<ModuleStates>(_guild, 11))).ShouldSucceed();
 
         history.Total.ShouldBe(2);
         history.Newest.Map(version => version.Provenance).ShouldBe(
@@ -310,7 +314,7 @@ public sealed class LiveSettingsIOTests : IDisposable
     {
         this._env.Database.Returns<SettingsSql.HistoryRow<ModuleStates>>(SettingsSql.HistoryName);
 
-        var history = (await this.Run(Settings<GrimoireRuntime>.History<ModuleStates>(_guild, 11))).ShouldSucceed();
+        var history = (await Run(Settings<GrimoireRuntime>.History<ModuleStates>(_guild, 11))).ShouldSucceed();
 
         history.ShouldBe(new SettingsHistory<ModuleStates>([], 0));
     }

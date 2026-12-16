@@ -75,6 +75,15 @@ public interface IGuildIssueIO
 /// </summary>
 public interface IDiscordIO
 {
+    /// <summary>The guilds in DSharpPlus's cache: none until the guild download. No request.</summary>
+    IO<Seq<GuildId>> JoinedGuilds { get; }
+
+    /// <summary>True once DSharpPlus has raised GuildDownloadCompleted in this process; never false again after.</summary>
+    IO<bool> GuildsDownloaded { get; }
+
+    /// <summary>The schedule <c>Discord&lt;RT&gt;</c> retries on. Live: <c>DiscordRetry.Reads</c>. Fake: no delay.</summary>
+    Schedule ReadRetry { get; }
+
     IO<GuildSnapshot> GetGuild(GuildId guild);
     IO<ChannelSnapshot> GetChannel(ChannelId channel);
     IO<UserSnapshot> GetUser(UserId user);
@@ -82,6 +91,7 @@ public interface IDiscordIO
 
     /// <summary>The bot as a member of the guild, cache first. <c>NotFound</c> when the bot isn't in it.</summary>
     IO<MemberSnapshot> GetBotMember(GuildId guild);
+
     IO<RoleSnapshot> GetRole(GuildId guild, RoleId role);
     IO<MessageSnapshot> GetMessage(ChannelId channel, MessageId message);
 
@@ -137,12 +147,6 @@ public interface IDiscordIO
     /// </summary>
     IO<GuildLayout> GetLayout(GuildId guild);
 
-    /// <summary>The guilds in DSharpPlus's cache: none until the guild download. No request.</summary>
-    IO<Seq<GuildId>> JoinedGuilds { get; }
-
-    /// <summary>True once DSharpPlus has raised GuildDownloadCompleted in this process; never false again after.</summary>
-    IO<bool> GuildsDownloaded { get; }
-
     /// <summary>
     ///     Whether the channel or role exists, through DSharpPlus's lookups (its cache, then Discord). Every answer
     ///     Discord gives about the target is a <see cref="TargetExistence" />; only an outage or a defect fails.
@@ -177,9 +181,6 @@ public interface IDiscordIO
 
     /// <summary>The newest ten delete entries of <paramref name="kind" />, newest first.</summary>
     IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind);
-
-    /// <summary>The schedule <c>Discord&lt;RT&gt;</c> retries on. Live: <c>DiscordRetry.Reads</c>. Fake: no delay.</summary>
-    Schedule ReadRetry { get; }
 }
 
 /// <summary>
@@ -192,17 +193,17 @@ public interface IPluralKitIO
     /// <summary>False when PluralKit isn't configured. <see cref="GetMessage" /> is then never called.</summary>
     bool IsEnabled { get; }
 
-    /// <summary>
-    ///     The message as PluralKit knows it, by the proxy's id or the original's. Waits for a token from the rate
-    ///     limiter's bucket first, or fails at once when its queue is full.
-    /// </summary>
-    IO<Option<PluralKitMessage>> GetMessage(MessageId message);
-
     /// <summary>The schedule <c>PluralKit&lt;RT&gt;</c> retries on. Live: <c>PluralKitRetry.Reads</c>. Fake: no delay.</summary>
     Schedule ReadRetry { get; }
 
     /// <summary>The longest a whole lookup may take, queue and retries included. Live: <c>PluralKitRetry.Cap</c>.</summary>
     TimeSpan Cap { get; }
+
+    /// <summary>
+    ///     The message as PluralKit knows it, by the proxy's id or the original's. Waits for a token from the rate
+    ///     limiter's bucket first, or fails at once when its queue is full.
+    /// </summary>
+    IO<Option<PluralKitMessage>> GetMessage(MessageId message);
 }
 
 /// <summary>
@@ -250,6 +251,9 @@ public enum Delivery
 /// </summary>
 public interface ICommandIO
 {
+    /// <summary>When progress was last shown, as an <c>ITimeIO.Timestamp</c>; None before the first.</summary>
+    IO<Option<long>> LastProgress { get; }
+
     /// <summary>
     ///     Slash: defer, ephemeral for <see cref="Delivery.Ephemeral" />. Text, public: start the response. Text,
     ///     <see cref="Delivery.DirectMessage" />: open the invoker's DM channel, failing with <c>Forbidden</c> when
@@ -271,9 +275,6 @@ public interface ICommandIO
     /// </summary>
     IO<Unit> Progress(DiscordEmbed embed, long at);
 
-    /// <summary>When progress was last shown, as an <c>ITimeIO.Timestamp</c>; None before the first.</summary>
-    IO<Option<long>> LastProgress { get; }
-
     /// <summary>
     ///     A refusal or the generic error. Slash, not yet acknowledged: an ephemeral initial response. Slash, deferred:
     ///     deletes the deferred response and follows up ephemerally. Text: a public reply, or a DM for
@@ -292,12 +293,18 @@ public interface ICommandIO
 /// </summary>
 public interface IDatabaseIO
 {
+    /// <summary>The schedule <c>Db&lt;RT&gt;</c> retries reads on. Live: <c>DatabaseRetry.Reads</c>.</summary>
+    Schedule ReadRetry { get; }
+
     IO<Seq<A>> Query<A>(Sql sql);
 
     /// <summary>The first row, or <c>None</c>; works for value types too. Give the statement a <c>LIMIT 1</c>.</summary>
     IO<Option<A>> QueryOptional<A>(Sql sql);
 
-    /// <summary>Exactly one row. Zero or several rows is a defect: use <see cref="QueryOptional{A}" /> when absence is possible.</summary>
+    /// <summary>
+    ///     Exactly one row. Zero or several rows is a defect: use <see cref="QueryOptional{A}" /> when absence is
+    ///     possible.
+    /// </summary>
     IO<A> QuerySingle<A>(Sql sql);
 
     /// <summary>The number of rows affected.</summary>
@@ -317,9 +324,6 @@ public interface IDatabaseIO
     ///     <see cref="Query{A}" />: no reader stays open across a Discord call.
     /// </summary>
     IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step);
-
-    /// <summary>The schedule <c>Db&lt;RT&gt;</c> retries reads on. Live: <c>DatabaseRetry.Reads</c>.</summary>
-    Schedule ReadRetry { get; }
 }
 
 /// <summary>The statements of one open transaction. No retries, no nesting.</summary>

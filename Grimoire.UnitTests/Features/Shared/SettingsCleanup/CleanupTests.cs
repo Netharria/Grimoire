@@ -7,8 +7,6 @@
 
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
 
@@ -27,8 +25,10 @@ public sealed class CleanupTests
             Deleted);
 
         document.ShouldBe(new MessageLogConfig { BulkDeleteLogChannel = Kept });
-        removed.ShouldBe([new RemovedSetting.Log(GuildLogType.MessageDeleted),
-            new RemovedSetting.Log(GuildLogType.MessageEdited)]);
+        removed.ShouldBe([
+            new RemovedSetting.Log(GuildLogType.MessageDeleted),
+            new RemovedSetting.Log(GuildLogType.MessageEdited)
+        ]);
     }
 
     [Fact]
@@ -69,10 +69,14 @@ public sealed class CleanupTests
     [Fact]
     public void Members_never_go()
     {
-        var exclusions = XpExclusions.Empty.Add([new XpTarget.Member(new UserId(Gone.Value)),
-            new XpTarget.Role(Gone)]).Document;
-        var ignores = DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Member(new UserId(Gone.Value)),
-            new DiagnosticsTarget.Role(Gone)]).Document;
+        var exclusions = XpExclusions.Empty.Add([
+            new XpTarget.Member(new UserId(Gone.Value)),
+            new XpTarget.Role(Gone)
+        ]).Document;
+        var ignores = DiagnosticsIgnoreList.Empty.Add([
+            new DiagnosticsTarget.Member(new UserId(Gone.Value)),
+            new DiagnosticsTarget.Role(Gone)
+        ]).Document;
 
         Cleanup.WithoutRole(exclusions, Gone).Document.Members.ShouldBe([new UserId(Gone.Value)]);
         Cleanup.WithoutRole(ignores, Gone).Document.Members.ShouldBe([new UserId(Gone.Value)]);
@@ -103,14 +107,18 @@ public sealed class CleanupTests
                 new RemovedSetting.Entry(SettingsCollection.XpExclusions),
                 new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores))
             .Map(SettingsCleanupTelemetry.SettingOf)
-            .ShouldBe(["log", "user_command_channel", "mute_role", "reward", "message_log_override",
-                "spam_filter_override", "xp_exclusion", "diagnostics_ignore"]);
+            .ShouldBe([
+                "log", "user_command_channel", "mute_role", "reward", "message_log_override",
+                "spam_filter_override", "xp_exclusion", "diagnostics_ignore"
+            ]);
 
     [Fact]
     public void Without_removes_every_deleted_channel_and_role_in_one_pass()
     {
-        var exclusions = XpExclusions.Empty.Add([new XpTarget.Channel(new ChannelId(1)),
-            new XpTarget.Role(new RoleId(2)), new XpTarget.Channel(new ChannelId(3))]).Document;
+        var exclusions = XpExclusions.Empty.Add([
+            new XpTarget.Channel(new ChannelId(1)),
+            new XpTarget.Role(new RoleId(2)), new XpTarget.Channel(new ChannelId(3))
+        ]).Document;
 
         var (document, removed) = Cleanup.Without(exclusions,
             new DeletedTargets([new ChannelId(1)], [new RoleId(2)]), Cleanup.WithoutChannel, Cleanup.WithoutRole);
@@ -125,6 +133,6 @@ public sealed class CleanupTests
         var config = new MessageLogConfig { DeleteLogChannel = new ChannelId(1) };
 
         Cleanup.Without(config, new DeletedTargets([], []), Cleanup.WithoutChannel,
-            (MessageLogConfig same, RoleId _) => (same, Seq<RemovedSetting>())).ShouldBe((config, Seq<RemovedSetting>()));
+            (same, _) => (same, Seq<RemovedSetting>())).ShouldBe((config, Seq<RemovedSetting>()));
     }
 }

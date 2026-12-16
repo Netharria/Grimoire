@@ -12,7 +12,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -72,7 +71,7 @@ public sealed class CheckDiagnosticsTests
     [Fact]
     public async Task With_moderation_off_it_reads_none_of_moderations_documents_and_says_it_skipped_them()
     {
-        var env = DiagnosticsGuild.Env(moderation: false);
+        var env = DiagnosticsGuild.Env(false);
 
         var reply = await Check(env).ShouldSucceed();
 
@@ -83,8 +82,9 @@ public sealed class CheckDiagnosticsTests
                                          + "User log is off, so its checks were skipped.\n"
                                          + "Leveling is off, so its checks were skipped.");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Green);
-        env.Journal.Entries.ShouldNotContain(entry => entry.Contains("settings.read Moderation", StringComparison.Ordinal)
-                                                      || entry.Contains("DiagnosticsIgnores", StringComparison.Ordinal));
+        env.Journal.Entries.ShouldNotContain(entry =>
+            entry.Contains("settings.read Moderation", StringComparison.Ordinal)
+            || entry.Contains("DiagnosticsIgnores", StringComparison.Ordinal));
         env.Telemetry.Counts.ShouldBeEmpty();
     }
 
@@ -263,7 +263,8 @@ public sealed class IgnoreListCommandsTests
     public async Task View_lists_members_by_id()
     {
         this._env.Settings.Has(Guild, DiagnosticsIgnoreList.Empty
-            .Add([new DiagnosticsTarget.Member(new UserId(90)), new DiagnosticsTarget.Member(new UserId(30))]).Document);
+            .Add([new DiagnosticsTarget.Member(new UserId(90)), new DiagnosticsTarget.Member(new UserId(30))])
+            .Document);
 
         (await this._env.Run(ViewDiagnosticsIgnores<CommandRuntime>.Run(DiagnosticsGuild.TheCall)).ShouldSucceed())
             .Embed.Fields!.Last().Value.ShouldBe("<@30> <@90>");

@@ -49,7 +49,7 @@ internal static class MessageLogFixture
             stored.Username, stored.Attachments.ToArray(),
             stored.History.Map(row => row.At.UtcDateTime).ToArray(),
             stored.History.Map(row => row.Kind.ToString()).ToArray(),
-            stored.History.Map(row => row.Content.Match(Some: string? (content) => content.Content, None: () => null)).ToArray(),
+            stored.History.Map(row => row.Content.Match(string? (content) => content.Content, () => null)).ToArray(),
             stored.History.Map(row => row.Moderator.Map(id => (long)id.Value).IfNone(0)).ToArray());
 
     public static DeleteAuditEntry Entry(long id, int count = 1, int minutesAgo = 0, UserId? author = null,

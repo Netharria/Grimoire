@@ -27,35 +27,35 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
 
     public Schedule ReadRetry => DiscordRetry.Reads;
 
-    public IO<GuildSnapshot> GetGuild(GuildId guild) => this.Guild(guild).Map(GuildSnapshot.From);
+    public IO<GuildSnapshot> GetGuild(GuildId guild) => Guild(guild).Map(GuildSnapshot.From);
 
     public IO<ChannelSnapshot> GetChannel(ChannelId channel) =>
-        this.Channel(channel).Map(ChannelSnapshot.From);
+        Channel(channel).Map(ChannelSnapshot.From);
 
     public IO<UserSnapshot> GetUser(UserId user) =>
         Call(new DiscordOperation("Discord.GetUser", "look up that user", "that user"),
-            _ => this.Client.GetUserAsync(user.Value)).Map(UserSnapshot.From);
+            _ => Client.GetUserAsync(user.Value)).Map(UserSnapshot.From);
 
     public IO<MemberSnapshot> GetMember(GuildId guild, UserId user) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from member in Call(new DiscordOperation("Discord.GetMember", "look up that member", "that member", guild),
             _ => found.GetMemberAsync(user.Value))
         select MemberSnapshot.From(member);
 
     public IO<MemberSnapshot> GetBotMember(GuildId guild) =>
-        from found in this.Guild(guild)
-        from bot in this.BotMember(found, new DiscordOperation("Discord.GetBotMember", "look up my own member",
+        from found in Guild(guild)
+        from bot in BotMember(found, new DiscordOperation("Discord.GetBotMember", "look up my own member",
             "my own member", guild))
         select MemberSnapshot.From(bot);
 
     public IO<RoleSnapshot> GetRole(GuildId guild, RoleId role) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from value in Call(new DiscordOperation("Discord.GetRole", "look up that role", "that role", guild),
             _ => found.GetRoleAsync(role.Value))
         select RoleSnapshot.From(guild, value);
 
     public IO<MessageSnapshot> GetMessage(ChannelId channel, MessageId message) =>
-        from found in this.Channel(channel)
+        from found in Channel(channel)
         from value in Call(Operation(found, "Discord.GetMessage", "look up that message", "that message",
                 "Read Message History"),
             _ => found.GetMessageAsync(message.Value))
@@ -63,14 +63,14 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
 
     /// <summary>Not retried. Upload streams are read once; nothing rewinds them.</summary>
     public IO<MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message) =>
-        from found in this.Channel(channel)
+        from found in Channel(channel)
         from sent in Call(Operation(found, "Discord.SendMessage", $"send a message in <#{channel.Value}>",
                 $"<#{channel.Value}>", "Send Messages"),
             _ => found.SendMessageAsync(message))
         select new MessageId(sent.Id);
 
     public IO<Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content) =>
-        from found in this.Channel(channel)
+        from found in Channel(channel)
         from _ in Call(Operation(found, "Discord.EditMessage", "edit that message", "that message", "Send Messages"),
             async _ =>
             {
@@ -82,14 +82,14 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
 
     public IO<Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message) =>
         from found in Call(new DiscordOperation("Discord.GetUser", "look up that user", "that user"),
-            _ => this.Client.GetUserAsync(user.Value))
+            _ => Client.GetUserAsync(user.Value))
         from _ in Call(new DiscordOperation("Discord.SendDirectMessage", "send them a direct message", "that user"),
             async _ => await found.SendMessageAsync(message))
         select unit;
 
     /// <summary>A message, or its channel, that's already gone counts as deleted.</summary>
     public IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason) =>
-        Attempt(ChannelOperation(channel), _ => this.Client.GetChannelAsync(channel.Value)).Bind(found => found.Match(
+        Attempt(ChannelOperation(channel), _ => Client.GetChannelAsync(channel.Value)).Bind(found => found.Match(
             Fail: AlreadyGoneIsDone,
             Succ: value => Attempt(
                     Operation(value, "Discord.DeleteMessage", "delete that message", "that message",
@@ -100,10 +100,10 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                         await target.DeleteAsync(reason);
                         return unit;
                     })
-                .Bind(deleted => deleted.Match(Succ: IO.pure, Fail: AlreadyGoneIsDone))));
+                .Bind(deleted => deleted.Match(IO.pure, AlreadyGoneIsDone))));
 
     public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from _ in Call(new DiscordOperation("Discord.Ban", "ban that user", "that user", guild,
                 BotPermission: "Ban Members", AboutRoleOrder: true),
             async _ =>
@@ -114,7 +114,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         select unit;
 
     public IO<Unit> Unban(GuildId guild, UserId user) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from _ in Call(new DiscordOperation("Discord.Unban", "unban that user", "that ban", guild,
                 BotPermission: "Ban Members"),
             async _ =>
@@ -125,7 +125,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         select unit;
 
     public IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from _ in Call(new DiscordOperation("Discord.Kick", "kick that member", "that member", guild,
                 BotPermission: "Kick Members", AboutRoleOrder: true),
             async _ =>
@@ -136,12 +136,12 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         select unit;
 
     public IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
-        this.ChangeRole(new DiscordOperation("Discord.GrantRole", "give that member the role", "that member", guild,
+        ChangeRole(new DiscordOperation("Discord.GrantRole", "give that member the role", "that member", guild,
                 BotPermission: "Manage Roles", AboutRoleOrder: true), guild, user, role,
             (member, found) => member.GrantRoleAsync(found, Reason(reason)));
 
     public IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
-        this.ChangeRole(new DiscordOperation("Discord.RevokeRole", "take the role off that member", "that member",
+        ChangeRole(new DiscordOperation("Discord.RevokeRole", "take the role off that member", "that member",
                 guild, BotPermission: "Manage Roles", AboutRoleOrder: true), guild, user, role,
             (member, found) => member.RevokeRoleAsync(found, Reason(reason)));
 
@@ -149,23 +149,24 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     ///     From DSharpPlus's cached channel and member (REST when it has neither), through <c>PermissionsFor</c>.
     /// </summary>
     public IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
-        from found in this.Guild(guild)
-        from target in this.Channel(channel)
+        from found in Guild(guild)
+        from target in Channel(channel)
         from permissions in Call(new DiscordOperation("Discord.PermissionsIn", "look up that member", "that member",
                 guild, channel),
             async _ => target.PermissionsFor(await found.GetMemberAsync(user.Value)))
         select permissions;
 
     public IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel) =>
-        this.Channel(channel).Map(found => toSeq(found.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
+        Channel(channel).Map(found => toSeq(found.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
 
     /// <summary>
-    ///     The channel, then the target through the guild's lookups, then the overwrite. The cache sees the change only when Discord's channel update arrives.
+    ///     The channel, then the target through the guild's lookups, then the overwrite. The cache sees the change only when
+    ///     Discord's channel update arrives.
     /// </summary>
     public IO<Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target, Overwrite overwrite,
         string reason) =>
-        from found in this.Guild(guild)
-        from place in this.Channel(channel)
+        from found in Guild(guild)
+        from place in Channel(channel)
         from _ in Call(Operation(place, "Discord.SetOverwrite", $"change the permissions of <#{channel.Value}>",
                 $"<#{channel.Value}>", "Manage Roles"),
             async _ =>
@@ -184,7 +185,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
 
     /// <summary>The role as Discord answered the create; the cache sees it only when the gateway event arrives.</summary>
     public IO<RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions, string reason) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from role in Call(new DiscordOperation("Discord.CreateRole", "create a role", "that server", guild,
                 BotPermission: "Manage Roles"),
             _ => found.CreateRoleAsync(name, permissions, reason: reason))
@@ -193,7 +194,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     /// <summary>A reaction, message or channel that's already gone counts as removed.</summary>
     public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,
         string reason) =>
-        Attempt(ChannelOperation(channel), _ => this.Client.GetChannelAsync(channel.Value)).Bind(found => found.Match(
+        Attempt(ChannelOperation(channel), _ => Client.GetChannelAsync(channel.Value)).Bind(found => found.Match(
             Fail: AlreadyGoneIsDone,
             Succ: value => Attempt(
                     Operation(value, "Discord.DeleteReaction", "remove that reaction", "that reaction",
@@ -201,7 +202,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                     async _ =>
                     {
                         var target = await value.GetMessageAsync(message.Value);
-                        var reactor = await this.Client.GetUserAsync(user.Value);
+                        var reactor = await Client.GetUserAsync(user.Value);
                         await (emoji switch
                         {
                             ReactionEmoji.Custom custom => target.DeleteReactionAsync(custom.Id.Value, reactor,
@@ -212,24 +213,20 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                         });
                         return unit;
                     })
-                .Bind(deleted => deleted.Match(Succ: IO.pure, Fail: AlreadyGoneIsDone))));
+                .Bind(deleted => deleted.Match(IO.pure, AlreadyGoneIsDone))));
 
     /// <summary>
     ///     The guild through DSharpPlus, which answers from its cache and asks Discord for a guild it doesn't hold
     ///     (with its roles and its channels' overwrites), then the bot as a member the same way.
     /// </summary>
     public IO<GuildLayout> GetLayout(GuildId guild) =>
-        from found in this.Guild(guild)
-        from bot in this.BotMember(found, new DiscordOperation("Discord.GetLayout",
+        from found in Guild(guild)
+        from bot in BotMember(found, new DiscordOperation("Discord.GetLayout",
             "read that server's channels and roles", "that server", guild))
         select GuildLayout.From(found, bot);
 
-    /// <summary>The bot in a guild already found, through <c>GetMemberAsync</c>: cache first.</summary>
-    private IO<DiscordMember> BotMember(DiscordGuild guild, DiscordOperation operation) =>
-        Call(operation, async _ => await guild.GetMemberAsync(this.Client.CurrentUser.Id));
-
     public IO<Seq<GuildId>> JoinedGuilds =>
-        IO.lift(() => toSeq(this.Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));
+        IO.lift(() => toSeq(Client.Guilds.Keys.Select(id => new GuildId(id)).ToArray()));
 
     public IO<bool> GuildsDownloaded => IO.lift(() => services.GetRequiredService<GuildDownload>().Completed);
 
@@ -248,8 +245,8 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 return target switch
                 {
                     SettingTarget.Channel channel => Fin.Succ(InGuild(
-                        await this.Client.GetChannelAsync(channel.Id.Value), guild)),
-                    SettingTarget.Role role => await this.RoleExistence(guild, role.Id),
+                        await Client.GetChannelAsync(channel.Id.Value), guild)),
+                    SettingTarget.Role role => await RoleExistence(guild, role.Id),
                     _ => throw new UnreachableException($"Unhandled setting target {target}.")
                 };
             }
@@ -257,10 +254,10 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             {
                 var failure = DiscordFailure.Read(exception);
                 return DiscordErrors.ExistenceOf(failure).Match(
-                    Some: Fin.Succ,
-                    None: () => Fin.Fail<TargetExistence>(DiscordErrors.Classify(exception, operation, env.Token)));
+                    Fin.Succ,
+                    () => Fin.Fail<TargetExistence>(DiscordErrors.Classify(exception, operation, env.Token)));
             }
-        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<TargetExistence>));
+        }).Bind(result => result.Match(IO.pure, IO.fail<TargetExistence>));
     }
 
     /// <summary>
@@ -275,52 +272,27 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         {
             try
             {
-                await this.Client.GetGuildAsync(guild.Value, withCounts: true);
+                await Client.GetGuildAsync(guild.Value, true);
                 return Fin.Succ(true);
             }
             catch (Exception exception)
             {
                 return DiscordErrors.JoinedOf(DiscordFailure.Read(exception)).Match(
-                    Some: Fin.Succ,
-                    None: () => Fin.Fail<bool>(DiscordErrors.Classify(exception, operation, env.Token)));
+                    Fin.Succ,
+                    () => Fin.Fail<bool>(DiscordErrors.Classify(exception, operation, env.Token)));
             }
-        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<bool>));
+        }).Bind(result => result.Match(IO.pure, IO.fail<bool>));
     }
-
-    private async Task<Fin<TargetExistence>> RoleExistence(GuildId guild, RoleId role)
-    {
-        var found = await this.Client.GetGuildAsync(guild.Value);
-        if (found.IsUnavailable)
-            return Fin.Fail<TargetExistence>(DiscordErrors.GuildUnavailable(guild));
-        await found.GetRoleAsync(role.Value);
-        return Fin.Succ<TargetExistence>(new TargetExistence.Present());
-    }
-
-    private static TargetExistence InGuild(DiscordChannel channel, GuildId guild) =>
-        channel.GuildId == guild.Value ? new TargetExistence.Present() : new TargetExistence.OtherGuild();
-
-    /// <summary>The member and the role from DSharpPlus's cache when it has them, else REST; then the change.</summary>
-    private IO<Unit> ChangeRole(DiscordOperation operation, GuildId guild, UserId user, RoleId role,
-        Func<DiscordMember, DiscordRole, Task> change) =>
-        from found in this.Guild(guild)
-        from _ in Call(operation, async _ =>
-        {
-            var member = await found.GetMemberAsync(user.Value);
-            var target = await found.GetRoleAsync(role.Value);
-            await change(member, target);
-            return unit;
-        })
-        select unit;
 
     public IO<BanSnapshot> GetBan(GuildId guild, UserId user) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from ban in Call(new DiscordOperation("Discord.GetBan", "look up that ban", "that ban", guild,
                 BotPermission: "Ban Members"),
             _ => found.GetBanAsync(user.Value))
         select new BanSnapshot(user, Optional(ban.Reason).Filter(text => text.Length > 0));
 
     public IO<Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action, UserId target) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from entry in Call(new DiscordOperation("Discord.FindAuditLogEntry", "read the audit log", "that entry", guild,
                 BotPermission: "View Audit Log"),
             async _ => await found.GetRecentAuditLogAsync<DiscordAuditLogBanEntry>(action switch
@@ -335,7 +307,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 Optional(value.Reason).Filter(text => text.Length > 0)));
 
     public IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
-        from found in this.Guild(guild)
+        from found in Guild(guild)
         from entries in Call(new DiscordOperation("Discord.RecentDeletes", "read the audit log", "that entry", guild,
                 BotPermission: "View Audit Log"),
             async token => await found.GetAuditLogsAsync(10, actionType: kind switch
@@ -346,6 +318,35 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 .OfType<DiscordAuditLogMessageEntry>()
                 .ToListAsync(token))
         select toSeq(entries.DistinctBy(entry => entry.Id)).Map(entry => DeleteEntry(entry, kind));
+
+    /// <summary>The bot in a guild already found, through <c>GetMemberAsync</c>: cache first.</summary>
+    private IO<DiscordMember> BotMember(DiscordGuild guild, DiscordOperation operation) =>
+        Call(operation, async _ => await guild.GetMemberAsync(Client.CurrentUser.Id));
+
+    private async Task<Fin<TargetExistence>> RoleExistence(GuildId guild, RoleId role)
+    {
+        var found = await Client.GetGuildAsync(guild.Value);
+        if (found.IsUnavailable)
+            return Fin.Fail<TargetExistence>(DiscordErrors.GuildUnavailable(guild));
+        await found.GetRoleAsync(role.Value);
+        return Fin.Succ<TargetExistence>(new TargetExistence.Present());
+    }
+
+    private static TargetExistence InGuild(DiscordChannel channel, GuildId guild) =>
+        channel.GuildId == guild.Value ? new TargetExistence.Present() : new TargetExistence.OtherGuild();
+
+    /// <summary>The member and the role from DSharpPlus's cache when it has them, else REST; then the change.</summary>
+    private IO<Unit> ChangeRole(DiscordOperation operation, GuildId guild, UserId user, RoleId role,
+        Func<DiscordMember, DiscordRole, Task> change) =>
+        from found in Guild(guild)
+        from _ in Call(operation, async _ =>
+        {
+            var member = await found.GetMemberAsync(user.Value);
+            var target = await found.GetRoleAsync(role.Value);
+            await change(member, target);
+            return unit;
+        })
+        select unit;
 
     /// <summary>A bulk entry's target is its channel, which DSharpPlus reads as a user with the channel's id.</summary>
     private static DeleteAuditEntry DeleteEntry(DiscordAuditLogMessageEntry entry, DeleteAuditKind kind) =>
@@ -367,13 +368,13 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
     /// </summary>
     private IO<DiscordGuild> Guild(GuildId guild) =>
         Call(new DiscordOperation("Discord.GetGuild", "reach that server", "that server", guild, IsGuildLookup: true),
-                _ => this.Client.GetGuildAsync(guild.Value))
+                _ => Client.GetGuildAsync(guild.Value))
             .Bind(found => found.IsUnavailable
                 ? IO.fail<DiscordGuild>(DiscordErrors.GuildUnavailable(guild))
                 : IO.pure(found));
 
     private IO<DiscordChannel> Channel(ChannelId channel) =>
-        Call(ChannelOperation(channel), _ => this.Client.GetChannelAsync(channel.Value));
+        Call(ChannelOperation(channel), _ => Client.GetChannelAsync(channel.Value));
 
     private static DiscordOperation ChannelOperation(ChannelId channel) =>
         new("Discord.GetChannel", $"see <#{channel.Value}>", "that channel", Channel: channel);
@@ -390,7 +391,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         error is NotFound ? IO.pure(unit) : IO.fail<Unit>(error);
 
     private static IO<A> Call<A>(DiscordOperation operation, Func<CancellationToken, Task<A>> call) =>
-        Attempt(operation, call).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<A>));
+        Attempt(operation, call).Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     /// <summary>Runs the call and turns any exception into a value, through <see cref="DiscordErrors" />.</summary>
     internal static IO<Fin<A>> Attempt<A>(DiscordOperation operation, Func<CancellationToken, Task<A>> call) =>

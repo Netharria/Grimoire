@@ -1,6 +1,10 @@
 # Domain Model Migration Strategy
 
-> **Partly superseded.** The Settings rules changed: mutes and locks become one-way state rows (design-decisions TD-1, TD-2) and guild settings become versioned JSON documents per module (TD-6). The undeployed migrations are edited in place (Q6), and runtime queries move to Dapper (migration plan C3). The Settings schema as built is described in [`../langext-migration/specs/2.2-settings-schema.md`](../langext-migration/specs/2.2-settings-schema.md) and [`../architecture.md`](../architecture.md) section 5.
+> **Partly superseded.** The Settings rules changed: mutes and locks become one-way state rows (design-decisions TD-1,
+> TD-2) and guild settings become versioned JSON documents per module (TD-6). The undeployed migrations are edited in
+> place (Q6), and runtime queries move to Dapper (migration plan C3). The Settings schema as built is described in [
+> `../langext-migration/specs/2.2-settings-schema.md`](../langext-migration/specs/2.2-settings-schema.md) and [
+> `../architecture.md`](../architecture.md) section 5.
 
 
 Date: 2026-04-18
@@ -21,7 +25,8 @@ This document is the migration-aware companion to:
 - [`recommended-roadmap.md`](./recommended-roadmap.md)
 
 Those documents describe the preferred model shape.
-This one describes how to move from the current model to that shape without breaking existing data or making the upcoming settings migration harder than it needs to be.
+This one describes how to move from the current model to that shape without breaking existing data or making the
+upcoming settings migration harder than it needs to be.
 
 ## Shared migration rules
 
@@ -47,7 +52,8 @@ For `Grimoire.Settings`, the migration pressure is different:
 
 That means the default rule is:
 
-> If a settings-side cleanup is safe and still translates clearly from the obsolete source data, prefer to do it now rather than after first production rollout.
+> If a settings-side cleanup is safe and still translates clearly from the obsolete source data, prefer to do it now
+> rather than after first production rollout.
 
 This does **not** mean “rewrite everything.”
 It means taking low-risk wins before the production boundary hardens.
@@ -124,7 +130,8 @@ Target direction from the modeling docs:
 - `CommandRolePolicy`
 - `EmbedColorSetting.None` or `EmbedColorSetting.Specified(...)`
 
-The important migration note is that the role policy is not just restricted vs unrestricted. It must preserve the current four-way meaning.
+The important migration note is that the role policy is not just restricted vs unrestricted. It must preserve the
+current four-way meaning.
 
 ## Staged migration strategy
 
@@ -137,10 +144,10 @@ Instead, add code that maps the current row shape into a richer domain represent
 - `IsEmbedded = true` and `EmbedColor = null` → embedded presentation with `EmbedColorSetting.None`
 - `IsEmbedded = true` and `EmbedColor != null` → embedded presentation with `EmbedColorSetting.Specified(...)`
 - current role rows + `RestrictedUse` → one of:
-  - `Everyone`
-  - `NoOne`
-  - `AllowListed(roles)`
-  - `DenyListed(roles)`
+    - `Everyone`
+    - `NoOne`
+    - `AllowListed(roles)`
+    - `DenyListed(roles)`
 
 This gives immediate domain clarity without schema churn.
 
@@ -271,11 +278,13 @@ Reasonable options include:
 - keep one table with a compatibility `Id` column internally while exposing only semantic properties publicly
 - split storage later only if there is a compelling operational reason
 
-Because the data is not yet production-live, favor the option that gives the clearest public model with the simplest migration from obsolete rows.
+Because the data is not yet production-live, favor the option that gives the clearest public model with the simplest
+migration from obsolete rows.
 
 ### Stage 4 — update obsolete-to-settings migration logic
 
-If the old obsolete entities are still the source for the first real migration into `Grimoire.Settings`, update that migration path now so it writes directly into the improved settings shape.
+If the old obsolete entities are still the source for the first real migration into `Grimoire.Settings`, update that
+migration path now so it writes directly into the improved settings shape.
 
 That avoids a second migration later just to fix a persistence shortcut that was already known up front.
 
@@ -311,7 +320,8 @@ Current issues:
 - `Type` and `AwarderId` are coupled only by convention
 - `Xp` is a raw `long`
 - the timestamp property name `TimeOut` is persistence-shaped and unclear
-- it is not yet explicit whether the ledger is intended to stay signed forever or whether each history variant should carry a non-negative amount with semantics in the type itself
+- it is not yet explicit whether the ledger is intended to stay signed forever or whether each history variant should
+  carry a non-negative amount with semantics in the type itself
 
 ## Recommended target shape
 
@@ -344,7 +354,8 @@ Cons:
 
 ### Option B — use positive typed amounts and put meaning in the variant
 
-Use positive `XpAmount` values and let the history variant express whether XP was earned, reclaimed, migrated, or created.
+Use positive `XpAmount` values and let the history variant express whether XP was earned, reclaimed, migrated, or
+created.
 
 Pros:
 
@@ -367,7 +378,8 @@ Map existing rows into variant-like behavior without changing the table first:
 - `Type = Awarded` + `AwarderId = null` → invalid legacy case to detect and triage
 - other types map directly to their variants
 
-This is also the right place to decide whether `TimeOut` becomes a domain-level `OccurredAt` or similar while keeping the current column in storage.
+This is also the right place to decide whether `TimeOut` becomes a domain-level `OccurredAt` or similar while keeping
+the current column in storage.
 
 ### Stage 2 — add validation and anomaly reporting
 
@@ -431,7 +443,8 @@ Current issues include:
 - `SinReasonHistory.ModeratorId` is also nullable
 - reasons are raw strings
 - collections are mutable and aggregate rules are implicit
-- `SinOn` is assigned at construction time, which is convenient but not ideal for replay-style or compatibility-heavy migrations
+- `SinOn` is assigned at construction time, which is convenient but not ideal for replay-style or compatibility-heavy
+  migrations
 
 ## Recommended target shape
 

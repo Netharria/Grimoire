@@ -11,9 +11,7 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -70,8 +68,10 @@ public sealed class SettingsScanTests
     public async Task Several_deleted_targets_in_one_document_are_one_write()
     {
         var env = Env();
-        env.Settings.Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(Gone), new XpTarget.Role(GoneRole),
-            new XpTarget.Channel(Kept)]).Document);
+        env.Settings.Has(Guild, XpExclusions.Empty.Add([
+            new XpTarget.Channel(Gone), new XpTarget.Role(GoneRole),
+            new XpTarget.Channel(Kept)
+        ]).Document);
 
         await Run(env).ShouldSucceed();
 
@@ -90,10 +90,8 @@ public sealed class SettingsScanTests
         var env = Env();
         var hidden = new ChannelId(501);
         var thread = new ChannelId(502);
-        env.Settings.Has(Guild, new MessageLogConfig
-        {
-            DeleteLogChannel = hidden, EditLogChannel = thread, BulkDeleteLogChannel = Gone
-        });
+        env.Settings.Has(Guild,
+            new MessageLogConfig { DeleteLogChannel = hidden, EditLogChannel = thread, BulkDeleteLogChannel = Gone });
         env.Discord.Answers(new SettingTarget.Channel(hidden), new TargetExistence.Hidden())
             .Answers(new SettingTarget.Channel(thread), new TargetExistence.Present());
 
@@ -226,9 +224,9 @@ public sealed class ScanPlanTests
     public void Each_missing_target_is_asked_once_channels_first_and_held_ones_never()
     {
         var plan = ScanPlan.Of(Layout(), Settings(
-            moderation: new ModerationConfig { MuteRole = MissingRole },
-            userLog: new UserLogConfig { JoinLogChannel = Missing, LeaveLogChannel = Missing, AvatarLogChannel = Held },
-            leveling: (LevelingConfig.Empty, LevelRewards.Empty,
+            new ModerationConfig { MuteRole = MissingRole },
+            new UserLogConfig { JoinLogChannel = Missing, LeaveLogChannel = Missing, AvatarLogChannel = Held },
+            (LevelingConfig.Empty, LevelRewards.Empty,
                 XpExclusions.Empty.Add([new XpTarget.Role(MissingRole), new XpTarget.Role(HeldRole)]).Document)));
 
         plan.ShouldBe([new SettingTarget.Channel(Missing), new SettingTarget.Role(MissingRole)]);
@@ -263,7 +261,7 @@ public sealed class SettingsScanServiceTests
     {
         this._env.Discord.Downloaded = false;
 
-        await this.Tick();
+        await Tick();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -274,7 +272,7 @@ public sealed class SettingsScanServiceTests
         this._env.Discord.Guilds = Seq(Guild);
         this._env.Database.Returns<SettingsScanSql.DueGuild>(SettingsScanSql.DueName);
 
-        await this.Tick();
+        await Tick();
 
         var due = this._env.Database.Calls.ShouldHaveSingleItem();
         due.Name.ShouldBe(SettingsScanSql.DueName);
@@ -291,7 +289,7 @@ public sealed class SettingsScanServiceTests
         this._env.Database.Returns(SettingsScanSql.DueName, new SettingsScanSql.DueGuild(10),
             new SettingsScanSql.DueGuild(11));
 
-        await this.Tick();
+        await Tick();
 
         this._env.Telemetry.Spans.Filter(span => span.Operation.Kind == OperationKind.WorkerItem).Count.ShouldBe(2);
     }

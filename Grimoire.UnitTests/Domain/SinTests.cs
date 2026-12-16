@@ -21,5 +21,6 @@ public sealed class SinTests
 
     [Fact]
     public void CreateIfNotBlank_KeepsARealReason_Trimmed()
-        => ModerationReason.CreateIfNotBlank("  rude  ").ShouldSucceed().ShouldBe(ModerationReason.Create("rude").ShouldSucceed());
+        => ModerationReason.CreateIfNotBlank("  rude  ").ShouldSucceed()
+            .ShouldBe(ModerationReason.Create("rude").ShouldSucceed());
 }

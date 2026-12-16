@@ -6,7 +6,8 @@ code. Comments in the code now hold only the license header and XML docs that de
 spec or decision document it belongs to.
 
 Entries name code as `Type.Member` with the file path, never line numbers. References such as `spec 3.4`, `DD-1`,
-`Q25`, `KI-31` and `DSP-4` point to [`langext-migration/`](langext-migration/plan.md), [`review/`](review/design-decisions.md),
+`Q25`, `KI-31` and `DSP-4` point to [`langext-migration/`](langext-migration/plan.md), [
+`review/`](review/design-decisions.md),
 [`testing/known-issues.md`](testing/known-issues.md) and [`upstream/dsharpplus.md`](upstream/dsharpplus.md); test case
 ids (`MOD-`, `SPAM-`, `LOG-`, …) point to the manual test plans in [`testing/`](testing/README.md).
 
@@ -30,12 +31,18 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `Errors` (`Grimoire.Domain/Errors.cs`)
 
-- The four error cases (`Invalid`, `NotFound`, `Forbidden`, `Unavailable`) come from plan C1 and spec 1.1. An error is its case plus a message (Q2b). The boundary matches these four; any other `Error` is a defect.
+- The four error cases (`Invalid`, `NotFound`, `Forbidden`, `Unavailable`) come from plan C1 and spec 1.1. An error is
+  its case plus a message (Q2b). The boundary matches these four; any other `Error` is a defect.
 - `Forbidden`'s message names what's missing (TD-12).
-- `Forbidden.Refusal` is set only for a Discord refusal of a missing permission in a guild so that a boundary can tell the guild how to fix it (spec 1.4, section 3.7).
-- `Unavailable` covers Q1: a dependency down. From section 1.2 on, the user sees the generic reply rather than the message.
-- `Unavailable.From` builds the inner error with `Error.New(message, exception)`, not `Error.New(exception)`: the latter turns a `TimeoutException` or an `OperationCanceledException` into language-ext's own expected error and drops the exception.
-- `ErrorCase`'s fixed codes are not Q2b's per-error code. They exist only because `Expected` needs a code, and language-ext's `Is` and `@catch` compare codes.
+- `Forbidden.Refusal` is set only for a Discord refusal of a missing permission in a guild so that a boundary can tell
+  the guild how to fix it (spec 1.4, section 3.7).
+- `Unavailable` covers Q1: a dependency down. From section 1.2 on, the user sees the generic reply rather than the
+  message.
+- `Unavailable.From` builds the inner error with `Error.New(message, exception)`, not `Error.New(exception)`: the latter
+  turns a `TimeoutException` or an `OperationCanceledException` into language-ext's own expected error and drops the
+  exception.
+- `ErrorCase`'s fixed codes are not Q2b's per-error code. They exist only because `Expected` needs a code, and
+  language-ext's `Is` and `@catch` compare codes.
 
 #### `InvariantViolationException` (`Grimoire.Domain/InvariantViolationException.cs`)
 
@@ -43,24 +50,34 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `LinkedEnvIO` (`Grimoire.Domain/LinkedEnvIO.cs`)
 
-- Spec 3.1, section 11. language-ext 5.0.0-beta-78's `EnvIO.New(token: …)` is not safe to dispose while the parent token cancels on another thread: the parent's `Cancel()` throws `ObjectDisposedException`. A stress test hit it 5,430 times in 20,000 runs, and it surfaced as a failed host shutdown.
-- `LinkedEnvIO` owns the registration on the parent and disposes it first. `CancellationTokenRegistration.Dispose` waits for a callback that is already running, so nothing cancels the `EnvIO` after it is gone.
+- Spec 3.1, section 11. language-ext 5.0.0-beta-78's `EnvIO.New(token: …)` is not safe to dispose while the parent token
+  cancels on another thread: the parent's `Cancel()` throws `ObjectDisposedException`. A stress test hit it 5,430 times
+  in 20,000 runs, and it surfaced as a failed host shutdown.
+- `LinkedEnvIO` owns the registration on the parent and disposes it first. `CancellationTokenRegistration.Dispose` waits
+  for a callback that is already running, so nothing cancels the `EnvIO` after it is gone.
 
 #### `FinTaskExtensions` (`Grimoire.Domain/Migration/FinTaskExtensions.cs`)
 
-- A bridge for the language-ext migration (spec 1.1, 3.4): the chain methods `Task<Result<T>>` had, moved onto `Task<Fin<T>>` and `Fin<T>` so that callers of the `Task`-based settings services changed only their types.
-- Every member is `[Obsolete]` so each use is a build warning to burn down. The Phase 3 ports replace the uses with `Eff` pipelines, and Phase 5 deletes the class.
-- `OrDefaultDuringMigration` replaces `GetOrElse`; `OrNullDuringMigration` replaces `GetOrElse(() => null)` for code that still uses `null` for an absent id.
-- The `Task<Fin<T>>.Match(Func<T, Task>, Func<Error, Task>)` overload exists because without it the generic overload returns a `Task<Task>`, and `await` would finish before the handler does.
+- A bridge for the language-ext migration (spec 1.1, 3.4): the chain methods `Task<Result<T>>` had, moved onto
+  `Task<Fin<T>>` and `Fin<T>` so that callers of the `Task`-based settings services changed only their types.
+- Every member is `[Obsolete]` so each use is a build warning to burn down. The Phase 3 ports replace the uses with
+  `Eff` pipelines, and Phase 5 deletes the class.
+- `OrDefaultDuringMigration` replaces `GetOrElse`; `OrNullDuringMigration` replaces `GetOrElse(() => null)` for code
+  that still uses `null` for an absent id.
+- The `Task<Fin<T>>.Match(Func<T, Task>, Func<Error, Task>)` overload exists because without it the generic overload
+  returns a `Task<Task>`, and `await` would finish before the handler does.
 
 ### Domain: entities and values
 
 #### Value `Create`/`FromDatabase` factories (`Grimoire.Domain/Attachment.cs`, `Avatar.cs`, `Invite.cs`, `UsernameHistory.cs`, `CustomCommand.cs`, `XpHistory.cs`)
 
-- Stored rows and Discord's own data are both trusted as they come, so the `Create` factories of `AttachmentUrl`, `AvatarFileName`, `InviteCode`, `InviteUrl` and `Username` don't validate.
-- `FromDatabase` factories don't revalidate: rechecking stored data would let one legacy row break every query that loads it.
+- Stored rows and Discord's own data are both trusted as they come, so the `Create` factories of `AttachmentUrl`,
+  `AvatarFileName`, `InviteCode`, `InviteUrl` and `Username` don't validate.
+- `FromDatabase` factories don't revalidate: rechecking stored data would let one legacy row break every query that
+  loads it.
 - `CustomCommandContent.FromDatabase` reads content as stored: rerunning `Create` would unescape it again on every read.
-- `PositiveXpAmount.FromDatabase` and `NegativeXpAmount.FromDatabase` bypass validation for EF Core materialisation; database data is trusted after the migration.
+- `PositiveXpAmount.FromDatabase` and `NegativeXpAmount.FromDatabase` bypass validation for EF Core materialisation;
+  database data is trusted after the migration.
 
 #### `AttachmentUrl` (`Grimoire.Domain/Attachment.cs`)
 
@@ -70,11 +87,13 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - `AsNewVersion` copies each role without the link to its version because a role row belongs to one version.
 - `BuildRoles` follows `spec-custom-command-role-policy.md`.
-- `CustomCommandContent.Create`: slash options can't hold a newline, so the two characters `\n` stand for one. Nothing else is unescaped, because a backslash is usually meant literally, as in `C:\temp`.
+- `CustomCommandContent.Create`: slash options can't hold a newline, so the two characters `\n` stand for one. Nothing
+  else is unescaped, because a backslash is usually meant literally, as in `C:\temp`.
 
 #### `ModerationDuration` (`Grimoire.Domain/ModerationDuration.cs`)
 
-- The bounds come from Q31 and MOD-5 (spec 3.4, section 3.2). The 1 to 36,500 range keeps an end time computed from it from overflowing.
+- The bounds come from Q31 and MOD-5 (spec 3.4, section 3.2). The 1 to 36,500 range keeps an end time computed from it
+  from overflowing.
 - `MaxAmount` is 100 years in days, matching the commands' `[MinMaxValue(1, 36_500)]`.
 - `From` is the one switch over `DurationType`, with its enum guard (T-4).
 - `Parse` accepts the forms the owner chose on 2026-11-21.
@@ -86,8 +105,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `Pardon` and `PardonReasonHistory` (`Grimoire.Domain/Pardon.cs`)
 
-- One pardon per sin, and a second `/Pardon` adds a reason without changing who pardoned or when (Q8, Q8b). The latest reason is the one shown (Q8).
-- `PardonReasonHistory.Create` truncates the time to the microsecond because .NET keeps 100 ns ticks, which Postgres would round away, and the time is part of the key.
+- One pardon per sin, and a second `/Pardon` adds a reason without changing who pardoned or when (Q8, Q8b). The latest
+  reason is the one shown (Q8).
+- `PardonReasonHistory.Create` truncates the time to the microsecond because .NET keeps 100 ns ticks, which Postgres
+  would round away, and the time is part of the key.
 
 #### `ServerDisplayNameHistory` (`Grimoire.Domain/ServerDisplayNameHistory.cs`)
 
@@ -97,13 +118,15 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - Only the database makes a `Sin` (DD-4). `NewSin` is total, so its factories return it directly (TD-5).
 - `Sin.Id` is set by EF Core through field access after the insert, for the PostgreSQL identity column.
-- The `Sin` summary used to mention `For…` factories as a bridge for unported EF callers (3.3, 3.4, 3.7). No such factories exist on `Sin` any more; the sentence was stale and was dropped.
+- The `Sin` summary used to mention `For…` factories as a bridge for unported EF callers (3.3, 3.4, 3.7). No such
+  factories exist on `Sin` any more; the sentence was stale and was dropped.
 - `NewSin.At` is truncated to microseconds because it is part of the reason's key.
 - `NewSin.Warn` takes a required reason because a warn always has one (C10).
 
 #### `SinRecord`, `SinPardon` (`Grimoire.Domain/SinRecord.cs`)
 
-- `SinRecord` is spec 3.6, SIN-2. It is built only from a row, so a sin exists only with its id (DD-4), and it has no EF navigations (DD-11). It is named apart from the EF `Sin` entity, which unported readers still use.
+- `SinRecord` is spec 3.6, SIN-2. It is built only from a row, so a sin exists only with its id (DD-4), and it has no EF
+  navigations (DD-11). It is named apart from the EF `Sin` entity, which unported readers still use.
 - `SinPardon` follows Q8b. A legacy pardon may have no reason (spec 2.3, OQ-1).
 
 #### `AutoPardonWindow`, `SinStanding`, `SinCounts` (`Grimoire.Domain/SinStanding.cs`)
@@ -118,17 +141,21 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### Strongly-typed ids (`Grimoire.Domain/StronglyTypedIds.cs`)
 
 - The ids implement `IComparable` so they can key language-ext's sorted `Map` and `Set` (spec 2.5).
-- `SinId` uses `long`, not `ulong`, because its column is a PostgreSQL `bigserial`. Switching to `ulong` would silently truncate any id above `long.MaxValue` on a round trip through EF Core.
+- `SinId` uses `long`, not `ulong`, because its column is a PostgreSQL `bigserial`. Switching to `ulong` would silently
+  truncate any id above `long.MaxValue` on a round trip through EF Core.
 
 #### `XpHistoryEntry` and subtypes (`Grimoire.Domain/XpHistory.cs`)
 
-- `RawXp` is the raw `Xp` column. Use the typed `Xp` property on a concrete subtype when possible; use `RawXp` for EF Core aggregate queries across all subtypes.
+- `RawXp` is the raw `Xp` column. Use the typed `Xp` property on a concrete subtype when possible; use `RawXp` for EF
+  Core aggregate queries across all subtypes.
 - `ReclaimedXp.ModeratorId` is optional because older rows may not have recorded one.
-- `MigratedXp` is XP carried over from Anubis, the previous bot. It has no factory because no new migrated entries will be created.
+- `MigratedXp` is XP carried over from Anubis, the previous bot. It has no factory because no new migrated entries will
+  be created.
 
 #### `ReactionEmoji.Standard` (`Grimoire.Domain/Reaction.cs`)
 
-- `Standard.Create` refuses a value starting with `<` to keep the stored form unambiguous: only custom emoji start with `<`.
+- `Standard.Create` refuses a value starting with `<` to keep the stored form unambiguous: only custom emoji start with
+  `<`.
 
 ### Data: EF configuration and conventions
 
@@ -150,47 +177,64 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - `RawXp` maps the `Xp` column used for storage and aggregate queries.
 - `IX_XpHistory_UserId_GuildId_Xp` serves user-specific queries: filter by user and guild, then aggregate `RawXp`.
-- `ReclaimedXp.ModeratorId` shares the `AwarderId` column with `AwardedXp`: `main` stored the moderator of a reclaim there, and those rows keep it.
+- `ReclaimedXp.ModeratorId` shares the `AwarderId` column with `AwardedXp`: `main` stored the moderator of a reclaim
+  there, and those rows keep it.
 
 #### `EntitySetConventions` (`Grimoire.Data/Conventions/EntitySetConventions.cs`)
 
-- Spec 2.0. EF registers each `DbSet`'s entity type and names its table after the property at convention level, so an explicit `ToTable` still wins. The migrations context has no `DbSet`s, so it does both through this class for each runtime context it covers.
+- Spec 2.0. EF registers each `DbSet`'s entity type and names its table after the property at convention level, so an
+  explicit `ToTable` still wins. The migrations context has no `DbSet`s, so it does both through this class for each
+  runtime context it covers.
 - The file is linked into Grimoire.Settings and Grimoire.Migrations, which don't reference each other.
-- `FixConstraintNames` exists because EF makes key, index and foreign key names unique across the whole model, ignoring schemas. In the migrations context a Settings table that shares a name with a legacy public table (`Mutes`, since spec 2.5 dropped the Settings `Rewards` and `SpamFilterOverrides`) would get a "1" suffix on one side that the database doesn't have. On its own, each runtime model has the same names either way.
+- `FixConstraintNames` exists because EF makes key, index and foreign key names unique across the whole model, ignoring
+  schemas. In the migrations context a Settings table that shares a name with a legacy public table (`Mutes`, since spec
+  2.5 dropped the Settings `Rewards` and `SpamFilterOverrides`) would get a "1" suffix on one side that the database
+  doesn't have. On its own, each runtime model has the same names either way.
 
 #### `ModerationActorConverter` (`Grimoire.Data/Conventions/ModerationActorConverter.cs`)
 
 - The `bigint` column is P-9, spec 2.3.
-- `convertsNulls` is what lets a `NULL` column come back as a `System` actor (KI-31). Without it EF never calls the converter for a null, and the actor reads back as null.
-- `convertsNulls` is EF's internal API, hence warning EF1001. The warning is left unsuppressed on purpose, as a reminder.
-- Only the unported EF readers of sins need it (`/SinLog`, `/Publish`, `/UserInfo`, until 3.6). Ported code reads the column through Dapper and `DatabaseColumns.Actor`.
-- Plan 4.2's EF 11 upgrade checks it still works (the KI-31 tests). Phase 5 drops it when the converter moves into Grimoire.Migrations, where only the column type matters.
+- `convertsNulls` is what lets a `NULL` column come back as a `System` actor (KI-31). Without it EF never calls the
+  converter for a null, and the actor reads back as null.
+- `convertsNulls` is EF's internal API, hence warning EF1001. The warning is left unsuppressed on purpose, as a
+  reminder.
+- Only the unported EF readers of sins need it (`/SinLog`, `/Publish`, `/UserInfo`, until 3.6). Ported code reads the
+  column through Dapper and `DatabaseColumns.Actor`.
+- Plan 4.2's EF 11 upgrade checks it still works (the KI-31 tests). Phase 5 drops it when the converter moves into
+  Grimoire.Migrations, where only the column type matters.
 - `ToColumn` and `FromColumn` are separate methods because expression trees can't hold a switch.
 
 #### `StronglyTypedIdConventions` (`Grimoire.Data/Conventions/StronglyTypedIdConventions.cs`)
 
 - One convention replaces a `HasConversion` on each property.
 - The file is compiled into both Grimoire.Data and Grimoire.Settings, which share no project, as a linked file.
-- Every id is stored as `bigint` (P-9, spec 2.3). Snowflakes stay below 2^63 until about 2084, so the cast keeps order and equality.
+- Every id is stored as `bigint` (P-9, spec 2.3). Snowflakes stay below 2^63 until about 2084, so the cast keeps order
+  and equality.
 
 #### `GrimoireModel` (`Grimoire.Data/GrimoireModel.cs`)
 
 - The model is built in one place so `GrimoireDbContext` and the migrations context can't drift apart (spec 2.0).
-- `FixConstraintNames(_ => true)` takes every type because every type in this model is a `public`-schema one; the migrations context adds Settings after it.
+- `FixConstraintNames(_ => true)` takes every type because every type in this model is a `public`-schema one; the
+  migrations context adds Settings after it.
 
 ### Data: Dapper
 
 #### `DapperTypeHandlers` (`Grimoire.Data/Dapper/DapperTypeHandlers.cs`)
 
-- Spec 1.3, section 3.7. The handlers live in Grimoire.Data, not in the bot, because the domain's `FromDatabase` factories are internal and visible only to this project.
+- Spec 1.3, section 3.7. The handlers live in Grimoire.Data, not in the bot, because the domain's `FromDatabase`
+  factories are internal and visible only to this project.
 - Types deliberately left without a handler:
-  - enums: Dapper sends their number and ignores handlers for them, so SQL takes `ToString()`;
-  - `ModerationActor`: Dapper never hands a `NULL` to a class's handler, so it is read as `long?` through `DatabaseColumns`;
-  - arrays: handlers don't apply to elements, so `= ANY(@ids)` takes `DatabaseColumns.Ids`' `long[]`.
+    - enums: Dapper sends their number and ignores handlers for them, so SQL takes `ToString()`;
+    - `ModerationActor`: Dapper never hands a `NULL` to a class's handler, so it is read as `long?` through
+      `DatabaseColumns`;
+    - arrays: handlers don't apply to elements, so `= ANY(@ids)` takes `DatabaseColumns.Ids`' `long[]`.
 - `Register` runs once because Dapper's handler table is process-wide.
-- Ids are sent as `bigint` even while columns were `numeric(20,0)`: Postgres casts the parameter, so the index is still used, and P-9's change to `bigint` needed no change here. Snowflakes stay below 2^63 until about 2084, so the cast is exact.
+- Ids are sent as `bigint` even while columns were `numeric(20,0)`: Postgres casts the parameter, so the index is still
+  used, and P-9's change to `bigint` needed no change here. Snowflakes stay below 2^63 until about 2084, so the cast is
+  exact.
 - `RegisterDocument` is TD-6.
-- `DateTimeOffsetHandler` exists because Npgsql refuses a `timestamptz` with a non-zero offset and reads one back as a UTC `DateTime`.
+- `DateTimeOffsetHandler` exists because Npgsql refuses a `timestamptz` with a non-zero offset and reads one back as a
+  UTC `DateTime`.
 - `OptionHandler` sets the inner type on a `NULL` parameter so Postgres doesn't have to guess the type of a NULL.
 
 ### Settings: EF configuration and rows
@@ -198,21 +242,28 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `GuildSettingRowConfiguration`, `ItemRowConfiguration` and the row configurations (`Grimoire.Settings/Configurations/SettingsRowConfigurations.cs`)
 
 - Guild settings as versioned documents are TD-6 and C13 (spec 2.2, section 6.1).
-- The key (`GuildId`, `Document`, `Version`) serves both reads: the latest version of one document, and the latest of each of a guild's documents.
+- The key (`GuildId`, `Document`, `Version`) serves both reads: the latest version of one document, and the latest of
+  each of a guild's documents.
 - There is no check constraint on `Document`'s values so that a new kind of document needs no migration.
 - The three state tables share columns and rules per TD-1 and TD-2.
-- The `EndTime` index is filtered to items in force (Q31, widened for TD-4): the expiry poll reads only what is in force, and a Pending item can expire too.
-- The retry columns are TD-4 (spec 3.4 section 6.1, spec 3.5 section 6.1). They are on every state table so that the three read the same way. The `Attempts` default covers the rows from the legacy copy.
+- The `EndTime` index is filtered to items in force (Q31, widened for TD-4): the expiry poll reads only what is in
+  force, and a Pending item can expire too.
+- The retry columns are TD-4 (spec 3.4 section 6.1, spec 3.5 section 6.1). They are on every state table so that the
+  three read the same way. The `Attempts` default covers the rows from the legacy copy.
 - A mute's key is its sin because each mute comes from exactly one sin.
 - `IX_Mutes_InForce` enforces at most one mute in force per member.
 - Channel locks have no `RoleGone` failure: a lock has no role to lose (spec 3.5, section 6.1).
-- `IX_ChannelLocks_InForce` enforces at most one lock in force per channel. Its `GuildId` prefix also serves `IsChannelLocked`'s per-guild set.
-- A thread lock never retries. Its retry columns exist so the three tables read the same way, and so an Expired lock can record that its thread was deleted (spec 3.5, OQ-8).
+- `IX_ChannelLocks_InForce` enforces at most one lock in force per channel. Its `GuildId` prefix also serves
+  `IsChannelLocked`'s per-guild set.
+- A thread lock never retries. Its retry columns exist so the three tables read the same way, and so an Expired lock can
+  record that its thread was deleted (spec 3.5, OQ-8).
 
 #### `GuildSettingRow`, `ItemRow`, `MuteRow` (`Grimoire.Settings/Rows/SettingsRows.cs`)
 
-- Spec 2.2, section 3.2. EF maps the rows, not the domain records, because a state union isn't a column. Dapper reads the same rows from sections 3.1 and 3.4 on.
-- `ItemRow` follows TD-1. Who set an item is on each table's row type because a mute's may be the system (spec 3.7, OQ-5) and a lock's is always a moderator.
+- Spec 2.2, section 3.2. EF maps the rows, not the domain records, because a state union isn't a column. Dapper reads
+  the same rows from sections 3.1 and 3.4 on.
+- `ItemRow` follows TD-1. Who set an item is on each table's row type because a mute's may be the system (spec 3.7,
+  OQ-5) and a lock's is always a moderator.
 - The retry columns are TD-4 (spec 3.4 section 6.1, spec 3.5 section 6.1).
 - `MuteRow.ModeratorId` is null for a spam mute (spec 3.7).
 
@@ -221,14 +272,17 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `ChannelLock`, `LockOrder`, `NewChannelLock` (`Grimoire.Settings/Domain/ChannelLock.cs`)
 
 - One row per lock moving through `ItemState` is TD-1 (spec 2.2). The retry state is TD-4 (spec 3.5).
-- `LockOrder` is Q31, spec 3.5 section 3.3. Its set time is truncated because .NET keeps 100 ns ticks, which Postgres would round away, and the time is part of the lock's key.
-- `NewChannelLock` can't fail (TD-5): Q31 removed its only rule. A lock on a locked channel keeps the first lock's bits (MOD-151).
+- `LockOrder` is Q31, spec 3.5 section 3.3. Its set time is truncated because .NET keeps 100 ns ticks, which Postgres
+  would round away, and the time is part of the lock's key.
+- `NewChannelLock` can't fail (TD-5): Q31 removed its only rule. A lock on a locked channel keeps the first lock's bits
+  (MOD-151).
 
 #### `ThreadLock`, `NewThreadLock` (`Grimoire.Settings/Domain/ThreadLock.cs`)
 
 - One row per lock moving through `ItemState` is TD-1 (spec 2.2).
 - An Expired thread lock's failure records a deleted thread (spec 3.5, OQ-8).
-- A thread lock is recorded Active and enforced by the bot from the commit (spec 3.5, OQ-1). `NewThreadLock` can't fail (TD-5).
+- A thread lock is recorded Active and enforced by the bot from the commit (spec 3.5, OQ-1). `NewThreadLock` can't fail
+  (TD-5).
 
 #### `Mute`, `MuteOrder`, `NewMute` (`Grimoire.Settings/Domain/Mute.cs`)
 
@@ -242,19 +296,24 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `ItemState` (`Grimoire.Settings/Domain/ItemState.cs`)
 
 - The state union is TD-1.
-- `ItemState.Stored` truncates to the microsecond because a lock's set time is part of its key, and .NET keeps 100 ns ticks, which Postgres would round away.
+- `ItemState.Stored` truncates to the microsecond because a lock's set time is part of its key, and .NET keeps 100 ns
+  ticks, which Postgres would round away.
 - Nothing wrote `Pending` until the processors of sections 3.4 and 3.5.
 - A Pending item can expire before it is applied per TD-4.
 
 #### `ItemFailure`, `OutboxRetry`, `ItemFailures`, `OutboxSchedule` (`Grimoire.Settings/Domain/Outbox.cs`)
 
-- The outbox failures and retry state are TD-4 (spec 3.4 section 3.3). `ItemFailure` was introduced for mutes and shared with the locks in section 3.5.
+- The outbox failures and retry state are TD-4 (spec 3.4 section 3.3). `ItemFailure` was introduced for mutes and shared
+  with the locks in section 3.5.
 - An outage is never a failure because it isn't the item's fault.
-- `ItemFailures` follows spec 3.4 section 3.4 and spec 3.5 section 3.4. `OutboxSchedule` follows TD-4 and spec 3.4 section 3.4.
+- `ItemFailures` follows spec 3.4 section 3.4 and spec 3.5 section 3.4. `OutboxSchedule` follows TD-4 and spec 3.4
+  section 3.4.
 
 #### `LevelingSettingEntry` (`Grimoire.Settings/Domain/LevelingSettingEntry.cs`)
 
-- `GetLevelFromXp` uses a binary search because the thresholds never go down. Counting up one level at a time would take billions of steps for a huge award and freeze the bot; an estimate to skip ahead could land past the answer for small Base and Modifier.
+- `GetLevelFromXp` uses a binary search because the thresholds never go down. Counting up one level at a time would take
+  billions of steps for a huge award and freeze the bot; an estimate to skip ahead could land past the answer for small
+  Base and Modifier.
 - The search widens the range until it holds the first step whose threshold is above the XP, then halves it.
 
 #### `RewardEntry` (`Grimoire.Settings/Domain/RewardEntry.cs`)
@@ -263,7 +322,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### Value types (`Grimoire.Settings/Domain/Values/LevelScalingBase.cs`, `LevelScalingModifier.cs`, `XpGainAmount.cs`, `XpTimeoutPeriod.cs`)
 
-- `FromDatabase` trusts stored values so that a guild keeps its curve or timeout when a value is outside today's limits, as `main` allowed (S-1).
+- `FromDatabase` trusts stored values so that a guild keeps its curve or timeout when a value is outside today's limits,
+  as `main` allowed (S-1).
 - `XpTimeoutPeriod` is stored as whole seconds (spec 2.2).
 
 #### `Write<T>` (`Grimoire.Settings/Domain/Write.cs`)
@@ -274,22 +334,27 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `SettingsDocument`, `IModuleDocument` (`Grimoire.Settings/Domain/Documents/SettingsDocument.cs`)
 
-- The document kinds are spec 2.2 and TD-6 as amended by C13. The settings collections (`Rewards` onwards) were added by spec 2.5 (C14).
-- `IModuleDocument` is spec 3.1, section 3.2. Tying a document to its module means the module is never passed separately and got wrong.
+- The document kinds are spec 2.2 and TD-6 as amended by C13. The settings collections (`Rewards` onwards) were added by
+  spec 2.5 (C14).
+- `IModuleDocument` is spec 3.1, section 3.2. Tying a document to its module means the module is never passed separately
+  and got wrong.
 
 #### `ModuleStates`, `ModerationConfig` (`Grimoire.Settings/Domain/Documents/GuildConfigs.cs`)
 
-- `ModuleStates` is C13: one document for all six modules, so the check every gated command and event makes reads one small document, and a disabled module's own document is never loaded.
+- `ModuleStates` is C13: one document for all six modules, so the check every gated command and event makes reads one
+  small document, and a disabled module's own document is never loaded.
 - `ModerationConfig.AutoPardon` is spec 3.6, DD-1.
 
 #### `MessageLogOverrides`, `SpamFilterOverrides` (`Grimoire.Settings/Domain/Documents/ChannelOverrides.cs`)
 
-- The override documents are C14, spec 2.5. The spam filter's default (filter when no override) is spec 3.7, section 3.4.
+- The override documents are C14, spec 2.5. The spam filter's default (filter when no override) is spec 3.7, section
+  3.4.
 
 #### `DiagnosticsIgnoreList` (`Grimoire.Settings/Domain/Documents/DiagnosticsIgnoreList.cs`)
 
 - The document is C14, spec 2.5. `DiagnosticsTarget` is the diagnostics equivalent of DD-8.
-- `Targets` uses `Enumerable.Select`, not `Set.Select`: the latter would build another sorted set of targets, and targets have no order.
+- `Targets` uses `Enumerable.Select`, not `Set.Select`: the latter would build another sorted set of targets, and
+  targets have no order.
 
 #### `XpExclusions` (`Grimoire.Settings/Domain/Documents/XpExclusions.cs`)
 
@@ -299,48 +364,63 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `LevelRewards`, `RewardChange` (`Grimoire.Settings/Domain/Documents/LevelRewards.cs`)
 
 - The document is C14, spec 2.5.
-- `RewardChange` is decided against the version the write replaced so that a reply can't be wrong after a race (spec 2.5, UX change 1).
+- `RewardChange` is decided against the version the write replaced so that a reply can't be wrong after a race (spec
+  2.5, UX change 1).
 
 #### `DocumentWrite`, `WritePlan` (`Grimoire.Settings/Domain/Documents/DocumentWrite.cs`)
 
 - Spec 3.1, section 3.3. `WritePlan` is pure so that the write loop's only effects are SQL.
-- `DocumentWrite.Plan` compares with `EqualityComparer<T>.Default` because on a generic `T`, `==` compares references, so every write would count as a change (the bug spec 2.2 found).
+- `DocumentWrite.Plan` compares with `EqualityComparer<T>.Default` because on a generic `T`, `==` compares references,
+  so every write would count as a change (the bug spec 2.2 found).
 
 #### `SettingsJson` (`Grimoire.Settings/Domain/Documents/SettingsJson.cs`)
 
 - Spec 2.2, section 3.1. The encoding is shared by EF and by Dapper's `RegisterDocument` (from section 3.1).
 - Snowflakes are strings because JavaScript readers round numbers above 2^53 (OQ-3).
-- `Parse` throws on a document that doesn't parse because reading it as defaults would quietly turn a guild's modules and logs off (spec 2.2, section 3.2).
-- `SnowflakeConverter` reads and writes property names so a snowflake can key a `Map` (spec 2.5): an object's property names are strings, like the values.
+- `Parse` throws on a document that doesn't parse because reading it as defaults would quietly turn a guild's modules
+  and logs off (spec 2.2, section 3.2).
+- `SnowflakeConverter` reads and writes property names so a snowflake can key a `Map` (spec 2.5): an object's property
+  names are strings, like the values.
 - `RewardMessageConverter` reads through `FromDatabase` so a stored message outside today's limits still reads (S-1).
-- The `Map` and `Set` converters are spec 2.5. `Map` keeps its keys sorted and compares by value, so the same content always writes the same JSON and a document's "unchanged" check works.
+- The `Map` and `Set` converters are spec 2.5. `Map` keeps its keys sorted and compares by value, so the same content
+  always writes the same JSON and a document's "unchanged" check works.
 
 #### `Provenance` (`Grimoire.Settings/Domain/Documents/SettingsVersion.cs`)
 
-- Spec 3.1, section 3.8. `Copied` versions came from `main`'s tables through the legacy copy (specs 2.2 and 2.5), which wrote `SetBy` 0 and `SetAt` 0001-01-01 because neither was known.
+- Spec 3.1, section 3.8. `Copied` versions came from `main`'s tables through the legacy copy (specs 2.2 and 2.5), which
+  wrote `SetBy` 0 and `SetAt` 0001-01-01 because neither was known.
 - `FromDatabase` is the only place the sentinels become `Copied` (DD-6).
 
 ### Settings: services and cache
 
 #### `ISettingsIO` (`Grimoire.Settings/Services/ISettingsIO.cs`)
 
-- Spec 3.1. The interface lives in Grimoire.Settings, not with the other capabilities in Grimoire, because the bridge (`SettingsModule`) depends on it and this project can't reference Grimoire.
+- Spec 3.1. The interface lives in Grimoire.Settings, not with the other capabilities in Grimoire, because the bridge
+  (`SettingsModule`) depends on it and this project can't reference Grimoire.
 
 #### `SettingsModule` (`Grimoire.Settings/Services/SettingsModule*.cs`)
 
-- The settings API for unported code (spec 3.1, section 2.5). The mute methods the unported callers still need stay on EF (spec 3.4); the lock methods went with section 3.5. Phase 5 deletes the bridge.
+- The settings API for unported code (spec 3.1, section 2.5). The mute methods the unported callers still need stay on
+  EF (spec 3.4); the lock methods went with section 3.5. Phase 5 deletes the bridge.
 - `UpdateDocument` is TD-6; the result-returning overload is spec 2.5.
-- `Bridge` turns a defect into `Unavailable` as before section 3.1, because the old reply helpers show an error's message and a defect's message is an exception's (spec 3.1, section 2.5). Ported code reads through `Settings<RT>` and sees the defect.
-- `ExecuteSafelyAsync` was the IO edge for the remaining EF code (mutes and locks, until 3.4 and 3.5); the exception is kept for the log per Q1.
+- `Bridge` turns a defect into `Unavailable` as before section 3.1, because the old reply helpers show an error's
+  message and a defect's message is an exception's (spec 3.1, section 2.5). Ported code reads through `Settings<RT>` and
+  sees the defect.
+- `ExecuteSafelyAsync` was the IO edge for the remaining EF code (mutes and locks, until 3.4 and 3.5); the exception is
+  kept for the log per Q1.
 - `IgnoreXpAsync` returning only newly excluded targets is X-12. When none are new, nothing is reported as changed.
 - `GetLevelingSettings` trusts stored values (S-1), so a legacy value outside today's limits keeps the guild's curve.
 - `SetRewardAsync` reporting which change it made is spec 2.5, UX change 1.
 - `IsLogChannelSet` counts a failed lookup as no because the publisher would make the same lookup and drop the log too.
-- `GetAllOverriddenChannels`, `GetAllSpamFilterOverrideAsync` and `GetAllIgnoredItems` return a failure, not an empty collection, so a caller can't mistake an outage for "nothing set" (spec 2.5, OQ-4).
-- `GetSpamFilterOverrideAsync` and `GetAllSpamFilterOverrideAsync` are read only by tests since spec 3.7: the spam filter and `/SpamFilter View` read the document through `Settings<RT>`.
+- `GetAllOverriddenChannels`, `GetAllSpamFilterOverrideAsync` and `GetAllIgnoredItems` return a failure, not an empty
+  collection, so a caller can't mistake an outage for "nothing set" (spec 2.5, OQ-4).
+- `GetSpamFilterOverrideAsync` and `GetAllSpamFilterOverrideAsync` are read only by tests since spec 3.7: the spam
+  filter and `/SpamFilter View` read the document through `Settings<RT>`.
 - `RemoveDiagnosticsIgnoredItemsAsync` returns `NotFound` when none were ignored, as before spec 2.5.
-- `RemoveDiagnosticsIgnoredRoleAsync` exists because a deleted role can't be picked in `/Diagnostics Ignore Remove`, so it would stay on the list for good (KI-62). `setBy` is the bot because a version needs a who.
-- The `SettingsModule.Moderation.Items.cs` partial is TD-1 (spec 2.2, section 2.4). The state changes moved to the ported SQL (specs 3.4, 3.5); the last one, the spam filter's `AddMute`, went in spec 3.7.
+- `RemoveDiagnosticsIgnoredRoleAsync` exists because a deleted role can't be picked in `/Diagnostics Ignore Remove`, so
+  it would stay on the list for good (KI-62). `setBy` is the bot because a version needs a who.
+- The `SettingsModule.Moderation.Items.cs` partial is TD-1 (spec 2.2, section 2.4). The state changes moved to the
+  ported SQL (specs 3.4, 3.5); the last one, the spam filter's `AddMute`, went in spec 3.7.
 - `SetModuleState` changes only the Modules document (C13).
 
 #### `SettingsCache` (`Grimoire.Settings/Helpers/SettingsCache.cs`)
@@ -358,7 +438,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `SettingsModel` (`Grimoire.Settings/SettingsModel.cs`)
 
 - The model is built in one place so `SettingsDbContext` and the migrations context can't drift apart (spec 2.0).
-- `Configure` puts each table in the `Settings` schema explicitly because the migrations context's default schema is `public`. Settings has no sequences or owned types, the other things a default schema would place.
+- `Configure` puts each table in the `Settings` schema explicitly because the migrations context's default schema is
+  `public`. Settings has no sequences or owned types, the other things a default schema would place.
 
 ## Part 2: The language-ext runtime (`Grimoire/Functional`)
 
@@ -496,8 +577,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `GrimoireEnv` (`Grimoire/Functional/Runtime/Runtimes.cs`)
 
-- Sections added the env's fields in turn: 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6
-  (telemetry, renamed from trace), 3.1 (settings), 3.3 (the ban handoff), 3.5 (the thread lock index, the bot
+- Sections added the env's fields in turn: 1.3 (database), 1.4 (Discord, guild issues), 1.5 (PluralKit), 1.6 (telemetry,
+  renamed from trace), 3.1 (settings), 3.3 (the ban handoff), 3.5 (the thread lock index, the bot
   deletion handoff) and 3.7 (the spam tracker). Each added a field and a `Has` per runtime.
 
 ### Effects
@@ -616,8 +697,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `GuildDownloadCompleted` fires once per process and DSharpPlus keeps whether it fired private. Since READY fills
   the list with stubs at once, a non-empty `JoinedGuilds` no longer means the download finished; the scan waits for
   the flag. It's never cleared: a reconnect's servers are already cached.
-- `Guild` (and so `GetLayout`) fails with `Unavailable` for a cached server that's still an unavailable stub
-  (spec 3.8d, OQ-5): its empty channel and role lists would read as "everything deleted". `GetGuildAsync` returns the
+- `Guild` (and so `GetLayout`) fails with `Unavailable` for a cached server that's still an unavailable stub (spec 3.8d,
+  OQ-5): its empty channel and role lists would read as "everything deleted". `GetGuildAsync` returns the
   stub from the cache without asking Discord.
 - `ConfirmJoined` calls `GetGuildAsync(guild, withCounts: true)`, which skips the cache (DSharpPlus asks REST for a
   guild with counts, then its channels): the one place Grimoire bypasses the cache on purpose, because the question
@@ -716,7 +797,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - `ExportHealth` is spec 1.6, section 3.10. The OpenTelemetry SDK reports dropped data and failed exports only through
   its own EventSources, which is why it listens to them.
-- `ExportHealth.OnEventWritten` checks its primary-constructor parameters for null: the listener can be called before those
+- `ExportHealth.OnEventWritten` checks its primary-constructor parameters for null: the listener can be called before
+  those
   parameters are usable.
 
 #### `GrimoireSampler`, `UrlRedaction` (`Grimoire/Functional/Telemetry/Sampling.cs`)
@@ -795,8 +877,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `LockTarget`, `CapturedOverwrite`, `LockPermissions`, `TargetInput`, `ChannelShape`, `BotOverwrite` (`Grimoire/Features/Moderation/Lock/LockTarget.cs`)
 
-- The lock target, captured overwrite and permission rules come from spec 3.5, section 3.2. Text targets
-  (`TargetInput`, `ChannelShape`) come from section 2.1.1.
+- The lock target, captured overwrite and permission rules come from spec 3.5, section 3.2. Text targets (`TargetInput`,
+  `ChannelShape`) come from section 2.1.1.
 - A thread is locked by deleting what's posted (KI-20).
 - A lock changes only the lock set's bits of @everyone's overwrite; every other bit stays as the server has it
   (MOD-153). `LockPermissions.Capture` leaves other bits out because they are not the lock's.
@@ -822,11 +904,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - A snowflake has 17 to 20 digits and a length has at most 6 (`ModerationDuration.Parse`), so a channel id and a
   duration can't be confused in text.
 - `BotOverwrite` comes from spec 3.5, section 2.7 and OQ-10. Why each permission is allowed:
-  - Manage Roles: Discord's exception, so the bot may deny Connect and Speak in a lock (and in the mute role's
-    overwrite) without holding them.
-  - View Channel: the bot sees what it locks.
-  - Send Messages, Embed Links and Add Reactions: a lock's @everyone deny applies to the bot too.
-  - Manage Messages: threads take their parent's overwrites, so a thread lock can delete.
+    - Manage Roles: Discord's exception, so the bot may deny Connect and Speak in a lock (and in the mute role's
+      overwrite) without holding them.
+    - View Channel: the bot sees what it locks.
+    - Send Messages, Embed Links and Add Reactions: a lock's @everyone deny applies to the bot too.
+    - Manage Messages: threads take their parent's overwrites, so a thread lock can delete.
 
 ### Moderation: mutes
 
@@ -891,8 +973,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   Rider.
 - The setup checks run before any write so a setup problem records nothing (SPAM-27 to SPAM-29).
 - The mod log uses `/Mute`'s embed for a mute (SIN-12, UX 1) and a yellow line otherwise (UX 3, UX 4).
-- The delete comes last so a refusal can't cost the DM or the log (M-6), and is announced to the delete log first
-  (Q15). A refused delete is the guild's setup problem (UX 5), reported as a guild issue.
+- The delete comes last so a refusal can't cost the DM or the log (M-6), and is announced to the delete log first (Q15).
+  A refused delete is the guild's setup problem (UX 5), reported as a guild issue.
 
 #### `LockActions<RT>` and its result types (`Grimoire/Features/Moderation/Lock/LockActions.cs`)
 
@@ -1038,8 +1120,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - The tracker is Q20 and C6; spec 3.7, section 3.2. Points are per guild and member (SPAM-32), in memory only, so a
   restart forgets them (SPAM-33).
-- The points are never in a cache: `HybridCache` may hand back a copy, which would silently reset every member
-  (SIN-11).
+- The points are never in a cache: `HybridCache` may hand back a copy, which would silently reset every member (SIN-11).
 - `Atom.Swap` retries the function on a race, so two messages from one member handled at once both count, and only
   one gets the verdict (KI-53).
 - `LiveSpamTrackerIO.IdleFor` is section 2.3. `PruneEvery` exists because the prune walks the whole map.
@@ -1223,8 +1304,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   clear it, so the label never promises what Fix won't clear.
 
 - What Discord allows (spec 3.8b, section 0, checked on real Discord 2026-12-12): a bot can't allow Manage Roles in an
-  overwrite that doesn't already (D-1); once a person grants it (Manage Permissions), it may write any bit there
-  (D-2); without that, only bits it holds in the server or through its role's allow on the category (D-3); nothing on
+  overwrite that doesn't already (D-1); once a person grants it (Manage Permissions), it may write any bit there (D-2);
+  without that, only bits it holds in the server or through its role's allow on the category (D-3); nothing on
   a voice or stage channel without Connect (D-4); and a write replaces the overwrite whole, so leaving Manage Roles
   out takes a person's grant away (D-5). `BotNeeds.CanWrite` is that rule, and `BotOverwrite.Merge` keeps every bit
   the overwrite allowed.
@@ -1403,8 +1484,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `PermissionValues` (`Grimoire/Structs/PermissionValues.cs`)
 
-- `VoiceLockPermissions` also denies the text permissions because voice and stage channels have a text chat too
-  (KI-56). Send Thread Messages is left out because they have no threads.
+- `VoiceLockPermissions` also denies the text permissions because voice and stage channels have a text chat too (KI-56).
+  Send Thread Messages is left out because they have no threads.
 
 ### Custom commands
 
@@ -1880,7 +1961,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### Stranded items (`Grimoire/Features/Moderation/StrandedItems.cs`)
 
-- Spec 3.8d, Part B. The plan first said to purge the rows of a server the bot left; the owner chose instead (2026-12-14)
+- Spec 3.8d, Part B. The plan first said to purge the rows of a server the bot left; the owner chose instead
+  (2026-12-14)
   that they "act like the mute or lock expired": a row past its end in a server the bot isn't in becomes `Expired` at
   its end time, the time it ended rather than when the worker noticed, with `LastFailure = 'BotRemoved'` for a mute or
   a channel lock, since its role or overwrite was never taken off. A thread lock expires with no failure: nothing on
@@ -2113,14 +2195,14 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `RequirePardonModerator` (`Grimoire.Migrations/Migrations/20261025044354_RequirePardonModerator.cs`)
 
 - The model has required a moderator on every pardon since `ModelRedesign`, but the column had been nullable since
-  2023. Only `/Pardon` creates pardons, so a pardon always has a moderator.
+    2023. Only `/Pardon` creates pardons, so a pardon always has a moderator.
 - Older rows without a moderator cannot be repaired automatically, so the migration stops with a clear message
   instead of deleting pardons (which would un-pardon sins) or inventing a moderator.
 
 #### `GrimoireSchema` (`Grimoire.Migrations/Migrations/20261119220145_GrimoireSchema.cs`)
 
-- It is the public schema's final shape before the first deploy (spec 2.3): pardons as one row plus reason history
-  (Q8), the unread `GuildId` copies dropped (Q11), `NicknameHistory` renamed (TD-9), bigint ids (P-9) with the string
+- It is the public schema's final shape before the first deploy (spec 2.3): pardons as one row plus reason history (Q8),
+  the unread `GuildId` copies dropped (Q11), `NicknameHistory` renamed (TD-9), bigint ids (P-9) with the string
   discriminators in the same rewrite (Q9), and the leaderboard view (Q12, Q12b, defect 23).
 - It is hand-written because EF emits one `ALTER TABLE` per column, and Postgres rewrites a table once per statement.
 - It runs after `DropOrphanedLegacyForeignKeys` because Postgres refuses a foreign key from bigint to numeric.
@@ -2128,21 +2210,22 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `GrimoireSchema.BigintColumns` is checked against the model by a unit test, so a new id column on one of these tables
   can't be missed. `GrimoireSchema.CreateLeaderboardView` follows spec 2.3 and `docs/architecture.md` section 6.3.
 - `Up` runs in eight steps:
-  1. Guards. The `Type` and `Action` conversions have no `ELSE`, so an unknown value stops the deploy here with a
-     message instead of quietly becoming Earned or Deleted. `ModelRedesign` has already deleted `Type` 4.
-  2. The definitions of the foreign keys on or into the converted tables are saved as the database has them, then the
-     keys are dropped: Postgres refuses a key between bigint and numeric, even for a moment.
-  3. Pardons (Q8): main's key (`SinId`) stays and the reason moves to `PardonReasonHistory`. An empty legacy reason gets
-     no row (spec 2.3, OQ-1), as `ModelRedesign` does for sins.
-  4. One `ALTER TABLE` per table converts its ids and, on `XpHistory` and `MessageHistory`, the discriminator, so each
-     table is rewritten once (Q9). `MessageHistory` drops `GuildId` in the same statement, so it isn't copied.
-  5. The `NicknameHistory` rename (TD-9) is metadata only and runs after the table's rewrite.
-  6. `IX_XpHistory_UserId_GuildId_Xp` is built once, on the rewritten table.
-  7. The foreign keys are restored as they were. One that pointed at a legacy table would fail here, loudly.
-  8. The leaderboard view is created once, in its final shape: ties broken by `UserId` (defect 23), members at 0 XP or
-     less left out (Q12b), and the latest names (TD-9). The rank index makes the tie-break a guarantee (OQ-5).
-- `Down` returns to the shape after `RenameAttachmentFileNameToAttachmentUrl`. Production's rollback is the backup
-  (spec 2.4), not `Down`. Pardons' `GuildId` comes back from the sin, and a pardon's reason from its latest wording.
+    1. Guards. The `Type` and `Action` conversions have no `ELSE`, so an unknown value stops the deploy here with a
+       message instead of quietly becoming Earned or Deleted. `ModelRedesign` has already deleted `Type` 4.
+    2. The definitions of the foreign keys on or into the converted tables are saved as the database has them, then the
+       keys are dropped: Postgres refuses a key between bigint and numeric, even for a moment.
+    3. Pardons (Q8): main's key (`SinId`) stays and the reason moves to `PardonReasonHistory`. An empty legacy reason
+       gets
+       no row (spec 2.3, OQ-1), as `ModelRedesign` does for sins.
+    4. One `ALTER TABLE` per table converts its ids and, on `XpHistory` and `MessageHistory`, the discriminator, so each
+       table is rewritten once (Q9). `MessageHistory` drops `GuildId` in the same statement, so it isn't copied.
+    5. The `NicknameHistory` rename (TD-9) is metadata only and runs after the table's rewrite.
+    6. `IX_XpHistory_UserId_GuildId_Xp` is built once, on the rewritten table.
+    7. The foreign keys are restored as they were. One that pointed at a legacy table would fail here, loudly.
+    8. The leaderboard view is created once, in its final shape: ties broken by `UserId` (defect 23), members at 0 XP or
+       less left out (Q12b), and the latest names (TD-9). The rank index makes the tie-break a guarantee (OQ-5).
+- `Down` returns to the shape after `RenameAttachmentFileNameToAttachmentUrl`. Production's rollback is the backup (spec
+  2.4), not `Down`. Pardons' `GuildId` comes back from the sin, and a pardon's reason from its latest wording.
 
 #### Settings `Initial` (`Grimoire.Migrations/Migrations/Settings/20260524035623_Initial.cs`)
 
@@ -2172,8 +2255,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Message log overrides: only what is in force (0 AlwaysLog, 1 NeverLog; anything else meant "inherit", which is no
   entry). Spam filter overrides work the same way, with 0 AlwaysFilter and 1 NeverFilter.
 - Channel locks (from `public.Locks`): each one `Active`. The legacy table has no lock time, so the sentinel stands in.
-  Its `ModeratorId` is nullable (`COALESCE` to the sentinel), and its `Reason` is an empty string when not set
-  (`NULLIF` maps it to `NULL`).
+  Its `ModeratorId` is nullable (`COALESCE` to the sentinel), and its `Reason` is an empty string when not set (`NULLIF`
+  maps it to `NULL`).
 - Mutes (from `public.Mutes`): every one `Active`, in force or overdue (OQ-2). On main a finished mute is deleted, so
   each row is one or the other. An overdue one expires on the first poll, which takes the role off if the member still
   has it. The moderator and time come from the mute's sin, and the role from the guild's settings, so the expiry
@@ -2247,15 +2330,15 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - It is a psql script, not for pgAdmin (it uses `\timing` and `\gexec`), and was run by Claude against a throwaway
   clone. The pgAdmin script is `2.1-production.sql`.
 - Runbook (spec 2.1, section 2, step 4), against a throwaway clone of a production backup:
-  1. Clone: `CREATE DATABASE grimoire_21;`, then `pg_dump -Fc <restore> | pg_restore -d grimoire_21 --no-owner;`,
-     then `VACUUM ANALYZE`.
-  2. C-1: `dotnet ef migrations script 20250705185227_SpamFilterOverrides --context GrimoireMigrationsDbContext
+    1. Clone: `CREATE DATABASE grimoire_21;`, then `pg_dump -Fc <restore> | pg_restore -d grimoire_21 --no-owner;`,
+       then `VACUUM ANALYZE`.
+    2. C-1: `dotnet ef migrations script 20250705185227_SpamFilterOverrides --context GrimoireMigrationsDbContext
      --project Grimoire.Migrations --startup-project Grimoire -o c1.sql` (one chain since spec 2.0; 2.1 itself ran the
-     two old chains, Grimoire first). The design-time host needs `ConnectionStrings__Grimoire` set; strip the file's
-     byte-order mark. Run it with `psql -v ON_ERROR_STOP=1 -e` and `\timing on`, sampling `pg_database_size` every
-     0.5 s for the peak.
-  3. C-2 and C-3: `psql -X -v ON_ERROR_STOP=1 -e -d grimoire_21 -f 2.1-copy.sql`, with the same size sampling.
-  4. Drop the clone.
+       two old chains, Grimoire first). The design-time host needs `ConnectionStrings__Grimoire` set; strip the file's
+       byte-order mark. Run it with `psql -v ON_ERROR_STOP=1 -e` and `\timing on`, sampling `pg_database_size` every
+       0.5 s for the peak.
+    3. C-2 and C-3: `psql -X -v ON_ERROR_STOP=1 -e -d grimoire_21 -f 2.1-copy.sql`, with the same size sampling.
+    4. Drop the clone.
 - C-2 is the bigint prototype (P-9). It runs in one transaction, as one EF migration would, so the disk peak is
   realistic: every rewritten table's old files are held until `COMMIT`. It covers both schemas, so it is an upper
   bound (2.2 creates Settings with bigint from the start).
@@ -2263,8 +2346,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - One `ALTER TABLE` per table covers all of its id columns, so each table is rewritten once, largest first.
 - The view and its unique index are recreated as `LeaderboardView` created them then.
 - C-3 times the view. The refresh runs first as the worker ran it (the current shape, bigint ids), then a second time
-  warm, the steady state. Then 2.3's shape is explained for its cost only: tie-break (defect 23), 0 XP excluded
-  (Q12b), names from the database (TD-9).
+  warm, the steady state. Then 2.3's shape is explained for its cost only: tie-break (defect 23), 0 XP excluded (Q12b),
+  names from the database (TD-9).
 - The last `EXPLAIN` is the reference for the hardware ratio after the rewrite (P-4a's query on bigint ids).
 
 #### `2.1-production.sql` (`docs/langext-migration/measurements/2.1-production.sql`)
@@ -2442,11 +2525,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - Tail sampling for Grimoire's traces (spec 1.6, OQ-2), for the OpenTelemetry Collector inside `grafana/otel-lgtm`.
 - It is not a whole collector config. Merge it into the image's own config (see `docs/operations/telemetry.md`):
-  1. Copy the image's config out: `docker cp otel-lgtm:/otel-lgtm/otelcol-config.yaml ./otelcol-config.yaml` (check
-     the path for your image version: `docker exec otel-lgtm ls /otel-lgtm`).
-  2. Add the two processors under `processors:`.
-  3. In `service.pipelines.traces.processors`, put `memory_limiter` first and `tail_sampling` before `batch`.
-  4. Mount the edited file back over the original, read-only, and restart the container.
+    1. Copy the image's config out: `docker cp otel-lgtm:/otel-lgtm/otelcol-config.yaml ./otelcol-config.yaml` (check
+       the path for your image version: `docker exec otel-lgtm ls /otel-lgtm`).
+    2. Add the two processors under `processors:`.
+    3. In `service.pipelines.traces.processors`, put `memory_limiter` first and `tail_sampling` before `batch`.
+    4. Mount the edited file back over the original, read-only, and restart the container.
 - Policy: keep every trace, except a worker tick that succeeded and attempted no item, and (spec 3.7, OQ-6) a spam
   filter event that succeeded with no verdict or a clean one. The Mute and Lock workers tick every 5 s and the spam
   filter runs for every message, so those are most of the traces and say nothing. A tick that failed or did any work,
@@ -2569,9 +2652,11 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   `ADeletedBanLogChannel_SaysSo`: UX 7.
 - `SinAdminTests` covers spec 3.6 sections 2.2 to 2.4. `ARePardon_SaysTheReasonWasUpdated_AndLogsTheChange`: UX 1.
   `ForgettingAPublishedSin_SaysThePostStays`: UX 5. `AMuteStillInForce_IsRefused_AndNothingIsDeleted`: OQ-4; a mute in
-  force would otherwise be lifted later under a sin that no longer exists. `ThePardonsRootSpan_SaysWhetherItWasTheFirst`:
+  force would otherwise be lifted later under a sin that no longer exists.
+  `ThePardonsRootSpan_SaysWhetherItWasTheFirst`:
   spec 3.6 section 7.
-- `SinEmbedsTests`: `APardonedSin_IsStruckThrough_WithWhoAndWhen_AndThePardonReason` UX 2; `NoReason_AndNoModerator_AreSaid`
+- `SinEmbedsTests`: `APardonedSin_IsStruckThrough_WithWhoAndWhen_AndThePardonReason` UX 2;
+  `NoReason_AndNoModerator_AreSaid`
   UX 3 and KI-31's System actor.
 - `SinLogTests`: the "what is listed" group is OQ-3. `AModeratorsReply_IsPublic_AndAMembers_PrivateByDm` and
   `AMembersTextSinLog_IsDelivered_ByDm`: C11.
@@ -2614,7 +2699,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 #### Other features (`Grimoire.UnitTests/Features/...`)
 
 - `GuildIssueTests.Guilds_and_codes_are_throttled_independently`: ALRT-44.
-- `ReclaimUserXpTests.AmountOption_ZeroAmount_Fails`: LVL-151. `ReclaimUserXpTests.AllOption_NonZeroAmount_StillSucceeds_AmountIsIgnored`:
+- `ReclaimUserXpTests.AmountOption_ZeroAmount_Fails`: LVL-151.
+  `ReclaimUserXpTests.AllOption_NonZeroAmount_StillSucceeds_AmountIsIgnored`:
   LVL-150.
 - `RewardAddReplyTests`: spec 2.5, UX change 1.
 - `PluralKitMessageTests`: spec 1.5 section 3.2, LOG-4, Q37. `PluralKitOptionsTests`: spec 1.5 section 3.8, KI-101.
@@ -2656,7 +2742,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   values, so a stray `null` is a bug, but it fails in a known way.
 - `FinTaskExtensionsTests` covers the temporary bridge of spec 1.1 and 3.4. `CS0618` is disabled because the bridge is
   obsolete on purpose; the tests pin its behaviour until it goes.
-- `FinTaskExtensionsTests.Match_with_Task_handlers_awaits_the_handler`: without the `Task` overload, `await` would finish
+- `FinTaskExtensionsTests.Match_with_Task_handlers_awaits_the_handler`: without the `Task` overload, `await` would
+  finish
   before the handler does.
 - `LinkedEnvIOTests` covers spec 3.1 section 11. `DisposingWhileTheParentCancels_NeverThrows` is the race
   `EnvIO.New(token: …)` loses.
@@ -2708,7 +2795,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 
 - `DiscordEmbedBuilderExtensionsTests.ALongRunOfSpaces_DoesNotMakeAnEmptyField`: I-17. A run of more than 1024 spaces
   used to become an empty field once trimmed, and `AddField` throws on that, losing the log.
-- `MessageLogEmbedExtensionsTests` comes from backlog A-53. The integration `PluralKitTests` pin a proxied message end to
+- `MessageLogEmbedExtensionsTests` comes from backlog A-53. The integration `PluralKitTests` pin a proxied message end
+  to
   end. A proxy always having its system and member is LOG-3, Q37.
 
 #### Locks and mutes, details (`Grimoire.UnitTests/Features/Moderation/...`)
@@ -2780,7 +2868,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 #### Telemetry (`Grimoire.UnitTests/Functional/Telemetry/*.cs`)
 
 - `LiveTelemetryIOTests`: spec 1.6 section 3.4. Each test names its own source and meter so tests running in parallel
-  never see each other's spans. The nesting tests guard the design's main risk: that `Activity.Current` flows from a span
+  never see each other's spans. The nesting tests guard the design's main risk: that `Activity.Current` flows from a
+  span
   into everything its body awaits.
 - `LiveTelemetryIOTests`: the listener's `Sample` is the production rule, dropping a parentless span unless it is one of
   Grimoire's roots. `ACallsDuration_IsRecorded_EvenWhenItsSpanIsNotSampled` runs with no parent, so the sampler drops
@@ -2807,7 +2896,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 - `DomainInvariantTests`: `NewChannelLock` and `NewThreadLock` lost their "end before start" rule with Q31 (spec 3.5):
   `LockOrder` computes the end from a `ModerationDuration`, so it can't come first. `NewMute`'s cases moved to
   `NewMuteTests` (spec 3.4). `ARewardAtLevelOne_IsValid`: Q41b, spec 2.5 OQ-3; every member is at least level 1.
-- `ItemStateTests`: TD-1, spec 2.2 section 6.1. `Stored_TruncatesToTheMicrosecond`: a lock's set time is part of its key.
+- `ItemStateTests`: TD-1, spec 2.2 section 6.1. `Stored_TruncatesToTheMicrosecond`: a lock's set time is part of its
+  key.
 - `ModuleDocumentTests`: spec 3.1 sections 3.2 and 8. `EveryKind_RoundTripsThroughJson_PopulatedAndEmpty`: write-through
   (OQ-1) is right only if what is cached equals what a re-read would return.
 - `SettingsDocumentTests`: spec 2.2 section 8. `ASnowflake_IsAStringAndExact`: OQ-3, a JavaScript reader rounds numbers
@@ -2816,7 +2906,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   `LevelingConfig_Resolve_KeepsAStoredValueOutsideTodaysLimits`: S-1. `EachLogType_HasItsOwnField`: setting every log of
   a document to a distinct channel must keep them all distinct.
 - `ValueObjectTests`: the `FromDatabase` group is S-1. `FromDatabase_KeepsALegacyValueOutsideTodaysLimits`: main allowed
-  any positive value, and rejecting one stopped all leveling in that guild. `XpTimeoutPeriod_FromDatabase_ReadsADayOrMore`:
+  any positive value, and rejecting one stopped all leveling in that guild.
+  `XpTimeoutPeriod_FromDatabase_ReadsADayOrMore`:
   whole seconds per spec 2.2.
 - `WriteTests`: spec 1.1 and 3.3.
 
@@ -2827,7 +2918,8 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   in spec 3.1 (plan rule 3): they pin rules, not storage.
 - `LevelingSettingsRulesTests.GetLevelFromXp_IsExact_ForSmallBaseAndModifier`: X-9. A shortcut used to start past the
   answer for small Base and Modifier, by 24 levels at Base 1 and Modifier 1.
-- `LevelingSettingsRulesTests.GetLevelFromXp_ForAnAbsurdAmount_ReturnsAtOnce`: a huge award once froze the old Python bot
+- `LevelingSettingsRulesTests.GetLevelFromXp_ForAnAbsurdAmount_ReturnsAtOnce`: a huge award once froze the old Python
+  bot
   on every level check.
 - `SettingsModuleBridgeTests`: spec 3.1 section 2.5; `SettingsModule` is the bridge for unported callers.
   `ADefect_BecomesUnavailable_WithTheBridgesMessage`: the old reply helpers show an error's message, and a defect's
@@ -2939,7 +3031,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   mute being listed is in the KI-14 area; a mute past its end is MOD-141; someone who left is MOD-142; paging is
   MOD-143; Set is MOD-73; a role the bot can't give is MOD-75; the bot's Manage Roles is MOD-77 and MOD-88; Create is
   MOD-79 and MOD-80; a channel the bot can't see is MOD-81; a second Create is MOD-83. Refresh's cases (MOD-82, 84 to
-  87) moved to `DiagnosticsFixTests` and the unit tests with spec 3.8b.
+    87) moved to `DiagnosticsFixTests` and the unit tests with spec 3.8b.
 - A long mute list used to be cut off with "too many to list"; it is now paged (MOD-143).
 - A mute role the bot can't give to anyone is refused because it would break every later mute (MOD-75).
 
@@ -3006,8 +3098,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   3.7, UX 6); the refused mute is SPAM-27 to SPAM-29 (KI-55); points per guild are SPAM-32; points forgotten on
   restart are SPAM-33; AntiSpam on with Moderation off is XC-83 and KI-107 (spec 3.7, OQ-3).
 - A pardoned spam mute used to count toward the escalation; since spec 3.7 it doesn't (DD-1, KI-63).
-- A muted member posting in a leaky channel gets no second mute because a second mute would have ended the first
-  (spec 3.7 OQ-1).
+- A muted member posting in a leaky channel gets no second mute because a second mute would have ended the first (spec
+  3.7 OQ-1).
 - Members with Manage Messages and members ranked above the bot are muted like anyone, because Discord only checks
   that the mute role is below the bot.
 - The DM outcome goes in the mod log embed's Notified field, as for `/Mute` (spec 3.7, UX 6).
@@ -3019,8 +3111,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   Manage Channels and the owner are SPAM-12; a Never override is SPAM-18 (channel), SPAM-19 (parent) and XC-96;
   nothing to mute with is SPAM-16 (moderation off) and SPAM-17 (no mute role), KI-107 and spec 3.7 OQ-3; system
   messages are Q14b (defect 15); the delete handoff is Q15 (spec 3.5); Always and Never are SPAM-40, SPAM-41 and
-  SPAM-60; Inherit is SPAM-42; a thread override is M-10 and SPAM-44; the Manage Channels gate is SPAM-48
-  (override), SPAM-65 (view) and XC-63.
+  SPAM-60; Inherit is SPAM-42; a thread override is M-10 and SPAM-44; the Manage Channels gate is SPAM-48 (override),
+  SPAM-65 (view) and XC-63.
 - Before spec 3.7 the filter's System actor couldn't be saved (KI-31), so the "is muted" tests were skipped, and the
   "not filtered" tests asserted no errors because a flagged message logged one. The no-error assertion stays; its
   Shouldly message still mentions KI-31.
@@ -3094,7 +3186,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   on voice and stage channels.
 - The sections are D (Check: gates), E (what the report says) and G (the follow-up after `/Mutes`) of that catalogue.
 - Case map: owner and Manage Guild are DIAG-02; no DM is DIAG-05; a bot without Manage Roles or Manage Channels is
-  DIAG-06, DIAG-07, DIAG-24 and DIAG-25; each guild's report is DIAG-08; reading the cache is DIAG-41; announcement channels and threads, with categories getting only the bot checks, are
+  DIAG-06, DIAG-07, DIAG-24 and DIAG-25; each guild's report is DIAG-08; reading the cache is DIAG-41; announcement
+  channels and threads, with categories getting only the bot checks, are
   DIAG-35; forum and media channels are DIAG-36 (KI-59 for media channels' lock findings); the
   bot's own role and managed roles are DIAG-37 (KI-58); channels @everyone can't see are DIAG-38 (KI-57); the voice
   text chat is DIAG-39 (KI-56); a channel the bot couldn't reply in once locked is DIAG-42; the follow-ups are
@@ -3103,8 +3196,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   progress first (spec 3.8, section 3.7).
 - The mute role sitting above the bot isn't reported when the bot lacks Manage Roles, since Manage Roles comes first.
 - Media channels get no lock findings because `/Lock` refuses them (KI-59).
-- The bot's own role is left out because it often has an allow overwrite such as Send Messages in the mod log
-  (KI-58). A staff role the bot also holds is held by people too, so it is still reported.
+- The bot's own role is left out because it often has an allow overwrite such as Send Messages in the mod log (KI-58). A
+  staff role the bot also holds is held by people too, so it is still reported.
 - A channel @everyone can't see needs no mute overwrite because no muted member can reach it (KI-57).
 - Before the KI-56 fix the mute overwrite on voice channels denied only Connect and Speak; diagnostics flag such an
   overwrite because muted members can type in the channel's text chat.
@@ -3114,7 +3207,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - Covers cases DIAG-51 to DIAG-70 in `docs/testing/04-spamfilter-diagnostics.md`.
 - Case map: one item is DIAG-51; @everyone skipped is DIAG-53; only new items are DIAG-55; the same member twice is
   DIAG-56; an Administrator role is DIAG-57; removing only @everyone is DIAG-60; an empty list is DIAG-62; the gates
-  are DIAG-63 and DIAG-64; a deleted ignored role is DIAG-67 (KI-62); a deleted role that isn't ignored is KI-62; a failed save is DIAG-69 (the generic reply since spec 3.8); per-guild lists are DIAG-70.
+  are DIAG-63 and DIAG-64; a deleted ignored role is DIAG-67 (KI-62); a deleted role that isn't ignored is KI-62; a
+  failed save is DIAG-69 (the generic reply since spec 3.8); per-guild lists are DIAG-70.
 - A deleted role is taken off the ignore list when Discord deletes it because a deleted role can't be picked in
   Remove (KI-62).
 - The ignore list is a settings document (spec 2.5).
@@ -3143,8 +3237,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - Covers MOD-82, MOD-87 and DIAG-80, 82, 86 and 91. `ModerationLeftoverTests` went with Refresh; its case (MOD-87) is
   `Fix_LeavesARoleAllowInPlace_AndListsItByHand`.
 - The bot isn't an Administrator, so the fake Discord's refusals apply; it holds every bit Fix writes unless a test
-  takes one away. The fake's @everyone has no permissions, so a role's allow must include View Channel to count
-  (KI-57).
+  takes one away. The fake's @everyone has no permissions, so a role's allow must include View Channel to count (KI-57).
 
 #### `ModerationCrossCheckTests` (`Grimoire.IntegrationTests/Moderation/ModerationCrossCheckTests.cs`)
 
@@ -3250,8 +3343,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 #### `SettingsCopyTests` (`Grimoire.IntegrationTests/Database/Migrations/SettingsCopyTests.cs`)
 
 - Covers spec 2.2, sections 2.5 and 8, and spec 2.5, section 6.3, for the collections.
-- The large channel id above 2^53 is there because a JavaScript reader would round it; it must be copied exactly
-  (OQ-3). A reward at level 0 becoming level 1 is also OQ-3.
+- The large channel id above 2^53 is there because a JavaScript reader would round it; it must be copied exactly (OQ-3).
+  A reward at level 0 becoming level 1 is also OQ-3.
 - Every legacy mute becoming Active is OQ-2; the outbox's retry columns starting empty is spec 3.4. The overdue mute is
   Active too, and the processor expires it on its first tick. A mute whose sin is missing gets the sentinel values,
   and a guild with no mute role gets none.
@@ -3357,144 +3450,154 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - `ChannelPermissionTests` is section D of `docs/testing/09-cross-cutting.md` (XC-54 to XC-62), plus GEN-143 and
   MOD-64. Its `#general` stands in for the doc's `#spam`. Per-channel permissions on interactions are harness item
   H-13.
-- `ModuleToggleTests` is section E of `09-cross-cutting.md` (XC-74 to XC-91); `SettingsCacheTests` is section F
-  (XC-97 to XC-105; XC-104 and XC-105 are the two direct database edits); `RestartPersistenceTests` is section G.
+- `ModuleToggleTests` is section E of `09-cross-cutting.md` (XC-74 to XC-91); `SettingsCacheTests` is section F (XC-97
+  to XC-105; XC-104 and XC-105 are the two direct database edits); `RestartPersistenceTests` is section G.
 - `PaginationTests`: `/SpamFilter View` pages without buttons since spec 3.7. SIN-13 is
   `SinLogTests.ALongLog_ShowsEveryPage`. `LogMessageViewOverrides_LongList_IsPaged` is 05-logging section
   C.
 - Test case ids per test:
-  - `AlertGapTests`: `ACommandThatFails_RaisesAnUrgentAlert_WithTheCommandAndGuild` ALRT-02;
-    `AMissingUrgentChannel_IsLogged` ALRT-08 (KI-92); `AnUrgentPostThatIsRefused_IsLogged_AndNotAlertedAbout` ALRT-09;
-    `AfterARefusedPost_TheNextRepeatIsPosted` ALRT-09 (KI-91); `AfterARestart_TheCooldownStartsEmpty` ALRT-10;
-    `AFullQueue_DropsNewAlerts_AndKeepsTheQueuedOnes` ALRT-13; `AFullQueue_LogsEachDroppedAlert` ALRT-13 (KI-110);
-    `RepeatsInTwoGuilds_AddToOneRow_AndTheReportShowsBoth` ALRT-21, 22; `ALongReport_SaysHowManyMoreAreInTheFile`
-    ALRT-25; `WithoutAWarningChannel_TheDayIsStillMarkedDone` ALRT-26;
-    `AMissingWarningChannel_KeepsRowsOpen_AndIsRetried` ALRT-27; `AMissingWarningChannel_IsLogged` ALRT-27 (KI-92);
-    `ARefusedWarningChannel_FailsEachTick_AndKeepsRowsOpen` ALRT-28 in part; `AFlushedWarning_SurvivesARestart`
-    ALRT-29; `AnUnflushedWarning_SurvivesACleanRestart` ALRT-30 (KI-94);
-    `AfterTodaysReport_ARestartDoesNotPostASecondOne` ALRT-31 (KI-95).
-  - `AlertTests`: `AnUrgentAlert_IsPostedAtOnce` ALRT-01; `AfterAPostTimesOut_LaterAlertsAreStillProcessed` ALRT-12
-    (I-1); `RepeatsOfTheSameProblem_AreHeldBack_ThenCounted` ALRT-03, ALRT-04 (the cooldown);
-    `DifferentProblems_AreNotHeldBackByEachOther` ALRT-05; `WithoutAnUrgentChannel_NothingIsPosted` ALRT-06;
-    `Warnings_AreFlushed_ThenReportedOnceADay` ALRT-20 to ALRT-23; `ALongReport_AttachesTheFullReportAsAFile`
-    ALRT-25; `TheReport_WaitsForItsTimeOfDay` ALRT-24; `WithoutAWarningChannel_NoReportIsPosted_AndWarningsStayOpen`
-    ALRT-26; `ACommandThatFails_RaisesAnUrgentAlert_EvenWhenTheErrorReplyFails` ALRT-02 (I-8).
-  - `ChannelPermissionTests`: `Warn_WithManageMessagesOnlyInTheChannel_IsAllowed` XC-54 (`/Warn`) and GEN-143's first
-    half; `OutsideTheChannel_DiscordHidesTheCommand_AndTheBotDoesNotCheckAgain` XC-56 and GEN-143's second half;
-    `Warn_InAThreadUnderTheChannel_IsAllowed` XC-57; `PurgeAll_WithManageMessagesOnlyInTheChannel_Runs` XC-54
-    (`/Purge All`) and GEN-143's first half; `LockAndUnlock_WithManageMessagesOnlyInTheChannel_Work` XC-54 (`/Lock`
-    and `/Unlock`); `GuildLevelCommands_IgnoreTheChannelOverwrite` XC-55;
-    `Owner_WithoutRoles_RunsTheChannelCheckedCommands` XC-58; `MissingPermissionAndModuleOff_AreBothShown` XC-59;
-    `BotPermissionDeniedInTheChannel_IsRefusedThere_ButNotElsewhere` XC-60, the channel-level half;
-    `Unlock_WithoutManageRoles_IsRefusedByTheGate` XC-61 and KI-102 (fixed in spec 3.5);
-    `CommandsStatsAndLeaderboard_AreOpenToAnyMember` XC-62; `Warn_ByAMemberWithOnlyManageMessages_IsAllowed` MOD-64;
-    `Spam_ByAMemberWithManageChannelsOnlyInTheChannel_IsStillMuted` SPAM-14.
-  - `CommandChecksTests`: `Owner_IsAllowed_WithoutAnyRole` GEN-01;
-    `Administrator_IsAllowed_WithoutExplicitManageGuild` GEN-02;
-    `MemberWithoutManageGuild_GetsAnEphemeralPermissionError` GEN-03 and GEN-04;
-    `ManageGuildRole_Allows_AndRemovingItDeniesAgain` GEN-05 and GEN-06; `NoCommand_IsAvailableInDirectMessages`
-    GEN-07; `CommandInADisabledModule_GetsTheModuleDisabledError` GEN-10 (moderation), GEN-11 (leveling), GEN-12
-    (commands), GEN-13 (message log), GEN-14 (user log); `EnablingAModule_UnblocksItsCommandsImmediately` GEN-10,
-    GEN-15 and XC-90; `ModulesCommands_WorkWithEveryModuleDisabled` GEN-17, GEN-86 and XC-86.
-  - `CommandMatrixTests`: `EachCommand_IsRegisteredForTheExpectedMembers` and `EveryRegisteredCommand_IsInTheTable`
-    XC-50 and the section D registration table; `EachModuleGatedCommand_RefusesWithItsModuleOff` XC-70, GEN-11
-    (level), GEN-12 (commands stats), GEN-13 (log message view).
-  - `GatewayAndIssueTests`: `AnIssue_PostsOncePerDay_AndCountsRepeats` ALRT-40 to ALRT-42;
-    `DifferentIssues_AreThrottledSeparately` ALRT-43; `AReconnectRequest_IsResumed_AndCommandsStillWork` ALRT-66;
-    `AResumeAfterDowntime_IsRecordedAsAWarning` ALRT-63; `TheWatchdog_AlertsAfterTwoMinutesDown` ALRT-61 (the
-    watchdog part); `ADroppedConnection_IsNoticed` ALRT-61 (the detection).
-  - `GeneralLeftoverTests`: `Level_ByAModerator_OutsideTheUserCommandChannel_IsPublic` GEN-57;
-    `PurgeAll_DeletesPinnedMessagesToo` GEN-144; `GeneralSettingsAndModules_SurviveARestart` GEN-170;
-    `AModuleStateEditedInTheDatabase_IsStaleUntilARestart` GEN-171; `AfterTheBotLeavesAndRejoins_ModulesViewStillWorks`
-    GEN-172; `TwoModuleSetsAtOnce_BothComplete_AndTheNewestWriteWins` GEN-173.
-  - `GeneralSettingsCommandsTests`: `View_OnAFreshGuild_ShowsNoneForBoth_Ephemerally` GEN-20;
-    `View_ShowsConfiguredChannelsAsMentions` GEN-21; `View_WithADeletedChannel_ShowsItsMentionWithoutFailing` GEN-23;
-    `ModLogChannel_SelectChannel_SetsItAndAnnouncesIt` GEN-30; `ModLogChannel_CurrentChannel_UsesTheChannelTheCommandRanIn`
-    GEN-31 and GEN-39; `ModLogChannel_Changing_AnnouncesInTheNewChannel` GEN-33;
-    `ModLogChannel_Off_ClearsTheSetting_IgnoresAnyChannel_AndPostsNothing` GEN-32, GEN-34 and GEN-38;
-    `ModLogChannel_WhereTheBotCannotSend_IsRefused_AndChangesNothing` GEN-35; `SelectChannelWithoutAChannel_IsRejected`
-    GEN-37 and GEN-54; `SelectChannelWithoutAChannel_ErrorIsEphemeral` GEN-37;
-    `ChangingASetting_WithoutManageGuild_IsDenied` GEN-40 and GEN-60; `UserCommands_SelectChannel_SetsItAndLogsIt`
-    GEN-50; `UserCommands_CurrentChannel_UsesTheChannelTheCommandRanIn` GEN-51; `UserCommands_Off_ClearsItAndLogsIt`
-    GEN-52; `UserCommands_AcceptsAChannelTheBotCannotSendIn` GEN-53 (area 01 code observation 3);
-    `UserCommands_WithNoModLog_WorksQuietly` GEN-55.
-  - `GuildIssueThrottleTests`: `RepeatsTheSameDay_AreNotPosted_ButAreCounted` ALRT-41;
-    `TheSameProblemInAnotherGuild_IsPostedThereToo` ALRT-44;
-    `WithoutAModLog_NothingIsPosted_ButTheProblemIsLoggedAndCounted` ALRT-46;
-    `AProblemWithNowhereToGo_IsShownOnceAModLogIsSet` ALRT-46, 47 (KI-96); `ADeletedModLog_IsOnlyInTheDailyReport`
-    ALRT-51.
-  - `GuildSyncAndInviteTests`: `Startup_StoresEveryMembersUsernameNicknameAndAvatar` GLD-01;
-    `WithoutManageServer_StartupStillSyncs_AndJoinsAreLoggedWithNoInvite` GLD-05, GLD-46 (I-2);
-    `AnInviteDeleted_WithoutViewAuditLog_IsReportedToTheGuild_NotRaisedAsAnError` GLD-48, ALRT-40 (the invite
-    trigger) (I-10); `AJoin_WithAnInviteThatHasNoInviter_ShowsItsCreatorAsUnknown` GLD-44;
-    `Restarting_DoesNotDuplicateHistory` GLD-02, XC-11; `AJoin_ShowsTheInviteThatWasUsed` GLD-40;
-    `AJoin_WithASingleUseInvite_ShowsIt` and `AJoin_WithASingleUseInvite_CountsTheUse` GLD-41, LOG-141;
-    `ConsecutiveJoins_AreMatchedToTheirOwnInvites` GLD-43; `ARejoin_DoesNotCauseAFalseAvatarChange` GLD-61, LOG-172;
-    `ANewMember_GetsHistoryWhenTheyJoin` GLD-60.
-  - `GuildSyncGapTests`: each test's name starts with its GLD case. Known issues: GLD-04 is KI-97, GLD-07 KI-89,
-    GLD-21 KI-100, GLD-23 KI-90, GLD-49 KI-98.
-  - `ModuleCommandsTests`: `View_ListsEachToggleableModuleWithItsState` GEN-70 and GEN-73;
-    `Set_TogglesTheModule_RecordsWhoDidIt_AndLogsIt` GEN-80, GEN-81 and GEN-89;
-    `Set_ToTheCurrentState_RepliesAndLogsAgain` GEN-82; `View_RightAfterSet_ShowsTheNewState` GEN-83 and XC-90;
-    `Set_WithNoModLogChannel_WorksQuietly` GEN-84; `Set_ByAModeratorWithoutManageGuild_IsDenied_AndChangesNothing`
-    GEN-87; `DisabledMessageLog_SavesNoMessages_AndEnablingItStartsSaving` GEN-88, LOG-64 and XC-77.
-  - `ModuleToggleTests`: `LevelingOff_EarnsNoXp_AndUserInfoHasNoLevelFields` XC-74;
-    `DisablingLeveling_AfterItWasRead_StopsXpAtOnce` XC-91;
-    `UserLogOff_StoresAndLogsNoNicknameChange_AndTheNextLogShowsTheOlderValue` XC-75 and XC-76;
-    `MessageLogOff_ADeleteOfASavedMessage_IsNotRecorded` XC-78; `ModerationOff_ClientBanAndUnban_LeaveNoSinAndNoLog`
-    XC-79; `ModerationOff_MutesAndLocksStillExpire` XC-82; `CommandsOff_NeitherTheTextTriggerNorTheSlashCommandAnswers`
-    XC-85; `EveryModuleOff_ModulesSet_IsStillLogged` XC-87; `NewGuild_HasNoModuleRows_AndEveryModuleIsOff` XC-88.
-  - `MultiGuildTests`: `BothGuildsMembers_AreSyncedAtStartup` XC-09; `ModuleSettings_AreSeparate` XC-107;
-    `ABanInB_OnlyAffectsB` and `AMuteInB_OnlyAffectsB` MOD-196; `AMuteInB_DoesNotUseAsMuteRole` MOD-111;
-    `MutesViewInB_ShowsBsOwnSetting` MOD-89; `ALockInA_LeavesBAlone` MOD-176.
-  - `PaginationTests`: `IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd` LVL-130; `Buttons_WorkForTheInvokerOnly`
-    SPAM-64, MOD-143; `SpamFilterView_With150Overrides_IsPaged` SPAM-64; `MutesView_EphemeralList_PagesForTheInvoker`
-    MOD-143; `RewardsView_SecondPage_ShowsTheNextRewardWhole` LVL-113; `CommandsHistory_ThirtyLongVersions_ShowsEveryPage`
-    CC-43 (KI-113).
-  - `PersistenceTests`: `ChangingTheXpAmount_AppliesToTheNextMessage` XC-92; `AddingAReward_ShowsInTheNextLevelCheck`
-    XC-93; `IgnoringAMember_AppliesToTheirNextMessage` XC-94; `ANeverOverride_AppliesToTheNextMessage` XC-95;
-    `Settings_SurviveARestart` XC-110.
-  - `PluralKitAcrossFeaturesTests`: `WithoutAnApiEndpoint_AQuickDelete_IsStillLogged` XC-07;
-    `DeletingAnOldProxy_UsesTheStoredLink_WithoutALookup` XC-32; `FiveQuickProxies_AreAllLinked_AndNoneLoggedAsDeleted`
-    XC-37 and KI-111 (the queueing is SH-2); `InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked` XC-39;
-    `ProxiedMessages_EarnXpOnlyForTheMember_OncePerTimeout` XC-40, XC-41 and LVL-20;
-    `LevellingUpThroughProxies_RewardsTheMember` XC-42; `SpamThroughProxies_MutesTheMember_AndLeavesTheProxies` XC-43
-    and SPAM-31; `AProxiedTrigger_RunsOnlyFromTheOriginal` XC-44 and CC-125; `InALockedThread_TheOriginalIsDeleted`
-    XC-46; `InALockedThread_TheProxyIsDeletedToo` XC-46 and KI-112; `PurgeUser_OnTheMember_LeavesTheProxies` XC-47
-    and GEN-155.
-  - `PurgeCommandsTests`: `All_DeletesTheNewestMessagesInOneBulkDelete` GEN-130; `All_WithCountOne_UsesTheSingleDelete`
-    GEN-131; `All_DeletesAtMostWhatExists` GEN-132 to GEN-134; `All_WithExactlyOneHundred_UsesOneBulkDelete` GEN-137;
-    `All_WithMoreThanOneHundred_DeletesThemAll` GEN-135 and GEN-136; `All_LeavesMessagesOlderThanFourteenDays`
-    GEN-138; `All_WhenTheBotLacksManageMessages_IsRefused` GEN-140; `Purge_IsRegisteredForManageMessagesOnly` GEN-142
-    and GEN-156; `All_WorksInsideAThread` GEN-145; `All_IsLoggedToTheModLog` GEN-147;
-    `User_DeletesOnlyTheTargetsNewestMessages` GEN-150; `User_DeletesAtMostTheTargetsMessages` GEN-151, GEN-152 and
-    GEN-157; `User_MatchesAuthorsWhoAreNotOrdinaryMembers` GEN-153 and GEN-154;
-    `User_LeavesTheTargetsMessagesOlderThanFourteenDays` GEN-158.
-  - `RestartPersistenceTests`: `ModuleStates_SurviveARestart` XC-111; `ThreadLock_SurvivesARestart` XC-115;
-    `Mute_SurvivesARestart_AndIsGivenBackOnRejoin` XC-116; `XpTimeout_SurvivesARestart` XC-117;
-    `SpamMuteLength_CountsMutesFromBeforeARestart` XC-118; `CustomCommand_SurvivesARestart` XC-121.
-  - `SettingLookupFailureTests`: the class covers I-5 and X-5; the unported-gate test is KI-105;
-    `AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue` SET-10.
-  - `SettingSaveFailureTests`: the class covers I-4; `SpamFilterOverride_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog`
-    SPAM-51 (spec 3.7).
-  - `SettingsCacheTests`: `MovingTheDeleteLog_AppliesToTheNextDelete` XC-97;
-    `ChangingTheMuteRole_AppliesToTheNextMuteAndSpamMute` XC-98; `AnExpiredThreadLock_StopsDeletingPostsAtOnce`
-    XC-100 (spec 3.5, section 3.6); `ShorteningAutoPardon_HidesOlderSinsInTheNextSinLog` XC-101;
-    `MovingTheUserCommandChannel_AppliesToTheNextLevel` XC-102; `ADirectDatabaseEdit_IsStaleUntilARestart` XC-104;
-    `SettingTheValueTheDatabaseHolds_ClearsAStaleCache` XC-105.
-  - `StartupMigrationTests`: `OnAnEmptyDatabase_AllMigrationsAreApplied_AndTheBotWorks` XC-20;
-    `OnADatabaseOneMigrationBehind_TheLastMigrationIsApplied` XC-21; `OnAnUpToDateDatabase_NothingIsMigrated` XC-01.
-  - `StartupOrderTests`: `TheWarningServices_StartAfterMigrations` XC-28.
-  - `UserInfoCommandTests`: `WithEverySectionEnabled_ShowsEveryField` GEN-100; `ForAMember_ShowsTheirJoinDate` GEN-100,
-    GEN-114, GEN-115 and GEN-117; `UsernamesAndNicknames_ShowTheNewestThree` GEN-101 and GEN-121;
-    `ForAUserWithNoHistory_ShowsUnknownsAndZeros` GEN-113 and GEN-118; `Level_CountsOnlyThisGuildsXp` GEN-102 and
-    GEN-103; `CanGainXp_IsNoForAnIgnoredMember_AndYesOtherwise` GEN-104 for an ignored member;
-    `CanGainXp_IsNoForAMemberWithAnIgnoredRole` GEN-104 for an ignored role;
-    `EarnedRewards_ListsOnlyRewardsAtOrBelowTheMembersLevel` GEN-105 and GEN-106;
-    `SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow` GEN-107 and GEN-108;
-    `EachSection_AppearsOnlyWithItsModule` GEN-109 to GEN-111; `UserLogSection_AppearsWithItsModule` GEN-109;
-    `WithEverySectionDisabled_ShowsOnlyTheJoinDate` GEN-112; `ForTheBot_Works` GEN-116; `WithoutManageMessages_IsDenied`
-    GEN-08 and GEN-120.
+    - `AlertGapTests`: `ACommandThatFails_RaisesAnUrgentAlert_WithTheCommandAndGuild` ALRT-02;
+      `AMissingUrgentChannel_IsLogged` ALRT-08 (KI-92); `AnUrgentPostThatIsRefused_IsLogged_AndNotAlertedAbout` ALRT-09;
+      `AfterARefusedPost_TheNextRepeatIsPosted` ALRT-09 (KI-91); `AfterARestart_TheCooldownStartsEmpty` ALRT-10;
+      `AFullQueue_DropsNewAlerts_AndKeepsTheQueuedOnes` ALRT-13; `AFullQueue_LogsEachDroppedAlert` ALRT-13 (KI-110);
+      `RepeatsInTwoGuilds_AddToOneRow_AndTheReportShowsBoth` ALRT-21, 22; `ALongReport_SaysHowManyMoreAreInTheFile`
+      ALRT-25; `WithoutAWarningChannel_TheDayIsStillMarkedDone` ALRT-26;
+      `AMissingWarningChannel_KeepsRowsOpen_AndIsRetried` ALRT-27; `AMissingWarningChannel_IsLogged` ALRT-27 (KI-92);
+      `ARefusedWarningChannel_FailsEachTick_AndKeepsRowsOpen` ALRT-28 in part; `AFlushedWarning_SurvivesARestart`
+      ALRT-29; `AnUnflushedWarning_SurvivesACleanRestart` ALRT-30 (KI-94);
+      `AfterTodaysReport_ARestartDoesNotPostASecondOne` ALRT-31 (KI-95).
+    - `AlertTests`: `AnUrgentAlert_IsPostedAtOnce` ALRT-01; `AfterAPostTimesOut_LaterAlertsAreStillProcessed` ALRT-12
+      (I-1); `RepeatsOfTheSameProblem_AreHeldBack_ThenCounted` ALRT-03, ALRT-04 (the cooldown);
+      `DifferentProblems_AreNotHeldBackByEachOther` ALRT-05; `WithoutAnUrgentChannel_NothingIsPosted` ALRT-06;
+      `Warnings_AreFlushed_ThenReportedOnceADay` ALRT-20 to ALRT-23; `ALongReport_AttachesTheFullReportAsAFile`
+      ALRT-25; `TheReport_WaitsForItsTimeOfDay` ALRT-24; `WithoutAWarningChannel_NoReportIsPosted_AndWarningsStayOpen`
+      ALRT-26; `ACommandThatFails_RaisesAnUrgentAlert_EvenWhenTheErrorReplyFails` ALRT-02 (I-8).
+    - `ChannelPermissionTests`: `Warn_WithManageMessagesOnlyInTheChannel_IsAllowed` XC-54 (`/Warn`) and GEN-143's first
+      half; `OutsideTheChannel_DiscordHidesTheCommand_AndTheBotDoesNotCheckAgain` XC-56 and GEN-143's second half;
+      `Warn_InAThreadUnderTheChannel_IsAllowed` XC-57; `PurgeAll_WithManageMessagesOnlyInTheChannel_Runs` XC-54
+      (`/Purge All`) and GEN-143's first half; `LockAndUnlock_WithManageMessagesOnlyInTheChannel_Work` XC-54 (`/Lock`
+      and `/Unlock`); `GuildLevelCommands_IgnoreTheChannelOverwrite` XC-55;
+      `Owner_WithoutRoles_RunsTheChannelCheckedCommands` XC-58; `MissingPermissionAndModuleOff_AreBothShown` XC-59;
+      `BotPermissionDeniedInTheChannel_IsRefusedThere_ButNotElsewhere` XC-60, the channel-level half;
+      `Unlock_WithoutManageRoles_IsRefusedByTheGate` XC-61 and KI-102 (fixed in spec 3.5);
+      `CommandsStatsAndLeaderboard_AreOpenToAnyMember` XC-62; `Warn_ByAMemberWithOnlyManageMessages_IsAllowed` MOD-64;
+      `Spam_ByAMemberWithManageChannelsOnlyInTheChannel_IsStillMuted` SPAM-14.
+    - `CommandChecksTests`: `Owner_IsAllowed_WithoutAnyRole` GEN-01;
+      `Administrator_IsAllowed_WithoutExplicitManageGuild` GEN-02;
+      `MemberWithoutManageGuild_GetsAnEphemeralPermissionError` GEN-03 and GEN-04;
+      `ManageGuildRole_Allows_AndRemovingItDeniesAgain` GEN-05 and GEN-06; `NoCommand_IsAvailableInDirectMessages`
+      GEN-07; `CommandInADisabledModule_GetsTheModuleDisabledError` GEN-10 (moderation), GEN-11 (leveling), GEN-12
+      (commands), GEN-13 (message log), GEN-14 (user log); `EnablingAModule_UnblocksItsCommandsImmediately` GEN-10,
+      GEN-15 and XC-90; `ModulesCommands_WorkWithEveryModuleDisabled` GEN-17, GEN-86 and XC-86.
+    - `CommandMatrixTests`: `EachCommand_IsRegisteredForTheExpectedMembers` and `EveryRegisteredCommand_IsInTheTable`
+      XC-50 and the section D registration table; `EachModuleGatedCommand_RefusesWithItsModuleOff` XC-70, GEN-11
+      (level), GEN-12 (commands stats), GEN-13 (log message view).
+    - `GatewayAndIssueTests`: `AnIssue_PostsOncePerDay_AndCountsRepeats` ALRT-40 to ALRT-42;
+      `DifferentIssues_AreThrottledSeparately` ALRT-43; `AReconnectRequest_IsResumed_AndCommandsStillWork` ALRT-66;
+      `AResumeAfterDowntime_IsRecordedAsAWarning` ALRT-63; `TheWatchdog_AlertsAfterTwoMinutesDown` ALRT-61 (the
+      watchdog part); `ADroppedConnection_IsNoticed` ALRT-61 (the detection).
+    - `GeneralLeftoverTests`: `Level_ByAModerator_OutsideTheUserCommandChannel_IsPublic` GEN-57;
+      `PurgeAll_DeletesPinnedMessagesToo` GEN-144; `GeneralSettingsAndModules_SurviveARestart` GEN-170;
+      `AModuleStateEditedInTheDatabase_IsStaleUntilARestart` GEN-171;
+      `AfterTheBotLeavesAndRejoins_ModulesViewStillWorks`
+      GEN-172; `TwoModuleSetsAtOnce_BothComplete_AndTheNewestWriteWins` GEN-173.
+    - `GeneralSettingsCommandsTests`: `View_OnAFreshGuild_ShowsNoneForBoth_Ephemerally` GEN-20;
+      `View_ShowsConfiguredChannelsAsMentions` GEN-21; `View_WithADeletedChannel_ShowsItsMentionWithoutFailing` GEN-23;
+      `ModLogChannel_SelectChannel_SetsItAndAnnouncesIt` GEN-30;
+      `ModLogChannel_CurrentChannel_UsesTheChannelTheCommandRanIn`
+      GEN-31 and GEN-39; `ModLogChannel_Changing_AnnouncesInTheNewChannel` GEN-33;
+      `ModLogChannel_Off_ClearsTheSetting_IgnoresAnyChannel_AndPostsNothing` GEN-32, GEN-34 and GEN-38;
+      `ModLogChannel_WhereTheBotCannotSend_IsRefused_AndChangesNothing` GEN-35;
+      `SelectChannelWithoutAChannel_IsRejected`
+      GEN-37 and GEN-54; `SelectChannelWithoutAChannel_ErrorIsEphemeral` GEN-37;
+      `ChangingASetting_WithoutManageGuild_IsDenied` GEN-40 and GEN-60; `UserCommands_SelectChannel_SetsItAndLogsIt`
+      GEN-50; `UserCommands_CurrentChannel_UsesTheChannelTheCommandRanIn` GEN-51; `UserCommands_Off_ClearsItAndLogsIt`
+      GEN-52; `UserCommands_AcceptsAChannelTheBotCannotSendIn` GEN-53 (area 01 code observation 3);
+      `UserCommands_WithNoModLog_WorksQuietly` GEN-55.
+    - `GuildIssueThrottleTests`: `RepeatsTheSameDay_AreNotPosted_ButAreCounted` ALRT-41;
+      `TheSameProblemInAnotherGuild_IsPostedThereToo` ALRT-44;
+      `WithoutAModLog_NothingIsPosted_ButTheProblemIsLoggedAndCounted` ALRT-46;
+      `AProblemWithNowhereToGo_IsShownOnceAModLogIsSet` ALRT-46, 47 (KI-96); `ADeletedModLog_IsOnlyInTheDailyReport`
+      ALRT-51.
+    - `GuildSyncAndInviteTests`: `Startup_StoresEveryMembersUsernameNicknameAndAvatar` GLD-01;
+      `WithoutManageServer_StartupStillSyncs_AndJoinsAreLoggedWithNoInvite` GLD-05, GLD-46 (I-2);
+      `AnInviteDeleted_WithoutViewAuditLog_IsReportedToTheGuild_NotRaisedAsAnError` GLD-48, ALRT-40 (the invite
+      trigger) (I-10); `AJoin_WithAnInviteThatHasNoInviter_ShowsItsCreatorAsUnknown` GLD-44;
+      `Restarting_DoesNotDuplicateHistory` GLD-02, XC-11; `AJoin_ShowsTheInviteThatWasUsed` GLD-40;
+      `AJoin_WithASingleUseInvite_ShowsIt` and `AJoin_WithASingleUseInvite_CountsTheUse` GLD-41, LOG-141;
+      `ConsecutiveJoins_AreMatchedToTheirOwnInvites` GLD-43; `ARejoin_DoesNotCauseAFalseAvatarChange` GLD-61, LOG-172;
+      `ANewMember_GetsHistoryWhenTheyJoin` GLD-60.
+    - `GuildSyncGapTests`: each test's name starts with its GLD case. Known issues: GLD-04 is KI-97, GLD-07 KI-89,
+      GLD-21 KI-100, GLD-23 KI-90, GLD-49 KI-98.
+    - `ModuleCommandsTests`: `View_ListsEachToggleableModuleWithItsState` GEN-70 and GEN-73;
+      `Set_TogglesTheModule_RecordsWhoDidIt_AndLogsIt` GEN-80, GEN-81 and GEN-89;
+      `Set_ToTheCurrentState_RepliesAndLogsAgain` GEN-82; `View_RightAfterSet_ShowsTheNewState` GEN-83 and XC-90;
+      `Set_WithNoModLogChannel_WorksQuietly` GEN-84; `Set_ByAModeratorWithoutManageGuild_IsDenied_AndChangesNothing`
+      GEN-87; `DisabledMessageLog_SavesNoMessages_AndEnablingItStartsSaving` GEN-88, LOG-64 and XC-77.
+    - `ModuleToggleTests`: `LevelingOff_EarnsNoXp_AndUserInfoHasNoLevelFields` XC-74;
+      `DisablingLeveling_AfterItWasRead_StopsXpAtOnce` XC-91;
+      `UserLogOff_StoresAndLogsNoNicknameChange_AndTheNextLogShowsTheOlderValue` XC-75 and XC-76;
+      `MessageLogOff_ADeleteOfASavedMessage_IsNotRecorded` XC-78; `ModerationOff_ClientBanAndUnban_LeaveNoSinAndNoLog`
+      XC-79; `ModerationOff_MutesAndLocksStillExpire` XC-82;
+      `CommandsOff_NeitherTheTextTriggerNorTheSlashCommandAnswers`
+      XC-85; `EveryModuleOff_ModulesSet_IsStillLogged` XC-87; `NewGuild_HasNoModuleRows_AndEveryModuleIsOff` XC-88.
+    - `MultiGuildTests`: `BothGuildsMembers_AreSyncedAtStartup` XC-09; `ModuleSettings_AreSeparate` XC-107;
+      `ABanInB_OnlyAffectsB` and `AMuteInB_OnlyAffectsB` MOD-196; `AMuteInB_DoesNotUseAsMuteRole` MOD-111;
+      `MutesViewInB_ShowsBsOwnSetting` MOD-89; `ALockInA_LeavesBAlone` MOD-176.
+    - `PaginationTests`: `IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd` LVL-130; `Buttons_WorkForTheInvokerOnly`
+      SPAM-64, MOD-143; `SpamFilterView_With150Overrides_IsPaged` SPAM-64; `MutesView_EphemeralList_PagesForTheInvoker`
+      MOD-143; `RewardsView_SecondPage_ShowsTheNextRewardWhole` LVL-113;
+      `CommandsHistory_ThirtyLongVersions_ShowsEveryPage`
+      CC-43 (KI-113).
+    - `PersistenceTests`: `ChangingTheXpAmount_AppliesToTheNextMessage` XC-92; `AddingAReward_ShowsInTheNextLevelCheck`
+      XC-93; `IgnoringAMember_AppliesToTheirNextMessage` XC-94; `ANeverOverride_AppliesToTheNextMessage` XC-95;
+      `Settings_SurviveARestart` XC-110.
+    - `PluralKitAcrossFeaturesTests`: `WithoutAnApiEndpoint_AQuickDelete_IsStillLogged` XC-07;
+      `DeletingAnOldProxy_UsesTheStoredLink_WithoutALookup` XC-32;
+      `FiveQuickProxies_AreAllLinked_AndNoneLoggedAsDeleted`
+      XC-37 and KI-111 (the queueing is SH-2); `InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked` XC-39;
+      `ProxiedMessages_EarnXpOnlyForTheMember_OncePerTimeout` XC-40, XC-41 and LVL-20;
+      `LevellingUpThroughProxies_RewardsTheMember` XC-42; `SpamThroughProxies_MutesTheMember_AndLeavesTheProxies` XC-43
+      and SPAM-31; `AProxiedTrigger_RunsOnlyFromTheOriginal` XC-44 and CC-125; `InALockedThread_TheOriginalIsDeleted`
+      XC-46; `InALockedThread_TheProxyIsDeletedToo` XC-46 and KI-112; `PurgeUser_OnTheMember_LeavesTheProxies` XC-47
+      and GEN-155.
+    - `PurgeCommandsTests`: `All_DeletesTheNewestMessagesInOneBulkDelete` GEN-130;
+      `All_WithCountOne_UsesTheSingleDelete`
+      GEN-131; `All_DeletesAtMostWhatExists` GEN-132 to GEN-134; `All_WithExactlyOneHundred_UsesOneBulkDelete` GEN-137;
+      `All_WithMoreThanOneHundred_DeletesThemAll` GEN-135 and GEN-136; `All_LeavesMessagesOlderThanFourteenDays`
+      GEN-138; `All_WhenTheBotLacksManageMessages_IsRefused` GEN-140; `Purge_IsRegisteredForManageMessagesOnly` GEN-142
+      and GEN-156; `All_WorksInsideAThread` GEN-145; `All_IsLoggedToTheModLog` GEN-147;
+      `User_DeletesOnlyTheTargetsNewestMessages` GEN-150; `User_DeletesAtMostTheTargetsMessages` GEN-151, GEN-152 and
+      GEN-157; `User_MatchesAuthorsWhoAreNotOrdinaryMembers` GEN-153 and GEN-154;
+      `User_LeavesTheTargetsMessagesOlderThanFourteenDays` GEN-158.
+    - `RestartPersistenceTests`: `ModuleStates_SurviveARestart` XC-111; `ThreadLock_SurvivesARestart` XC-115;
+      `Mute_SurvivesARestart_AndIsGivenBackOnRejoin` XC-116; `XpTimeout_SurvivesARestart` XC-117;
+      `SpamMuteLength_CountsMutesFromBeforeARestart` XC-118; `CustomCommand_SurvivesARestart` XC-121.
+    - `SettingLookupFailureTests`: the class covers I-5 and X-5; the unported-gate test is KI-105;
+      `AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue` SET-10.
+    - `SettingSaveFailureTests`: the class covers I-4;
+      `SpamFilterOverride_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog`
+      SPAM-51 (spec 3.7).
+    - `SettingsCacheTests`: `MovingTheDeleteLog_AppliesToTheNextDelete` XC-97;
+      `ChangingTheMuteRole_AppliesToTheNextMuteAndSpamMute` XC-98; `AnExpiredThreadLock_StopsDeletingPostsAtOnce`
+      XC-100 (spec 3.5, section 3.6); `ShorteningAutoPardon_HidesOlderSinsInTheNextSinLog` XC-101;
+      `MovingTheUserCommandChannel_AppliesToTheNextLevel` XC-102; `ADirectDatabaseEdit_IsStaleUntilARestart` XC-104;
+      `SettingTheValueTheDatabaseHolds_ClearsAStaleCache` XC-105.
+    - `StartupMigrationTests`: `OnAnEmptyDatabase_AllMigrationsAreApplied_AndTheBotWorks` XC-20;
+      `OnADatabaseOneMigrationBehind_TheLastMigrationIsApplied` XC-21; `OnAnUpToDateDatabase_NothingIsMigrated` XC-01.
+    - `StartupOrderTests`: `TheWarningServices_StartAfterMigrations` XC-28.
+    - `UserInfoCommandTests`: `WithEverySectionEnabled_ShowsEveryField` GEN-100; `ForAMember_ShowsTheirJoinDate`
+      GEN-100,
+      GEN-114, GEN-115 and GEN-117; `UsernamesAndNicknames_ShowTheNewestThree` GEN-101 and GEN-121;
+      `ForAUserWithNoHistory_ShowsUnknownsAndZeros` GEN-113 and GEN-118; `Level_CountsOnlyThisGuildsXp` GEN-102 and
+      GEN-103; `CanGainXp_IsNoForAnIgnoredMember_AndYesOtherwise` GEN-104 for an ignored member;
+      `CanGainXp_IsNoForAMemberWithAnIgnoredRole` GEN-104 for an ignored role;
+      `EarnedRewards_ListsOnlyRewardsAtOrBelowTheMembersLevel` GEN-105 and GEN-106;
+      `SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow` GEN-107 and GEN-108;
+      `EachSection_AppearsOnlyWithItsModule` GEN-109 to GEN-111; `UserLogSection_AppearsWithItsModule` GEN-109;
+      `WithEverySectionDisabled_ShowsOnlyTheJoinDate` GEN-112; `ForTheBot_Works` GEN-116;
+      `WithoutManageMessages_IsDenied`
+      GEN-08 and GEN-120.
 
 #### Alerts (`Grimoire.IntegrationTests/Shared/AlertTests.cs`, `AlertGapTests.cs`)
 
@@ -3678,7 +3781,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 #### `GrimoireCoreFactory` (`Grimoire.IntegrationTests/GrimoireCoreFactory.cs`)
 
-- `GrimoireCoreFactory.DataSource` is one pool for every test bot on the fixture's database. Before the bot built its own data
+- `GrimoireCoreFactory.DataSource` is one pool for every test bot on the fixture's database. Before the bot built its
+  own data
   source (spec 1.3), every host shared Npgsql's process-wide pool for the connection string. A fresh pool per host
   makes each bot's startup open cold connections, which shifts its background timing.
 - `GrimoireCoreFactory.InitializeAsync` gets its database from `TestPostgres`, a copy of the template that has both
@@ -3766,7 +3870,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   registrations against a fake.
 - Unregistered commands are added to the `CommandsExtension` before the client starts, because commands are built from
   the extension's list when the client starts; they join the real ones.
-- `GrimoireTestBot.WaitUntilReadyAsync` waits for DSharpPlus's log line about the slash command mapping, because that line is the only signal that
+- `GrimoireTestBot.WaitUntilReadyAsync` waits for DSharpPlus's log line about the slash command mapping, because that
+  line is the only signal that
   comes after the mapping is built.
 - It also waits until every cached channel's `Guild` answers. Right after `GUILD_CREATE` a cached channel can lack its
   client, and `DiscordChannel.Guild` throws (DSP-4). With the collections running side by side, several bots start
@@ -3788,13 +3893,15 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   inside a command that keeps running, such as a paginator waiting for clicks. `PaginationTests` keeps a window for
   clicks on an open paginator.
 - `GrimoireTestBot.SeedActiveMuteAsync` replaces the `SettingsModule.AddMute` bridge
-  removed in spec 3.7. `GrimoireTestBot.MuteInForceAsync` uses the spec 3.4 production statement. `GrimoireTestBot.LockThreadAsync` records
+  removed in spec 3.7. `GrimoireTestBot.MuteInForceAsync` uses the spec 3.4 production statement.
+  `GrimoireTestBot.LockThreadAsync` records
   through `/Lock`'s production record (spec 3.5).
 - `GrimoireTestBot.SendMessage` mints message ids from the current time because the bot dates a message by its
   snowflake, and the log cleanup purges messages by that date.
 - `GrimoireTestBot.SendSystemMessage` covers spec 3.7, Q14b: system messages
   carry the member as author.
-- `GrimoireTestBot.SendMessageMentioning` fills the `mentions` array because DSharpPlus reads user mentions from that array, not from the
+- `GrimoireTestBot.SendMessageMentioning` fills the `mentions` array because DSharpPlus reads user mentions from that
+  array, not from the
   content.
 - A message from a webhook author (such as a PluralKit proxy) is sent with no `member`: webhook authors aren't
   members, so Discord sends none.
@@ -3805,7 +3912,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - The interaction's `resolved.channels` collection is always sent, because DSharpPlus reads resolved channels without
   a null check.
 - `GrimoireTestBot.ResponseMessageOf`, `ClickButton` and `ChooseInSelect` are harness item H-11.
-- `FakeReply.WaitForAsync` waits for either an original-response edit or a follow-up after a deferral: an error replaces the
+- `FakeReply.WaitForAsync` waits for either an original-response edit or a follow-up after a deferral: an error replaces
+  the
   deferred response with an ephemeral follow-up, which has its own visibility.
 - Two XML docs were misplaced: the `_scheduledServices` summary sat on `SecondGuildIdOffset`, and the
   `MemberJoins` summary sat on `MemberJoinsWithInvite`. Both now sit on their members.
@@ -3879,7 +3987,8 @@ from the branch review (`docs/review/review-decisions.md`).
 - Cases: `SlashCommand_RepliesWithTheContent_AndRecordsTheUse` CC-85;
   `SlashCommand_FillsMentionAndMessage_AndLeavesEveryoneAsTyped` CC-88; `SlashCommand_AnEmbedCommand_RepliesWithAnEmbed`
   CC-86; `SlashCommand_Restricted_OnlyRunsForItsRoles` CC-92; `SlashCommand_ThatDoesNotExist_DeletesTheResponse` CC-93;
-  `TextTrigger_PostsTheContent_AndRecordsTheUse` CC-110; `TextTrigger_FillsMentionFromTheFirstWord_AndMessageFromTheRest`
+  `TextTrigger_PostsTheContent_AndRecordsTheUse` CC-110;
+  `TextTrigger_FillsMentionFromTheFirstWord_AndMessageFromTheRest`
   CC-111; `TextTrigger_WithoutAMention_KeepsTheWholeMessage` CC-112 (C-8); `ALegacyCommandWithABlankColour_StillRuns`
   CC-115 (D-1); `TextTriggers_ThatShouldNotRun_PostNothing` CC-116; `TextTrigger_WhereTheBotCannotPost_IsReported`
   CC-117; `TextTrigger_ThatRendersEmpty_PostsNothing_AndRecordsNoUse` CC-118 (C-1, C-7);
@@ -4078,9 +4187,11 @@ decisions X-1 to X-12 and P-2 come from the branch review (`docs/review/review-d
 
 - Backlog A-46: reward cases of `06-leveling.md` section B beyond `GainXpTests`, plus `@everyone` as a reward (KI-75)
   and the `/Rewards Add` checks LVL-106 and LVL-107.
-- Cases: `TwoRewardsReachedAtOnce_AreBothGranted_AndLoggedInOneLine` LVL-32; `ARewardWithoutAMessage_IsGranted_WithoutADm`
+- Cases: `TwoRewardsReachedAtOnce_AreBothGranted_AndLoggedInOneLine` LVL-32;
+  `ARewardWithoutAMessage_IsGranted_WithoutADm`
   LVL-33; `ARewardForAMemberWithClosedDms_IsStillGranted_AndOnlyLoggedAsInformation` LVL-34;
-  `ARewardTheMemberAlreadyHolds_IsNotGrantedOrLoggedAgain` LVL-35; `ARewardRoleRemovedByHand_IsGrantedAgain_OnTheNextGain`
+  `ARewardTheMemberAlreadyHolds_IsNotGrantedOrLoggedAgain` LVL-35;
+  `ARewardRoleRemovedByHand_IsGrantedAgain_OnTheNextGain`
   LVL-36; `ARewardWhileTheBotLacksManageRoles_IsReported` LVL-38;
   `ARewardReachedThroughAward_IsGrantedOnTheNextEarnedMessage` LVL-44; `AnEveryoneReward_DoesNotStopTheOtherRewards`
   LVL-43 (skipped, KI-75); `AddingEveryoneAsAReward_IsRefused` LVL-106 (skipped, KI-75);
@@ -4155,10 +4266,11 @@ branch review (`docs/review/review-decisions.md`).
 #### `MessageLogEventsTests` (`Grimoire.IntegrationTests/Logging/MessageLogEventsTests.cs`)
 
 - Backlog A-22. Attachments and PluralKit proxies are covered by A-34 (`PluralKitTests`).
-- Cases: `Edit_IsRecorded_AndLoggedWithBeforeAndAfter` LOG-70; `Edits_TheLogDoesNotTrack_AreIgnored` LOG-73
-  (unlogged), LOG-74 (bot); `Edit_ThatOnlyChangesCase_IsIgnored` LOG-72; `Delete_IsRecorded_AndLoggedWithTheContent`
+- Cases: `Edit_IsRecorded_AndLoggedWithBeforeAndAfter` LOG-70; `Edits_TheLogDoesNotTrack_AreIgnored` LOG-73 (unlogged),
+  LOG-74 (bot); `Edit_ThatOnlyChangesCase_IsIgnored` LOG-72; `Delete_IsRecorded_AndLoggedWithTheContent`
   LOG-85; `Delete_WithAttachments_ReuploadsTheImage_AndListsTheOtherFiles` LOG-91 (L-1);
-  `Delete_OfALongMessageWithFourImages_FitsInOnePost` LOG-93 (I-6); `Delete_WithAnImageTooLargeToUpload_ListsIt_AndStillLogs`
+  `Delete_OfALongMessageWithFourImages_FitsInOnePost` LOG-93 (I-6);
+  `Delete_WithAnImageTooLargeToUpload_ListsIt_AndStillLogs`
   LOG-92 (I-6); `Delete_WithAnUpperCaseExtension_TreatsItAsAnImage` LOG-91 (I-16);
   `Delete_WithAnAttachmentStoredByNameOnly_StillLogs` LOG-91; `Delete_WithAnImage_WhosePostFails_IsNotPostedTwice`
   LOG-91b; `Edit_WithTheEditLogOff_LooksUpNoAvatar` LOG-94b (LOG-2, defect 17);
@@ -4201,7 +4313,8 @@ branch review (`docs/review/review-decisions.md`).
   LOG-25; `Override_InheritWithNoOverride_RepliesRemoved_AndStoresNothing` LOG-27;
   `Override_Never_StillLogsEditsAndDeletesOfMessagesSavedBefore` LOG-28; `Override_NeedsManageGuildAndTheModule` LOG-29;
   `ViewOverrides_ListsNeverAndAlways_ButNotInherit` LOG-30; `ViewOverrides_WithNoOverrides_SaysSo` LOG-31 (skipped,
-  KI-71); `ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows` LOG-32; `LogViews_WithTheirModulesOff_AreBothRefused`
+  KI-71); `ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows` LOG-32;
+  `LogViews_WithTheirModulesOff_AreBothRefused`
   XC-73, LOG-19, LOG-50.
 - LOG-32: the kept row of an override on a deleted channel is the other half of KI-71; the test pins it.
 - XC-73: both Log Views being refused with their module off is open as KI-65, a decision; the test pins the current
@@ -4236,9 +4349,12 @@ branch review (`docs/review/review-decisions.md`).
 #### `PluralKitTests` (`Grimoire.IntegrationTests/Logging/PluralKitTests.cs`)
 
 - Backlog A-34.
-- Cases: `TheOriginalBeingReplacedByAProxy_IsLinked_NotLogged` XC-30, LOG-99; `AProxyOfADeletedMember_IsNotLoggedOrLinked`
-  Q37; `DeletingTheProxy_IsLoggedWithTheOriginalAuthorAndSystem` XC-31, LOG-99; `AMessagePluralKitDoesNotKnow_IsLoggedAsUsual`
-  XC-33; `EditingAProxy_ShowsTheOriginalAuthorsAvatar` XC-34, LOG-81 (L-11); `DeletingAnUnloggedMessage_AsksPluralKitNothing`
+- Cases: `TheOriginalBeingReplacedByAProxy_IsLinked_NotLogged` XC-30, LOG-99;
+  `AProxyOfADeletedMember_IsNotLoggedOrLinked`
+  Q37; `DeletingTheProxy_IsLoggedWithTheOriginalAuthorAndSystem` XC-31, LOG-99;
+  `AMessagePluralKitDoesNotKnow_IsLoggedAsUsual`
+  XC-33; `EditingAProxy_ShowsTheOriginalAuthorsAvatar` XC-34, LOG-81 (L-11);
+  `DeletingAnUnloggedMessage_AsksPluralKitNothing`
   XC-38, LOG-96 (L-8); `APluralKitFailure_StillLogsTheDelete` XC-35 (I-3); `ABurstOfDeletes_IsAllLogged` XC-36 (I-3,
   SH-2); `WithoutPluralKitConfigured_TheWarningIsLoggedOnce` XC-06 (I-15).
 - Q37: PluralKit sends no system or member when the member was deleted.
@@ -4274,7 +4390,8 @@ branch review (`docs/review/review-decisions.md`).
 - Cases: `Set_CurrentChannel_UsesTheChannelTheCommandRanIn` LOG-42; `Set_SelectChannelWithoutAChannel_IsRejected`
   LOG-43; `Set_WhereTheBotCannotSend_IsRefused` LOG-44;
   `Set_WithoutAttachFiles_IsRefusedForTheAvatarLog_ButNotTheNicknameLog` LOG-45 (the avatar log uploads images);
-  `Set_ToACategory_IsRefused` LOG-46; `View_WithADeletedChannel_SaysSo` LOG-48; `Set_NeedsManageGuildAndTheModule` LOG-49,
+  `Set_ToACategory_IsRefused` LOG-46; `View_WithADeletedChannel_SaysSo` LOG-48; `Set_NeedsManageGuildAndTheModule`
+  LOG-49,
   LOG-50; `Set_Reply_UsesTheSettingsDisplayName` LOG-40 (skipped, KI-66).
 
 #### `UserLogTests` (`Grimoire.IntegrationTests/Logging/UserLogTests.cs`)

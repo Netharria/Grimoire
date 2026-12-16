@@ -17,11 +17,10 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 [Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -38,10 +37,11 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Forget_ARestrictedCommand_RemovesItsRoles()
     {
-        await this.LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", this.Guild.KickerRoleId));
+        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
+            SlashOption.Role("permission_role_0", Guild.KickerRoleId));
 
-        (await this.CommandsAsync("forget", SlashOption.String("name", "secret"))).Description.ShouldBe("Removed command secret");
+        (await CommandsAsync("forget", SlashOption.String("name", "secret"))).Description.ShouldBe(
+            "Removed command secret");
 
         await using var dbContext = database.CreateDbContext();
         (await dbContext.CustomCommands.CountAsync(Token)).ShouldBe(0);
@@ -53,28 +53,29 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Forget_ThenTheTextTrigger_PostsNothing()
     {
-        await this.LearnAsync("hello", "Hello there!");
-        await this.CommandsAsync("forget", SlashOption.String("name", "hello"));
+        await LearnAsync("hello", "Hello there!");
+        await CommandsAsync("forget", SlashOption.String("name", "hello"));
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
 
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-            && request.Path == $"channels/{this.Guild.General.Id}/messages")).ShouldBeFalse();
+                                                           && request.Path == $"channels/{Guild.General.Id}/messages"))
+            .ShouldBeFalse();
     }
 
     /// <summary>A space in Forget's name is a DSharpPlus parse error.</summary>
     [Fact]
     public async Task Forget_ANameWithASpace_IsAParseError()
-        => (await this.CommandsAsync("forget", SlashOption.String("name", "two words"))).Description
+        => (await CommandsAsync("forget", SlashOption.String("name", "two words"))).Description
             .ShouldBe("Failed to parse name.");
 
     /// <summary>Previews over 100 characters are cut with an ellipsis.</summary>
     [Fact]
     public async Task History_CutsLongPreviews()
     {
-        await this.LearnAsync("long", new string('a', 100) + new string('b', 50));
+        await LearnAsync("long", new string('a', 100) + new string('b', 50));
 
-        var lines = (await this.CommandsAsync("history", SlashOption.String("name", "long"))).Description!.Split('\n');
+        var lines = (await CommandsAsync("history", SlashOption.String("name", "long"))).Description!.Split('\n');
 
         lines[1].ShouldBe("> " + new string('a', 100) + "…");
     }
@@ -85,13 +86,16 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     {
         await using (var seed = database.CreateDbContext())
         {
-            seed.CustomCommands.Add(TextCustomCommand.Create(CustomCommandName.Create("old").ShouldSucceed(), this.GuildId,
-                CustomCommandContent.Create("legacy").ShouldSucceed(), [], [], new ModeratorId(this.Guild.Admin.Id),
-                DateTimeOffset.UtcNow.AddDays(-1)) with { ModeratorId = null });
+            seed.CustomCommands.Add(TextCustomCommand.Create(CustomCommandName.Create("old").ShouldSucceed(), GuildId,
+                    CustomCommandContent.Create("legacy").ShouldSucceed(), [], [], new ModeratorId(Guild.Admin.Id),
+                    DateTimeOffset.UtcNow.AddDays(-1)) with
+                {
+                    ModeratorId = null
+                });
             await seed.SaveChangesAsync(Token);
         }
 
-        var lines = (await this.CommandsAsync("history", SlashOption.String("name", "old"))).Description!.Split('\n');
+        var lines = (await CommandsAsync("history", SlashOption.String("name", "old"))).Description!.Split('\n');
 
         lines[0].ShouldMatch(@"^\*\*v1 \(current\)\*\* — <t:\d+:f>$");
         lines[1].ShouldBe("> legacy");
@@ -104,12 +108,12 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [InlineData("revert")]
     public async Task ManagingSubcommands_NeedManageGuild(string subcommand)
     {
-        await this.LearnAsync("hello", "hi");
+        await LearnAsync("hello", "hi");
 
-        (await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Moderator,
-                SlashOption.Subcommand(subcommand, this.OptionsFor(subcommand))))
+        (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Moderator,
+                SlashOption.Subcommand(subcommand, OptionsFor(subcommand))))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
-        (await this.VersionsAsync("hello")).Count.ShouldBe(1);
+        (await VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
     /// <summary>Every subcommand needs the Commands module.</summary>
@@ -121,12 +125,12 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [InlineData("leaderboard")]
     public async Task EverySubcommand_NeedsTheModule(string subcommand)
     {
-        await this.LearnAsync("hello", "hi");
+        await LearnAsync("hello", "hi");
         await this._bot.SetModuleAsync(Module.Commands, false);
 
-        (await this.CommandsAsync(subcommand, this.OptionsFor(subcommand)))
+        (await CommandsAsync(subcommand, OptionsFor(subcommand)))
             .Description.ShouldBe("This module is disabled in this server.");
-        (await this.VersionsAsync("hello")).Count.ShouldBe(1);
+        (await VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
     /// <summary>A hand-typed version out of DateTimeOffset's range is "not found", not an exception.</summary>
@@ -135,10 +139,10 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [InlineData("-1")]
     public async Task Revert_ToAnOutOfRangeVersion_IsNotFound(string version)
     {
-        await this.LearnAsync("hello", "first");
+        await LearnAsync("hello", "first");
 
-        (await this.RevertAsync("hello", version)).Description.ShouldBe("Version not found for command `hello`.");
-        (await this.VersionsAsync("hello")).Count.ShouldBe(1);
+        (await RevertAsync("hello", version)).Description.ShouldBe("Version not found for command `hello`.");
+        (await VersionsAsync("hello")).Count.ShouldBe(1);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -146,57 +150,60 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Revert_WithAnotherCommandsVersion_IsNotFound()
     {
-        await this.LearnAsync("hello", "first");
-        await this.LearnAsync("bye", "later");
-        var helloVersion = (await this.VersionsAsync("hello")).Single().CreatedAt;
+        await LearnAsync("hello", "first");
+        await LearnAsync("bye", "later");
+        var helloVersion = (await VersionsAsync("hello")).Single().CreatedAt;
 
-        (await this.RevertAsync("bye", Ticks(helloVersion))).Description.ShouldBe("Version not found for command `bye`.");
-        (await this.VersionsAsync("bye")).Count.ShouldBe(1);
+        (await RevertAsync("bye", Ticks(helloVersion))).Description.ShouldBe("Version not found for command `bye`.");
+        (await VersionsAsync("bye")).Count.ShouldBe(1);
     }
 
     /// <summary>Reverting to an embed version brings the embed and its colour back.</summary>
     [Fact]
     public async Task Revert_ToAnEmbedVersion_RestoresTheEmbed()
     {
-        await this.LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true), SlashOption.String("embed_color", "ff0000"));
-        await this.LearnAsync("rules", "plain now");
-        var embedVersion = (await this.VersionsAsync("rules")).MinBy(version => version.CreatedAt)!.CreatedAt;
+        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true),
+            SlashOption.String("embed_color", "ff0000"));
+        await LearnAsync("rules", "plain now");
+        var embedVersion = (await VersionsAsync("rules")).MinBy(version => version.CreatedAt)!.CreatedAt;
 
-        await this.RevertAsync("rules", Ticks(embedVersion));
+        await RevertAsync("rules", Ticks(embedVersion));
 
-        (await this.VersionsAsync("rules")).MaxBy(version => version.CreatedAt).ShouldBeOfType<EmbedCustomCommand>()
+        (await VersionsAsync("rules")).MaxBy(version => version.CreatedAt).ShouldBeOfType<EmbedCustomCommand>()
             .EmbedColor!.Value.Value.ShouldBe("FF0000");
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("command", this.Guild.User1, SlashOption.String("command_name", "rules"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
+            SlashOption.String("command_name", "rules"));
         reply.Description.ShouldBe("Be nice");
         reply.Embed!["color"]!.GetValue<int>().ShouldBe(0xFF0000);
-        await GrimoireTestBot.EventuallyAsync(this.UseCountAsync, count => count == 1);
+        await GrimoireTestBot.EventuallyAsync(UseCountAsync, count => count == 1);
     }
 
     /// <summary>Reverting to the current version still adds a version with the same content.</summary>
     [Fact]
     public async Task Revert_ToTheCurrentVersion_AddsACopy()
     {
-        await this.LearnAsync("hello", "only");
-        var current = (await this.VersionsAsync("hello")).Single().CreatedAt;
+        await LearnAsync("hello", "only");
+        var current = (await VersionsAsync("hello")).Single().CreatedAt;
 
-        (await this.RevertAsync("hello", Ticks(current))).Description.ShouldStartWith("Reverted `hello` to version from <t:");
+        (await RevertAsync("hello", Ticks(current))).Description.ShouldStartWith(
+            "Reverted `hello` to version from <t:");
 
-        (await this.VersionsAsync("hello")).Select(version => version.Content.Value).ShouldBe(["only", "only"]);
+        (await VersionsAsync("hello")).Select(version => version.Content.Value).ShouldBe(["only", "only"]);
     }
 
     /// <summary>Reverting a command that doesn't exist says the version isn't found.</summary>
     [Fact]
     public async Task Revert_AnUnknownCommand_IsNotFound()
-        => (await this.RevertAsync("nope", "12345")).Description.ShouldBe("Version not found for command `nope`.");
+        => (await RevertAsync("nope", "12345")).Description.ShouldBe("Version not found for command `nope`.");
 
     /// <summary>A member who can't run a restricted command doesn't see its stats.</summary>
     [Fact]
     public async Task Stats_OfARestrictedCommand_AreHiddenFromMembersWhoCannotRunIt()
     {
-        await this.LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", this.Guild.ModeratorRoleId));
+        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
+            SlashOption.Role("permission_role_0", Guild.ModeratorRoleId));
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.User1,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
             SlashOption.Subcommand("stats", SlashOption.String("name", "secret")));
 
         reply.Embed?["author"]?["name"]?.GetValue<string>().ShouldNotBe("Stats for !secret");
@@ -210,37 +217,39 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Leaderboard_OfARestrictedCommand_IsHiddenFromMembersWhoCannotRunIt()
     {
-        await this.LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", this.Guild.ModeratorRoleId));
-        await this.LearnAsync("hello", "hi");
+        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
+            SlashOption.Role("permission_role_0", Guild.ModeratorRoleId));
+        await LearnAsync("hello", "hi");
         await using (var dbContext = database.CreateDbContext())
         {
             string[] used = ["secret", "hello"];
             dbContext.CustomCommandUsages.AddRange(used.Select(name => new CustomCommandUsage
             {
-                Name = CustomCommandName.Create(name).ShouldSucceed(), GuildId = this.GuildId,
-                UserId = new UserId(this.Guild.Moderator.Id), UsedAt = DateTimeOffset.UtcNow
+                Name = CustomCommandName.Create(name).ShouldSucceed(),
+                GuildId = GuildId,
+                UserId = new UserId(Guild.Moderator.Id),
+                UsedAt = DateTimeOffset.UtcNow
             }));
             await dbContext.SaveChangesAsync(Token);
         }
 
-        var overall = await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.User1,
+        var overall = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
             SlashOption.Subcommand("leaderboard"));
         overall.Description.ShouldBe("**1.** `!hello` — 1 uses");
         overall.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("1 commands, 1 uses");
-        (await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.User1,
+        (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
                 SlashOption.Subcommand("leaderboard", SlashOption.String("name", "secret"))))
             .Description.ShouldBe("No command named `secret` exists.");
-        (await this.CommandsAsync("leaderboard")).Description.ShouldNotBeNull().ShouldContain("`!secret`");
+        (await CommandsAsync("leaderboard")).Description.ShouldNotBeNull().ShouldContain("`!secret`");
     }
 
     /// <summary>The leaderboard of a command nobody has used says so.</summary>
     [Fact]
     public async Task Leaderboard_OfAnUnusedCommand_SaysSo()
     {
-        await this.LearnAsync("hello", "hi");
+        await LearnAsync("hello", "hi");
 
-        (await this.CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Description
+        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Description
             .ShouldBe("Command `!hello` has not been used yet.");
     }
 
@@ -254,20 +263,21 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     private static string Ticks(DateTimeOffset createdAt) => createdAt.UtcTicks.ToString(CultureInfo.InvariantCulture);
 
     private Task<FakeReply> RevertAsync(string name, string version)
-        => this.CommandsAsync("revert", SlashOption.String("name", name), SlashOption.String("version", version));
+        => CommandsAsync("revert", SlashOption.String("name", name), SlashOption.String("version", version));
 
     private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand(subcommand, options));
+        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand(subcommand, options));
 
     private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => this.CommandsAsync("learn", [SlashOption.String("name", name), SlashOption.String("content", content), .. options]);
+        => CommandsAsync("learn",
+            [SlashOption.String("name", name), SlashOption.String("content", content), .. options]);
 
     private async Task<List<CustomCommand>> VersionsAsync(string name)
     {
         await using var dbContext = database.CreateDbContext();
         var commandName = CustomCommandName.Create(name).ShouldSucceed();
         return await dbContext.CustomCommands.AsNoTracking().Include(command => command.Roles)
-            .Where(command => command.GuildId == this.GuildId && command.Name == commandName).ToListAsync(Token);
+            .Where(command => command.GuildId == GuildId && command.Name == commandName).ToListAsync(Token);
     }
 
     private async Task<int> UseCountAsync()

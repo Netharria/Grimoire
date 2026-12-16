@@ -31,8 +31,8 @@ public sealed partial class RewardCommandGroup
         await this._settingsModule.RemoveRewardsAsync(guild.GetGuildId(), ctx.GetModeratorId(), [role.GetRoleId()])
             .Match(
                 write => write.Match(
-                    saved: _ => OnRemoveSuccess(ctx, role, guild),
-                    unchanged: () => OnFail(ctx, new NotFound($"Did not find a saved reward for {role.Mention}."))),
+                    _ => OnRemoveSuccess(ctx, role, guild),
+                    () => OnFail(ctx, new NotFound($"Did not find a saved reward for {role.Mention}."))),
                 error => OnFail(ctx, error));
     }
 

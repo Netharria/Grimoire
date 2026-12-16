@@ -25,16 +25,16 @@ public sealed record ThreadLock(
     /// </summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 
-    public bool InForce => this.State.InForce;
+    public bool InForce => State.InForce;
 
     public Fin<ThreadLock> Activate(DateTimeOffset at)
-        => this.State.Activate(at).Map(state => this with { State = state });
+        => State.Activate(at).Map(state => this with { State = state });
 
     public Fin<ThreadLock> Expire(DateTimeOffset at)
-        => this.State.Expire(at).Map(state => this with { State = state });
+        => State.Expire(at).Map(state => this with { State = state });
 
     public Fin<ThreadLock> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => this.State.Remove(by, reason, at).Map(state => this with { State = state });
+        => State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
 /// <summary>

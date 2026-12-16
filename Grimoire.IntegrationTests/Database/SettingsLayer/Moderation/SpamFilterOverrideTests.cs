@@ -76,7 +76,8 @@ public sealed class SpamFilterOverrideTests(SettingsTestsFactory factory) : IAsy
         var inheritChannel = new ChannelId(201UL);
         await this._sut.SetSpamFilterOverrideAsync(_channelId, _guildId, _modId, SpamFilterOverrideOption.AlwaysFilter,
             TestContext.Current.CancellationToken);
-        await this._sut.SetSpamFilterOverrideAsync(inheritChannel, _guildId, _modId, SpamFilterOverrideOption.NeverFilter,
+        await this._sut.SetSpamFilterOverrideAsync(inheritChannel, _guildId, _modId,
+            SpamFilterOverrideOption.NeverFilter,
             TestContext.Current.CancellationToken);
         await this._sut.SetSpamFilterOverrideAsync(inheritChannel, _guildId, _modId, None,
             TestContext.Current.CancellationToken);

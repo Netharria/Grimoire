@@ -12,9 +12,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Sins;
 
@@ -40,8 +40,8 @@ public sealed record ForgetRequest
 {
     private ForgetRequest(ModeratorCall call, SinId sin)
     {
-        this.Call = call;
-        this.Sin = sin;
+        Call = call;
+        Sin = sin;
     }
 
     public ModeratorCall Call { get; }

@@ -7,7 +7,6 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Attachments;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Shared.Attachments;
 
@@ -31,11 +30,13 @@ public sealed class AttachmentEmbedsTests
     [Fact]
     public void FourImages_AreOneGallery_TheFirstInTheLead()
     {
-        var message = AttachmentEmbeds.Build(Lead(), _author, [Image("a.png"), Image("b.PNG"), Image("c.jpg"), Image("d.gif")]);
+        var message = AttachmentEmbeds.Build(Lead(), _author,
+            [Image("a.png"), Image("b.PNG"), Image("c.jpg"), Image("d.gif")]);
 
         message.Embeds.Count.ShouldBe(4);
         message.Embeds[0].Description.ShouldBe("the text");
-        message.Embeds.Select(embed => embed.Url).Distinct().ShouldHaveSingleItem()!.ToString().ShouldBe("https://discord.com/users/40/0");
+        message.Embeds.Select(embed => embed.Url).Distinct().ShouldHaveSingleItem()!.ToString()
+            .ShouldBe("https://discord.com/users/40/0");
         message.Files.Select(file => file.FileName)
             .ShouldBe(["attachment0.png", "attachment1.png", "attachment2.jpg", "attachment3.gif"]);
     }
@@ -71,6 +72,6 @@ public sealed class AttachmentEmbedsTests
 
     [Fact]
     public void WithoutListingImages_OnlyOtherFilesAreListed() =>
-        AttachmentEmbeds.Build(Lead(), _author, [Image("cat.png")], listImages: false)
+        AttachmentEmbeds.Build(Lead(), _author, [Image("cat.png")], false)
             .Embeds[0].Fields.ShouldBeEmpty();
 }

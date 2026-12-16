@@ -28,12 +28,12 @@ public abstract partial class GenericBackgroundService(
     private readonly PeriodicTimer _timer = new(timeSpan);
 
     private int _attemptedThisTick;
-    private long _runs;
-    private long _failures;
-    private long _totalMs;
-    private long _maxMs;
     private int _consecutiveFailures;
+    private long _failures;
+    private long _maxMs;
     private DateTimeOffset _nextSummary = DateTimeOffset.UtcNow + _summaryInterval;
+    private long _runs;
+    private long _totalMs;
 
     private string TaskName => GetType().Name;
 
@@ -41,7 +41,7 @@ public abstract partial class GenericBackgroundService(
     {
         var randomTicks = Random.Shared.NextInt64(0, timeSpan.Ticks);
         var timeSpanDelay = TimeSpan.FromTicks(randomTicks);
-        LogBackgroundTaskStart(logger, this.TaskName, timeSpanDelay);
+        LogBackgroundTaskStart(logger, TaskName, timeSpanDelay);
 
         await Task.Delay(timeSpanDelay, cancellationToken);
 
@@ -50,7 +50,7 @@ public abstract partial class GenericBackgroundService(
             var started = Stopwatch.GetTimestamp();
             try
             {
-                await this.TracedAsync(Operation.WorkerTick(this.TaskName), async () =>
+                await TracedAsync(Operation.WorkerTick(TaskName), async () =>
                 {
                     this._attemptedThisTick = 0;
                     await using var scope = serviceProvider.CreateAsyncScope();
@@ -59,15 +59,16 @@ public abstract partial class GenericBackgroundService(
                 }, cancellationToken);
                 this._consecutiveFailures = 0;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (ex is not OperationCanceledException ||
+                                       !cancellationToken.IsCancellationRequested)
             {
                 this._failures++;
                 this._consecutiveFailures++;
-                LogBackgroundTaskError(logger, ex, this.TaskName, this._consecutiveFailures, ex.Message);
-                this.RaiseFailureAlert(ex);
+                LogBackgroundTaskError(logger, ex, TaskName, this._consecutiveFailures, ex.Message);
+                RaiseFailureAlert(ex);
             }
 
-            this.RecordRun((long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            RecordRun((long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
 
@@ -84,21 +85,21 @@ public abstract partial class GenericBackgroundService(
         try
         {
             this._attemptedThisTick++;
-            await this.TracedAsync(Operation.WorkerItem(this.TaskName, item), work, cancellationToken);
+            await TracedAsync(Operation.WorkerItem(TaskName, item), work, cancellationToken);
             this._backoff.RecordSuccess(item);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             this._backoff.RecordFailure(item);
-            LogItemError(logger, ex, this.TaskName, item);
+            LogItemError(logger, ex, TaskName, item);
 
             if (ex is not UnauthorizedException)
                 serviceProvider.GetService<IAlertSender>()?.Send(new Alert
                 {
                     Severity = AlertSeverity.Warning,
                     Type = "BackgroundTaskItemFailure",
-                    Discriminator = this.TaskName,
-                    Message = $"{this.TaskName} could not process {item}: {ex.Message}",
+                    Discriminator = TaskName,
+                    Message = $"{TaskName} could not process {item}: {ex.Message}",
                     Exception = ex
                 });
         }
@@ -132,8 +133,8 @@ public abstract partial class GenericBackgroundService(
                 ? AlertSeverity.Urgent
                 : AlertSeverity.Warning,
             Type = "BackgroundTaskFailure",
-            Discriminator = this.TaskName,
-            Message = $"{this.TaskName} failed {this._consecutiveFailures} time(s) in a row: {ex.Message}",
+            Discriminator = TaskName,
+            Message = $"{TaskName} failed {this._consecutiveFailures} time(s) in a row: {ex.Message}",
             Exception = ex
         });
 
@@ -146,7 +147,7 @@ public abstract partial class GenericBackgroundService(
         if (DateTimeOffset.UtcNow < this._nextSummary) return;
 
         LogBackgroundTaskSummary(logger,
-            this.TaskName,
+            TaskName,
             this._runs,
             this._failures,
             this._totalMs / this._runs,

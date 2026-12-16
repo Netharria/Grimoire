@@ -58,7 +58,7 @@ public sealed class GetLeaderboard(IDbContextFactory<GrimoireDbContext> dbContex
             _ => throw new InvariantViolationException()
         };
 
-        await (await this.GetLeaderboardAsync(guild.GetGuildId(), targetUserId, CancellationToken.None)).Match(
+        await (await GetLeaderboardAsync(guild.GetGuildId(), targetUserId, CancellationToken.None)).Match(
             r => ctx.ReplyAsync(GrimoireColor.DarkPurple, title: "LeaderBoard",
                 message: r.LeaderboardText, footer: $"Total Users {r.TotalUserCount}").AsTask(),
             _ => ctx.ReplyAsync(GrimoireColor.Yellow, "User not found on the leaderboard").AsTask());

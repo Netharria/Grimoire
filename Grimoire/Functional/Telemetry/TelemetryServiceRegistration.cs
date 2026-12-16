@@ -166,6 +166,6 @@ internal sealed partial class TelemetryGauges(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    [LoggerMessage(LogLevel.Information, "Telemetry export is off: {Variable} is not set.")]
+    [LoggerMessage(LogLevel.Information, "Telemetry export is off: {Variable} is not set")]
     private static partial void LogExportOff(ILogger logger, string variable);
 }

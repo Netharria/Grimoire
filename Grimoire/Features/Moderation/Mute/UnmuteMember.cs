@@ -21,7 +21,7 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Grimoire.Settings.Domain.Mute;
+using Mute = Settings.Domain.Mute;
 
 /// <summary><c>/Unmute</c>: the shell. It takes any user, and cancels a waiting mute too.</summary>
 [RequireGuild]
@@ -50,8 +50,8 @@ public sealed record UnmuteRequest
 {
     private UnmuteRequest(ModeratorCall call, UserSnapshot target)
     {
-        this.Call = call;
-        this.Target = target;
+        Call = call;
+        Target = target;
     }
 
     /// <summary>The audit log's moderator name is the call's: <see cref="ActingMembers.ModeratorName" />.</summary>
@@ -73,18 +73,6 @@ public abstract record UnmuteCase
     {
     }
 
-    /// <summary>No mute in force, and no mute role held.</summary>
-    public sealed record NotMuted : UnmuteCase;
-
-    /// <summary>A member holding the role: take it off, then end the mute if one is in force.</summary>
-    public sealed record RoleToTakeOff(MemberSnapshot Member, RoleId Role, Option<Mute> Mute) : UnmuteCase;
-
-    /// <summary>A mute in force with no role to take off: an absent member's, or one whose role is already off.</summary>
-    public sealed record RecordOnly(Mute Mute) : UnmuteCase;
-
-    /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
-    public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
-
     /// <summary>The stranded mute's role, when the member still holds it.</summary>
     [Pure]
     public static Option<RoleId> HeldStrandedRole(Option<Mute> stranded, Option<MemberSnapshot> member) =>
@@ -103,6 +91,18 @@ public abstract record UnmuteCase
                 new RoleToTakeOff(present, found, None),
             _ => new NotMuted()
         };
+
+    /// <summary>No mute in force, and no mute role held.</summary>
+    public sealed record NotMuted : UnmuteCase;
+
+    /// <summary>A member holding the role: take it off, then end the mute if one is in force.</summary>
+    public sealed record RoleToTakeOff(MemberSnapshot Member, RoleId Role, Option<Mute> Mute) : UnmuteCase;
+
+    /// <summary>A mute in force with no role to take off: an absent member's, or one whose role is already off.</summary>
+    public sealed record RecordOnly(Mute Mute) : UnmuteCase;
+
+    /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
+    public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
 }
 
 /// <summary>

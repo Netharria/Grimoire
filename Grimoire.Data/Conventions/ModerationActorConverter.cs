@@ -16,7 +16,7 @@ namespace Grimoire.Data.Conventions;
 ///     EF1001.
 /// </summary>
 internal sealed class ModerationActorConverter()
-    : ValueConverter<ModerationActor, long?>(actor => ToColumn(actor), value => FromColumn(value), convertsNulls: true)
+    : ValueConverter<ModerationActor, long?>(actor => ToColumn(actor), value => FromColumn(value), true)
 {
     internal static long? ToColumn(ModerationActor actor)
         => actor switch

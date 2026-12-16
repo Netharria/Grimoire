@@ -7,22 +7,18 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute.Commands;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
-using Grimoire.UnitTests.Features.Shared.Diagnostics;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
-
-using Grimoire.UnitTests.Features.Moderation.Diagnostics;
 
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
@@ -35,6 +31,8 @@ internal static class FixGuild
     public static readonly OverwriteTarget Mute = new OverwriteTarget.Role(DiagnosticsGuild.MuteRole);
     public static readonly OverwriteTarget Bot = new OverwriteTarget.Member(BotId);
 
+    public static ModeratorCall TheCall => ModeratorCall.Of(Slash("Diagnostics Fix"), Call()).ShouldSucceed();
+
     public static TestEnv Env(int channels = 1, bool category = false, DiscordPermissions? bot = null)
     {
         var env = DiagnosticsGuild.Env(channels: channels, bot: bot);
@@ -45,10 +43,8 @@ internal static class FixGuild
         return env;
     }
 
-    public static ModeratorCall TheCall => ModeratorCall.Of(Slash("Diagnostics Fix"), Call()).ShouldSucceed();
-
     public static Task<Fin<FixOutcome>> Apply(TestEnv env) =>
-        env.Run(Grimoire.Functional.Effects.Discord<CommandRuntime>.GetLayout(Guild).Bind(layout =>
+        env.Run(Discord<CommandRuntime>.GetLayout(Guild).Bind(layout =>
             ApplyFix<CommandRuntime>.Run(TheCall, layout,
                 Some(new ModerationFix(Some(DiagnosticsGuild.MuteRole), DiagnosticsIgnoreList.Empty)), _ => [],
                 FixEmbeds.Fix)));
@@ -59,7 +55,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_writes_each_channels_bot_overwrite_then_its_mute_deny_with_the_reason()
     {
-        var env = FixGuild.Env(channels: 2);
+        var env = FixGuild.Env(2);
 
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
 
@@ -78,7 +74,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task A_synced_group_is_written_category_first_with_the_same_values()
     {
-        var env = FixGuild.Env(channels: 0, category: true);
+        var env = FixGuild.Env(0, true);
 
         await FixGuild.Apply(env).ShouldSucceed();
 
@@ -91,7 +87,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task A_refused_category_stops_its_group_so_the_rest_stay_synced()
     {
-        var env = FixGuild.Env(channels: 1, category: true);
+        var env = FixGuild.Env(1, true);
         env.Discord.FailsIn(FixGuild.Category, FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
@@ -105,7 +101,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task A_refused_synced_channel_does_not_stop_its_group_and_is_no_longer_synced()
     {
-        var env = FixGuild.Env(channels: 0, category: true);
+        var env = FixGuild.Env(0, true);
         env.Discord.FailsIn(FixGuild.FirstSynced, FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
@@ -120,7 +116,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task A_gone_channel_is_listed_as_gone_not_failed()
     {
-        var env = FixGuild.Env(channels: 2);
+        var env = FixGuild.Env(2);
         env.Discord.FailsIn(new ChannelId(1000), new NotFound("That channel no longer exists."));
 
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
@@ -132,7 +128,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task An_outage_stops_the_run_and_the_rest_is_not_tried()
     {
-        var env = FixGuild.Env(channels: 3);
+        var env = FixGuild.Env(3);
         env.Discord.FailsIn(new ChannelId(1001), FakeDiscord.Outage());
 
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
@@ -147,7 +143,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task Any_other_error_fails_the_command()
     {
-        var env = FixGuild.Env(channels: 2);
+        var env = FixGuild.Env(2);
         env.Discord.FailsIn(new ChannelId(1000), Error.New("boom"));
 
         await FixGuild.Apply(env).ShouldFail();
@@ -156,7 +152,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_checks_again_from_what_it_wrote_without_reading_the_layout_again()
     {
-        var env = FixGuild.Env(channels: 2);
+        var env = FixGuild.Env(2);
 
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
 
@@ -169,7 +165,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_logs_what_it_changed_before_returning_and_nothing_when_it_changed_nothing()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
 
         await FixGuild.Apply(env).ShouldSucceed();
         await FixGuild.Apply(env).ShouldSucceed();
@@ -181,7 +177,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_shows_steps_two_and_three_with_counted_updates_once_a_second()
     {
-        var env = FixGuild.Env(channels: 2);
+        var env = FixGuild.Env(2);
         env.Clock.Elapsed = TimeSpan.FromSeconds(2);
 
         await FixGuild.Apply(env).ShouldSucceed();
@@ -195,7 +191,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task Counted_updates_within_a_second_are_skipped_and_nothing_to_change_shows_no_steps()
     {
-        var env = FixGuild.Env(channels: 2);
+        var env = FixGuild.Env(2);
 
         await FixGuild.Apply(env).ShouldSucceed();
         env.Command.ProgressEdits.Map(embed => embed.Description)
@@ -209,7 +205,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_tags_the_root_span_and_counts_each_write()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
         env.Discord.FailsIn(new ChannelId(1000), FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         await FixGuild.Apply(env).ShouldSucceed();
@@ -223,7 +219,7 @@ public sealed class ApplyFixTests
     [Fact]
     public void The_tags_count_the_writes_and_the_problems()
     {
-        var tags = ModerationDiagnosticsTelemetry.Tags(FixEmbedsTests.Outcome(done: 2, failed: 1));
+        var tags = ModerationDiagnosticsTelemetry.Tags(FixEmbedsTests.Outcome(2, 1));
 
         tags.Find(TelemetryNames.DiagnosticsFixDone).ShouldBe(Some<object>(4));
         tags.Find(TelemetryNames.DiagnosticsFixFailed).ShouldBe(Some<object>(1));
@@ -238,7 +234,7 @@ public sealed class FixDiagnosticsTests
     [Fact]
     public async Task It_reads_then_fixes_and_replies_with_the_report()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
 
         var reply = await Fix(env).ShouldSucceed();
 
@@ -252,7 +248,7 @@ public sealed class FixDiagnosticsTests
     [Fact]
     public async Task A_failed_read_fails_with_nothing_written()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
         env.Settings.Fails<DiagnosticsIgnoreList>(FakeDiscord.Outage());
 
         (await Fix(env).ShouldFail()).ShouldBeOfType<Unavailable>();
@@ -262,7 +258,7 @@ public sealed class FixDiagnosticsTests
     [Fact]
     public async Task Without_a_mute_role_only_the_bots_overwrite_is_written_and_the_setup_is_left_by_hand()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
         env.Settings.Has(Guild, new ModerationConfig());
 
         var reply = await Fix(env).ShouldSucceed();
@@ -310,7 +306,7 @@ public sealed class CreateMuteRoleTests
     [Fact]
     public async Task The_fix_uses_the_new_role_though_the_layout_doesnt_hold_it_yet()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
         env.Settings.Has(Guild, new ModerationConfig());
         env.Discord.HidesCreatedRoles = true;
 
@@ -327,7 +323,7 @@ public sealed class CreateMuteRoleTests
     [Fact]
     public async Task It_logs_the_role_before_fixes_writes_and_shows_three_steps_under_its_title()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
         env.Settings.Has(Guild, new ModerationConfig());
 
         await Create(env).ShouldSucceed();
@@ -347,7 +343,7 @@ public sealed class CreateMuteRoleTests
     [Fact]
     public async Task A_failed_save_says_so_with_no_log_and_no_writes()
     {
-        var env = FixGuild.Env(channels: 1);
+        var env = FixGuild.Env(1);
         env.Settings.Has(Guild, new ModerationConfig());
         env.Settings.WritesFail = FakeDiscord.Outage();
 
@@ -377,8 +373,11 @@ public sealed class CreateMuteRoleTests
 
 public sealed class FixEmbedsTests
 {
-    private static readonly ChannelSnapshot First = new(new ChannelId(1000), Guild, "general", DiscordChannelType.Text, None);
-    private static readonly ChannelSnapshot Second = new(new ChannelId(1001), Guild, "chat", DiscordChannelType.Text, None);
+    private static readonly ChannelSnapshot First = new(new ChannelId(1000), Guild, "general", DiscordChannelType.Text,
+        None);
+
+    private static readonly ChannelSnapshot Second = new(new ChannelId(1001), Guild, "chat", DiscordChannelType.Text,
+        None);
 
     private static DiagnosticsResult Found(int setup) =>
         new([], [], [], [], toSeq(Enumerable.Repeat<GuildFinding>(new GuildFinding.MuteRoleMissing(), setup)), []);
@@ -388,19 +387,21 @@ public sealed class FixEmbedsTests
         bool outage = false)
     {
         var layout = new GuildLayout(Guild, [], [], TheBot);
+
         FixStep Step(ChannelSnapshot channel, FixPurpose purpose) =>
             new(channel, channel.Id, new OverwriteTarget.Member(BotId), Overwrite.None, [purpose]);
+
         var channels = Enumerable.Range(0, done + failed)
             .Select(index => new ChannelSnapshot(new ChannelId(1000 + (ulong)index), Guild, $"c{index}",
                 DiscordChannelType.Text, None)).ToArray();
         var results = toSeq(channels.Take(done).SelectMany(channel => new StepResult[]
-            {
-                new StepResult.Done(Step(channel, FixPurpose.BotOverwrite)),
-                new StepResult.Done(Step(channel, FixPurpose.MuteRoleDeny))
-            }))
-            + toSeq(channels.Skip(done).Select(StepResult (channel) => new StepResult.Failed(
-                Step(channel, FixPurpose.BotOverwrite),
-                outage ? FakeDiscord.Outage() : FakeDiscord.MissingPermission(Guild, "Manage Roles"))));
+                      {
+                          new StepResult.Done(Step(channel, FixPurpose.BotOverwrite)),
+                          new StepResult.Done(Step(channel, FixPurpose.MuteRoleDeny))
+                      }))
+                      + toSeq(channels.Skip(done).Select(StepResult (channel) => new StepResult.Failed(
+                          Step(channel, FixPurpose.BotOverwrite),
+                          outage ? FakeDiscord.Outage() : FakeDiscord.MissingPermission(Guild, "Manage Roles"))));
         return new FixOutcome(layout, Found(before), new FixPlan(
                 toSeq(channels.Select(channel => new PlannedEdit(channel, channel.Id, new OverwriteTarget.Member(BotId),
                     Overwrite.None, Overwrite.None, [FixPurpose.BotOverwrite]))), []),
@@ -419,7 +420,7 @@ public sealed class FixEmbedsTests
     [Fact]
     public void Everything_fixed_is_green_with_what_was_done()
     {
-        var embed = FixEmbeds.Reply(Outcome(done: 15, before: 4)).Embed;
+        var embed = FixEmbeds.Reply(Outcome(15, before: 4)).Embed;
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Green);
         embed.Description.ShouldBe("**Fixed 4 of 4 problems.** I updated 15 channels so mutes and locks keep working:\n"
@@ -430,7 +431,7 @@ public sealed class FixEmbedsTests
     [Fact]
     public void Failures_and_problems_by_hand_are_yellow_and_point_at_the_report()
     {
-        var embed = FixEmbeds.Reply(Outcome(done: 1, failed: 2, before: 4, after: 1)).Embed;
+        var embed = FixEmbeds.Reply(Outcome(1, 2, 4, 1)).Embed;
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         embed.Description.ShouldEndWith("Couldn't update 2 channels. The other problem needs you. Both are in the "
@@ -439,13 +440,13 @@ public sealed class FixEmbedsTests
 
     [Fact]
     public void An_outage_says_how_far_it_got_and_to_run_it_again()
-        => FixEmbeds.Reply(Outcome(done: 1, failed: 1, outage: true)).Embed.Description!.ShouldContain(
+        => FixEmbeds.Reply(Outcome(1, 1, outage: true)).Embed.Description!.ShouldContain(
             "Discord stopped answering after I'd updated 1 of 2 channels. Run `/Diagnostics Fix` again later.");
 
     [Fact]
     public void Nothing_to_change_says_so()
     {
-        var outcome = Outcome(done: 0, before: 0) with { Plan = FixPlan.Empty };
+        var outcome = Outcome(0, before: 0) with { Plan = FixPlan.Empty };
 
         FixEmbeds.Reply(outcome).Embed.Description.ShouldBe(FixEmbeds.NothingToChange);
         FixEmbeds.Reply(outcome with { Left = Found(1) }).Embed.Description
@@ -455,7 +456,7 @@ public sealed class FixEmbedsTests
     [Fact]
     public void The_file_lists_what_changed_and_what_couldnt()
     {
-        var text = FixEmbeds.Reply(Outcome(done: 1, failed: 1)).File.ShouldBeSome().Text!;
+        var text = FixEmbeds.Reply(Outcome(1, 1)).File.ShouldBeSome().Text!;
 
         text.ShouldStartWith("# Diagnostics fix\n\n");
         text.ShouldContain("## What I changed\n\n**Block muted members from posting** (1 channel)\n\n");
@@ -468,12 +469,13 @@ public sealed class FixEmbedsTests
     {
         var call = FixGuild.TheCall;
 
-        FixEmbeds.Logged(call, FixEmbeds.Fix, Outcome(done: 15, after: 1)).Message.Embeds.Single().Description
+        FixEmbeds.Logged(call, FixEmbeds.Fix, Outcome(15, after: 1)).Message.Embeds.Single().Description
             .ShouldBe($"<@{Moderator.Value}> ran `/Diagnostics Fix`: updated 15 channels so mutes and locks keep "
                       + "working. 1 problem is left to fix by hand.");
-        FixEmbeds.Logged(call, FixEmbeds.Fix, Outcome(done: 1, failed: 2, after: 2)).Message.Embeds.Single().Description
-            .ShouldBe($"<@{Moderator.Value}> ran `/Diagnostics Fix`: updated 1 channel so mutes and locks keep working; "
-                      + "2 channels couldn't be updated. 2 problems are left to fix by hand.");
+        FixEmbeds.Logged(call, FixEmbeds.Fix, Outcome(1, 2, after: 2)).Message.Embeds.Single().Description
+            .ShouldBe(
+                $"<@{Moderator.Value}> ran `/Diagnostics Fix`: updated 1 channel so mutes and locks keep working; "
+                + "2 channels couldn't be updated. 2 problems are left to fix by hand.");
     }
 
     [Fact]

@@ -46,10 +46,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     public async ValueTask InitializeAsync()
     {
         await ExecuteAsync(database.ConnectionString, $"CREATE DATABASE {this._name}");
-        await using var chain = MigrationChain.Context(this.ConnectionString);
+        await using var chain = MigrationChain.Context(ConnectionString);
         var migrations = chain.Database.GetMigrations().ToList();
         var initial = migrations.FindIndex(name => name.EndsWith("_Initial", StringComparison.Ordinal));
-        await chain.GetService<IMigrator>().MigrateAsync(migrations[initial - 1], cancellationToken: Token);
+        await chain.GetService<IMigrator>().MigrateAsync(migrations[initial - 1], Token);
     }
 
     public async ValueTask DisposeAsync()
@@ -61,9 +61,9 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryLegacySetting_IsReadTheSameWayAfterTheCopy()
     {
-        await this.SeedSettingsAsync();
-        await this.FinishTheChainAsync();
-        var settings = SettingsModuleFactory.Create(this.ConnectionString);
+        await SeedSettingsAsync();
+        await FinishTheChainAsync();
+        var settings = SettingsModuleFactory.Create(ConnectionString);
         var guild = new GuildId(Configured);
 
         var modules = await settings.GetAllModuleState(guild, Token).ShouldSucceed();
@@ -91,18 +91,19 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
                 .ShouldBe(Prelude.Some(new ChannelId((ulong)channel)), type.ToString());
 
         (await settings.GetAutoPardonDuration(guild, Token)).ShouldSucceed().ShouldBe(TimeSpan.FromDays(30));
-        (await settings.GetConfiguredMuteRole(guild, Token)).ShouldSucceed().ShouldBe(Prelude.Some(new RoleId(MuteRole)));
+        (await settings.GetConfiguredMuteRole(guild, Token)).ShouldSucceed()
+            .ShouldBe(Prelude.Some(new RoleId(MuteRole)));
     }
 
     [Fact]
     public async Task AGuildWithOnlyDefaults_GetsNoDocuments_AndReadsAsDefaults()
     {
-        await this.SeedSettingsAsync();
-        await this.FinishTheChainAsync();
-        var settings = SettingsModuleFactory.Create(this.ConnectionString);
+        await SeedSettingsAsync();
+        await FinishTheChainAsync();
+        var settings = SettingsModuleFactory.Create(ConnectionString);
         var guild = new GuildId(Untouched);
 
-        await using (var dbContext = this.SettingsContext())
+        await using (var dbContext = SettingsContext())
             (await dbContext.GuildSettings.AnyAsync(row => row.GuildId == guild, Token)).ShouldBeFalse();
 
         (await settings.GetAllModuleState(guild, Token)).ShouldSucceed().ShouldBe(ModuleStates.Empty);
@@ -116,9 +117,9 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task OnlyTheChosenValues_AreStored_AsVersionOne()
     {
-        await this.SeedSettingsAsync();
-        await this.FinishTheChainAsync();
-        await using var dbContext = this.SettingsContext();
+        await SeedSettingsAsync();
+        await FinishTheChainAsync();
+        await using var dbContext = SettingsContext();
 
         var leveling = await SettingsRows.LatestDocument(dbContext, new GuildId(Configured), SettingsDocument.Leveling,
             Token);
@@ -145,19 +146,19 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryLegacyMute_IsActive_WithItsSinsModeratorAndTime_AndTheMuteRole()
     {
-        await this.SeedSettingsAsync();
-        await this.SeedAsync($"""
-            INSERT INTO public."Sins" ("Id", "UserId", "ModeratorId", "GuildId", "SinOn", "SinType")
-            OVERRIDING SYSTEM VALUE VALUES
-                (1, 100, {Moderator}, {Configured}, '{_sinOn:O}', 1),
-                (2, 101, {Moderator}, {Configured}, '{_sinOn:O}', 1);
-            INSERT INTO public."Mutes" ("SinId", "UserId", "GuildId", "EndTime") VALUES
-                (1, 100, {Configured}, now() + interval '1 hour'),
-                (2, 101, {Configured}, now() - interval '1 day'),
-                (99, 103, {Untouched}, now() + interval '1 hour');
-            """);
-        await this.FinishTheChainAsync();
-        var settings = SettingsModuleFactory.Create(this.ConnectionString);
+        await SeedSettingsAsync();
+        await SeedAsync($"""
+                         INSERT INTO public."Sins" ("Id", "UserId", "ModeratorId", "GuildId", "SinOn", "SinType")
+                         OVERRIDING SYSTEM VALUE VALUES
+                             (1, 100, {Moderator}, {Configured}, '{_sinOn:O}', 1),
+                             (2, 101, {Moderator}, {Configured}, '{_sinOn:O}', 1);
+                         INSERT INTO public."Mutes" ("SinId", "UserId", "GuildId", "EndTime") VALUES
+                             (1, 100, {Configured}, now() + interval '1 hour'),
+                             (2, 101, {Configured}, now() - interval '1 day'),
+                             (99, 103, {Untouched}, now() + interval '1 hour');
+                         """);
+        await FinishTheChainAsync();
+        var settings = SettingsModuleFactory.Create(ConnectionString);
 
         var copied = await settings.GetAllMutes(new GuildId(Configured), Token).ToListAsync(Token);
         var inForce = copied.Single(mute => mute.UserId == new UserId(100));
@@ -171,7 +172,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         overdue.State.ShouldBeOfType<ItemState.Active>();
         overdue.EndTime.ShouldBeLessThan(DateTimeOffset.UtcNow);
 
-        var orphan = (await settings.GetAllMutes(new GuildId(Untouched), Token).ToListAsync(Token)).ShouldHaveSingleItem();
+        var orphan =
+            (await settings.GetAllMutes(new GuildId(Untouched), Token).ToListAsync(Token)).ShouldHaveSingleItem();
         orphan.SetBy.ShouldBe(new ModerationActor.Moderator(new ModeratorId(0)));
         orphan.SetAt.ShouldBe(DateTimeOffset.MinValue);
         orphan.MuteRoleId.ShouldBeNull();
@@ -180,14 +182,14 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task ALegacyLock_IsActive_WithItsPermissions()
     {
-        await this.SeedSettingsAsync();
-        await this.SeedAsync($"""
-            INSERT INTO public."Locks" ("ChannelId", "GuildId", "ModeratorId", "Reason", "EndTime",
-                                        "PreviouslyAllowed", "PreviouslyDenied") VALUES
-                (30, {Configured}, NULL, '', now() + interval '1 hour', 2048, 64);
-            """);
-        await this.FinishTheChainAsync();
-        await using var env = new DatabaseTestEnv(this.ConnectionString);
+        await SeedSettingsAsync();
+        await SeedAsync($"""
+                         INSERT INTO public."Locks" ("ChannelId", "GuildId", "ModeratorId", "Reason", "EndTime",
+                                                     "PreviouslyAllowed", "PreviouslyDenied") VALUES
+                             (30, {Configured}, NULL, '', now() + interval '1 hour', 2048, 64);
+                         """);
+        await FinishTheChainAsync();
+        await using var env = new DatabaseTestEnv(ConnectionString);
 
         var channelLock = (await env.Run(Db<DatabaseRuntime>.QueryOptional<LockSql.ChannelLockRecord>(
                 LockSql.ChannelInForce(new GuildId(Configured), new ChannelId(30))), Token))
@@ -208,33 +210,33 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryLegacyCollection_BecomesADocument_ReadTheSameWay()
     {
-        await this.SeedSettingsAsync();
-        await this.SeedAsync($"""
-            INSERT INTO public."Rewards" ("RoleId", "GuildId", "RewardLevel", "RewardMessage") VALUES
-                (40, {Configured}, 5, 'Well done'), (41, {Configured}, 0, NULL), ({LargeChannel}, 3, 10, NULL);
-            INSERT INTO public."IgnoredChannels" ("ChannelId", "GuildId") VALUES (50, {Configured}), (9, {Configured});
-            INSERT INTO public."IgnoredMembers" ("UserId", "GuildId") VALUES (51, {Configured});
-            INSERT INTO public."IgnoredRoles" ("RoleId", "GuildId") VALUES (52, {Configured});
-            INSERT INTO public."MessagesLogChannelOverrides" ("ChannelId", "GuildId", "ChannelOption") VALUES
-                (60, {Configured}, 0), (61, {Configured}, 1), (62, {Configured}, 2);
-            INSERT INTO public."SpamFilterOverrides" ("ChannelId", "GuildId", "ChannelOption") VALUES
-                (70, {Configured}, 0), (71, {Configured}, 1), (72, {Configured}, 2), (73, 3, 2);
-            """);
-        await this.FinishTheChainAsync();
-        var settings = SettingsModuleFactory.Create(this.ConnectionString);
+        await SeedSettingsAsync();
+        await SeedAsync($"""
+                         INSERT INTO public."Rewards" ("RoleId", "GuildId", "RewardLevel", "RewardMessage") VALUES
+                             (40, {Configured}, 5, 'Well done'), (41, {Configured}, 0, NULL), ({LargeChannel}, 3, 10, NULL);
+                         INSERT INTO public."IgnoredChannels" ("ChannelId", "GuildId") VALUES (50, {Configured}), (9, {Configured});
+                         INSERT INTO public."IgnoredMembers" ("UserId", "GuildId") VALUES (51, {Configured});
+                         INSERT INTO public."IgnoredRoles" ("RoleId", "GuildId") VALUES (52, {Configured});
+                         INSERT INTO public."MessagesLogChannelOverrides" ("ChannelId", "GuildId", "ChannelOption") VALUES
+                             (60, {Configured}, 0), (61, {Configured}, 1), (62, {Configured}, 2);
+                         INSERT INTO public."SpamFilterOverrides" ("ChannelId", "GuildId", "ChannelOption") VALUES
+                             (70, {Configured}, 0), (71, {Configured}, 1), (72, {Configured}, 2), (73, 3, 2);
+                         """);
+        await FinishTheChainAsync();
+        var settings = SettingsModuleFactory.Create(ConnectionString);
         var guild = new GuildId(Configured);
 
         (await settings.GetLevelingRewardsAsync(guild, Token)).ShouldSucceed().ShouldBe([
             new RewardEntry(new RoleId(40), 5, RewardMessage.FromDatabase("Well done")),
             new RewardEntry(new RoleId(41), 1, null)
-        ], ignoreOrder: true);
+        ], true);
         (await settings.GetLevelingRewardsAsync(new GuildId(3), Token)).ShouldSucceed()
             .ShouldBe([new RewardEntry(new RoleId(LargeChannel), 10, null)]);
 
         (await settings.GetAllIgnoredItems(guild, Token)).ShouldSucceed().ShouldBe([
             new XpTarget.Channel(new ChannelId(9)), new XpTarget.Channel(new ChannelId(50)),
             new XpTarget.Member(new UserId(51)), new XpTarget.Role(new RoleId(52))
-        ], ignoreOrder: true);
+        ], true);
 
         (await settings.GetAllOverriddenChannels(guild, Token)).ShouldSucceed().ShouldBe(
             Prelude.toMap([
@@ -247,7 +249,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
                 (new ChannelId(71), SpamFilterOverrideOption.NeverFilter)
             ]));
 
-        await using var dbContext = this.SettingsContext();
+        await using var dbContext = SettingsContext();
         (await SettingsRows.LatestDocument(dbContext, new GuildId(3), SettingsDocument.SpamFilterOverrides, Token))
             .ShouldBeNull();
         (await dbContext.GuildSettings.AnyAsync(row => row.GuildId == new GuildId(Untouched), Token)).ShouldBeFalse();
@@ -260,15 +262,15 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task ACopiedCollection_IsWhatTheBotWouldWrite()
     {
-        await this.SeedSettingsAsync();
-        await this.SeedAsync($"""
-            INSERT INTO public."Rewards" ("RoleId", "GuildId", "RewardLevel", "RewardMessage") VALUES
-                (40, {Configured}, 5, 'Well done'), (41, {Configured}, 3, NULL);
-            INSERT INTO public."IgnoredChannels" ("ChannelId", "GuildId") VALUES (50, {Configured}), (9, {Configured});
-            INSERT INTO public."IgnoredRoles" ("RoleId", "GuildId") VALUES (52, {Configured});
-            """);
-        await this.FinishTheChainAsync();
-        await using var dbContext = this.SettingsContext();
+        await SeedSettingsAsync();
+        await SeedAsync($"""
+                         INSERT INTO public."Rewards" ("RoleId", "GuildId", "RewardLevel", "RewardMessage") VALUES
+                             (40, {Configured}, 5, 'Well done'), (41, {Configured}, 3, NULL);
+                         INSERT INTO public."IgnoredChannels" ("ChannelId", "GuildId") VALUES (50, {Configured}), (9, {Configured});
+                         INSERT INTO public."IgnoredRoles" ("RoleId", "GuildId") VALUES (52, {Configured});
+                         """);
+        await FinishTheChainAsync();
+        await using var dbContext = SettingsContext();
 
         var rewards = await SettingsRows.LatestDocument(dbContext, new GuildId(Configured), SettingsDocument.Rewards,
             Token);
@@ -296,44 +298,44 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     ///     Each settings table gets a row per guild, as main created them.
     /// </summary>
     private Task SeedSettingsAsync()
-        => this.SeedAsync($"""
-            INSERT INTO public."Guilds" ("Id", "ModChannelLog", "UserCommandChannelId") VALUES
-                ({Configured}, 10, 11), ({Untouched}, NULL, NULL), (3, {LargeChannel}, NULL);
-            INSERT INTO public."GuildLevelSettings"
-                ("GuildId", "ModuleEnabled", "TextTime", "Base", "Modifier", "Amount", "LevelChannelLogId") VALUES
-                ({Configured}, true, interval '10 minutes', 20, 60, 7, 12),
-                ({Untouched}, false, interval '3 minutes', 15, 50, 5, NULL),
-                (3, false, interval '3 minutes', 15, 50, 5, NULL);
-            INSERT INTO public."GuildMessageLogSettings"
-                ("GuildId", "ModuleEnabled", "DeleteChannelLogId", "BulkDeleteChannelLogId", "EditChannelLogId") VALUES
-                ({Configured}, false, 13, 14, 15), ({Untouched}, false, NULL, NULL, NULL), (3, false, NULL, NULL, NULL);
-            INSERT INTO public."GuildModerationSettings"
-                ("GuildId", "ModuleEnabled", "AntiSpamEnabled", "PublicBanLog", "AutoPardonAfter", "MuteRole") VALUES
-                ({Configured}, true, true, 16, interval '30 days', {MuteRole}),
-                ({Untouched}, false, false, NULL, interval '10950 days', NULL),
-                (3, false, false, NULL, interval '10950 days', NULL);
-            INSERT INTO public."GuildUserLogSettings"
-                ("GuildId", "ModuleEnabled", "JoinChannelLogId", "LeaveChannelLogId", "UsernameChannelLogId",
-                 "NicknameChannelLogId", "AvatarChannelLogId") VALUES
-                ({Configured}, false, 18, 19, 20, 21, 22),
-                ({Untouched}, false, NULL, NULL, NULL, NULL, NULL),
-                (3, false, NULL, NULL, NULL, NULL, NULL);
-            INSERT INTO public."GuildCommandsSettings" ("GuildId", "ModuleEnabled") VALUES
-                ({Configured}, false), ({Untouched}, false), (3, false);
-            """);
+        => SeedAsync($"""
+                      INSERT INTO public."Guilds" ("Id", "ModChannelLog", "UserCommandChannelId") VALUES
+                          ({Configured}, 10, 11), ({Untouched}, NULL, NULL), (3, {LargeChannel}, NULL);
+                      INSERT INTO public."GuildLevelSettings"
+                          ("GuildId", "ModuleEnabled", "TextTime", "Base", "Modifier", "Amount", "LevelChannelLogId") VALUES
+                          ({Configured}, true, interval '10 minutes', 20, 60, 7, 12),
+                          ({Untouched}, false, interval '3 minutes', 15, 50, 5, NULL),
+                          (3, false, interval '3 minutes', 15, 50, 5, NULL);
+                      INSERT INTO public."GuildMessageLogSettings"
+                          ("GuildId", "ModuleEnabled", "DeleteChannelLogId", "BulkDeleteChannelLogId", "EditChannelLogId") VALUES
+                          ({Configured}, false, 13, 14, 15), ({Untouched}, false, NULL, NULL, NULL), (3, false, NULL, NULL, NULL);
+                      INSERT INTO public."GuildModerationSettings"
+                          ("GuildId", "ModuleEnabled", "AntiSpamEnabled", "PublicBanLog", "AutoPardonAfter", "MuteRole") VALUES
+                          ({Configured}, true, true, 16, interval '30 days', {MuteRole}),
+                          ({Untouched}, false, false, NULL, interval '10950 days', NULL),
+                          (3, false, false, NULL, interval '10950 days', NULL);
+                      INSERT INTO public."GuildUserLogSettings"
+                          ("GuildId", "ModuleEnabled", "JoinChannelLogId", "LeaveChannelLogId", "UsernameChannelLogId",
+                           "NicknameChannelLogId", "AvatarChannelLogId") VALUES
+                          ({Configured}, false, 18, 19, 20, 21, 22),
+                          ({Untouched}, false, NULL, NULL, NULL, NULL, NULL),
+                          (3, false, NULL, NULL, NULL, NULL, NULL);
+                      INSERT INTO public."GuildCommandsSettings" ("GuildId", "ModuleEnabled") VALUES
+                          ({Configured}, false), ({Untouched}, false), (3, false);
+                      """);
 
     /// <summary>Seeds main's tables with their foreign keys off, so a test seeds only the rows it is about.</summary>
     private Task SeedAsync(string sql)
-        => ExecuteAsync(this.ConnectionString, $"SET session_replication_role = replica;\n{sql}");
+        => ExecuteAsync(ConnectionString, $"SET session_replication_role = replica;\n{sql}");
 
     private async Task FinishTheChainAsync()
     {
-        await using var chain = MigrationChain.Context(this.ConnectionString);
+        await using var chain = MigrationChain.Context(ConnectionString);
         await chain.Database.MigrateAsync(Token);
     }
 
     private SettingsDbContext SettingsContext()
-        => new(new DbContextOptionsBuilder<SettingsDbContext>().UseNpgsql(this.ConnectionString).Options);
+        => new(new DbContextOptionsBuilder<SettingsDbContext>().UseNpgsql(ConnectionString).Options);
 
     private static async Task ExecuteAsync(string connectionString, string sql)
     {

@@ -8,8 +8,8 @@
 
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Settings.Domain.Documents;
-using LanguageExt;
 using Grimoire.Settings.Enums;
+using LanguageExt;
 
 namespace Grimoire.Features.Logging.Settings;
 

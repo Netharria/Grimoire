@@ -20,16 +20,17 @@ public sealed class FakeCdn : HttpMessageHandler
     private static readonly byte[] _onePixelPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
+    private readonly ConcurrentDictionary<string, long> _claimedSizes = new();
+
     private readonly ConcurrentQueue<Uri> _downloads = new();
 
     public IReadOnlyCollection<Uri> Downloads => this._downloads;
 
-    private readonly ConcurrentDictionary<string, long> _claimedSizes = new();
-
     /// <summary>Files whose name ends with <paramref name="fileName" /> claim to be <paramref name="size" /> bytes.</summary>
     public void ClaimSize(string fileName, long size) => this._claimedSizes[fileName] = size;
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         this._downloads.Enqueue(request.RequestUri!);
         var content = new ByteArrayContent(_onePixelPng);

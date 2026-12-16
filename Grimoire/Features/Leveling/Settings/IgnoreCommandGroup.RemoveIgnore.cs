@@ -21,9 +21,11 @@ public partial class IgnoreCommandGroup
     public Task WatchAsync(CommandContext ctx,
         [Parameter("channel")] [Description("The channel to remove from the ignore xp list.")]
         DiscordChannel? channel = null,
-        [VariadicArgument(24)] [Parameter("items")] [Description("The users or roles to remove from the ignore xp list.")]
+        [VariadicArgument(24)]
+        [Parameter("items")]
+        [Description("The users or roles to remove from the ignore xp list.")]
         SnowflakeObject[]? items = null)
-        => this.UpdateIgnoredAsync(ctx, channel, items,
+        => UpdateIgnoredAsync(ctx, channel, items,
             (guildId, setBy, targets) => this._settingsModule.UnignoreXpAsync(guildId, setBy, targets),
             "are no longer ignored for xp gain.", "were not ignored.");
 }

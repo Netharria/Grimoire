@@ -19,7 +19,9 @@ public sealed class BotNeedsTests
 {
     private static readonly ChannelId Category = new(200);
     private static readonly ChannelId Inside = new(201);
-    private static readonly DiscordPermissions Edits = Only(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
+
+    private static readonly DiscordPermissions Edits = Only(DiscordPermission.ViewChannel,
+        DiscordPermission.ManageRoles);
 
     private static DiscordPermissions CanWrite(GuildLayout layout, int index = 0) =>
         BotNeeds.CanWrite(layout, layout.Channels[index]);
@@ -40,7 +42,7 @@ public sealed class BotNeedsTests
     {
         CanWrite(Guild([Channel(overwrites: BotMember(Only(DiscordPermission.ManageRoles)))], bot: Edits))
             .ShouldBe(DiscordPermissions.All);
-        CanWrite(Guild([Channel(overwrites: Role(BotRole, allow: Only(DiscordPermission.ManageRoles)))], bot: Edits))
+        CanWrite(Guild([Channel(overwrites: Role(BotRole, Only(DiscordPermission.ManageRoles)))], bot: Edits))
             .ShouldBe(DiscordPermissions.All);
     }
 
@@ -52,14 +54,14 @@ public sealed class BotNeedsTests
     [Fact]
     public void A_bit_allowed_in_the_category_counts_but_not_one_in_the_channel_itself()
     {
-        var inCategory = Role(BotRole, allow: Only(DiscordPermission.Speak));
+        var inCategory = Role(BotRole, Only(DiscordPermission.Speak));
         var layout = Guild([
             Channel(Category, DiscordChannelType.Category, None, inCategory),
             Channel(Inside, DiscordChannelType.Text, Some(Category), inCategory)
         ], bot: Edits);
 
         CanWrite(layout, 1).HasPermission(DiscordPermission.Speak).ShouldBeTrue();
-        CanWrite(layout, 0).HasPermission(DiscordPermission.Speak).ShouldBeFalse();
+        CanWrite(layout).HasPermission(DiscordPermission.Speak).ShouldBeFalse();
     }
 
     [Fact]
@@ -73,7 +75,7 @@ public sealed class BotNeedsTests
     [Fact]
     public void A_group_may_write_only_what_every_channel_in_it_may()
     {
-        var inCategory = Role(BotRole, allow: Only(DiscordPermission.Speak));
+        var inCategory = Role(BotRole, Only(DiscordPermission.Speak));
         var layout = Guild([
             Channel(Category, DiscordChannelType.Category, None, inCategory),
             Channel(Inside, DiscordChannelType.Text, Some(Category), inCategory)
@@ -86,7 +88,8 @@ public sealed class BotNeedsTests
     public void Trim_keeps_the_unwritable_bits_as_they_were()
     {
         var before = new Overwrite(Only(DiscordPermission.Speak), DiscordPermissions.None);
-        var after = new Overwrite(DiscordPermissions.None, Only(DiscordPermission.Speak, DiscordPermission.SendMessages));
+        var after = new Overwrite(DiscordPermissions.None,
+            Only(DiscordPermission.Speak, DiscordPermission.SendMessages));
 
         BotNeeds.Trim(before, after, Only(DiscordPermission.SendMessages))
             .ShouldBe(new Overwrite(Only(DiscordPermission.Speak), Only(DiscordPermission.SendMessages)));
@@ -101,7 +104,8 @@ public sealed class TrimmedPlanTests
     /// <summary>Lockable without Send Text-to-Speech Messages: what a server that took it away gives the bot.</summary>
     private static readonly DiscordPermissions NoTts = Lockable & ~Only(DiscordPermission.SendTtsMessages);
 
-    private static FixPlan Plan(GuildLayout layout) => FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
+    private static FixPlan Plan(GuildLayout layout) =>
+        FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
     [Fact]
     public void A_bit_the_bot_doesnt_hold_is_left_out_of_the_edit_and_listed()
@@ -126,8 +130,13 @@ public sealed class TrimmedPlanTests
     [Fact]
     public void A_trimmed_edit_that_changes_nothing_is_not_planned()
     {
-        var plan = Plan(Guild([Channel(overwrites: [Role(MuteRole, deny: Speak & ~Only(DiscordPermission.SendTtsMessages)),
-            BotMember(BotOverwrite.Allows)])], bot: NoTts));
+        var plan = Plan(Guild([
+            Channel(overwrites:
+            [
+                Role(MuteRole, deny: Speak & ~Only(DiscordPermission.SendTtsMessages)),
+                BotMember(BotOverwrite.Allows)
+            ])
+        ], bot: NoTts));
 
         plan.Edits.ShouldBeEmpty();
         plan.Trimmed.ShouldHaveSingleItem().Permission.ShouldBe(DiscordPermission.SendTtsMessages);
@@ -155,7 +164,8 @@ public sealed class MissingServerPermissionsTests
             bot: Lockable & ~Only(DiscordPermission.SendTtsMessages));
 
         Missing(Analyze(layout)).ShouldBe([
-            new MissingPermission(DiscordPermission.SendTtsMessages, [layout.Channels[0].Channel, layout.Channels[1].Channel])
+            new MissingPermission(DiscordPermission.SendTtsMessages,
+                [layout.Channels[0].Channel, layout.Channels[1].Channel])
         ]);
     }
 
@@ -181,7 +191,8 @@ public sealed class MissingServerPermissionsTests
             bot: Lockable & ~Only(DiscordPermission.Connect, DiscordPermission.Speak));
         var result = Analyze(layout);
 
-        Missing(result).Map(missing => $"{missing.Permission}: {string.Join(",", missing.Channels.Map(channel => channel.Id.Value))}")
+        Missing(result).Map(missing =>
+                $"{missing.Permission}: {string.Join(",", missing.Channels.Map(channel => channel.Id.Value))}")
             .ShouldBe(["Connect: 300", "Speak: 300"]);
         FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))).Edits
             .Exists(edit => edit.Channel.Id == General).ShouldBeTrue();
@@ -194,7 +205,8 @@ public sealed class MissingServerPermissionsTests
     [Fact]
     public void A_lock_bit_the_bot_lacks_is_a_server_grant_not_fix()
     {
-        var finding = Analyze(Guild([Channel(overwrites: MuteDeny)], bot: Lockable & ~Only(DiscordPermission.SendTtsMessages)))
+        var finding = Analyze(Guild([Channel(overwrites: MuteDeny)],
+                bot: Lockable & ~Only(DiscordPermission.SendTtsMessages)))
             .Channels.OfType<ChannelFinding.BotCannotLock>().ShouldHaveSingleItem();
 
         finding.Missing.ShouldBe(DiscordPermission.SendTtsMessages);
@@ -204,9 +216,12 @@ public sealed class MissingServerPermissionsTests
     [Fact]
     public void The_summary_groups_permissions_that_want_the_same_channels()
     {
-        Seq<ChannelSnapshot> voice = [new ChannelSnapshot(Voice, Some(TestGuild), "v", DiscordChannelType.Voice, None)];
-        Seq<ChannelSnapshot> text = [new ChannelSnapshot(General, Some(TestGuild), "g", DiscordChannelType.Text, None),
-            new ChannelSnapshot(Other, Some(TestGuild), "o", DiscordChannelType.Text, None)];
+        Seq<ChannelSnapshot> voice = [new(Voice, Some(TestGuild), "v", DiscordChannelType.Voice, None)];
+        Seq<ChannelSnapshot> text =
+        [
+            new(General, Some(TestGuild), "g", DiscordChannelType.Text, None),
+            new(Other, Some(TestGuild), "o", DiscordChannelType.Text, None)
+        ];
 
         ModerationDiagnosticsEmbeds.MissingProblem([
                 new MissingPermission(DiscordPermission.Connect, voice),
@@ -217,7 +232,8 @@ public sealed class MissingServerPermissionsTests
                       + "Messages** (2 channels), so I can't deny them to muted members or in locked channels there.");
         ModerationDiagnosticsEmbeds.MissingProblem([new MissingPermission(DiscordPermission.ManageMessages, text)],
                 TextStyle.Markdown)
-            .ShouldBe("My role is missing **Manage Messages** (2 channels), so mutes and locks can't fully work there.");
+            .ShouldBe(
+                "My role is missing **Manage Messages** (2 channels), so mutes and locks can't fully work there.");
     }
 
     [Fact]
@@ -234,10 +250,12 @@ public sealed class MissingServerPermissionsTests
         var layout = Guild([Channel()], bot: Lockable & ~Only(DiscordPermission.SendTtsMessages));
         var result = Analyze(layout);
 
-        var details = ModerationDiagnosticsEmbeds.Section(result, FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))),
+        var details = ModerationDiagnosticsEmbeds.Section(result,
+            FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))),
             TextStyle.File(layout)).Details;
 
         details.ShouldContain("### Permissions my role is missing\n\n");
-        details.ShouldContain("**Send Text-to-Speech Messages** (1 channel)\n\n|   |   |   |\n|---|---|---|\n| #c100 |");
+        details.ShouldContain(
+            "**Send Text-to-Speech Messages** (1 channel)\n\n|   |   |   |\n|---|---|---|\n| #c100 |");
     }
 }

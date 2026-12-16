@@ -55,7 +55,7 @@ public sealed partial class CustomCommandSettings
     private static Task SendHistoryPagesAsync(CommandContext ctx, CustomCommandName name,
         IReadOnlyList<CommandVersion> versions)
         => ctx.ReplyWithFollowUpsAsync(GrimoireColor.Purple, BuildPages(versions), $"Version history for {name}",
-            ephemeral: false).AsTask();
+            false).AsTask();
 
     private static IEnumerable<string> BuildPages(IReadOnlyList<CommandVersion> versions)
     {
@@ -63,7 +63,7 @@ public sealed partial class CustomCommandSettings
         var total = versions.Count;
         foreach (var (index, version) in versions.Index())
         {
-            var entry = FormatEntry(version, versionNumber: total - index, isCurrent: index == 0);
+            var entry = FormatEntry(version, total - index, index == 0);
             if (builder.Length + entry.Length > 2048)
             {
                 yield return builder.ToString();

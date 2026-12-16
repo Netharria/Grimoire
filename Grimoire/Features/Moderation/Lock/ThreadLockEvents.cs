@@ -6,8 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -16,6 +16,7 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -23,7 +24,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>The thread lock's reaction shell: it copies the ids and hands the effect to the runner.</summary>
-[JetBrains.Annotations.UsedImplicitly]
+[UsedImplicitly]
 internal sealed class ThreadLockEvents(EventRunner runner) : IEventHandler<MessageReactionAddedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args)
@@ -65,14 +66,14 @@ public abstract record ThreadLockVerdict
 public static class ThreadLockRules
 {
     /// <summary>Staff keep posting: Manage Messages (or Administrator) in the thread. A webhook is never spared.</summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static bool Exempt(Poster poster, DiscordPermissions inThread) =>
         poster is Poster.Member
         && (inThread.HasPermission(DiscordPermission.ManageMessages)
             || inThread.HasPermission(DiscordPermission.Administrator));
 
     /// <summary>The <c>grimoire.thread_lock.author</c> tag.</summary>
-    [Pure]
+    [System.Diagnostics.Contracts.Pure]
     public static string AuthorTag(Poster poster) => poster.Tag;
 }
 
@@ -132,10 +133,10 @@ public static class ThreadLockEnforcement<RT>
     private static Eff<RT, Unit> Removed(GuildId guild, ChannelId thread, Poster poster, string what,
         Eff<RT, Unit> remove) =>
         Boundary<RT>.Attempt(remove).Bind(result => result.Match(
-            Succ: _ => Telemetry<RT>.Count(Counter.ThreadLockEnforced,
+            _ => Telemetry<RT>.Count(Counter.ThreadLockEnforced,
                 Tags.Of((TelemetryNames.ThreadLockWhat, what),
                     (TelemetryNames.ThreadLockAuthor, ThreadLockRules.AuthorTag(poster)))),
-            Fail: error => error is Forbidden
+            error => error is Forbidden
                 ? Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotEnforceThreadLock(guild, thread)),
                     Category, "Could not report guild issue {Code}", "lock.cannot-enforce")
                 : Eff<RT, Unit>.Fail(error)));

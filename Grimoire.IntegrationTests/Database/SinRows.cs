@@ -27,5 +27,12 @@ internal static class SinRows
         Row(SinType.Kick, actor, user, guild, at);
 
     private static Sin Row(SinType type, ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at) =>
-        new() { Actor = actor, SinType = type, UserId = user, GuildId = guild, SinOn = at };
+        new()
+        {
+            Actor = actor,
+            SinType = type,
+            UserId = user,
+            GuildId = guild,
+            SinOn = at
+        };
 }

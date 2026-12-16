@@ -80,7 +80,8 @@ public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITeleme
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsScanOutcome, SettingsCleanupTelemetry.OutcomeOf(outcome))));
 
     /// <summary>How many targets were missing from the layout, how many were looked up and how many were deleted.</summary>
-    public static Eff<RT, Unit> Asked(int missing, Option<Seq<(SettingTarget Target, TargetExistence Answer)>> answers) =>
+    public static Eff<RT, Unit> Asked(int missing,
+        Option<Seq<(SettingTarget Target, TargetExistence Answer)>> answers) =>
         Telemetry<RT>.Tag(Tags.Of(
             (TelemetryNames.SettingsScanMissing, missing),
             (TelemetryNames.SettingsScanLookups, answers.Map(found => found.Count).IfNone(0)),

@@ -13,7 +13,6 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -56,13 +55,13 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task Lock_DeniesTheLockPermissions_RecordsAndLogsIt()
     {
-        var reply = (await this.LockAsync(this.Guild.General, "2m")).Embed!;
+        var reply = (await LockAsync(Guild.General, "2m")).Embed!;
 
         Author(reply).ShouldBe("Lock");
-        (Field(reply, "Channel"), Field(reply, "Length")).ShouldBe((this.Guild.General.Mention, "2 Minutes"));
+        (Field(reply, "Channel"), Field(reply, "Length")).ShouldBe((Guild.General.Mention, "2 Minutes"));
         FieldNames(reply).ShouldNotContain("Status");
-        this.EveryoneOverwrite(this.Guild.General).ShouldBe((0UL, TextLock));
-        var channelLock = (await this.InForceAsync(this.Guild.General)).ShouldBeSome();
+        EveryoneOverwrite(Guild.General).ShouldBe((0UL, TextLock));
+        var channelLock = (await InForceAsync(Guild.General)).ShouldBeSome();
         channelLock.State.ShouldBeOfType<ItemState.Active>();
         channelLock.EndTime.ShouldBe(channelLock.SetAt.AddMinutes(2));
         (channelLock.PreviouslyAllowed.Permissions, channelLock.PreviouslyDenied.Permissions).ShouldBe((0L, 0L));
@@ -75,16 +74,17 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task Unlock_RestoresThePreLockState_AndKeepsLaterUnrelatedChanges()
     {
-        await this.SetEveryoneOverwriteAsync(this.Guild.General, SendMessages, AddReactions);
-        await this.LockAsync(this.Guild.General, "2m");
-        var (allowed, denied) = this.EveryoneOverwrite(this.Guild.General)!.Value;
-        await this.SetEveryoneOverwriteAsync(this.Guild.General, allowed, denied | EmbedLinks);
+        await SetEveryoneOverwriteAsync(Guild.General, SendMessages, AddReactions);
+        await LockAsync(Guild.General, "2m");
+        var (allowed, denied) = EveryoneOverwrite(Guild.General)!.Value;
+        await SetEveryoneOverwriteAsync(Guild.General, allowed, denied | EmbedLinks);
 
-        Author((await this.UnlockAsync(this.Guild.General, "all clear")).Embed!).ShouldBe("Unlock");
+        Author((await UnlockAsync(Guild.General, "all clear")).Embed!).ShouldBe("Unlock");
 
-        this.EveryoneOverwrite(this.Guild.General).ShouldBe((SendMessages, AddReactions | EmbedLinks));
+        EveryoneOverwrite(Guild.General).ShouldBe((SendMessages, AddReactions | EmbedLinks));
         await using var settingsContext = database.CreateSettingsDbContext();
-        var removed = (await settingsContext.ChannelLocks.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken))
+        var removed = (await settingsContext.ChannelLocks.AsNoTracking()
+                .ToListAsync(TestContext.Current.CancellationToken))
             .ShouldHaveSingleItem().ToLock();
         removed.State.ShouldBeOfType<ItemState.Removed>().Reason!.Value.Value.ShouldBe("all clear");
         await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Unlock");
@@ -94,15 +94,15 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task LockingTwice_KeepsTheOriginalState_ForTheUnlock()
     {
-        await this.SetEveryoneOverwriteAsync(this.Guild.General, SendMessages, AttachFiles);
-        await this.LockAsync(this.Guild.General, "2m");
+        await SetEveryoneOverwriteAsync(Guild.General, SendMessages, AttachFiles);
+        await LockAsync(Guild.General, "2m");
 
-        Field((await this.LockAsync(this.Guild.General, "1h")).Embed!, "Length").ShouldBe("1 Hour");
-        (await this.InForceAsync(this.Guild.General)).ShouldBeSome().PreviouslyAllowed.Permissions
+        Field((await LockAsync(Guild.General, "1h")).Embed!, "Length").ShouldBe("1 Hour");
+        (await InForceAsync(Guild.General)).ShouldBeSome().PreviouslyAllowed.Permissions
             .ShouldBe((long)SendMessages);
 
-        await this.UnlockAsync(this.Guild.General);
-        this.EveryoneOverwrite(this.Guild.General).ShouldBe((SendMessages, AttachFiles));
+        await UnlockAsync(Guild.General);
+        EveryoneOverwrite(Guild.General).ShouldBe((SendMessages, AttachFiles));
     }
 
     /// <summary>
@@ -114,44 +114,44 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("forum")]
     public async Task Lock_WorksOnCategoriesAndForums(string kind)
     {
-        var channel = kind == "category" ? this.Guild.Category : this.Guild.Forum;
+        var channel = kind == "category" ? Guild.Category : Guild.Forum;
 
-        await this.LockAsync(this.Guild.General, "2m", channel);
+        await LockAsync(Guild.General, "2m", channel);
 
-        this.EveryoneOverwrite(channel).ShouldBe((0UL, kind == "category" ? TextLock | VoiceLock : TextLock));
-        (await this.InForceAsync(channel)).IsSome.ShouldBeTrue();
+        EveryoneOverwrite(channel).ShouldBe((0UL, kind == "category" ? TextLock | VoiceLock : TextLock));
+        (await InForceAsync(channel)).IsSome.ShouldBeTrue();
     }
 
     /// <summary>Unlocking a category puts both its text and its voice bits back.</summary>
     [Fact]
     public async Task Unlock_OfACategory_RestoresItsTextAndVoiceBits()
     {
-        await this.SetEveryoneOverwriteAsync(this.Guild.Category, SendMessages | Connect, AttachFiles);
-        await this.LockAsync(this.Guild.General, "2m", this.Guild.Category);
+        await SetEveryoneOverwriteAsync(Guild.Category, SendMessages | Connect, AttachFiles);
+        await LockAsync(Guild.General, "2m", Guild.Category);
 
-        await this.UnlockAsync(this.Guild.Category);
-        this.EveryoneOverwrite(this.Guild.Category).ShouldBe((SendMessages | Connect, AttachFiles));
+        await UnlockAsync(Guild.Category);
+        EveryoneOverwrite(Guild.Category).ShouldBe((SendMessages | Connect, AttachFiles));
     }
 
     /// <summary>A voice channel lock denies the voice set, through the live overwrite.</summary>
     [Fact]
     public async Task Lock_OfAVoiceChannel_DeniesTheVoiceSet()
     {
-        await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice);
+        await LockAsync(Guild.General, "2m", Guild.Voice);
 
-        this.EveryoneOverwrite(this.Guild.Voice).ShouldBe((0UL, VoiceLock));
+        EveryoneOverwrite(Guild.Voice).ShouldBe((0UL, VoiceLock));
     }
 
     /// <summary>A thread lock is refused before recording when the bot lacks Manage Messages in the thread.</summary>
     [Fact]
     public async Task Lock_OfAThread_WithoutManageMessages_IsRefused()
     {
-        await this.RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission);
+        await RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission);
 
-        var reply = await this.LockAsync(this.Guild.General, "2m", this.Guild.PublicThread);
+        var reply = await LockAsync(Guild.General, "2m", Guild.PublicThread);
 
         reply.Description!.ShouldStartWith(
-            $"I can't lock or unlock {this.Guild.PublicThread.Mention}: I need **Manage Messages** there.");
+            $"I can't lock or unlock {Guild.PublicThread.Mention}: I need **Manage Messages** there.");
         reply.IsEphemeral.ShouldBeTrue();
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.ThreadLocks.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
@@ -161,13 +161,13 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task Lock_OfAChannelTheModeratorCantManage_IsRefused()
     {
-        await this.DenyModeratorManageMessagesAsync(this.Guild.ModLog);
+        await DenyModeratorManageMessagesAsync(Guild.ModLog);
 
-        (await this.LockAsync(this.Guild.General, "2m", this.Guild.ModLog)).Description
-            .ShouldBe($"You need **Manage Messages** in {this.Guild.ModLog.Mention} to lock or unlock it.");
+        (await LockAsync(Guild.General, "2m", Guild.ModLog)).Description
+            .ShouldBe($"You need **Manage Messages** in {Guild.ModLog.Mention} to lock or unlock it.");
 
-        this.EveryoneOverwrite(this.Guild.ModLog).ShouldBeNull();
-        (await this.InForceAsync(this.Guild.ModLog)).IsNone.ShouldBeTrue();
+        EveryoneOverwrite(Guild.ModLog).ShouldBeNull();
+        (await InForceAsync(Guild.ModLog)).IsNone.ShouldBeTrue();
     }
 
     /// <summary>
@@ -177,12 +177,12 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task Lock_OfAChannelTheBotCantSee_IsRefusedBeforeAnythingIsRecorded()
     {
-        await this.RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission);
+        await RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission);
 
-        (await this.LockAsync(this.Guild.General, "2m", this.Guild.Private)).Description!
-            .ShouldStartWith($"I can't lock or unlock {this.Guild.Private.Mention}: I need **View Channel** there.");
+        (await LockAsync(Guild.General, "2m", Guild.Private)).Description!
+            .ShouldStartWith($"I can't lock or unlock {Guild.Private.Mention}: I need **View Channel** there.");
 
-        (await this.InForceAsync(this.Guild.Private)).IsNone.ShouldBeTrue();
+        (await InForceAsync(Guild.Private)).IsNone.ShouldBeTrue();
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("/permissions/"));
     }
 
@@ -194,26 +194,27 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task Lock_OfAVoiceChannel_WithoutConnect_IsRefused_UntilAPersonGrantsIt()
     {
-        await this.RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission
-                                       | AddReactions | SendTtsMessages | SendMessagesInThreads);
+        await RestartBotWithAsync(FakeGuild.ManageChannelsPermission | FakeGuild.ManageRolesPermission
+                                                                     | AddReactions | SendTtsMessages |
+                                                                     SendMessagesInThreads);
 
-        (await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Description!
-            .ShouldStartWith($"I can't lock or unlock {this.Guild.Voice.Mention}: I need **Connect** there.");
+        (await LockAsync(Guild.General, "2m", Guild.Voice)).Description!
+            .ShouldStartWith($"I can't lock or unlock {Guild.Voice.Mention}: I need **Connect** there.");
 
-        await this.GrantBotRoleInVoiceAsync(Connect);
-        (await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Description!
+        await GrantBotRoleInVoiceAsync(Connect);
+        (await LockAsync(Guild.General, "2m", Guild.Voice)).Description!
             .ShouldContain("in Server Settings > Roles, which covers every channel");
 
-        await this.GrantBotRoleInVoiceAsync(Connect | FakeGuild.ManageRolesPermission);
-        Author((await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Embed!).ShouldBe("Lock");
-        this.EveryoneOverwrite(this.Guild.Voice).ShouldBe((0UL, VoiceLock));
+        await GrantBotRoleInVoiceAsync(Connect | FakeGuild.ManageRolesPermission);
+        Author((await LockAsync(Guild.General, "2m", Guild.Voice)).Embed!).ShouldBe("Lock");
+        EveryoneOverwrite(Guild.Voice).ShouldBe((0UL, VoiceLock));
     }
 
     /// <summary>A person's allow on the bot's role in the voice channel, which the bot's cache learns.</summary>
     private async Task GrantBotRoleInVoiceAsync(ulong allow)
     {
-        this.Guild.SetOverwrite(this.Guild.Voice.Id, this.Guild.BotRoleId, 0, allow, 0);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.Voice));
+        Guild.SetOverwrite(Guild.Voice.Id, Guild.BotRoleId, 0, allow, 0);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(Guild.Voice));
         await this._bot.SettleAsync();
     }
 
@@ -224,14 +225,14 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task Lock_ThatDiscordRefusesAnyway_IsQueued()
     {
-        this._bot.Rest.On(HttpMethod.Put, $"channels/{this.Guild.General.Id}/permissions/{this.Guild.Id}",
+        this._bot.Rest.On(HttpMethod.Put, $"channels/{Guild.General.Id}/permissions/{Guild.Id}",
             _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
 
-        var reply = (await this.LockAsync(this.Guild.General, "2m")).Embed!;
+        var reply = (await LockAsync(Guild.General, "2m")).Embed!;
 
         Field(reply, "Status").ShouldBe(
             "Queued: I'm not allowed to change this channel's permissions. I'll keep trying until the lock ends.");
-        (await this.InForceAsync(this.Guild.General)).ShouldBeSome().State.ShouldBeOfType<ItemState.Pending>();
+        (await InForceAsync(Guild.General)).ShouldBeSome().State.ShouldBeOfType<ItemState.Pending>();
     }
 
     /// <summary>
@@ -251,7 +252,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         channel["type"]!.GetValue<int>().ShouldBe(7);
         (channel["autocomplete"]?.GetValue<bool>() ?? false).ShouldBeFalse();
         channel["channel_types"]!.AsArray().Select(type => type!.GetValue<int>())
-            .ShouldBe([0, 11, 12, 4, 15, 2, 13], ignoreOrder: true);
+            .ShouldBe([0, 11, 12, 4, 15, 2, 13], true);
         var unlock = this._bot.Rest.RegisteredCommands["unlock"];
         unlock["options"]!.AsArray().Select(o => o!["name"]!.GetValue<string>()).ShouldBe(["channel", "reason"]);
         var manageMessages = FakeGuild.ManageMessagesPermission.ToString(CultureInfo.InvariantCulture);
@@ -263,10 +264,12 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task TheDurationBox_SuggestsLengths()
     {
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("lock", this.Guild.Moderator, "duration",
+        var choices = await this._bot.RunAutocompleteAndWaitAsync("lock", Guild.Moderator, "duration",
             SlashOption.String("duration", "5"));
 
-        choices.ShouldBe([new FakeChoice("5 Minutes", "5m"), new FakeChoice("5 Hours", "5h"), new FakeChoice("5 Days", "5d")]);
+        choices.ShouldBe([
+            new FakeChoice("5 Minutes", "5m"), new FakeChoice("5 Hours", "5h"), new FakeChoice("5 Days", "5d")
+        ]);
     }
 
     /// <summary>Owner and Administrator can lock; Discord gates everyone else on Manage Messages.</summary>
@@ -275,9 +278,9 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("admin")]
     public async Task Lock_ByTheOwnerOrAnAdmin_Works(string who)
     {
-        var user = who == "owner" ? this.Guild.Owner : this.Guild.Admin;
+        var user = who == "owner" ? Guild.Owner : Guild.Admin;
 
-        Author((await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "lock", user,
+        Author((await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "lock", user,
             SlashOption.String("duration", "2m"))).Embed!).ShouldBe("Lock");
     }
 
@@ -287,14 +290,14 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("unlock")]
     public async Task WhenTheBotLacksManageChannels_IsRefused(string command)
     {
-        await this.RestartBotWithAsync(FakeGuild.ManageRolesPermission);
+        await RestartBotWithAsync(FakeGuild.ManageRolesPermission);
 
         var reply = command == "lock"
-            ? await this.LockAsync(this.Guild.General, "2m")
-            : await this.UnlockAsync(this.Guild.General);
+            ? await LockAsync(Guild.General, "2m")
+            : await UnlockAsync(Guild.General);
 
         reply.Description.ShouldBe("The bot did not have the needed permissions to execute this command.");
-        this.EveryoneOverwrite(this.Guild.General).ShouldBeNull();
+        EveryoneOverwrite(Guild.General).ShouldBeNull();
     }
 
     /// <summary>Both commands are stopped by the Manage Roles gate.</summary>
@@ -303,29 +306,29 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("unlock")]
     public async Task WithoutManageRoles_IsRefused(string command)
     {
-        await this.RestartBotWithAsync(FakeGuild.ManageChannelsPermission);
+        await RestartBotWithAsync(FakeGuild.ManageChannelsPermission);
 
         var reply = command == "lock"
-            ? await this.LockAsync(this.Guild.General, "2m")
-            : await this.UnlockAsync(this.Guild.General);
+            ? await LockAsync(Guild.General, "2m")
+            : await UnlockAsync(Guild.General);
 
         reply.Description.ShouldBe("The bot did not have the needed permissions to execute this command.");
-        this.EveryoneOverwrite(this.Guild.General).ShouldBeNull();
+        EveryoneOverwrite(Guild.General).ShouldBeNull();
     }
 
     /// <summary>The smoke test for a thread: Active at once, then Removed.</summary>
     [Fact]
     public async Task ThreadLockAndUnlock_ReplyAndRecord()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
 
-        Field((await this.LockAsync(this.Guild.General, "2m", thread)).Embed!, "Channel").ShouldBe(thread.Mention);
+        Field((await LockAsync(Guild.General, "2m", thread)).Embed!, "Channel").ShouldBe(thread.Mention);
         await using (var settingsContext = database.CreateSettingsDbContext())
             (await settingsContext.ThreadLocks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))
                 .State.ShouldBe(nameof(ItemState.Active));
 
-        Author((await this.UnlockAsync(thread)).Embed!).ShouldBe("Unlock");
-        var again = await this.UnlockAsync(thread);
+        Author((await UnlockAsync(thread)).Embed!).ShouldBe("Unlock");
+        var again = await UnlockAsync(thread);
         (again.Description, again.IsEphemeral).ShouldBe(($"{thread.Mention} is not locked.", true));
     }
 
@@ -341,33 +344,33 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task Lock_AsText_ReadsTheTargetFirst_AndKeepsTheWholeReason(string arguments, string target,
         string? reason, string length)
     {
-        var here = this.Guild.LevelLog;
+        var here = Guild.LevelLog;
 
-        var embed = await this.TextAsync(here, $"!lock {this.Expand(arguments)}");
+        var embed = await TextAsync(here, $"!lock {Expand(arguments)}");
 
         Author(embed).ShouldBe("Lock", embed.ToJsonString());
-        Field(embed, "Channel").ShouldBe(target == "here" ? here.Mention : this.Guild.General.Mention);
+        Field(embed, "Channel").ShouldBe(target == "here" ? here.Mention : Guild.General.Mention);
         Field(embed, "Length").ShouldBe(length);
         if (reason is null)
             FieldNames(embed).ShouldNotContain("Reason");
         else
-            Field(embed, "Reason").ShouldBe(this.Expand(reason));
+            Field(embed, "Reason").ShouldBe(Expand(reason));
     }
 
     [Fact]
     public async Task Lock_AsText_WithAChannelButNoLength_SaysHowToWriteIt()
     {
-        var embed = await this.TextAsync(this.Guild.LevelLog, $"!lock {this.Guild.General.Mention}");
+        var embed = await TextAsync(Guild.LevelLog, $"!lock {Guild.General.Mention}");
 
         embed["description"]!.GetValue<string>().ShouldBe(ModerationDuration.FormatMessage);
-        (await this.InForceAsync(this.Guild.General)).IsNone.ShouldBeTrue();
+        (await InForceAsync(Guild.General)).IsNone.ShouldBeTrue();
     }
 
     /// <summary>An id that isn't a channel of this server is refused, and nothing is recorded.</summary>
     [Fact]
     public async Task Lock_AsText_OfAnotherServersChannel_IsRefused()
     {
-        var embed = await this.TextAsync(this.Guild.LevelLog, "!lock 1234567890123456789 2h");
+        var embed = await TextAsync(Guild.LevelLog, "!lock 1234567890123456789 2h");
 
         embed["description"]!.GetValue<string>().ShouldBe("I can't find <#1234567890123456789> in this server.");
         await using var settingsContext = database.CreateSettingsDbContext();
@@ -379,26 +382,26 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("all clear", "here", "all clear")]
     public async Task Unlock_AsText_ReadsTheTargetFirst(string arguments, string target, string reason)
     {
-        await this.LockAsync(this.Guild.General, "1h");
-        await this.LockAsync(this.Guild.General, "1h", this.Guild.LevelLog);
+        await LockAsync(Guild.General, "1h");
+        await LockAsync(Guild.General, "1h", Guild.LevelLog);
 
-        var embed = await this.TextAsync(this.Guild.LevelLog, $"!unlock {this.Expand(arguments)}");
+        var embed = await TextAsync(Guild.LevelLog, $"!unlock {Expand(arguments)}");
 
         Author(embed).ShouldBe("Unlock", embed.ToJsonString());
-        Field(embed, "Channel").ShouldBe(target == "here" ? this.Guild.LevelLog.Mention : this.Guild.General.Mention);
+        Field(embed, "Channel").ShouldBe(target == "here" ? Guild.LevelLog.Mention : Guild.General.Mention);
         Field(embed, "Reason").ShouldBe(reason);
     }
 
     private string Expand(string text) => text
-        .Replace("{generalLink}", $"https://discord.com/channels/{this.Guild.Id}/{this.Guild.General.Id}",
+        .Replace("{generalLink}", $"https://discord.com/channels/{Guild.Id}/{Guild.General.Id}",
             StringComparison.Ordinal)
-        .Replace("{generalId}", this.Guild.General.Id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-        .Replace("{general}", this.Guild.General.Mention, StringComparison.Ordinal);
+        .Replace("{generalId}", Guild.General.Id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+        .Replace("{general}", Guild.General.Mention, StringComparison.Ordinal);
 
     /// <summary>A text command's public reply: the bot's first embed post in that channel.</summary>
     private async Task<JsonNode> TextAsync(FakeChannel channel, string content)
     {
-        this._bot.SendMessage(this.Guild.Moderator, channel, content);
+        this._bot.SendMessage(Guild.Moderator, channel, content);
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post && request.Path == $"channels/{channel.Id}/messages"
                                               && request.Json?["embeds"]?[0] is not null);
@@ -416,7 +419,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private Task<FakeReply> LockAsync(FakeChannel from, string duration, FakeChannel? channel = null,
         string? reason = null)
-        => this._bot.RunSlashCommandAndWaitAsync(from, "lock", this.Guild.Moderator,
+        => this._bot.RunSlashCommandAndWaitAsync(from, "lock", Guild.Moderator,
         [
             SlashOption.String("duration", duration),
             .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)],
@@ -424,7 +427,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         ]);
 
     private Task<FakeReply> UnlockAsync(FakeChannel channel, string? reason = null)
-        => this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "unlock", this.Guild.Moderator,
+        => this._bot.RunSlashCommandAndWaitAsync(Guild.General, "unlock", Guild.Moderator,
         [
             SlashOption.Channel("channel", channel),
             .. reason is null ? Array.Empty<SlashOption>() : [SlashOption.String("reason", reason)]
@@ -432,24 +435,25 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private Task<Option<ChannelLock>> InForceAsync(FakeChannel channel)
         => this._bot.RunEffectAsync(Db<GrimoireRuntime>.QueryOptional<LockSql.ChannelLockRecord>(
-                LockSql.ChannelInForce(new GuildId(this.Guild.Id), new ChannelId(channel.Id))))
+                LockSql.ChannelInForce(new GuildId(Guild.Id), new ChannelId(channel.Id))))
             .ContinueWith(task => task.Result.Map(row => row.ToLock()), TaskScheduler.Default);
 
-    private (ulong Allow, ulong Deny)? EveryoneOverwrite(FakeChannel channel) => this.Guild.OverwriteOf(channel.Id, this.Guild.Id);
+    private (ulong Allow, ulong Deny)? EveryoneOverwrite(FakeChannel channel) =>
+        Guild.OverwriteOf(channel.Id, Guild.Id);
 
     /// <summary>Sets the @everyone overwrite as a moderator would by hand, and lets the bot's cache see it.</summary>
     private async Task SetEveryoneOverwriteAsync(FakeChannel channel, ulong allow, ulong deny)
     {
-        this.Guild.SetOverwrite(channel.Id, this.Guild.Id, 0, allow, deny);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
+        Guild.SetOverwrite(channel.Id, Guild.Id, 0, allow, deny);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(channel));
         await this._bot.SettleAsync();
     }
 
     /// <summary>Takes Manage Messages from the moderator role in one channel, as for a moderator of other channels.</summary>
     private async Task DenyModeratorManageMessagesAsync(FakeChannel channel)
     {
-        this.Guild.SetOverwrite(channel.Id, this.Guild.ModeratorRoleId, 0, 0, FakeGuild.ManageMessagesPermission);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
+        Guild.SetOverwrite(channel.Id, Guild.ModeratorRoleId, 0, 0, FakeGuild.ManageMessagesPermission);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(channel));
         await this._bot.SettleAsync();
     }
 

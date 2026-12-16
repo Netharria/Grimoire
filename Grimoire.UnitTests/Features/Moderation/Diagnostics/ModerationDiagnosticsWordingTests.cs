@@ -8,9 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Diagnostics;
-using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
 namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
@@ -49,7 +47,8 @@ public sealed class ModerationDiagnosticsWordingTests
     [InlineData(FindingKind.BotCannotLockThreads, "I can't lock threads in these channels")]
     [InlineData(FindingKind.CannotReplyWhenLocked, "I couldn't reply in these channels once they're locked")]
     [InlineData(FindingKind.RolesLeakWhenLocked, "Roles can still post once these channels are locked")]
-    [InlineData(FindingKind.MembersLeakWhenLocked, "Members' own permissions let them post once these channels are locked")]
+    [InlineData(FindingKind.MembersLeakWhenLocked,
+        "Members' own permissions let them post once these channels are locked")]
     public void Each_kind_has_its_title(FindingKind kind, string title)
         => ModerationDiagnosticsEmbeds.Title(kind).ShouldBe(title);
 
@@ -59,10 +58,13 @@ public sealed class ModerationDiagnosticsWordingTests
         var style = TextStyle.Markdown;
         ModerationDiagnosticsEmbeds.FixLine(new Remedy.Automatic(), FindingKind.MuteRoleNotDenied, style)
             .ShouldBe("*Fix (automatic):* run `/Diagnostics Fix`.");
-        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]), FindingKind.BotCannotLock, style)
-            .ShouldBe("*Fix (by hand):* give my role Manage Roles in the channel's permissions, or remove the deny that takes it away.");
+        ModerationDiagnosticsEmbeds.FixLine(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]),
+                FindingKind.BotCannotLock, style)
+            .ShouldBe(
+                "*Fix (by hand):* give my role Manage Roles in the channel's permissions, or remove the deny that takes it away.");
         ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.RolesLeakWhenLocked, style)
-            .ShouldBe("*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended.");
+            .ShouldBe(
+                "*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended.");
         ModerationDiagnosticsEmbeds.FixLine(new Remedy.AllowOrIgnore(General), FindingKind.MembersLeakWhenMuted, style)
             .ShouldBe("*Fix (by hand):* remove their overwrite in the channel, or ignore them.");
     }
@@ -79,11 +81,11 @@ public sealed class ModerationDiagnosticsWordingTests
         var hidden = Role(BotRole, deny: Only(DiscordPermission.ManageRoles));
         var summary = ModerationDiagnosticsEmbeds.Module(Guild([
                 Channel(General, DiscordChannelType.Text, None, MuteDeny, Member(7, Speak), hidden),
-                Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, allow: Speak),
+                Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, Speak),
                     BotMember(Speak | Only(DiscordPermission.EmbedLinks, DiscordPermission.ManageRoles)))
             ], bot: Lockable & ~Only(DiscordPermission.ManageMessages)), Analyze(Guild([
                 Channel(General, DiscordChannelType.Text, None, MuteDeny, Member(7, Speak), hidden),
-                Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, allow: Speak),
+                Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, Speak),
                     BotMember(Speak | Only(DiscordPermission.EmbedLinks, DiscordPermission.ManageRoles)))
             ], bot: Lockable & ~Only(DiscordPermission.ManageMessages))), FixPlan.Empty)
             .Embed.Summary;
@@ -102,8 +104,10 @@ public sealed class ModerationDiagnosticsWordingTests
 
     [Fact]
     public void Reply_kind_and_setup_problems_sit_in_their_own_blocks()
-        => ModerationDiagnosticsEmbeds.Module(Guild([Channel(overwrites: MuteDeny)], bot: Lockable & ~Only(DiscordPermission.ManageChannels)),
-                Analyze(Guild([Channel(overwrites: MuteDeny)], bot: Lockable & ~Only(DiscordPermission.ManageChannels))),
+        => ModerationDiagnosticsEmbeds.Module(
+                Guild([Channel(overwrites: MuteDeny)], bot: Lockable & ~Only(DiscordPermission.ManageChannels)),
+                Analyze(Guild([Channel(overwrites: MuteDeny)],
+                    bot: Lockable & ~Only(DiscordPermission.ManageChannels))),
                 FixPlan.Empty)
             .Embed.Summary.ShouldBe(
                 $"Administrator roles (excluded): <@&{AdminRole.Value}> · Bot roles (excluded): <@&{BotRole.Value}>\n\n"
@@ -113,15 +117,18 @@ public sealed class ModerationDiagnosticsWordingTests
 
     [Fact]
     public void With_nothing_left_out_the_summary_starts_with_the_findings()
-        => ModerationDiagnosticsEmbeds.Module(Guild([], Roles().Filter(role => role.Id == Everyone || role.Id == MuteRole)),
+        => ModerationDiagnosticsEmbeds.Module(
+                Guild([], Roles().Filter(role => role.Id == Everyone || role.Id == MuteRole)),
                 Analyze(Guild([], Roles().Filter(role => role.Id == Everyone || role.Id == MuteRole))), FixPlan.Empty)
             .Embed.Summary.ShouldBe("No problems found.");
 
     [Fact]
     public void The_changes_say_what_each_is_for_and_where_muted_members_already_cant_post()
     {
-        var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None, Role(Everyone, deny: Speak)),
-            Channel(new ChannelId(102), DiscordChannelType.Text, None, MuteDeny)]);
+        var layout = Guild([
+            Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None, Role(Everyone, deny: Speak)),
+            Channel(new ChannelId(102), DiscordChannelType.Text, None, MuteDeny)
+        ]);
         var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
         ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), plan).Embed.FixChanges.ShouldBe([
@@ -145,7 +152,8 @@ public sealed class ModerationDiagnosticsWordingTests
 
     [Fact]
     public void Ignored_members_are_listed_by_id_order()
-        => Analyze(Guild([]), Ignoring(new DiagnosticsTarget.Member(new UserId(9)), new DiagnosticsTarget.Member(new UserId(3))))
+        => Analyze(Guild([]),
+                Ignoring(new DiagnosticsTarget.Member(new UserId(9)), new DiagnosticsTarget.Member(new UserId(3))))
             .IgnoredMembers.ShouldBe([new UserId(3), new UserId(9)]);
 
     [Fact]
@@ -161,7 +169,7 @@ public sealed class ModerationDiagnosticsWordingTests
     {
         var result = Analyze(Guild([
             Channel(),
-            Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, allow: Speak))
+            Channel(new ChannelId(101), DiscordChannelType.Text, None, MuteDeny, Role(MemberRole, Speak))
         ]));
 
         result.ChannelsAffected(Affects.Mutes).ShouldBe(2);
@@ -171,7 +179,8 @@ public sealed class ModerationDiagnosticsWordingTests
     [Fact]
     public void The_plan_counts_each_purposes_channels_and_bot_edits_are_never_preventive()
     {
-        var layout = Guild([Channel(overwrites: MuteDeny), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See));
+        var layout = Guild([Channel(overwrites: MuteDeny), Channel(new ChannelId(101), DiscordChannelType.Text, None)],
+            Roles(See));
         var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
         plan.ChannelsFor(FixPurpose.BotOverwrite).ShouldBe(2);

@@ -10,7 +10,6 @@ using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -31,14 +30,14 @@ internal sealed class StrandedItemsService(GrimoireEnv env) : EffectBackgroundSe
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from downloaded in Discord<GrimoireRuntime>.GuildsDownloaded
         from joined in Discord<GrimoireRuntime>.JoinedGuilds
-        from _ in Effect.When(downloaded && !joined.IsEmpty, this.ExpireStranded(joined))
+        from _ in Effect.When(downloaded && !joined.IsEmpty, ExpireStranded(joined))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> ExpireStranded(Seq<GuildId> joined) =>
         from now in Clock<GrimoireRuntime>.UtcNow
         from guilds in StrandedItems<GrimoireRuntime>.Guilds(joined, now)
         from _ in guilds.Fold(Effect.Done<GrimoireRuntime>(), (done, guild) => done.Bind(_ =>
-            this.Items.Item($"stranded {guild.Value}", StrandedItems<GrimoireRuntime>.Expire(guild, now))))
+            Items.Item($"stranded {guild.Value}", StrandedItems<GrimoireRuntime>.Expire(guild, now))))
         select unit;
 }
 
@@ -99,7 +98,7 @@ public static class StrandedItems<RT>
 /// <summary>A server, as the stranded queries read it.</summary>
 public sealed record StrandedGuildRecord(long GuildId)
 {
-    public GuildId Guild => new(unchecked((ulong)this.GuildId));
+    public GuildId Guild => new(unchecked((ulong)GuildId));
 }
 
 /// <summary>The shell: a server the bot joins, handed to the runner.</summary>

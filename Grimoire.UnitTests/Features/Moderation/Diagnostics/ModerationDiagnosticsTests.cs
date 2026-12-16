@@ -8,9 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Diagnostics;
-using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
 namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
@@ -34,14 +32,14 @@ public sealed class ModerationDiagnosticsTests
 
     [Fact]
     public void Role_with_an_allow_overwrite_is_reported_as_speaking_while_muted()
-        => Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(MemberRole, allow: Speak)])])))
+        => Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(MemberRole, Speak)])])))
             .Filter(finding => finding.Affects is Affects.Mutes)
             .ShouldHaveSingleItem().Roles.Map(role => role.Id).ShouldBe([MemberRole]);
 
     [Fact]
     public void Ignored_roles_are_not_reported_and_are_listed()
     {
-        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(ModeratorRole, allow: Speak)])]),
+        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(ModeratorRole, Speak)])]),
             Ignoring(new DiagnosticsTarget.Role(ModeratorRole)));
 
         Of<ChannelFinding.RolesLeak>(result).ShouldBeEmpty();
@@ -51,7 +49,8 @@ public sealed class ModerationDiagnosticsTests
     [Fact]
     public void An_ignored_role_deleted_in_discord_is_listed_nowhere()
     {
-        var result = Analyze(Guild([Channel(overwrites: MuteDeny)]), Ignoring(new DiagnosticsTarget.Role(new RoleId(999))));
+        var result = Analyze(Guild([Channel(overwrites: MuteDeny)]),
+            Ignoring(new DiagnosticsTarget.Role(new RoleId(999))));
 
         result.IgnoredRoles.ShouldBeEmpty();
         result.AdministratorRoles.Map(role => role.Id).ShouldBe([AdminRole]);
@@ -60,7 +59,7 @@ public sealed class ModerationDiagnosticsTests
     [Fact]
     public void Administrator_roles_are_not_reported_and_are_listed_separately()
     {
-        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(AdminRole, allow: Speak)])]));
+        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(AdminRole, Speak)])]));
 
         Of<ChannelFinding.RolesLeak>(result).ShouldBeEmpty();
         result.AdministratorRoles.Map(role => role.Id).ShouldBe([AdminRole]);
@@ -79,7 +78,8 @@ public sealed class ModerationDiagnosticsTests
     [Fact]
     public void Member_overwrite_that_allows_speaking_is_reported_for_mutes_and_locks()
     {
-        var leaks = Of<ChannelFinding.MembersLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Member(999, Speak)])])));
+        var leaks = Of<ChannelFinding.MembersLeak>(
+            Analyze(Guild([Channel(overwrites: [MuteDeny, Member(999, Speak)])])));
 
         leaks.Map(finding => finding.Affects).ShouldBe([Affects.Mutes, Affects.Locks]);
         leaks.ForAll(finding => finding.Members == Seq(new UserId(999))).ShouldBeTrue();
@@ -105,7 +105,8 @@ public sealed class ModerationDiagnosticsTests
     public void Voice_channels_are_checked_with_voice_permissions()
     {
         Analyze(Guild([Channel(DiscordChannelType.Voice, Role(MuteRole, deny: VoiceSpeak))])).Channels.ShouldBeEmpty();
-        Of<ChannelFinding.MuteRoleNotDenied>(Analyze(Guild([Channel(DiscordChannelType.Voice)]))).ShouldHaveSingleItem();
+        Of<ChannelFinding.MuteRoleNotDenied>(Analyze(Guild([Channel(DiscordChannelType.Voice)])))
+            .ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -124,19 +125,19 @@ public sealed class ModerationDiagnosticsTests
     [Fact]
     public void Role_that_may_see_and_speak_in_a_hidden_channel_is_reported_for_mutes_and_locks()
         => Of<ChannelFinding.RolesLeak>(Analyze(Guild([
-                Channel(overwrites: [Role(Everyone, deny: See), MuteDeny, Role(ModeratorRole, allow: See | Speak)])
+                Channel(overwrites: [Role(Everyone, deny: See), MuteDeny, Role(ModeratorRole, See | Speak)])
             ])))
             .Map(finding => (finding.Affects, finding.Roles.Map(role => role.Id).Single()))
             .ShouldBe([(Affects.Mutes, ModeratorRole), (Affects.Locks, ModeratorRole)]);
 
     [Fact]
     public void Member_overwrite_that_hides_the_channel_is_not_reported()
-        => Analyze(Guild([Channel(overwrites: [MuteDeny, Member(999, Speak, deny: See)])])).Channels.ShouldBeEmpty();
+        => Analyze(Guild([Channel(overwrites: [MuteDeny, Member(999, Speak, See)])])).Channels.ShouldBeEmpty();
 
     [Fact]
     public void Bot_roles_are_not_reported_and_are_listed_separately()
     {
-        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(BotRole, allow: Speak)])]));
+        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(BotRole, Speak)])]));
 
         result.Channels.ShouldBeEmpty();
         result.BotRoles.ShouldHaveSingleItem().Id.ShouldBe(BotRole);
@@ -147,26 +148,26 @@ public sealed class ModerationDiagnosticsTests
     {
         var booster = RoleOf(new RoleId(60), "Server Booster", 4, DiscordPermissions.None) with { IsManaged = true };
 
-        Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(booster.Id, allow: Speak)])],
+        Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(booster.Id, Speak)])],
                 Roles().Add(booster))))
             .ShouldNotBeEmpty();
     }
 
     [Fact]
     public void Role_with_an_allow_overwrite_keeps_speaking_in_a_locked_channel()
-        => Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(ModeratorRole, allow: Speak)])])))
+        => Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(ModeratorRole, Speak)])])))
             .Filter(finding => finding.Affects is Affects.Locks)
             .ShouldHaveSingleItem().Remedy.ShouldBe(new Remedy.AllowOrIgnore(General));
 
     [Fact]
     public void Existing_everyone_allow_is_replaced_by_the_lock()
-        => Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(Everyone, allow: Speak)])])))
+        => Of<ChannelFinding.RolesLeak>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(Everyone, Speak)])])))
             .ShouldBeEmpty();
 
     [Fact]
     public void Media_channels_get_mute_checks_and_the_thread_check_but_no_lock_leak_checks()
     {
-        var result = Analyze(Guild([Channel(DiscordChannelType.GuildMedia, Role(ModeratorRole, allow: Speak))],
+        var result = Analyze(Guild([Channel(DiscordChannelType.GuildMedia, Role(ModeratorRole, Speak))],
             bot: Lockable & ~Only(DiscordPermission.ManageMessages)));
 
         result.Channels.Map(finding => finding.Kind)
@@ -188,7 +189,7 @@ public sealed class ModerationDiagnosticsTests
 
     [Fact]
     public void Mute_role_at_or_above_the_bots_top_role_is_reported()
-        => Analyze(Guild([], Roles(muteRolePosition: 10), Lockable, botTop: 10)).Setup
+        => Analyze(Guild([], Roles(muteRolePosition: 10), Lockable, 10)).Setup
             .ShouldContain(new GuildFinding.MuteRoleAboveBot());
 
     [Fact]
@@ -203,7 +204,13 @@ public sealed class ModerationDiagnosticsTests
     [Fact]
     public void A_bot_without_manage_roles_in_a_channel_cannot_lock_it()
         => Of<ChannelFinding.BotCannotLock>(Analyze(Guild(
-                [Channel(overwrites: [MuteDeny, Role(BotRole, deny: Only(DiscordPermission.ManageRoles)), BotMember(Speak | Only(DiscordPermission.EmbedLinks))])],
+                [
+                    Channel(overwrites:
+                    [
+                        MuteDeny, Role(BotRole, deny: Only(DiscordPermission.ManageRoles)),
+                        BotMember(Speak | Only(DiscordPermission.EmbedLinks))
+                    ])
+                ],
                 bot: Lockable)))
             .ShouldHaveSingleItem().Missing.ShouldBe(DiscordPermission.ManageRoles);
 
@@ -212,10 +219,16 @@ public sealed class ModerationDiagnosticsTests
     {
         var bot = Lockable & ~Only(DiscordPermission.AddReactions);
 
-        Of<ChannelFinding.BotCannotLock>(Analyze(Guild([Channel(overwrites: [MuteDeny, BotMember(Speak | Only(DiscordPermission.EmbedLinks))])], bot: bot)))
+        Of<ChannelFinding.BotCannotLock>(Analyze(Guild(
+                [Channel(overwrites: [MuteDeny, BotMember(Speak | Only(DiscordPermission.EmbedLinks))])], bot: bot)))
             .ShouldHaveSingleItem().Missing.ShouldBe(DiscordPermission.AddReactions);
         Of<ChannelFinding.BotCannotLock>(Analyze(Guild(
-                [Channel(overwrites: [MuteDeny, BotMember(Speak | Only(DiscordPermission.ManageRoles, DiscordPermission.EmbedLinks))])],
+                [
+                    Channel(overwrites:
+                    [
+                        MuteDeny, BotMember(Speak | Only(DiscordPermission.ManageRoles, DiscordPermission.EmbedLinks))
+                    ])
+                ],
                 bot: bot)))
             .ShouldBeEmpty();
     }
@@ -226,7 +239,7 @@ public sealed class ModerationDiagnosticsTests
         var bot = Lockable & ~Only(DiscordPermission.AddReactions);
         var reply = BotMember(Speak | Only(DiscordPermission.EmbedLinks));
         var result = Analyze(Guild([
-            Channel(Category, DiscordChannelType.Category, None, Role(BotRole, allow: Only(DiscordPermission.AddReactions))),
+            Channel(Category, DiscordChannelType.Category, None, Role(BotRole, Only(DiscordPermission.AddReactions))),
             Channel(Inside, DiscordChannelType.Text, Some(Category), MuteDeny, reply)
         ], bot: bot));
 
@@ -239,10 +252,14 @@ public sealed class ModerationDiagnosticsTests
         var bot = Lockable & ~Only(DiscordPermission.ManageMessages);
         var reply = BotMember(Speak | Only(DiscordPermission.EmbedLinks));
 
-        foreach (var type in new[] { DiscordChannelType.Text, DiscordChannelType.GuildForum, DiscordChannelType.GuildMedia })
+        foreach (var type in new[]
+                 {
+                     DiscordChannelType.Text, DiscordChannelType.GuildForum, DiscordChannelType.GuildMedia
+                 })
             Of<ChannelFinding.BotCannotLockThreads>(Analyze(Guild([Channel(type, MuteDeny, reply)], bot: bot)))
                 .ShouldHaveSingleItem().Missing.ShouldBe(DiscordPermission.ManageMessages);
-        Of<ChannelFinding.BotCannotLockThreads>(Analyze(Guild([Channel(DiscordChannelType.Voice, Role(MuteRole, deny: VoiceSpeak), reply)], bot: bot)))
+        Of<ChannelFinding.BotCannotLockThreads>(
+                Analyze(Guild([Channel(DiscordChannelType.Voice, Role(MuteRole, deny: VoiceSpeak), reply)], bot: bot)))
             .ShouldBeEmpty();
     }
 
@@ -256,16 +273,20 @@ public sealed class ModerationDiagnosticsTests
     {
         var allows = Speak | Only(DiscordPermission.EmbedLinks);
 
-        Of<ChannelFinding.CannotReplyWhenLocked>(Analyze(Guild([Channel(overwrites: [MuteDeny, BotMember(allows)])], bot: Lockable)))
+        Of<ChannelFinding.CannotReplyWhenLocked>(Analyze(Guild([Channel(overwrites: [MuteDeny, BotMember(allows)])],
+                bot: Lockable)))
             .ShouldBeEmpty();
-        Of<ChannelFinding.CannotReplyWhenLocked>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(BotRole, allow: allows)])], bot: Lockable)))
+        Of<ChannelFinding.CannotReplyWhenLocked>(Analyze(Guild([Channel(overwrites: [MuteDeny, Role(BotRole, allows)])],
+                bot: Lockable)))
             .ShouldBeEmpty();
     }
 
     [Fact]
     public void Cannot_reply_is_not_reported_beside_a_lock_finding()
     {
-        var result = Analyze(Guild([Channel(overwrites: [MuteDeny, Role(BotRole, deny: Only(DiscordPermission.ManageRoles))])], bot: Lockable));
+        var result =
+            Analyze(Guild([Channel(overwrites: [MuteDeny, Role(BotRole, deny: Only(DiscordPermission.ManageRoles))])],
+                bot: Lockable));
 
         Of<ChannelFinding.BotCannotLock>(result).ShouldHaveSingleItem();
         Of<ChannelFinding.CannotReplyWhenLocked>(result).ShouldBeEmpty();
@@ -274,7 +295,11 @@ public sealed class ModerationDiagnosticsTests
     [Fact]
     public void A_category_gets_only_the_bot_checks()
     {
-        var result = Analyze(Guild([Channel(Category, DiscordChannelType.Category, None, Role(BotRole, deny: Only(DiscordPermission.ManageRoles)))],
+        var result = Analyze(Guild(
+            [
+                Channel(Category, DiscordChannelType.Category, None,
+                    Role(BotRole, deny: Only(DiscordPermission.ManageRoles)))
+            ],
             bot: Lockable));
 
         result.Channels.Map(finding => finding.Kind).ShouldBe([FindingKind.BotCannotLock]);
@@ -295,7 +320,8 @@ public sealed class ModerationDiagnosticsTests
 
     [Fact]
     public void A_channel_the_bot_can_edit_is_automatic()
-        => Of<ChannelFinding.MuteRoleNotDenied>(Analyze(Guild([Channel()], bot: Lockable))).ShouldHaveSingleItem().Remedy
+        => Of<ChannelFinding.MuteRoleNotDenied>(Analyze(Guild([Channel()], bot: Lockable))).ShouldHaveSingleItem()
+            .Remedy
             .ShouldBe(new Remedy.Automatic());
 
     [Fact]
@@ -303,7 +329,7 @@ public sealed class ModerationDiagnosticsTests
     {
         var layout = Guild(Enumerable.Range(0, 250).Select(index => Channel(new ChannelId(1000 + (ulong)index),
             index % 3 == 0 ? DiscordChannelType.Voice : DiscordChannelType.Text, None,
-            index % 2 == 0 ? [MuteDeny] : [Role(MemberRole, allow: Speak)])), bot: Lockable);
+            index % 2 == 0 ? [MuteDeny] : [Role(MemberRole, Speak)])), bot: Lockable);
         var scope = ModerationDiagnostics.Scope(layout, Some(MuteRole), DiagnosticsIgnoreList.Empty);
 
         var batched = toSeq(layout.Channels.Chunk(100)).Bind(batch => toSeq(batch).Bind(channel =>

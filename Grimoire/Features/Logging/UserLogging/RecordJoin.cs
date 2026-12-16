@@ -11,9 +11,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;
@@ -57,7 +57,8 @@ public static class RecordJoin<RT>
         let changes = ProfileDiff.Of(stored, joined.Profile, DiffMode.Sync)
         from _ in UserLogTelemetry<RT>.Changes(changes)
         from __ in ProfileHistory<RT>.Record(joined.Profile, changes, at)
-        from ___ in KnownProfiles<RT>.Fill(joined.Profile.Guild, [(joined.Profile.User, StoredProfile.Of(joined.Profile))])
+        from ___ in KnownProfiles<RT>.Fill(joined.Profile.Guild,
+            [(joined.Profile.User, StoredProfile.Of(joined.Profile))])
         from ____ in GuildLogs<RT>.Post(joined.Profile.Guild, GuildLogType.UserJoined, JoinLog(joined, at))
         select unit;
 

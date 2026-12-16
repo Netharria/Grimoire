@@ -16,42 +16,45 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 
 ## Verdict per structure
 
-| Structure | Verdict | Finding |
-|---|---|---|
-| Strongly typed ids (`StronglyTypedIds.cs`, 9 types, 61 lines) | **Keep.** `ModeratorId` and `UserId` appear side by side in `Sin.ForX`, `MuteAdded.Create` and `AwardedXp.Create`, where swapping them is the likely bug. Conversions are rare: 46 `new XId(` sites across 166 files, almost all at the Discord boundary through the `GetXId()` extensions. P-4 already made the EF cost one convention. `AttachmentId` and `EmojiId` are barely used, but they cost 4 lines each | none |
-| `ModerationActor` | **Keep, extend.** It's the right type, but Settings records "the bot did it" as a `ModeratorId` instead | D-16, D-23 |
-| `MessageHistoryEntry` TPH (4 cases) | **Keep.** `Content` exists only on the content cases, which is exactly what the type should say. The delete rows are never read, but they cost one insert per delete, and KI-51 shows that you value `DeletedByModerator` | D-19 (its `GuildId`) |
-| `XpHistoryEntry` TPH (4 cases) | **Keep the hierarchy, drop the read side.** Production code never materialises a row. It only sums `RawXp` and takes `Max(TimeOut)`. The typed `Xp` getters and `NegativeXpAmount` are dead | D-17 |
-| `CustomCommand` Text/Embed and `CustomCommandRole` Allow/Deny | **Keep.** Versioning is read by `/Commands History` and Revert, so this history earns its place. Allow/Deny as types costs the same as an enum | D-23 |
-| `Sin` + `SinReasonHistory` + `Pardon` histories | **Question.** Read only as "latest". Two readers combine fields from different rows | D-12 |
-| Settings event logs (locks, mutes, rewards, ignores, overrides, guild settings) | **Doesn't pay.** Nobody reads the history | D-10, D-11 |
-| `GuildSetting` (string value per type) | Keep the EAV shape for now. See question 3 | D-10 |
-| `Obsolete/` (18 types, 392 lines, plus 454 configuration lines) | **Remove from the model now**, drop the tables later as P-7 decided | D-20 |
-| Trusted string wrappers (`Username`, `AvatarFileName`, `InviteCode`, `InviteUrl`, `AttachmentUrl`) | Your call in D-6. Not reopened | none |
-| `GuildModuleState` | **Remove** | D-21 |
+| Structure                                                                                          | Verdict                                                                                                                                                                                                                                                                                                                                                                                                           | Finding              |
+|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|
+| Strongly typed ids (`StronglyTypedIds.cs`, 9 types, 61 lines)                                      | **Keep.** `ModeratorId` and `UserId` appear side by side in `Sin.ForX`, `MuteAdded.Create` and `AwardedXp.Create`, where swapping them is the likely bug. Conversions are rare: 46 `new XId(` sites across 166 files, almost all at the Discord boundary through the `GetXId()` extensions. P-4 already made the EF cost one convention. `AttachmentId` and `EmojiId` are barely used, but they cost 4 lines each | none                 |
+| `ModerationActor`                                                                                  | **Keep, extend.** It's the right type, but Settings records "the bot did it" as a `ModeratorId` instead                                                                                                                                                                                                                                                                                                           | D-16, D-23           |
+| `MessageHistoryEntry` TPH (4 cases)                                                                | **Keep.** `Content` exists only on the content cases, which is exactly what the type should say. The delete rows are never read, but they cost one insert per delete, and KI-51 shows that you value `DeletedByModerator`                                                                                                                                                                                         | D-19 (its `GuildId`) |
+| `XpHistoryEntry` TPH (4 cases)                                                                     | **Keep the hierarchy, drop the read side.** Production code never materialises a row. It only sums `RawXp` and takes `Max(TimeOut)`. The typed `Xp` getters and `NegativeXpAmount` are dead                                                                                                                                                                                                                       | D-17                 |
+| `CustomCommand` Text/Embed and `CustomCommandRole` Allow/Deny                                      | **Keep.** Versioning is read by `/Commands History` and Revert, so this history earns its place. Allow/Deny as types costs the same as an enum                                                                                                                                                                                                                                                                    | D-23                 |
+| `Sin` + `SinReasonHistory` + `Pardon` histories                                                    | **Question.** Read only as "latest". Two readers combine fields from different rows                                                                                                                                                                                                                                                                                                                               | D-12                 |
+| Settings event logs (locks, mutes, rewards, ignores, overrides, guild settings)                    | **Doesn't pay.** Nobody reads the history                                                                                                                                                                                                                                                                                                                                                                         | D-10, D-11           |
+| `GuildSetting` (string value per type)                                                             | Keep the EAV shape for now. See question 3                                                                                                                                                                                                                                                                                                                                                                        | D-10                 |
+| `Obsolete/` (18 types, 392 lines, plus 454 configuration lines)                                    | **Remove from the model now**, drop the tables later as P-7 decided                                                                                                                                                                                                                                                                                                                                               | D-20                 |
+| Trusted string wrappers (`Username`, `AvatarFileName`, `InviteCode`, `InviteUrl`, `AttachmentUrl`) | Your call in D-6. Not reopened                                                                                                                                                                                                                                                                                                                                                                                    | none                 |
+| `GuildModuleState`                                                                                 | **Remove**                                                                                                                                                                                                                                                                                                                                                                                                        | D-21                 |
 
 ## Findings
 
 #### D-10 Settings tables are event logs that nobody reads  `remove` `state` `perf` · **high**
+
 - **Where:** every Settings table except `DiagnosticsIgnoredItems`.
-  - Tombstone types: `ChannelUnlocked` (`ChannelLock.cs:72`), `ThreadUnlocked` (`ThreadLock.cs:58`), `MuteRemoved`
-    (`Mute.cs:74`), `RewardRemoved` (`Reward.cs:48`), `WatchedChannel`, `WatchedMember` and `WatchedRole`
-    (`XpIgnoredItem.cs:43,85,127`), `GuildSettingDefault` (`GuildSetting.cs:18`), and the `Inherit` value of both
-    override enums (`MessageLogChannelOverride.cs:14`, `SpamFilterOverride.cs:14`).
-  - Latest-row readers: `ActiveChannelLocks` and `ActiveThreadLocks` (`SettingsModule.Moderation.Locks.cs:190-201`),
-    the mute equivalent, `GetLevelingRewardsAsync`'s `GroupBy(RoleId)…First()` (`SettingsModule.Leveling.Rewards.cs:28-35`),
-    `GetAllIgnoredItems`' `GroupBy(Id)` (`SettingsModule.Leveling.Ignores.cs:60-70`), `GetGuildSetting` and
-    `GetGuildSettings` (`SettingsModule.cs:40-66`), and the `!= Inherit` filters (`SettingsModule.MessageLog.ChannelOverrides.cs:123`,
-    `SettingsModule.Moderation.SpamFilterOverrides.cs:67`).
-  - `RewardEntry` (`RewardEntry.cs:12`) exists only because `RewardAdded` carries audit fields.
+    - Tombstone types: `ChannelUnlocked` (`ChannelLock.cs:72`), `ThreadUnlocked` (`ThreadLock.cs:58`), `MuteRemoved`
+      (`Mute.cs:74`), `RewardRemoved` (`Reward.cs:48`), `WatchedChannel`, `WatchedMember` and `WatchedRole`
+      (`XpIgnoredItem.cs:43,85,127`), `GuildSettingDefault` (`GuildSetting.cs:18`), and the `Inherit` value of both
+      override enums (`MessageLogChannelOverride.cs:14`, `SpamFilterOverride.cs:14`).
+    - Latest-row readers: `ActiveChannelLocks` and `ActiveThreadLocks` (`SettingsModule.Moderation.Locks.cs:190-201`),
+      the mute equivalent, `GetLevelingRewardsAsync`'s `GroupBy(RoleId)…First()`
+      (`SettingsModule.Leveling.Rewards.cs:28-35`),
+      `GetAllIgnoredItems`' `GroupBy(Id)` (`SettingsModule.Leveling.Ignores.cs:60-70`), `GetGuildSetting` and
+      `GetGuildSettings` (`SettingsModule.cs:40-66`), and the `!= Inherit` filters
+      (`SettingsModule.MessageLog.ChannelOverrides.cs:123`,
+      `SettingsModule.Moderation.SpamFilterOverrides.cs:67`).
+    - `RewardEntry` (`RewardEntry.cs:12`) exists only because `RewardAdded` carries audit fields.
 - **Now:** every change appends a row, and "off" is a row too. I searched `Grimoire` for every read of `SetBy`,
   `SetAt` and `ModeratorId` on these records. Outside the latest-row selection, none exist. The only history the bot
   shows is custom command versions, which live in `GrimoireDbContext`. The cost shows up across the codebase:
-  - S-5 found the latest-event filter written 13 times.
-  - S-13 found that the 5-second expiry polls scan every lock and mute ever made.
-  - KI-103 found that a "not modified" write never clears a stale cache.
-  - P-5 and S-8 had to drop the `SetAt` indexes.
-  - There are two ways to say "no override": no row, or an `Inherit` row.
+    - S-5 found the latest-event filter written 13 times.
+    - S-13 found that the 5-second expiry polls scan every lock and mute ever made.
+    - KI-103 found that a "not modified" write never clears a stale cache.
+    - P-5 and S-8 had to drop the `SetAt` indexes.
+    - There are two ways to say "no override": no row, or an `Inherit` row.
 
   The audit trail people actually read is the mod log, which gets a post for each of these changes.
 - **Proposed:** plain state tables, keyed without `SetAt`, holding the current value and who last set it. "Off" deletes
@@ -61,8 +64,8 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
   overrides without `Inherit`. A set becomes an upsert, an unset becomes `ExecuteDeleteAsync`, and a read becomes a
   plain `Where`. `GuildSetting` keeps `Disabled` and `CustomValue`, keyed `(GuildId, Type)`. Reset-to-default (S-9's
   reason for keeping `GuildSettingDefault`) becomes a delete.
-- **Size:** I estimated this without writing it out. In `Grimoire.Settings/Domain`, about −150 lines on top of D-14
-  (8 tombstone types and 5 abstract bases, plus `RewardEntry`). In `SettingsModule`, about −80 (5 `GroupBy`/anti-join
+- **Size:** I estimated this without writing it out. In `Grimoire.Settings/Domain`, about −150 lines on top of D-14 (8
+  tombstone types and 5 abstract bases, plus `RewardEntry`). In `SettingsModule`, about −80 (5 `GroupBy`/anti-join
   readers become `Where`, and the redundant-write checks become an upsert). S-13 goes away entirely. Plus one
   data migration per table: keep the latest row per key, drop tombstones, and change the primary keys.
 - **Needs:** an owner decision (`migration-strategy.md` says "Keep the append-only history behavior"), a Settings
@@ -73,6 +76,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
   cases).
 
 #### D-11 The XP ignore list should store rows like the diagnostics ignore list  `remove` `state` · **med**
+
 - **Where:** `Grimoire.Settings/Domain/XpIgnoredItem.cs` (146 lines, 6 types under 3 abstract levels),
   `XpTrackedItemsConfiguration.cs` (discriminator with 6 values, key `(GuildId, Id, SetAt)`),
   `SettingsModule.Leveling.Ignores.cs:60-70`, and `IgnoreCommandGroup.BuildIgnoreList` (`IgnoreCommandGroup.cs:72-82`,
@@ -92,26 +96,29 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** X-12, KI-73, D-23.
 
 #### D-12 Sin reason and pardon histories are read only as "latest", and two readers mix rows  `remove` `state` · **med**
+
 - **Where:**
-  - `Sin.ReasonHistory`/`SinReasonHistory.cs`, `Sin.Pardons`/`Pardon.cs`.
-  - Readers: `SinLog.cs:107-125`, `PublishCommands.cs:51-55` and `PublishCommands.Unban.cs:35-46`.
-  - Writers: `PardonSin.cs:56`, `UpdateSinReason.cs:57` and `Sin.Create` (`Sin.cs:74-76`).
+    - `Sin.ReasonHistory`/`SinReasonHistory.cs`, `Sin.Pardons`/`Pardon.cs`.
+    - Readers: `SinLog.cs:107-125`, `PublishCommands.cs:51-55` and `PublishCommands.Unban.cs:35-46`.
+    - Writers: `PardonSin.cs:56`, `UpdateSinReason.cs:57` and `Sin.Create` (`Sin.cs:74-76`).
 - **Now:** every reader takes the newest reason with a correlated subquery. No command shows older reasons or older
   pardons. Pardons became a history in `ModelRedesign` step 4 (on `main` the key was `SinId`), and `/Pardon` doesn't
   refuse a sin that's already pardoned. So a second `/Pardon` adds a row, and then:
-  - `/SinLog` shows "Pardoned by" the **newest** pardon's moderator, but "on" the **oldest** pardon's date
-    (`SinLog.cs:116-125`).
-  - `/Publish Unban` shows the newest pardon's reason with the oldest pardon's date (`PublishCommands.Unban.cs:35-46`).
+    - `/SinLog` shows "Pardoned by" the **newest** pardon's moderator, but "on" the **oldest** pardon's date
+      (`SinLog.cs:116-125`).
+    - `/Publish Unban` shows the newest pardon's reason with the oldest pardon's date
+      (`PublishCommands.Unban.cs:35-46`).
 
   These are three correlated subqueries per sin for one row's worth of data.
 - **Proposed:** pick one of these.
-  - **(a) Keep the histories, fix the readers.** `/Pardon` refuses a sin that's already pardoned, so `Pardon` really
-    is one row (key `SinId`), and the two readers project from that single row. About −8 lines, no migration.
-  - **(b) Make them columns.** `Sin.Reason` (`ModerationReason?`) and a 1:1 `Pardon` keyed by `SinId`. `/Reason`
-    becomes an `ExecuteUpdate`. `SinReasonHistory` goes (type, configuration, DbSet), along with D-2's history block
-    in `Sin.Create`, the `SinId = default` placeholder and 4 correlated subqueries. About −70 lines across 8 files plus
-    a migration. You lose the record of who changed a reason, and when. Only the database has it today, and the
-    `/Reason` mod-log post already records it.
+    - **(a) Keep the histories, fix the readers.** `/Pardon` refuses a sin that's already pardoned, so `Pardon` really
+      is one row (key `SinId`), and the two readers project from that single row. About −8 lines, no migration.
+    - **(b) Make them columns.** `Sin.Reason` (`ModerationReason?`) and a 1:1 `Pardon` keyed by `SinId`. `/Reason`
+      becomes an `ExecuteUpdate`. `SinReasonHistory` goes (type, configuration, DbSet), along with D-2's history block
+      in `Sin.Create`, the `SinId = default` placeholder and 4 correlated subqueries. About −70 lines across 8 files
+      plus
+      a migration. You lose the record of who changed a reason, and when. Only the database has it today, and the
+      `/Reason` mod-log post already records it.
 - **Size:** (a) about −8 lines in 3 files. (b) about −70 lines in 8 files, plus a `GrimoireDbContext` migration.
 - **Needs:** an owner decision (question 2). (b) also needs a migration. `ModelRedesign` isn't deployed, so it can
   still be edited instead.
@@ -119,12 +126,14 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
   M-3 and M-11 (the shared "find the sin" path).
 
 #### D-13 Extend S-12 to `Grimoire.Domain`, so `Sin.ForX` and `AwardedXp.Create` return the type  `state` `remove` · **med**
+
 - **Where:**
-  - Zero-id checks: `Sin.Create` (`Sin.cs:57-65`), `AwardedXp.Create` (`XpHistory.cs:90-92`), `MuteAdded.Create`'s
-    `sinId.Value <= 0` (`Mute.cs:66-68`) and `ReactionEmoji.Custom.Create`'s `(0, _)` arm (`Reaction.cs:74-75`, which
-    `ToReactionEmoji` can't reach, because it sends id 0 to `Standard`).
-  - Callers that unwrap: `Warn.cs:52`, `KickUser.cs:57`, `MuteUser.cs:89`, `SpamEvents.cs:61` and
-    `BanAddedEvent.cs:71`, each with `.Match(s => s, _ => throw new InvariantViolationException("Discord ids are never zero."))`.
+    - Zero-id checks: `Sin.Create` (`Sin.cs:57-65`), `AwardedXp.Create` (`XpHistory.cs:90-92`), `MuteAdded.Create`'s
+      `sinId.Value <= 0` (`Mute.cs:66-68`) and `ReactionEmoji.Custom.Create`'s `(0, _)` arm (`Reaction.cs:74-75`, which
+      `ToReactionEmoji` can't reach, because it sends id 0 to `Standard`).
+    - Callers that unwrap: `Warn.cs:52`, `KickUser.cs:57`, `MuteUser.cs:89`, `SpamEvents.cs:61` and
+      `BanAddedEvent.cs:71`, each with
+      `.Match(s => s, _ => throw new InvariantViolationException("Discord ids are never zero."))`.
 - **Now:** S-12 removes the zero-id checks from the Settings factories, but its text names only Settings. D-2's note
   says "each caller keeps one throw, for ids that can't be zero". So after the decided fixes, these 5 throws remain.
   Section 1's Warn sketch and T-4 already assume they're gone.
@@ -137,13 +146,14 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** S-12, D-2, D-5, F-7 and T-4, which counted these as removed.
 
 #### D-14 After S-12, factories with no rule left become positional records  `remove` · **med**
+
 - **Where:**
-  - `ChannelUnlocked.Create` (`ChannelLock.cs:84`) and `ThreadUnlocked.Create` (`ThreadLock.cs:70`).
-  - `MuteRemoved.Create` (`Mute.cs:85`) and `RewardRemoved.Create` (`Reward.cs:59`).
-  - `MessageLogChannelOverride.Create` (`MessageLogChannelOverride.cs:39`) and `SpamFilterOverride.Create`
-    (`SpamFilterOverride.cs:39`).
-  - The six `XpIgnoredItem.cs` factories, the two `DiagnosticsIgnoredItem.cs` factories, and
-    `GuildSettingDisabled`/`GuildSettingDefault.Create` (`GuildSetting.cs:25,45`).
+    - `ChannelUnlocked.Create` (`ChannelLock.cs:84`) and `ThreadUnlocked.Create` (`ThreadLock.cs:70`).
+    - `MuteRemoved.Create` (`Mute.cs:85`) and `RewardRemoved.Create` (`Reward.cs:59`).
+    - `MessageLogChannelOverride.Create` (`MessageLogChannelOverride.cs:39`) and `SpamFilterOverride.Create`
+      (`SpamFilterOverride.cs:39`).
+    - The six `XpIgnoredItem.cs` factories, the two `DiagnosticsIgnoredItem.cs` factories, and
+      `GuildSettingDisabled`/`GuildSettingDefault.Create` (`GuildSetting.cs:25,45`).
 - **Now:** each one is a private constructor plus a static `Create` returning `Validation<T>`. Once S-12 deletes the
   zero checks, there's nothing left to fail. Following D-5's rule, they would then return `T`. That still leaves a
   private constructor and a forwarding `Create` of 10 to 20 lines, which is a constructor written twice.
@@ -172,6 +182,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
   goes either way).
 
 #### D-15 Entities with factories can still be built with object initializers  `state` · **low**
+
 - **Where:** `Sin` (`Sin.cs:21`, public `required init` on every member), `EarnedXp`, `AwardedXp`, `ReclaimedXp` and
   `MigratedXp` (`XpHistory.cs:72-123`: `RawXp` is `internal init` and not `required`, so `new EarnedXp { UserId = …,
   GuildId = …, TimeOut = … }` compiles in `Grimoire` and stores an `Xp` of 0), and `TextCustomCommand` and
@@ -190,13 +201,14 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
   purpose only if its level rule moves to the command's `[MinMaxValue(0, …)]`.
 
 #### D-16 "The bot did it" is recorded two ways  `state` · **low**
+
 - **Where:**
-  - `Sin.Actor` uses `ModerationActor.System`, but the Settings records use `ModeratorId`, so the bot's own user id
-    stands in for "the system".
-  - That id is spelled three ways: `new ModeratorId(args.Guild.CurrentMember.Id)` (`SpamEvents.cs:66`),
-    `new ModeratorId(discordClient.CurrentUser.Id)` (`MuteBackgroundTasks.cs:140`), `GetGrimoireModeratorId()`
-    (`LockBackgroundTasks.cs:128,141`, `DiscordClientExtensions.cs:87`), plus the X-2 reward removal
-    (`GainUserXp.cs:191`).
+    - `Sin.Actor` uses `ModerationActor.System`, but the Settings records use `ModeratorId`, so the bot's own user id
+      stands in for "the system".
+    - That id is spelled three ways: `new ModeratorId(args.Guild.CurrentMember.Id)` (`SpamEvents.cs:66`),
+      `new ModeratorId(discordClient.CurrentUser.Id)` (`MuteBackgroundTasks.cs:140`), `GetGrimoireModeratorId()`
+      (`LockBackgroundTasks.cs:128,141`, `DiscordClientExtensions.cs:87`), plus the X-2 reward removal
+      (`GainUserXp.cs:191`).
 - **Now:** a spam mute writes a `Sin` with `System` and a `MuteAdded` with the bot as moderator, so one act is stored
   two ways. Anything that mentions the moderator shows "System" for the sin and a bot mention for the mute.
 - **Proposed:** `ModerationActor` on `ChannelLock`, `ThreadLock`, `Mute` and `Reward` (`ModeratorId`/`SetBy`), using
@@ -208,6 +220,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** P-6 (the shared converter), X-2, D-10.
 
 #### D-17 Nothing reads `XpHistory` rows by type: drop the typed getters and `NegativeXpAmount`  `remove` · **low**
+
 - **Where:** the `Xp` getters on `EarnedXp`, `AwardedXp`, `ReclaimedXp` and `MigratedXp` (`XpHistory.cs:74,84,108,122`),
   `PositiveXpAmount.FromDatabase` and `NegativeXpAmount.FromDatabase` (`:23,:45`), `NegativeXpAmount` (`:35-54`), and
   its one caller, `ReclaimUserXp.cs:71`.
@@ -222,6 +235,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** F-7 (replaces its `Negate()`), P-2 (`ReclaimedXp` gains its moderator in the same edit).
 
 #### D-18 `ReactionEmoji` revalidates stored values and throws  `state` · **low**
+
 - **Where:** `ReactionEmoji.Custom.ParseStored` and `Standard.ParseStored` (`Reaction.cs:82-89`, `:119-122`), called
   from `ReactionConfiguration.cs:20`.
 - **Now:** a read reruns `Create` and throws `ArgumentException` on failure. That's the trap D-1 and S-1 removed
@@ -234,6 +248,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** D-1, S-1.
 
 #### D-19 Two `GuildId` columns are written and never read  `remove` `perf` · **low**
+
 - **Where:** `MessageHistoryEntry.GuildId` (`MessageHistory.cs:16`, set at `AddMessageEvent.cs:67`,
   `UpdateMessageEvent.cs:65`, `DeleteMessageEvent.cs:123,130` and `BulkMessageDeletedEvent.cs:68`) and
   `Pardon.GuildId` (`Pardon.cs:16`, set at `PardonSin.cs:59`).
@@ -247,6 +262,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** D-12 (option b rewrites `Pardon` anyway).
 
 #### D-20 Take the obsolete types out of the EF model now; drop the tables later  `remove` · **med**
+
 - **Where:** `Grimoire.Domain/Obsolete/` (18 types and `IModule`, 392 lines), `Grimoire.Data/Configuration/Obsolete/`
   (17 files, 454 lines per P-7), and the 18 `[Obsolete]` DbSets in `GrimoireDbContext.cs:29-111`, including
   `using Lock = Grimoire.Domain.Obsolete.Lock` (`:11`) and the `IgnoredChannel` name clash with
@@ -264,6 +280,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** P-7.
 
 #### D-21 `GuildModuleState` exists for one embed  `remove` · **low**
+
 - **Where:** `Grimoire.Settings/Domain/GuildModuleState.cs` (6 `bool`s), `SettingsModule.GetAllModuleState`
   (`SettingsModule.ModuleEnabled.cs:52-73`, the only caller of the 6-argument `Result.WhenAll`), and
   `ModuleCommands.View.cs:24-38`.
@@ -276,7 +293,9 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** F-1 (which already removes `Result.WhenAll`).
 
 #### D-22 `Nickname.Create` is dead  `remove` · **optional**
-- **Where:** `Nickname.Create` (`NicknameHistory.cs:32-40`). The bot calls only `CreateIfNotEmpty` (`DiscordMemberExtensions.cs:21`,
+
+- **Where:** `Nickname.Create` (`NicknameHistory.cs:32-40`). The bot calls only `CreateIfNotEmpty`
+  (`DiscordMemberExtensions.cs:21`,
   `UpdatedNicknameEvent.cs:35`) and `FromDatabase`.
 - **Now:** a validating factory with a 32-character limit that nothing calls. D-6 changed the other trusted wrappers
   but left this one out.
@@ -286,6 +305,7 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Interacts with:** D-6.
 
 #### D-23 `closed` on every domain hierarchy  `cs15` `state` · **med**
+
 - **Where:** the table below. Following T-3's rule, every one is `closed`. We own every case, and the cases share
   state through the base. None needs a `union`. The only `_` arms over types we don't own are the `SnowflakeObject`
   switches in Ignore Add/Remove (`IgnoreCommandGroup.AddIgnore.cs:33`, `.RemoveIgnore.cs:33`) and
@@ -293,17 +313,17 @@ they don't collide with branch-review D-1 to D-9, which section 1 and `review-de
 - **Now:** 13 public `abstract record` bases in scope. The arms below hide the missing case or throw.
 - **Proposed:**
 
-  | Hierarchy | Declared at | Change | Arms that go |
-  |---|---|---|---|
-  | `ModerationActor` | `ModerationActor.cs:10` | `closed` | `UserExtensions.Mention` throw (`UserExtensions.cs:27`); `ModerationActorConverter.ToColumn`'s `_ => null` becomes `ModerationActor.System => null` (`ModerationActorConverter.cs:26`) |
-  | `ReactionEmoji` | `Reaction.cs:39` | `closed` replaces the private constructor (−3 lines) | none today |
-  | `MessageHistoryEntry`, `MessageHistoryContentEntry` | `MessageHistory.cs:13,21` | `closed` at **both** levels (it isn't transitive) | none (readers use `OfType`) |
-  | `XpHistoryEntry` | `XpHistory.cs:57` | `closed` | none in production; `IgnoreAndAwardTests.cs:241` gets exhaustiveness |
-  | `CustomCommand`, `CustomCommandRole` | `CustomCommand.cs:14`, `CustomCommandRole.cs:13` | `closed` | none (D-8 took the switch) |
-  | `ChannelLock`, `ThreadLock`, `Mute`, `Reward` | Settings `Domain/*.cs:10-12` | `closed` (or gone with D-10) | none (S-10 took the dispatchers) |
-  | `XpTrackedItem`, `XpIgnoredItem`, `XpWatchedItem` | `XpIgnoredItem.cs:10,18,20` | `closed` at all three levels, or one `closed XpIgnoredItem` after D-11 | `IsMessageIgnored` and `IsMemberIgnored` throws (`SettingsModule.Leveling.Ignores.cs:31,47`); `BuildIgnoreList` throw (`IgnoreCommandGroup.cs:81`) |
-  | `DiagnosticsIgnoredItem` | `DiagnosticsIgnoredItem.cs:14` | `closed` | `Key`'s `ArgumentOutOfRangeException` (`SettingsModule.Moderation.DiagnosticsIgnores.cs:107`); `ReportAsync`'s silent `_ => string.Empty` (`DiagnosticsCommands.cs:158`) |
-  | `GuildSetting` (internal) | `GuildSetting.cs:12` | `closed` | `ToCachedSetting`'s `_ => new CachedDefaultSetting()` becomes `GuildSettingDefault or null =>` (`SettingsModule.cs:75`); `GetLevelingSettingsCacheEntry`'s `_ => null` becomes `GuildSettingDisabled or GuildSettingDefault => null` (`SettingsModule.Leveling.Levelsettings.cs:47`). `IsRedundantWrite`'s tuple `_ => false` (`:125`) stays |
+  | Hierarchy                                           | Declared at                                      | Change                                                                 | Arms that go                                                                                                                                                                                                                                                                                                                                 |
+  |-----------------------------------------------------|--------------------------------------------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+  | `ModerationActor`                                   | `ModerationActor.cs:10`                          | `closed`                                                               | `UserExtensions.Mention` throw (`UserExtensions.cs:27`); `ModerationActorConverter.ToColumn`'s `_ => null` becomes `ModerationActor.System => null` (`ModerationActorConverter.cs:26`)                                                                                                                                                       |
+  | `ReactionEmoji`                                     | `Reaction.cs:39`                                 | `closed` replaces the private constructor (−3 lines)                   | none today                                                                                                                                                                                                                                                                                                                                   |
+  | `MessageHistoryEntry`, `MessageHistoryContentEntry` | `MessageHistory.cs:13,21`                        | `closed` at **both** levels (it isn't transitive)                      | none (readers use `OfType`)                                                                                                                                                                                                                                                                                                                  |
+  | `XpHistoryEntry`                                    | `XpHistory.cs:57`                                | `closed`                                                               | none in production; `IgnoreAndAwardTests.cs:241` gets exhaustiveness                                                                                                                                                                                                                                                                         |
+  | `CustomCommand`, `CustomCommandRole`                | `CustomCommand.cs:14`, `CustomCommandRole.cs:13` | `closed`                                                               | none (D-8 took the switch)                                                                                                                                                                                                                                                                                                                   |
+  | `ChannelLock`, `ThreadLock`, `Mute`, `Reward`       | Settings `Domain/*.cs:10-12`                     | `closed` (or gone with D-10)                                           | none (S-10 took the dispatchers)                                                                                                                                                                                                                                                                                                             |
+  | `XpTrackedItem`, `XpIgnoredItem`, `XpWatchedItem`   | `XpIgnoredItem.cs:10,18,20`                      | `closed` at all three levels, or one `closed XpIgnoredItem` after D-11 | `IsMessageIgnored` and `IsMemberIgnored` throws (`SettingsModule.Leveling.Ignores.cs:31,47`); `BuildIgnoreList` throw (`IgnoreCommandGroup.cs:81`)                                                                                                                                                                                           |
+  | `DiagnosticsIgnoredItem`                            | `DiagnosticsIgnoredItem.cs:14`                   | `closed`                                                               | `Key`'s `ArgumentOutOfRangeException` (`SettingsModule.Moderation.DiagnosticsIgnores.cs:107`); `ReportAsync`'s silent `_ => string.Empty` (`DiagnosticsCommands.cs:158`)                                                                                                                                                                     |
+  | `GuildSetting` (internal)                           | `GuildSetting.cs:12`                             | `closed`                                                               | `ToCachedSetting`'s `_ => new CachedDefaultSetting()` becomes `GuildSettingDefault or null =>` (`SettingsModule.cs:75`); `GetLevelingSettingsCacheEntry`'s `_ => null` becomes `GuildSettingDisabled or GuildSettingDefault => null` (`SettingsModule.Leveling.Levelsettings.cs:47`). `IsRedundantWrite`'s tuple `_ => false` (`:125`) stays |
 
   For records with a primary constructor, `closed` goes in the same place as `abstract`:
   `public closed record ChannelLock(ModeratorId ModeratorId, …);`. Drop `abstract`, because `closed` implies it and

@@ -7,11 +7,12 @@
 
 using System.Reflection;
 using DSharpPlus.Commands;
+using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Structs;
 using LanguageExt;
+using LanguageExt.Traits;
 
 namespace Grimoire.UnitTests.Functional;
 
@@ -52,6 +53,15 @@ public sealed class DeliveryRulesTests
 
 public sealed class OutcomeTests
 {
+    public static TheoryData<Error, CommandOutcome> Mixes => new()
+    {
+        { new NotFound("a") + new Invalid("b"), CommandOutcome.Invalid },
+        { new Invalid("a") + new Forbidden("b"), CommandOutcome.Forbidden },
+        { new Forbidden("a") + new Unavailable("b"), CommandOutcome.Unavailable },
+        { new Unavailable("a") + Error.New(new InvalidOperationException()), CommandOutcome.Defect },
+        { new NotFound("a") + new NotFound("b"), CommandOutcome.NotFound }
+    };
+
     [Fact]
     public void EachGrimoireCase_IsItsOutcome()
     {
@@ -85,17 +95,9 @@ public sealed class OutcomeTests
     public void ATimeout_IsUnavailable()
     {
         Outcome.Classify(Errors.TimedOut, false).ShouldBe(CommandOutcome.Unavailable);
-        Outcome.Classify(Error.New("slow", (Exception)new TimeoutException()), false).ShouldBe(CommandOutcome.Unavailable);
+        Outcome.Classify(Error.New("slow", (Exception)new TimeoutException()), false)
+            .ShouldBe(CommandOutcome.Unavailable);
     }
-
-    public static TheoryData<Error, CommandOutcome> Mixes => new()
-    {
-        { new NotFound("a") + new Invalid("b"), CommandOutcome.Invalid },
-        { new Invalid("a") + new Forbidden("b"), CommandOutcome.Forbidden },
-        { new Forbidden("a") + new Unavailable("b"), CommandOutcome.Unavailable },
-        { new Unavailable("a") + Error.New(new InvalidOperationException()), CommandOutcome.Defect },
-        { new NotFound("a") + new NotFound("b"), CommandOutcome.NotFound }
-    };
 
     [Theory]
     [MemberData(nameof(Mixes))]
@@ -111,7 +113,7 @@ public sealed class OutcomeTests
     public void OnlyTheThreeUserFacingCases_AreRefusals()
         => Enum.GetValues<CommandOutcome>().Where(Outcome.IsRefusal)
             .ShouldBe([CommandOutcome.Invalid, CommandOutcome.NotFound, CommandOutcome.Forbidden],
-                ignoreOrder: true);
+                true);
 
     [Fact]
     public void ExceptionOf_FindsTheExceptionAnUnavailableKeeps()
@@ -144,7 +146,8 @@ public sealed class RepliesTests
     public void EachDistinctMessage_IsOnItsOwnLine_WithNoTitle()
     {
         var embed = Replies.Refusal(new Invalid("You cannot warn yourself.") + new Invalid("The reason can't be empty.")
-                                                                        + new Invalid("You cannot warn yourself."));
+                                                                             + new Invalid(
+                                                                                 "You cannot warn yourself."));
 
         embed.Description.ShouldBe("You cannot warn yourself.\nThe reason can't be empty.");
         embed.Author.ShouldBeNull();
@@ -187,9 +190,9 @@ public sealed class RepliesTests
 }
 
 /// <summary>A runtime with only a log, for the helpers that need nothing else.</summary>
-public sealed record GrimoireTestRuntime : LanguageExt.Traits.Has<Eff<GrimoireTestRuntime>, ILogIO>
+public sealed record GrimoireTestRuntime : Has<Eff<GrimoireTestRuntime>, ILogIO>
 {
-    static LanguageExt.Traits.K<Eff<GrimoireTestRuntime>, ILogIO>
-        LanguageExt.Traits.Has<Eff<GrimoireTestRuntime>, ILogIO>.Ask =>
+    static K<Eff<GrimoireTestRuntime>, ILogIO>
+        Has<Eff<GrimoireTestRuntime>, ILogIO>.Ask =>
         Eff<GrimoireTestRuntime, ILogIO>.Fail(Error.New("no log in this runtime"));
 }

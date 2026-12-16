@@ -26,7 +26,10 @@ public static class PagedReplyExtensions
         /// <param name="ephemeral">Show the pages to the invoker only, for a reply that was deferred that way.</param>
         public Task ReplyPagedAsync(DiscordEmbedBuilder template, IEnumerable<string> lines, bool ephemeral = false)
             => ctx.ReplyPagesAsync(
-                [.. Paginate(lines).DefaultIfEmpty("").Select(text => new DiscordEmbedBuilder(template).WithDescription(text))],
+                [
+                    .. Paginate(lines).DefaultIfEmpty("")
+                        .Select(text => new DiscordEmbedBuilder(template).WithDescription(text))
+                ],
                 ephemeral);
 
         /// <summary>
@@ -38,7 +41,8 @@ public static class PagedReplyExtensions
         {
             if (pages.Count <= 1)
             {
-                await ctx.ReplyAsync(embed: (pages.SingleOrDefault() ?? new DiscordEmbedBuilder()).Build(), ephemeral: ephemeral);
+                await ctx.ReplyAsync(embed: (pages.SingleOrDefault() ?? new DiscordEmbedBuilder()).Build(),
+                    ephemeral: ephemeral);
                 return;
             }
 
@@ -61,7 +65,8 @@ public static class PagedReplyExtensions
     {
         List<string> pages = [];
         var page = new StringBuilder();
-        foreach (var line in lines.SelectMany(line => line.Length <= maxLength ? [line] : line.Chunk(maxLength).Select(chunk => new string(chunk))))
+        foreach (var line in lines.SelectMany(line =>
+                     line.Length <= maxLength ? [line] : line.Chunk(maxLength).Select(chunk => new string(chunk))))
         {
             if (page.Length > 0 && page.Length + 1 + line.Length > maxLength)
             {

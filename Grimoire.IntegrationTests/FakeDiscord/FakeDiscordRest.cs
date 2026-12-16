@@ -6,10 +6,12 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Web;
 
 namespace Grimoire.IntegrationTests.FakeDiscord;
 
@@ -28,18 +30,18 @@ public sealed record RecordedRequest(
     /// <summary>
     ///     The span that was current when the request was sent: the parent a real HttpClient span would get.
     /// </summary>
-    public System.Diagnostics.ActivityContext? SentFrom { get; init; }
+    public ActivityContext? SentFrom { get; init; }
 
     /// <summary>Files uploaded with the request, by file name, as text.</summary>
-    public IReadOnlyDictionary<string, string> Files => this.Attachments ?? new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Files => Attachments ?? new Dictionary<string, string>();
+
+    public JsonNode? Json => Body is null ? null : JsonNode.Parse(Body);
 
     /// <summary>One query-string value, such as <c>before</c> on a message history page.</summary>
     public string? QueryValue(string name)
-        => System.Web.HttpUtility.ParseQueryString(this.Query)[name];
+        => HttpUtility.ParseQueryString(Query)[name];
 
-    public JsonNode? Json => this.Body is null ? null : JsonNode.Parse(this.Body);
-
-    public override string ToString() => $"{this.Method} {this.Path}";
+    public override string ToString() => $"{Method} {Path}";
 }
 
 /// <summary>
@@ -51,23 +53,42 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
 {
     private const string ApiPrefix = "/api/v10/";
 
-    private readonly ConcurrentDictionary<string, ulong> _commandIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<ulong, SortedDictionary<ulong, JsonObject>> _channelHistory = [];
-    private readonly List<(HttpMethod Method, Regex Path, Func<RecordedRequest, HttpResponseMessage> Respond)> _overrides = [];
-    private readonly HashSet<ulong> _banned = [];
-    private readonly Dictionary<ulong, string?> _banReasons = [];
-    private readonly List<JsonObject> _auditLog = [];
-    private readonly Dictionary<ulong, FakeUser> _knownUsers = [];
-
-    private readonly HashSet<ulong> _kicked = [];
-    private int _inFlight;
-
     public const int KickAuditAction = 20;
     public const int BanAuditAction = 22;
     public const int MessageDeleteAuditAction = 72;
 
     public const int MessageBulkDeleteAuditAction = 73;
     public const int UnbanAuditAction = 23;
+
+    public const int InviteDeleteAuditAction = 42;
+    private readonly List<JsonObject> _auditLog = [];
+    private readonly Dictionary<ulong, string?> _banReasons = [];
+    private readonly HashSet<ulong> _banned = [];
+    private readonly Dictionary<ulong, SortedDictionary<ulong, JsonObject>> _channelHistory = [];
+
+    private readonly ConcurrentDictionary<string, ulong> _commandIds = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The guild the request in flight is about, picked from its path. Responses read it through <c>Guild</c>.
+    /// </summary>
+    private readonly AsyncLocal<FakeGuild?> _current = new();
+
+    private readonly HashSet<ulong> _kicked = [];
+    private readonly Dictionary<ulong, FakeUser> _knownUsers = [];
+    private readonly Lock _lock = new();
+
+    private readonly List<(HttpMethod Method, Regex Path, Func<RecordedRequest, HttpResponseMessage> Respond)>
+        _overrides = [];
+
+    private readonly FakeGuild _primary = guild;
+    private readonly List<RecordedRequest> _requests = [];
+    private readonly List<RecordedRequest> _unhandled = [];
+
+    private readonly List<(Func<RecordedRequest, bool> Match, TaskCompletionSource<RecordedRequest> Done)>
+        _waiters = [];
+
+    private int _inFlight;
+    private long _nextId = 1_200_000_000_000_000_000;
 
     /// <summary>
     ///     Sends a gateway event, set by the test host. The fake uses it for Discord's side effects, such as the
@@ -85,6 +106,45 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         }
     }
 
+    /// <summary>A second guild. Requests whose path names its id or one of its channels act on it.</summary>
+    public FakeGuild? SecondGuild { get; set; }
+
+    private FakeGuild Guild => this._current.Value ?? this._primary;
+
+    public IReadOnlyList<RecordedRequest> Requests
+    {
+        get
+        {
+            lock (this._lock)
+                return [.. this._requests];
+        }
+    }
+
+    public IReadOnlyList<RecordedRequest> Unhandled
+    {
+        get
+        {
+            lock (this._lock)
+                return [.. this._unhandled];
+        }
+    }
+
+    /// <summary>The bodies the bot sent when it registered each slash command, keyed by command name.</summary>
+    public ConcurrentDictionary<string, JsonObject> RegisteredCommands { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How many requests the fake is answering now.</summary>
+    public int InFlight => Volatile.Read(ref this._inFlight);
+
+    /// <summary>Members the bot has kicked.</summary>
+    public IReadOnlyCollection<ulong> Kicked
+    {
+        get
+        {
+            lock (this._lock)
+                return [.. this._kicked];
+        }
+    }
+
     /// <summary>Lets the fake describe users who aren't guild members, in events and audit logs.</summary>
     public void RememberUser(FakeUser user)
     {
@@ -93,7 +153,8 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     }
 
     /// <summary>Adds an audit-log entry, dated now by its id, the way Discord dates every entry.</summary>
-    public void AddAuditLogEntry(int actionType, FakeUser responsible, ulong targetId, string? reason, JsonObject? options = null)
+    public void AddAuditLogEntry(int actionType, FakeUser responsible, ulong targetId, string? reason,
+        JsonObject? options = null)
     {
         lock (this._lock)
         {
@@ -124,19 +185,19 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
             this._banReasons[targetId] = reason;
         }
 
-        this.AddAuditLogEntry(BanAuditAction, moderator, targetId, reason);
-        this.Dispatch?.Invoke("GUILD_BAN_ADD", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["user"] = this.UserJson(targetId)
-        });
+        AddAuditLogEntry(BanAuditAction, moderator, targetId, reason);
+        Dispatch?.Invoke("GUILD_BAN_ADD",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["user"] = UserJson(targetId) });
     }
 
     private JsonObject? BanJson(ulong userId)
     {
         lock (this._lock)
             return this._banned.Contains(userId)
-                ? new JsonObject { ["reason"] = this._banReasons.GetValueOrDefault(userId), ["user"] = this.UserJson(userId) }
+                ? new JsonObject
+                {
+                    ["reason"] = this._banReasons.GetValueOrDefault(userId), ["user"] = UserJson(userId)
+                }
                 : null;
     }
 
@@ -156,71 +217,33 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         lock (this._lock)
             if (!this._banned.Remove(targetId))
                 return false;
-        this.AddAuditLogEntry(UnbanAuditAction, moderator, targetId, null);
-        this.Dispatch?.Invoke("GUILD_BAN_REMOVE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["user"] = this.UserJson(targetId)
-        });
+        AddAuditLogEntry(UnbanAuditAction, moderator, targetId, null);
+        Dispatch?.Invoke("GUILD_BAN_REMOVE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["user"] = UserJson(targetId) });
         return true;
     }
 
     private JsonObject UserJson(ulong userId)
     {
         lock (this._lock)
-            return (this.Guild.Members.Select(member => member.User).FirstOrDefault(user => user.Id == userId)
+            return (Guild.Members.Select(member => member.User).FirstOrDefault(user => user.Id == userId)
                     ?? this._knownUsers.GetValueOrDefault(userId)
                     ?? new FakeUser(userId, $"user-{userId}")).ToJson();
     }
-    private readonly FakeGuild _primary = guild;
-
-    /// <summary>
-    ///     The guild the request in flight is about, picked from its path. Responses read it through <c>Guild</c>.
-    /// </summary>
-    private readonly AsyncLocal<FakeGuild?> _current = new();
-
-    /// <summary>A second guild. Requests whose path names its id or one of its channels act on it.</summary>
-    public FakeGuild? SecondGuild { get; set; }
-
-    private FakeGuild Guild => this._current.Value ?? this._primary;
 
     private FakeGuild GuildForPath(string path)
     {
-        if (this.SecondGuild is not { } second)
+        if (SecondGuild is not { } second)
             return this._primary;
         var parts = path.Split('/');
         if (parts.Length > 1 && ulong.TryParse(parts[1], out var id)
-            && (parts[0] == "guilds" ? id == second.Id
-                : parts[0] == "channels" && (second.Channels.Any(c => c.Id == id) || second.Threads.Any(c => c.Id == id))))
+                             && (parts[0] == "guilds"
+                                 ? id == second.Id
+                                 : parts[0] == "channels" && (second.Channels.Any(c => c.Id == id) ||
+                                                              second.Threads.Any(c => c.Id == id))))
             return second;
         return this._primary;
     }
-    private readonly Lock _lock = new();
-    private readonly List<RecordedRequest> _requests = [];
-    private readonly List<RecordedRequest> _unhandled = [];
-    private readonly List<(Func<RecordedRequest, bool> Match, TaskCompletionSource<RecordedRequest> Done)> _waiters = [];
-    private long _nextId = 1_200_000_000_000_000_000;
-
-    public IReadOnlyList<RecordedRequest> Requests
-    {
-        get
-        {
-            lock (this._lock)
-                return [.. this._requests];
-        }
-    }
-
-    public IReadOnlyList<RecordedRequest> Unhandled
-    {
-        get
-        {
-            lock (this._lock)
-                return [.. this._unhandled];
-        }
-    }
-
-    /// <summary>The bodies the bot sent when it registered each slash command, keyed by command name.</summary>
-    public ConcurrentDictionary<string, JsonObject> RegisteredCommands { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public ulong GetCommandId(string name)
         => this._commandIds.TryGetValue(name, out var id)
@@ -300,7 +323,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
             lock (this._lock)
                 this._waiters.RemoveAll(waiter => waiter.Done == done);
             throw new TimeoutException(
-                $"No matching REST request. Requests so far:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", this.Requests)}");
+                $"No matching REST request. Requests so far:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", Requests)}");
         }
     }
 
@@ -309,7 +332,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     {
         try
         {
-            await this.WaitForRequestAsync(match, window);
+            await WaitForRequestAsync(match, window);
             return true;
         }
         catch (TimeoutException)
@@ -318,16 +341,13 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         }
     }
 
-    /// <summary>How many requests the fake is answering now.</summary>
-    public int InFlight => Volatile.Read(ref this._inFlight);
-
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref this._inFlight);
         try
         {
-            return await this.AnswerAsync(request, cancellationToken);
+            return await AnswerAsync(request, cancellationToken);
         }
         finally
         {
@@ -346,17 +366,14 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
             : null;
         var recorded = new RecordedRequest(request.Method, Uri.UnescapeDataString(path),
             await ReadBodyAsync(request.Content, cancellationToken), auditLogReason, request.RequestUri.Query,
-            await ReadFilesAsync(request.Content, cancellationToken))
-        {
-            SentFrom = System.Diagnostics.Activity.Current?.Context
-        };
+            await ReadFilesAsync(request.Content, cancellationToken)) { SentFrom = Activity.Current?.Context };
 
         Func<RecordedRequest, HttpResponseMessage>? overridden;
         lock (this._lock)
             overridden = this._overrides
                 .FirstOrDefault(o => o.Method == recorded.Method && o.Path.IsMatch(recorded.Path)).Respond;
-        this._current.Value = this.GuildForPath(recorded.Path);
-        var response = overridden is not null ? overridden(recorded) : this.Respond(recorded);
+        this._current.Value = GuildForPath(recorded.Path);
+        var response = overridden is not null ? overridden(recorded) : Respond(recorded);
 
         lock (this._lock)
         {
@@ -381,68 +398,76 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
 
         return request.Path switch
         {
-            "users/@me" when get => Json(this.Guild.Bot.ToJson()),
-            "oauth2/applications/@me" when get => Json(this.ApplicationJson()),
+            "users/@me" when get => Json(Guild.Bot.ToJson()),
+            "oauth2/applications/@me" when get => Json(ApplicationJson()),
             "voice/regions" when get => Json(new JsonArray()),
             "gateway/bot" when get => Json(GatewayJson()),
-            "users/@me/channels" when post => Json(this.DirectMessageChannelJson(request)),
+            "users/@me/channels" when post => Json(DirectMessageChannelJson(request)),
             _ when GlobalCommands().IsMatch(request.Path) => request.Method.Method switch
             {
                 "GET" => Json(new JsonArray()),
-                "POST" => Json(this.RegisterCommand(request.Json!.AsObject())),
-                "PUT" => Json(new JsonArray([.. request.Json!.AsArray().Select(c => (JsonNode)this.RegisterCommand(c!.AsObject()))])),
+                "POST" => Json(RegisterCommand(request.Json!.AsObject())),
+                "PUT" => Json(new JsonArray([
+                    .. request.Json!.AsArray().Select(c => (JsonNode)RegisterCommand(c!.AsObject()))
+                ])),
                 _ => null
             },
-            _ when GuildVanityUrl().IsMatch(request.Path) && get => this.VanityUrl(),
+            _ when GuildVanityUrl().IsMatch(request.Path) && get => VanityUrl(),
             _ when GuildPath().Match(request.Path) is { Success: true } match && get
-                => ulong.Parse(match.Groups[1].Value) == this.Guild.Id && !this.Guild.Left
-                    ? Json(this.Guild.GuildCreatePayload())
+                => ulong.Parse(match.Groups[1].Value) == Guild.Id && !Guild.Left
+                    ? Json(Guild.GuildCreatePayload())
                     : Error(HttpStatusCode.NotFound, 10004, "Unknown Guild"),
             _ when GuildChannels().Match(request.Path) is { Success: true } match && get
-                => ulong.Parse(match.Groups[1].Value) == this.Guild.Id && !this.Guild.Left
-                    ? Json(new JsonArray([.. this.Guild.Channels.Select((channel, index) => (JsonNode)this.Guild.ChannelJson(channel, index))]))
+                => ulong.Parse(match.Groups[1].Value) == Guild.Id && !Guild.Left
+                    ? Json(new JsonArray([
+                        .. Guild.Channels.Select((channel, index) => (JsonNode)Guild.ChannelJson(channel, index))
+                    ]))
                     : Error(HttpStatusCode.NotFound, 10004, "Unknown Guild"),
-            _ when GuildInvites().IsMatch(request.Path) && get && !this.Guild.BotHas(FakeGuild.ManageGuildPermission)
+            _ when GuildInvites().IsMatch(request.Path) && get && !Guild.BotHas(FakeGuild.ManageGuildPermission)
                 => Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"),
             _ when GuildInvites().IsMatch(request.Path) && get
-                => Json(new JsonArray([.. this.Guild.Invites.Select(invite => (JsonNode)this.Guild.InviteJson(invite))])),
+                => Json(new JsonArray([.. Guild.Invites.Select(invite => (JsonNode)Guild.InviteJson(invite))])),
             _ when GuildBan().Match(request.Path) is { Success: true } match && get
-                => this.BanJson(ulong.Parse(match.Groups[1].Value)) is { } ban ? Json(ban) : Error(HttpStatusCode.NotFound, 10026, "Unknown Ban"),
+                => BanJson(ulong.Parse(match.Groups[1].Value)) is { } ban
+                    ? Json(ban)
+                    : Error(HttpStatusCode.NotFound, 10026, "Unknown Ban"),
             _ when GuildBan().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Put
-                => this.Ban(ulong.Parse(match.Groups[1].Value), request),
+                => Ban(ulong.Parse(match.Groups[1].Value), request),
             _ when GuildBan().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Delete
-                => this.ApplyUnban(this.Guild.Bot, ulong.Parse(match.Groups[1].Value))
+                => ApplyUnban(Guild.Bot, ulong.Parse(match.Groups[1].Value))
                     ? new HttpResponseMessage(HttpStatusCode.NoContent)
                     : Error(HttpStatusCode.NotFound, 10026, "Unknown Ban"),
-            _ when AuditLogs().IsMatch(request.Path) && get => this.AuditLogPage(request),
+            _ when AuditLogs().IsMatch(request.Path) && get => AuditLogPage(request),
             _ when GuildMember().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Delete
-                => this.Kick(ulong.Parse(match.Groups[1].Value), request),
+                => Kick(ulong.Parse(match.Groups[1].Value), request),
             _ when GuildMember().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Patch
-                => this.ModifyMember(ulong.Parse(match.Groups[1].Value), request),
+                => ModifyMember(ulong.Parse(match.Groups[1].Value), request),
             _ when GuildMember().Match(request.Path) is { Success: true } match && get
-                => this.Guild.Members.FirstOrDefault(member => member.User.Id == ulong.Parse(match.Groups[1].Value)) is { } member
+                => Guild.Members.FirstOrDefault(member => member.User.Id == ulong.Parse(match.Groups[1].Value)) is
+                    { } member
                     ? Json(FakeGuild.MemberJson(member))
                     : Error(HttpStatusCode.NotFound, 10007, "Unknown Member"),
-            _ when GuildRoles().IsMatch(request.Path) && post => this.CreateRole(request),
+            _ when GuildRoles().IsMatch(request.Path) && post => CreateRole(request),
             _ when MemberRole().Match(request.Path) is { Success: true } match
                    && (request.Method == HttpMethod.Put || request.Method == HttpMethod.Delete)
-                => this.ChangeMemberRole(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value),
+                => ChangeMemberRole(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value),
                     request.Method == HttpMethod.Put),
             _ when GuildRole().Match(request.Path) is { Success: true } match && get
-                => this.Guild.RoleJsonOf(ulong.Parse(match.Groups[1].Value)) is { } role
+                => Guild.RoleJsonOf(ulong.Parse(match.Groups[1].Value)) is { } role
                     ? Json(role)
                     : Error(HttpStatusCode.NotFound, 10011, "Unknown Role"),
-            _ when ChannelPermission().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Put
-                => this.SetOverwrite(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value), request),
-            _ when InteractionCallback().IsMatch(request.Path) && post => this.InteractionCallbackResponse(request),
+            _ when ChannelPermission().Match(request.Path) is { Success: true } match &&
+                   request.Method == HttpMethod.Put
+                => SetOverwrite(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value), request),
+            _ when InteractionCallback().IsMatch(request.Path) && post => InteractionCallbackResponse(request),
             _ when WebhookMessagePath().IsMatch(request.Path)
                    && (get || request.Method == HttpMethod.Patch || request.Method == HttpMethod.Delete)
-                => this.WebhookMessageResponse(request),
-            _ when FollowupMessage().IsMatch(request.Path) && post => this.FollowupResponse(request),
+                => WebhookMessageResponse(request),
+            _ when FollowupMessage().IsMatch(request.Path) && post => FollowupResponse(request),
             _ when Message().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Delete
-                => this.DeleteFromHistory(ulong.Parse(match.Groups[1].Value), [ulong.Parse(match.Groups[2].Value)]),
+                => DeleteFromHistory(ulong.Parse(match.Groups[1].Value), [ulong.Parse(match.Groups[2].Value)]),
             _ when BulkDelete().Match(request.Path) is { Success: true } match && post
-                => this.DeleteFromHistory(ulong.Parse(match.Groups[1].Value),
+                => DeleteFromHistory(ulong.Parse(match.Groups[1].Value),
                     [.. request.Json!["messages"]!.AsArray().Select(id => ulong.Parse(id!.ToString()))]),
             _ when Reaction().IsMatch(request.Path) && request.Method == HttpMethod.Delete
                 => new HttpResponseMessage(HttpStatusCode.NoContent),
@@ -450,24 +475,25 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                 => new HttpResponseMessage(HttpStatusCode.NoContent),
             _ when Typing().IsMatch(request.Path) && post => new HttpResponseMessage(HttpStatusCode.NoContent),
             _ when ChannelMessages().Match(request.Path) is { Success: true } match && get
-                => Json(this.HistoryPage(ulong.Parse(match.Groups[1].Value), request)),
+                => Json(HistoryPage(ulong.Parse(match.Groups[1].Value), request)),
             _ when ChannelMessages().Match(request.Path) is { Success: true } match && post
-                => this.Guild.Channels.Any(channel => channel.Id == ulong.Parse(match.Groups[1].Value))
-                   && !this.Guild.BotCanSend(ulong.Parse(match.Groups[1].Value))
+                => Guild.Channels.Any(channel => channel.Id == ulong.Parse(match.Groups[1].Value))
+                   && !Guild.BotCanSend(ulong.Parse(match.Groups[1].Value))
                     ? Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
-                    : Json(this.PostToHistory(ulong.Parse(match.Groups[1].Value), request)),
+                    : Json(PostToHistory(ulong.Parse(match.Groups[1].Value), request)),
             _ when Message().Match(request.Path) is { Success: true } match && get
-                => this.FromHistory(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value)) is { } stored
+                => FromHistory(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value)) is { } stored
                     ? Json(stored)
                     : Error(HttpStatusCode.NotFound, 10008, "Unknown Message"),
             _ when Message().Match(request.Path) is { Success: true } match && request.Method == HttpMethod.Patch
-                => this.EditInHistory(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value), request) is { } edited
+                => EditInHistory(ulong.Parse(match.Groups[1].Value), ulong.Parse(match.Groups[2].Value), request) is
+                    { } edited
                     ? Json(edited)
                     : Error(HttpStatusCode.NotFound, 10008, "Unknown Message"),
             _ when Channel().Match(request.Path) is { Success: true } match && get
-                => this.Guild.Channels.Concat(this.Guild.Threads)
+                => Guild.Channels.Concat(Guild.Threads)
                     .FirstOrDefault(c => c.Id == ulong.Parse(match.Groups[1].Value)) is { } channel
-                    ? Json(this.Guild.ChannelJson(channel))
+                    ? Json(Guild.ChannelJson(channel))
                     : Error(HttpStatusCode.NotFound, 10003, "Unknown Channel"),
             _ => null
         };
@@ -476,10 +502,10 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     /// <summary>Discord refuses a ban without Ban Members, or of anyone ranked at or above the bot.</summary>
     private HttpResponseMessage Ban(ulong targetId, RecordedRequest request)
     {
-        if (!this.Guild.BotHas(FakeGuild.BanMembersPermission)
-            || this.Guild.HierarchyOf(targetId) >= this.Guild.HierarchyOf(this.Guild.Bot.Id))
+        if (!Guild.BotHas(FakeGuild.BanMembersPermission)
+            || Guild.HierarchyOf(targetId) >= Guild.HierarchyOf(Guild.Bot.Id))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
-        this.ApplyBan(this.Guild.Bot, targetId, request.AuditLogReason);
+        ApplyBan(Guild.Bot, targetId, request.AuditLogReason);
         return new HttpResponseMessage(HttpStatusCode.NoContent);
     }
 
@@ -489,34 +515,28 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     /// </summary>
     private HttpResponseMessage Kick(ulong targetId, RecordedRequest request)
     {
-        if (!this.Guild.BotHas(FakeGuild.KickMembersPermission)
-            || this.Guild.HierarchyOf(targetId) >= this.Guild.HierarchyOf(this.Guild.Bot.Id))
+        if (!Guild.BotHas(FakeGuild.KickMembersPermission)
+            || Guild.HierarchyOf(targetId) >= Guild.HierarchyOf(Guild.Bot.Id))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         lock (this._lock)
             this._kicked.Add(targetId);
-        this.AddAuditLogEntry(KickAuditAction, this.Guild.Bot, targetId, request.AuditLogReason);
-        this.Dispatch?.Invoke("GUILD_MEMBER_REMOVE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["user"] = this.UserJson(targetId)
-        });
+        AddAuditLogEntry(KickAuditAction, Guild.Bot, targetId, request.AuditLogReason);
+        Dispatch?.Invoke("GUILD_MEMBER_REMOVE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["user"] = UserJson(targetId) });
         return new HttpResponseMessage(HttpStatusCode.NoContent);
     }
 
     /// <summary>Creating a role needs Manage Roles. Discord announces it with <c>GUILD_ROLE_CREATE</c>.</summary>
     private HttpResponseMessage CreateRole(RecordedRequest request)
     {
-        if (!this.Guild.BotHas(FakeGuild.ManageRolesPermission))
+        if (!Guild.BotHas(FakeGuild.ManageRolesPermission))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         var body = request.Json as JsonObject;
         var permissions = ulong.TryParse(body?["permissions"]?.ToString(), out var parsed) ? parsed : 0;
-        var roleId = this.Guild.AddRole(body?["name"]?.GetValue<string>() ?? "new role", permissions);
-        var role = this.Guild.RoleJsonOf(roleId)!;
-        this.Dispatch?.Invoke("GUILD_ROLE_CREATE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["role"] = role.DeepClone()
-        });
+        var roleId = Guild.AddRole(body?["name"]?.GetValue<string>() ?? "new role", permissions);
+        var role = Guild.RoleJsonOf(roleId)!;
+        Dispatch?.Invoke("GUILD_ROLE_CREATE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["role"] = role.DeepClone() });
         return Json(role);
     }
 
@@ -530,7 +550,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         var body = request.Json!;
         var allow = ulong.Parse(body["allow"]?.ToString() ?? "0");
         var deny = ulong.Parse(body["deny"]?.ToString() ?? "0");
-        switch (this.Guild.OverwriteRefusal(channelId, targetId, allow, deny))
+        switch (Guild.OverwriteRefusal(channelId, targetId, allow, deny))
         {
             case 50001:
                 return Error(HttpStatusCode.Forbidden, 50001, "Missing Access");
@@ -538,9 +558,9 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                 return Error(HttpStatusCode.Forbidden, code, "Missing Permissions");
         }
 
-        this.Guild.SetOverwrite(channelId, targetId, body["type"]?.GetValue<int>() ?? 0, allow, deny);
-        if (this.Guild.Channels.FirstOrDefault(channel => channel.Id == channelId) is { } updated)
-            this.Dispatch?.Invoke("CHANNEL_UPDATE", this.Guild.ChannelJson(updated));
+        Guild.SetOverwrite(channelId, targetId, body["type"]?.GetValue<int>() ?? 0, allow, deny);
+        if (Guild.Channels.FirstOrDefault(channel => channel.Id == channelId) is { } updated)
+            Dispatch?.Invoke("CHANNEL_UPDATE", Guild.ChannelJson(updated));
         return new HttpResponseMessage(HttpStatusCode.NoContent);
     }
 
@@ -550,23 +570,23 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     /// </summary>
     private HttpResponseMessage ChangeMemberRole(ulong userId, ulong roleId, bool grant)
     {
-        var user = this.Guild.Members.Select(member => member.User).FirstOrDefault(member => member.Id == userId);
+        var user = Guild.Members.Select(member => member.User).FirstOrDefault(member => member.Id == userId);
         if (user is null)
             return Error(HttpStatusCode.NotFound, 10007, "Unknown Member");
-        if (!this.Guild.HasRole(roleId))
+        if (!Guild.HasRole(roleId))
             return Error(HttpStatusCode.NotFound, 10011, "Unknown Role");
-        if (!this.Guild.BotCanManageRole(roleId) || this.Guild.IsManaged(roleId))
+        if (!Guild.BotCanManageRole(roleId) || Guild.IsManaged(roleId))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
-        if (grant && roleId == this.Guild.Id)
+        if (grant && roleId == Guild.Id)
             return Error(HttpStatusCode.BadRequest, 50028, "Invalid Role");
 
         if (grant)
-            this.Guild.GrantRole(user, roleId);
+            Guild.GrantRole(user, roleId);
         else
-            this.Guild.RevokeRole(user, roleId);
-        var update = FakeGuild.MemberJson(this.Guild.GetMember(user));
-        update["guild_id"] = FakeUser.Snowflake(this.Guild.Id);
-        this.Dispatch?.Invoke("GUILD_MEMBER_UPDATE", update);
+            Guild.RevokeRole(user, roleId);
+        var update = FakeGuild.MemberJson(Guild.GetMember(user));
+        update["guild_id"] = FakeUser.Snowflake(Guild.Id);
+        Dispatch?.Invoke("GUILD_MEMBER_UPDATE", update);
         return new HttpResponseMessage(HttpStatusCode.NoContent);
     }
 
@@ -576,57 +596,45 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     /// </summary>
     private HttpResponseMessage ModifyMember(ulong userId, RecordedRequest request)
     {
-        var member = this.Guild.Members.FirstOrDefault(candidate => candidate.User.Id == userId);
+        var member = Guild.Members.FirstOrDefault(candidate => candidate.User.Id == userId);
         if (member is null)
             return Error(HttpStatusCode.NotFound, 10007, "Unknown Member");
         if (request.Json?["roles"] is not JsonArray roles)
             return Json(FakeGuild.MemberJson(member));
 
-        var newRoles = roles.Select(role => ulong.Parse(role!.ToString())).Where(role => role != this.Guild.Id).Distinct().ToArray();
+        var newRoles = roles.Select(role => ulong.Parse(role!.ToString())).Where(role => role != Guild.Id).Distinct()
+            .ToArray();
         var changed = newRoles.Except(member.RoleIds).Concat(member.RoleIds.Except(newRoles)).ToArray();
-        if (changed.Any(role => !this.Guild.HasRole(role)))
+        if (changed.Any(role => !Guild.HasRole(role)))
             return Error(HttpStatusCode.BadRequest, 50035, "Invalid Form Body");
-        if (changed.Any(role => !this.Guild.BotCanManageRole(role)))
+        if (changed.Any(role => !Guild.BotCanManageRole(role)))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
 
-        this.Guild.SetRoles(member.User, newRoles);
-        var update = FakeGuild.MemberJson(this.Guild.GetMember(member.User));
-        update["guild_id"] = FakeUser.Snowflake(this.Guild.Id);
-        this.Dispatch?.Invoke("GUILD_MEMBER_UPDATE", update);
-        return Json(FakeGuild.MemberJson(this.Guild.GetMember(member.User)));
+        Guild.SetRoles(member.User, newRoles);
+        var update = FakeGuild.MemberJson(Guild.GetMember(member.User));
+        update["guild_id"] = FakeUser.Snowflake(Guild.Id);
+        Dispatch?.Invoke("GUILD_MEMBER_UPDATE", update);
+        return Json(FakeGuild.MemberJson(Guild.GetMember(member.User)));
     }
 
     /// <summary>A moderator deletes a role from Discord's client.</summary>
     public void DeleteRole(ulong roleId)
     {
-        this.Guild.RemoveRole(roleId);
-        this.Dispatch?.Invoke("GUILD_ROLE_DELETE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["role_id"] = FakeUser.Snowflake(roleId)
-        });
+        Guild.RemoveRole(roleId);
+        Dispatch?.Invoke("GUILD_ROLE_DELETE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["role_id"] = FakeUser.Snowflake(roleId) });
     }
 
     /// <summary>A moderator creates a role from Discord's client. Returns its id.</summary>
     public ulong CreateRole(string name, ulong permissions = 0, int position = 1, bool managed = false)
     {
-        var roleId = this.Guild.AddRole(name, permissions, position, managed);
-        this.Dispatch?.Invoke("GUILD_ROLE_CREATE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["role"] = this.Guild.RoleJsonOf(roleId)!.DeepClone()
-        });
+        var roleId = Guild.AddRole(name, permissions, position, managed);
+        Dispatch?.Invoke("GUILD_ROLE_CREATE",
+            new JsonObject
+            {
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["role"] = Guild.RoleJsonOf(roleId)!.DeepClone()
+            });
         return roleId;
-    }
-
-    /// <summary>Members the bot has kicked.</summary>
-    public IReadOnlyCollection<ulong> Kicked
-    {
-        get
-        {
-            lock (this._lock)
-                return [.. this._kicked];
-        }
     }
 
     /// <summary>
@@ -634,8 +642,8 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     ///     null code, as on Discord.
     /// </summary>
     private HttpResponseMessage VanityUrl()
-        => this.Guild.BotHas(FakeGuild.ManageGuildPermission)
-            ? Json(new JsonObject { ["code"] = this.Guild.VanityUrlCode, ["uses"] = 0 })
+        => Guild.BotHas(FakeGuild.ManageGuildPermission)
+            ? Json(new JsonObject { ["code"] = Guild.VanityUrlCode, ["uses"] = 0 })
             : Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
 
     /// <summary>
@@ -656,7 +664,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                 ["reason"] = null,
                 ["changes"] = new JsonArray(
                     new JsonObject { ["key"] = "code", ["old_value"] = code },
-                    new JsonObject { ["key"] = "channel_id", ["old_value"] = FakeUser.Snowflake(this.Guild.General.Id) },
+                    new JsonObject { ["key"] = "channel_id", ["old_value"] = FakeUser.Snowflake(Guild.General.Id) },
                     new JsonObject { ["key"] = "uses", ["old_value"] = 0 },
                     new JsonObject { ["key"] = "max_uses", ["old_value"] = 0 },
                     new JsonObject { ["key"] = "max_age", ["old_value"] = 0 },
@@ -666,11 +674,9 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         }
     }
 
-    public const int InviteDeleteAuditAction = 42;
-
     private HttpResponseMessage AuditLogPage(RecordedRequest request)
     {
-        if (!this.Guild.BotHas(FakeGuild.ViewAuditLogPermission))
+        if (!Guild.BotHas(FakeGuild.ViewAuditLogPermission))
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         var limit = int.TryParse(request.QueryValue("limit"), out var parsed) ? parsed : 50;
         var actionType = int.TryParse(request.QueryValue("action_type"), out var action) ? action : (int?)null;
@@ -683,7 +689,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                 .Reverse()
                 .Take(limit)
                 .Select(entry => (JsonNode)entry.DeepClone());
-            var users = this.Guild.Members.Select(member => member.User)
+            var users = Guild.Members.Select(member => member.User)
                 .Concat(this._knownUsers.Values)
                 .DistinctBy(user => user.Id)
                 .Select(user => (JsonNode)user.ToJson());
@@ -709,7 +715,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     {
         lock (this._lock)
         {
-            var history = this.HistoryOf(channel.Id);
+            var history = HistoryOf(channel.Id);
             return
             [
                 .. messages.Select(message =>
@@ -719,7 +725,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
                     {
                         ["id"] = FakeUser.Snowflake(id),
                         ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                        ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
+                        ["guild_id"] = FakeUser.Snowflake(Guild.Id),
                         ["author"] = message.Author.ToJson(),
                         ["content"] = "seeded",
                         ["embeds"] = new JsonArray(),
@@ -743,14 +749,14 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     public IReadOnlyList<ulong> HistoryIds(FakeChannel channel)
     {
         lock (this._lock)
-            return [.. this.HistoryOf(channel.Id).Keys];
+            return [.. HistoryOf(channel.Id).Keys];
     }
 
     /// <summary>Marks a seeded message as pinned, as Discord reports it when the history is read.</summary>
     public void PinInHistory(FakeChannel channel, ulong messageId)
     {
         lock (this._lock)
-            this.HistoryOf(channel.Id)[messageId]["pinned"] = true;
+            HistoryOf(channel.Id)[messageId]["pinned"] = true;
     }
 
     private SortedDictionary<ulong, JsonObject> HistoryOf(ulong channelId)
@@ -765,7 +771,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         var before = ulong.TryParse(request.QueryValue("before"), out var beforeId) ? beforeId : ulong.MaxValue;
         lock (this._lock)
             return new JsonArray([
-                .. this.HistoryOf(channelId).Where(message => message.Key < before).Reverse().Take(limit)
+                .. HistoryOf(channelId).Where(message => message.Key < before).Reverse().Take(limit)
                     .Select(message => (JsonNode)message.Value.DeepClone())
             ]);
     }
@@ -773,23 +779,25 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     /// <summary>The bot's own post is kept in the channel's history, so it can later be fetched, edited or deleted.</summary>
     private JsonObject PostToHistory(ulong channelId, RecordedRequest request)
     {
-        var message = this.MessageJson(channelId, request);
+        var message = MessageJson(channelId, request);
         lock (this._lock)
-            this.HistoryOf(channelId)[ulong.Parse(message["id"]!.ToString())] = message;
+            HistoryOf(channelId)[ulong.Parse(message["id"]!.ToString())] = message;
         return (JsonObject)message.DeepClone();
     }
 
     private JsonObject? FromHistory(ulong channelId, ulong messageId)
     {
         lock (this._lock)
-            return this.HistoryOf(channelId).TryGetValue(messageId, out var message) ? (JsonObject)message.DeepClone() : null;
+            return HistoryOf(channelId).TryGetValue(messageId, out var message)
+                ? (JsonObject)message.DeepClone()
+                : null;
     }
 
     private JsonObject? EditInHistory(ulong channelId, ulong messageId, RecordedRequest request)
     {
         lock (this._lock)
         {
-            if (!this.HistoryOf(channelId).TryGetValue(messageId, out var message))
+            if (!HistoryOf(channelId).TryGetValue(messageId, out var message))
                 return null;
             var body = request.Json as JsonObject;
             if (body?["embeds"] is { } embeds)
@@ -805,23 +813,26 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     public IReadOnlyList<JsonObject> PostsIn(FakeChannel channel)
     {
         lock (this._lock)
-            return [.. this.HistoryOf(channel.Id).Values
-                .Where(message => message["author"]?["id"]?.ToString() == FakeUser.Snowflake(this.Guild.Bot.Id))
-                .Select(message => (JsonObject)message.DeepClone())];
+            return
+            [
+                .. HistoryOf(channel.Id).Values
+                    .Where(message => message["author"]?["id"]?.ToString() == FakeUser.Snowflake(Guild.Bot.Id))
+                    .Select(message => (JsonObject)message.DeepClone())
+            ];
     }
 
     /// <summary>A moderator deletes a message by hand.</summary>
     public void DeleteMessageByHand(FakeChannel channel, ulong messageId)
     {
         lock (this._lock)
-            this.HistoryOf(channel.Id).Remove(messageId);
+            HistoryOf(channel.Id).Remove(messageId);
     }
 
     private HttpResponseMessage DeleteFromHistory(ulong channelId, ulong[] messageIds)
     {
         lock (this._lock)
             foreach (var id in messageIds)
-                this.HistoryOf(channelId).Remove(id);
+                HistoryOf(channelId).Remove(id);
         return new HttpResponseMessage(HttpStatusCode.NoContent);
     }
 
@@ -835,11 +846,11 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     {
         var name = command["name"]!.GetValue<string>();
         var id = this._commandIds.GetOrAdd(name, StableCommandId);
-        this.RegisteredCommands[name] = command.DeepClone().AsObject();
+        RegisteredCommands[name] = command.DeepClone().AsObject();
 
         var created = command.DeepClone().AsObject();
         created["id"] = FakeUser.Snowflake(id);
-        created["application_id"] = FakeUser.Snowflake(this.Guild.ApplicationId);
+        created["application_id"] = FakeUser.Snowflake(Guild.ApplicationId);
         created["version"] = FakeUser.Snowflake(id);
         return created;
     }
@@ -852,18 +863,19 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         var hash = 14_695_981_039_346_656_037UL;
         foreach (var character in name.ToLowerInvariant())
             hash = (hash ^ character) * 1_099_511_628_211UL;
-        return 1_300_000_000_000_000_000 + hash % 100_000_000_000_000_000;
+        return 1_300_000_000_000_000_000 + (hash % 100_000_000_000_000_000);
     }
 
-    private JsonObject MessageJson(ulong channelId, RecordedRequest request) => this.MessageJson(channelId, request.Json as JsonObject);
+    private JsonObject MessageJson(ulong channelId, RecordedRequest request) =>
+        MessageJson(channelId, request.Json as JsonObject);
 
     private JsonObject MessageJson(ulong channelId, JsonObject? body)
     {
         return new JsonObject
         {
-            ["id"] = FakeUser.Snowflake(this.NextId()),
+            ["id"] = FakeUser.Snowflake(NextId()),
             ["channel_id"] = FakeUser.Snowflake(channelId),
-            ["author"] = this.Guild.Bot.ToJson(),
+            ["author"] = Guild.Bot.ToJson(),
             ["content"] = body?["content"]?.DeepClone() ?? "",
             ["embeds"] = body?["embeds"]?.DeepClone() ?? new JsonArray(),
             ["components"] = body?["components"]?.DeepClone() ?? new JsonArray(),
@@ -882,7 +894,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     private JsonObject DirectMessageChannelJson(RecordedRequest request)
     {
         var recipientId = ulong.Parse(request.Json!["recipient_id"]!.ToString());
-        var recipient = this.Guild.Members.Select(member => member.User).Single(user => user.Id == recipientId);
+        var recipient = Guild.Members.Select(member => member.User).Single(user => user.Id == recipientId);
         return new JsonObject
         {
             ["id"] = FakeUser.Snowflake(recipientId + 1_000),
@@ -894,15 +906,15 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
 
     private JsonObject ApplicationJson() => new()
     {
-        ["id"] = FakeUser.Snowflake(this.Guild.ApplicationId),
-        ["name"] = this.Guild.Bot.Username,
+        ["id"] = FakeUser.Snowflake(Guild.ApplicationId),
+        ["name"] = Guild.Bot.Username,
         ["icon"] = null,
         ["description"] = "",
         ["bot_public"] = false,
         ["bot_require_code_grant"] = false,
         ["verify_key"] = "fake",
         ["flags"] = 0,
-        ["owner"] = this.Guild.Owner.ToJson(),
+        ["owner"] = Guild.Owner.ToJson(),
         ["team"] = null
     };
 
@@ -912,10 +924,7 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         ["shards"] = 1,
         ["session_start_limit"] = new JsonObject
         {
-            ["total"] = 1000,
-            ["remaining"] = 1000,
-            ["reset_after"] = 0,
-            ["max_concurrency"] = 1
+            ["total"] = 1000, ["remaining"] = 1000, ["reset_after"] = 0, ["max_concurrency"] = 1
         }
     };
 

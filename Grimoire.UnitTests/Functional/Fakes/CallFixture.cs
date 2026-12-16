@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Entities;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -23,6 +24,13 @@ internal static class CallFixture
     public static readonly UserId Moderator = new(30);
     public static readonly DateTimeOffset At = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
 
+    public static MemberSnapshot TheOwner => Member(Owner, int.MaxValue);
+    public static MemberSnapshot TheBot => Member(BotId, 50, true);
+
+    /// <summary>Named "mod", so an audit-log reason in a test reads "Locked by mod".</summary>
+    public static MemberSnapshot TheModerator =>
+        Member(Moderator, 20) with { User = User(Moderator) with { Username = Username.Create("mod") } };
+
     public static Invocation Slash(string command) =>
         new(command, InvocationKind.Slash, Guild, new ChannelId(20), Moderator, DiscordPermissions.None, At);
 
@@ -32,20 +40,12 @@ internal static class CallFixture
     /// <summary>A member whose top role is at <paramref name="top" />, holding a role there, plus any others.</summary>
     public static MemberSnapshot Member(UserId id, int top, bool bot = false, params (RoleId Role, int Position)[] more)
     {
-        (RoleId Role, int Position)[] roles = top > 0 ? [..more, (new RoleId(id.Value * 1000 + 1), top)] : more;
+        var roles = top > 0 ? [.. more, (new RoleId((id.Value * 1000) + 1), top)] : more;
         return new MemberSnapshot(Guild, User(id, bot), None, "https://cdn.test/a.png",
-            toSeq(roles.Select(role => role.Role)), Math.Max(top, roles.Select(role => role.Position).DefaultIfEmpty(0).Max()),
-            DiscordPermissions.None, DateTimeOffset.UnixEpoch, None)
-        {
-            RolePositions = toHashMap(roles)
-        };
+            toSeq(roles.Select(role => role.Role)),
+            Math.Max(top, roles.Select(role => role.Position).DefaultIfEmpty(0).Max()),
+            DiscordPermissions.None, DateTimeOffset.UnixEpoch, None) { RolePositions = toHashMap(roles) };
     }
-
-    public static MemberSnapshot TheOwner => Member(Owner, int.MaxValue);
-    public static MemberSnapshot TheBot => Member(BotId, 50, bot: true);
-    /// <summary>Named "mod", so an audit-log reason in a test reads "Locked by mod".</summary>
-    public static MemberSnapshot TheModerator =>
-        Member(Moderator, 20) with { User = User(Moderator) with { Username = Username.Create("mod") } };
 
     public static ActingMembers Acting(MemberSnapshot? invoker = null) =>
         new(invoker ?? TheModerator, TheBot, Owner);

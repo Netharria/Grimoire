@@ -6,28 +6,32 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class RemediesTests
 {
     private static readonly ChannelId Category = new(200);
-    private static readonly DiscordPermissions Edits = new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
+
+    private static readonly DiscordPermissions
+        Edits = new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
+
     private static readonly ChannelSnapshot Inside = new(new ChannelId(201), Some(TestGuild), "inside",
         DiscordChannelType.Text, Some(Category));
 
-    private static readonly ChannelSnapshot Text = new(General, Some(TestGuild), "general", DiscordChannelType.Text, None);
-    private static readonly ChannelSnapshot Head = new(Category, Some(TestGuild), "staff", DiscordChannelType.Category, None);
+    private static readonly ChannelSnapshot Text = new(General, Some(TestGuild), "general", DiscordChannelType.Text,
+        None);
+
+    private static readonly ChannelSnapshot Head = new(Category, Some(TestGuild), "staff", DiscordChannelType.Category,
+        None);
+
     private static readonly ChannelSnapshot Voice = new(new ChannelId(300), Some(TestGuild), "voice",
         DiscordChannelType.Voice, None);
 
@@ -74,7 +78,8 @@ public sealed class RemediesTests
         var subject = Some(Inside);
         Remedies.Text(new Remedy.Automatic(), subject, TextStyle.Markdown).ShouldBe("run `/Diagnostics Fix`.");
         Remedies.Text(new Remedy.GrantIn(Inside.Id, [DiscordPermission.ManageRoles]), subject, TextStyle.Markdown)
-            .ShouldBe("give my role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");
+            .ShouldBe(
+                "give my role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");
         Remedies.Text(new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]), subject, TextStyle.Markdown)
             .ShouldBe("give my role **View Channel** in <#200>'s permissions, or remove the deny that takes it away. "
                       + "This channel is synced with it.");
@@ -89,6 +94,12 @@ public sealed class RemediesTests
 
 public sealed class DiagnosticsEmbedsTests
 {
+    private static readonly Seq<string> TwoChanges =
+    [
+        "block muted members from posting in 7 channels",
+        "make sure I can lock all 15 channels and still reply in them once they're locked"
+    ];
+
     private static DiagnosticsSection Section(int problems, int automatic, string summary = "No problems found.") =>
         new(Module.Moderation, problems, automatic, [], summary, "Details\n");
 
@@ -121,15 +132,9 @@ public sealed class DiagnosticsEmbedsTests
         embed.Description.ShouldBe("### Moderation\nNo problems found.");
     }
 
-    private static readonly Seq<string> TwoChanges =
-    [
-        "block muted members from posting in 7 channels",
-        "make sure I can lock all 15 channels and still reply in them once they're locked"
-    ];
-
     [Fact]
     public void A_healthy_report_says_what_fix_would_still_update_as_a_list()
-        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, channels: 15))
+        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, 15))
             .Description.ShouldBe("### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
                                   + "channels, so mutes and locks keep working if permissions change later:\n"
                                   + "- block muted members from posting in 7 channels\n"
@@ -138,7 +143,7 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void Problems_make_it_yellow_and_say_what_fix_fixes_then_what_it_would_update_then_what_is_left()
     {
-        var embed = DiagnosticsEmbeds.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, channels: 15));
+        var embed = DiagnosticsEmbeds.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, 15));
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 3 problems.** It would "
@@ -150,14 +155,15 @@ public sealed class DiagnosticsEmbedsTests
 
     [Fact]
     public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
-        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, channels: 15))
+        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, 15))
             .Description.ShouldEndWith("\nThe attached report lists every channel.");
 
     [Fact]
     public void Problems_fix_cant_resolve_still_list_what_it_would_update()
-        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, channels: 15))
-            .Description.ShouldStartWith("### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
-                                         + "update 15 channels so mutes and locks keep working:\n");
+        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, 15))
+            .Description.ShouldStartWith(
+                "### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
+                + "update 15 channels so mutes and locks keep working:\n");
 
     [Fact]
     public void Problems_only_by_hand_with_nothing_for_fix_say_so()
@@ -193,7 +199,8 @@ public sealed class DiagnosticsEmbedsTests
     {
         DiagnosticsEmbeds.Changed([new DiagnosticsTarget.Role(new RoleId(20))], true, 0)
             .ShouldBe("<@&20> is now ignored by the diagnostics.");
-        DiagnosticsEmbeds.Changed([new DiagnosticsTarget.Role(new RoleId(20)), new DiagnosticsTarget.Member(new UserId(30))],
+        DiagnosticsEmbeds.Changed(
+                [new DiagnosticsTarget.Role(new RoleId(20)), new DiagnosticsTarget.Member(new UserId(30))],
                 false, 1)
             .ShouldBe("<@&20> <@30> are no longer ignored by the diagnostics.\nSkipped 1 item(s) that are not roles or "
                       + "members.");
@@ -210,14 +217,16 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void A_long_list_splits_between_mentions_into_continued_fields_and_pages()
     {
-        var reply = DiagnosticsEmbeds.View(toSeq(Enumerable.Range(0, 400).Select(index => new RoleId(100_000_000_000_000_000 + (ulong)index))), []);
+        var reply = DiagnosticsEmbeds.View(
+            toSeq(Enumerable.Range(0, 400).Select(index => new RoleId(100_000_000_000_000_000 + (ulong)index))), []);
         var fields = reply.Embed.Cons(reply.FollowUps).Bind(embed => toSeq(embed.Fields!)).ToSeq();
 
         fields.Head.Map(field => field.Name ?? "").ShouldBe(Some("Roles"));
         fields.Exists(field => field.Name == "Roles (continued)").ShouldBeTrue();
         fields.ForAll(field => field.Value!.Length <= 1024).ShouldBeTrue();
         reply.FollowUps.IsEmpty.ShouldBeFalse();
-        reply.Embed.Cons(reply.FollowUps).ForAll(embed => embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length) <= 5500)
+        reply.Embed.Cons(reply.FollowUps).ForAll(embed =>
+                embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length) <= 5500)
             .ShouldBeTrue();
         reply.Embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length).ShouldBeGreaterThan(4000);
         fields.Filter(field => field.Name!.StartsWith("Roles", StringComparison.Ordinal))

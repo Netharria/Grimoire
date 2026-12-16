@@ -8,9 +8,7 @@
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -131,7 +129,7 @@ public sealed class ChannelDeletedTests
         env.Settings.Has(Guild, new LevelingConfig { LogChannel = Gone })
             .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(Gone)]).Document);
 
-        await Run(env, Deleted(thread: true)).ShouldSucceed();
+        await Run(env, Deleted(true)).ShouldSucceed();
 
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.SettingsCleanup)
             .Map(count => $"{count.Tags.Find(TelemetryNames.SettingsCleanupSetting).IfNone("")}/"
@@ -184,7 +182,7 @@ public sealed class RoleDeletedTests
     [Fact]
     public async Task With_moderation_and_leveling_off_only_the_module_states_are_read()
     {
-        var env = Env(moderation: false, leveling: false);
+        var env = Env(false, false);
         env.Settings.Has(Guild, new ModerationConfig { MuteRole = Helpers });
 
         await Run(env).ShouldSucceed();
@@ -222,7 +220,8 @@ public sealed class RoleDeletedTests
         env.Settings.Versions<LevelRewards>(Guild).Last().Document.Roles.IsEmpty.ShouldBeTrue();
         env.Settings.Versions<XpExclusions>(Guild).Last().Document.Roles.IsEmpty.ShouldBeTrue();
         env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.Single().Description
-            .ShouldBe("The reward role for level 20 (@Helpers) was deleted, so I removed the reward and its XP exclusion.");
+            .ShouldBe(
+                "The reward role for level 20 (@Helpers) was deleted, so I removed the reward and its XP exclusion.");
     }
 
     [Fact]

@@ -24,14 +24,16 @@ public sealed class ValueObjectTests
     public void LevelScalingBase_BelowMin_IsInvalidWithMessage()
     {
         var result = LevelScalingBase.Create(0);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level scaling base must be a value between 1 and 500.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Level scaling base must be a value between 1 and 500.");
     }
 
     [Fact]
     public void LevelScalingBase_AboveMax_IsInvalidWithMessage()
     {
         var result = LevelScalingBase.Create(501);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level scaling base must be a value between 1 and 500.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Level scaling base must be a value between 1 and 500.");
     }
 
     [Fact]
@@ -46,14 +48,16 @@ public sealed class ValueObjectTests
     public void LevelScalingModifier_BelowMin_IsInvalidWithMessage()
     {
         var result = LevelScalingModifier.Create(0);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level scaling modifier must be a value between 1 and 200.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Level scaling modifier must be a value between 1 and 200.");
     }
 
     [Fact]
     public void LevelScalingModifier_AboveMax_IsInvalidWithMessage()
     {
         var result = LevelScalingModifier.Create(201);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level scaling modifier must be a value between 1 and 200.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Level scaling modifier must be a value between 1 and 200.");
     }
 
     [Fact]
@@ -68,14 +72,16 @@ public sealed class ValueObjectTests
     public void XpGainAmount_BelowMin_IsInvalidWithMessage()
     {
         var result = XpGainAmount.Create(0);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Xp gain amount must be a value between 1 and 100.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Xp gain amount must be a value between 1 and 100.");
     }
 
     [Fact]
     public void XpGainAmount_AboveMax_IsInvalidWithMessage()
     {
         var result = XpGainAmount.Create(101);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Xp gain amount must be a value between 1 and 100.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Xp gain amount must be a value between 1 and 100.");
     }
 
     [Fact]
@@ -90,14 +96,16 @@ public sealed class ValueObjectTests
     public void XpTimeoutPeriod_BelowMin_IsInvalidWithMessage()
     {
         var result = XpTimeoutPeriod.Create(0);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
     }
 
     [Fact]
     public void XpTimeoutPeriod_AboveMax_IsInvalidWithMessage()
     {
         var result = XpTimeoutPeriod.Create(61);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
     }
 
     [Fact]
@@ -108,14 +116,16 @@ public sealed class ValueObjectTests
     public void RewardMessage_ExceedsMaxLength_IsInvalidWithMessage()
     {
         var result = RewardMessage.Create(new string('a', 4097));
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Reward message must be 1\u20134096 non-whitespace characters.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Reward message must be 1\u20134096 non-whitespace characters.");
     }
 
     [Fact]
     public void RewardMessage_Null_IsInvalidWithMessage()
     {
         var result = RewardMessage.Create(null);
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Reward message must be 1\u20134096 non-whitespace characters.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Reward message must be 1\u20134096 non-whitespace characters.");
     }
 
     [Fact]

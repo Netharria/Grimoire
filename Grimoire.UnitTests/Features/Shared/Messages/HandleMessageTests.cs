@@ -10,7 +10,6 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
-using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -38,7 +37,11 @@ public sealed class HandleMessageTests
 
     private static readonly ModuleStates _everythingOn = new()
     {
-        Moderation = true, AntiSpam = true, MessageLog = true, Commands = true, Leveling = true
+        Moderation = true,
+        AntiSpam = true,
+        MessageLog = true,
+        Commands = true,
+        Leveling = true
     };
 
     private readonly TestEnv _env = Env();
@@ -50,6 +53,8 @@ public sealed class HandleMessageTests
         this._env.SpamTracker.Says(new SpamVerdict.Clean());
         this._env.Database.Returns(MessageLogSql.SaveName, 1);
     }
+
+    private Seq<string> Entries => this._env.Journal.Entries;
 
     private static MessageContext Message(ChannelId? channel = null, Poster? poster = null,
         MessageKind kind = MessageKind.Regular) =>
@@ -66,17 +71,16 @@ public sealed class HandleMessageTests
         });
 
     private BridgeSteps<GrimoireRuntime> Bridges(Error? commands = null, Error? xp = null) =>
-        new(this.Bridge(Commands, commands), this.Bridge(Xp, xp));
+        new(Bridge(Commands, commands), Bridge(Xp, xp));
 
-    private async Task<Seq<StepFailure>> Run(MessageContext? message = null, BridgeSteps<GrimoireRuntime>? bridges = null) =>
-        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(message ?? Message(), bridges ?? this.Bridges())))
+    private async Task<Seq<StepFailure>> Run(MessageContext? message = null,
+        BridgeSteps<GrimoireRuntime>? bridges = null) =>
+        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(message ?? Message(), bridges ?? Bridges())))
         .ShouldSucceed();
-
-    private Seq<string> Entries => this._env.Journal.Entries;
 
     private void ShouldRunInOrder(params string[] entries)
     {
-        var all = this.Entries.ToList();
+        var all = Entries.ToList();
         var positions = entries.Select(entry => all.IndexOf(entry)).ToList();
         positions.ShouldAllBe(position => position >= 0);
         positions.ShouldBe(positions.Order().ToList());
@@ -87,43 +91,43 @@ public sealed class HandleMessageTests
     [Fact]
     public async Task AnOrdinaryMessage_IsScoredLogged_ThenRunsTheCommand_ThenXp()
     {
-        (await this.Run()).ShouldBeEmpty();
+        (await Run()).ShouldBeEmpty();
 
-        this.ShouldRunInOrder(Score, Log, Commands, Xp);
+        ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task TheModuleStates_AreReadOnce()
     {
-        await this.Run(Message(ThreadId));
+        await Run(Message(ThreadId));
 
-        this.Entries.Count(entry => entry == "settings.read Modules").ShouldBe(1);
+        Entries.Count(entry => entry == "settings.read Modules").ShouldBe(1);
     }
 
     [Fact]
     public async Task AMessageInALockedThread_IsLoggedThenDeleted_AndNothingElseRuns()
     {
-        this.LockTheThread();
+        LockTheThread();
 
-        (await this.Run(Message(ThreadId))).ShouldBeEmpty();
+        (await Run(Message(ThreadId))).ShouldBeEmpty();
 
-        this.ShouldRunInOrder(Log, Expect, Delete);
-        this.Entries.ShouldNotContain(Score);
-        this.Entries.ShouldNotContain(Commands);
-        this.Entries.ShouldNotContain(Xp);
+        ShouldRunInOrder(Log, Expect, Delete);
+        Entries.ShouldNotContain(Score);
+        Entries.ShouldNotContain(Commands);
+        Entries.ShouldNotContain(Xp);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
     }
 
     [Fact]
     public async Task StaffInALockedThread_RunEveryStep()
     {
-        this.LockTheThread();
+        LockTheThread();
         this._env.Discord.Has(Member(Moderator, 5));
 
-        await this.Run(Message(ThreadId, PosterOf(Moderator)));
+        await Run(Message(ThreadId, PosterOf(Moderator)));
 
-        this.ShouldRunInOrder(Score, Log, Commands, Xp);
+        ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
@@ -132,11 +136,11 @@ public sealed class HandleMessageTests
     {
         this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
 
-        (await this.Run()).ShouldBeEmpty();
+        (await Run()).ShouldBeEmpty();
 
-        this.ShouldRunInOrder(Score, Log, Expect, Delete);
-        this.Entries.ShouldNotContain(Commands);
-        this.Entries.ShouldNotContain(Xp);
+        ShouldRunInOrder(Score, Log, Expect, Delete);
+        Entries.ShouldNotContain(Commands);
+        Entries.ShouldNotContain(Xp);
         this._env.Discord.Deleted.ShouldBe([(TextId, _message)]);
     }
 
@@ -147,90 +151,90 @@ public sealed class HandleMessageTests
         this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
         this._env.Discord.Fails("Discord.DeleteMessage", FakeDiscord.MissingPermission(Guild, "Manage Messages"));
 
-        (await this.Run()).ShouldBeEmpty();
+        (await Run()).ShouldBeEmpty();
 
-        this.Entries.ShouldNotContain(Xp);
+        Entries.ShouldNotContain(Xp);
         this._env.GuildIssues.Reported.ShouldContain(issue => issue.Code.StartsWith("spam.cannot-delete"));
     }
 
     [Fact]
     public async Task AWebhook_IsLogged_AndOnlyTheLockLooksAtIt()
     {
-        this.LockTheThread();
+        LockTheThread();
 
-        await this.Run(Message(ThreadId, new Poster.Webhook()));
+        await Run(Message(ThreadId, new Poster.Webhook()));
 
-        this.ShouldRunInOrder(Log, Delete);
-        this.Entries.ShouldNotContain(Score);
+        ShouldRunInOrder(Log, Delete);
+        Entries.ShouldNotContain(Score);
     }
 
     [Fact]
     public async Task AWebhookOutsideAThread_IsOnlyLogged()
     {
-        await this.Run(Message(poster: new Poster.Webhook()));
+        await Run(Message(poster: new Poster.Webhook()));
 
-        this.Entries.ShouldContain(Log);
-        this.Entries.ShouldNotContain(Commands);
-        this.Entries.ShouldNotContain(Xp);
-        this.Entries.ShouldNotContain(Score);
+        Entries.ShouldContain(Log);
+        Entries.ShouldNotContain(Commands);
+        Entries.ShouldNotContain(Xp);
+        Entries.ShouldNotContain(Score);
     }
 
     [Fact]
     public async Task ABot_IsNotSaved_NorScoredNorRewarded()
     {
-        await this.Run(Message(poster: PosterOf(Target, bot: true)));
+        await Run(Message(poster: PosterOf(Target, true)));
 
-        this.Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal)).ShouldBeEmpty();
-        this.Entries.ShouldNotContain(Log);
-        this.Entries.ShouldNotContain(Score);
+        Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal)).ShouldBeEmpty();
+        Entries.ShouldNotContain(Log);
+        Entries.ShouldNotContain(Score);
     }
 
     [Fact]
     public async Task ASystemMessageInALockedThread_IsDeleted_AndNotLogged()
     {
-        this.LockTheThread();
+        LockTheThread();
 
-        await this.Run(Message(ThreadId, kind: MessageKind.Other));
+        await Run(Message(ThreadId, kind: MessageKind.Other));
 
-        this.Entries.ShouldNotContain(Log);
+        Entries.ShouldNotContain(Log);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
     }
 
     [Fact]
     public async Task WithEveryModuleOff_NoStepRuns()
     {
-        this.LockTheThread();
+        LockTheThread();
         this._env.Settings.Has(Guild, new ModuleStates());
 
-        await this.Run(Message(ThreadId));
+        await Run(Message(ThreadId));
 
-        this.Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
-        this.Entries.ShouldNotContain("index Enforces");
-        this.Entries.ShouldNotContain(Score);
+        Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
+        Entries.ShouldNotContain("index Enforces");
+        Entries.ShouldNotContain(Score);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AFailedPermissionLookup_KeepsTheMessage_AndIsReportedAsTheLock()
     {
-        this.LockTheThread();
+        LockTheThread();
         this._env.Discord.Fails("Discord.PermissionsIn", FakeDiscord.Outage());
 
-        var failures = await this.Run(Message(ThreadId));
+        var failures = await Run(Message(ThreadId));
 
         failures.ShouldHaveSingleItem().Step.ShouldBe(HandleMessage<GrimoireRuntime>.ThreadLockStep);
-        this.ShouldRunInOrder(Score, Log, Commands, Xp);
+        ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AFailedLog_StillDeletes()
     {
-        this.LockTheThread();
+        LockTheThread();
 
         this._env.Database.Fails(MessageLogSql.SaveName, new Unavailable("down"));
 
-        var failures = await this.Run(Message(ThreadId));
+        var failures = await Run(Message(ThreadId));
 
         failures.ShouldHaveSingleItem().Step.ShouldBe(HandleMessage<GrimoireRuntime>.MessageLogStep);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
@@ -239,8 +243,8 @@ public sealed class HandleMessageTests
     [Fact]
     public async Task AFailedCommand_StillRunsXp_AndBothFailuresAreKept()
     {
-        var failures = await this.Run(bridges: this.Bridges(commands: new Unavailable("down"),
-            xp: new Unavailable("down")));
+        var failures = await Run(bridges: Bridges(new Unavailable("down"),
+            new Unavailable("down")));
 
         failures.Map(failure => failure.Step).ShouldBe(
             [HandleMessage<GrimoireRuntime>.CustomCommandsStep, HandleMessage<GrimoireRuntime>.XpStep]);
@@ -251,10 +255,10 @@ public sealed class HandleMessageTests
     {
         this._env.Settings.Fails<ModuleStates>(new Unavailable("down"));
 
-        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(Message(), this.Bridges())))
+        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(Message(), Bridges())))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
-        this.Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
+        Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -264,12 +268,12 @@ public sealed class HandleMessageTests
     public async Task TheFateAndPoster_AreTagged(bool locked, bool spam, string fate)
     {
         if (locked)
-            this.LockTheThread();
+            LockTheThread();
         if (spam)
             this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
 
         await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild),
-            HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), this.Bridges())));
+            HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), Bridges())));
 
         var span = this._env.Telemetry.Single("event Probe");
         span.Tagged.Find(TelemetryNames.MessageFate).ShouldBe(Some((object)fate));
@@ -282,13 +286,12 @@ public sealed class MessageRulesTests
 {
     private static readonly ModuleStates _everythingOn = new()
     {
-        Moderation = true, AntiSpam = true, MessageLog = true, Commands = true, Leveling = true
+        Moderation = true,
+        AntiSpam = true,
+        MessageLog = true,
+        Commands = true,
+        Leveling = true
     };
-
-    private static MessageContext Message(Poster poster, MessageKind kind = MessageKind.Regular, bool inThread = false) =>
-        new(Guild, GuildName, TextId, inThread, new Dictionary<ChannelId, ChannelId?>(), new MessageId(1), kind,
-            poster, new MessageFacts(new MessageId(1), At, 1, 0, 0, false, 0, 0),
-            new MessageCopy(Target, At, "a", None, []));
 
     public static TheoryData<string, bool, bool, bool, bool, bool> Gates => new()
     {
@@ -298,6 +301,12 @@ public sealed class MessageRulesTests
         { "member system message", true, false, false, false, false }
     };
 
+    private static MessageContext Message(Poster poster, MessageKind kind = MessageKind.Regular,
+        bool inThread = false) =>
+        new(Guild, GuildName, TextId, inThread, new Dictionary<ChannelId, ChannelId?>(), new MessageId(1), kind,
+            poster, new MessageFacts(new MessageId(1), At, 1, 0, 0, false, 0, 0),
+            new MessageCopy(Target, At, "a", None, []));
+
     [Theory]
     [MemberData(nameof(Gates))]
     public void EachStep_SeesItsMessages(string who, bool threadLock, bool spam, bool log, bool commands, bool xp)
@@ -305,12 +314,12 @@ public sealed class MessageRulesTests
         var message = Message(
             who switch
             {
-                "bot" => PosterOf(Target, bot: true),
+                "bot" => PosterOf(Target, true),
                 "webhook" => new Poster.Webhook(),
                 _ => PosterOf(Target)
             },
             who == "member system message" ? MessageKind.Other : MessageKind.Regular,
-            inThread: true);
+            true);
 
         MessageGates.ThreadLock(message, _everythingOn).ShouldBe(threadLock);
         MessageGates.SpamFilter(message, _everythingOn).ShouldBe(spam);
@@ -360,6 +369,6 @@ public sealed class MessageRulesTests
 
     [Fact]
     public void ThePosterTags() =>
-        new[] { PosterOf(Target).Tag, PosterOf(Target, bot: true).Tag, new Poster.Webhook().Tag }
+        new[] { PosterOf(Target).Tag, PosterOf(Target, true).Tag, new Poster.Webhook().Tag }
             .ShouldBe(["member", "bot", "webhook"]);
 }

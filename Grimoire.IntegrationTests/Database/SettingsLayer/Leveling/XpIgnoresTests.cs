@@ -143,9 +143,9 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
             SettingsModuleFactory.Create(factory.ConnectionString).IgnoreXpAsync(_guildId, _modId,
                 new XpTarget[] { member }.ToFrozenSet(), TestContext.Current.CancellationToken)));
 
-        results.Select(result => result.ShouldBeSaved().ShouldHaveSingleItem()).ShouldBe(members, ignoreOrder: true);
+        results.Select(result => result.ShouldBeSaved().ShouldHaveSingleItem()).ShouldBe(members, true);
         var fresh = SettingsModuleFactory.Create(factory.ConnectionString);
         (await fresh.GetAllIgnoredItems(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBe(members, ignoreOrder: true);
+            .ShouldBe(members, true);
     }
 }

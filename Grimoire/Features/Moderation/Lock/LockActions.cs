@@ -63,6 +63,14 @@ public abstract record LockWork
     {
     }
 
+    [Pure]
+    public static LockWork Decide(ChannelLock channelLock, DateTimeOffset now) => channelLock.State switch
+    {
+        ItemState.Pending or ItemState.Active when channelLock.EndTime <= now => new Lift(channelLock),
+        ItemState.Pending => new Apply(channelLock),
+        _ => new Nothing()
+    };
+
     /// <summary>Pending, its end still ahead: lock the channel.</summary>
     public sealed record Apply(ChannelLock Lock) : LockWork;
 
@@ -71,14 +79,6 @@ public abstract record LockWork
 
     /// <summary>Not due: the query shouldn't have returned it.</summary>
     public sealed record Nothing : LockWork;
-
-    [Pure]
-    public static LockWork Decide(ChannelLock channelLock, DateTimeOffset now) => channelLock.State switch
-    {
-        ItemState.Pending or ItemState.Active when channelLock.EndTime <= now => new Lift(channelLock),
-        ItemState.Pending => new Apply(channelLock),
-        _ => new Nothing()
-    };
 }
 
 /// <summary>The words for a lock that isn't on yet, from the error's case. Pure.</summary>
@@ -173,11 +173,11 @@ public static class LockActions<RT>
         OutboxSteps<RT>.Settled(
             from channel in Discord<RT>.GetChannel(channelLock.ChannelId)
             from application in LockTarget.Of(channel).ToFin().Match(
-                Succ: target => target is LockTarget.Channel locked
+                target => target is LockTarget.Channel locked
                     ? EveryoneOf(channelLock.GuildId, channelLock.ChannelId)
                         .Bind(current => Set(channelLock, locked.LockSet, current, auditReason))
                     : Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()),
-                Fail: _ => Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()))
+                _ => Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()))
             select application,
             Unapplied);
 
@@ -223,8 +223,8 @@ public static class LockActions<RT>
     private static Eff<RT, bool> Activate(ChannelLock channelLock, DateTimeOffset at) =>
         Boundary<RT>.Attempt(Db<RT>.Execute(LockSql.ActivateChannel(channelLock, at)))
             .Bind(result => result.Match(
-                Succ: _ => Eff<RT, bool>.Pure(true),
-                Fail: error => OutboxSteps<RT>.RethrowAtShutdown(error).Bind(_ =>
+                _ => Eff<RT, bool>.Pure(true),
+                error => OutboxSteps<RT>.RethrowAtShutdown(error).Bind(_ =>
                     Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                             "Locked channel {ChannelId} in guild {GuildId}, but could not mark its lock Active: "
                             + "{Reason}", channelLock.ChannelId.Value, channelLock.GuildId.Value, error.Message)

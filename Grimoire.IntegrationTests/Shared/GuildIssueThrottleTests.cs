@@ -20,7 +20,6 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
     private GrimoireTestBot _bot = null!;
 
@@ -42,17 +41,19 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     public async Task RepeatsTheSameDay_AreNotPosted_ButAreCounted()
     {
         await this._bot.ConfigureModerationAsync();
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
 
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
 
-        (await this.PostsWithinAsync(this.Guild.ModLog, issue.Summary)).ShouldBe(1);
-        (await this.FlushedOccurrenceAsync("GuildIssue (audit-log.forbidden)", 3)).GuildIds
-            .ShouldBe([new GuildId(this.Guild.Id)]);
-        this._bot.Logs.Events.Count(logEvent => logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}")
+        (await PostsWithinAsync(Guild.ModLog, issue.Summary)).ShouldBe(1);
+        (await FlushedOccurrenceAsync("GuildIssue (audit-log.forbidden)", 3)).GuildIds
+            .ShouldBe([new GuildId(Guild.Id)]);
+        this._bot.Logs.Events.Count(logEvent =>
+                logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}")
             .ShouldBe(3);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -63,48 +64,54 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     public async Task TheSameProblemInAnotherGuild_IsPostedThereToo()
     {
         await this._bot.ConfigureModerationAsync();
-        await this._bot.ConfigureModerationAsync(this.SecondGuild);
-        var first = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
-        var second = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.SecondGuild.Id));
+        await this._bot.ConfigureModerationAsync(SecondGuild);
+        var first = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
+        var second = GuildIssueCatalog.CannotReadAuditLog(new GuildId(SecondGuild.Id));
 
-        await this.Reporter.ReportAsync(first, cancellationToken: TestContext.Current.CancellationToken);
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(first.Summary, StringComparison.Ordinal) == true);
-        await this.Reporter.ReportAsync(second, cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(first, TestContext.Current.CancellationToken);
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]?.GetValue<string>()?.StartsWith(first.Summary, StringComparison.Ordinal) == true);
+        await Reporter.ReportAsync(second, TestContext.Current.CancellationToken);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                      && request.Path == $"channels/{this.SecondGuild.ModLog.Id}/messages");
+                                                                       && request.Path ==
+                                                                       $"channels/{SecondGuild.ModLog.Id}/messages");
         post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith(second.Summary);
-        (await this.PostsWithinAsync(this.Guild.ModLog, first.Summary)).ShouldBe(1);
+        (await PostsWithinAsync(Guild.ModLog, first.Summary)).ShouldBe(1);
     }
 
     /// <summary>With no mod log set, a setup problem posts nothing; it is only logged and counted.</summary>
     [Fact]
     public async Task WithoutAModLog_NothingIsPosted_ButTheProblemIsLoggedAndCounted()
     {
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
 
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
 
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-            && request.Path.StartsWith("channels/", StringComparison.Ordinal))).ShouldBeFalse();
-        this._bot.Logs.Events.ShouldContain(logEvent => logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}");
-        await this.FlushedOccurrenceAsync("GuildIssue (audit-log.forbidden)", 1);
+                                                           && request.Path.StartsWith("channels/",
+                                                               StringComparison.Ordinal))).ShouldBeFalse();
+        this._bot.Logs.Events.ShouldContain(logEvent =>
+            logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}");
+        await FlushedOccurrenceAsync("GuildIssue (audit-log.forbidden)", 1);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>Once a mod log is set, the problem should be shown the same day.</summary>
-    [Fact(Skip = "Fails: GuildIssueReporter takes the daily throttle before queueing the post, so a post that had nowhere to go hides the problem for a day. KI-96")]
+    [Fact(Skip =
+        "Fails: GuildIssueReporter takes the daily throttle before queueing the post, so a post that had nowhere to go hides the problem for a day. KI-96")]
     public async Task AProblemWithNowhereToGo_IsShownOnceAModLogIsSet()
     {
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
-        (await this.PostsWithinAsync(this.Guild.ModLog, issue.Summary)).ShouldBe(0);
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        (await PostsWithinAsync(Guild.ModLog, issue.Summary)).ShouldBe(0);
 
         await this._bot.ConfigureModerationAsync();
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(request => this._bot.IsModLogPost(request)
-            && request.Body?.Contains(issue.Summary, StringComparison.Ordinal) == true,
+                                                                    && request.Body?.Contains(issue.Summary,
+                                                                        StringComparison.Ordinal) == true,
             TimeSpan.FromSeconds(5))).ShouldBeTrue();
     }
 
@@ -119,15 +126,18 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         const ulong deletedChannel = 1_100_000_000_000_000_298;
         await this._bot.ConfigureModerationAsync();
         (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.Moderation,
-            new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new ChannelId(deletedChannel), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(deletedChannel),
+            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        await this.Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(new GuildId(this.Guild.Id)), cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(new GuildId(Guild.Id)),
+            TestContext.Current.CancellationToken);
 
-        var missing = await this.FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2);
+        var missing = await FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2);
         missing.SampleMessage.ShouldContain($"<#{deletedChannel}>");
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-            && request.Path.StartsWith("channels/", StringComparison.Ordinal))).ShouldBeFalse();
-        (await this.FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2)).Count.ShouldBe(2,
+                                                           && request.Path.StartsWith("channels/",
+                                                               StringComparison.Ordinal))).ShouldBeFalse();
+        (await FlushedOccurrenceAsync("GuildIssue (log.channel-missing:Moderation)", 2)).Count.ShouldBe(2,
             "the second report was throttled, so the loop stops there");
     }
 
@@ -147,6 +157,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         await this._bot.SettleAsync();
         return this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post
                                                         && request.Path == $"channels/{channel.Id}/messages"
-                                                        && request.Body?.Contains(text, StringComparison.Ordinal) == true);
+                                                        && request.Body?.Contains(text, StringComparison.Ordinal) ==
+                                                        true);
     }
 }

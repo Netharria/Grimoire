@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Net;
 using Grimoire.Features.LogCleanup;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +24,7 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -38,13 +39,13 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task OldLogPosts_AreDeletedFromDiscord_NewOnesAreKept()
     {
-        var (oldPost, newPost) = this.SeedTwoPosts();
-        await this.TrackLogPostsAsync((oldPost, 31), (newPost, 29));
+        var (oldPost, newPost) = SeedTwoPosts();
+        await TrackLogPostsAsync((oldPost, 31), (newPost, 29));
 
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 
-        this._bot.Rest.HistoryIds(this.Guild.ModLog).ShouldBe([newPost]);
-        (await this.TrackedPostsAsync()).Select(post => post.Id).ShouldBe([new MessageId(newPost)]);
+        this._bot.Rest.HistoryIds(Guild.ModLog).ShouldBe([newPost]);
+        (await TrackedPostsAsync()).Select(post => post.Id).ShouldBe([new MessageId(newPost)]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -53,46 +54,46 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task APostThatCannotBeDeleted_IsRetried_ThenForgottenOnTheThirdTry()
     {
         const ulong missingPost = 1_100_000_000_000_009_001;
-        await this.TrackLogPostsAsync((missingPost, 40));
+        await TrackLogPostsAsync((missingPost, 40));
 
         for (var tick = 1; tick <= 2; tick++)
         {
             await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
-            (await this.TrackedPostsAsync()).ShouldHaveSingleItem().TimesTried.ShouldBe(tick);
+            (await TrackedPostsAsync()).ShouldHaveSingleItem().TimesTried.ShouldBe(tick);
         }
 
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 
-        (await this.TrackedPostsAsync()).ShouldBeEmpty();
+        (await TrackedPostsAsync()).ShouldBeEmpty();
     }
 
     /// <summary>A post in a channel that no longer exists is retried the same way.</summary>
     [Fact]
     public async Task APostInADeletedChannel_CountsAsAFailedTry()
     {
-        var (oldPost, _) = this.SeedTwoPosts();
-        await this.TrackLogPostsAsync((oldPost, 31));
-        this._bot.DeleteChannel(this.Guild.ModLog);
+        var (oldPost, _) = SeedTwoPosts();
+        await TrackLogPostsAsync((oldPost, 31));
+        this._bot.DeleteChannel(Guild.ModLog);
         await this._bot.SettleAsync();
 
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 
-        (await this.TrackedPostsAsync()).ShouldHaveSingleItem().TimesTried.ShouldBe(1);
+        (await TrackedPostsAsync()).ShouldHaveSingleItem().TimesTried.ShouldBe(1);
     }
 
     /// <summary>A Discord error on delete counts as a failed try, and doesn't stop the other posts being deleted.</summary>
     [Fact]
     public async Task ADiscordError_OnOnePost_DoesNotStopTheOthers()
     {
-        var (first, second) = this.SeedTwoPosts();
-        await this.TrackLogPostsAsync((first, 35), (second, 35));
-        this._bot.Rest.On(HttpMethod.Delete, $"channels/{this.Guild.ModLog.Id}/messages/{first}",
-            _ => FakeDiscordRest.Error(System.Net.HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
+        var (first, second) = SeedTwoPosts();
+        await TrackLogPostsAsync((first, 35), (second, 35));
+        this._bot.Rest.On(HttpMethod.Delete, $"channels/{Guild.ModLog.Id}/messages/{first}",
+            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
 
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 
-        this._bot.Rest.HistoryIds(this.Guild.ModLog).ShouldBe([first]);
-        (await this.TrackedPostsAsync()).ShouldHaveSingleItem().TimesTried.ShouldBe(1);
+        this._bot.Rest.HistoryIds(Guild.ModLog).ShouldBe([first]);
+        (await TrackedPostsAsync()).ShouldHaveSingleItem().TimesTried.ShouldBe(1);
     }
 
     [Fact]
@@ -100,14 +101,15 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await using (var seed = database.CreateDbContext())
         {
-            seed.Messages.AddRange(this.Message(1, 32), this.Message(2, 30));
+            seed.Messages.AddRange(Message(1, 32), Message(2, 30));
             await seed.SaveChangesAsync(Token);
         }
 
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Messages.Where(message => message.GuildId == this.GuildId).Select(message => message.Id).ToListAsync(Token))
+        (await dbContext.Messages.Where(message => message.GuildId == GuildId).Select(message => message.Id)
+                .ToListAsync(Token))
             .ShouldBe([new MessageId(2)]);
     }
 
@@ -121,20 +123,20 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database,
             configureHost: builder => builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)));
-        var user = new UserId(this.Guild.User1.Id);
+        var user = new UserId(Guild.User1.Id);
 
-        await this.AddAvatarsAsync(user, 5);
+        await AddAvatarsAsync(user, 5);
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
-        (await this.AvatarCountAsync(user)).ShouldBe(3);
+        (await AvatarCountAsync(user)).ShouldBe(3);
 
-        await this.AddAvatarsAsync(user, 2);
+        await AddAvatarsAsync(user, 2);
         clock.Advance(TimeSpan.FromHours(23));
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
-        (await this.AvatarCountAsync(user)).ShouldBe(5, "less than a day since the last trim");
+        (await AvatarCountAsync(user)).ShouldBe(5, "less than a day since the last trim");
 
         clock.Advance(TimeSpan.FromHours(1));
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
-        (await this.AvatarCountAsync(user)).ShouldBe(3);
+        (await AvatarCountAsync(user)).ShouldBe(3);
     }
 
     private async Task AddAvatarsAsync(UserId user, int count)
@@ -143,7 +145,9 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
         for (var i = 1; i <= count; i++)
             seed.Avatars.Add(new Avatar
             {
-                UserId = user, GuildId = this.GuildId, FileName = AvatarFileName.Create($"https://cdn/{Guid.NewGuid()}.png"),
+                UserId = user,
+                GuildId = GuildId,
+                FileName = AvatarFileName.Create($"https://cdn/{Guid.NewGuid()}.png"),
                 Timestamp = DateTimeOffset.UtcNow.AddDays(-10 + i)
             });
         await seed.SaveChangesAsync(Token);
@@ -159,15 +163,30 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task UserHistory_IsTrimmedToTheNewestThree()
     {
-        var user = new UserId(this.Guild.User1.Id);
+        var user = new UserId(Guild.User1.Id);
         await using (var seed = database.CreateDbContext())
         {
             for (var i = 1; i <= 5; i++)
             {
                 var at = DateTimeOffset.UtcNow.AddDays(-10 + i);
-                seed.Avatars.Add(new Avatar { UserId = user, GuildId = this.GuildId, FileName = AvatarFileName.Create($"https://cdn/{i}.png"), Timestamp = at });
-                seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory { UserId = user, GuildId = this.GuildId, DisplayName = DisplayName.FromDiscord($"nick{i}"), Timestamp = at });
-                seed.UsernameHistory.Add(new UsernameHistory { UserId = user, Username = Username.Create($"name{i}"), Timestamp = at });
+                seed.Avatars.Add(new Avatar
+                {
+                    UserId = user,
+                    GuildId = GuildId,
+                    FileName = AvatarFileName.Create($"https://cdn/{i}.png"),
+                    Timestamp = at
+                });
+                seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
+                {
+                    UserId = user,
+                    GuildId = GuildId,
+                    DisplayName = DisplayName.FromDiscord($"nick{i}"),
+                    Timestamp = at
+                });
+                seed.UsernameHistory.Add(new UsernameHistory
+                {
+                    UserId = user, Username = Username.Create($"name{i}"), Timestamp = at
+                });
             }
 
             await seed.SaveChangesAsync(Token);
@@ -176,20 +195,22 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.RunBackgroundTickAsync<CleanupLogsBackgroundTask>();
 
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Avatars.Where(a => a.UserId == user).OrderBy(a => a.Timestamp).Select(a => a.FileName).ToListAsync(Token))
+        (await dbContext.Avatars.Where(a => a.UserId == user).OrderBy(a => a.Timestamp).Select(a => a.FileName)
+                .ToListAsync(Token))
             .Select(name => name.Value).Take(2).ShouldBe(["https://cdn/4.png", "https://cdn/5.png"]);
         (await dbContext.Avatars.Where(a => a.UserId == user).CountAsync(Token)).ShouldBe(3);
         (await dbContext.ServerDisplayNameHistory.Where(n => n.UserId == user).CountAsync(Token)).ShouldBe(3);
-        (await dbContext.UsernameHistory.Where(n => n.UserId == user).OrderBy(n => n.Timestamp).Select(n => n.Username).ToListAsync(Token))
+        (await dbContext.UsernameHistory.Where(n => n.UserId == user).OrderBy(n => n.Timestamp).Select(n => n.Username)
+                .ToListAsync(Token))
             .Select(name => name.Value).Take(2).ShouldBe(["name4", "name5"]);
-        (await dbContext.Avatars.Where(a => a.UserId == new UserId(this.Guild.Moderator.Id)).CountAsync(Token))
+        (await dbContext.Avatars.Where(a => a.UserId == new UserId(Guild.Moderator.Id)).CountAsync(Token))
             .ShouldBe(1, "other members' history is untouched");
     }
 
     private (ulong First, ulong Second) SeedTwoPosts()
     {
-        var ids = this._bot.Rest.SeedHistory(this.Guild.ModLog,
-            (this.Guild.Bot, DateTimeOffset.UtcNow.AddDays(-35)), (this.Guild.Bot, DateTimeOffset.UtcNow.AddDays(-29)));
+        var ids = this._bot.Rest.SeedHistory(Guild.ModLog,
+            (Guild.Bot, DateTimeOffset.UtcNow.AddDays(-35)), (Guild.Bot, DateTimeOffset.UtcNow.AddDays(-29)));
         return (ids[0], ids[1]);
     }
 
@@ -199,8 +220,8 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
         seed.OldLogMessages.AddRange(posts.Select(post => new OldLogMessage
         {
             Id = new MessageId(post.Id),
-            ChannelId = new ChannelId(this.Guild.ModLog.Id),
-            GuildId = this.GuildId,
+            ChannelId = new ChannelId(Guild.ModLog.Id),
+            GuildId = GuildId,
             CreatedAt = DateTimeOffset.UtcNow.AddDays(-post.AgeInDays)
         }));
         await seed.SaveChangesAsync(Token);
@@ -215,9 +236,9 @@ public sealed class LogCleanupTests(GrimoireCoreFactory database) : IAsyncLifeti
     private Message Message(ulong id, int ageInDays) => new()
     {
         Id = new MessageId(id),
-        UserId = new UserId(this.Guild.User1.Id),
-        GuildId = this.GuildId,
-        ChannelId = new ChannelId(this.Guild.General.Id),
+        UserId = new UserId(Guild.User1.Id),
+        GuildId = GuildId,
+        ChannelId = new ChannelId(Guild.General.Id),
         CreatedTimestamp = DateTimeOffset.UtcNow.AddDays(-ageInDays)
     };
 }

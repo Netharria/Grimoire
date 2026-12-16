@@ -67,23 +67,38 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IKnownProfilesIO>,
     Has<Eff<GrimoireRuntime>, IInviteIO>
 {
-    static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
-    static K<Eff<GrimoireRuntime>, ILogIO> Has<Eff<GrimoireRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
     static K<Eff<GrimoireRuntime>, IAlertIO> Has<Eff<GrimoireRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
 
-    static K<Eff<GrimoireRuntime>, IGuildLogIO> Has<Eff<GrimoireRuntime>, IGuildLogIO>.Ask =>
-        Get(rt => rt.Env.GuildLog);
+    static K<Eff<GrimoireRuntime>, IAttachmentIO> Has<Eff<GrimoireRuntime>, IAttachmentIO>.Ask =>
+        Get(rt => rt.Env.Attachments);
 
-    static K<Eff<GrimoireRuntime>, ITelemetryIO> Has<Eff<GrimoireRuntime>, ITelemetryIO>.Ask =>
-        Get(rt => rt.Env.Telemetry);
+    static K<Eff<GrimoireRuntime>, IBanHandoffIO> Has<Eff<GrimoireRuntime>, IBanHandoffIO>.Ask =>
+        Get(rt => rt.Env.BanHandoff);
+
+    static K<Eff<GrimoireRuntime>, IBotDeletionIO> Has<Eff<GrimoireRuntime>, IBotDeletionIO>.Ask =>
+        Get(rt => rt.Env.BotDeletions);
 
     static K<Eff<GrimoireRuntime>, IDatabaseIO> Has<Eff<GrimoireRuntime>, IDatabaseIO>.Ask =>
         Get(rt => rt.Env.Database);
+
+    static K<Eff<GrimoireRuntime>, IDeleteClaimIO> Has<Eff<GrimoireRuntime>, IDeleteClaimIO>.Ask =>
+        Get(rt => rt.Env.DeleteClaims);
 
     static K<Eff<GrimoireRuntime>, IDiscordIO> Has<Eff<GrimoireRuntime>, IDiscordIO>.Ask => Get(rt => rt.Env.Discord);
 
     static K<Eff<GrimoireRuntime>, IGuildIssueIO> Has<Eff<GrimoireRuntime>, IGuildIssueIO>.Ask =>
         Get(rt => rt.Env.GuildIssues);
+
+    static K<Eff<GrimoireRuntime>, IGuildLogIO> Has<Eff<GrimoireRuntime>, IGuildLogIO>.Ask =>
+        Get(rt => rt.Env.GuildLog);
+
+    static K<Eff<GrimoireRuntime>, IInviteIO> Has<Eff<GrimoireRuntime>, IInviteIO>.Ask =>
+        Get(rt => rt.Env.Invites);
+
+    static K<Eff<GrimoireRuntime>, IKnownProfilesIO> Has<Eff<GrimoireRuntime>, IKnownProfilesIO>.Ask =>
+        Get(rt => rt.Env.KnownProfiles);
+
+    static K<Eff<GrimoireRuntime>, ILogIO> Has<Eff<GrimoireRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
 
     static K<Eff<GrimoireRuntime>, IPluralKitIO> Has<Eff<GrimoireRuntime>, IPluralKitIO>.Ask =>
         Get(rt => rt.Env.PluralKit);
@@ -91,29 +106,16 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, ISettingsIO> Has<Eff<GrimoireRuntime>, ISettingsIO>.Ask =>
         Get(rt => rt.Env.Settings);
 
-    static K<Eff<GrimoireRuntime>, IBanHandoffIO> Has<Eff<GrimoireRuntime>, IBanHandoffIO>.Ask =>
-        Get(rt => rt.Env.BanHandoff);
+    static K<Eff<GrimoireRuntime>, ISpamTrackerIO> Has<Eff<GrimoireRuntime>, ISpamTrackerIO>.Ask =>
+        Get(rt => rt.Env.SpamTracker);
+
+    static K<Eff<GrimoireRuntime>, ITelemetryIO> Has<Eff<GrimoireRuntime>, ITelemetryIO>.Ask =>
+        Get(rt => rt.Env.Telemetry);
 
     static K<Eff<GrimoireRuntime>, IThreadLockIO> Has<Eff<GrimoireRuntime>, IThreadLockIO>.Ask =>
         Get(rt => rt.Env.ThreadLocks);
 
-    static K<Eff<GrimoireRuntime>, IBotDeletionIO> Has<Eff<GrimoireRuntime>, IBotDeletionIO>.Ask =>
-        Get(rt => rt.Env.BotDeletions);
-
-    static K<Eff<GrimoireRuntime>, ISpamTrackerIO> Has<Eff<GrimoireRuntime>, ISpamTrackerIO>.Ask =>
-        Get(rt => rt.Env.SpamTracker);
-
-    static K<Eff<GrimoireRuntime>, IDeleteClaimIO> Has<Eff<GrimoireRuntime>, IDeleteClaimIO>.Ask =>
-        Get(rt => rt.Env.DeleteClaims);
-
-    static K<Eff<GrimoireRuntime>, IAttachmentIO> Has<Eff<GrimoireRuntime>, IAttachmentIO>.Ask =>
-        Get(rt => rt.Env.Attachments);
-
-    static K<Eff<GrimoireRuntime>, IKnownProfilesIO> Has<Eff<GrimoireRuntime>, IKnownProfilesIO>.Ask =>
-        Get(rt => rt.Env.KnownProfiles);
-
-    static K<Eff<GrimoireRuntime>, IInviteIO> Has<Eff<GrimoireRuntime>, IInviteIO>.Ask =>
-        Get(rt => rt.Env.Invites);
+    static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
 
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
@@ -144,17 +146,37 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IInviteIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
-    static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
-    static K<Eff<CommandRuntime>, ILogIO> Has<Eff<CommandRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
     static K<Eff<CommandRuntime>, IAlertIO> Has<Eff<CommandRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
-    static K<Eff<CommandRuntime>, IGuildLogIO> Has<Eff<CommandRuntime>, IGuildLogIO>.Ask => Get(rt => rt.Env.GuildLog);
-    static K<Eff<CommandRuntime>, ITelemetryIO> Has<Eff<CommandRuntime>, ITelemetryIO>.Ask =>
-        Get(rt => rt.Env.Telemetry);
+
+    static K<Eff<CommandRuntime>, IAttachmentIO> Has<Eff<CommandRuntime>, IAttachmentIO>.Ask =>
+        Get(rt => rt.Env.Attachments);
+
+    static K<Eff<CommandRuntime>, IBanHandoffIO> Has<Eff<CommandRuntime>, IBanHandoffIO>.Ask =>
+        Get(rt => rt.Env.BanHandoff);
+
+    static K<Eff<CommandRuntime>, IBotDeletionIO> Has<Eff<CommandRuntime>, IBotDeletionIO>.Ask =>
+        Get(rt => rt.Env.BotDeletions);
+
+    static K<Eff<CommandRuntime>, ICommandIO> Has<Eff<CommandRuntime>, ICommandIO>.Ask => Get(rt => rt.Command);
     static K<Eff<CommandRuntime>, IDatabaseIO> Has<Eff<CommandRuntime>, IDatabaseIO>.Ask => Get(rt => rt.Env.Database);
+
+    static K<Eff<CommandRuntime>, IDeleteClaimIO> Has<Eff<CommandRuntime>, IDeleteClaimIO>.Ask =>
+        Get(rt => rt.Env.DeleteClaims);
+
     static K<Eff<CommandRuntime>, IDiscordIO> Has<Eff<CommandRuntime>, IDiscordIO>.Ask => Get(rt => rt.Env.Discord);
 
     static K<Eff<CommandRuntime>, IGuildIssueIO> Has<Eff<CommandRuntime>, IGuildIssueIO>.Ask =>
         Get(rt => rt.Env.GuildIssues);
+
+    static K<Eff<CommandRuntime>, IGuildLogIO> Has<Eff<CommandRuntime>, IGuildLogIO>.Ask => Get(rt => rt.Env.GuildLog);
+
+    static K<Eff<CommandRuntime>, IInviteIO> Has<Eff<CommandRuntime>, IInviteIO>.Ask =>
+        Get(rt => rt.Env.Invites);
+
+    static K<Eff<CommandRuntime>, IKnownProfilesIO> Has<Eff<CommandRuntime>, IKnownProfilesIO>.Ask =>
+        Get(rt => rt.Env.KnownProfiles);
+
+    static K<Eff<CommandRuntime>, ILogIO> Has<Eff<CommandRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
 
     static K<Eff<CommandRuntime>, IPluralKitIO> Has<Eff<CommandRuntime>, IPluralKitIO>.Ask =>
         Get(rt => rt.Env.PluralKit);
@@ -162,30 +184,16 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     static K<Eff<CommandRuntime>, ISettingsIO> Has<Eff<CommandRuntime>, ISettingsIO>.Ask =>
         Get(rt => rt.Env.Settings);
 
-    static K<Eff<CommandRuntime>, IBanHandoffIO> Has<Eff<CommandRuntime>, IBanHandoffIO>.Ask =>
-        Get(rt => rt.Env.BanHandoff);
+    static K<Eff<CommandRuntime>, ISpamTrackerIO> Has<Eff<CommandRuntime>, ISpamTrackerIO>.Ask =>
+        Get(rt => rt.Env.SpamTracker);
+
+    static K<Eff<CommandRuntime>, ITelemetryIO> Has<Eff<CommandRuntime>, ITelemetryIO>.Ask =>
+        Get(rt => rt.Env.Telemetry);
 
     static K<Eff<CommandRuntime>, IThreadLockIO> Has<Eff<CommandRuntime>, IThreadLockIO>.Ask =>
         Get(rt => rt.Env.ThreadLocks);
 
-    static K<Eff<CommandRuntime>, IBotDeletionIO> Has<Eff<CommandRuntime>, IBotDeletionIO>.Ask =>
-        Get(rt => rt.Env.BotDeletions);
-
-    static K<Eff<CommandRuntime>, ISpamTrackerIO> Has<Eff<CommandRuntime>, ISpamTrackerIO>.Ask =>
-        Get(rt => rt.Env.SpamTracker);
-
-    static K<Eff<CommandRuntime>, IDeleteClaimIO> Has<Eff<CommandRuntime>, IDeleteClaimIO>.Ask =>
-        Get(rt => rt.Env.DeleteClaims);
-
-    static K<Eff<CommandRuntime>, IAttachmentIO> Has<Eff<CommandRuntime>, IAttachmentIO>.Ask =>
-        Get(rt => rt.Env.Attachments);
-
-    static K<Eff<CommandRuntime>, IKnownProfilesIO> Has<Eff<CommandRuntime>, IKnownProfilesIO>.Ask =>
-        Get(rt => rt.Env.KnownProfiles);
-
-    static K<Eff<CommandRuntime>, IInviteIO> Has<Eff<CommandRuntime>, IInviteIO>.Ask =>
-        Get(rt => rt.Env.Invites);
-    static K<Eff<CommandRuntime>, ICommandIO> Has<Eff<CommandRuntime>, ICommandIO>.Ask => Get(rt => rt.Command);
+    static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);
 }

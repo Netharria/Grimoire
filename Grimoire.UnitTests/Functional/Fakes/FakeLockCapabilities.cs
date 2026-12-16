@@ -21,15 +21,15 @@ public sealed class FakeThreadLocks(Journal journal) : IThreadLockIO
     private readonly LiveThreadLockIO _index = new();
 
     public IO<Option<bool>> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
-        this.Logged("Enforces", this._index.Enforces(guild, thread, now));
+        Logged("Enforces", this._index.Enforces(guild, thread, now));
 
     public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
-        this.Logged("Load", this._index.Load(guild, locks));
+        Logged("Load", this._index.Load(guild, locks));
 
     public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        this.Logged("Add", this._index.Add(guild, thread, end));
+        Logged("Add", this._index.Add(guild, thread, end));
 
-    public IO<Unit> Remove(GuildId guild, ChannelId thread) => this.Logged("Remove", this._index.Remove(guild, thread));
+    public IO<Unit> Remove(GuildId guild, ChannelId thread) => Logged("Remove", this._index.Remove(guild, thread));
 
     /// <summary>The guild as loaded, with these locks; nothing journalled.</summary>
     public FakeThreadLocks Has(GuildId guild, params (ChannelId Thread, DateTimeOffset End)[] locks)
@@ -52,9 +52,9 @@ public sealed class FakeBotDeletions(Journal journal, FakeClock clock) : IBotDel
     private readonly LiveBotDeletionIO _handoff = new(new ClockTime(clock));
 
     public IO<Unit> Expect(MessageId message, BotDeletionReason reason) =>
-        this.Logged("Expect", this._handoff.Expect(message, reason));
+        Logged("Expect", this._handoff.Expect(message, reason));
 
-    public IO<Option<BotDeletionReason>> Take(MessageId message) => this.Logged("Take", this._handoff.Take(message));
+    public IO<Option<BotDeletionReason>> Take(MessageId message) => Logged("Take", this._handoff.Take(message));
 
     private IO<A> Logged<A>(string name, IO<A> call) =>
         IO.lift(() => journal.Add($"deletions {name}")).Bind(_ => call);

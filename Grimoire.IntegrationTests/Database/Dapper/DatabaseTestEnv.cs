@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Data;
+using System.Diagnostics;
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
@@ -23,7 +24,7 @@ public sealed record DatabaseRuntime(IDatabaseIO Database) :
 {
     /// <summary>The live telemetry on a source and meter nothing listens to: Db&lt;RT&gt; opens a span per call.</summary>
     internal static readonly ITelemetryIO _telemetry = new LiveTelemetryIO(
-        new System.Diagnostics.ActivitySource("Grimoire.Tests.Database"), new GrimoireMetrics("Grimoire.Tests.Database"),
+        new ActivitySource("Grimoire.Tests.Database"), new GrimoireMetrics("Grimoire.Tests.Database"),
         TimeProvider.System);
 
     static K<Eff<DatabaseRuntime>, IDatabaseIO> Has<Eff<DatabaseRuntime>, IDatabaseIO>.Ask =>
@@ -51,17 +52,11 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
         {
             Options = "-c default_transaction_read_only=on"
         }.ConnectionString);
-        this.Database = new ReadOnlyCheckedDatabase(new NpgsqlDatabaseIO(this._readOnly),
+        Database = new ReadOnlyCheckedDatabase(new NpgsqlDatabaseIO(this._readOnly),
             new NpgsqlDatabaseIO(this._readWrite));
     }
 
     public IDatabaseIO Database { get; }
-
-    public async Task<Fin<A>> Run<A>(Eff<DatabaseRuntime, A> effect, CancellationToken token = default)
-    {
-        using var linked = LinkedEnvIO.To(token);
-        return await effect.RunAsync(new DatabaseRuntime(this.Database), linked.Env);
-    }
 
     public async ValueTask DisposeAsync()
     {
@@ -69,18 +64,25 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
         await this._readWrite.DisposeAsync();
     }
 
+    public async Task<Fin<A>> Run<A>(Eff<DatabaseRuntime, A> effect, CancellationToken token = default)
+    {
+        using var linked = LinkedEnvIO.To(token);
+        return await effect.RunAsync(new DatabaseRuntime(Database), linked.Env);
+    }
+
     private sealed class ReadOnlyCheckedDatabase(IDatabaseIO readOnly, IDatabaseIO readWrite) : IDatabaseIO
     {
         public Schedule ReadRetry => readWrite.ReadRetry;
 
-        public IO<Seq<A>> Query<A>(Sql sql) => this.For(sql).Query<A>(sql);
-        public IO<Option<A>> QueryOptional<A>(Sql sql) => this.For(sql).QueryOptional<A>(sql);
-        public IO<A> QuerySingle<A>(Sql sql) => this.For(sql).QuerySingle<A>(sql);
-        public IO<int> Execute(Sql sql) => this.For(sql).Execute(sql);
-        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => this.For(sql).Fold(sql, seed, step);
+        public IO<Seq<A>> Query<A>(Sql sql) => For(sql).Query<A>(sql);
+        public IO<Option<A>> QueryOptional<A>(Sql sql) => For(sql).QueryOptional<A>(sql);
+        public IO<A> QuerySingle<A>(Sql sql) => For(sql).QuerySingle<A>(sql);
+        public IO<int> Execute(Sql sql) => For(sql).Execute(sql);
+        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => For(sql).Fold(sql, seed, step);
 
         public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull => readWrite.Transaction(body, isolation);
+            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
+            readWrite.Transaction(body, isolation);
 
         private IDatabaseIO For(Sql sql) => sql.IsRead ? readOnly : readWrite;
     }

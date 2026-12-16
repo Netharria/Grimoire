@@ -42,7 +42,7 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
                 metrics.Record(operation, end, time.GetElapsedTime(started));
                 return result;
             })
-            .Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<A>));
+            .Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     public IO<Unit> Event(string name, Tags tags) =>
         IO.lift(() =>
@@ -71,7 +71,7 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
     internal static string CurrentErrorId() =>
         Activity.Current is { TraceId: var traceId } && traceId != default
             ? traceId.ToHexString()
-            : RandomNumberGenerator.GetHexString(10, lowercase: true);
+            : RandomNumberGenerator.GetHexString(10, true);
 
     private static void Finish(Activity activity, SpanEnd end)
     {
@@ -97,101 +97,101 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
 public sealed class GrimoireMetrics : IDisposable
 {
     private readonly Counter<long> _alerts;
+    private readonly Counter<long> _attributionFailures;
+    private readonly Counter<long> _bansRecorded;
     private readonly Histogram<double> _callDuration;
     private readonly Histogram<double> _commandDuration;
+    private readonly Counter<long> _diagnosticsFindings;
+    private readonly Counter<long> _diagnosticsFixWrites;
     private readonly Histogram<double> _eventDuration;
     private readonly Counter<long> _guildIssues;
+    private readonly Counter<long> _guildIssuesRechecked;
+    private readonly Counter<long> _guildIssuesRecorded;
     private readonly Counter<long> _guildLogPosts;
     private readonly Counter<long> _guildLogSkipped;
+    private readonly Counter<long> _lockTransitions;
+    private readonly Counter<long> _moderationActions;
+    private readonly Counter<long> _muteTransitions;
+    private readonly Counter<long> _mutesRestored;
     private readonly Counter<long> _pluralKitQueueFull;
     private readonly Histogram<double> _pluralKitQueueWait;
     private readonly Counter<long> _retries;
-    private readonly Counter<long> _settingsStale;
-    private readonly Counter<long> _moderationActions;
-    private readonly Counter<long> _bansRecorded;
-    private readonly Counter<long> _muteTransitions;
-    private readonly Counter<long> _mutesRestored;
-    private readonly Counter<long> _lockTransitions;
-    private readonly Counter<long> _threadLockEnforced;
-    private readonly Counter<long> _spamCaught;
-    private readonly Counter<long> _diagnosticsFindings;
-    private readonly Counter<long> _diagnosticsFixWrites;
     private readonly Counter<long> _settingsCleanup;
-    private readonly Counter<long> _guildIssuesRecorded;
-    private readonly Counter<long> _guildIssuesRechecked;
     private readonly Counter<long> _settingsScanExistence;
+    private readonly Counter<long> _settingsStale;
+    private readonly Counter<long> _spamCaught;
     private readonly Counter<long> _stepFailures;
-    private readonly Counter<long> _attributionFailures;
+    private readonly Counter<long> _threadLockEnforced;
     private readonly Counter<long> _userProfileCache;
-    private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
+    private readonly Histogram<double> _workerTickDuration;
 
     public GrimoireMetrics(string meterName = TelemetryNames.Source)
     {
-        this.Meter = new Meter(meterName);
+        Meter = new Meter(meterName);
         var buckets = new InstrumentAdvice<double> { HistogramBucketBoundaries = TelemetryNames.DurationBuckets };
-        this._commandDuration = this.Meter.CreateHistogram(TelemetryNames.CommandDuration, "s",
+        this._commandDuration = Meter.CreateHistogram(TelemetryNames.CommandDuration, "s",
             "A command, from Discord's timestamp to the end of its reply", advice: buckets);
-        this._eventDuration = this.Meter.CreateHistogram(TelemetryNames.EventDuration, "s",
+        this._eventDuration = Meter.CreateHistogram(TelemetryNames.EventDuration, "s",
             "An event handler run through EventRunner", advice: buckets);
-        this._workerTickDuration = this.Meter.CreateHistogram(TelemetryNames.WorkerTickDuration, "s",
+        this._workerTickDuration = Meter.CreateHistogram(TelemetryNames.WorkerTickDuration, "s",
             "One tick of a background worker", advice: buckets);
-        this._callDuration = this.Meter.CreateHistogram(TelemetryNames.CallDuration, "s",
+        this._callDuration = Meter.CreateHistogram(TelemetryNames.CallDuration, "s",
             "One call to a dependency, retries included", advice: buckets);
-        this._pluralKitQueueWait = this.Meter.CreateHistogram(TelemetryNames.PluralKitQueueWait, "s",
+        this._pluralKitQueueWait = Meter.CreateHistogram(TelemetryNames.PluralKitQueueWait, "s",
             "How long a PluralKit lookup waited for the rate limiter", advice: buckets);
-        this._retries = this.Meter.CreateCounter<long>(TelemetryNames.Retries, "{retry}",
+        this._retries = Meter.CreateCounter<long>(TelemetryNames.Retries, "{retry}",
             "A failed attempt that was retried");
-        this._workerItems = this.Meter.CreateCounter<long>(TelemetryNames.WorkerItemsCounter, "{item}",
+        this._workerItems = Meter.CreateCounter<long>(TelemetryNames.WorkerItemsCounter, "{item}",
             "An item a worker attempted");
-        this._guildLogSkipped = this.Meter.CreateCounter<long>(TelemetryNames.GuildLogSkipped, "{message}",
+        this._guildLogSkipped = Meter.CreateCounter<long>(TelemetryNames.GuildLogSkipped, "{message}",
             "A guild log nobody would see, so it wasn't built");
-        this._guildLogPosts = this.Meter.CreateCounter<long>(TelemetryNames.GuildLogPosts, "{message}",
+        this._guildLogPosts = Meter.CreateCounter<long>(TelemetryNames.GuildLogPosts, "{message}",
             "A guild log post the publisher finished");
-        this._guildIssues = this.Meter.CreateCounter<long>(TelemetryNames.GuildIssues, "{issue}",
+        this._guildIssues = Meter.CreateCounter<long>(TelemetryNames.GuildIssues, "{issue}",
             "A guild issue reported for a refused permission");
-        this._pluralKitQueueFull = this.Meter.CreateCounter<long>(TelemetryNames.PluralKitQueueFull, "{lookup}",
+        this._pluralKitQueueFull = Meter.CreateCounter<long>(TelemetryNames.PluralKitQueueFull, "{lookup}",
             "A PluralKit lookup refused because the rate limiter's queue was full");
-        this._alerts = this.Meter.CreateCounter<long>(TelemetryNames.Alerts, "{alert}", "An alert raised");
-        this._settingsStale = this.Meter.CreateCounter<long>(TelemetryNames.SettingsStale, "{read}",
+        this._alerts = Meter.CreateCounter<long>(TelemetryNames.Alerts, "{alert}", "An alert raised");
+        this._settingsStale = Meter.CreateCounter<long>(TelemetryNames.SettingsStale, "{read}",
             "A settings read answered from fail-safe because the load failed");
-        this._moderationActions = this.Meter.CreateCounter<long>(TelemetryNames.ModerationActions, "{action}",
+        this._moderationActions = Meter.CreateCounter<long>(TelemetryNames.ModerationActions, "{action}",
             "A moderation action taken, tagged with what happened to its DM");
-        this._bansRecorded = this.Meter.CreateCounter<long>(TelemetryNames.BansRecorded, "{ban}",
+        this._bansRecorded = Meter.CreateCounter<long>(TelemetryNames.BansRecorded, "{ban}",
             "A ban recorded as a sin, by where its attribution came from");
-        this._muteTransitions = this.Meter.CreateCounter<long>(TelemetryNames.MuteTransitions, "{mute}",
+        this._muteTransitions = Meter.CreateCounter<long>(TelemetryNames.MuteTransitions, "{mute}",
             "A mute changing state, tagged with the transition and what moved it");
-        this._mutesRestored = this.Meter.CreateCounter<long>(TelemetryNames.MutesRestored, "{mute}",
+        this._mutesRestored = Meter.CreateCounter<long>(TelemetryNames.MutesRestored, "{mute}",
             "A mute role given back to a member who left during the mute");
-        this._lockTransitions = this.Meter.CreateCounter<long>(TelemetryNames.LockTransitions, "{lock}",
+        this._lockTransitions = Meter.CreateCounter<long>(TelemetryNames.LockTransitions, "{lock}",
             "A channel or thread lock changing state, tagged with the transition, its kind and what moved it");
-        this._threadLockEnforced = this.Meter.CreateCounter<long>(TelemetryNames.ThreadLockEnforced, "{item}",
+        this._threadLockEnforced = Meter.CreateCounter<long>(TelemetryNames.ThreadLockEnforced, "{item}",
             "A message or reaction removed from a locked thread, tagged with what and whose");
-        this._spamCaught = this.Meter.CreateCounter<long>(TelemetryNames.SpamCaught, "{message}",
+        this._spamCaught = Meter.CreateCounter<long>(TelemetryNames.SpamCaught, "{message}",
             "Spam caught by the spam filter, tagged with what was done about it");
-        this._diagnosticsFindings = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFindings, "{finding}",
+        this._diagnosticsFindings = Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFindings, "{finding}",
             "Problems /Diagnostics Check found, tagged with their module and kind");
-        this._diagnosticsFixWrites = this.Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFixWrites, "{write}",
+        this._diagnosticsFixWrites = Meter.CreateCounter<long>(TelemetryNames.DiagnosticsFixWrites, "{write}",
             "An overwrite /Diagnostics Fix wrote or meant to, by what it's for and what became of it.");
-        this._settingsCleanup = this.Meter.CreateCounter<long>(TelemetryNames.SettingsCleanup, "{setting}",
+        this._settingsCleanup = Meter.CreateCounter<long>(TelemetryNames.SettingsCleanup, "{setting}",
             "A setting removed because the channel, thread or role it named was deleted");
-        this._guildIssuesRecorded = this.Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRecorded, "{issue}",
+        this._guildIssuesRecorded = Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRecorded, "{issue}",
             "A guild issue kept for its guild, or a record that failed");
-        this._guildIssuesRechecked = this.Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRechecked, "{issue}",
+        this._guildIssuesRechecked = Meter.CreateCounter<long>(TelemetryNames.GuildIssuesRechecked, "{issue}",
             "A recorded guild issue checked again by /Diagnostics Check or Fix, by whether it still holds");
-        this._settingsScanExistence = this.Meter.CreateCounter<long>(TelemetryNames.SettingsScanExistence, "{lookup}",
+        this._settingsScanExistence = Meter.CreateCounter<long>(TelemetryNames.SettingsScanExistence, "{lookup}",
             "A channel or role the settings scan looked up, by Discord's answer");
-        this._stepFailures = this.Meter.CreateCounter<long>(TelemetryNames.StepFailures, "{step}",
+        this._stepFailures = Meter.CreateCounter<long>(TelemetryNames.StepFailures, "{step}",
             "A step of an event handler that failed, tagged with the handler, the step and the case");
-        this._attributionFailures = this.Meter.CreateCounter<long>(TelemetryNames.AttributionFailures, "{read}",
+        this._attributionFailures = Meter.CreateCounter<long>(TelemetryNames.AttributionFailures, "{read}",
             "An audit-log read for a deleted message that failed, tagged with the case");
-        this._userProfileCache = this.Meter.CreateCounter<long>(TelemetryNames.UserProfileCache, "{lookup}",
+        this._userProfileCache = Meter.CreateCounter<long>(TelemetryNames.UserProfileCache, "{lookup}",
             "A member update's lookup in the last-known profile cache, tagged hit or miss");
     }
 
     public Meter Meter { get; }
 
-    public void Dispose() => this.Meter.Dispose();
+    public void Dispose() => Meter.Dispose();
 
     /// <summary>The metric a finished span records, by its kind. A command's comes from CommandHandler instead.</summary>
     internal void Record(Operation operation, SpanEnd end, TimeSpan elapsed)

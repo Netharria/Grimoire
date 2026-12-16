@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+using System.Numerics;
 using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
@@ -21,12 +23,6 @@ public abstract record LockTarget
     }
 
     public abstract ChannelSnapshot Snapshot { get; init; }
-
-    /// <summary>A text, voice, stage, forum or category channel: locked through @everyone's overwrite.</summary>
-    public sealed record Channel(ChannelSnapshot Snapshot, DiscordPermissions LockSet) : LockTarget;
-
-    /// <summary>A public or private thread: locked by deleting what's posted.</summary>
-    public sealed record Thread(ChannelSnapshot Snapshot) : LockTarget;
 
     [Pure]
     public static Validation<Error, LockTarget> Of(ChannelSnapshot channel) => channel.Type switch
@@ -48,6 +44,12 @@ public abstract record LockTarget
         DiscordChannelType.Private or DiscordChannelType.Group => "direct messages",
         _ => "that kind of channel"
     };
+
+    /// <summary>A text, voice, stage, forum or category channel: locked through @everyone's overwrite.</summary>
+    public sealed record Channel(ChannelSnapshot Snapshot, DiscordPermissions LockSet) : LockTarget;
+
+    /// <summary>A public or private thread: locked by deleting what's posted.</summary>
+    public sealed record Thread(ChannelSnapshot Snapshot) : LockTarget;
 }
 
 /// <summary>The lock bits of @everyone's overwrite from before a lock, as stored.</summary>
@@ -55,12 +57,12 @@ public readonly record struct CapturedOverwrite(
     PreviouslyAllowedPermissions Allowed,
     PreviouslyDeniedPermissions Denied)
 {
+    public DiscordPermissions AllowedPermissions => new(new BigInteger(Allowed.Permissions));
+    public DiscordPermissions DeniedPermissions => new(new BigInteger(Denied.Permissions));
+
     [Pure]
     public static CapturedOverwrite Of(ChannelLock channelLock) =>
         new(channelLock.PreviouslyAllowed, channelLock.PreviouslyDenied);
-
-    public DiscordPermissions AllowedPermissions => new(new System.Numerics.BigInteger(this.Allowed.Permissions));
-    public DiscordPermissions DeniedPermissions => new(new System.Numerics.BigInteger(this.Denied.Permissions));
 }
 
 /// <summary>
@@ -180,8 +182,8 @@ public static class LockPermissions
     [Pure]
     public static Remedy RemedyFor(LockTarget target, DiscordPermission missing, DiscordPermissions inTarget) =>
         target is LockTarget.Channel channel && channel.LockSet.HasPermission(missing)
-                                                && (missing is not DiscordPermission.Connect
-                                                    || inTarget.HasPermission(missing))
+                                             && (missing is not DiscordPermission.Connect
+                                                 || inTarget.HasPermission(missing))
             ? new Remedy.GrantInServer(target.Snapshot.Id, missing)
             : Remedies.ForBot([(target.Snapshot, inTarget)]);
 
@@ -244,14 +246,14 @@ public static partial class ChannelShape
         if (MentionPattern().Match(word) is { Success: true } mention)
             return Id(mention.Groups[1].Value);
         if (LinkPattern().Match(word) is { Success: true } link)
-            return link.Groups[1].Value == guild.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            return link.Groups[1].Value == guild.Value.ToString(CultureInfo.InvariantCulture)
                 ? Id(link.Groups[2].Value)
                 : None;
         return BarePattern().IsMatch(word) ? Id(word) : None;
     }
 
     private static Option<ChannelId> Id(string digits) =>
-        ulong.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+        ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture,
             out var id)
             ? new ChannelId(id)
             : None;
@@ -285,5 +287,4 @@ public static class BotOverwrite
     [Pure]
     public static Overwrite Merge(Overwrite existing) =>
         new(existing.Allowed | Allows, existing.Denied & ~Allows);
-
 }

@@ -9,7 +9,6 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
-using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
@@ -27,12 +26,13 @@ public sealed class SpamRulesTests
     [InlineData(DiscordPermission.ManageMessages, false)]
     [InlineData(DiscordPermission.SendMessages, false)]
     public void OnlyGuildLevelManageChannels_OrAdministrator_Exempts(DiscordPermission permission, bool exempt)
-        => SpamRules.Exempt(With(permission), ownsTheGuild: false).ShouldBe(exempt);
+        => SpamRules.Exempt(With(permission), false).ShouldBe(exempt);
 
     [Fact]
-    public void TheOwner_IsExempt() => SpamRules.Exempt(With(), ownsTheGuild: true).ShouldBeTrue();
+    public void TheOwner_IsExempt() => SpamRules.Exempt(With(), true).ShouldBeTrue();
 
-    private static RoleSnapshot Role(int position) => new(MuteRole, Guild, "Muted", position, DiscordPermissions.None, false);
+    private static RoleSnapshot Role(int position) =>
+        new(MuteRole, Guild, "Muted", position, DiscordPermissions.None, false);
 
     [Theory]
     [InlineData(40, true)]
@@ -77,7 +77,7 @@ public sealed class SpamEscalationTests
     [Fact]
     public void OnlyActiveMutes_Count()
     {
-        var mutes = Seq(Mute(1, At.AddHours(-1)), Mute(2, At.AddHours(-2), pardoned: true), Mute(3, At.AddHours(-3)));
+        var mutes = Seq(Mute(1, At.AddHours(-1)), Mute(2, At.AddHours(-2), true), Mute(3, At.AddHours(-3)));
 
         SpamEscalation.Counted(mutes, AutoPardonWindow.Default, At).ShouldBe(2);
         SpamEscalation.Counted(mutes, AutoPardonWindow.Of(TimeSpan.FromMinutes(90)), At).ShouldBe(1);

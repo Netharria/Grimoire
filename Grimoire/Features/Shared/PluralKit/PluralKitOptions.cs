@@ -28,14 +28,13 @@ public sealed record PluralKitOptions(Uri Endpoint, string UserAgent, string Tok
         var token = Value(configuration, TokenKey);
         var uri = endpoint.Bind(ParseEndpoint);
 
-        var problems = toSeq(new[]
-            {
+        var problems = toSeq([
                 endpoint.IsNone ? Some($"{EndpointKey} is missing")
                 : uri.IsNone ? Some($"{EndpointKey} is not an absolute http(s) URL")
                 : None,
                 userAgent.IsNone ? Some($"{UserAgentKey} is missing") : None,
                 token.IsNone ? Some($"{TokenKey} is missing") : None
-            })
+            ])
             .Somes();
 
         var options =

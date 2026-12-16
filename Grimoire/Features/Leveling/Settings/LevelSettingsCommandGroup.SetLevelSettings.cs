@@ -87,7 +87,8 @@ public sealed partial class LevelSettingsCommandGroup
     {
         await ctx.DeferResponseAsync();
         await ChannelSettingCommand.SetAsync(ctx, this._guildLog, option, channel, "the level log",
-            channelId => this._settingsModule.SetLogChannelSetting(GuildLogType.Leveling, ctx.RequiredGuild.GetGuildId(),
+            channelId => this._settingsModule.SetLogChannelSetting(GuildLogType.Leveling,
+                ctx.RequiredGuild.GetGuildId(),
                 ctx.GetModeratorId(), channelId),
             color: GrimoireColor.DarkPurple);
     }

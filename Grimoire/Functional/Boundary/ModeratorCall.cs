@@ -25,10 +25,10 @@ public sealed record ModeratorCall
 
     private ModeratorCall(GuildId guild, string guildName, ActingMembers acting, DateTimeOffset at)
     {
-        this.Guild = guild;
-        this.GuildName = guildName;
-        this.Acting = acting;
-        this.At = at;
+        Guild = guild;
+        GuildName = guildName;
+        Acting = acting;
+        At = at;
     }
 
     public GuildId Guild { get; }
@@ -50,9 +50,9 @@ public sealed record ModeratorCall
     [Pure]
     public static Validation<Error, ModeratorCall> Of(Invocation invocation, ModeratorCallInput input) =>
         invocation.Guild.Match(
-            Some: guild => Success<Error, ModeratorCall>(new ModeratorCall(guild, input.GuildName, input.Acting,
+            guild => Success<Error, ModeratorCall>(new ModeratorCall(guild, input.GuildName, input.Acting,
                 ItemState.Stored(invocation.CreatedAt))),
-            None: () => Fail<Error, ModeratorCall>(new Invalid(NotInAGuild)));
+            () => Fail<Error, ModeratorCall>(new Invalid(NotInAGuild)));
 }
 
 /// <summary>What every moderator command starts from, as the runner read it: who is acting and the server's name.</summary>
@@ -84,8 +84,8 @@ public static class ModeratorCallRead<RT>
     /// </summary>
     public static Eff<RT, ModeratorCallInput> Of(Invocation invocation, Option<MemberSnapshot> carried) =>
         invocation.Guild.Match(
-            Some: guild => Read(guild, invocation.User, carried),
-            None: () => Eff<RT, ModeratorCallInput>.Fail(new Invalid(ModeratorCall.NotInAGuild)));
+            guild => Read(guild, invocation.User, carried),
+            () => Eff<RT, ModeratorCallInput>.Fail(new Invalid(ModeratorCall.NotInAGuild)));
 
     private static Eff<RT, ModeratorCallInput> Read(GuildId guild, UserId user, Option<MemberSnapshot> carried) =>
         from server in Discord<RT>.GetGuild(guild)
@@ -95,8 +95,8 @@ public static class ModeratorCallRead<RT>
 
     private static Eff<RT, MemberSnapshot> Invoker(GuildId guild, UserId user, Option<MemberSnapshot> carried) =>
         carried.Match(
-            Some: Eff<RT, MemberSnapshot>.Pure,
-            None: () => Discord<RT>.FindMember(guild, user).Bind(found => Effect.Require<RT, MemberSnapshot>(found,
+            Eff<RT, MemberSnapshot>.Pure,
+            () => Discord<RT>.FindMember(guild, user).Bind(found => Effect.Require<RT, MemberSnapshot>(found,
                 new NotFound(InvokerGone))));
 }
 
@@ -104,13 +104,13 @@ public static class ModeratorCallRead<RT>
 public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, UserId Owner)
 {
     /// <summary>The invoker, as rows, sins and settings versions record them.</summary>
-    public ModeratorId Moderator => new(this.Invoker.User.Id.Value);
+    public ModeratorId Moderator => new(Invoker.User.Id.Value);
 
     /// <summary>The invoker as a sin's actor.</summary>
-    public ModerationActor.Moderator Actor => new(this.Moderator);
+    public ModerationActor.Moderator Actor => new(Moderator);
 
     /// <summary>The invoker's username, for an audit-log reason.</summary>
-    public string ModeratorName => this.Invoker.User.Username.Value;
+    public string ModeratorName => Invoker.User.Username.Value;
 }
 
 /// <summary>What Discord lets the bot do by its rank. Pure.</summary>

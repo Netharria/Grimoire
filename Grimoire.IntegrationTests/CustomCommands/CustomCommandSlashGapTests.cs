@@ -35,13 +35,13 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task AnEmbedCommand_WithoutAColour_SendsNoColour()
     {
-        await this.LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true));
+        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true));
 
-        var reply = await this.CallAsync(this.Guild.User1, "rules");
+        var reply = await CallAsync(Guild.User1, "rules");
 
         reply.Description.ShouldBe("Be nice");
         reply.Embed!["color"].ShouldBeNull();
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -50,66 +50,66 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task ARoleAsTheMention_ShowsTheRole()
     {
-        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        var reply = await this.CallAsync(this.Guild.User1, "hug", SlashOption.MentionableRole("mention", this.Guild.ModeratorRoleId));
+        var reply = await CallAsync(Guild.User1, "hug", SlashOption.MentionableRole("mention", Guild.ModeratorRoleId));
 
-        reply.Message["content"]!.GetValue<string>().ShouldBe($"<@&{this.Guild.ModeratorRoleId}> gets a hug: ");
-        await this.WaitForUsesAsync(1);
+        reply.Message["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: ");
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>The @everyone role as the mention never becomes a mass ping.</summary>
     [Fact]
     public async Task TheEveryoneRoleAsTheMention_DoesNotPingEveryone()
     {
-        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        var reply = await this.CallAsync(this.Guild.User1, "hug", SlashOption.MentionableRole("mention", this.Guild.Id));
+        var reply = await CallAsync(Guild.User1, "hug", SlashOption.MentionableRole("mention", Guild.Id));
 
         var content = reply.Message["content"]!.GetValue<string>();
-        content.ShouldNotContain($"<@&{this.Guild.Id}>");
+        content.ShouldNotContain($"<@&{Guild.Id}>");
         content.ShouldNotContain("@everyone");
         (reply.Message["allowed_mentions"]?["parse"]?.AsArray().Select(kind => kind!.GetValue<string>()) ?? [])
             .ShouldNotContain("everyone");
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>Without a mention or message, both placeholders are removed.</summary>
     [Fact]
     public async Task WithoutMentionOrMessage_ThePlaceholdersAreRemoved()
     {
-        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        (await this.CallAsync(this.Guild.User1, "hug")).Message["content"]!.GetValue<string>().ShouldBe(" gets a hug: ");
-        await this.WaitForUsesAsync(1);
+        (await CallAsync(Guild.User1, "hug")).Message["content"]!.GetValue<string>().ShouldBe(" gets a hug: ");
+        await WaitForUsesAsync(1);
     }
 
     /// <summary><c>@everyone</c> in the content shows, and pings nobody.</summary>
     [Fact]
     public async Task EveryoneInTheContent_PingsNobody()
     {
-        await this.LearnAsync("look", "@everyone look");
+        await LearnAsync("look", "@everyone look");
 
-        var reply = await this.CallAsync(this.Guild.User1, "look");
+        var reply = await CallAsync(Guild.User1, "look");
 
         reply.Message["content"]!.GetValue<string>().ShouldBe("@everyone look");
         ShouldPingNobody(reply.Message["allowed_mentions"]);
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>The member given as the mention is pinged, and nobody else.</summary>
     [Fact]
     public async Task TheMentionedMember_IsPinged()
     {
-        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        var reply = await this.CallAsync(this.Guild.User1, "hug", SlashOption.MentionableUser("mention", this.Guild.Moderator),
-            SlashOption.String("message", $"and {this.Guild.Admin.Mention}"));
+        var reply = await CallAsync(Guild.User1, "hug", SlashOption.MentionableUser("mention", Guild.Moderator),
+            SlashOption.String("message", $"and {Guild.Admin.Mention}"));
 
         var allowed = reply.Message["allowed_mentions"]!;
-        allowed["users"]!.AsArray().Select(user => user!.ToString()).ShouldBe([FakeUser.Snowflake(this.Guild.Moderator.Id)]);
+        allowed["users"]!.AsArray().Select(user => user!.ToString()).ShouldBe([FakeUser.Snowflake(Guild.Moderator.Id)]);
         (allowed["parse"]?.AsArray() ?? []).ShouldBeEmpty();
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>
@@ -118,62 +118,62 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task MentionsInTheMessage_AreLeftAsTyped_AndPingNobody()
     {
-        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
-        var typed = $"<@&{this.Guild.ModeratorRoleId}> and @here";
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        var typed = $"<@&{Guild.ModeratorRoleId}> and @here";
 
-        var reply = await this.CallAsync(this.Guild.User1, "hug", SlashOption.String("message", typed));
+        var reply = await CallAsync(Guild.User1, "hug", SlashOption.String("message", typed));
 
         reply.Message["content"]!.GetValue<string>().ShouldBe($" gets a hug: {typed}");
         ShouldPingNobody(reply.Message["allowed_mentions"]);
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>A reply over Discord's 2000 characters is cut, ending in an ellipsis.</summary>
     [Fact]
     public async Task ALongReply_IsCutTo2000Characters()
     {
-        await this.LearnAsync("long", new string('x', 1980) + "%Message");
+        await LearnAsync("long", new string('x', 1980) + "%Message");
 
-        var reply = await this.CallAsync(this.Guild.User1, "long", SlashOption.String("message", new string('y', 100)));
+        var reply = await CallAsync(Guild.User1, "long", SlashOption.String("message", new string('y', 100)));
 
         var content = reply.Message["content"]!.GetValue<string>();
         content.Length.ShouldBe(2000);
         content.ShouldEndWith("y…");
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>A name with a space fails the name converter, and DSharpPlus reports a parse error.</summary>
     [Fact]
     public async Task ANameWithASpace_IsAParseError()
     {
-        var reply = await this.CallAsync(this.Guild.User1, "two words");
+        var reply = await CallAsync(Guild.User1, "two words");
 
         reply.Description.ShouldBe("Failed to parse command_name.");
-        (await this.UsesAsync()).ShouldBeEmpty();
+        (await UsesAsync()).ShouldBeEmpty();
     }
 
     /// <summary>With the Commands module off, /Command says so and records nothing.</summary>
     [Fact]
     public async Task WithTheModuleDisabled_SaysSo()
     {
-        await this.LearnAsync("hello", "Hello there!");
+        await LearnAsync("hello", "Hello there!");
         await this._bot.SetModuleAsync(Module.Commands, false);
 
-        (await this.CallAsync(this.Guild.User1, "hello")).Description.ShouldBe("This module is disabled in this server.");
-        (await this.UsesAsync()).ShouldBeEmpty();
+        (await CallAsync(Guild.User1, "hello")).Description.ShouldBe("This module is disabled in this server.");
+        (await UsesAsync()).ShouldBeEmpty();
     }
 
     /// <summary>An interaction reply works in a channel the bot can't view or post in.</summary>
     [Fact]
     public async Task InAChannelTheBotCannotPostIn_TheReplyStillWorks()
     {
-        await this.LearnAsync("hello", "Hello there!");
+        await LearnAsync("hello", "Hello there!");
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(this.Guild.Private, "command", this.Guild.Admin,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.Private, "command", Guild.Admin,
             SlashOption.String("command_name", "hello"));
 
         reply.Message["content"]!.GetValue<string>().ShouldBe("Hello there!");
-        await this.WaitForUsesAsync(1);
+        await WaitForUsesAsync(1);
     }
 
     /// <summary>A command learned only in another guild isn't found here.</summary>
@@ -182,14 +182,16 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         var second = this._bot.SecondGuild!;
         await this._bot.SetModuleAsync(Module.Commands, true, second);
-        await this._bot.RunSlashCommandAndWaitAsync(second.General, "commands", second.Admin, SlashOption.Subcommand("learn",
+        await this._bot.RunSlashCommandAndWaitAsync(second.General, "commands", second.Admin, SlashOption.Subcommand(
+            "learn",
             SlashOption.String("name", "hello"), SlashOption.String("content", "from B")));
 
-        var interaction = this._bot.RunSlashCommand("command", this.Guild.User1, SlashOption.String("command_name", "hello"));
+        var interaction =
+            this._bot.RunSlashCommand("command", Guild.User1, SlashOption.String("command_name", "hello"));
 
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseDelete);
         this._bot.Rest.Requests.Count(interaction.IsOriginalResponseEdit).ShouldBe(0);
-        (await this.UsesAsync()).ShouldBeEmpty();
+        (await UsesAsync()).ShouldBeEmpty();
     }
 
     private static void ShouldPingNobody(JsonNode? allowedMentions)
@@ -201,18 +203,23 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     }
 
     private Task<FakeReply> CallAsync(FakeUser invoker, string name, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("command", invoker, [SlashOption.String("command_name", name), .. options]);
+        => this._bot.RunSlashCommandAndWaitAsync("command", invoker,
+            [SlashOption.String("command_name", name), .. options]);
 
     private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("learn",
+        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
             [SlashOption.String("name", name), SlashOption.String("content", content), .. options]));
 
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
-        => GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count >= count);
+        => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
 
     private async Task<List<(ulong, string)>> UsesAsync()
     {
         await using var dbContext = database.CreateDbContext();
-        return [.. (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use => (use.UserId.Value, use.Name.Value))];
+        return
+        [
+            .. (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use =>
+                (use.UserId.Value, use.Name.Value))
+        ];
     }
 }

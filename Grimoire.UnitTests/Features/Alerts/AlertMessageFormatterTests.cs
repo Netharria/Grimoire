@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Grimoire.Features.Shared.Alerts;
 
 namespace Grimoire.UnitTests.Features.Alerts;
@@ -34,10 +35,14 @@ public sealed class AlertMessageFormatterTests
     public void Inner_exception_messages_are_listed_outermost_first()
     {
         var text = AlertMessageFormatter.FormatUrgent(Urgent(exception: AlertTestHelpers.Thrown(() =>
-            new InvalidOperationException("outer", new ArgumentException("middle", new TimeoutException("inner"))))), 0);
+                new InvalidOperationException("outer",
+                    new ArgumentException("middle", new TimeoutException("inner"))))),
+            0);
 
-        text.IndexOf("outer", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("middle", StringComparison.Ordinal));
-        text.IndexOf("middle", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("inner", StringComparison.Ordinal));
+        text.IndexOf("outer", StringComparison.Ordinal)
+            .ShouldBeLessThan(text.IndexOf("middle", StringComparison.Ordinal));
+        text.IndexOf("middle", StringComparison.Ordinal)
+            .ShouldBeLessThan(text.IndexOf("inner", StringComparison.Ordinal));
     }
 
     /// <summary>Only Grimoire's own frames are kept, shortened to <c>"file" line N</c>.</summary>
@@ -57,7 +62,7 @@ public sealed class AlertMessageFormatterTests
     [Fact]
     public void Frames_outside_grimoire_are_left_out()
     {
-        var exception = Thrown(() => int.Parse("not a number", System.Globalization.CultureInfo.InvariantCulture));
+        var exception = Thrown(() => int.Parse("not a number", CultureInfo.InvariantCulture));
         exception.StackTrace!.ShouldContain("System.Number");
 
         var text = AlertMessageFormatter.FormatUrgent(Urgent(exception: exception), 0);

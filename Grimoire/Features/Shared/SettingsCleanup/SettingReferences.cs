@@ -42,7 +42,7 @@ public abstract record SettingReference
         UserCommandChannel => Module.General,
         Reward => Module.Leveling,
         Entry entry => ModuleOf(entry.Collection),
-        _ => throw new InvariantViolationException($"Unknown setting reference {this.GetType().Name}.")
+        _ => throw new InvariantViolationException($"Unknown setting reference {GetType().Name}.")
     };
 
     /// <summary>The module whose documents hold the collection.</summary>
@@ -82,7 +82,7 @@ public sealed record ConfiguredSettings(
 /// <summary>Channels and roles confirmed deleted, whose settings are to be removed.</summary>
 public sealed record DeletedTargets(Seq<ChannelId> Channels, Seq<RoleId> Roles)
 {
-    public bool IsEmpty => this.Channels.IsEmpty && this.Roles.IsEmpty;
+    public bool IsEmpty => Channels.IsEmpty && Roles.IsEmpty;
 
     public static DeletedTargets Channel(ChannelId channel) => new([channel], []);
 
@@ -110,6 +110,15 @@ public abstract record RemovedSetting
 
 public static class SettingReferences
 {
+    /// <summary>Every log, in the order the settings commands list them.</summary>
+    public static readonly Seq<GuildLogType> LogOrder =
+    [
+        GuildLogType.Moderation, GuildLogType.PublicModeration,
+        GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted, GuildLogType.MessageEdited,
+        GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
+        GuildLogType.AvatarUpdated, GuildLogType.Leveling
+    ];
+
     /// <summary>
     ///     Every reference, module by module in the report's order (Moderation, General, Spam filter, Message log, User
     ///     log, Leveling), each in the order its settings commands list them. A log that's off isn't one.
@@ -125,21 +134,14 @@ public static class SettingReferences
         + settings.SpamFilter
             .Map(spam => Entries(SettingsCollection.SpamFilterOverrides, spam.Channels.Keys)).IfNone([])
         + settings.MessageLog.Map(log => Logs(log.Config)
-            + Entries(SettingsCollection.MessageLogOverrides, log.Overrides.Channels.Keys)).IfNone([])
+                                         + Entries(SettingsCollection.MessageLogOverrides, log.Overrides.Channels.Keys))
+            .IfNone([])
         + settings.UserLog.Map(Logs).IfNone([])
         + settings.Leveling.Map(leveling => Logs(leveling.Config)
-            + Rewards(leveling.Rewards)
-            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Channels)
-            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles)).IfNone([]);
-
-    /// <summary>Every log, in the order the settings commands list them.</summary>
-    public static readonly Seq<GuildLogType> LogOrder =
-    [
-        GuildLogType.Moderation, GuildLogType.PublicModeration,
-        GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted, GuildLogType.MessageEdited,
-        GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
-        GuildLogType.AvatarUpdated, GuildLogType.Leveling
-    ];
+                                            + Rewards(leveling.Rewards)
+                                            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Channels)
+                                            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles))
+            .IfNone([]);
 
     /// <summary>The log types a document holds the channels of, in <see cref="LogOrder" />.</summary>
     [Pure]
@@ -249,9 +251,9 @@ public static class Cleanup
     public static (LevelRewards Document, Seq<RemovedSetting> Removed) WithoutRole(LevelRewards document,
         RoleId role) =>
         document.Roles.Find(role).Match(
-            Some: reward => (document.Remove([role]).Document,
+            reward => (document.Remove([role]).Document,
                 Seq<RemovedSetting>(new RemovedSetting.Reward(reward.Level))),
-            None: () => (document, Seq<RemovedSetting>()));
+            () => (document, Seq<RemovedSetting>()));
 
     [Pure]
     public static (XpExclusions Document, Seq<RemovedSetting> Removed) WithoutRole(XpExclusions document,

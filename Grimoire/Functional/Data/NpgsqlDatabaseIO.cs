@@ -27,20 +27,20 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
     public Schedule ReadRetry => DatabaseRetry.Reads;
 
     public IO<Seq<A>> Query<A>(Sql sql) =>
-        this.WithConnection(sql, (connection, token) => Statements.Query<A>(connection, null, sql, token));
+        WithConnection(sql, (connection, token) => Statements.Query<A>(connection, null, sql, token));
 
     public IO<Option<A>> QueryOptional<A>(Sql sql) =>
-        this.WithConnection(sql, (connection, token) => Statements.QueryOptional<A>(connection, null, sql, token));
+        WithConnection(sql, (connection, token) => Statements.QueryOptional<A>(connection, null, sql, token));
 
     public IO<A> QuerySingle<A>(Sql sql) =>
-        this.WithConnection(sql, (connection, token) => Statements.QuerySingle<A>(connection, null, sql, token));
+        WithConnection(sql, (connection, token) => Statements.QuerySingle<A>(connection, null, sql, token));
 
     public IO<int> Execute(Sql sql) =>
-        this.WithConnection(sql, (connection, token) => Statements.Execute(connection, null, sql, token));
+        WithConnection(sql, (connection, token) => Statements.Execute(connection, null, sql, token));
 
     public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
         IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-        this.Attempt(_begin, true, async token =>
+        Attempt(_begin, true, async token =>
             {
                 var connection = await dataSource.OpenConnectionAsync(token);
                 try
@@ -56,7 +56,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
             })
             .Bracket(
                 session => body(session).Bind(result =>
-                    this.Attempt(_commit, true, async token =>
+                    Attempt(_commit, true, async token =>
                     {
                         await session.Transaction.CommitAsync(token);
                         return result;
@@ -68,7 +68,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
                 }));
 
     public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
-        this.WithConnection(sql, async (connection, token) =>
+        WithConnection(sql, async (connection, token) =>
         {
             var state = seed;
             await foreach (var row in connection.QueryUnbufferedAsync<A>(sql.Text, sql.Parameters)
@@ -78,7 +78,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
         });
 
     private IO<A> WithConnection<A>(Sql sql, Func<NpgsqlConnection, CancellationToken, Task<A>> work) =>
-        this.Attempt(sql, false, async token =>
+        Attempt(sql, false, async token =>
         {
             await using var connection = await dataSource.OpenConnectionAsync(token);
             return await work(connection, token);
@@ -100,7 +100,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
             {
                 return Fin.Fail<A>(DatabaseErrors.Classify(exception, sql, inTransaction, server, env.Token));
             }
-        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<A>));
+        }).Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     /// <summary>"host:port" for the error log. Never the connection string, which holds the password.</summary>
     internal static string Server(string connectionString)
@@ -114,6 +114,12 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
     {
         public NpgsqlTransaction Transaction => transaction;
 
+        public async ValueTask DisposeAsync()
+        {
+            await transaction.DisposeAsync();
+            await connection.DisposeAsync();
+        }
+
         public IO<Seq<A>> Query<A>(Sql sql) =>
             Attempt(sql, true, server, token => Statements.Query<A>(connection, transaction, sql, token));
 
@@ -125,12 +131,6 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
 
         public IO<int> Execute(Sql sql) =>
             Attempt(sql, true, server, token => Statements.Execute(connection, transaction, sql, token));
-
-        public async ValueTask DisposeAsync()
-        {
-            await transaction.DisposeAsync();
-            await connection.DisposeAsync();
-        }
     }
 
     /// <summary>The Dapper calls, shared by plain statements and a transaction's session.</summary>

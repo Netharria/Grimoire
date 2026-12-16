@@ -43,7 +43,7 @@ public sealed class PluralKitOptionsTests
     [Fact]
     public void AnEndpointWithoutATrailingSlash_GetsOne_SoMessagesResolveUnderV2()
     {
-        var options = ShouldBeOn(From(endpoint: "https://api.pluralkit.me/v2"));
+        var options = ShouldBeOn(From("https://api.pluralkit.me/v2"));
 
         new Uri(options.Endpoint, "messages/1").ToString().ShouldBe("https://api.pluralkit.me/v2/messages/1");
     }
@@ -57,14 +57,14 @@ public sealed class PluralKitOptionsTests
     [InlineData("")]
     [InlineData("   ")]
     public void AMissingEndpoint_IsOff_AndSaysSo(string? endpoint)
-        => ShouldBeOff(From(endpoint: endpoint)).ShouldBe(["pluralkitApiEndpoint is missing"]);
+        => ShouldBeOff(From(endpoint)).ShouldBe(["pluralkitApiEndpoint is missing"]);
 
     [Theory]
     [InlineData("api.pluralkit.me/v2/")]
     [InlineData("/v2/")]
     [InlineData("ftp://api.pluralkit.me/v2/")]
     public void AnEndpointThatIsntAnAbsoluteHttpUrl_IsOff(string endpoint)
-        => ShouldBeOff(From(endpoint: endpoint)).ShouldBe(["pluralkitApiEndpoint is not an absolute http(s) URL"]);
+        => ShouldBeOff(From(endpoint)).ShouldBe(["pluralkitApiEndpoint is not an absolute http(s) URL"]);
 
     [Theory]
     [InlineData(null)]

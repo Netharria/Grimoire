@@ -12,8 +12,6 @@ using Grimoire.Functional.Discord;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
-using Grimoire.UnitTests.Features.Moderation.Diagnostics;
-
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class FixStepsTests
@@ -23,7 +21,8 @@ public sealed class FixStepsTests
     private static readonly ChannelId Alone = new(150);
     private static readonly OverwriteTarget Bot = new OverwriteTarget.Member(BotUser);
 
-    private static FixPlan Plan(GuildLayout layout) => FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
+    private static FixPlan Plan(GuildLayout layout) =>
+        FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
     private static GuildLayout Grouped() => Guild([
         Channel(Inside, DiscordChannelType.Text, Some(Category)),
@@ -39,7 +38,8 @@ public sealed class FixStepsTests
         groups.Map(group => group.FixedAt).ShouldBe([Category, Alone]);
         groups[0].Channels.Map(channel => channel.Channel.Id).ShouldBe([Category, Inside]);
         groups.Bind(group => group.Channels).ForAll(channel =>
-                channel.Steps.Map(step => step.Purposes.Head.IfNone(FixPurpose.BotOverwrite)).SequenceEqual([FixPurpose.BotOverwrite, FixPurpose.MuteRoleDeny]))
+                channel.Steps.Map(step => step.Purposes.Head.IfNone(FixPurpose.BotOverwrite))
+                    .SequenceEqual([FixPurpose.BotOverwrite, FixPurpose.MuteRoleDeny]))
             .ShouldBeTrue();
         FixSteps.Channels(groups).ShouldBe(3);
     }
@@ -143,13 +143,14 @@ public sealed class GuildLayoutTests
 
         layout.WithRole(added).Roles.Find(role => role.Id == added.Id).ShouldBeSome();
         layout.WithRole(added).Roles.Count.ShouldBe(layout.Roles.Count + 1);
-        layout.WithRole(renamed).Roles.Filter(role => role.Id == MuteRole).ShouldHaveSingleItem().Name.ShouldBe("Silenced");
+        layout.WithRole(renamed).Roles.Filter(role => role.Id == MuteRole).ShouldHaveSingleItem().Name
+            .ShouldBe("Silenced");
     }
 
     [Fact]
     public void Apply_replaces_adds_keeps_other_targets_and_ignores_an_unknown_channel()
     {
-        var layout = Guild([Channel(overwrites: [MuteDeny, Role(MemberRole, allow: See)])]);
+        var layout = Guild([Channel(overwrites: [MuteDeny, Role(MemberRole, See)])]);
         var denied = new Overwrite(DiscordPermissions.None, VoiceSpeak);
         var bot = new Overwrite(See, DiscordPermissions.None);
 
@@ -161,7 +162,8 @@ public sealed class GuildLayoutTests
 
         var overwrites = after.Channels.ShouldHaveSingleItem().Overwrites;
         overwrites.Find(entry => entry.Target == Mute).ShouldBeSome().Value.ShouldBe(denied);
-        overwrites.Find(entry => entry.Target == new OverwriteTarget.Member(BotUser)).ShouldBeSome().Value.ShouldBe(bot);
+        overwrites.Find(entry => entry.Target == new OverwriteTarget.Member(BotUser)).ShouldBeSome().Value
+            .ShouldBe(bot);
         overwrites.Find(entry => entry.Target == new OverwriteTarget.Role(MemberRole)).ShouldBeSome().Value.Allowed
             .ShouldBe(See);
         overwrites.Count.ShouldBe(3);

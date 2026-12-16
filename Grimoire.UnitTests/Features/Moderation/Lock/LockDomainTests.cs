@@ -5,11 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Shared.Messages;
-using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Diagnostics;
+using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Discord;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -24,35 +25,48 @@ namespace Grimoire.UnitTests.Features.Moderation.Lock;
 /// </summary>
 public sealed class LockPermissionsTests
 {
-    private static readonly DiscordPermissions _other = new(DiscordPermission.ViewChannel, DiscordPermission.AttachFiles);
+    private static readonly DiscordPermissions _other = new(DiscordPermission.ViewChannel,
+        DiscordPermission.AttachFiles);
 
     private static readonly TheoryData<string, DiscordPermissions, DiscordPermissions> _shapes = new()
     {
         { "no overwrite", DiscordPermissions.None, DiscordPermissions.None },
-        { "explicit send allowed", new DiscordPermissions(DiscordPermission.SendMessages), DiscordPermissions.None },
+        {
+            "explicit send allowed", new DiscordPermissions(DiscordPermission.SendMessages), DiscordPermissions.None
+        },
         { "all lock bits allowed", TextSet, DiscordPermissions.None },
         { "send denied", DiscordPermissions.None, new DiscordPermissions(DiscordPermission.SendMessages) },
         { "other bits allowed", _other, DiscordPermissions.None },
         { "other bits denied (private channel)", DiscordPermissions.None, _other },
         { "everything mixed", TextSet | _other, DiscordPermissions.None },
-        { "allow and deny mixed", new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.ViewChannel),
-            new DiscordPermissions(DiscordPermission.AddReactions, DiscordPermission.AttachFiles) },
-        { "voice bits allowed", new DiscordPermissions(DiscordPermission.Connect, DiscordPermission.Speak),
-            DiscordPermissions.None },
-        { "voice bits mixed", new DiscordPermissions(DiscordPermission.Connect),
-            new DiscordPermissions(DiscordPermission.Speak, DiscordPermission.AttachFiles) }
+        {
+            "allow and deny mixed",
+            new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.ViewChannel),
+            new DiscordPermissions(DiscordPermission.AddReactions, DiscordPermission.AttachFiles)
+        },
+        {
+            "voice bits allowed", new DiscordPermissions(DiscordPermission.Connect, DiscordPermission.Speak),
+            DiscordPermissions.None
+        },
+        {
+            "voice bits mixed", new DiscordPermissions(DiscordPermission.Connect),
+            new DiscordPermissions(DiscordPermission.Speak, DiscordPermission.AttachFiles)
+        }
     };
 
     /// <summary>Every overwrite, locked with the text set, the voice set and a category's both.</summary>
     public static TheoryData<string, DiscordPermissions, DiscordPermissions, DiscordPermissions> Overwrites()
     {
         var data = new TheoryData<string, DiscordPermissions, DiscordPermissions, DiscordPermissions>();
-        foreach (var (setName, lockSet) in new[] { ("text", TextSet), ("voice", VoiceSet), ("category", TextSet | VoiceSet) })
-            foreach (var row in _shapes)
-            {
-                var (name, allowed, denied) = row.Data;
-                data.Add($"{setName}: {name}", allowed, denied, lockSet);
-            }
+        foreach (var (setName, lockSet) in new[]
+                 {
+                     ("text", TextSet), ("voice", VoiceSet), ("category", TextSet | VoiceSet)
+                 })
+        foreach (var row in _shapes)
+        {
+            var (name, allowed, denied) = row.Data;
+            data.Add($"{setName}: {name}", allowed, denied, lockSet);
+        }
 
         return data;
     }
@@ -93,7 +107,8 @@ public sealed class LockPermissionsTests
         var changed = locked with { Allowed = locked.Allowed | DiscordPermission.AttachFiles };
 
         LockPermissions.Restored(changed, LockPermissions.Capture(before, TextSet), TextSet).ShouldBe(new Overwrite(
-            new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.AttachFiles), DiscordPermissions.None));
+            new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.AttachFiles),
+            DiscordPermissions.None));
     }
 
     /// <summary>An overwrite deleted by hand during the lock: the captured bits come back on a new one.</summary>
@@ -134,7 +149,7 @@ public sealed class LockPermissionsTests
         LockPermissions.ToBits(DiscordPermissions.None).ShouldBe(0L);
         LockPermissions.ToBits(new DiscordPermissions(DiscordPermission.SendMessages)).ShouldBe(1L << 11);
         LockPermissions.ToBits(TextSet).ShouldBe((1L << 11) | (1L << 12) | (1L << 6) | (1L << 38));
-        LockPermissions.ToBits(TextSet).ShouldBe(long.Parse(TextSet.ToString(), System.Globalization.CultureInfo.InvariantCulture));
+        LockPermissions.ToBits(TextSet).ShouldBe(long.Parse(TextSet.ToString(), CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -168,6 +183,7 @@ public sealed class BotLacksTests
 
     private static readonly DiscordPermissions _seeing =
         new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles, DiscordPermission.Connect);
+
     private static readonly DiscordPermissions _noConnect = TextSet | DiscordPermission.Speak;
 
     [Fact]
@@ -220,7 +236,8 @@ public sealed class BotLacksTests
     /// <summary>"…or parent channel (if applicable)": the bit in the category counts too.</summary>
     [Fact]
     public void ALockBitInTheCategory_IsEnough() =>
-        LockPermissions.BotLacks(_voiceTarget, _seeing, _noConnect, Some(new DiscordPermissions(DiscordPermission.Connect)),
+        LockPermissions.BotLacks(_voiceTarget, _seeing, _noConnect,
+            Some(new DiscordPermissions(DiscordPermission.Connect)),
             DiscordPermissions.None).ShouldBe(None);
 
     /// <summary>Discord's exception: a Manage Roles overwrite for the bot in the channel (which only a person can give it).</summary>
@@ -246,7 +263,8 @@ public sealed class BotLacksTests
 
         refusal.Message.ShouldBe($"I can't lock or unlock <#{VoiceId.Value}>: I need **Connect** there. "
                                  + "Fix: run `/Diagnostics Fix`.");
-        refusal.Refusal.ShouldBe(Some(new BotRefusal(Guild, Some(VoiceId), "Connect", $"lock or unlock <#{VoiceId.Value}>")));
+        refusal.Refusal.ShouldBe(Some(new BotRefusal(Guild, Some(VoiceId), "Connect",
+            $"lock or unlock <#{VoiceId.Value}>")));
     }
 
     [Fact]
@@ -404,7 +422,8 @@ public sealed class LockRequestTests
 
     [Fact]
     public void AReasonOver1000_IsRefused() =>
-        LockRequest.Validate(Slash("lock"), Input(reason: new string('a', 1001))).ShouldFail().ShouldBeOfType<Invalid>();
+        LockRequest.Validate(Slash("lock"), Input(reason: new string('a', 1001))).ShouldFail()
+            .ShouldBeOfType<Invalid>();
 
     [Fact]
     public void AnUnlock_TakesAnOptionalReason()
@@ -429,16 +448,19 @@ public sealed class LockWorkTests
     [InlineData("pending")]
     [InlineData("active")]
     public void ALockInForce_AtItsEnd_IsLifted(string state) =>
-        LockWork.Decide(AChannelLock(state == "pending" ? new ItemState.Pending() : new ItemState.Active(At), _end), _end)
+        LockWork.Decide(AChannelLock(state == "pending" ? new ItemState.Pending() : new ItemState.Active(At), _end),
+                _end)
             .ShouldBeOfType<LockWork.Lift>();
 
     [Fact]
     public void AnActiveLock_BeforeItsEnd_IsNothing() =>
-        LockWork.Decide(AChannelLock(new ItemState.Active(At), _end), At.AddMinutes(1)).ShouldBeOfType<LockWork.Nothing>();
+        LockWork.Decide(AChannelLock(new ItemState.Active(At), _end), At.AddMinutes(1))
+            .ShouldBeOfType<LockWork.Nothing>();
 
     [Fact]
     public void AnEndedLock_IsNothing() =>
-        LockWork.Decide(AChannelLock(new ItemState.Expired(_end), _end), _end.AddHours(1)).ShouldBeOfType<LockWork.Nothing>();
+        LockWork.Decide(AChannelLock(new ItemState.Expired(_end), _end), _end.AddHours(1))
+            .ShouldBeOfType<LockWork.Nothing>();
 }
 
 public sealed class UnlockCaseTests
@@ -561,13 +583,13 @@ public sealed class ThreadLockRulesTests
     /// <summary>Another bot is a member like any other.</summary>
     [Fact]
     public void ABot_IsNotSparedByBeingABot() =>
-        ThreadLockRules.Exempt(PosterOf(Target, bot: true), DiscordPermissions.None).ShouldBeFalse();
+        ThreadLockRules.Exempt(PosterOf(Target, true), DiscordPermissions.None).ShouldBeFalse();
 
     [Fact]
     public void TheAuthorTag_IsBounded()
     {
         ThreadLockRules.AuthorTag(new Poster.Webhook()).ShouldBe("webhook");
-        ThreadLockRules.AuthorTag(PosterOf(Target, bot: true)).ShouldBe("bot");
+        ThreadLockRules.AuthorTag(PosterOf(Target, true)).ShouldBe("bot");
         ThreadLockRules.AuthorTag(PosterOf(Target)).ShouldBe("member");
     }
 }
@@ -632,12 +654,6 @@ public sealed class BotDeletionsTests
 {
     private static readonly MessageId _message = new(900);
 
-    private sealed class Clock(DateTimeOffset start) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = start;
-        public override DateTimeOffset GetUtcNow() => this.Now;
-    }
-
     [Fact]
     public void AnExpectedDelete_IsTakenOnce()
     {
@@ -662,6 +678,12 @@ public sealed class BotDeletionsTests
 
     [Fact]
     public void AnUnknownMessage_IsNone() => new LiveBotDeletionIO(new Clock(At)).Take(_message).Run().ShouldBe(None);
+
+    private sealed class Clock(DateTimeOffset start) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = start;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 }
 
 public sealed class LockWordingTests
@@ -674,7 +696,8 @@ public sealed class LockWordingTests
     public void AQueuedLock_SaysWhy()
     {
         LockWording.Status(LockApplication.Queued.Of(FakeDiscord.MissingPermission(Guild, "Manage Roles")))
-            .ShouldBe(Some("Queued: I'm not allowed to change this channel's permissions. I'll keep trying until the lock ends."));
+            .ShouldBe(Some(
+                "Queued: I'm not allowed to change this channel's permissions. I'll keep trying until the lock ends."));
         LockWording.Status(LockApplication.Queued.Of(FakeDiscord.Outage()))
             .ShouldBe(Some("Queued: Discord didn't answer. I'll keep trying until the lock ends."));
         LockWording.Why(Error.New("boom")).ShouldBe("something went wrong");

@@ -15,7 +15,6 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -55,8 +54,11 @@ public sealed class CatchSpamTests
     private static MemberSnapshot Bot =>
         TheBot with { Permissions = new DiscordPermissions(DiscordPermission.ManageRoles) };
 
+    private GuildLogMessage TheLog => this._env.GuildLog.Sent.ShouldHaveSingleItem();
+
     private static SpamMessage Message(MemberSnapshot? author = null, bool owner = false) =>
-        new(Guild, GuildName, _channel, new Dictionary<ChannelId, ChannelId?> { [_channel] = _category, [_category] = null },
+        new(Guild, GuildName, _channel,
+            new Dictionary<ChannelId, ChannelId?> { [_channel] = _category, [_category] = null },
             new MessageFacts(_message, At, 4, 0, 0, false, 0, 0), author ?? Muted(false), owner);
 
     /// <summary>What the pipeline does with a scored message: score it, then catch it on a spam verdict.</summary>
@@ -68,14 +70,12 @@ public sealed class CatchSpamTests
             Effect.When(check is SpamCheck.Scored(SpamVerdict.Spam), CatchSpam<GrimoireRuntime>.Catch(spam))));
     }
 
-    private async Task Run(SpamMessage? message = null) => (await this.Attempt(message)).ShouldSucceed();
+    private async Task Run(SpamMessage? message = null) => (await Attempt(message)).ShouldSucceed();
 
     /// <summary>The recorded mute's length: its end time less its set time.</summary>
     private TimeSpan Length() =>
         (DateTimeOffset)Parameter(this._env, MuteSql.InsertPendingUnlessInForceName, "EndTime")!
         - (DateTimeOffset)Parameter(this._env, MuteSql.InsertPendingUnlessInForceName, "SetAt")!;
-
-    private GuildLogMessage TheLog => this._env.GuildLog.Sent.ShouldHaveSingleItem();
 
     private static string Description(GuildLogMessage log) => log.Message.Embeds.Single().Description!;
 
@@ -88,7 +88,7 @@ public sealed class CatchSpamTests
     [InlineData(DiscordPermission.SendMessages, true)]
     public async Task Staff_AreNotScored(DiscordPermission permission, bool owner)
     {
-        await this.Run(Message(Muted(false) with { Permissions = new DiscordPermissions(permission) }, owner));
+        await Run(Message(Muted(false) with { Permissions = new DiscordPermissions(permission) }, owner));
 
         this._env.Journal.Entries.ShouldNotContain(Score);
     }
@@ -98,7 +98,7 @@ public sealed class CatchSpamTests
     {
         this._env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(_category, SpamFilterOverrideOption.NeverFilter));
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldNotContain(Score);
     }
@@ -108,18 +108,18 @@ public sealed class CatchSpamTests
     {
         this._env.SpamTracker.Says(new SpamVerdict.Clean());
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldContain(Score);
         this._env.Journal.Entries.ShouldNotContain(entry => entry.StartsWith("db ", StringComparison.Ordinal)
-                                                           || entry.StartsWith("discord ", StringComparison.Ordinal));
+                                                            || entry.StartsWith("discord ", StringComparison.Ordinal));
     }
 
     /// <summary>/Mute's order, as the System, and the delete last, handed to the delete log first.</summary>
     [Fact]
     public async Task Spam_IsMutedLoggedAndDeleted_InThatOrder()
     {
-        await this.Run();
+        await Run();
 
         var entries = this._env.Journal.Entries.ToList();
         string[] order = [MutesSince, InsertSin, InsertMute, Grant, SendDm, Expect, DeleteMessage];
@@ -132,9 +132,9 @@ public sealed class CatchSpamTests
         Value(this._env.Database.Calls.Single(call => call.Name == SinSql.InsertName).Parameters!, "Actor")
             .ShouldBeNull("the System");
         Parameter(this._env, MuteSql.InsertPendingUnlessInForceName, "SetBy").ShouldBeNull("the System");
-        this.Length().ShouldBe(TimeSpan.FromMinutes(1));
+        Length().ShouldBe(TimeSpan.FromMinutes(1));
 
-        var embed = this.TheLog.Message.Embeds.Single();
+        var embed = TheLog.Message.Embeds.Single();
         embed.Author!.Name.ShouldBe("Mute");
         (Field(embed, "Length"), Field(embed, "Channel"), Field(embed, "Reason"), Field(embed, "Notified"))
             .ShouldBe(("1 Minute", $"<#{_channel.Value}>", "Auto mod: Spam detected.", "By DM"));
@@ -149,7 +149,7 @@ public sealed class CatchSpamTests
     [Fact]
     public async Task TheDm_NamesTheServer_AndTheLength()
     {
-        await this.Run();
+        await Run();
 
         this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.Single().Description
             .ShouldBe($"You have been muted in **{GuildName}** for 1 Minute by the spam filter: you sent too many "
@@ -161,11 +161,11 @@ public sealed class CatchSpamTests
     public async Task TheLength_DoublesForEachActiveMute_ButNotForAPardonedOne()
     {
         this._env.Database.Returns(SinSql.MutesSinceName, MuteRow(1, this._env.Clock.Now.AddHours(-2)),
-            MuteRow(2, this._env.Clock.Now.AddHours(-1)), MuteRow(3, this._env.Clock.Now.AddMinutes(-30), pardoned: true));
+            MuteRow(2, this._env.Clock.Now.AddHours(-1)), MuteRow(3, this._env.Clock.Now.AddMinutes(-30), true));
 
-        await this.Run();
+        await Run();
 
-        this.Length().ShouldBe(TimeSpan.FromMinutes(4));
+        Length().ShouldBe(TimeSpan.FromMinutes(4));
         Parameter(this._env, SinSql.MutesSinceName, "Since").ShouldBe(this._env.Clock.Now.AddDays(-1));
     }
 
@@ -174,9 +174,9 @@ public sealed class CatchSpamTests
     {
         this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
-        await this.Run();
+        await Run();
 
-        Field(this.TheLog.Message.Embeds.Single(), "Status").ShouldStartWith("Queued:");
+        Field(TheLog.Message.Embeds.Single(), "Status").ShouldStartWith("Queued:");
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
     }
 
@@ -185,7 +185,7 @@ public sealed class CatchSpamTests
     {
         this._env.Database.Fails(SinSql.InsertName, new Unavailable("down"));
 
-        (await this.Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldNotContain(Grant);
         this._env.Journal.Entries.ShouldNotContain(DeleteMessage);
@@ -200,12 +200,12 @@ public sealed class CatchSpamTests
         var inForce = AMute(active ? new ItemState.Active(At.AddHours(-1)) : new ItemState.Pending(), At.AddHours(3));
         this._env.Database.Returns(MuteSql.InForceName, Row(inForce));
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldNotContain(InsertSin);
         this._env.Journal.Entries.ShouldNotContain(Grant);
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
-        Description(this.TheLog).ShouldBe(active
+        Description(TheLog).ShouldBe(active
             ? $"Deleted spam from <@{Target.Value}> in <#{_channel.Value}>. They're already muted until "
               + $"<t:{At.AddHours(3).ToUnixTimeSeconds()}:f>, but the mute role doesn't stop them posting there. "
               + "Check the channel's permissions, or run `/Diagnostics Fix`."
@@ -224,11 +224,11 @@ public sealed class CatchSpamTests
             .Affects(MuteSql.InsertPendingUnlessInForceName, 0)
             .Returns(MuteSql.InForceName, _ => reads++ == 0 ? Seq<MuteSql.MuteRecord>() : Seq(Row(inForce)));
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldContain("rollback");
         this._env.Journal.Entries.ShouldNotContain(Grant);
-        Description(this.TheLog).ShouldContain("isn't in force yet");
+        Description(TheLog).ShouldContain("isn't in force yet");
     }
 
     /// <summary>Only the race's own failure is read again: an outage in the record still fails, mute in force or not.</summary>
@@ -242,7 +242,7 @@ public sealed class CatchSpamTests
                 ? Seq<MuteSql.MuteRecord>()
                 : Seq(Row(AMute(new ItemState.Pending(), At.AddHours(3)))));
 
-        (await this.Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
@@ -253,11 +253,11 @@ public sealed class CatchSpamTests
     {
         this._env.Settings.Has(Guild, new ModuleStates { Moderation = false, AntiSpam = true });
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldNotContain(MutesSince);
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
-        Description(this.TheLog).ShouldBe(
+        Description(TheLog).ShouldBe(
             $"Deleted spam from <@{Target.Value}> in <#{_channel.Value}>. Nobody was muted: the Moderation module is off.");
     }
 
@@ -266,10 +266,10 @@ public sealed class CatchSpamTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig());
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldNotContain(MutesSince);
-        Description(this.TheLog).ShouldEndWith("no mute role is set. Use `/Mutes Create` or `/Mutes Set`.");
+        Description(TheLog).ShouldEndWith("no mute role is set. Use `/Mutes Create` or `/Mutes Set`.");
     }
 
     /// <summary>A deleted role is a guild issue; nothing recorded, the spam still deleted.</summary>
@@ -278,7 +278,7 @@ public sealed class CatchSpamTests
     {
         this._env.Discord.Fails("Discord.GetRole", new NotFound("gone"));
 
-        await this.Run();
+        await Run();
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("spam.mute-role-missing");
         this._env.Journal.Entries.ShouldNotContain(InsertSin);
@@ -293,12 +293,12 @@ public sealed class CatchSpamTests
     {
         this._env.Discord.HasBot(hasManageRoles ? Bot with { TopRolePosition = 40 } : TheBot);
 
-        await this.Run();
+        await Run();
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("spam.cannot-mute");
         this._env.Journal.Entries.ShouldNotContain(InsertSin);
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
-        Description(this.TheLog).ShouldEndWith("Nobody was muted: I can't give the mute role.");
+        Description(TheLog).ShouldEndWith("Nobody was muted: I can't give the mute role.");
     }
 
     [Fact]
@@ -306,7 +306,7 @@ public sealed class CatchSpamTests
     {
         this._env.SpamTracker.Says(new SpamVerdict.Clean());
 
-        await this.Run();
+        await Run();
 
         this._env.Journal.Entries.ShouldNotContain("discord Discord.GetBotMember");
     }
@@ -330,10 +330,10 @@ public sealed class CatchSpamTests
     {
         this._env.Discord.Fails("Discord.DeleteMessage", FakeDiscord.MissingPermission(Guild, "Manage Messages"));
 
-        await this.Run();
+        await Run();
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe($"spam.cannot-delete:{_channel.Value}");
-        this.TheLog.Message.Embeds.Single().Author!.Name.ShouldBe("Mute");
+        TheLog.Message.Embeds.Single().Author!.Name.ShouldBe("Mute");
     }
 
     [Fact]
@@ -341,7 +341,7 @@ public sealed class CatchSpamTests
     {
         this._env.Discord.Fails("Discord.DeleteMessage", new Unavailable("down"));
 
-        (await this.Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Attempt()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldContain(Grant);
         this._env.GuildLog.Sent.ShouldHaveSingleItem();
@@ -351,7 +351,7 @@ public sealed class CatchSpamTests
     [Fact]
     public async Task TheDelete_IsExpectedAsSpam()
     {
-        await this.Run();
+        await Run();
 
         this._env.BotDeletions.Take(_message).Run().ShouldBe(Some(BotDeletionReason.Spam));
     }
@@ -362,7 +362,7 @@ public sealed class CatchSpamTests
     {
         this._env.GuildLog.Fails = new Unavailable("closed");
 
-        await this.Run();
+        await Run();
 
         this._env.Discord.Deleted.ShouldBe([(_channel, _message)]);
     }

@@ -52,12 +52,14 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     private async Task<Fin<Option<PluralKitMessage>>> GetAsync(ulong id)
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
-        return await this.PluralKit.GetMessage(new MessageId(id)).Map(Fin.Succ).Catch(error => Fin.Fail<Option<PluralKitMessage>>(error))
+        return await PluralKit.GetMessage(new MessageId(id)).Map(Fin.Succ)
+            .Catch(error => Fin.Fail<Option<PluralKitMessage>>(error))
             .As().RunAsync(linked.Env);
     }
 
     private static PluralKitProblem ProblemOf(Error error)
-        => PluralKitErrors.ProblemOf(error).Match(problem => problem, () => throw new ShouldAssertException($"no problem in {error}"));
+        => PluralKitErrors.ProblemOf(error).Match(problem => problem,
+            () => throw new ShouldAssertException($"no problem in {error}"));
 
     [Fact]
     public async Task AKnownMessage_IsRead_ByEitherId_UnderTheV2Path()
@@ -66,7 +68,8 @@ public sealed class LivePluralKitTests : IAsyncDisposable
 
         foreach (var id in new ulong[] { 100, 200 })
         {
-            var message = (await this.GetAsync(id)).ShouldSucceed().Match(found => found, () => throw new ShouldAssertException("None"));
+            var message = (await GetAsync(id)).ShouldSucceed()
+                .Match(found => found, () => throw new ShouldAssertException("None"));
             message.Id.ShouldBe("200");
             message.OriginalId.ShouldBe("100");
             message.PluralKitSystem!.Id.ShouldBe("abcde");
@@ -78,7 +81,7 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     [Fact]
     public async Task TheUserAgentAndToken_AreSent()
     {
-        await this.GetAsync(1);
+        await GetAsync(1);
 
         this._pluralKit.LastHeaders!.GetValues("User-Agent").ShouldBe(["Grimoire.Tests"]);
         this._pluralKit.LastHeaders.GetValues("Authorization").ShouldBe(["fake-token"]);
@@ -86,14 +89,14 @@ public sealed class LivePluralKitTests : IAsyncDisposable
 
     [Fact]
     public async Task AnUnknownMessage_IsNone()
-        => (await this.GetAsync(1)).ShouldSucceed().IsNone.ShouldBeTrue();
+        => (await GetAsync(1)).ShouldSucceed().IsNone.ShouldBeTrue();
 
     [Fact]
     public async Task ABare404_IsARefusal_NamingTheEndpoint()
     {
         this._pluralKit.FailWith(HttpStatusCode.NotFound);
 
-        var error = (await this.GetAsync(1)).ShouldFail();
+        var error = (await GetAsync(1)).ShouldFail();
 
         ProblemOf(error).ShouldBe(PluralKitProblem.Refused);
         PluralKitErrors.ExceptionOf(error).Match(e => e.Message, () => "").ShouldContain("pluralkitApiEndpoint");
@@ -107,7 +110,7 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     {
         this._pluralKit.FailWith(status, """{"message": "nope", "code": 0}""");
 
-        ProblemOf((await this.GetAsync(1)).ShouldFail()).ShouldBe(problem);
+        ProblemOf((await GetAsync(1)).ShouldFail()).ShouldBe(problem);
     }
 
     [Fact]
@@ -115,7 +118,7 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     {
         this._pluralKit.RateLimitWith(19);
 
-        var error = (await this.GetAsync(1)).ShouldFail();
+        var error = (await GetAsync(1)).ShouldFail();
 
         ProblemOf(error).ShouldBe(PluralKitProblem.RateLimited);
         PluralKitErrors.IsTransient(error).ShouldBeTrue();
@@ -127,7 +130,7 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     {
         this._pluralKit.FailWith(HttpStatusCode.OK, "<html>Service unavailable</html>");
 
-        ProblemOf((await this.GetAsync(1)).ShouldFail()).ShouldBe(PluralKitProblem.Unreadable);
+        ProblemOf((await GetAsync(1)).ShouldFail()).ShouldBe(PluralKitProblem.Unreadable);
     }
 
     [Fact]
@@ -135,7 +138,7 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     {
         this._pluralKit.Delay = PluralKitRetry.AttemptTimeout + TimeSpan.FromSeconds(1);
 
-        var error = (await this.GetAsync(1)).ShouldFail();
+        var error = (await GetAsync(1)).ShouldFail();
 
         ProblemOf(error).ShouldBe(PluralKitProblem.Outage);
         PluralKitErrors.IsTransient(error).ShouldBeTrue();
@@ -144,12 +147,12 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     [Fact]
     public async Task TheBucket_KeepsUnderTheLimit_AndAnswersEveryLookup()
     {
-        var results = await Task.WhenAll(Enumerable.Range(1, 20).Select(id => this.GetAsync((ulong)id)));
+        var results = await Task.WhenAll(Enumerable.Range(1, 20).Select(id => GetAsync((ulong)id)));
 
         results.ShouldAllBe(result => result.IsSucc);
         var limits = LivePluralKitIO.Limits;
         var mostInASecond = limits.TokenLimit
-                            + limits.TokensPerPeriod * (int)(TimeSpan.FromSeconds(1) / limits.ReplenishmentPeriod);
+                            + (limits.TokensPerPeriod * (int)(TimeSpan.FromSeconds(1) / limits.ReplenishmentPeriod));
         mostInASecond.ShouldBeLessThan(10);
         this._pluralKit.MostInOneSecond.ShouldBeLessThanOrEqualTo(mostInASecond);
     }
@@ -159,10 +162,10 @@ public sealed class LivePluralKitTests : IAsyncDisposable
     {
         var limits = LivePluralKitIO.Limits;
         var lookups = Enumerable.Range(1, limits.TokenLimit + limits.QueueLimit + 5)
-            .Select(id => this.GetAsync((ulong)id)).ToList();
+            .Select(id => GetAsync((ulong)id)).ToList();
 
         var started = DateTimeOffset.UtcNow;
-        var overflow = await this.GetAsync(999);
+        var overflow = await GetAsync(999);
 
         ProblemOf(overflow.ShouldFail()).ShouldBe(PluralKitProblem.QueueFull);
         (DateTimeOffset.UtcNow - started).ShouldBeLessThan(TimeSpan.FromSeconds(1));

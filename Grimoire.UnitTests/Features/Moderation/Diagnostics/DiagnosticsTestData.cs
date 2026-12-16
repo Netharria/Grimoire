@@ -7,7 +7,6 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
@@ -42,6 +41,9 @@ internal static class DiagnosticsTestData
         DiscordPermission.AddReactions, DiscordPermission.EmbedLinks, DiscordPermission.Connect,
         DiscordPermission.Speak);
 
+    /// <summary>The overwrite <c>/Mutes Create</c> puts on the mute role in a text channel.</summary>
+    public static OverwriteSnapshot MuteDeny => Role(MuteRole, deny: Speak);
+
     public static DiscordPermissions Only(params DiscordPermission[] permissions) => new(permissions);
 
     public static RoleSnapshot RoleOf(RoleId id, string name, int position, DiscordPermissions permissions,
@@ -55,20 +57,19 @@ internal static class DiagnosticsTestData
         RoleOf(ModeratorRole, "Moderator", 3, DiscordPermissions.None),
         RoleOf(MuteRole, "Muted", muteRolePosition, DiscordPermissions.None),
         RoleOf(AdminRole, "Admin", 8, Only(DiscordPermission.Administrator)),
-        RoleOf(BotRole, "Grimoire", 10, DiscordPermissions.None, bot: true)
+        RoleOf(BotRole, "Grimoire", 10, DiscordPermissions.None, true)
     ];
 
-    public static OverwriteSnapshot Role(RoleId id, DiscordPermissions? allow = null, DiscordPermissions? deny = null) =>
-        new(new OverwriteTarget.Role(id), new Overwrite(allow ?? DiscordPermissions.None, deny ?? DiscordPermissions.None));
+    public static OverwriteSnapshot
+        Role(RoleId id, DiscordPermissions? allow = null, DiscordPermissions? deny = null) =>
+        new(new OverwriteTarget.Role(id),
+            new Overwrite(allow ?? DiscordPermissions.None, deny ?? DiscordPermissions.None));
 
     public static OverwriteSnapshot Member(ulong id, DiscordPermissions allow, DiscordPermissions? deny = null) =>
         new(new OverwriteTarget.Member(new UserId(id)), new Overwrite(allow, deny ?? DiscordPermissions.None));
 
     public static OverwriteSnapshot BotMember(DiscordPermissions allow, DiscordPermissions? deny = null) =>
         Member(BotUser.Value, allow, deny);
-
-    /// <summary>The overwrite <c>/Mutes Create</c> puts on the mute role in a text channel.</summary>
-    public static OverwriteSnapshot MuteDeny => Role(MuteRole, deny: Speak);
 
     public static ChannelLayout Channel(DiscordChannelType type = DiscordChannelType.Text,
         params OverwriteSnapshot[] overwrites) =>

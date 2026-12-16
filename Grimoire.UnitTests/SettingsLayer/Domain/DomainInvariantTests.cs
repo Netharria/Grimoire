@@ -23,7 +23,8 @@ public sealed class DomainInvariantTests
     public void ModerationReason_WhitespaceInput_IsInvalidWithErrorCode()
     {
         var result = ModerationReason.Create("   ");
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Reason must be 1\u20131000 non-whitespace characters.");
+        result.ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Reason must be 1\u20131000 non-whitespace characters.");
     }
 
     [Fact]

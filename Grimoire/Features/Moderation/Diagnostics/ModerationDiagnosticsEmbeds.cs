@@ -9,8 +9,6 @@ using System.Text;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
-using Grimoire.Utilities;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Diagnostics;
@@ -35,11 +33,10 @@ public static class ModerationDiagnosticsEmbeds
             + result.Channels.Map(finding => DiagnosticsTelemetry.KindOf(finding.Kind)),
             Summary(result, style),
             ServerSection(result, style) + IssueSection(result, Affects.Mutes, style)
-            + IssueSection(result, Affects.Locks, style)
-            + PlanSection(result, plan, style) + BlockedSection(plan, style))
+                                         + IssueSection(result, Affects.Locks, style)
+                                         + PlanSection(result, plan, style) + BlockedSection(plan, style))
         {
-            FixChanges = Changes(result, plan),
-            Tags = ModerationDiagnostics.Tags(result)
+            FixChanges = Changes(result, plan), Tags = ModerationDiagnostics.Tags(result)
         };
     }
 
@@ -109,9 +106,10 @@ public static class ModerationDiagnosticsEmbeds
             return string.Empty;
 
         var text = new StringBuilder(DiagnosticsEmbeds.Heading("Permissions my role is missing"));
-        text.Append($"{style.Italic("Fix (by hand):")} give my role these permissions in Server Settings > Roles, which "
-                    + $"covers every channel; or give my role {style.Bold("Manage Permissions")} in each channel's "
-                    + "permissions.\n\n");
+        text.Append(
+            $"{style.Italic("Fix (by hand):")} give my role these permissions in Server Settings > Roles, which "
+            + $"covers every channel; or give my role {style.Bold("Manage Permissions")} in each channel's "
+            + "permissions.\n\n");
         foreach (var entry in missing)
         {
             text.Append($"{style.Bold(LockPermissions.NameOf(entry.Permission))} ({ChannelCount(entry.Channels)})\n\n");
@@ -368,14 +366,16 @@ public static class ModerationDiagnosticsEmbeds
             if (edits.IsEmpty)
                 continue;
 
-            text.Append($"{style.Bold(Purpose(purpose))} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n\n");
+            text.Append(
+                $"{style.Bold(Purpose(purpose))} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n\n");
             text.Append(MarkdownText.Table(edits.GroupBy(edit => edit.FixedAt)
                 .SelectMany(group => group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id))
                 .Select(channel => Named(channel, style)), 3)).Append('\n');
             var preventive = plan.Preventive(result);
             if (purpose is FixPurpose.MuteRoleDeny && preventive > 0)
-                text.Append($"In {preventive} of these, muted members already can't post; the deny keeps it that way if "
-                            + "permissions change later.\n\n");
+                text.Append(
+                    $"In {preventive} of these, muted members already can't post; the deny keeps it that way if "
+                    + "permissions change later.\n\n");
         }
 
         return text.ToString();

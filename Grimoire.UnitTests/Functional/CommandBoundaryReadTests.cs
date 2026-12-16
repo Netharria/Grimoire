@@ -58,7 +58,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task TheReadsValue_GoesToValidation_BeforeTheDefer()
     {
-        (await this.Run(this.Reads("acting"))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await Run(Reads("acting"))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._validatedWith.ShouldBe(Some("acting"));
         this._acted.ShouldBeTrue();
@@ -70,7 +70,7 @@ public sealed class CommandBoundaryReadTests
     {
         this._env.Settings.Has(_guild, new ModuleStates { Moderation = true });
 
-        await this.Run(this.Reads("acting"), Module.Moderation);
+        await Run(Reads("acting"), Module.Moderation);
 
         this._env.Journal.Entries.ShouldBe(["settings.read Modules", "read", "deferred", "replied"]);
     }
@@ -78,7 +78,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task AModuleThatIsOff_ReadsNothing()
     {
-        (await this.Run(this.Reads("acting"), Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await Run(Reads("acting"), Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         this._env.Journal.Entries.ShouldBe(["settings.read Modules", "refused"]);
         this._validatedWith.ShouldBe(None);
@@ -89,7 +89,7 @@ public sealed class CommandBoundaryReadTests
     {
         await this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash with { Kind = InvocationKind.Text },
             Eff<CommandRuntime, Privacy>.Pure(Privacy.Private),
-            _ => this.Reads("acting"),
+            _ => Reads("acting"),
             (_, _) => Success<Error, int>(1),
             _ => Eff<CommandRuntime, Reply>.Pure(_done)));
 
@@ -99,7 +99,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task AnOutage_IsTheGenericReplyAfterAnUrgentAlert_WithoutValidationOrADefer()
     {
-        var outcome = await this.Run(this.Reads(new Unavailable("Discord could not be reached.")));
+        var outcome = await Run(Reads(new Unavailable("Discord could not be reached.")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -115,7 +115,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task NotFound_IsARefusal_EphemeralOnSlash()
     {
-        var outcome = await this.Run(this.Reads(new NotFound("You're no longer in this server.")));
+        var outcome = await Run(Reads(new NotFound("You're no longer in this server.")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
@@ -127,7 +127,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task NotFound_IsAPublicRefusal_OnText()
     {
-        await this.Run(this.Reads(new NotFound("You're no longer in this server.")),
+        await Run(Reads(new NotFound("You're no longer in this server.")),
             invocation: Slash with { Kind = InvocationKind.Text });
 
         this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Delivery.ShouldBe(Delivery.Public);
@@ -136,7 +136,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task AThrowingRead_IsADefect()
     {
-        var outcome = await this.Run(Eff<CommandRuntime, Unit>.Pure(unit)
+        var outcome = await Run(Eff<CommandRuntime, Unit>.Pure(unit)
             .Map(string (_) => throw new NullReferenceException("no member")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
@@ -147,7 +147,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task ABuildOfTheReadThatThrows_IsADefect()
     {
-        var outcome = await this._env.Run(CommandBoundary<CommandRuntime>.Run<string, int>(Slash,
+        var outcome = await this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash,
             Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
             Eff<CommandRuntime, string> (_) => throw new InvalidOperationException("built badly"),
             (_, _) => Success<Error, int>(1),

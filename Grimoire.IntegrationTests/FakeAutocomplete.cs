@@ -45,39 +45,40 @@ public static class FakeAutocomplete
         if (!MarkFocused(optionsJson, focused))
             throw new ArgumentException($"No option named {focused} to focus.", nameof(focused));
 
-        bot.Gateway.Dispatch("INTERACTION_CREATE", new JsonObject
-        {
-            ["id"] = FakeUser.Snowflake(interaction.Id),
-            ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
-            ["type"] = AutocompleteInteractionType,
-            ["token"] = interaction.Token,
-            ["version"] = 1,
-            ["guild_id"] = FakeUser.Snowflake(guild.Id),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["channel"] = guild.ChannelJson(channel),
-            ["member"] = memberJson,
-            ["app_permissions"] = guild.BotPermissions.ToString(CultureInfo.InvariantCulture),
-            ["locale"] = "en-US",
-            ["guild_locale"] = "en-US",
-            ["entitlements"] = new JsonArray(),
-            ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
-            ["context"] = 0,
-            ["data"] = new JsonObject
+        bot.Gateway.Dispatch("INTERACTION_CREATE",
+            new JsonObject
             {
-                ["id"] = FakeUser.Snowflake(bot.Rest.GetCommandId(commandName)),
-                ["name"] = commandName.ToLowerInvariant(),
-                ["type"] = 1,
+                ["id"] = FakeUser.Snowflake(interaction.Id),
+                ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
+                ["type"] = AutocompleteInteractionType,
+                ["token"] = interaction.Token,
+                ["version"] = 1,
                 ["guild_id"] = FakeUser.Snowflake(guild.Id),
-                ["options"] = optionsJson,
-                ["resolved"] = new JsonObject
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["channel"] = guild.ChannelJson(channel),
+                ["member"] = memberJson,
+                ["app_permissions"] = guild.BotPermissions.ToString(CultureInfo.InvariantCulture),
+                ["locale"] = "en-US",
+                ["guild_locale"] = "en-US",
+                ["entitlements"] = new JsonArray(),
+                ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
+                ["context"] = 0,
+                ["data"] = new JsonObject
                 {
-                    ["users"] = new JsonObject(),
-                    ["members"] = new JsonObject(),
-                    ["channels"] = new JsonObject(),
-                    ["roles"] = new JsonObject()
+                    ["id"] = FakeUser.Snowflake(bot.Rest.GetCommandId(commandName)),
+                    ["name"] = commandName.ToLowerInvariant(),
+                    ["type"] = 1,
+                    ["guild_id"] = FakeUser.Snowflake(guild.Id),
+                    ["options"] = optionsJson,
+                    ["resolved"] = new JsonObject
+                    {
+                        ["users"] = new JsonObject(),
+                        ["members"] = new JsonObject(),
+                        ["channels"] = new JsonObject(),
+                        ["roles"] = new JsonObject()
+                    }
                 }
-            }
-        });
+            });
 
         return interaction;
     }
@@ -111,7 +112,6 @@ public static class FakeAutocomplete
     private static bool MarkFocused(JsonArray options, string focused)
     {
         foreach (var option in options.OfType<JsonObject>())
-        {
             if (option["options"] is JsonArray nested)
             {
                 if (MarkFocused(nested, focused))
@@ -122,7 +122,6 @@ public static class FakeAutocomplete
                 option["focused"] = true;
                 return true;
             }
-        }
 
         return false;
     }

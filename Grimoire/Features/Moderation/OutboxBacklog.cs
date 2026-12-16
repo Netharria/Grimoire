@@ -8,6 +8,7 @@
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation;
+
 /// <summary>
 ///     The outbox backlog the <c>grimoire.outbox.due</c> gauge reports: how many due items the last tick of each outbox
 ///     found, by phase. A value stuck at the tick's limit means the worker is behind.

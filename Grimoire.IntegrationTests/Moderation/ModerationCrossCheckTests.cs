@@ -18,31 +18,32 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection(TestCollections.Moderation)]
 public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private readonly GrimoireCoreFactory _database = database;
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
         await this._database.ResetDatabase();
         this._bot = await StartBotAsync(this._database);
-        await this.ConfigureAsync();
+        await ConfigureAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    private static Task<GrimoireTestBot> StartBotAsync(GrimoireCoreFactory database, Action<FakeGuild>? configureGuild = null)
+    private static Task<GrimoireTestBot> StartBotAsync(GrimoireCoreFactory database,
+        Action<FakeGuild>? configureGuild = null)
         => GrimoireTestBot.StartAsync(database, configureGuild);
 
     private async Task ConfigureAsync()
     {
         await this._bot.ConfigureModerationAsync();
         var muteRole = this._bot.Rest.CreateRole("Muted");
-        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(muteRole))).ShouldBeSetOrUnchanged();
+        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(muteRole)))
+            .ShouldBeSetOrUnchanged();
     }
 
     /// <summary>One sin per action, each with its own id and type, and each id shown in its reply.</summary>
@@ -51,31 +52,36 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     {
         var replies = new[]
         {
-            await this._bot.RunSlashCommandAndWaitAsync("warn", this.Guild.Admin, SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "x")),
-            await this.MuteAsync(),
-            await this._bot.RunSlashCommandAndWaitAsync("kick", this.Guild.Admin, SlashOption.User("member", this.Guild.User1)),
-            await this._bot.RunSlashCommandAndWaitAsync("ban", this.Guild.Admin, SlashOption.User("user", this.Guild.User1))
+            await this._bot.RunSlashCommandAndWaitAsync("warn", Guild.Admin, SlashOption.User("user", Guild.User1),
+                SlashOption.String("reason", "x")),
+            await MuteAsync(),
+            await this._bot.RunSlashCommandAndWaitAsync("kick", Guild.Admin,
+                SlashOption.User("member", Guild.User1)),
+            await this._bot.RunSlashCommandAndWaitAsync("ban", Guild.Admin, SlashOption.User("user", Guild.User1))
         };
 
         await using var dbContext = this._database.CreateDbContext();
         var sins = await dbContext.Sins.OrderBy(sin => sin.SinOn).ToListAsync(TestContext.Current.CancellationToken);
         sins.Select(sin => sin.SinType).ShouldBe([SinType.Warn, SinType.Mute, SinType.Kick, SinType.Ban]);
         sins.Select(sin => sin.Id).Distinct().Count().ShouldBe(4);
-        replies.Select(reply => SinIdField(reply)).ShouldBe(sins.Select(sin => $"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**"));
+        replies.Select(reply => SinIdField(reply))
+            .ShouldBe(sins.Select(sin => $"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**"));
     }
 
     /// <summary>With the mod log off, every action still works and nothing is posted or logged as an error.</summary>
     [Fact]
     public async Task WithTheModLogOff_ActionsStillWork_AndNothingIsPosted()
     {
-        (await this.Settings.SetLogChannelSetting(GuildLogType.Moderation, this.GuildId, new ModeratorId(this.Guild.Owner.Id), null, TestContext.Current.CancellationToken))
+        (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, new ModeratorId(Guild.Owner.Id), null,
+                TestContext.Current.CancellationToken))
             .ShouldBeSetOrUnchanged();
 
-        await this._bot.RunSlashCommandAndWaitAsync("warn", this.Guild.Admin, SlashOption.User("user", this.Guild.User1), SlashOption.String("reason", "x"));
-        await this.MuteAsync();
-        await this._bot.RunSlashCommandAndWaitAsync("kick", this.Guild.Admin, SlashOption.User("member", this.Guild.User1));
-        await this._bot.RunSlashCommandAndWaitAsync("ban", this.Guild.Admin, SlashOption.User("user", this.Guild.User1));
-        (await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "lock", this.Guild.Admin,
+        await this._bot.RunSlashCommandAndWaitAsync("warn", Guild.Admin, SlashOption.User("user", Guild.User1),
+            SlashOption.String("reason", "x"));
+        await MuteAsync();
+        await this._bot.RunSlashCommandAndWaitAsync("kick", Guild.Admin, SlashOption.User("member", Guild.User1));
+        await this._bot.RunSlashCommandAndWaitAsync("ban", Guild.Admin, SlashOption.User("user", Guild.User1));
+        (await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "lock", Guild.Admin,
                 SlashOption.String("duration", "2m")))
             .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Lock");
 
@@ -91,24 +97,29 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     {
         await this._bot.DisposeAsync();
         this._bot = await StartBotAsync(this._database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission | FakeGuild.KickMembersPermission);
-        await this.ConfigureAsync();
-        (await this.Settings.SetLogChannelSetting(GuildLogType.Moderation, this.GuildId, new ModeratorId(this.Guild.Owner.Id), new ChannelId(this.Guild.Private.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission |
+            FakeGuild.KickMembersPermission);
+        await ConfigureAsync();
+        (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, new ModeratorId(Guild.Owner.Id),
+            new ChannelId(Guild.Private.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("kick", this.Guild.Admin, SlashOption.User("member", this.Guild.User1));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("kick", Guild.Admin,
+            SlashOption.User("member", Guild.User1));
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Kick");
-        this._bot.Rest.Kicked.ShouldContain(this.Guild.User1.Id);
+        this._bot.Rest.Kicked.ShouldContain(Guild.User1.Id);
         var failure = await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(this._bot.Logs.Errors.FirstOrDefault(error => error.Contains("guild log", StringComparison.OrdinalIgnoreCase))),
+            () => Task.FromResult(this._bot.Logs.Errors.FirstOrDefault(error =>
+                error.Contains("guild log", StringComparison.OrdinalIgnoreCase))),
             error => error is not null);
         failure.ShouldNotBeNull("GuildLogPublisher logs the refused post");
     }
 
     private Task<FakeReply> MuteAsync()
-        => this._bot.RunSlashCommandAndWaitAsync("mute", this.Guild.Admin, SlashOption.User("user", this.Guild.User1),
+        => this._bot.RunSlashCommandAndWaitAsync("mute", Guild.Admin, SlashOption.User("user", Guild.User1),
             SlashOption.String("duration", "5m"));
 
     private static string SinIdField(FakeReply reply)
-        => reply.Embed!["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Sin Id")!["value"]!.GetValue<string>();
+        => reply.Embed!["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Sin Id")!["value"]!
+            .GetValue<string>();
 }

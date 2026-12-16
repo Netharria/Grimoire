@@ -4,9 +4,11 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Structs;
+using Grimoire.UnitTests.Features.Moderation.Ban;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
@@ -16,7 +18,9 @@ namespace Grimoire.UnitTests.Features.Moderation;
 public sealed class ModerationEmbedsTests
 {
     private static readonly ModerationReason _spam = ModerationReason.Create("spam").ShouldSucceed();
-    private static readonly ModerationActor _byModerator = new ModerationActor.Moderator(new ModeratorId(Moderator.Value));
+
+    private static readonly ModerationActor _byModerator =
+        new ModerationActor.Moderator(new ModeratorId(Moderator.Value));
 
     [Fact]
     public void TheActionEmbed_HasItsPartsInOrder()
@@ -120,7 +124,7 @@ public sealed class ModerationEmbedsTests
     [Fact]
     public void TheBanLog_IsTitledBanned_ForEveryAttribution()
     {
-        var pending = Ban.BanAddedTestClaims.Pending();
+        var pending = BanAddedTestClaims.Pending();
         BanAttribution[] attributions =
         [
             new BanAttribution.ByCommand(pending),

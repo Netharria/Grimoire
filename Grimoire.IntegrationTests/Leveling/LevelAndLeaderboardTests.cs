@@ -25,13 +25,13 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.RefreshLeaderboardAsync();
+        await RefreshLeaderboardAsync();
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.SetModuleAsync(Module.Leveling, true);
     }
@@ -40,13 +40,13 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     {
         await this._bot.DisposeAsync();
         await database.ResetDatabase();
-        await this.RefreshLeaderboardAsync();
+        await RefreshLeaderboardAsync();
     }
 
     [Fact]
     public async Task Level_WithNoXp_ShowsLevelOne()
     {
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
         embed["title"]!.GetValue<string>().ShouldStartWith("Level and EXP for ");
         Field(embed, "XP").ShouldBe("0");
@@ -59,9 +59,9 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Level_ShowsTheMembersXpAndProgress()
     {
-        await this.SeedXpAsync((this.Guild.User1, 20));
+        await SeedXpAsync((Guild.User1, 20));
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
         Field(embed, "XP").ShouldBe("20");
         Field(embed, "Level").ShouldBe("2");
@@ -71,10 +71,10 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Level_ForAnotherUser_ShowsTheirXp()
     {
-        await this.SeedXpAsync((this.Guild.Moderator, 7));
+        await SeedXpAsync((Guild.Moderator, 7));
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1,
-            SlashOption.User("user", this.Guild.Moderator))).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1,
+            SlashOption.User("user", Guild.Moderator))).Embed!;
 
         Field(embed, "XP").ShouldBe("7");
     }
@@ -87,14 +87,15 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [InlineData("member", false, true)]
     [InlineData("moderator", false, false)]
     [InlineData("member", true, false)]
-    public async Task Level_IsEphemeral_UnlessAModeratorOrInTheUserCommandChannel(string who, bool inCommandChannel, bool ephemeral)
+    public async Task Level_IsEphemeral_UnlessAModeratorOrInTheUserCommandChannel(string who, bool inCommandChannel,
+        bool ephemeral)
     {
         if (inCommandChannel)
-            (await this.Settings.SetUserCommandChannelSetting(this.GuildId, new ModeratorId(this.Guild.Owner.Id),
-                new ChannelId(this.Guild.General.Id), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+            (await Settings.SetUserCommandChannelSetting(GuildId, new ModeratorId(Guild.Owner.Id),
+                new ChannelId(Guild.General.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(this.Guild.General, "level",
-            who == "moderator" ? this.Guild.Moderator : this.Guild.User1);
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "level",
+            who == "moderator" ? Guild.Moderator : Guild.User1);
 
         reply.IsEphemeral.ShouldBe(ephemeral);
     }
@@ -103,24 +104,24 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Level_ShowsTheNextRewardAndItsLevel()
     {
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 4);
+        await AddRewardAsync(Guild.KickerRoleId, 4);
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
-        Field(embed, "Next Reward").ShouldBe($"<@&{this.Guild.KickerRoleId}>\n at level 4");
+        Field(embed, "Next Reward").ShouldBe($"<@&{Guild.KickerRoleId}>\n at level 4");
     }
 
     /// <summary>With several rewards ahead, the nearest one is shown.</summary>
     [Fact]
     public async Task Level_ShowsTheNearestReward()
     {
-        await this.AddRewardAsync(this.Guild.BannerRoleId, 9);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 4);
-        await this.AddRewardAsync(this.Guild.ManagerRoleId, 6);
+        await AddRewardAsync(Guild.BannerRoleId, 9);
+        await AddRewardAsync(Guild.KickerRoleId, 4);
+        await AddRewardAsync(Guild.ManagerRoleId, 6);
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
-        Field(embed, "Next Reward").ShouldStartWith($"<@&{this.Guild.KickerRoleId}>");
+        Field(embed, "Next Reward").ShouldStartWith($"<@&{Guild.KickerRoleId}>");
     }
 
     [Theory]
@@ -130,7 +131,7 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     {
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        (await this._bot.RunSlashCommandAndWaitAsync(command, this.Guild.User1, command == "leaderboard"
+        (await this._bot.RunSlashCommandAndWaitAsync(command, Guild.User1, command == "leaderboard"
                 ? [SlashOption.Enum("option", LeaderboardOption.Top)]
                 : []))
             .Description.ShouldBe("This module is disabled in this server.");
@@ -139,15 +140,15 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Leaderboard_Top_RanksMembersByXp()
     {
-        await this.SeedXpAsync((this.Guild.User1, 10), (this.Guild.Moderator, 30), (this.Guild.Admin, 20), (this.Guild.User1, 5));
+        await SeedXpAsync((Guild.User1, 10), (Guild.Moderator, 30), (Guild.Admin, 20), (Guild.User1, 5));
 
-        var reply = await this.LeaderboardAsync(LeaderboardOption.Top);
+        var reply = await LeaderboardAsync(LeaderboardOption.Top);
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("LeaderBoard");
         reply.Description.ShouldBe(string.Join('\n',
-            $"**1** {this.Guild.Moderator.Mention} **XP:** 30",
-            $"**2** {this.Guild.Admin.Mention} **XP:** 20",
-            $"**3** {this.Guild.User1.Mention} **XP:** 15"));
+            $"**1** {Guild.Moderator.Mention} **XP:** 30",
+            $"**2** {Guild.Admin.Mention} **XP:** 20",
+            $"**3** {Guild.User1.Mention} **XP:** 15"));
         reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 3");
     }
 
@@ -155,14 +156,15 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Leaderboard_User_ShowsTheMembersNeighbourhood()
     {
-        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}")).ToArray();
-        await this.SeedXpAsync([.. others.Select((user, i) => (user, 1000 - i * 10)), (this.Guild.User1, 905)]);
+        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}"))
+            .ToArray();
+        await SeedXpAsync([.. others.Select((user, i) => (user, 1000 - (i * 10))), (Guild.User1, 905)]);
 
-        var lines = (await this.LeaderboardAsync(LeaderboardOption.User, this.Guild.User1)).Description!.Split('\n');
+        var lines = (await LeaderboardAsync(LeaderboardOption.User, Guild.User1)).Description!.Split('\n');
 
         lines.Length.ShouldBe(15);
         lines[0].ShouldStartWith("**6** ");
-        lines[5].ShouldBe($"**11** {this.Guild.User1.Mention} **XP:** 905");
+        lines[5].ShouldBe($"**11** {Guild.User1.Mention} **XP:** 905");
         lines[^1].ShouldStartWith("**20** ");
     }
 
@@ -170,60 +172,62 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Leaderboard_User_NearTheBottom_StillShowsFifteen()
     {
-        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}")).ToArray();
-        await this.SeedXpAsync([.. others.Select((user, i) => (user, 1000 - i * 10)), (this.Guild.User1, 1)]);
+        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}"))
+            .ToArray();
+        await SeedXpAsync([.. others.Select((user, i) => (user, 1000 - (i * 10))), (Guild.User1, 1)]);
 
-        var lines = (await this.LeaderboardAsync(LeaderboardOption.User, this.Guild.User1)).Description!.Split('\n');
+        var lines = (await LeaderboardAsync(LeaderboardOption.User, Guild.User1)).Description!.Split('\n');
 
         lines.Length.ShouldBe(15);
         lines[0].ShouldStartWith("**7** ");
-        lines[^1].ShouldBe($"**21** {this.Guild.User1.Mention} **XP:** 1");
+        lines[^1].ShouldBe($"**21** {Guild.User1.Mention} **XP:** 1");
     }
 
     [Fact]
     public async Task Leaderboard_Me_WithNoXp_SaysNotFound()
-        => (await this.LeaderboardAsync(LeaderboardOption.Me)).Description.ShouldBe("User not found on the leaderboard");
+        => (await LeaderboardAsync(LeaderboardOption.Me)).Description.ShouldBe("User not found on the leaderboard");
 
     [Fact]
     public async Task Leaderboard_UserOptionWithoutAUser_IsRejected()
-        => (await this.LeaderboardAsync(LeaderboardOption.User)).Description
+        => (await LeaderboardAsync(LeaderboardOption.User)).Description
             .ShouldBe("You must specify a user when selecting the 'User' option.");
 
     /// <summary>New XP shows on the leaderboard only after the refresh task runs.</summary>
     [Fact]
     public async Task Leaderboard_PicksUpNewXp_AfterTheRefreshTask()
     {
-        await this.SeedXpAsync((this.Guild.User1, 10));
-        await this.SeedXpAsync(false, (this.Guild.Moderator, 50));
+        await SeedXpAsync((Guild.User1, 10));
+        await SeedXpAsync(false, (Guild.Moderator, 50));
 
-        (await this.LeaderboardAsync(LeaderboardOption.Top)).Description.ShouldBe($"**1** {this.Guild.User1.Mention} **XP:** 10");
+        (await LeaderboardAsync(LeaderboardOption.Top)).Description.ShouldBe($"**1** {Guild.User1.Mention} **XP:** 10");
 
         await this._bot.RunBackgroundTickAsync<LeaderboardRefreshBackgroundTask>();
 
-        (await this.LeaderboardAsync(LeaderboardOption.Top)).Description!.Split('\n')[0]
-            .ShouldBe($"**1** {this.Guild.Moderator.Mention} **XP:** 50");
+        (await LeaderboardAsync(LeaderboardOption.Top)).Description!.Split('\n')[0]
+            .ShouldBe($"**1** {Guild.Moderator.Mention} **XP:** 50");
     }
 
     private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null)
-        => this._bot.RunSlashCommandAndWaitAsync("leaderboard", this.Guild.User1,
+        => this._bot.RunSlashCommandAndWaitAsync("leaderboard", Guild.User1,
         [
             SlashOption.Enum("option", option),
             .. user is null ? Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
         ]);
 
-    private Task SeedXpAsync(params (FakeUser User, int Xp)[] entries) => this.SeedXpAsync(true, entries);
+    private Task SeedXpAsync(params (FakeUser User, int Xp)[] entries) => SeedXpAsync(true, entries);
 
     private async Task SeedXpAsync(bool refresh, params (FakeUser User, int Xp)[] entries)
     {
         await using (var seed = database.CreateDbContext())
         {
-            seed.XpHistory.AddRange(entries.Select(entry => EarnedXp.Create(PositiveXpAmount.Create(entry.Xp).ShouldSucceed(),
-                new UserId(entry.User.Id), this.GuildId, DateTimeOffset.UtcNow.AddMinutes(-10))));
+            seed.XpHistory.AddRange(entries.Select(entry => EarnedXp.Create(
+                PositiveXpAmount.Create(entry.Xp).ShouldSucceed(),
+                new UserId(entry.User.Id), GuildId, DateTimeOffset.UtcNow.AddMinutes(-10))));
             await seed.SaveChangesAsync(Token);
         }
 
         if (refresh)
-            await this.RefreshLeaderboardAsync();
+            await RefreshLeaderboardAsync();
     }
 
     private async Task RefreshLeaderboardAsync()
@@ -233,8 +237,10 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
     }
 
     private async Task AddRewardAsync(ulong roleId, int level)
-        => (await this.Settings.SetRewardAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
+        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
+            new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

@@ -22,7 +22,7 @@ public sealed record LevelingSettingEntry(
     public int GetLevelFromXp(long xp)
     {
         long high = 1;
-        while (!this.IsAbove(high, xp))
+        while (!IsAbove(high, xp))
         {
             if (high >= int.MaxValue)
                 return int.MaxValue;
@@ -32,8 +32,8 @@ public sealed record LevelingSettingEntry(
         long low = 0;
         while (low < high)
         {
-            var middle = low + (high - low) / 2;
-            if (this.IsAbove(middle, xp))
+            var middle = low + ((high - low) / 2);
+            if (IsAbove(middle, xp))
                 high = middle;
             else
                 low = middle + 1;
@@ -47,7 +47,7 @@ public sealed record LevelingSettingEntry(
     ///     at the extremes the threshold doesn't fit in a long.
     /// </summary>
     private bool IsAbove(long step, long xp)
-        => Base.Value + (Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step > xp;
+        => Base.Value + ((Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step) > xp;
 
     public long GetXpNeededForLevel(int level, int levelModifier = 0)
     {

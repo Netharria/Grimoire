@@ -47,7 +47,7 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
     /// </summary>
     [Pure]
     public Reply Logged(GuildId guild, GuildLogType type, DateTimeOffset at) =>
-        this with { Log = GuildLogMessage.Embed(guild, type, at, this.Embed) };
+        this with { Log = GuildLogMessage.Embed(guild, type, at, Embed) };
 
     /// <summary>Posts a log that differs from the reply.</summary>
     [Pure]

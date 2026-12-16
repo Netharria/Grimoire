@@ -30,42 +30,39 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
     private const int DispatchOpCode = 0;
 
     private readonly ConcurrentQueue<JsonObject> _sentByBot = new();
+
+    private int _connects;
     private Channel<TransportFrame> _inbound = Channel.CreateUnbounded<TransportFrame>();
     private int _sequence;
 
     /// <summary>Every payload the bot wrote to the gateway (identify, heartbeats, presence updates).</summary>
     public IReadOnlyCollection<JsonObject> SentByBot => this._sentByBot;
 
-    public void Initialize(string loggerName, IPayloadDecompressor decompressor)
-    {
-    }
-
     /// <summary>While set, a reconnecting bot gets no hello, so it stays disconnected until this is cleared.</summary>
     public bool HoldReconnects { get; set; }
 
     public int Connects => Volatile.Read(ref this._connects);
 
-    private int _connects;
+    public void Initialize(string loggerName, IPayloadDecompressor decompressor)
+    {
+    }
 
     public ValueTask ConnectAsync(string url)
     {
         Volatile.Write(ref this._inbound, Channel.CreateUnbounded<TransportFrame>());
-        if (Interlocked.Increment(ref this._connects) == 1 || !this.HoldReconnects)
-            this.Enqueue(new JsonObject { ["op"] = HelloOpCode, ["d"] = new JsonObject { ["heartbeat_interval"] = 41_250 } });
+        if (Interlocked.Increment(ref this._connects) == 1 || !HoldReconnects)
+            Enqueue(new JsonObject
+            {
+                ["op"] = HelloOpCode, ["d"] = new JsonObject { ["heartbeat_interval"] = 41_250 }
+            });
         return ValueTask.CompletedTask;
     }
-
-    /// <summary>Discord asks the bot to reconnect (op 7). The bot resumes its session.</summary>
-    public void RequestReconnect() => this.Enqueue(new JsonObject { ["op"] = 7, ["d"] = null });
-
-    /// <summary>Discord closes the websocket with a close code, as on a network drop or server restart.</summary>
-    public void CloseFromServer(int closeCode)
-        => Volatile.Read(ref this._inbound).Writer.TryWrite(new TransportFrame(closeCode, WebSocketMessageType.Close));
 
     public async ValueTask<TransportFrame> ReadAsync()
         => await Volatile.Read(ref this._inbound).Reader.ReadAsync();
 
-    public ValueTask WriteAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType = WebSocketMessageType.Text)
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> payload,
+        WebSocketMessageType messageType = WebSocketMessageType.Text)
     {
         if (JsonNode.Parse(Encoding.UTF8.GetString(payload.Span)) is not JsonObject sent)
             return ValueTask.CompletedTask;
@@ -77,17 +74,18 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
             case IdentifyOpCode:
                 var ready = guild.ReadyPayload();
                 if (secondGuild is not null)
-                    ready["guilds"]!.AsArray().Add(new JsonObject { ["id"] = secondGuild.Id.ToString(), ["unavailable"] = true });
-                this.Dispatch("READY", ready);
-                this.Dispatch("GUILD_CREATE", guild.GuildCreatePayload());
+                    ready["guilds"]!.AsArray()
+                        .Add(new JsonObject { ["id"] = secondGuild.Id.ToString(), ["unavailable"] = true });
+                Dispatch("READY", ready);
+                Dispatch("GUILD_CREATE", guild.GuildCreatePayload());
                 if (secondGuild is not null)
-                    this.Dispatch("GUILD_CREATE", secondGuild.GuildCreatePayload());
+                    Dispatch("GUILD_CREATE", secondGuild.GuildCreatePayload());
                 break;
             case ResumeOpCode:
-                this.Dispatch("RESUMED", new JsonObject());
+                Dispatch("RESUMED", new JsonObject());
                 break;
             case HeartbeatOpCode:
-                this.Enqueue(new JsonObject { ["op"] = HeartbeatAckOpCode });
+                Enqueue(new JsonObject { ["op"] = HeartbeatAckOpCode });
                 break;
         }
 
@@ -100,9 +98,18 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
         return ValueTask.CompletedTask;
     }
 
+    public void Dispose() => Volatile.Read(ref this._inbound).Writer.TryComplete();
+
+    /// <summary>Discord asks the bot to reconnect (op 7). The bot resumes its session.</summary>
+    public void RequestReconnect() => Enqueue(new JsonObject { ["op"] = 7, ["d"] = null });
+
+    /// <summary>Discord closes the websocket with a close code, as on a network drop or server restart.</summary>
+    public void CloseFromServer(int closeCode)
+        => Volatile.Read(ref this._inbound).Writer.TryWrite(new TransportFrame(closeCode, WebSocketMessageType.Close));
+
     /// <summary>Sends a dispatch event (op 0), such as <c>INTERACTION_CREATE</c> or <c>MESSAGE_CREATE</c>, to the bot.</summary>
     public void Dispatch(string eventName, JsonNode data)
-        => this.Enqueue(new JsonObject
+        => Enqueue(new JsonObject
         {
             ["op"] = DispatchOpCode,
             ["t"] = eventName,
@@ -113,6 +120,4 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
     private void Enqueue(JsonObject frame)
         => Volatile.Read(ref this._inbound).Writer.TryWrite(
             new TransportFrame(Encoding.UTF8.GetBytes(frame.ToJsonString()), WebSocketMessageType.Text));
-
-    public void Dispose() => Volatile.Read(ref this._inbound).Writer.TryComplete();
 }

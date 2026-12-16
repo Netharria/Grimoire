@@ -25,7 +25,8 @@ public sealed record RecordedIssue(
 {
     [Pure]
     public static RecordedIssue From(RecordedIssueRow row) =>
-        new(new GuildId(unchecked((ulong)row.GuildId)), row.Code, row.Summary, row.SuggestedFix, IssueCheckJson.Parse(row.Check), row.FirstSeen,
+        new(new GuildId(unchecked((ulong)row.GuildId)), row.Code, row.Summary, row.SuggestedFix,
+            IssueCheckJson.Parse(row.Check), row.FirstSeen,
             row.LastSeen, row.Count);
 }
 

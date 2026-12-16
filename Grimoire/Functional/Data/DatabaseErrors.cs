@@ -20,6 +20,8 @@ internal static class DatabaseErrors
 {
     public const string UnavailableMessage = "The database is unavailable.";
 
+    private static readonly FrozenDictionary<string, string> _conditionNames = BuildConditionNames();
+
     /// <summary>
     ///     Cancellation by the run's own token is <c>Errors.Cancelled</c>. An outage is <see cref="Unavailable" />,
     ///     marked transient when retrying a read could help. Anything else is a defect. Both keep a
@@ -76,15 +78,15 @@ internal static class DatabaseErrors
                 .Append($"\n  Object: schema {Quoted(postgres.SchemaName)}, table {Quoted(postgres.TableName)}, "
                         + $"column {Quoted(postgres.ColumnName)}, constraint {Quoted(postgres.ConstraintName)}, "
                         + $"type {Quoted(postgres.DataTypeName)}");
-            details.Append($"  Hint: {Plain(postgres.Hint)} · Position: {(postgres.Position > 0 ? postgres.Position : "—")}"
-                           + $" · Where: {Plain(postgres.Where)} · Routine: {Plain(postgres.Routine)}\n");
+            details.Append(
+                $"  Hint: {Plain(postgres.Hint)} · Position: {(postgres.Position > 0 ? postgres.Position : "—")}"
+                + $" · Where: {Plain(postgres.Where)} · Routine: {Plain(postgres.Routine)}\n");
         }
         else
-        {
             summary.Append($"\n  {exception.GetType().Name} talking to {server}: {Messages(exception)}");
-        }
 
-        details.Append($"  Parameters: {(sql.ParameterNames.IsEmpty ? "—" : string.Join(", ", sql.ParameterNames.Map(name => "@" + name)))}");
+        details.Append(
+            $"  Parameters: {(sql.ParameterNames.IsEmpty ? "—" : string.Join(", ", sql.ParameterNames.Map(name => "@" + name)))}");
         var postgresError = exception as PostgresException;
         return new DatabaseException(summary.ToString(), details.ToString(), transient, exception)
         {
@@ -110,8 +112,6 @@ internal static class DatabaseErrors
     /// <summary>"unique_violation" for 23505, from Npgsql's own list of codes.</summary>
     internal static string ConditionName(string sqlState) =>
         _conditionNames.TryGetValue(sqlState, out var name) ? name : "unknown_condition";
-
-    private static readonly FrozenDictionary<string, string> _conditionNames = BuildConditionNames();
 
     /// <summary>Npgsql's <see cref="PostgresErrorCodes" /> constants, by code. Each code has one name in practice.</summary>
     internal static FrozenDictionary<string, string> BuildConditionNames() =>
@@ -145,8 +145,8 @@ public sealed class DatabaseException : Exception
     internal DatabaseException(string summary, string details, bool isTransient, Exception inner)
         : base(summary, inner)
     {
-        this.Details = details;
-        this.IsTransient = isTransient;
+        Details = details;
+        IsTransient = isTransient;
     }
 
     /// <summary>The fields the log adds to <see cref="Exception.Message" />.</summary>
@@ -165,5 +165,5 @@ public sealed class DatabaseException : Exception
     public string? Constraint { get; init; }
 
     public override string ToString() =>
-        $"{this.GetType().FullName}: {this.Message}\n{this.Details}\n ---> {this.InnerException}";
+        $"{GetType().FullName}: {Message}\n{Details}\n ---> {InnerException}";
 }

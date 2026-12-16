@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Rows;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Moderation;
@@ -48,8 +47,8 @@ public sealed class MuteTests(SettingsTestsFactory factory) : IAsyncLifetime
         var guildB = new GuildId(2UL);
         var userB = new UserId(101UL);
 
-        await this.SeedActiveMuteAsync(_userId, _guildId, _sinId);
-        await this.SeedActiveMuteAsync(userB, guildB, new SinId(2L));
+        await SeedActiveMuteAsync(_userId, _guildId, _sinId);
+        await SeedActiveMuteAsync(userB, guildB, new SinId(2L));
 
         var mutes = await this._sut.GetAllMutes(_guildId, TestContext.Current.CancellationToken)
             .ToListAsync(TestContext.Current.CancellationToken);
@@ -63,8 +62,8 @@ public sealed class MuteTests(SettingsTestsFactory factory) : IAsyncLifetime
     {
         var guildB = new GuildId(2UL);
 
-        await this.SeedActiveMuteAsync(_userId, _guildId, _sinId);
-        await this.SeedActiveMuteAsync(_userId, guildB, new SinId(2L));
+        await SeedActiveMuteAsync(_userId, _guildId, _sinId);
+        await SeedActiveMuteAsync(_userId, guildB, new SinId(2L));
 
         var mutes = await this._sut.GetAllMutes(_guildId, TestContext.Current.CancellationToken)
             .ToListAsync(TestContext.Current.CancellationToken);

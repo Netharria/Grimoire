@@ -1,6 +1,7 @@
 # Domain Modeling Reference
 
-> **Historical (April 2026 review).** Kept for the reasoning behind the current model. Where it disagrees with the code, the code and [`docs/README.md`](../README.md)'s current sources win. Moves to `docs/archive/` in migration Phase 5.
+> **Historical (April 2026 review).** Kept for the reasoning behind the current model. Where it disagrees with the code,
+> the code and [`docs/README.md`](../README.md)'s current sources win. Moves to `docs/archive/` in migration Phase 5.
 
 
 Date: 2026-04-18
@@ -52,7 +53,8 @@ For values with invariants:
 
 ### Prefer staged migration paths for live tables
 
-For `Grimoire.Domain` types backed by tables that already contain data, prefer a model transition that can be rolled out safely:
+For `Grimoire.Domain` types backed by tables that already contain data, prefer a model transition that can be rolled out
+safely:
 
 - add new columns or tables without immediately dropping old ones
 - backfill from the current representation
@@ -63,7 +65,8 @@ This does not change the desired end state. It changes how aggressively the shap
 
 ### Preserve already-migrated replacement models, but use the pre-production window
 
-Many `Grimoire.Settings/Domain` types are already the replacement models for obsolete settings-era entities still visible in `Grimoire.Domain` and `Grimoire/GrimoireDbContext.cs`.
+Many `Grimoire.Settings/Domain` types are already the replacement models for obsolete settings-era entities still
+visible in `Grimoire.Domain` and `Grimoire/GrimoireDbContext.cs`.
 
 That changes the default recommendation for those types:
 
@@ -71,7 +74,9 @@ That changes the default recommendation for those types:
 - redesign the settings models that still leak persistence shape or hide important invariants
 - otherwise prefer incremental hardening through better value objects, factories, and explicit temporal rules
 
-Because `Grimoire.Settings` has not been migrated to production yet, safe improvements that still translate cleanly from the obsolete source data should be taken now instead of deferred. This is the lowest-risk point to tighten schemas, remove persistence-shaped public APIs, and make migration rules more explicit before a production boundary exists.
+Because `Grimoire.Settings` has not been migrated to production yet, safe improvements that still translate cleanly from
+the obsolete source data should be taken now instead of deferred. This is the lowest-risk point to tighten schemas,
+remove persistence-shaped public APIs, and make migration rules more explicit before a production boundary exists.
 
 ### Prefer read-only public collections
 
@@ -226,7 +231,8 @@ If this shape is adopted, EF Core mapping for `CustomCommand` will likely need e
 - an owned/value conversion strategy for nested value objects and discriminators, or
 - a persistence DTO / EF entity separate from the richer domain model
 
-Because `Grimoire.Domain/CustomCommand.cs` already maps to a live table, the migration should be staged. The existing columns in `Grimoire/Configuration/CustomCommandConfiguration.cs` already expose a useful compatibility surface:
+Because `Grimoire.Domain/CustomCommand.cs` already maps to a live table, the migration should be staged. The existing
+columns in `Grimoire/Configuration/CustomCommandConfiguration.cs` already expose a useful compatibility surface:
 
 - `Content`
 - nullable `EmbedColor`
@@ -235,7 +241,8 @@ Because `Grimoire.Domain/CustomCommand.cs` already maps to a live table, the mig
 - `ModeratorId`
 - `RestrictedUse`
 
-The current boolean flags and role rows can be migrated safely by treating the new shape as a projection over the existing columns first, then introducing any new persistence structure additively if the final design still needs it.
+The current boolean flags and role rows can be migrated safely by treating the new shape as a projection over the
+existing columns first, then introducing any new persistence structure additively if the final design still needs it.
 
 The role-policy mapping from the current table shape is straightforward:
 
@@ -367,7 +374,8 @@ The current model stores a generic `Id` in the base type and each subtype remaps
 
 That is efficient for discriminator-based storage, but it makes the public model more opaque than it needs to be.
 
-This remains a good redesign candidate even after accounting for the old-to-new migration boundary, because the replacement model still exposes the persistence shortcut directly in its public API.
+This remains a good redesign candidate even after accounting for the old-to-new migration boundary, because the
+replacement model still exposes the persistence shortcut directly in its public API.
 
 The tests in `Grimoire.Settings.Tests/Leveling/XpIgnoresTests.cs` show the actual intent clearly:
 
@@ -421,9 +429,11 @@ public sealed record IgnoredRole(
 
 ## Persistence note
 
-`Grimoire.Settings/Configurations/XpIgnoredItemsConfiguration.cs` would need to stop relying on a shared generic `Id` property in the public model.
+`Grimoire.Settings/Configurations/XpIgnoredItemsConfiguration.cs` would need to stop relying on a shared generic `Id`
+property in the public model.
 
-That is a worthwhile trade if domain clarity is more important than using one generalized storage field in the public type.
+That is a worthwhile trade if domain clarity is more important than using one generalized storage field in the public
+type.
 
 ---
 
@@ -538,7 +548,9 @@ The current settings implementation already behaves like an append-only event st
 
 That pattern is good.
 
-This example should now be read as an incremental hardening direction, not as evidence that `ChannelLock` and `ThreadLock` need another broad redesign. Compared to the obsolete `Grimoire.Domain/Obsolete/Lock.cs` shape, the settings models are already a meaningful improvement.
+This example should now be read as an incremental hardening direction, not as evidence that `ChannelLock` and
+`ThreadLock` need another broad redesign. Compared to the obsolete `Grimoire.Domain/Obsolete/Lock.cs` shape, the
+settings models are already a meaningful improvement.
 
 However:
 
@@ -648,9 +660,12 @@ public sealed record ThreadUnlocked(
 
 ## Legacy note
 
-The obsolete `Grimoire.Domain/Obsolete/Lock.cs` shows the older shape that mixed raw primitive IDs, mutable properties, and unvalidated strings. The settings-domain event model is already a major improvement over that legacy shape.
+The obsolete `Grimoire.Domain/Obsolete/Lock.cs` shows the older shape that mixed raw primitive IDs, mutable properties,
+and unvalidated strings. The settings-domain event model is already a major improvement over that legacy shape.
 
-Because the settings-side replacements are not yet in production, this is also a good time to apply any safe compatibility-preserving improvements to the new settings event models before the first production migration path is fixed.
+Because the settings-side replacements are not yet in production, this is also a good time to apply any safe
+compatibility-preserving improvements to the new settings event models before the first production migration path is
+fixed.
 
 ---
 
@@ -662,11 +677,13 @@ Because the settings-side replacements are not yet in production, this is also a
 4. Redesign `XpHistory`
 5. Improve `Sin` actor/reason modeling
 6. Apply safe pre-production `Grimoire.Settings` improvements that still translate cleanly from obsolete rows
-7. Incrementally harden migrated `Grimoire.Settings` replacements with factory methods, optional-reason modeling, and temporal invariants where step 6 did not already cover the needed work
+7. Incrementally harden migrated `Grimoire.Settings` replacements with factory methods, optional-reason modeling, and
+   temporal invariants where step 6 did not already cover the needed work
 
 # Rule of thumb
 
-If a type currently needs a comment to explain which property combinations are legal, it is usually a sign that the model wants either:
+If a type currently needs a comment to explain which property combinations are legal, it is usually a sign that the
+model wants either:
 
 - a value object, or
 - a new variant type

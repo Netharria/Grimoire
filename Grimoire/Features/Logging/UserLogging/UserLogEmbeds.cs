@@ -12,10 +12,10 @@ namespace Grimoire.Features.Logging.UserLogging;
 /// <summary>The user log's embeds. Pure.</summary>
 public static class UserLogEmbeds
 {
+    private const string None = "`None`";
+
     /// <summary>An account younger than this is flagged on its join.</summary>
     public static readonly TimeSpan NewAccount = TimeSpan.FromDays(7);
-
-    private const string None = "`None`";
 
     [Pure]
     public static DiscordEmbed UsernameChanged(MemberProfile member, Username before, Username after,

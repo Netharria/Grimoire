@@ -12,7 +12,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-using Mute = Grimoire.Settings.Domain.Mute;
+using Mute = Settings.Domain.Mute;
 
 /// <summary>A duration of 1 to 36,500 of one unit.</summary>
 public sealed class ModerationDurationTests
@@ -114,7 +114,8 @@ public sealed class NewMuteTests
         ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed();
 
     private static MuteOrder Order(UserId? user = null, DateTimeOffset? at = null) =>
-        new(Guild, user ?? Target, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), at ?? At, _tenMinutes, MuteRole);
+        new(Guild, user ?? Target, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), at ?? At,
+            _tenMinutes, MuteRole);
 
     [Fact]
     public void TheEndTime_IsTheSetTimePlusTheDuration() => Order().EndTime.ShouldBe(At.AddMinutes(10));
@@ -161,7 +162,8 @@ public sealed class OutboxScheduleTests
     [InlineData(0)]
     [InlineData(4)]
     [InlineData(5)]
-    public void ALift_GivesUpAfterTheThirdRetry(int failures) => OutboxSchedule.NextLift(failures, At).IsNone.ShouldBeTrue();
+    public void ALift_GivesUpAfterTheThirdRetry(int failures) =>
+        OutboxSchedule.NextLift(failures, At).IsNone.ShouldBeTrue();
 
     [Theory]
     [InlineData(1, 1)]
@@ -191,7 +193,8 @@ public sealed class OutboxScheduleTests
 public sealed class MuteWorkTests
 {
     private static Mute Mute(ItemState state, DateTimeOffset end) =>
-        new(Guild, Target, SinNumber, MuteRole, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At, end, state);
+        new(Guild, Target, SinNumber, MuteRole, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At,
+            end, state);
 
     [Fact]
     public void APendingMuteBeforeItsEnd_IsApplied() =>
@@ -222,6 +225,14 @@ public sealed class MuteWorkTests
 public sealed class MuteRolesTests
 {
     private static readonly RoleId _configured = new(500);
+
+    public static TheoryData<Error, string, Option<ItemFailure>> Errors => new()
+    {
+        { new Unavailable("down"), "Discord didn't answer", None },
+        { new Forbidden("no"), "I'm not allowed to change the mute role", Some(ItemFailure.Refused) },
+        { new NotFound("gone"), "the member or the mute role couldn't be found", Some(ItemFailure.TargetGone) },
+        { Error.New(new InvalidOperationException("bug")), "something went wrong", Some(ItemFailure.Defect) }
+    };
 
     [Fact]
     public void TheRecordedRole_ComesFirst() =>
@@ -262,14 +273,6 @@ public sealed class MuteRolesTests
             .ShouldBe($"Queued: {why}. I'll keep trying until the mute ends.");
         ItemFailures.Of(error).ShouldBe(stored);
     }
-
-    public static TheoryData<Error, string, Option<ItemFailure>> Errors => new()
-    {
-        { new Unavailable("down"), "Discord didn't answer", None },
-        { new Forbidden("no"), "I'm not allowed to change the mute role", Some(ItemFailure.Refused) },
-        { new NotFound("gone"), "the member or the mute role couldn't be found", Some(ItemFailure.TargetGone) },
-        { Error.New(new InvalidOperationException("bug")), "something went wrong", Some(ItemFailure.Defect) }
-    };
 
     /// <summary>Only the stranded items' worker writes <c>BotRemoved</c>: no outbox try returns it.</summary>
     [Fact]

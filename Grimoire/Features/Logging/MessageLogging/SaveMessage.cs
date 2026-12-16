@@ -61,5 +61,5 @@ public static class SaveMessage<RT>
         select unit;
 
     private static Eff<RT, MessageRecord> Checked(MessageContext message) =>
-        MessageRecord.Of(message).ToFin().Match(Succ: Eff<RT, MessageRecord>.Pure, Fail: Eff<RT, MessageRecord>.Fail);
+        MessageRecord.Of(message).ToFin().Match(Eff<RT, MessageRecord>.Pure, Eff<RT, MessageRecord>.Fail);
 }

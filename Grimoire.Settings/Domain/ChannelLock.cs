@@ -26,16 +26,16 @@ public sealed record ChannelLock(
     /// <summary>The outbox's progress on it. None for a lock nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 
-    public bool InForce => this.State.InForce;
+    public bool InForce => State.InForce;
 
     public Fin<ChannelLock> Activate(DateTimeOffset at)
-        => this.State.Activate(at).Map(state => this with { State = state });
+        => State.Activate(at).Map(state => this with { State = state });
 
     public Fin<ChannelLock> Expire(DateTimeOffset at)
-        => this.State.Expire(at).Map(state => this with { State = state });
+        => State.Expire(at).Map(state => this with { State = state });
 
     public Fin<ChannelLock> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => this.State.Remove(by, reason, at).Map(state => this with { State = state });
+        => State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
 /// <summary>
@@ -47,12 +47,12 @@ public sealed record LockOrder
     public LockOrder(GuildId guild, ChannelId channel, ModeratorId setBy, DateTimeOffset setAt,
         ModerationDuration duration, Option<ModerationReason> reason)
     {
-        this.Guild = guild;
-        this.Channel = channel;
-        this.SetBy = setBy;
-        this.SetAt = ItemState.Stored(setAt);
-        this.Duration = duration;
-        this.Reason = reason;
+        Guild = guild;
+        Channel = channel;
+        SetBy = setBy;
+        SetAt = ItemState.Stored(setAt);
+        Duration = duration;
+        Reason = reason;
     }
 
     public GuildId Guild { get; }
@@ -63,7 +63,7 @@ public sealed record LockOrder
     public Option<ModerationReason> Reason { get; }
 
     /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
-    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
+    public DateTimeOffset EndTime => SetAt + Duration.Value;
 }
 
 /// <summary>

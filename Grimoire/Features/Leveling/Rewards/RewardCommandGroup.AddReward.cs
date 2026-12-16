@@ -46,7 +46,7 @@ public sealed partial class RewardCommandGroup
             .ToFin()
             .BindAsync(reward => this._settingsModule.SetRewardAsync(guild.GetGuildId(), ctx.GetModeratorId(), reward))
             .Match(
-                write => this.OnAddedAsync(ctx, guild,
+                write => OnAddedAsync(ctx, guild,
                     DescribeAdd(write, role.Mention, ctx.User.Mention, level)),
                 error => OnFail(ctx, error));
     }
@@ -54,8 +54,10 @@ public sealed partial class RewardCommandGroup
     private static Validation<Error, DiscordRole> ValidateBotCanGrant(DiscordGuild guild, DiscordRole role)
         => role switch
         {
-            { IsManaged: true } => new Invalid("That role is managed by an integration, such as a bot or Server Booster, so it can't be given out."),
-            _ when role.Position >= guild.CurrentMember.Hierarchy => new Invalid($"{guild.CurrentMember.DisplayName} will not be able to apply this " +
+            { IsManaged: true } => new Invalid(
+                "That role is managed by an integration, such as a bot or Server Booster, so it can't be given out."),
+            _ when role.Position >= guild.CurrentMember.Hierarchy => new Invalid(
+                $"{guild.CurrentMember.DisplayName} will not be able to apply this " +
                 $"reward role because the role has the same or a higher rank than it does."),
             _ => Success<Error, DiscordRole>(role)
         };
@@ -65,14 +67,11 @@ public sealed partial class RewardCommandGroup
                 $"Was not able to update the rewards for the server:\n{error.Message}")
             .AsTask();
 
-    /// <summary>The reply to <c>/Rewards Add</c>, and the mod log line when something changed.</summary>
-    internal sealed record AddReply(DiscordColor Color, string Reply, string? Log);
-
     /// <summary>Words what <c>/Rewards Add</c> did. For a moved reward, it says members who have it keep it.</summary>
     internal static AddReply DescribeAdd(Write<RewardChange> write, string role, string moderator, int level)
     {
         return write.Match(
-            saved: change => change switch
+            change => change switch
             {
                 RewardChange.Added => new AddReply(GrimoireColor.Green,
                     $"{role} is now a reward at level {level}.",
@@ -85,7 +84,7 @@ public sealed partial class RewardCommandGroup
                     $"{moderator} updated the message for the {role} reward (level {level})."),
                 _ => Unchanged()
             },
-            unchanged: Unchanged);
+            Unchanged);
 
         AddReply Unchanged() => new(GrimoireColor.Yellow, $"{role} is already a reward at level {level}.", null);
     }
@@ -102,4 +101,7 @@ public sealed partial class RewardCommandGroup
                 Description = log
             });
     }
+
+    /// <summary>The reply to <c>/Rewards Add</c>, and the mod log line when something changed.</summary>
+    internal sealed record AddReply(DiscordColor Color, string Reply, string? Log);
 }

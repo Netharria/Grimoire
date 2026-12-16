@@ -15,6 +15,7 @@ using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
@@ -147,7 +148,7 @@ public static class IssueChecks
             .Exists(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
 
     [Pure]
-    private static bool RewardsGiveable(GuildLayout layout, Settings.Domain.Documents.LevelRewards rewards) =>
+    private static bool RewardsGiveable(GuildLayout layout, LevelRewards rewards) =>
         toSeq(rewards.Roles.Keys)
             .Choose(id => layout.Roles.Find(role => role.Id == id))
             .ForAll(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
@@ -234,12 +235,7 @@ public static class IssueCheckJson
     private static readonly JsonSerializerOptions _options = new()
     {
         AllowOutOfOrderMetadataProperties = true,
-        Converters =
-        {
-            new JsonStringEnumConverter(),
-            new ChannelIdConverter(),
-            new SeqConverterFactory()
-        },
+        Converters = { new JsonStringEnumConverter(), new ChannelIdConverter(), new SeqConverterFactory() },
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { Polymorphism } }
     };
 

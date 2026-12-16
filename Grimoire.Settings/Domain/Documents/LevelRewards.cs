@@ -8,7 +8,6 @@
 using System.Collections.Frozen;
 using System.Text.Json.Serialization;
 using Grimoire.Settings.Domain.Values;
-
 using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Domain.Documents;
@@ -18,31 +17,31 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
 {
     public Map<RoleId, Reward> Roles { get; init; }
 
+    [JsonIgnore]
+    public IReadOnlySet<RewardEntry> Entries
+        => Roles.Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message)).ToFrozenSet();
+
     public static SettingsDocument Kind => SettingsDocument.Rewards;
     public static LevelRewards Empty { get; } = new();
     public static Module Module => Module.Leveling;
-
-    [JsonIgnore]
-    public IReadOnlySet<RewardEntry> Entries
-        => this.Roles.Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message)).ToFrozenSet();
 
     /// <summary>Adds the reward, or replaces the role's reward, and says which it was.</summary>
     public (LevelRewards Document, RewardChange Change) Set(RewardEntry entry)
     {
         var reward = new Reward(entry.RewardLevel, entry.RewardMessage);
-        var change = this.Roles.Find(entry.RoleId).Match<RewardChange>(
+        var change = Roles.Find(entry.RoleId).Match<RewardChange>(
             None: () => new RewardChange.Added(),
             Some: current => current == reward ? new RewardChange.Unchanged()
                 : current.Level != reward.Level ? new RewardChange.Moved(current.Level)
                 : new RewardChange.MessageChanged());
-        return (this with { Roles = this.Roles.AddOrUpdate(entry.RoleId, reward) }, change);
+        return (this with { Roles = Roles.AddOrUpdate(entry.RoleId, reward) }, change);
     }
 
     /// <summary>Removes the rewards of these roles. Returns only the roles that had one.</summary>
     public (LevelRewards Document, Set<RoleId> Removed) Remove(IEnumerable<RoleId> roles)
     {
-        var removed = toSet(roles.Where(this.Roles.ContainsKey));
-        return (this with { Roles = this.Roles.RemoveRange(removed) }, removed);
+        var removed = toSet(roles.Where(Roles.ContainsKey));
+        return (this with { Roles = Roles.RemoveRange(removed) }, removed);
     }
 }
 

@@ -7,7 +7,6 @@
 
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.Features.Shared.SettingsCleanup;
@@ -18,6 +17,12 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 /// </summary>
 public static class SettingsCleanupEmbeds
 {
+    private static readonly Seq<SettingsCollection> EntryOrder =
+    [
+        SettingsCollection.MessageLogOverrides, SettingsCollection.SpamFilterOverrides,
+        SettingsCollection.XpExclusions, SettingsCollection.DiagnosticsIgnores
+    ];
+
     /// <summary>The guild issue for a deleted channel or thread.</summary>
     [Pure]
     public static GuildIssue Issue(DeletedChannel deleted, Seq<RemovedSetting> removed) =>
@@ -134,12 +139,6 @@ public static class SettingsCleanupEmbeds
         return "Some channels and roles my settings named were deleted while I was offline or their module was off, "
                + $"so I {Clauses(actions)}.";
     }
-
-    private static readonly Seq<SettingsCollection> EntryOrder =
-    [
-        SettingsCollection.MessageLogOverrides, SettingsCollection.SpamFilterOverrides,
-        SettingsCollection.XpExclusions, SettingsCollection.DiagnosticsIgnores
-    ];
 
     /// <summary>"2 XP exclusions", "1 role ignored by the diagnostics".</summary>
     private static string Counted(SettingsCollection collection, int count) => collection switch

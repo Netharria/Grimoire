@@ -5,8 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
+using Array = System.Array;
 
 namespace Grimoire.UnitTests.Domain;
 
@@ -100,7 +102,7 @@ public sealed class SinStandingTests
 
         config.AutoPardon.ShouldBe(AutoPardonWindow.Of(TimeSpan.FromDays(3)));
         ModerationConfig.Empty.AutoPardon.ShouldBe(AutoPardonWindow.Default);
-        System.Text.Json.JsonSerializer.Serialize(config, SettingsJson.Options).ShouldNotContain("AutoPardon\"");
+        JsonSerializer.Serialize(config, SettingsJson.Options).ShouldNotContain("AutoPardon\"");
     }
 
     [Fact]
@@ -117,6 +119,6 @@ public sealed class SinStandingTests
     public void Counts_FromGroupedRows()
     {
         SinCounts.Of([(SinType.Ban, 3), (SinType.Mute, 7)]).ShouldBe(new SinCounts(0, 7, 3, 0));
-        SinCounts.Of(System.Array.Empty<(SinType, int)>()).IsEmpty.ShouldBeTrue();
+        SinCounts.Of(Array.Empty<(SinType, int)>()).IsEmpty.ShouldBeTrue();
     }
 }

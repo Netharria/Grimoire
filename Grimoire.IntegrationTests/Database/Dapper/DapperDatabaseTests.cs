@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using System.Text.Json;
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Boundary;
@@ -23,7 +24,17 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     private const ulong Snowflake = 1_290_123_456_789_012_345;
     private static readonly DateTimeOffset _created = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
 
+    private static readonly Sql _selectMessages = Sql.Read("Test.SelectMessages",
+        """
+        SELECT "Id", "GuildId", "ChannelId", "UserId", "ReferencedMessageId", "CreatedTimestamp"
+        FROM "Messages" ORDER BY "Id"
+        """);
+
+    private static readonly Sql _countMessages = Sql.Read("Test.CountMessages", """SELECT count(*) FROM "Messages" """);
+
     private DatabaseTestEnv _env = null!;
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public ValueTask InitializeAsync()
     {
@@ -37,16 +48,6 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         await factory.ResetDatabase();
     }
 
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    private sealed record MessageRow(
-        MessageId Id,
-        GuildId GuildId,
-        ChannelId ChannelId,
-        UserId UserId,
-        Option<MessageId> ReferencedMessageId,
-        DateTimeOffset CreatedTimestamp);
-
     private static Sql InsertMessage(MessageId id, Option<MessageId> referenced = default) =>
         Sql.Write("Test.InsertMessage",
             """
@@ -55,18 +56,13 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
             """,
             new
             {
-                Id = id, GuildId = new GuildId(Snowflake + 1), ChannelId = new ChannelId(Snowflake + 2),
-                UserId = new UserId(Snowflake + 3), Referenced = referenced,
+                Id = id,
+                GuildId = new GuildId(Snowflake + 1),
+                ChannelId = new ChannelId(Snowflake + 2),
+                UserId = new UserId(Snowflake + 3),
+                Referenced = referenced,
                 Created = _created
             });
-
-    private static readonly Sql _selectMessages = Sql.Read("Test.SelectMessages",
-        """
-        SELECT "Id", "GuildId", "ChannelId", "UserId", "ReferencedMessageId", "CreatedTimestamp"
-        FROM "Messages" ORDER BY "Id"
-        """);
-
-    private static readonly Sql _countMessages = Sql.Read("Test.CountMessages", """SELECT count(*) FROM "Messages" """);
 
     private static DatabaseException Diagnosis(Error error) =>
         Boundary<GrimoireRuntime>.ExceptionOf(error).Case.ShouldBeOfType<DatabaseException>();
@@ -109,8 +105,6 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         text.ShouldNotContain("Seq Scan");
     }
 
-    private sealed record TextRow(ModerationReason Reason, SinType Type, ReactionEmoji Emoji, Option<DisplayName> Nickname);
-
     [Fact]
     public async Task TextValues_AndEnumsAsText_RoundTrip()
     {
@@ -123,7 +117,9 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
                 "INSERT INTO text_values VALUES (@Reason, @Type, @Emoji, @Nickname)",
                 new
                 {
-                    Reason = ModerationReason.FromDatabase("spam"), Type = SinType.Mute.ToString(), Emoji = emoji,
+                    Reason = ModerationReason.FromDatabase("spam"),
+                    Type = SinType.Mute.ToString(),
+                    Emoji = emoji,
                     Nickname = Option<DisplayName>.None
                 }))
             from row in session.QuerySingle<TextRow>(Sql.Read("Test.SelectText", "SELECT * FROM text_values"))
@@ -164,10 +160,6 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         Diagnosis(error).Message.ShouldContain("42883 undefined_function");
     }
 
-    private sealed record TestDocument(int Version, bool Enabled = true, string? LogChannel = null);
-
-    private sealed record DocumentRow(Jsonb<TestDocument> Document);
-
     private Task<Fin<Seq<DocumentRow>>> StoreAndRead(Sql insert) =>
         this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
             from _ in session.Execute(Sql.Write("Test.CreateTemp",
@@ -181,11 +173,11 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     {
         DapperTypeHandlers.RegisterDocument<TestDocument>(JsonSerializerOptions.Web);
 
-        var written = await this.StoreAndRead(Sql.Write("Test.InsertDocument", "INSERT INTO documents VALUES (@Document)",
+        var written = await StoreAndRead(Sql.Write("Test.InsertDocument", "INSERT INTO documents VALUES (@Document)",
             new { Document = new Jsonb<TestDocument>(new TestDocument(2, false, "123")) }));
         written.ShouldSucceed().ShouldHaveSingleItem().Document.Value.ShouldBe(new TestDocument(2, false, "123"));
 
-        var legacy = await this.StoreAndRead(Sql.Write("Test.InsertLegacyDocument",
+        var legacy = await StoreAndRead(Sql.Write("Test.InsertLegacyDocument",
             """INSERT INTO documents VALUES ('{"version": 1, "removedSetting": 5}')"""));
         legacy.ShouldSucceed().ShouldHaveSingleItem().Document.Value.ShouldBe(new TestDocument(1));
     }
@@ -195,7 +187,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     {
         DapperTypeHandlers.RegisterDocument<TestDocument>(JsonSerializerOptions.Web);
 
-        var result = await this.StoreAndRead(Sql.Write("Test.InsertBadDocument",
+        var result = await StoreAndRead(Sql.Write("Test.InsertBadDocument",
             """INSERT INTO documents VALUES ('{"version": "x"}')"""));
 
         var error = result.ShouldFail();
@@ -230,7 +222,8 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     public async Task Fold_StreamsALargeResult()
     {
         var sum = await this._env.Run(Db<DatabaseRuntime>.Fold<long, long>(
-            Sql.Read("Test.Series", "SELECT generate_series(1, 100000)::bigint"), 0, (total, row) => total + row), Token);
+                Sql.Read("Test.Series", "SELECT generate_series(1, 100000)::bigint"), 0, (total, row) => total + row),
+            Token);
 
         sum.ShouldSucceed().ShouldBe(5_000_050_000L);
     }
@@ -249,7 +242,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         diagnosis.Message.ShouldContain("23505 unique_violation");
         diagnosis.Message.ShouldContain("table \"Messages\"");
         diagnosis.Message.ShouldContain("constraint \"PK_Messages\"");
-        diagnosis.ToString().ShouldNotContain(Snowflake.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        diagnosis.ToString().ShouldNotContain(Snowflake.ToString(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -298,4 +291,22 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
         error.ShouldNotBeOfType<Unavailable>();
         Outcome.Classify(error, false).ShouldBe(CommandOutcome.Defect);
     }
+
+    private sealed record MessageRow(
+        MessageId Id,
+        GuildId GuildId,
+        ChannelId ChannelId,
+        UserId UserId,
+        Option<MessageId> ReferencedMessageId,
+        DateTimeOffset CreatedTimestamp);
+
+    private sealed record TextRow(
+        ModerationReason Reason,
+        SinType Type,
+        ReactionEmoji Emoji,
+        Option<DisplayName> Nickname);
+
+    private sealed record TestDocument(int Version, bool Enabled = true, string? LogChannel = null);
+
+    private sealed record DocumentRow(Jsonb<TestDocument> Document);
 }

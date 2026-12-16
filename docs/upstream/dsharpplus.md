@@ -19,20 +19,20 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 
 ## Summary
 
-| # | Status | Area | Problem | Grimoire side |
-|---|---|---|---|---|
-| DSP-1 | confirmed | Gateway events | `GuildMemberUpdated`'s "before" values equal the new values | Q17, Q17d |
-| DSP-2 | confirmed | Gateway | Socket-closed, zombied and resumed events never fire | KI-48 |
-| DSP-3 | suspected, not reproduced | REST rate limits | A timeout on a route's first request leaves the route "pending" for good | spec 1.4, section 3.10 |
-| DSP-4 | confirmed | Gateway cache | A guild's cached channels have no client reference for a moment at startup, so a post to one throws `NullReferenceException` | KI-54, spec 1.4 |
-| DSP-5 | not a bug | REST retries | A timed-out POST may be sent again, posting twice | spec 1.4, section 3.10 |
-| DSP-6 | suspected | REST | A resilience context and a `CancellationTokenSource` leak on every failed request | — |
-| DSP-7 | not a bug | REST errors | 401 and 403 throw the same exception, but the status code is kept on it | spec 1.4, section 3.5 |
-| DSP-8 | fixed upstream | Audit log | A message-delete entry's `Target` was the moderator | KI-39 |
-| DSP-9 | suspected, reproduced | Shutdown | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139) | spec 2.4 |
-| DSP-10 | confirmed | Entities | `DiscordMember.Hierarchy` throws when none of the member's roles is in the guild cache | spec 3.5b |
-| DSP-11 | confirmed | Commands | The slash command map and registration lists are static, shared by every client in a process | integration test performance (2026-12-13) |
-| DSP-13 | suspected, read in the source | Commands | `[RequireGuild]` and the text form of `[RequirePermissions]` read the guild and the bot from the cache, so a cache miss refuses or throws before the command runs | spec 3.5d |
+| #      | Status                        | Area             | Problem                                                                                                                                                           | Grimoire side                             |
+|--------|-------------------------------|------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------|
+| DSP-1  | confirmed                     | Gateway events   | `GuildMemberUpdated`'s "before" values equal the new values                                                                                                       | Q17, Q17d                                 |
+| DSP-2  | confirmed                     | Gateway          | Socket-closed, zombied and resumed events never fire                                                                                                              | KI-48                                     |
+| DSP-3  | suspected, not reproduced     | REST rate limits | A timeout on a route's first request leaves the route "pending" for good                                                                                          | spec 1.4, section 3.10                    |
+| DSP-4  | confirmed                     | Gateway cache    | A guild's cached channels have no client reference for a moment at startup, so a post to one throws `NullReferenceException`                                      | KI-54, spec 1.4                           |
+| DSP-5  | not a bug                     | REST retries     | A timed-out POST may be sent again, posting twice                                                                                                                 | spec 1.4, section 3.10                    |
+| DSP-6  | suspected                     | REST             | A resilience context and a `CancellationTokenSource` leak on every failed request                                                                                 | —                                         |
+| DSP-7  | not a bug                     | REST errors      | 401 and 403 throw the same exception, but the status code is kept on it                                                                                           | spec 1.4, section 3.5                     |
+| DSP-8  | fixed upstream                | Audit log        | A message-delete entry's `Target` was the moderator                                                                                                               | KI-39                                     |
+| DSP-9  | suspected, reproduced         | Shutdown         | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139)                                                    | spec 2.4                                  |
+| DSP-10 | confirmed                     | Entities         | `DiscordMember.Hierarchy` throws when none of the member's roles is in the guild cache                                                                            | spec 3.5b                                 |
+| DSP-11 | confirmed                     | Commands         | The slash command map and registration lists are static, shared by every client in a process                                                                      | integration test performance (2026-12-13) |
+| DSP-13 | suspected, read in the source | Commands         | `[RequireGuild]` and the text form of `[RequirePermissions]` read the guild and the bot from the cache, so a cache miss refuses or throws before the command runs | spec 3.5d                                 |
 
 ## Entries
 
@@ -143,9 +143,9 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 - **Seen (spec 2.4's rehearsal, 2026-11-20):** started with an invalid token, the bot applies its migrations, then
   `DiscordClient.ConnectAsync` fails as expected (`UnauthorizedException` from `BaseDiscordClient.InitializeAsync`,
   `GET /users/@me`). While the host disposes its services, DSharpPlus throws twice:
-  - `NullReferenceException` in `GatewayClient.TerminateCurrentFrameAsync`, from `GatewayClient.DisconnectAsync` ←
-    `SingleShardOrchestrator.StopAsync` ← `DiscordClient.DisconnectAsync` ← `DiscordClient.Dispose`;
-  - `NullReferenceException` in `TransportService.Dispose`.
+    - `NullReferenceException` in `GatewayClient.TerminateCurrentFrameAsync`, from `GatewayClient.DisconnectAsync` ←
+      `SingleShardOrchestrator.StopAsync` ← `DiscordClient.DisconnectAsync` ← `DiscordClient.Dispose`;
+    - `NullReferenceException` in `TransportService.Dispose`.
 
   The two come out of the host's `DisposeAsync` as an `AggregateException`, unhandled in `Program.Main`, and the
   container exits with **139**. The same happens on .NET 10 (the image from 4f936fa) and on .NET 11 with and without

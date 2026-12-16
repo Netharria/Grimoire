@@ -18,12 +18,11 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.SharedSettings)]
 public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -35,12 +34,12 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         foreach (var module in new[] { Module.Leveling, Module.AntiSpam })
             await this._bot.SetModuleAsync(module, true);
         this._muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(this._muteRoleId), Token))
+        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(this._muteRoleId), Token))
             .ShouldBeSaved();
         foreach (var module in new[] { Module.Leveling, Module.Moderation, Module.AntiSpam })
-            await this.Settings.IsModuleEnabled(module, this.GuildId, Token);
-        await this.Settings.GetLevelingSettings(this.GuildId, Token);
-        await this.Settings.GetLevelingRewardsAsync(this.GuildId, Token);
+            await Settings.IsModuleEnabled(module, GuildId, Token);
+        await Settings.GetLevelingSettings(GuildId, Token);
+        await Settings.GetLevelingRewardsAsync(GuildId, Token);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -56,7 +55,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         {
             for (var i = 0; i < 6; i++)
             {
-                this._bot.SendMessage(this.Guild.User1, this.Guild.General, "buy cheap gold now");
+                this._bot.SendMessage(Guild.User1, Guild.General, "buy cheap gold now");
                 await Task.Delay(TimeSpan.FromMilliseconds(30), Token);
             }
 
@@ -65,8 +64,9 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         }
 
         this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
-                                                            && request.Path.EndsWith($"/roles/{this._muteRoleId}", StringComparison.Ordinal));
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+                                                            && request.Path.EndsWith($"/roles/{this._muteRoleId}",
+                                                                StringComparison.Ordinal));
+        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(Token)).ShouldBeFalse();
     }
@@ -78,18 +78,18 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task Unmute_WhenTheMuteCannotBeCleared_TakesTheRoleOff_AndGivesTheGenericReply()
     {
-        await this._bot.SeedActiveMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id),
-            new ModeratorId(this.Guild.Moderator.Id), new RoleId(this._muteRoleId));
-        this._bot.SetRolesByHand(this.Guild.User1, this._muteRoleId);
+        await this._bot.SeedActiveMuteAsync(GuildId, new UserId(Guild.User1.Id),
+            new ModeratorId(Guild.Moderator.Id), new RoleId(this._muteRoleId));
+        this._bot.SetRolesByHand(Guild.User1, this._muteRoleId);
         await this._bot.SettleAsync();
 
         FakeReply reply;
         await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
-            reply = await this._bot.RunSlashCommandAndWaitAsync("unmute", this.Guild.Moderator,
-                SlashOption.User("user", this.Guild.User1));
+            reply = await this._bot.RunSlashCommandAndWaitAsync("unmute", Guild.Moderator,
+                SlashOption.User("user", Guild.User1));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Unmute`.");
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -98,8 +98,8 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     {
         FakeReply reply;
         await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
-            reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Admin,
-                SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.User1)));
+            reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
+                SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1)));
 
         reply.Description.ShouldBe("Could not save the ignored items.");
         reply.IsEphemeral.ShouldBeTrue();
@@ -111,8 +111,8 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     {
         FakeReply reply;
         await using (await database.MakeSettingsTablesUnreadableAsync("GuildSettingRow"))
-            reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.Admin,
-                SlashOption.User("user", this.Guild.User1));
+            reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
+                SlashOption.User("user", Guild.User1));
 
         Field(reply.Embed!, "Can Gain Xp").ShouldBe("Unknown");
     }
@@ -123,7 +123,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     {
         await using (await database.MakeSettingsTablesUnreadableAsync("GuildSettingRow"))
         {
-            this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+            this._bot.SendMessage(Guild.User1, Guild.General, "hello");
             await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
                 "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
             await this._bot.SettleAsync();
@@ -136,5 +136,6 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     }
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

@@ -1,29 +1,32 @@
- # 00 - Test Environment
+# 00 - Test Environment
 
 ## Discord side
 
-- **Two guilds**: `Grimoire-Test-A` (main) and `Grimoire-Test-B` (isolation checks: settings and data must not leak between guilds).
+- **Two guilds**: `Grimoire-Test-A` (main) and `Grimoire-Test-B` (isolation checks: settings and data must not leak
+  between guilds).
 - **Second bot application** is not needed; run your dev bot token locally against both guilds.
 - **Accounts** (real users or alts; bots cannot trigger most user events):
 
-| Handle | Role | Purpose |
-|--------|------|---------|
-| `owner` | Guild owner | Owner-bypass cases |
-| `admin` | Administrator | Full permission path |
-| `mod` | Custom role with Ban/Kick/ManageMessages/ManageRoles only | Granular permission checks |
-| `user1`, `user2` | No permissions | Targets, XP gain, spam |
-| `higher` | Role above the bot's top role | "Bot cannot act on target" cases |
-| `pk` | Account with a PluralKit system (optional) | Proxy handling |
+| Handle           | Role                                                      | Purpose                          |
+|------------------|-----------------------------------------------------------|----------------------------------|
+| `owner`          | Guild owner                                               | Owner-bypass cases               |
+| `admin`          | Administrator                                             | Full permission path             |
+| `mod`            | Custom role with Ban/Kick/ManageMessages/ManageRoles only | Granular permission checks       |
+| `user1`, `user2` | No permissions                                            | Targets, XP gain, spam           |
+| `higher`         | Role above the bot's top role                             | "Bot cannot act on target" cases |
+| `pk`             | Account with a PluralKit system (optional)                | Proxy handling                   |
 
 - **Role hierarchy** (top to bottom): `higher`, Bot role, `admin`, `mod`, Muted role, everyone.
-- **Channels**: `#general`, `#spam`, `#locktest`, `#modlog`, `#userlog`, `#messagelog`, `#alerts`, `#levelup`, `#ignored`, `#private` (hidden from everyone but admin), one forum/thread channel.
+- **Channels**: `#general`, `#spam`, `#locktest`, `#modlog`, `#userlog`, `#messagelog`, `#alerts`, `#levelup`,
+  `#ignored`, `#private` (hidden from everyone but admin), one forum/thread channel.
 - Enable Developer Mode; keep a note of guild/channel/role/user IDs in `ids.local.md` (gitignored).
 
 ## Bot side
 
 1. `docker-compose up -d db` (PostgreSQL only) and set `ConnectionStrings__Grimoire`.
 2. `dotnet run --project Grimoire` with `guildId` set to Test-A so experimental commands register instantly.
-3. Global command registration can take a while: for iteration, rely on guild-scoped registration where the code allows it.
+3. Global command registration can take a while: for iteration, rely on guild-scoped registration where the code allows
+   it.
 4. Set `channelId` to `#alerts` so error output is visible.
 
 ## Reset between areas

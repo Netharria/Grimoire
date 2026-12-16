@@ -46,7 +46,7 @@ public sealed class TelemetrySpanTests
     [InlineData("defect", "Defect", true)]
     public async Task ACommand_IsOneRootSpan_WithItsOutcome(string kind, string outcome, bool isError)
     {
-        Error? error = kind switch
+        var error = kind switch
         {
             "refusal" => new Invalid("no"),
             "outage" => Transient(_write),
@@ -54,11 +54,11 @@ public sealed class TelemetrySpanTests
             _ => null
         };
 
-        await this.Command(_ => error is null
+        await Command(_ => error is null
             ? Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Purple, "done"))
             : Eff<CommandRuntime, Reply>.Fail(error));
 
-        var root = this.Telemetry.Single("command Probe");
+        var root = Telemetry.Single("command Probe");
         root.Outcome.ShouldBe(outcome);
         root.End.IsError.ShouldBe(isError);
         root.Parent.IsNone.ShouldBeTrue();
@@ -70,16 +70,16 @@ public sealed class TelemetrySpanTests
     {
         this._env.Database.Returns(_read.Name, 3L);
 
-        await this.Command(_ => Db<CommandRuntime>.QuerySingle<long>(_read)
+        await Command(_ => Db<CommandRuntime>.QuerySingle<long>(_read)
             .Map(_ => Reply.Of(GrimoireColor.Purple, "done")));
 
-        this.Telemetry.Single("db Test.Count").Parent.ShouldBe(Some("command Probe"));
+        Telemetry.Single("db Test.Count").Parent.ShouldBe(Some("command Probe"));
     }
 
     [Fact]
     public async Task AnOutagesReply_QuotesTheTraceId()
     {
-        await this.Command(_ => Eff<CommandRuntime, Reply>.Fail(Transient(_write)));
+        await Command(_ => Eff<CommandRuntime, Reply>.Fail(Transient(_write)));
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldContain(FakeTelemetry.Id);
     }
@@ -90,7 +90,7 @@ public sealed class TelemetrySpanTests
         await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
             Eff<GrimoireRuntime, Unit>.Fail(Transient(_write))));
 
-        var root = this.Telemetry.Single("event ProbeHandler");
+        var root = Telemetry.Single("event ProbeHandler");
         root.Outcome.ShouldBe("Unavailable");
         root.End.IsError.ShouldBeTrue();
         this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldContain($"[Id `{FakeTelemetry.Id}`]");
@@ -99,28 +99,29 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ARead_RetriedTwice_IsOneSpan_WithTwoRetryEvents()
     {
-        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Transient(_read), times: 2);
+        this._env.Database.Returns(_read.Name, 7L).Fails(_read.Name, Transient(_read), 2);
 
         (await this._env.Run(Db<GrimoireRuntime>.QuerySingle<long>(_read))).ShouldSucceed();
 
-        var span = this.Telemetry.Single("db Test.Count");
+        var span = Telemetry.Single("db Test.Count");
         span.Outcome.ShouldBe("Success");
-        span.Events.Map(@event => @event.Tags.Find(TelemetryNames.Attempt)).ShouldBe([Some((object)2), Some((object)3)]);
+        span.Events.Map(@event => @event.Tags.Find(TelemetryNames.Attempt))
+            .ShouldBe([Some((object)2), Some((object)3)]);
         span.Events.ShouldAllBe(@event => @event.Name == TelemetryNames.RetryEvent);
-        this.Telemetry.Counts.Filter(count => count.Counter == Counter.Retries).Count.ShouldBe(2);
+        Telemetry.Counts.Filter(count => count.Counter == Counter.Retries).Count.ShouldBe(2);
     }
 
     [Fact]
     public async Task AWrite_HasNoRetryEvents()
     {
-        this._env.Database.Affects(_write.Name, 1).Fails(_write.Name, Transient(_write), times: 1);
+        this._env.Database.Affects(_write.Name, 1).Fails(_write.Name, Transient(_write), 1);
 
         (await this._env.Run(Db<GrimoireRuntime>.Execute(_write))).ShouldFail();
 
-        var span = this.Telemetry.Single("db Test.Update");
+        var span = Telemetry.Single("db Test.Update");
         span.Outcome.ShouldBe("Unavailable");
         span.Events.ShouldBeEmpty();
-        this.Telemetry.Counts.ShouldBeEmpty();
+        Telemetry.Counts.ShouldBeEmpty();
     }
 
     [Fact]
@@ -128,17 +129,17 @@ public sealed class TelemetrySpanTests
     {
         await this._env.Run(Db<GrimoireRuntime>.Transaction(_ => IO.pure(unit)));
 
-        this.Telemetry.Single("db transaction").Outcome.ShouldBe("Success");
+        Telemetry.Single("db transaction").Outcome.ShouldBe("Success");
     }
 
     [Fact]
     public async Task ADiscordCall_IsASpanNamedByItsOperation()
     {
-        this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"), times: 1);
+        this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"), 1);
 
         await this._env.Run(Discord<GrimoireRuntime>.SendMessage(new ChannelId(20), new DiscordMessageBuilder()));
 
-        var span = this.Telemetry.Single("discord Discord.SendMessage");
+        var span = Telemetry.Single("discord Discord.SendMessage");
         span.Outcome.ShouldBe("Unavailable");
         span.Events.ShouldBeEmpty();
     }
@@ -148,7 +149,7 @@ public sealed class TelemetrySpanTests
     {
         await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, new UserId(30)));
 
-        var span = this.Telemetry.Single("discord Discord.GetMember");
+        var span = Telemetry.Single("discord Discord.GetMember");
         span.Outcome.ShouldBe("NotFound");
         span.Operation.Tags.Find(TelemetryNames.GuildId).ShouldBe(Some((object)"10"));
     }
@@ -161,7 +162,7 @@ public sealed class TelemetrySpanTests
 
         await this._env.Run(PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now));
 
-        this.Telemetry.Single("pluralkit PluralKit.GetMessage").Outcome.ShouldBe(nameof(ProxyLookup.ReplacedByProxy));
+        Telemetry.Single("pluralkit PluralKit.GetMessage").Outcome.ShouldBe(nameof(ProxyLookup.ReplacedByProxy));
     }
 
     [Fact]
@@ -169,17 +170,17 @@ public sealed class TelemetrySpanTests
     {
         await this._env.Run(PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now.AddHours(-1)));
 
-        this.Telemetry.Spans.ShouldBeEmpty();
+        Telemetry.Spans.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task APluralKitOutage_RetriedOnce_HasOneRetryEvent()
     {
-        this._env.PluralKit.Fails(FakePluralKitIO.Outage(), times: 1);
+        this._env.PluralKit.Fails(FakePluralKitIO.Outage(), 1);
 
         await this._env.Run(PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now));
 
-        var span = this.Telemetry.Single("pluralkit PluralKit.GetMessage");
+        var span = Telemetry.Single("pluralkit PluralKit.GetMessage");
         span.Outcome.ShouldBe(nameof(ProxyLookup.NotProxied));
         span.Events.Count.ShouldBe(1);
     }
@@ -190,9 +191,9 @@ public sealed class TelemetrySpanTests
         await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
             Eff<GrimoireRuntime, Unit>.Fail(FakeDiscord.MissingPermission(_guild, "Manage Messages"))));
 
-        var root = this.Telemetry.Single("event ProbeHandler");
+        var root = Telemetry.Single("event ProbeHandler");
         root.Events.ShouldHaveSingleItem().Name.ShouldBe(TelemetryNames.GuildIssueEvent);
-        this.Telemetry.Counts.ShouldHaveSingleItem().Counter.ShouldBe(Counter.GuildIssues);
+        Telemetry.Counts.ShouldHaveSingleItem().Counter.ShouldBe(Counter.GuildIssues);
     }
 
     [Fact]
@@ -203,7 +204,7 @@ public sealed class TelemetrySpanTests
         await this._env.Run(GuildLogs<GrimoireRuntime>.Post(
             GuildLogMessage.Text(_guild, GuildLogType.Moderation, this._env.Clock.Now, "text")));
 
-        var (counter, tags) = this.Telemetry.Counts.ShouldHaveSingleItem();
+        var (counter, tags) = Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.GuildLogSkipped);
         tags.Find(TelemetryNames.GuildLogType).ShouldBe(Some((object)nameof(GuildLogType.Moderation)));
     }

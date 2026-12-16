@@ -45,7 +45,8 @@ public sealed class LearnCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     public async Task LearnEmbedCommand_WithColor_Saved_CanBeRetrieved()
     {
         var color = CustomCommandEmbedColor.Create("FF5500").ShouldSucceed();
-        var cmd = EmbedCustomCommand.Create(_name, _guildId, _content, color, [], [], _moderatorId, DateTimeOffset.UtcNow);
+        var cmd = EmbedCustomCommand.Create(_name, _guildId, _content, color, [], [], _moderatorId,
+            DateTimeOffset.UtcNow);
 
         await using (var db = factory.CreateDbContext())
         {
@@ -65,7 +66,8 @@ public sealed class LearnCommandTests(GrimoireCoreFactory factory) : IAsyncLifet
     [Fact]
     public async Task LearnEmbedCommand_WithoutColor_Saved_EmbedColorIsNull()
     {
-        var cmd = EmbedCustomCommand.Create(_name, _guildId, _content, null, [], [], _moderatorId, DateTimeOffset.UtcNow);
+        var cmd = EmbedCustomCommand.Create(_name, _guildId, _content, null, [], [], _moderatorId,
+            DateTimeOffset.UtcNow);
 
         await using (var db = factory.CreateDbContext())
         {

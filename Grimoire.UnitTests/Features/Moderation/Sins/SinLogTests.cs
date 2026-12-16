@@ -9,13 +9,14 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.UnitTests.Domain;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using Grimoire.Functional.Telemetry;
-using Grimoire.Functional.Capabilities;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Sins.SinFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -47,10 +48,8 @@ public sealed class SinLogTests
     [InlineData(SinQueryType.Mute, SinType.Mute)]
     [InlineData(SinQueryType.Ban, SinType.Ban)]
     [InlineData(SinQueryType.Kick, SinType.Kick)]
-    public void EachType_ListsThatType(SinQueryType option, SinType type)
-    {
+    public void EachType_ListsThatType(SinQueryType option, SinType type) =>
         SinLogQuery.Of(option).ShouldBe(new SinLogQuery.Sins(type));
-    }
 
     [Fact]
     public void All_ListsEveryType_AndMod_CountsAModerator()
@@ -60,10 +59,8 @@ public sealed class SinLogTests
     }
 
     [Fact]
-    public void NoUser_IsTheInvoker()
-    {
+    public void NoUser_IsTheInvoker() =>
         SinLogRequest.Validate(AsMember, Input()).ShouldSucceed().Target.ShouldBe(_member);
-    }
 
     [Fact]
     public void AMember_AskingForSomeoneElse_IsRefused()
@@ -91,12 +88,12 @@ public sealed class SinLogTests
     [Fact]
     public void Recent_ListsOnlyInsideTheWindow_AndCountsTheRest()
     {
-        var recent = Grimoire.UnitTests.Domain.SinStandingTests.Sin(At.AddDays(-1), id: 3);
+        var recent = SinStandingTests.Sin(At.AddDays(-1), id: 3);
         var view = SinLogView.Of([
-                Grimoire.UnitTests.Domain.SinStandingTests.Sin(At.AddDays(-40), type: SinType.Mute, id: 1),
-                Grimoire.UnitTests.Domain.SinStandingTests.Sin(At.AddDays(-30), type: SinType.Mute, id: 2),
-                recent
-            ], _tenDays, At, SinLogRange.Recent);
+            SinStandingTests.Sin(At.AddDays(-40), type: SinType.Mute, id: 1),
+            SinStandingTests.Sin(At.AddDays(-30), type: SinType.Mute, id: 2),
+            recent
+        ], _tenDays, At, SinLogRange.Recent);
 
         view.Listed.ShouldBe([new SinLogEntry(recent, new SinStanding.Active())]);
         view.Older.ShouldBe(new SinCounts(0, 2, 0, 0));
@@ -107,10 +104,7 @@ public sealed class SinLogTests
     [Fact]
     public void Recent_CountsAnOldSinPardonedRecently_AsOlder()
     {
-        var old = Grimoire.UnitTests.Domain.SinStandingTests.Sin(At.AddYears(-5)) with
-        {
-            Pardon = new SinPardon(Pardoner, At.AddDays(-1), None)
-        };
+        var old = SinStandingTests.Sin(At.AddYears(-5)) with { Pardon = new SinPardon(Pardoner, At.AddDays(-1), None) };
 
         var view = SinLogView.Of([old], _tenDays, At, SinLogRange.Recent);
 
@@ -121,7 +115,7 @@ public sealed class SinLogTests
     [Fact]
     public void Full_ListsEverySin_WithItsStanding_AndCountsNothing()
     {
-        var old = Grimoire.UnitTests.Domain.SinStandingTests.Sin(At.AddDays(-30));
+        var old = SinStandingTests.Sin(At.AddDays(-30));
 
         var view = SinLogView.Of([old], _tenDays, At, SinLogRange.Full);
 
@@ -130,10 +124,7 @@ public sealed class SinLogTests
     }
 
     [Fact]
-    public void NoSins_HasNone()
-    {
-        SinLogView.Of([], _tenDays, At, SinLogRange.Recent).HasAny.ShouldBeFalse();
-    }
+    public void NoSins_HasNone() => SinLogView.Of([], _tenDays, At, SinLogRange.Recent).HasAny.ShouldBeFalse();
 
     [Fact]
     public async Task ALog_ReadsTheWindow_ThenTheSins_AndListsThem()
@@ -141,7 +132,7 @@ public sealed class SinLogTests
         this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(10) });
         this._env.Database.Returns("Sins.ForUser", Row(at: At.AddDays(-1)));
 
-        var reply = await this.Run(Input()).ShouldSucceed();
+        var reply = await Run(Input()).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe(["settings.read Moderation", "db Sins.ForUser"]);
         reply.Embed.Author!.Name.ShouldBe("Sin log for someone");
@@ -156,7 +147,7 @@ public sealed class SinLogTests
     {
         this._env.Database.Returns<SinSql.SinRow>("Sins.ForUser");
 
-        await this.Run(Input(SinQueryType.Mute)).ShouldSucceed();
+        await Run(Input(SinQueryType.Mute)).ShouldSucceed();
 
         Value(this._env.Database.Calls.Single().Parameters!, "Type").ShouldBe((int)SinType.Mute);
     }
@@ -166,16 +157,16 @@ public sealed class SinLogTests
     {
         this._env.Database.Returns<SinSql.SinRow>("Sins.ForUser");
 
-        (await this.Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe("That user does not have any logs");
+        (await Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe("That user does not have any logs");
     }
 
     [Fact]
     public async Task OnlyOldSins_SaysNothingRecent_AndSumsThemUp()
     {
         this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(10) });
-        this._env.Database.Returns("Sins.ForUser", Row(at: At.AddDays(-30)), Row(id: 8, at: At.AddDays(-20)));
+        this._env.Database.Returns("Sins.ForUser", Row(at: At.AddDays(-30)), Row(8, at: At.AddDays(-20)));
 
-        (await this.Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(
+        (await Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(
             "Nothing inside the auto-pardon window.\n\n**Older than the auto-pardon window:** 2 warns. "
             + "Use `show: Full` to list them.");
     }
@@ -186,7 +177,7 @@ public sealed class SinLogTests
         this._env.Database.Returns("Sins.ForUser",
             Enumerable.Range(1, 40).Select(id => Row(id, reason: new string('x', 200))).ToArray());
 
-        var reply = await this.Run(Input()).ShouldSucceed();
+        var reply = await Run(Input()).ShouldSucceed();
 
         reply.FollowUps.ShouldNotBeEmpty();
         reply.FollowUps.ShouldAllBe(page => page.Author!.Name == "Sin log for someone");
@@ -197,7 +188,7 @@ public sealed class SinLogTests
     {
         this._env.Settings.Fails<ModerationConfig>(new Unavailable("down"));
 
-        (await this.Run(Input())).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Run(Input())).ShouldFail().ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
@@ -206,7 +197,7 @@ public sealed class SinLogTests
         this._env.Database.Returns("Sins.CountsByModerator", new SinSql.CountRow((int)SinType.Ban, 2),
             new SinSql.CountRow((int)SinType.Kick, 1));
 
-        var reply = await this.Run(Input(SinQueryType.Mod, User(Moderator))).ShouldSucceed();
+        var reply = await Run(Input(SinQueryType.Mod, User(Moderator))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe(["db Sins.CountsByModerator"]);
         reply.Embed.Author!.Name.ShouldBe("Moderation log for someone");
@@ -216,15 +207,12 @@ public sealed class SinLogTests
     }
 
     [Fact]
-    public void Full_WithNoSins_HasNone()
-    {
-        SinLogView.Of([], _tenDays, At, SinLogRange.Full).HasAny.ShouldBeFalse();
-    }
+    public void Full_WithNoSins_HasNone() => SinLogView.Of([], _tenDays, At, SinLogRange.Full).HasAny.ShouldBeFalse();
 
     [Fact]
     public void NoOlderSins_AddNoSummaryLine()
     {
-        var view = SinLogView.Of([Grimoire.UnitTests.Domain.SinStandingTests.Sin(At)], _tenDays, At,
+        var view = SinLogView.Of([SinStandingTests.Sin(At)], _tenDays, At,
             SinLogRange.Recent);
 
         SinEmbeds.Lines(view).ShouldHaveSingleItem().ShouldStartWith("**1 : Warn**");
@@ -234,10 +222,7 @@ public sealed class SinLogTests
     [InlineData(SinQueryType.Warn, "warn")]
     [InlineData(SinQueryType.All, "all")]
     [InlineData(SinQueryType.Mod, "mod")]
-    public void EachQuery_HasItsTag(SinQueryType type, string tag)
-    {
-        SinLogQuery.Of(type).Tag.ShouldBe(tag);
-    }
+    public void EachQuery_HasItsTag(SinQueryType type, string tag) => SinLogQuery.Of(type).Tag.ShouldBe(tag);
 
     /// <summary>
     ///     A member's text /SinLog runs, and its reply goes by DM; the root span names the query and range.
@@ -261,5 +246,4 @@ public sealed class SinLogTests
         (root.Find(TelemetryNames.SinLogQuery), root.Find(TelemetryNames.SinLogShow))
             .ShouldBe((Some((object)"all"), Some((object)"full")));
     }
-
 }

@@ -65,7 +65,7 @@ public sealed record DeleteClaimState(HashMap<AuditEntryId, (int Claimed, DateTi
 {
     public static DeleteClaimState Empty { get; } = new(HashMap<AuditEntryId, (int, DateTimeOffset)>());
 
-    public int ClaimedFrom(AuditEntryId entry) => this.Entries.Find(entry).Map(found => found.Claimed).IfNone(0);
+    public int ClaimedFrom(AuditEntryId entry) => Entries.Find(entry).Map(found => found.Claimed).IfNone(0);
 }
 
 /// <summary>How deletes claim units of audit entries. Pure.</summary>
@@ -88,15 +88,15 @@ public static class DeleteClaims
     public static Seq<DeleteAuditEntry> InChannel(Seq<DeleteAuditEntry> entries, ChannelId channel,
         DateTimeOffset now) =>
         entries.Filter(entry => entry.Kind is DeleteAuditKind.Message && entry.Channel == channel
-                                                                     && now - entry.At <= MessageWindow);
+                                                                      && now - entry.At <= MessageWindow);
 
     /// <summary>The bulk entries in the window for this channel with this many messages.</summary>
     [Pure]
     public static Seq<DeleteAuditEntry> ForBulk(Seq<DeleteAuditEntry> entries, ChannelId channel, int count,
         DateTimeOffset now) =>
         entries.Filter(entry => entry.Kind is DeleteAuditKind.Bulk && entry.Channel == channel
-                                                                  && entry.Count == count
-                                                                  && now - entry.At <= BulkWindow);
+                                                                   && entry.Count == count
+                                                                   && now - entry.At <= BulkWindow);
 
     /// <summary>
     ///     Takes a unit (or, with <see cref="ClaimRule.Whole" />, every unit) from the candidate the rule picks.
@@ -107,7 +107,8 @@ public static class DeleteClaims
         Seq<DeleteAuditEntry> candidates, ClaimRule rule, DateTimeOffset now)
     {
         var kept = new DeleteClaimState(state.Entries.Filter(entry => now - entry.At <= MessageWindow));
-        var newestFirst = toSeq(candidates.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Id.Value));
+        var newestFirst =
+            toSeq(candidates.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Id.Value));
         var left = newestFirst.Filter(entry => entry.Count > kept.ClaimedFrom(entry.Id));
         var chosen = rule switch
         {
@@ -117,9 +118,9 @@ public static class DeleteClaims
         };
 
         return chosen.Match(
-            Some: entry => (new DeleteClaimState(kept.Entries.AddOrUpdate(entry.Id,
+            entry => (new DeleteClaimState(kept.Entries.AddOrUpdate(entry.Id,
                 (rule is ClaimRule.Whole ? entry.Count : kept.ClaimedFrom(entry.Id) + 1, now))), Some(entry)),
-            None: () => (kept, Option<DeleteAuditEntry>.None));
+            () => (kept, Option<DeleteAuditEntry>.None));
     }
 }
 
@@ -172,8 +173,8 @@ public static class DeleteAttribution<RT>
     public static Eff<RT, Unit> AbsorbUnsaved(GuildId guild, ChannelId channel, Option<UserId> author) =>
         Attributed(guild, DeleteAuditKind.Message,
                 (entries, now) => author.Match(
-                    Some: id => (DeleteClaims.ForAuthor(entries, channel, id, now), ClaimRule.Newest),
-                    None: () => (DeleteClaims.InChannel(entries, channel, now), ClaimRule.OnlyOneLeft)),
+                    id => (DeleteClaims.ForAuthor(entries, channel, id, now), ClaimRule.Newest),
+                    () => (DeleteClaims.InChannel(entries, channel, now), ClaimRule.OnlyOneLeft)),
                 _ => Option<Deleter>.None)
             .Map(_ => unit);
 
@@ -188,8 +189,8 @@ public static class DeleteAttribution<RT>
         Func<DeleteAuditEntry, Option<Deleter>> deleter) =>
         from read in Boundary<RT>.Attempt(Discord<RT>.RecentDeletes(guild, kind))
         from result in read.Match(
-            Succ: entries => Claimed(entries, candidates, deleter),
-            Fail: error => Failed(guild, error))
+            entries => Claimed(entries, candidates, deleter),
+            error => Failed(guild, error))
         select result;
 
     private static Eff<RT, Deleter> Claimed(Seq<DeleteAuditEntry> entries,
@@ -211,18 +212,18 @@ public static class DeleteAttribution<RT>
     private static Eff<RT, Unit> Reported(GuildId guild, Error error) =>
         error is Forbidden
             ? from _ in Tagged("forbidden")
-              from __ in Log<RT>.Information(Category, "Could not read the audit log in guild {GuildId}: {Reason}",
-                  guild.Value, error.Message)
-              from ___ in Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotReadAuditLog(guild)),
-                  Category, "Could not report the audit log issue to guild {GuildId}", guild.Value)
-              select unit
+            from __ in Log<RT>.Information(Category, "Could not read the audit log in guild {GuildId}: {Reason}",
+                guild.Value, error.Message)
+            from ___ in Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotReadAuditLog(guild)),
+                Category, "Could not report the audit log issue to guild {GuildId}", guild.Value)
+            select unit
             : from _ in Tagged("failed")
-              from __ in Telemetry<RT>.Count(Counter.AttributionFailures,
-                  Tags.Of((TelemetryNames.Outcome, Outcome.Classify(error, false).ToString())))
-              from ___ in Log<RT>.Information(Category,
-                  "Could not read the audit log in guild {GuildId}, so the delete is logged without a deleter: {Reason}",
-                  guild.Value, error.Message)
-              select unit;
+            from __ in Telemetry<RT>.Count(Counter.AttributionFailures,
+                Tags.Of((TelemetryNames.Outcome, Outcome.Classify(error, false).ToString())))
+            from ___ in Log<RT>.Information(Category,
+                "Could not read the audit log in guild {GuildId}, so the delete is logged without a deleter: {Reason}",
+                guild.Value, error.Message)
+            select unit;
 
     private static Eff<RT, Unit> Tagged(string attribution) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageAttribution, attribution)));

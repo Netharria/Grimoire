@@ -8,8 +8,6 @@
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.SpamFilter;
-using Grimoire.Settings.Domain;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
@@ -19,13 +17,6 @@ namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 /// <summary>The spam filter's bounded tag values.</summary>
 public sealed class SpamTelemetryTests
 {
-    [Fact]
-    public void TheVerdict_IsSpamOrClean()
-    {
-        SpamTelemetry.Of(new SpamVerdict.Spam(70)).ShouldBe("spam");
-        SpamTelemetry.Of(new SpamVerdict.Clean()).ShouldBe("clean");
-    }
-
     private static MuteNotice Notice =>
         new(Guild, GuildName, Target, SinNumber, new ModerationActor.System(),
             SpamEscalation.Length(0), None, At);
@@ -40,6 +31,13 @@ public sealed class SpamTelemetryTests
         { nameof(NotMutedBecause.MuteRoleMissing), "mute_role_missing" },
         { nameof(NotMutedBecause.CannotGiveRole), "cannot_give_role" }
     };
+
+    [Fact]
+    public void TheVerdict_IsSpamOrClean()
+    {
+        SpamTelemetry.Of(new SpamVerdict.Spam(70)).ShouldBe("spam");
+        SpamTelemetry.Of(new SpamVerdict.Clean()).ShouldBe("clean");
+    }
 
     [Theory]
     [MemberData(nameof(Outcomes))]

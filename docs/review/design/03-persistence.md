@@ -20,21 +20,21 @@ This counts round trips to `GrimoireDbContext` in the common case: a regular mem
 on, and settings served from the cache. Settings misses belong to section 4. Discord and PluralKit calls belong to
 section 5.
 
-| Event | How often | Round trips | Notes |
-|---|---|---|---|
-| `MessageCreated` → `AddMessageEvent` | every message | 1 | `Message`, its `MessageCreatedEntry` and its attachments go in one batched `SaveChanges`. Good. |
-| `MessageCreated` → `GainUserXp`, in cooldown | most messages | 1 | Compiled `Max(TimeOut)` on the primary key |
-| `MessageCreated` → `GainUserXp`, earning | once per member per timeout | 3 | `Max`, `Sum(Xp)` over the member's whole history (P-16), `INSERT` |
-| `MessageCreated` → `TextCustomCommandProcessor` | `!` messages only | 2 | Lookup (P-17), usage `INSERT`. Non-commands cost 0 |
-| `MessageCreated` → `SpamEvents`, `LockedThreadEvents` | every message | 0 | Except on a spam verdict (count plus insert) |
-| `MessageUpdated` | every edit | 2 | Projection plus `INSERT` |
-| `MessageDeleted` | every delete | 2 | Projection plus `INSERT` (or the proxy-link `INSERT`) |
-| `MessageReactionAdded` | every reaction | **1 to 3** | `ExecuteUpdate`, `Any(Message)`, `INSERT` (P-11) |
-| `MessageReactionRemoved*` | every removal | 1 | `ExecuteUpdate`. Good |
-| `GuildMemberUpdated` | every role, nickname, avatar, timeout or boost change | **3**, plus up to 3 inserts | One context and one SELECT in each of three handlers, even for a role change (P-10) |
-| `GuildMemberAdded` | every join | 3 to 4 | Three latest-value SELECTs plus one save |
-| `CleanupLogsBackgroundTask` | every minute | 2 to 5 | Daily trim adds 3 |
-| `LeaderboardRefreshBackgroundTask` | every 15 minutes | 1 | `REFRESH MATERIALIZED VIEW CONCURRENTLY` aggregates all of `XpHistory` (P-9, P-16) |
+| Event                                                 | How often                                             | Round trips                 | Notes                                                                                           |
+|-------------------------------------------------------|-------------------------------------------------------|-----------------------------|-------------------------------------------------------------------------------------------------|
+| `MessageCreated` → `AddMessageEvent`                  | every message                                         | 1                           | `Message`, its `MessageCreatedEntry` and its attachments go in one batched `SaveChanges`. Good. |
+| `MessageCreated` → `GainUserXp`, in cooldown          | most messages                                         | 1                           | Compiled `Max(TimeOut)` on the primary key                                                      |
+| `MessageCreated` → `GainUserXp`, earning              | once per member per timeout                           | 3                           | `Max`, `Sum(Xp)` over the member's whole history (P-16), `INSERT`                               |
+| `MessageCreated` → `TextCustomCommandProcessor`       | `!` messages only                                     | 2                           | Lookup (P-17), usage `INSERT`. Non-commands cost 0                                              |
+| `MessageCreated` → `SpamEvents`, `LockedThreadEvents` | every message                                         | 0                           | Except on a spam verdict (count plus insert)                                                    |
+| `MessageUpdated`                                      | every edit                                            | 2                           | Projection plus `INSERT`                                                                        |
+| `MessageDeleted`                                      | every delete                                          | 2                           | Projection plus `INSERT` (or the proxy-link `INSERT`)                                           |
+| `MessageReactionAdded`                                | every reaction                                        | **1 to 3**                  | `ExecuteUpdate`, `Any(Message)`, `INSERT` (P-11)                                                |
+| `MessageReactionRemoved*`                             | every removal                                         | 1                           | `ExecuteUpdate`. Good                                                                           |
+| `GuildMemberUpdated`                                  | every role, nickname, avatar, timeout or boost change | **3**, plus up to 3 inserts | One context and one SELECT in each of three handlers, even for a role change (P-10)             |
+| `GuildMemberAdded`                                    | every join                                            | 3 to 4                      | Three latest-value SELECTs plus one save                                                        |
+| `CleanupLogsBackgroundTask`                           | every minute                                          | 2 to 5                      | Daily trim adds 3                                                                               |
+| `LeaderboardRefreshBackgroundTask`                    | every 15 minutes                                      | 1                           | `REFRESH MATERIALIZED VIEW CONCURRENTLY` aggregates all of `XpHistory` (P-9, P-16)              |
 
 On a typical message the bot makes 2 round trips. Nothing on the message path is redundant except what P-16 notes.
 The avoidable round trips are on reactions and member updates.
@@ -42,6 +42,7 @@ The avoidable round trips are on reactions and member updates.
 ## Findings
 
 #### P-9 Store snowflake ids as `bigint`, not `numeric(20,0)`  `perf` `remove` · **high**
+
 - **Where:** `Grimoire.Data/Conventions/StronglyTypedIdConventions.cs:21-49` (`ConfigureStronglyTypedIds` and the eight
   `ValueConverter<XId, ulong>`), which is linked into `Grimoire.Settings` too. Also `ModerationActorConverter.cs:18-33`,
   plus `SinConfiguration.cs:37` and `SinReasonHistoryConfiguration.cs:35` (`HasColumnType("numeric(20,0)")`). Every id
@@ -73,6 +74,7 @@ The avoidable round trips are on reactions and member updates.
   P-12, so each table is rewritten only once.
 
 #### P-10 `GuildMemberUpdated` queries all three histories on every member update  `perf` · **med**
+
 - **Where:** `UpdatedUsernameEvent.HandleEventAsync` (`UpdatedUsernameEvent.cs:28-35`),
   `UpdatedNicknameEvent.HandleEventAsync` (`UpdatedNicknameEvent.cs:27-33`) and `UpdatedAvatarEvent.HandleEventAsync`
   (`UpdatedAvatarEvent.cs:31-37`).
@@ -95,6 +97,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** KI-40, KI-49, KI-68 (whose per-guild username rows this doesn't change).
 
 #### P-11 A reaction is one upsert, not up to three round trips  `perf` · **med**
+
 - **Where:** `ReactionEvents.SaveReactionAsync` and `ReviveAsync` (`ReactionEvents.cs:103-130`).
 - **Now:** for every reaction on a logged guild, the handler runs `ExecuteUpdate` (revive), then `Any(Message)`, then
   `INSERT`, and catches the unique and foreign-key races. A new reaction on a logged message costs 3 round trips. A
@@ -117,6 +120,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** none.
 
 #### P-12 Keep integer discriminators on `XpHistory` and `MessageHistory`  `perf` `remove` · **med**
+
 - **Where:** `XpHistoryConfiguration.cs:20` (`HasDiscriminator<string>("Type")`), `MessageHistoryConfiguration.cs:20`
   (`HasDiscriminator<string>("Discriminator")`), and `ModelRedesign` phase 5 (`20260524033203_ModelRedesign.cs:245-286`)
   and phase 7 (`:369-381`).
@@ -127,8 +131,8 @@ The avoidable round trips are on reactions and member updates.
   did before. These are the two tables that get the most writes.
 - **Proposed:** map the discriminators to the integers `main` already stores:
   `HasDiscriminator<int>("Type").HasValue<EarnedXp>(0).HasValue<AwardedXp>(1).HasValue<ReclaimedXp>(2).HasValue<MigratedXp>(3)`.
-  `ModelRedesign` then drops the `ALTER COLUMN`. For `MessageHistory`, keep `Action` as the discriminator column
-  (0 Created, 1 Edited, 2 Deleted) and add `3` for `DeletedByModerator`. The backfill then becomes
+  `ModelRedesign` then drops the `ALTER COLUMN`. For `MessageHistory`, keep `Action` as the discriminator column (0
+  Created, 1 Edited, 2 Deleted) and add `3` for `DeletedByModerator`. The backfill then becomes
   `UPDATE ... SET "Action" = 3 WHERE "Action" = 2 AND "DeletedByModeratorId" IS NOT NULL`, which touches only moderator
   deletes. EF still writes `IN (0, 1)` for `OfType<MessageHistoryContentEntry>()`.
 - **Size:** about ±0 lines in the configurations. About −25 lines in `ModelRedesign` and its `Down`. The snapshot is
@@ -138,6 +142,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** P-3 (less deploy work under the timeout), P-9 (if both are taken, rewrite `XpHistory` once).
 
 #### P-13 Don't create the indexes that `DropRedundantIndexes` drops  `remove` `perf` · **low**
+
 - **Where:** `ModelRedesign` (`20260524033203_ModelRedesign.cs:52`, `:83`, `:233`, `:386`) creates
   `IX_SinReasonHistory_SinId_SetAt`, `IX_Pardons_SinId_SetAt`, `IX_CustomCommandUsages_GuildId_Name_UserId` and
   `IX_XpHistory_GuildId_Xp`. `SyncIndexesWithModel` (`20261025042846_SyncIndexesWithModel.cs:174`) creates
@@ -154,6 +159,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** P-5, S-8 (the decided drops stay done, just earlier).
 
 #### P-14 Drop the `GuildId` copies that nothing reads  `remove` `state` · **low**
+
 - **Where:** `MessageHistoryEntry.GuildId` (`Grimoire.Domain/MessageHistory.cs:16`), `Pardon.GuildId`
   (`Grimoire.Domain/Pardon.cs:16`), and their writers in `AddMessageEvent`, `UpdateMessageEvent`, `DeleteMessageEvent`,
   `BulkMessageDeletedEvent` and `PardonSin`. `Reaction.GuildId` (`Reaction.cs:23`) is the same case (see Questions).
@@ -168,6 +174,7 @@ The avoidable round trips are on reactions and member updates.
   reads these columns.
 
 #### P-15 `AsAsyncEnumerable` doesn't stream here; buffer plainly  `perf` `remove` · **low**
+
 - **Where:** `GrimoireServiceRegistration.cs:102-105` and `SettingsServiceRegistration.cs:23-26`
   (`EnableRetryOnFailure()`). The detours are in `MemberDatabaseQueryHelpers.AddMissingNickNameHistoryAsync`/
   `AddMissingAvatarsHistoryAsync` (`MemberDatabaseQueryHelpers.cs:28`, `:67`),
@@ -189,6 +196,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** S-11 ("stream rows as they arrive" comments over `ToListAsync`), KI-97.
 
 #### P-16 XP totals are recomputed from an ever-growing ledger  `perf` · **low** (until measured)
+
 - **Where:** `GainUserXp.HandleEventAsync` (`GainUserXp.cs:64-66`, `SumAsync` on each gain), `GetLevel`,
   `UserInfoCommands.GetAndAddLevelInfo` (`UserInfoCommands.cs:137`), and the `leaderboard_view` refresh every
   15 minutes (`LeaderboardRefreshBackgroundTask.cs:23`).
@@ -205,8 +213,10 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** P-9 (makes the refresh's grouping cheaper), X-9.
 
 #### P-17 Custom command lookups: walk the key, and project only what's shown  `perf` · **low**
+
 - **Where:** `CustomCommandDatabaseQueryHelpers.GetCustomCommandQuery` (`CustomCommandDatabaseQueryHelpers.cs:18-24`),
-  used on every `!` command and `/Command`. `GetCustomCommandOptions.GetChoicesAsync` (`GetCustomCommandOptions.cs:33-47`)
+  used on every `!` command and `/Command`. `GetCustomCommandOptions.GetChoicesAsync`
+  (`GetCustomCommandOptions.cs:33-47`)
   runs on every autocomplete keystroke.
 - **Now:** the single lookup filters with `LatestVersions()`, a `NOT EXISTS` anti-join over the command's other
   versions. The autocomplete loads `Content`, up to 2,000 characters for each of 5 rows, only to test it for
@@ -221,6 +231,7 @@ The avoidable round trips are on reactions and member updates.
   The cache question for custom commands is section 4's.
 
 #### P-18 One lateral read for a sin's pardon  `perf` · **low**
+
 - **Where:** `SinLog` projection (`SinLog.cs:115-125`) and `PublishCommands.Unban` (`PublishCommands.Unban.cs:35-47`).
 - **Now:** `SinLog` runs three correlated subqueries per sin against `Pardons`: `Any`, the newest pardon's moderator
   and the oldest pardon's date. `Unban` nests one subquery inside another. The moderator shown comes from the newest
@@ -233,7 +244,9 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** none.
 
 #### P-19 `leaderboard_view` has no index for the rank range  `perf` · **low**
-- **Where:** `GetLeaderboard.GetLeaderboardAsync` (`GetLeaderboard.cs:74-98`) and `20251025193658_LeaderboardView.cs:23`.
+
+- **Where:** `GetLeaderboard.GetLeaderboardAsync` (`GetLeaderboard.cs:74-98`) and
+  `20251025193658_LeaderboardView.cs:23`.
 - **Now:** the view's only index is the unique `(GuildId, UserId)` index that `CONCURRENTLY` needs. The page query
   filters `GuildId` with a `Rank` range, so Postgres reads every row of the guild to find 15. Each `/Leaderboard` also
   makes three round trips: count, the member's rank, and the rows.
@@ -244,6 +257,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** X-8, P-9 (recreates the view anyway, so add the index there).
 
 #### P-20 `ModerationActorConverter.ToColumn` without the `_` arm  `cs15` `state` · **low**
+
 - **Where:** `Grimoire.Data/Conventions/ModerationActorConverter.cs:22-27`.
 - **Now:** `actor switch { ModerationActor.Moderator m => m.Id.Value, _ => null }`. A third actor kind would be stored
   as `NULL` and read back as `System`, with no warning.
@@ -256,6 +270,7 @@ The avoidable round trips are on reactions and member updates.
 - **Interacts with:** P-6, P-9 (the type becomes `long?`).
 
 #### P-21 `AddAsync` where `Add` is meant  `remove` · **optional**
+
 - **Where:** 21 `AddAsync`/`AddRangeAsync` calls in `Grimoire` and `Grimoire.Settings`, for example
   `AddMessageEvent.cs:74` and `GainUserXp.cs:85`.
 - **Now:** the async form exists only for value generators that reach the database, such as HiLo. None are configured,
@@ -281,6 +296,7 @@ constructors on concrete leaves. Records generate a protected copy constructor o
 constructor chains to the base constructor.
 
 **Steps.** For one hierarchy per context, start with `XpHistoryEntry` and `ChannelLock`:
+
 1. Mark the root `closed`, and the intermediate levels `closed` where there are any. Build.
 2. `dotnet ef migrations has-pending-model-changes` for both contexts. Expect no change. A change means the attributes
    altered model discovery.
@@ -291,16 +307,19 @@ constructor chains to the base constructor.
    where `CompilerFeatureRequired` matters.
 5. Check change-tracking snapshots and `with` copies (`AlertOccurrenceStore.UpsertAsync`'s
    `CurrentValues.SetValues(existing with { ... })`), which go through the base copy constructor.
-If all five pass, apply `closed` to the rest. If one fails, record which step failed and the EF/Npgsql version, and keep
-`abstract` plus a private constructor for that hierarchy (T-3's net10 shape).
+   If all five pass, apply `closed` to the rest. If one fails, record which step failed and the EF/Npgsql version, and
+   keep
+   `abstract` plus a private constructor for that hierarchy (T-3's net10 shape).
 
 ## Checked, no finding
 
 - **Indexes against query shapes.** `Messages`: the primary key serves every lookup, and `CreatedTimestamp` serves the
   per-minute purge. The cascade to `MessageHistory`, `Attachments`, `Reactions` and `ProxiedMessages` is indexed on
   each child's leading column. `IX_XpHistory_UserId_GuildId_Xp` pays for itself, because it makes the per-gain `Sum`
-  index-only. `SchemaIndexTests` doesn't flag it, because its third column differs from the key's. `IX_Sin_UserId_GuildId_SinOn`
-  serves `/SinLog`, `/UserInfo` and the spam escalation count. `IX_Sin_ModeratorId_GuildId_SinType` makes `/SinLog type:Mod`
+  index-only. `SchemaIndexTests` doesn't flag it, because its third column differs from the key's.
+  `IX_Sin_UserId_GuildId_SinOn`
+  serves `/SinLog`, `/UserInfo` and the spam escalation count. `IX_Sin_ModeratorId_GuildId_SinType` makes
+  `/SinLog type:Mod`
   index-only. Both `CustomCommandUsages` indexes are used: `(GuildId, Name, UsedAt)` by the overall leaderboard and the
   key by per-command stats. `CustomCommands (GuildId, Name)` serves `LatestVersions` and the autocomplete.
   `AlertOccurrences` has a partial unique index for open rows and a `LastSeen` index for the daily delete. No missing

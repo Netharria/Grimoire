@@ -13,10 +13,8 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
-using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Diagnostics;
 
@@ -72,17 +70,19 @@ public static class ModerationDiagnostics
         var roles = layout.Roles.Filter(role => role.Id != everyone);
         var administrators = roles.Filter(IsAdministrator);
         var bots = roles.Filter(role => role.IsBotRole && !IsAdministrator(role));
-        var ignored = roles.Filter(role => ignores.Roles.Contains(role.Id) && !IsAdministrator(role) && !role.IsBotRole);
+        var ignored =
+            roles.Filter(role => ignores.Roles.Contains(role.Id) && !IsAdministrator(role) && !role.IsBotRole);
         var state = MuteRoleState.Of(muteRole, layout);
         var candidates = roles.Filter(role => !IsAdministrator(role) && !role.IsBotRole
-                                              && !ignores.Roles.Contains(role.Id)
-                                              && !muteRole.Exists(mute => mute == role.Id));
+                                                                     && !ignores.Roles.Contains(role.Id)
+                                                                     && !muteRole.Exists(mute => mute == role.Id));
         var setup = Setup(layout.Bot, state);
         var checksBot = !layout.Bot.Permissions.HasPermission(DiscordPermission.Administrator)
                         && !setup.Exists(finding => finding is GuildFinding.BotMissingManageRoles);
 
         return new DiagnosticsScope(layout, layout.Groups(), state, administrators, bots, ignored,
-            toSet(ignores.Members), candidates, setup, checksBot, FixPlan.Of(layout, ModerationChanges.Of(layout, state)));
+            toSet(ignores.Members), candidates, setup, checksBot,
+            FixPlan.Of(layout, ModerationChanges.Of(layout, state)));
     }
 
     /// <summary>The channel's findings, mutes first, each with its remedy.</summary>
@@ -124,10 +124,13 @@ public static class ModerationDiagnostics
         [
             .. scope.Plan.Trimmed.Map(bit => (bit.Channel.Id, bit.Permission)),
             .. channels.Bind(finding => Wanted(finding.Remedy).Map(permission => (finding.Channel.Id, permission))),
-            .. scope.Plan.Blocked.Bind(blocked => Wanted(blocked.Remedy).Map(permission => (blocked.Channel.Id, permission))),
+            .. scope.Plan.Blocked.Bind(blocked =>
+                Wanted(blocked.Remedy).Map(permission => (blocked.Channel.Id, permission))),
             .. scope.Plan.Blocked
-                .Filter(blocked => blocked.Remedy is Remedy.GrantIn(_, var permissions) && permissions.Exists(bit => bit == DiscordPermission.Connect))
-                .Bind(blocked => toSeq(LockPermissions.SetFor(blocked.Channel.Type)).Map(permission => (blocked.Channel.Id, permission)))
+                .Filter(blocked => blocked.Remedy is Remedy.GrantIn(_, var permissions) &&
+                                   permissions.Exists(bit => bit == DiscordPermission.Connect))
+                .Bind(blocked => toSeq(LockPermissions.SetFor(blocked.Channel.Type))
+                    .Map(permission => (blocked.Channel.Id, permission)))
         ];
         return toSeq(BotNeeds.Server)
             .Filter(permission => !bot.HasPermission(permission))
@@ -180,7 +183,8 @@ public static class ModerationDiagnostics
         type is DiscordChannelType.Text or DiscordChannelType.Voice or DiscordChannelType.Stage;
 
     [Pure]
-    private static bool IsAdministrator(RoleSnapshot role) => role.Permissions.HasPermission(DiscordPermission.Administrator);
+    private static bool IsAdministrator(RoleSnapshot role) =>
+        role.Permissions.HasPermission(DiscordPermission.Administrator);
 
     [Pure]
     private static Seq<GuildFinding> Setup(MemberSnapshot bot, MuteRoleState muteRole)
@@ -269,7 +273,8 @@ public static class ModerationDiagnostics
         var type = channel.Channel.Type;
         var bot = scope.Layout.Bot;
         var inTarget = BotIn(scope.Layout, channel);
-        var inParent = channel.Channel.Parent.Bind(scope.Groups.Categories.Find).Map(parent => BotIn(scope.Layout, parent));
+        var inParent = channel.Channel.Parent.Bind(scope.Groups.Categories.Find)
+            .Map(parent => BotIn(scope.Layout, parent));
         var allows = Overwrites.BotAllows(channel.Overwrites, bot);
 
         var cannotLock = IsLockable(type)
@@ -286,7 +291,8 @@ public static class ModerationDiagnostics
             : None;
 
         return cannotLock.Map(ChannelFinding (missing) =>
-                   new ChannelFinding.BotCannotLock(channel.Channel, missing, LockRemedy(scope, channel, missing))).ToSeq()
+                       new ChannelFinding.BotCannotLock(channel.Channel, missing, LockRemedy(scope, channel, missing)))
+                   .ToSeq()
                + threads.Map(ChannelFinding (missing) =>
                    new ChannelFinding.BotCannotLockThreads(channel.Channel, missing,
                        BotRemedy(scope, channel, new DiscordPermissions(missing)))).ToSeq()
@@ -316,8 +322,8 @@ public static class ModerationDiagnostics
 
         var writable = BotNeeds.CanWriteAll(scope.Writable, group);
         return toSeq(needed).Find(bit => !writable.HasPermission(bit)).Match(
-            Some: Remedy (bit) => new Remedy.GrantInServer(FixedAt(scope, channel), bit),
-            None: () => remedy);
+            Remedy (bit) => new Remedy.GrantInServer(FixedAt(scope, channel), bit),
+            () => remedy);
     }
 
     /// <summary>

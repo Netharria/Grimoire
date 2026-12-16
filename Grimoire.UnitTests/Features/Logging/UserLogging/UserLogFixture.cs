@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Logging.UserLogging;
-using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Logging.UserLogging;
@@ -16,7 +15,8 @@ internal static class UserLogFixture
 {
     public static readonly UserId TheMember = new(40);
 
-    public static string UserAvatar(string hash) => $"https://cdn.discordapp.com/avatars/{TheMember.Value}/{hash}.png?size=1024";
+    public static string UserAvatar(string hash) =>
+        $"https://cdn.discordapp.com/avatars/{TheMember.Value}/{hash}.png?size=1024";
 
     public static MemberProfile Profile(string username = "user1", string displayName = "user1",
         bool hasNickname = false, string avatar = "abc", GuildId? guild = null) =>

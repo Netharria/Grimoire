@@ -7,8 +7,8 @@
 
 using DSharpPlus.Exceptions;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
@@ -87,9 +87,9 @@ public sealed partial class GainUserXp(
         var currentLevel = levelingSettings.GetLevelFromXp(currentXp + levelingSettings.Amount.Value);
 
         if (previousLevel < currentLevel)
-            await this.SendLevelUpNotificationAsync(member, currentLevel);
+            await SendLevelUpNotificationAsync(member, currentLevel);
 
-        await this.ApplyRewards(member, currentLevel);
+        await ApplyRewards(member, currentLevel);
     }
 
     internal static EarnedXp BuildEarnedXp(LevelingSettingEntry settings, UserId userId, GuildId guildId)
@@ -122,7 +122,7 @@ public sealed partial class GainUserXp(
 
         var orphaned = rewards.Where(reward => !guild.Roles.ContainsKey(reward.RoleId.Value)).ToArray();
         if (orphaned.Length > 0)
-            await this.RemoveRewardsForDeletedRolesAsync(guild, orphaned, cancellationToken);
+            await RemoveRewardsForDeletedRolesAsync(guild, orphaned, cancellationToken);
 
         var newRewards = rewards
             .Except(orphaned)
@@ -152,14 +152,15 @@ public sealed partial class GainUserXp(
         }
 
         if (refused.Count > 0)
-            await issueReporter.ReportAsync(GuildIssueCatalog.RewardRolesNotGrantable(guildId, toSeq(refused)), cancellationToken);
+            await issueReporter.ReportAsync(GuildIssueCatalog.RewardRolesNotGrantable(guildId, toSeq(refused)),
+                cancellationToken);
 
         if (granted.Count == 0)
             return;
 
         await Task.WhenAll(granted
             .Where(reward => reward.RewardMessage.HasValue)
-            .Select(reward => this.SendRewardMessageAsync(guild, member, reward)));
+            .Select(reward => SendRewardMessageAsync(guild, member, reward)));
 
         await guildLog.SendLogMessageAsync(new GuildLogTextMessage
         {
@@ -200,7 +201,8 @@ public sealed partial class GainUserXp(
                 await member.SendMessageAsync(new DiscordEmbedBuilder()
                     .WithAuthor($"Congratulations on earning {role.Name}!", iconUrl: guild.IconUrl)
                     .WithFooter($"Message from the moderators of {guild.Name}.")
-                    .WithDescription(reward.RewardMessage.GetValueOrDefault().Value.Replace("\\n", "\n", StringComparison.Ordinal)));
+                    .WithDescription(reward.RewardMessage.GetValueOrDefault().Value
+                        .Replace("\\n", "\n", StringComparison.Ordinal)));
         }
         catch (Exception ex)
         {

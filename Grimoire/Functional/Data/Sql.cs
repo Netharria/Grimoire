@@ -26,10 +26,10 @@ public sealed record Sql
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException($"Statement {name} has no text.", nameof(text));
 
-        this.Name = name;
-        this.Text = text;
-        this.Parameters = parameters;
-        this.IsRead = isRead;
+        Name = name;
+        Text = text;
+        Parameters = parameters;
+        IsRead = isRead;
     }
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed record Sql
     public bool IsRead { get; }
 
     /// <summary>The parameter names, never their values: what an error log may say about the parameters.</summary>
-    public Seq<string> ParameterNames => this.Parameters switch
+    public Seq<string> ParameterNames => Parameters switch
     {
         null => [],
         DynamicParameters dynamic => toSeq(dynamic.ParameterNames),

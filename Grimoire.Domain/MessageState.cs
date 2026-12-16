@@ -32,12 +32,6 @@ public abstract record MessageState
     {
     }
 
-    /// <summary>Not deleted. The latest text from a Created or Edited row; None when it has no such row.</summary>
-    public sealed record Live(Option<MessageContent> Content) : MessageState;
-
-    /// <summary>Deleted. <paramref name="By" /> is the moderator or bot recorded as the deleter, if any.</summary>
-    public sealed record Deleted(DateTimeOffset At, Option<ModeratorId> By) : MessageState;
-
     /// <summary>
     ///     The state after every row, by time. The first delete is final: no later row revives the message or moves
     ///     its delete. Pure.
@@ -66,4 +60,10 @@ public abstract record MessageState
                 _ => state
             }
         };
+
+    /// <summary>Not deleted. The latest text from a Created or Edited row; None when it has no such row.</summary>
+    public sealed record Live(Option<MessageContent> Content) : MessageState;
+
+    /// <summary>Deleted. <paramref name="By" /> is the moderator or bot recorded as the deleter, if any.</summary>
+    public sealed record Deleted(DateTimeOffset At, Option<ModeratorId> By) : MessageState;
 }

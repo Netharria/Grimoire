@@ -23,10 +23,10 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
     private static readonly ChannelId _channelId = new(200UL);
     private readonly SettingsModule _down = SettingsModuleFactory.Create(factory.ConnectionString, () => true);
 
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
-
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task GetAllIgnoredItems_Fails()
@@ -36,7 +36,8 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
     /// <summary>A failure, not "not ignored".</summary>
     [Fact]
     public async Task IsMessageIgnored_Fails()
-        => (await this._down.IsMessageIgnored(_guildId, _userId, new HashSet<RoleId>(), _channelId, cancellationToken: Token))
+        => (await this._down.IsMessageIgnored(_guildId, _userId, new HashSet<RoleId>(), _channelId,
+                cancellationToken: Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
     [Fact]

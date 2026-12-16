@@ -7,7 +7,6 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Functional.Discord;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
 namespace Grimoire.UnitTests.Functional.Discord;
@@ -29,7 +28,7 @@ public sealed class SyncGroupsTests
     [Fact]
     public void A_channel_with_the_same_overwrites_in_another_order_is_synced()
     {
-        var layout = Layout(CategoryWith(MuteDeny, Role(MemberRole, allow: See)), InsideWith(Role(MemberRole, allow: See), MuteDeny));
+        var layout = Layout(CategoryWith(MuteDeny, Role(MemberRole, See)), InsideWith(Role(MemberRole, See), MuteDeny));
 
         layout.SyncedCategory(layout.Channels[1]).Map(category => category.Channel.Id).ShouldBe(Some(Category));
     }
@@ -38,7 +37,7 @@ public sealed class SyncGroupsTests
     public void One_bit_different_an_overwrite_more_or_no_category_is_not_synced()
     {
         var bit = Layout(CategoryWith(MuteDeny), InsideWith(Role(MuteRole, deny: VoiceSpeak)));
-        var more = Layout(CategoryWith(MuteDeny), InsideWith(MuteDeny, Role(MemberRole, allow: See)));
+        var more = Layout(CategoryWith(MuteDeny), InsideWith(MuteDeny, Role(MemberRole, See)));
         var none = Layout(CategoryWith(), Channel(Other, DiscordChannelType.Text, None));
 
         bit.SyncedCategory(bit.Channels[1]).IsNone.ShouldBeTrue();

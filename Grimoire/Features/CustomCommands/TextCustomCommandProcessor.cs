@@ -21,7 +21,7 @@ public sealed partial class TextCustomCommandProcessor(
     GuildIssueReporter issueReporter,
     CommandsExtension commands,
     ILogger<TextCustomCommandProcessor> logger)
-   
+
 {
     /// <summary>Discord's "Cannot send an empty message" error.</summary>
     private const int EmptyMessageCode = 50006;
@@ -51,8 +51,9 @@ public sealed partial class TextCustomCommandProcessor(
             .BindAsync(x => FetchCommandAsync(x.Member, x.Name, x.Args))
             .TapAsync(async cmd =>
             {
-                if (await this.SendCommandResponseAsync(cmd, sender, eventArgs))
-                    await dbContextFactory.RecordCommandUsageAsync(cmd.Name, cmd.Member.GetGuildId(), cmd.Member.GetUserId());
+                if (await SendCommandResponseAsync(cmd, sender, eventArgs))
+                    await dbContextFactory.RecordCommandUsageAsync(cmd.Name, cmd.Member.GetGuildId(),
+                        cmd.Member.GetUserId());
             })
             .Match(
                 _ => Task.CompletedTask,

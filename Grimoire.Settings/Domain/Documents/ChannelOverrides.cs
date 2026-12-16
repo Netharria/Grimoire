@@ -32,19 +32,19 @@ public sealed record MessageLogOverrides : IModuleDocument<MessageLogOverrides>
     public static MessageLogOverrides Empty { get; } = new();
     public static Module Module => Module.MessageLog;
 
-    public Option<MessageLogOverrideOption> For(ChannelId channel) => this.Channels.Find(channel);
+    public Option<MessageLogOverrideOption> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>Sets the channel's override, or with <c>None</c> clears it.</summary>
     public MessageLogOverrides With(ChannelId channel, Option<MessageLogOverrideOption> option)
-        => this with { Channels = ChannelOverrides.With(this.Channels, channel, option) };
+        => this with { Channels = ChannelOverrides.With(Channels, channel, option) };
 
     /// <summary>
     ///     The first override from the channel up through its parents decides, and with none the message is logged.
     ///     It stops after as many steps as there are channels, so a loop in the parents can't hang it.
     /// </summary>
     public bool ShouldLog(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelOverrides.Nearest(this.Channels, channel, parents)
-            .Match(Some: option => option is MessageLogOverrideOption.AlwaysLog, None: () => true);
+        => ChannelOverrides.Nearest(Channels, channel, parents)
+            .Match(option => option is MessageLogOverrideOption.AlwaysLog, () => true);
 }
 
 /// <summary>The channels whose messages are always or never checked for spam.</summary>
@@ -56,25 +56,25 @@ public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
     public static SpamFilterOverrides Empty { get; } = new();
     public static Module Module => Module.AntiSpam;
 
-    public Option<SpamFilterOverrideOption> For(ChannelId channel) => this.Channels.Find(channel);
+    public Option<SpamFilterOverrideOption> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>Sets the channel's override, or with <c>None</c> clears it.</summary>
     public SpamFilterOverrides With(ChannelId channel, Option<SpamFilterOverrideOption> option)
-        => this with { Channels = ChannelOverrides.With(this.Channels, channel, option) };
+        => this with { Channels = ChannelOverrides.With(Channels, channel, option) };
 
     /// <summary>
     ///     The first override from the channel up through its parents decides, and with none the message is filtered.
     ///     Stops as <see cref="MessageLogOverrides.ShouldLog" /> does.
     /// </summary>
     public bool Filters(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelOverrides.Nearest(this.Channels, channel, parents)
-            .Match(Some: option => option is SpamFilterOverrideOption.AlwaysFilter, None: () => true);
+        => ChannelOverrides.Nearest(Channels, channel, parents)
+            .Match(option => option is SpamFilterOverrideOption.AlwaysFilter, () => true);
 }
 
 internal static class ChannelOverrides
 {
     internal static Map<ChannelId, T> With<T>(Map<ChannelId, T> channels, ChannelId channel, Option<T> option)
-        => option.Match(Some: value => channels.AddOrUpdate(channel, value), None: () => channels.Remove(channel));
+        => option.Match(value => channels.AddOrUpdate(channel, value), () => channels.Remove(channel));
 
     /// <summary>The override nearest the channel, walking up through its parents.</summary>
     internal static Option<T> Nearest<T>(

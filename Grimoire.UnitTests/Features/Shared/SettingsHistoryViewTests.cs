@@ -64,7 +64,10 @@ public sealed class SettingsHistoryViewTests
     [Fact]
     public void AVersionWithManyChanges_ListsFive_ThenHowManyMore()
     {
-        var after = new XpExclusions { Channels = toSet(Enumerable.Range(1, 8).Select(id => new ChannelId((ulong)id))) };
+        var after = new XpExclusions
+        {
+            Channels = toSet(Enumerable.Range(1, 8).Select(id => new ChannelId((ulong)id)))
+        };
 
         var page = Page(SettingsHistoryView.Render("XP ignore",
             new SettingsHistory<XpExclusions>([V(1, after)], 1), SettingsHistoryView.Changes));
@@ -111,7 +114,8 @@ public sealed class SettingsHistoryViewTests
     [Fact]
     public void Durations_AreInWholeUnits()
     {
-        SettingsHistoryView.Changes(ModerationConfig.Empty, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(30) })
+        SettingsHistoryView.Changes(ModerationConfig.Empty,
+                new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(30) })
             .ShouldBe(["Auto-pardon after: never → 30 days"]);
         SettingsHistoryView.Duration(TimeSpan.FromHours(1)).ShouldBe("1 hour");
         SettingsHistoryView.Duration(TimeSpan.FromMinutes(3)).ShouldBe("3 minutes");
@@ -173,16 +177,24 @@ public sealed class SettingsHistoryViewTests
     public void TheLogDocuments_NameEachLog()
     {
         SettingsHistoryView.Changes(MessageLogConfig.Empty,
-                new MessageLogConfig { DeleteLogChannel = new(1), BulkDeleteLogChannel = new(2), EditLogChannel = new(3) })
+                new MessageLogConfig
+                {
+                    DeleteLogChannel = new ChannelId(1),
+                    BulkDeleteLogChannel = new ChannelId(2),
+                    EditLogChannel = new ChannelId(3)
+                })
             .ShouldBe(["Delete log: off → <#1>", "Bulk delete log: off → <#2>", "Edit log: off → <#3>"]);
         SettingsHistoryView.Changes(UserLogConfig.Empty,
                 new UserLogConfig
                 {
-                    JoinLogChannel = new(1), LeaveLogChannel = new(2), UsernameLogChannel = new(3),
-                    NicknameLogChannel = new(4), AvatarLogChannel = new(5)
+                    JoinLogChannel = new ChannelId(1),
+                    LeaveLogChannel = new ChannelId(2),
+                    UsernameLogChannel = new ChannelId(3),
+                    NicknameLogChannel = new ChannelId(4),
+                    AvatarLogChannel = new ChannelId(5)
                 })
             .Count.ShouldBe(5);
-        SettingsHistoryView.Changes(GeneralConfig.Empty, new GeneralConfig { ModerationLogChannel = new(6) })
+        SettingsHistoryView.Changes(GeneralConfig.Empty, new GeneralConfig { ModerationLogChannel = new ChannelId(6) })
             .ShouldBe(["Moderation log: off → <#6>"]);
     }
 

@@ -71,23 +71,23 @@ public static class SpamScore
     [Pure]
     public static (SpamState Next, SpamVerdict Verdict) Next(Option<SpamState> previous, MessageFacts facts) =>
         previous.Filter(state => state.LastMessage == facts.Id).Match(
-            Some: same => (same, _clean),
-            None: () => Scored(previous, facts));
+            same => (same, _clean),
+            () => Scored(previous, facts));
 
     /// <summary>The points this message adds on its own, before decay and the duplicate's.</summary>
     [Pure]
     public static double PointsOf(MessageFacts facts) =>
         BasePoints
         + (facts.HasAttachments ? AttachmentPoints : 0)
-        + facts.Embeds * EmbedPoints
-        + facts.ContentLength * PointsPerCharacter
-        + facts.LineBreaks * PointsPerLineBreak
-        + facts.Mentions * PointsPerMention;
+        + (facts.Embeds * EmbedPoints)
+        + (facts.ContentLength * PointsPerCharacter)
+        + (facts.LineBreaks * PointsPerLineBreak)
+        + (facts.Mentions * PointsPerMention);
 
     [Pure]
     private static (SpamState, SpamVerdict) Scored(Option<SpamState> previous, MessageFacts facts)
     {
-        var decayed = previous.Map(state => Math.Max(0, state.Points - Elapsed(state, facts) * DecayRate)).IfNone(0);
+        var decayed = previous.Map(state => Math.Max(0, state.Points - (Elapsed(state, facts) * DecayRate))).IfNone(0);
         var repeated = facts.ContentLength > 0 && previous.Exists(state => state.LastContentHash == facts.ContentHash);
         var total = decayed + PointsOf(facts) + (repeated ? DuplicatePoints : 0);
         var at = previous.Map(state => state.At > facts.SentAt ? state.At : facts.SentAt).IfNone(facts.SentAt);

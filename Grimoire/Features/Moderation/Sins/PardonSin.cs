@@ -14,9 +14,9 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Sins;
 
@@ -31,7 +31,9 @@ internal sealed class PardonSin(CommandRunner runner)
     public Task PardonAsync(CommandContext ctx,
         [MinMaxValue(1)] [Parameter("sin_id")] [Description("The id of the sin to be pardoned.")]
         SinId sinId,
-        [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")]
+        [MinMaxLength(maxLength: 1000)]
+        [RemainingText]
+        [Parameter("reason")]
         [Description("The reason the sin is getting pardoned.")]
         string reason)
         => runner.Run(ctx,
@@ -46,9 +48,9 @@ public sealed record PardonRequest
 {
     private PardonRequest(ModeratorCall call, SinId sin, ModerationReason reason)
     {
-        this.Call = call;
-        this.Sin = sin;
-        this.Reason = reason;
+        Call = call;
+        Sin = sin;
+        Reason = reason;
     }
 
     /// <summary>The call's time is the pardon's (or the added reason's), the reply's and the log's.</summary>

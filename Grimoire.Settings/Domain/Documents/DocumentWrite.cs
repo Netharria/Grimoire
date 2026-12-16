@@ -31,7 +31,8 @@ public static class DocumentWrite
     ///     plan. A change that leaves the document equal by <see cref="EqualityComparer{T}.Default" /> plans a
     ///     <see cref="WritePlan{T, R}.Keep" />.
     /// </summary>
-    public static Fin<WritePlan<T, R>> Plan<T, R>(Option<StoredDocument<T>> latest, Func<T, Fin<(T Document, R Result)>> change)
+    public static Fin<WritePlan<T, R>> Plan<T, R>(Option<StoredDocument<T>> latest,
+        Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T>
     {
         var current = latest.Map(stored => stored.Document).IfNone(T.Empty);

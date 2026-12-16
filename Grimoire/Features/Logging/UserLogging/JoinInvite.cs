@@ -22,6 +22,18 @@ public abstract record InviteUsed
     /// <summary>The <c>grimoire.join.invite</c> tag.</summary>
     public abstract string Tag { get; }
 
+    /// <summary>
+    ///     Vanity only when the invites could be listed, none matched and the guild has a vanity URL. A refused listing
+    ///     is <see cref="CannotSee" />. Pure.
+    /// </summary>
+    [Pure]
+    public static InviteUsed Of(Fin<Option<Domain.Invite>> matched, bool hasVanityUrl) =>
+        matched.Match(
+            found => found.Match<InviteUsed>(
+                invite => new Invite(invite.Url, invite.Uses, Optional(invite.Inviter)),
+                () => hasVanityUrl ? new Vanity() : new Unknown()),
+            error => error is Forbidden ? new CannotSee() : new Unknown());
+
     /// <param name="Uses">The invite's uses, this join included.</param>
     public sealed record Invite(InviteUrl Url, int Uses, Option<Username> Creator) : InviteUsed
     {
@@ -44,18 +56,6 @@ public abstract record InviteUsed
     {
         public override string Tag => "unknown";
     }
-
-    /// <summary>
-    ///     Vanity only when the invites could be listed, none matched and the guild has a vanity URL. A refused listing
-    ///     is <see cref="CannotSee" />. Pure.
-    /// </summary>
-    [Pure]
-    public static InviteUsed Of(Fin<Option<Domain.Invite>> matched, bool hasVanityUrl) =>
-        matched.Match(
-            Succ: found => found.Match<InviteUsed>(
-                Some: invite => new Invite(invite.Url, invite.Uses, Optional(invite.Inviter)),
-                None: () => hasVanityUrl ? new Vanity() : new Unknown()),
-            Fail: error => error is Forbidden ? new CannotSee() : new Unknown());
 }
 
 /// <summary>Reads which invite a join used.</summary>

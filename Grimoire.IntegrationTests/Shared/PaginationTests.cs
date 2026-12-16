@@ -8,11 +8,11 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
-
 using Grimoire.IntegrationTests.Database.SettingsLayer;
+using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Domain.Values;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -39,7 +39,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -56,20 +56,20 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd()
     {
-        var ignored = await this.IgnoreMembersAsync(500);
+        var ignored = await IgnoreMembersAsync(500);
 
-        var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        var (command, first) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
 
         Footer(first).ShouldBe("Page 1 of 3");
         GrimoireTestBot.ComponentIds(first).ShouldBe(_paginationButtons);
-        Footer(await this.ClickAsync(command, this.Guild.Admin, "right")).ShouldBe("Page 2 of 3");
-        Footer(await this.ClickAsync(command, this.Guild.Admin, "rightskip")).ShouldBe("Page 3 of 3");
-        Footer(await this.ClickAsync(command, this.Guild.Admin, "left")).ShouldBe("Page 2 of 3");
-        var backToFirst = await this.ClickAsync(command, this.Guild.Admin, "leftskip");
+        Footer(await ClickAsync(command, Guild.Admin, "right")).ShouldBe("Page 2 of 3");
+        Footer(await ClickAsync(command, Guild.Admin, "rightskip")).ShouldBe("Page 3 of 3");
+        Footer(await ClickAsync(command, Guild.Admin, "left")).ShouldBe("Page 2 of 3");
+        var backToFirst = await ClickAsync(command, Guild.Admin, "leftskip");
         Footer(backToFirst).ShouldBe("Page 1 of 3");
         Description(backToFirst).ShouldBe(Description(first));
 
-        var everyPage = await this.ReadEveryPageAsync(command, this.Guild.Admin);
+        var everyPage = await ReadEveryPageAsync(command, Guild.Admin);
         foreach (var userId in ignored)
             everyPage.ShouldContain($"<@{userId}>");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
@@ -80,11 +80,11 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Buttons_WorkForTheInvokerOnly()
     {
-        await this.IgnoreMembersAsync(300);
-        var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        await IgnoreMembersAsync(300);
+        var (command, first) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
 
         List<FakeInteraction> clicks = [];
-        foreach (var stranger in new[] { this.Guild.User1, this.Guild.Moderator, this.Guild.Owner })
+        foreach (var stranger in new[] { Guild.User1, Guild.Moderator, Guild.Owner })
         {
             var click = this._bot.ClickButton(stranger, first, "right");
             (await this._bot.Rest.WaitForRequestAsync(click.IsCallback)).Json!["type"]!.GetValue<int>()
@@ -97,7 +97,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             .ShouldBeFalse("a stranger's click should not turn the page");
 
         Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 1 of 2");
-        Footer(await this.ClickAsync(command, this.Guild.Admin, "right")).ShouldBe("Page 2 of 2");
+        Footer(await ClickAsync(command, Guild.Admin, "right")).ShouldBe("Page 2 of 2");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -105,15 +105,15 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Stop_KeepsThePage_AndDisablesTheButtons()
     {
-        await this.IgnoreMembersAsync(300);
-        var (command, _) = await this.RunPagedAsync(this.Guild.Admin, "ignore", SlashOption.Subcommand("view"));
-        await this.ClickAsync(command, this.Guild.Admin, "right");
+        await IgnoreMembersAsync(300);
+        var (command, _) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        await ClickAsync(command, Guild.Admin, "right");
 
-        var stopped = await this.ClickAsync(command, this.Guild.Admin, "stop");
+        var stopped = await ClickAsync(command, Guild.Admin, "stop");
 
         Footer(stopped).ShouldBe("Page 2 of 2");
         Buttons(stopped).ShouldAllBe(button => button["disabled"]!.GetValue<bool>());
-        var late = this._bot.ClickButton(this.Guild.Admin, stopped, "left");
+        var late = this._bot.ClickButton(Guild.Admin, stopped, "left");
         (await this._bot.SentAfterSettlingAsync(late.IsOriginalResponseEdit)).ShouldBeFalse();
         Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 2 of 2");
     }
@@ -122,9 +122,9 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AShortList_HasNoButtons()
     {
-        await this.IgnoreMembersAsync(3);
+        await IgnoreMembersAsync(3);
 
-        var (_, reply) = await this.RunPagedAsync(this.Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        var (_, reply) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
 
         GrimoireTestBot.ComponentIds(reply).ShouldBeEmpty();
         reply["embeds"]![0]!["footer"].ShouldBeNull();
@@ -135,20 +135,22 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task SpamFilterView_With150Overrides_IsPaged()
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
-        var channels = this.AnswerForExtraChannels(150);
+        var channels = AnswerForExtraChannels(150);
         foreach (var channel in channels)
-            (await this.Settings.SetSpamFilterOverrideAsync(new ChannelId(channel), this.GuildId,
-                new ModeratorId(this.Guild.Admin.Id), SpamFilterOverrideOption.NeverFilter, Token)).ShouldBeSaved();
+            (await Settings.SetSpamFilterOverrideAsync(new ChannelId(channel), GuildId,
+                new ModeratorId(Guild.Admin.Id), SpamFilterOverrideOption.NeverFilter, Token)).ShouldBeSaved();
 
-        var interaction = this._bot.RunSlashCommand("spam_filter", this.Guild.Admin, SlashOption.Subcommand("view"));
+        var interaction = this._bot.RunSlashCommand("spam_filter", Guild.Admin, SlashOption.Subcommand("view"));
         var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         await this._bot.SettleAsync();
 
-        var pages = this._bot.Rest.Requests.Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal)
-                                                             && request.Json?["embeds"] is not null).ToList();
+        var pages = this._bot.Rest.Requests.Where(request =>
+            request.Path.Contains(interaction.Token, StringComparison.Ordinal)
+            && request.Json?["embeds"] is not null).ToList();
         followUp.Json!["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
         pages.Count.ShouldBeGreaterThan(1);
-        var everyPage = string.Join("\n", pages.Select(page => page.Json!["embeds"]![0]!["description"]!.GetValue<string>()));
+        var everyPage = string.Join("\n",
+            pages.Select(page => page.Json!["embeds"]![0]!["description"]!.GetValue<string>()));
         foreach (var channel in channels)
             everyPage.ShouldContain($"<#{channel}> - Never Filter");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -163,15 +165,16 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         {
             var now = DateTimeOffset.UtcNow;
             foreach (var userId in muted)
-                settingsContext.Mutes.Add(SettingsRows.Mute(new UserId(userId), this.GuildId, new ModeratorId(this.Guild.Moderator.Id),
-                    new SinId((long)(userId % 1_000_000)), now.AddMinutes(-10), now.AddMinutes(10), null));
+                settingsContext.Mutes.Add(SettingsRows.Mute(new UserId(userId), GuildId,
+                    new ModeratorId(Guild.Moderator.Id),
+                    new SinId((long)(userId % 1_000_000)), now.AddMinutes(-10), now.AddMinutes(10)));
             await settingsContext.SaveChangesAsync(Token);
         }
 
-        var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "mutes", SlashOption.Subcommand("view"));
+        var (command, first) = await RunPagedAsync(Guild.Admin, "mutes", SlashOption.Subcommand("view"));
 
         ((first["flags"]!.GetValue<int>() & (1 << 6)) != 0).ShouldBeTrue("the list is ephemeral");
-        var pages = await this.ReadPagesAsync(command, this.Guild.Admin);
+        var pages = await ReadPagesAsync(command, Guild.Admin);
         pages.Count.ShouldBeGreaterThan(1);
         pages.ShouldAllBe(page => page["embeds"]![0]!["fields"]![0]!["name"]!.GetValue<string>() == "Mute Role");
         var everyPage = string.Join("\n", pages.Select(Description));
@@ -183,14 +186,14 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task RewardsView_SecondPage_ShowsTheNextRewardWhole()
     {
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 2, new string('a', 3000));
-        await this.AddRewardAsync(this.Guild.BannerRoleId, 4, new string('b', 3000));
+        await AddRewardAsync(Guild.KickerRoleId, 2, new string('a', 3000));
+        await AddRewardAsync(Guild.BannerRoleId, 4, new string('b', 3000));
 
-        var (command, _) = await this.RunPagedAsync(this.Guild.Admin, "rewards", SlashOption.Subcommand("view"));
-        var second = await this.ClickAsync(command, this.Guild.Admin, "right");
+        var (command, _) = await RunPagedAsync(Guild.Admin, "rewards", SlashOption.Subcommand("view"));
+        var second = await ClickAsync(command, Guild.Admin, "right");
 
         Footer(second).ShouldBe("Page 2 of 2");
-        Description(second).ShouldBe($"Level:4 Role:<@&{this.Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}");
+        Description(second).ShouldBe($"Level:4 Role:<@&{Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}");
     }
 
     /// <summary>A long override list is paged with buttons, every channel listed.</summary>
@@ -198,17 +201,17 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task LogMessageViewOverrides_LongList_IsPaged()
     {
         await this._bot.ConfigureMessageLogAsync();
-        var channels = this.AnswerForExtraChannels(150);
+        var channels = AnswerForExtraChannels(150);
         foreach (var channel in channels)
-            (await this.Settings.SetChannelLogOverride(new ChannelId(channel), this.GuildId,
-                new ModeratorId(this.Guild.Admin.Id), MessageLogOverrideOption.NeverLog, Token)).ShouldBeSaved();
+            (await Settings.SetChannelLogOverride(new ChannelId(channel), GuildId,
+                new ModeratorId(Guild.Admin.Id), MessageLogOverrideOption.NeverLog, Token)).ShouldBeSaved();
 
-        var (command, first) = await this.RunPagedAsync(this.Guild.Admin, "log",
+        var (command, first) = await RunPagedAsync(Guild.Admin, "log",
             SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
 
         first["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Channel Override Settings");
         Footer(first).ShouldBe("Page 1 of 2");
-        var everyPage = await this.ReadEveryPageAsync(command, this.Guild.Admin);
+        var everyPage = await ReadEveryPageAsync(command, Guild.Admin);
         foreach (var channel in channels)
             everyPage.ShouldContain($"<#{channel}> - Never Log");
     }
@@ -222,10 +225,11 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
         for (var version = 1; version <= 30; version++)
-            await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("learn",
-                SlashOption.String("name", "hello"), SlashOption.String("content", $"version {version} " + new string('x', 150))));
+            await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
+                SlashOption.String("name", "hello"),
+                SlashOption.String("content", $"version {version} " + new string('x', 150))));
 
-        var interaction = this._bot.RunSlashCommand("commands", this.Guild.Admin,
+        var interaction = this._bot.RunSlashCommand("commands", Guild.Admin,
             SlashOption.Subcommand("history", SlashOption.String("name", "hello")));
         await this._bot.Rest.WaitForRequestAsync(request =>
             (interaction.IsOriginalResponseEdit(request) || interaction.IsFollowup(request))
@@ -263,12 +267,12 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var page = this._bot.ResponseMessageOf(command).ShouldNotBeNull();
         if (!Footer(page).StartsWith("Page 1 ", StringComparison.Ordinal))
-            page = await this.ClickAsync(command, invoker, "leftskip");
+            page = await ClickAsync(command, invoker, "leftskip");
         var count = int.Parse(Footer(page).Split(' ')[^1]);
         List<JsonObject> pages = [page];
         for (var i = 2; i <= count; i++)
         {
-            page = await this.ClickAsync(command, invoker, "right");
+            page = await ClickAsync(command, invoker, "right");
             Footer(page).ShouldBe($"Page {i} of {count}");
             pages.Add(page);
         }
@@ -277,19 +281,20 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     }
 
     private async Task<string> ReadEveryPageAsync(FakeInteraction command, FakeUser invoker)
-        => string.Join("\n", (await this.ReadPagesAsync(command, invoker)).Select(Description));
+        => string.Join("\n", (await ReadPagesAsync(command, invoker)).Select(Description));
 
     private async Task<IReadOnlyList<ulong>> IgnoreMembersAsync(int count)
     {
         var ids = Enumerable.Range(0, count).Select(i => 1_100_000_000_000_100_000 + (ulong)i).ToArray();
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), ids
+        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id), ids
             .Select(XpTarget (id) => new XpTarget.Member(new UserId(id)))
             .ToHashSet())).ShouldBeSaved();
         return ids;
     }
 
     private async Task AddRewardAsync(ulong roleId, int level, string message)
-        => (await this.Settings.SetRewardAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RewardEntry(new RoleId(roleId), level, Grimoire.Settings.Domain.Values.RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
+        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
+            new RewardEntry(new RoleId(roleId), level, RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
 
     /// <summary>
     ///     Makes <c>GET channels/{id}</c> answer for <paramref name="count" /> text channels the fake guild doesn't
@@ -298,16 +303,18 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private IReadOnlyList<ulong> AnswerForExtraChannels(int count)
     {
         var ids = Enumerable.Range(0, count).Select(i => FirstExtraChannelId + (ulong)i).ToArray();
-        var known = this.Guild.Channels.Concat(this.Guild.Threads).ToDictionary(channel => channel.Id);
+        var known = Guild.Channels.Concat(Guild.Threads).ToDictionary(channel => channel.Id);
         this._bot.Rest.On(HttpMethod.Get, @"^channels/\d+$", request =>
         {
             var id = ulong.Parse(request.Path.Split('/')[1]);
-            var channel = known.GetValueOrDefault(id) ?? (ids.Contains(id) ? new FakeChannel(id, $"extra-{id - FirstExtraChannelId}") : null);
+            var channel = known.GetValueOrDefault(id) ??
+                          (ids.Contains(id) ? new FakeChannel(id, $"extra-{id - FirstExtraChannelId}") : null);
             return channel is null
                 ? FakeDiscordRest.Error(HttpStatusCode.NotFound, 10003, "Unknown Channel")
                 : new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(this.Guild.ChannelJson(channel).ToJsonString(), Encoding.UTF8, "application/json")
+                    Content = new StringContent(Guild.ChannelJson(channel).ToJsonString(), Encoding.UTF8,
+                        "application/json")
                 };
         });
         return ids;

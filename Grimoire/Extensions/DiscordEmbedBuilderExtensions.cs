@@ -28,15 +28,17 @@ public static partial class DiscordEmbedBuilderExtensions
             if (splitContent.Sum(x => x.Length) != content.Length)
             {
                 Log.Logger.Warning(
-                    "Defaulting to crude embed field splitter because the regex return left off some characters. Original Length: ({contentLength}), Regex Length: ({regexLength})",
+                    "Defaulting to crude embed field splitter because the regex return left off some characters. Original Length: ({ContentLength}), Regex Length: ({RegexLength})",
                     content.Length, splitContent.Sum(x => x.Length));
-                splitContent = content.Chunk(1024).Select(x => string.Concat(x)).ToList();
+                splitContent = [.. content.Chunk(1024).Select(x => string.Concat(x))];
             }
 
-            splitContent = splitContent
-                .Select(x => x.Length > 1024 ? x.TrimEnd() : x)
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .ToList();
+            splitContent =
+            [
+                .. splitContent
+                    .Select(x => x.Length > 1024 ? x.TrimEnd() : x)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+            ];
 
             if (splitContent.Count > 0)
                 embedBuilder.AddField(contentType, splitContent[0]);

@@ -5,15 +5,16 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
+using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
 /// <summary>
-///     <c>/Ignore</c> cases that <see cref="IgnoreAndAwardTests" /> doesn't cover: the option names, repeats, removing what wasn't ignored, the empty View headings and the module
+///     <c>/Ignore</c> cases that <see cref="IgnoreAndAwardTests" /> doesn't cover: the option names, repeats, removing
+///     what wasn't ignored, the empty View headings and the module
 ///     gate.
 /// </summary>
 [Collection(TestCollections.Leveling)]
@@ -23,7 +24,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -43,8 +44,8 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public void AddAndRemove_NameTheirListTheSame()
     {
-        var add = this.MentionableOptionNames("add");
-        var remove = this.MentionableOptionNames("remove");
+        var add = MentionableOptionNames("add");
+        var remove = MentionableOptionNames("remove");
 
         add.ShouldBe(Enumerable.Range(0, 24).Select(i => $"items_{i}"));
         remove.ShouldBe(add);
@@ -54,12 +55,13 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Add_SomeoneAlreadyIgnored_SaysSo_AndAddsNoRow()
     {
-        (await this.AddAsync(this.Guild.User1)).Description.ShouldBe($"<@{this.Guild.User1.Id}> are now ignored for xp gain.");
+        (await AddAsync(Guild.User1)).Description.ShouldBe($"<@{Guild.User1.Id}> are now ignored for xp gain.");
 
-        (await this.AddAsync(this.Guild.User1)).Description.ShouldBe($"<@{this.Guild.User1.Id}> were already ignored.");
+        (await AddAsync(Guild.User1)).Description.ShouldBe($"<@{Guild.User1.Id}> were already ignored.");
 
-        (await this.TrackedRowsAsync(this.Guild.User1.Id)).ShouldHaveSingleItem().ShouldBeOfType<XpTarget.Member>();
-        (await this.Settings.GetAllIgnoredItems(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldHaveSingleItem();
+        (await TrackedRowsAsync(Guild.User1.Id)).ShouldHaveSingleItem().ShouldBeOfType<XpTarget.Member>();
+        (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .ShouldHaveSingleItem();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -67,11 +69,11 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Remove_SomeoneNotIgnored_SaysSo_AndRecordsNothing()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Admin,
-            SlashOption.Subcommand("remove", SlashOption.MentionableUser("items_0", this.Guild.Moderator)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
+            SlashOption.Subcommand("remove", SlashOption.MentionableUser("items_0", Guild.Moderator)));
 
-        reply.Description.ShouldBe($"<@{this.Guild.Moderator.Id}> were not ignored.");
-        (await this.TrackedRowsAsync(this.Guild.Moderator.Id)).ShouldBeEmpty();
+        reply.Description.ShouldBe($"<@{Guild.Moderator.Id}> were not ignored.");
+        (await TrackedRowsAsync(Guild.Moderator.Id)).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -79,11 +81,11 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task View_WithOnlyUsers_StillShowsTheEmptyHeadings()
     {
-        await this.AddAsync(this.Guild.User1);
+        await AddAsync(Guild.User1);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Admin, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view"));
 
-        reply.Description.ShouldBe($"**Channels**\n\n\n**Roles**\n\n\n**Users**\n<@{this.Guild.User1.Id}>");
+        reply.Description.ShouldBe($"**Channels**\n\n\n**Roles**\n\n\n**Users**\n<@{Guild.User1.Id}>");
     }
 
     /// <summary>With Leveling off, Add, Remove and View are refused.</summary>
@@ -95,29 +97,32 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Admin, subcommand == "view"
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, subcommand == "view"
             ? SlashOption.Subcommand("view")
-            : SlashOption.Subcommand(subcommand, SlashOption.MentionableUser("items_0", this.Guild.User1)));
+            : SlashOption.Subcommand(subcommand, SlashOption.MentionableUser("items_0", Guild.User1)));
 
         reply.Description.ShouldBe("This module is disabled in this server.");
-        (await this.TrackedRowsAsync(this.Guild.User1.Id)).ShouldBeEmpty();
+        (await TrackedRowsAsync(Guild.User1.Id)).ShouldBeEmpty();
     }
 
     private Task<FakeReply> AddAsync(FakeUser user)
-        => this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Admin,
+        => this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
             SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", user)));
 
     private string[] MentionableOptionNames(string subcommand)
-        => [.. this._bot.Rest.RegisteredCommands["ignore"]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == subcommand)!["options"]!.AsArray()
-            .Where(option => option!["type"]!.GetValue<int>() == 9)
-            .Select(option => option!["name"]!.GetValue<string>())];
+        =>
+        [
+            .. this._bot.Rest.RegisteredCommands["ignore"]["options"]!.AsArray()
+                .Single(option => option!["name"]!.GetValue<string>() == subcommand)!["options"]!.AsArray()
+                .Where(option => option!["type"]!.GetValue<int>() == 9)
+                .Select(option => option!["name"]!.GetValue<string>())
+        ];
 
     /// <summary>The member's entry in the stored XP exclusions document, read past the cache.</summary>
     private async Task<List<XpTarget>> TrackedRowsAsync(ulong id)
     {
         await using var settings = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestParsed<XpExclusions>(settings, this.GuildId, Token)).Targets
+        return (await SettingsRows.LatestParsed<XpExclusions>(settings, GuildId, Token)).Targets
             .Where(target => target == new XpTarget.Member(new UserId(id)))
             .ToList();
     }

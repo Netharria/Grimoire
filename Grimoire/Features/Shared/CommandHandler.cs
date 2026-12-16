@@ -5,18 +5,18 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Telemetry;
 using System.Security.Cryptography;
 using System.Text;
 using DSharpPlus.Commands.EventArgs;
 using DSharpPlus.Commands.Exceptions;
 using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
+using DSharpPlus.Exceptions;
+using EntityFramework.Exceptions.Common;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
-using DSharpPlus.Exceptions;
-using EntityFramework.Exceptions.Common;
+using Grimoire.Functional.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +25,9 @@ namespace Grimoire.Features.Shared;
 public sealed partial class CommandHandler(IServiceProvider services, ILogger<CommandHandler> logger)
     : IClientErrorHandler
 {
+    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
+    private const long SlowCommandThresholdMs = CommandBoundary.SlowCommandMs;
+
     public ValueTask HandleEventHandlerError(string name, Exception exception, Delegate invokedDelegate,
         object sender,
         object args)
@@ -185,7 +188,8 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         if (durationMs > SlowCommandThresholdMs)
         {
             LogSlowCommand(sender.Logger, command, durationMs, guildId);
-            SendWarning(sender, "SlowCommand", command, $"{command} took {durationMs}ms", guildId is { } id ? new GuildId(id) : null);
+            SendWarning(sender, "SlowCommand", command, $"{command} took {durationMs}ms",
+                guildId is { } id ? new GuildId(id) : null);
         }
     }
 
@@ -215,9 +219,6 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         };
         return createdAt is { } value ? (long)(DateTimeOffset.UtcNow - value).TotalMilliseconds : -1;
     }
-
-    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
-    private const long SlowCommandThresholdMs = CommandBoundary.SlowCommandMs;
 
     [LoggerMessage(LogLevel.Information,
         "Command {Command} finished with {Outcome} in {DurationMs}ms (Guild {GuildId}){CommandOptions}")]

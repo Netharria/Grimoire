@@ -33,15 +33,15 @@ public static class GuildIssueSql
     /// </summary>
     public static Sql Record(GuildIssue issue, DateTimeOffset at) =>
         Sql.Write(RecordName, """
-            INSERT INTO "GuildIssues" ("GuildId", "Code", "Summary", "SuggestedFix", "Check", "FirstSeen", "LastSeen", "Count")
-            VALUES (@Guild, @Code, @Summary, @SuggestedFix, @Check::jsonb, @At, @At, 1)
-            ON CONFLICT ("GuildId", "Code") DO UPDATE SET
-                "Summary" = EXCLUDED."Summary",
-                "SuggestedFix" = EXCLUDED."SuggestedFix",
-                "Check" = EXCLUDED."Check",
-                "LastSeen" = EXCLUDED."LastSeen",
-                "Count" = "GuildIssues"."Count" + 1
-            """, new
+                              INSERT INTO "GuildIssues" ("GuildId", "Code", "Summary", "SuggestedFix", "Check", "FirstSeen", "LastSeen", "Count")
+                              VALUES (@Guild, @Code, @Summary, @SuggestedFix, @Check::jsonb, @At, @At, 1)
+                              ON CONFLICT ("GuildId", "Code") DO UPDATE SET
+                                  "Summary" = EXCLUDED."Summary",
+                                  "SuggestedFix" = EXCLUDED."SuggestedFix",
+                                  "Check" = EXCLUDED."Check",
+                                  "LastSeen" = EXCLUDED."LastSeen",
+                                  "Count" = "GuildIssues"."Count" + 1
+                              """, new
         {
             Guild = issue.GuildId,
             issue.Code,
@@ -54,12 +54,12 @@ public static class GuildIssueSql
     /// <summary>The guild's issues last seen at or after <paramref name="since" />, newest first, at most 25.</summary>
     public static Sql Recent(GuildId guild, DateTimeOffset since) =>
         Sql.Read(RecentName, """
-            SELECT "GuildId", "Code", "Summary", "SuggestedFix", "Check"::text AS "Check", "FirstSeen", "LastSeen", "Count"
-            FROM "GuildIssues"
-            WHERE "GuildId" = @Guild AND "LastSeen" >= @Since
-            ORDER BY "LastSeen" DESC, "Code"
-            LIMIT @Limit
-            """, new { Guild = guild, Since = since, Limit = RecentLimit });
+                             SELECT "GuildId", "Code", "Summary", "SuggestedFix", "Check"::text AS "Check", "FirstSeen", "LastSeen", "Count"
+                             FROM "GuildIssues"
+                             WHERE "GuildId" = @Guild AND "LastSeen" >= @Since
+                             ORDER BY "LastSeen" DESC, "Code"
+                             LIMIT @Limit
+                             """, new { Guild = guild, Since = since, Limit = RecentLimit });
 
     /// <summary>
     ///     Deletes the guild's issues that are fixed, each only while its last time is still the one read, so an issue
@@ -67,24 +67,25 @@ public static class GuildIssueSql
     /// </summary>
     public static Sql Resolve(GuildId guild, Seq<(string Code, DateTimeOffset LastSeen)> issues) =>
         Sql.Write(ResolveName, """
-            DELETE FROM "GuildIssues"
-            WHERE "GuildId" = @Guild
-              AND ("Code", "LastSeen") IN (SELECT * FROM unnest(@Codes::text[], @Seen::timestamptz[]))
-            """, new
-        {
-            Guild = guild,
-            Codes = issues.Map(issue => issue.Code).ToArray(),
-            Seen = issues.Map(issue => issue.LastSeen.ToUniversalTime()).ToArray()
-        });
+                               DELETE FROM "GuildIssues"
+                               WHERE "GuildId" = @Guild
+                                 AND ("Code", "LastSeen") IN (SELECT * FROM unnest(@Codes::text[], @Seen::timestamptz[]))
+                               """,
+            new
+            {
+                Guild = guild,
+                Codes = issues.Map(issue => issue.Code).ToArray(),
+                Seen = issues.Map(issue => issue.LastSeen.ToUniversalTime()).ToArray()
+            });
 
     /// <summary>Every guild's issues last seen before the cutoff.</summary>
     public static Sql Prune(DateTimeOffset cutoff) =>
         Sql.Write(PruneName, """
-            DELETE FROM "GuildIssues" WHERE "LastSeen" < @Cutoff
-            """, new { Cutoff = cutoff });
+                             DELETE FROM "GuildIssues" WHERE "LastSeen" < @Cutoff
+                             """, new { Cutoff = cutoff });
 
     /// <summary>The time as Postgres stores it: whole microseconds, UTC.</summary>
     [Pure]
     public static DateTimeOffset ToMicroseconds(DateTimeOffset at) =>
-        new(at.UtcTicks - at.UtcTicks % 10, TimeSpan.Zero);
+        new(at.UtcTicks - (at.UtcTicks % 10), TimeSpan.Zero);
 }

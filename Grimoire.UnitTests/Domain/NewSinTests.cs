@@ -18,9 +18,15 @@ public sealed class NewSinTests
     private static readonly ModerationActor _system = new ModerationActor.System();
 
     /// <summary>12:00:00.1234567: the last digit is a tenth of a microsecond, which Postgres doesn't store.</summary>
-    private static readonly DateTimeOffset _at = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
+    private static readonly DateTimeOffset _at =
+        new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
 
     private static readonly ModerationReason _reason = ModerationReason.Create("be nice").ShouldSucceed();
+
+    public static TheoryData<string, SinType> Factories => new()
+    {
+        { "Mute", SinType.Mute }, { "Ban", SinType.Ban }, { "Kick", SinType.Kick }
+    };
 
     [Fact]
     public void Warn_RecordsWhatHappened_WithItsReason()
@@ -48,11 +54,6 @@ public sealed class NewSinTests
     public void At_KeepsItsOffset()
         => NewSin.Warn(_moderator, _user, _guild, _at.ToOffset(TimeSpan.FromHours(2)), _reason).At.Offset
             .ShouldBe(TimeSpan.FromHours(2));
-
-    public static TheoryData<string, SinType> Factories => new()
-    {
-        { "Mute", SinType.Mute }, { "Ban", SinType.Ban }, { "Kick", SinType.Kick }
-    };
 
     [Theory]
     [MemberData(nameof(Factories))]

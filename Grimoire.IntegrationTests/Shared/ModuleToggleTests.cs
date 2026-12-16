@@ -8,11 +8,10 @@
 using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
-
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -29,8 +28,8 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
-    private ModeratorId Owner => new(this.Guild.Owner.Id);
+    private GuildId GuildId => new(Guild.Id);
+    private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -48,11 +47,11 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
 
-        (await this._bot.AfterSettlingAsync(() => this.XpOfAsync(this.Guild.User1))).ShouldBe(0);
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.Admin,
-            SlashOption.User("user", this.Guild.User1))).Embed!;
+        (await this._bot.AfterSettlingAsync(() => XpOfAsync(Guild.User1))).ShouldBe(0);
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
+            SlashOption.User("user", Guild.User1))).Embed!;
         FieldNames(embed).ShouldNotContain("Level");
         FieldNames(embed).ShouldNotContain("Can Gain Xp");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -66,13 +65,13 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task DisablingLeveling_AfterItWasRead_StopsXpAtOnce()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        (await this.WaitForXpAsync(this.Guild.User1)).ShouldBeGreaterThan(0);
+        this._bot.SendMessage(Guild.User1, Guild.General, "first");
+        (await WaitForXpAsync(Guild.User1)).ShouldBeGreaterThan(0);
 
-        await this.SetModuleByCommandAsync(ModuleArgument.Leveling, false);
-        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
+        await SetModuleByCommandAsync(ModuleArgument.Leveling, false);
+        this._bot.SendMessage(Guild.Moderator, Guild.General, "second");
 
-        (await this._bot.AfterSettlingAsync(() => this.XpOfAsync(this.Guild.Moderator))).ShouldBe(0);
+        (await this._bot.AfterSettlingAsync(() => XpOfAsync(Guild.Moderator))).ShouldBe(0);
     }
 
     /// <summary>
@@ -84,19 +83,22 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.UserLog, false);
-        (await this.Settings.SetLogChannelSetting(GuildLogType.NicknameUpdated, this.GuildId, this.Owner,
-            new ChannelId(this.Guild.ModLog.Id), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.NicknameUpdated, GuildId, Owner,
+            new ChannelId(Guild.ModLog.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        this._bot.UpdateProfile(this.Guild.User1, nickname: "second");
+        this._bot.UpdateProfile(Guild.User1, "second");
 
         (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                && request.Json?["embeds"]?[0]?["author"]?["name"]?.GetValue<string>() == "Display Name Updated")).ShouldBeFalse();
-        (await this.NicknamesOfAsync(this.Guild.User1)).ShouldContain("second");
+                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
+                                                               ?.GetValue<string>() == "Display Name Updated"))
+            .ShouldBeFalse();
+        (await NicknamesOfAsync(Guild.User1)).ShouldContain("second");
 
         await this._bot.SetModuleAsync(Module.UserLog, true);
-        this._bot.UpdateProfile(this.Guild.User1, nickname: "third");
+        this._bot.UpdateProfile(Guild.User1, "third");
 
-        var embed = await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Display Name Updated");
+        var embed = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Display Name Updated");
         Field(embed, "Before").ShouldBe("second");
         Field(embed, "After").ShouldBe("third");
     }
@@ -110,15 +112,15 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "saved while on");
-        (await GrimoireTestBot.EventuallyAsync(() => this.MessageSavedAsync(messageId), saved => saved)).ShouldBeTrue();
+        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "saved while on");
+        (await GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved)).ShouldBeTrue();
 
         await this._bot.SetModuleAsync(Module.MessageLog, false);
-        this._bot.DeleteMessage(messageId, this.Guild.General);
+        this._bot.DeleteMessage(messageId, Guild.General);
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         await this._bot.SetModuleAsync(Module.MessageLog, true);
-        (await this.MessageSavedAsync(messageId)).ShouldBeTrue();
+        (await MessageSavedAsync(messageId)).ShouldBeTrue();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.MessageHistory.OfType<MessageDeletedEntry>()
             .AnyAsync(entry => entry.MessageId == new MessageId(messageId), Token)).ShouldBeFalse();
@@ -128,13 +130,13 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task ModerationOff_ClientBanAndUnban_LeaveNoSinAndNoLog()
     {
-        (await this.Settings.SetLogChannelSetting(GuildLogType.Moderation, this.GuildId, this.Owner,
-            new ChannelId(this.Guild.ModLog.Id), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, Owner,
+            new ChannelId(Guild.ModLog.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        this._bot.BanFromClient(this.Guild.Admin, this.Guild.User1, "client ban");
+        this._bot.BanFromClient(Guild.Admin, Guild.User1, "client ban");
         await this._bot.SettleAsync();
-        this._bot.UnbanFromClient(this.Guild.Admin, this.Guild.User1);
+        this._bot.UnbanFromClient(Guild.Admin, Guild.User1);
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         await using var dbContext = database.CreateDbContext();
@@ -148,23 +150,25 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.ConfigureModerationAsync();
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await this.Settings.SetMuteRole(this.GuildId, this.Owner, new RoleId(muteRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
-        await this.SeedExpiredMuteAsync(this.Guild.User1, muteRoleId);
-        await this.SeedExpiredChannelLockAsync(this.Guild.General);
+        (await Settings.SetMuteRole(GuildId, Owner, new RoleId(muteRoleId), TestContext.Current.CancellationToken))
+            .ShouldBeSaved();
+        await SeedExpiredMuteAsync(Guild.User1, muteRoleId);
+        await SeedExpiredChannelLockAsync(Guild.General);
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(muteRoleId);
-        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, 0UL));
+        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(muteRoleId);
+        Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, 0UL));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Mute on {this.Guild.User1.Mention} has expired.");
+                                                     == $"Mute on {Guild.User1.Mention} has expired.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Lock on {this.Guild.General.Mention} has expired.");
+                                                     == $"Lock on {Guild.General.Mention} has expired.");
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.Mutes.Where(mute => mute.State != "Active").CountAsync(Token)).ShouldBe(1);
-        (await settingsContext.ChannelLocks.Where(channelLock => channelLock.State != "Active").CountAsync(Token)).ShouldBe(1);
+        (await settingsContext.ChannelLocks.Where(channelLock => channelLock.State != "Active").CountAsync(Token))
+            .ShouldBe(1);
     }
 
     /// <summary>With Commands off, a learned command answers neither its text trigger nor /Command.</summary>
@@ -172,16 +176,17 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task CommandsOff_NeitherTheTextTriggerNorTheSlashCommandAnswers()
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("learn",
+        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
             SlashOption.String("name", "hello"), SlashOption.String("content", "Hello there!")));
         await this._bot.SetModuleAsync(Module.Commands, false);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("command", this.Guild.User1, SlashOption.String("command_name", "hello"));
+        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
+            SlashOption.String("command_name", "hello"));
 
         reply.Description.ShouldBe(ModuleDisabledError);
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-                && request.Path == $"channels/{this.Guild.General.Id}/messages"))
+                                                           && request.Path == $"channels/{Guild.General.Id}/messages"))
             .ShouldBeFalse();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.CustomCommandUsages.AnyAsync(Token)).ShouldBeFalse();
@@ -191,39 +196,40 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryModuleOff_ModulesSet_IsStillLogged()
     {
-        (await this.Settings.SetLogChannelSetting(GuildLogType.Moderation, this.GuildId, this.Owner,
-            new ChannelId(this.Guild.ModLog.Id), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, Owner,
+            new ChannelId(Guild.ModLog.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        (await this.SetModuleByCommandAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
+        (await SetModuleByCommandAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == $"{this.Guild.Admin.MemberMention} Enabled Leveling");
+            embed["description"]?.GetValue<string>() == $"{Guild.Admin.MemberMention} Enabled Leveling");
     }
 
     /// <summary>A guild that was just added has no module rows, and every module reads as off.</summary>
     [Fact]
     public async Task NewGuild_HasNoModuleRows_AndEveryModuleIsOff()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
 
         reply.Description.ShouldBe(
             "**Leveling Enabled:** False\n**User Log Enabled:** False\n**Message Log Enabled:** False\n" +
             "**Moderation Enabled:** False\n**Commands Enabled:** False\n**Anti Spam Enabled:** False\n");
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.GuildSettings.AnyAsync(setting => setting.GuildId == this.GuildId, Token)).ShouldBeFalse();
+        (await settingsContext.GuildSettings.AnyAsync(setting => setting.GuildId == GuildId, Token)).ShouldBeFalse();
     }
 
     private Task<FakeReply> SetModuleByCommandAsync(ModuleArgument module, bool enable)
-        => this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin,
+        => this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin,
             SlashOption.Subcommand("set", SlashOption.Enum("module", module), SlashOption.Boolean("enable", enable)));
 
     private Task<long> WaitForXpAsync(FakeUser user)
-        => GrimoireTestBot.EventuallyAsync(() => this.XpOfAsync(user), xp => xp > 0);
+        => GrimoireTestBot.EventuallyAsync(() => XpOfAsync(user), xp => xp > 0);
 
     private async Task<long> XpOfAsync(FakeUser user)
     {
         await using var dbContext = database.CreateDbContext();
-        return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id)).ToListAsync(Token))
+        return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id))
+                .ToListAsync(Token))
             .Sum(xp => xp.Xp.Value);
     }
 
@@ -236,14 +242,19 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     private async Task<List<string>> NicknamesOfAsync(FakeUser user)
     {
         await using var dbContext = database.CreateDbContext();
-        return [.. (await dbContext.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(user.Id)).ToListAsync(Token))
-            .Select(row => row.DisplayName?.Value).OfType<string>()];
+        return
+        [
+            .. (await dbContext.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(user.Id))
+                .ToListAsync(Token))
+            .Select(row => row.DisplayName?.Value).OfType<string>()
+        ];
     }
 
     private async Task SeedExpiredMuteAsync(FakeUser user, ulong roleId)
     {
         var now = DateTimeOffset.UtcNow;
-        var mute = SettingsRows.Mute(new UserId(user.Id), this.GuildId, new ModeratorId(this.Guild.Moderator.Id), new SinId((long)user.Id),
+        var mute = SettingsRows.Mute(new UserId(user.Id), GuildId, new ModeratorId(Guild.Moderator.Id),
+            new SinId((long)user.Id),
             now.AddMinutes(-10), now.AddMinutes(-1), new RoleId(roleId));
         await using (var settingsContext = database.CreateSettingsDbContext())
         {
@@ -251,15 +262,15 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
             await settingsContext.SaveChangesAsync(Token);
         }
 
-        this._bot.SetRolesByHand(user, [.. this.Guild.GetMember(user).RoleIds, roleId]);
+        this._bot.SetRolesByHand(user, [.. Guild.GetMember(user).RoleIds, roleId]);
         await this._bot.SettleAsync();
     }
 
     private async Task SeedExpiredChannelLockAsync(FakeChannel channel)
     {
         var now = DateTimeOffset.UtcNow;
-        var channelLock = SettingsRows.ChannelLock(new ModeratorId(this.Guild.Moderator.Id), null, new ChannelId(channel.Id),
-            this.GuildId, now.AddMinutes(-10), new PreviouslyAllowedPermissions(0), new PreviouslyDeniedPermissions(0),
+        var channelLock = SettingsRows.ChannelLock(new ModeratorId(Guild.Moderator.Id), null, new ChannelId(channel.Id),
+            GuildId, now.AddMinutes(-10), new PreviouslyAllowedPermissions(0), new PreviouslyDeniedPermissions(0),
             now.AddMinutes(-1));
         await using (var settingsContext = database.CreateSettingsDbContext())
         {
@@ -267,8 +278,8 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
             await settingsContext.SaveChangesAsync(Token);
         }
 
-        this.Guild.SetOverwrite(channel.Id, this.Guild.Id, 0, 0, TextLock);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
+        Guild.SetOverwrite(channel.Id, Guild.Id, 0, 0, TextLock);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(channel));
         await this._bot.SettleAsync();
     }
 
@@ -276,5 +287,6 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         => [.. embed["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>())];
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

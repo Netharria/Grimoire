@@ -88,7 +88,8 @@ public sealed class DatabaseErrorsTests
     [Fact]
     public void ACommandTimeout_IsTransientUnavailable()
     {
-        var exception = new NpgsqlException("Exception while reading from stream", new TimeoutException("Timeout during reading attempt"));
+        var exception = new NpgsqlException("Exception while reading from stream",
+            new TimeoutException("Timeout during reading attempt"));
 
         DatabaseRetry.IsTransient(Classify(exception)).ShouldBeTrue();
         DatabaseRetry.IsTransient(Classify(new TimeoutException())).ShouldBeTrue();

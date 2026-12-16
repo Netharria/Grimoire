@@ -31,7 +31,7 @@ public sealed partial class CustomCommandSettings
         await ctx.DeferResponseAsync();
         var guild = ctx.RequiredGuild;
 
-        var alreadyForgotten = await this.DeleteCommandAsync(guild.GetGuildId(), name);
+        var alreadyForgotten = await DeleteCommandAsync(guild.GetGuildId(), name);
         await OnForgetSuccess(ctx, guild, name, alreadyForgotten);
     }
 

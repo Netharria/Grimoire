@@ -6,12 +6,16 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Telemetry;
-using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
 using Grimoire.Structs;
+using Grimoire.UnitTests.Functional.Fakes;
+using Grimoire.UnitTests.SettingsLayer.Services;
+using LanguageExt;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Grimoire.UnitTests.Features.GuildIssues;
 
@@ -62,6 +66,121 @@ public sealed class GuildIssueCatalogTests
 {
     private static readonly GuildId _guild = new(1);
 
+    private static readonly ChannelId _channel = new(7);
+
+    /// <summary>Every catalog entry, with the check and fix section 3.5 gives it.</summary>
+    public static readonly TheoryData<string, GuildIssue, IssueCheck, IssueFix> Entries = new()
+    {
+        {
+            "BotMissingPermissions", GuildIssueCatalog.BotMissingPermissions(_guild, "Ban"), new IssueCheck.None(),
+            IssueFix.ByHand
+        },
+        {
+            "BotMissingPermission in a channel",
+            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, Some(_channel), "Manage Messages",
+                "delete a message")),
+            new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ManageMessages]), IssueFix.DiagnosticsFix
+        },
+        {
+            "BotMissingPermission in the server",
+            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, None, "Ban Members", "ban that member",
+                true)),
+            new IssueCheck.PermissionInServer(DiscordPermission.BanMembers), IssueFix.ByHand
+        },
+        {
+            "BotMissingPermission with an unknown name",
+            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, Some(_channel), "Something Else", "do it")),
+            new IssueCheck.None(), IssueFix.ByHand
+        },
+        {
+            "RewardRolesNotGrantable",
+            GuildIssueCatalog.RewardRolesNotGrantable(_guild, [(new RoleId(5), RewardRefusal.Managed)]),
+            new IssueCheck.RewardsGiveable(), IssueFix.ByHand
+        },
+        {
+            "RewardsForDeletedRolesRemoved",
+            GuildIssueCatalog.RewardsForDeletedRolesRemoved(_guild, [new RewardEntry(new RoleId(5), 3, null)]),
+            new IssueCheck.SetAgain([]), IssueFix.ByHand
+        },
+        {
+            "SettingsRemoved",
+            GuildIssueCatalog.SettingsRemoved(_guild, 9, "s", "f",
+                [new RemovedSetting.Log(GuildLogType.MessageDeleted)]),
+            new IssueCheck.SetAgain([new RemovedSetting.Log(GuildLogType.MessageDeleted)]), IssueFix.ByHand
+        },
+        {
+            "ItemsEndedWhileAway", GuildIssueCatalog.ItemsEndedWhileAway(_guild, [new UserId(3)], [_channel]),
+            new IssueCheck.None(), IssueFix.ByHand
+        },
+        {
+            "SettingsRemovedByScan",
+            GuildIssueCatalog.SettingsRemovedByScan(_guild, "s", "f", [new RemovedSetting.MuteRole()]),
+            new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]), IssueFix.ByHand
+        },
+        {
+            "CannotSendInChannel", GuildIssueCatalog.CannotSendInChannel(_guild, _channel),
+            new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ViewChannel, DiscordPermission.SendMessages]),
+            IssueFix.DiagnosticsFix
+        },
+        {
+            "CannotEmbedInChannel", GuildIssueCatalog.CannotEmbedInChannel(_guild, _channel),
+            new IssueCheck.PermissionsIn(
+                _channel,
+                [DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks]),
+            IssueFix.DiagnosticsFix
+        },
+        {
+            "LogChannelMissing", GuildIssueCatalog.LogChannelMissing(_guild, GuildLogType.MessageEdited, _channel),
+            new IssueCheck.LogPostable(GuildLogType.MessageEdited), IssueFix.ByHand
+        },
+        {
+            "LogChannelCannotPost",
+            GuildIssueCatalog.LogChannelCannotPost(_guild, GuildLogType.MessageEdited, _channel),
+            new IssueCheck.LogPostable(GuildLogType.MessageEdited), IssueFix.DiagnosticsFix
+        },
+        {
+            "CannotUnlockChannel", GuildIssueCatalog.CannotUnlockChannel(_guild, _channel),
+            new IssueCheck.CanLock(_channel), IssueFix.DiagnosticsFix
+        },
+        {
+            "CannotLockChannel", GuildIssueCatalog.CannotLockChannel(_guild, _channel),
+            new IssueCheck.CanLock(_channel),
+            IssueFix.DiagnosticsFix
+        },
+        {
+            "CannotEnforceThreadLock", GuildIssueCatalog.CannotEnforceThreadLock(_guild, _channel),
+            new IssueCheck.CanLock(_channel), IssueFix.DiagnosticsFix
+        },
+        {
+            "CannotUnmuteMember", GuildIssueCatalog.CannotUnmuteMember(_guild, new UserId(3)), new IssueCheck.None(),
+            IssueFix.ByHand
+        },
+        {
+            "CannotMuteMember", GuildIssueCatalog.CannotMuteMember(_guild, new UserId(3)), new IssueCheck.None(),
+            IssueFix.ByHand
+        },
+        {
+            "MuteRoleMissing", GuildIssueCatalog.MuteRoleMissing(_guild), new IssueCheck.MuteRoleUsable(),
+            IssueFix.ByHand
+        },
+        {
+            "CannotGiveSpamMuteRole", GuildIssueCatalog.CannotGiveSpamMuteRole(_guild, new RoleId(4)),
+            new IssueCheck.MuteRoleUsable(), IssueFix.ByHand
+        },
+        {
+            "CannotDeleteSpam", GuildIssueCatalog.CannotDeleteSpam(_guild, _channel),
+            new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ManageMessages]), IssueFix.DiagnosticsFix
+        },
+        {
+            "SpamMuteRoleMissing", GuildIssueCatalog.SpamMuteRoleMissing(_guild), new IssueCheck.MuteRoleUsable(),
+            IssueFix.ByHand
+        },
+        {
+            "CannotReadAuditLog", GuildIssueCatalog.CannotReadAuditLog(_guild),
+            new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), IssueFix.ByHand
+        }
+    };
+
     [Fact]
     public void Missing_permission_names_the_permission_for_known_commands()
         => GuildIssueCatalog.BotMissingPermissions(_guild, "Mute").SuggestedFix.ShouldContain("Manage Roles");
@@ -96,89 +215,6 @@ public sealed class GuildIssueCatalogTests
         }
     }
 
-    private static readonly ChannelId _channel = new(7);
-
-    /// <summary>Every catalog entry, with the check and fix section 3.5 gives it.</summary>
-    public static readonly TheoryData<string, GuildIssue, IssueCheck, IssueFix> Entries = new()
-    {
-        { "BotMissingPermissions", GuildIssueCatalog.BotMissingPermissions(_guild, "Ban"), new IssueCheck.None(), IssueFix.ByHand },
-        {
-            "BotMissingPermission in a channel",
-            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, Some(_channel), "Manage Messages", "delete a message")),
-            new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ManageMessages]), IssueFix.DiagnosticsFix
-        },
-        {
-            "BotMissingPermission in the server",
-            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, None, "Ban Members", "ban that member", true)),
-            new IssueCheck.PermissionInServer(DiscordPermission.BanMembers), IssueFix.ByHand
-        },
-        {
-            "BotMissingPermission with an unknown name",
-            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, Some(_channel), "Something Else", "do it")),
-            new IssueCheck.None(), IssueFix.ByHand
-        },
-        {
-            "RewardRolesNotGrantable",
-            GuildIssueCatalog.RewardRolesNotGrantable(_guild, [(new RoleId(5), RewardRefusal.Managed)]),
-            new IssueCheck.RewardsGiveable(), IssueFix.ByHand
-        },
-        {
-            "RewardsForDeletedRolesRemoved",
-            GuildIssueCatalog.RewardsForDeletedRolesRemoved(_guild, [new RewardEntry(new RoleId(5), 3, null)]),
-            new IssueCheck.SetAgain([]), IssueFix.ByHand
-        },
-        {
-            "SettingsRemoved",
-            GuildIssueCatalog.SettingsRemoved(_guild, 9, "s", "f", [new RemovedSetting.Log(GuildLogType.MessageDeleted)]),
-            new IssueCheck.SetAgain([new RemovedSetting.Log(GuildLogType.MessageDeleted)]), IssueFix.ByHand
-        },
-        {
-            "ItemsEndedWhileAway",
-            GuildIssueCatalog.ItemsEndedWhileAway(_guild, [new UserId(3)], [_channel]),
-            new IssueCheck.None(), IssueFix.ByHand
-        },
-        {
-            "SettingsRemovedByScan",
-            GuildIssueCatalog.SettingsRemovedByScan(_guild, "s", "f", [new RemovedSetting.MuteRole()]),
-            new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]), IssueFix.ByHand
-        },
-        {
-            "CannotSendInChannel", GuildIssueCatalog.CannotSendInChannel(_guild, _channel),
-            new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ViewChannel, DiscordPermission.SendMessages]),
-            IssueFix.DiagnosticsFix
-        },
-        {
-            "CannotEmbedInChannel", GuildIssueCatalog.CannotEmbedInChannel(_guild, _channel),
-            new IssueCheck.PermissionsIn(_channel,
-                [DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks]),
-            IssueFix.DiagnosticsFix
-        },
-        {
-            "LogChannelMissing", GuildIssueCatalog.LogChannelMissing(_guild, GuildLogType.MessageEdited, _channel),
-            new IssueCheck.LogPostable(GuildLogType.MessageEdited), IssueFix.ByHand
-        },
-        {
-            "LogChannelCannotPost", GuildIssueCatalog.LogChannelCannotPost(_guild, GuildLogType.MessageEdited, _channel),
-            new IssueCheck.LogPostable(GuildLogType.MessageEdited), IssueFix.DiagnosticsFix
-        },
-        { "CannotUnlockChannel", GuildIssueCatalog.CannotUnlockChannel(_guild, _channel), new IssueCheck.CanLock(_channel), IssueFix.DiagnosticsFix },
-        { "CannotLockChannel", GuildIssueCatalog.CannotLockChannel(_guild, _channel), new IssueCheck.CanLock(_channel), IssueFix.DiagnosticsFix },
-        { "CannotEnforceThreadLock", GuildIssueCatalog.CannotEnforceThreadLock(_guild, _channel), new IssueCheck.CanLock(_channel), IssueFix.DiagnosticsFix },
-        { "CannotUnmuteMember", GuildIssueCatalog.CannotUnmuteMember(_guild, new UserId(3)), new IssueCheck.None(), IssueFix.ByHand },
-        { "CannotMuteMember", GuildIssueCatalog.CannotMuteMember(_guild, new UserId(3)), new IssueCheck.None(), IssueFix.ByHand },
-        { "MuteRoleMissing", GuildIssueCatalog.MuteRoleMissing(_guild), new IssueCheck.MuteRoleUsable(), IssueFix.ByHand },
-        { "CannotGiveSpamMuteRole", GuildIssueCatalog.CannotGiveSpamMuteRole(_guild, new RoleId(4)), new IssueCheck.MuteRoleUsable(), IssueFix.ByHand },
-        {
-            "CannotDeleteSpam", GuildIssueCatalog.CannotDeleteSpam(_guild, _channel),
-            new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ManageMessages]), IssueFix.DiagnosticsFix
-        },
-        { "SpamMuteRoleMissing", GuildIssueCatalog.SpamMuteRoleMissing(_guild), new IssueCheck.MuteRoleUsable(), IssueFix.ByHand },
-        {
-            "CannotReadAuditLog", GuildIssueCatalog.CannotReadAuditLog(_guild),
-            new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), IssueFix.ByHand
-        }
-    };
-
     [Theory]
     [MemberData(nameof(Entries))]
     public void Every_entry_gives_its_check_and_who_fixes_it(string name, GuildIssue issue, IssueCheck check,
@@ -192,32 +228,33 @@ public sealed class GuildIssueCatalogTests
 
     [Fact]
     public void Every_entry_has_its_code()
-        => Entries.ToDictionary(row => row.Data.Item1, row => row.Data.Item2.Code).ShouldBe(new Dictionary<string, string>
-        {
-            ["BotMissingPermissions"] = "bot-missing-permissions:Ban",
-            ["BotMissingPermission in a channel"] = "bot-missing-permission:Manage Messages:7",
-            ["BotMissingPermission in the server"] = "bot-missing-permission:Ban Members:guild",
-            ["BotMissingPermission with an unknown name"] = "bot-missing-permission:Something Else:7",
-            ["RewardRolesNotGrantable"] = "leveling.reward-roles-forbidden",
-            ["RewardsForDeletedRolesRemoved"] = "leveling.reward-roles-deleted:5",
-            ["SettingsRemoved"] = "settings.removed:9",
-            ["ItemsEndedWhileAway"] = "moderation.ended-while-away",
-            ["SettingsRemovedByScan"] = "settings.removed:scan",
-            ["CannotSendInChannel"] = "channel.cannot-send:7",
-            ["CannotEmbedInChannel"] = "channel.cannot-embed:7",
-            ["LogChannelMissing"] = "log.channel-missing:MessageEdited",
-            ["LogChannelCannotPost"] = "log.cannot-post:MessageEdited",
-            ["CannotUnlockChannel"] = "lock.cannot-unlock:7",
-            ["CannotLockChannel"] = "lock.cannot-lock:7",
-            ["CannotEnforceThreadLock"] = "lock.cannot-enforce:7",
-            ["CannotUnmuteMember"] = "mute.cannot-unmute:3",
-            ["CannotMuteMember"] = "mute.cannot-mute:3",
-            ["MuteRoleMissing"] = "mute.role-missing",
-            ["CannotGiveSpamMuteRole"] = "spam.cannot-mute",
-            ["CannotDeleteSpam"] = "spam.cannot-delete:7",
-            ["SpamMuteRoleMissing"] = "spam.mute-role-missing",
-            ["CannotReadAuditLog"] = "audit-log.forbidden"
-        });
+        => Entries.ToDictionary(row => row.Data.Item1, row => row.Data.Item2.Code).ShouldBe(
+            new Dictionary<string, string>
+            {
+                ["BotMissingPermissions"] = "bot-missing-permissions:Ban",
+                ["BotMissingPermission in a channel"] = "bot-missing-permission:Manage Messages:7",
+                ["BotMissingPermission in the server"] = "bot-missing-permission:Ban Members:guild",
+                ["BotMissingPermission with an unknown name"] = "bot-missing-permission:Something Else:7",
+                ["RewardRolesNotGrantable"] = "leveling.reward-roles-forbidden",
+                ["RewardsForDeletedRolesRemoved"] = "leveling.reward-roles-deleted:5",
+                ["SettingsRemoved"] = "settings.removed:9",
+                ["ItemsEndedWhileAway"] = "moderation.ended-while-away",
+                ["SettingsRemovedByScan"] = "settings.removed:scan",
+                ["CannotSendInChannel"] = "channel.cannot-send:7",
+                ["CannotEmbedInChannel"] = "channel.cannot-embed:7",
+                ["LogChannelMissing"] = "log.channel-missing:MessageEdited",
+                ["LogChannelCannotPost"] = "log.cannot-post:MessageEdited",
+                ["CannotUnlockChannel"] = "lock.cannot-unlock:7",
+                ["CannotLockChannel"] = "lock.cannot-lock:7",
+                ["CannotEnforceThreadLock"] = "lock.cannot-enforce:7",
+                ["CannotUnmuteMember"] = "mute.cannot-unmute:3",
+                ["CannotMuteMember"] = "mute.cannot-mute:3",
+                ["MuteRoleMissing"] = "mute.role-missing",
+                ["CannotGiveSpamMuteRole"] = "spam.cannot-mute",
+                ["CannotDeleteSpam"] = "spam.cannot-delete:7",
+                ["SpamMuteRoleMissing"] = "spam.mute-role-missing",
+                ["CannotReadAuditLog"] = "audit-log.forbidden"
+            });
 
     [Fact]
     public void Every_catalog_entry_is_covered()
@@ -255,7 +292,8 @@ public sealed class GuildIssueCatalogTests
     {
         var issue = GuildIssueCatalog.LogChannelMissing(_guild, GuildLogType.Leveling, _channel);
 
-        issue.Summary.ShouldBe("The level log is set to a channel that no longer exists (<#7>), so those logs are lost.");
+        issue.Summary.ShouldBe(
+            "The level log is set to a channel that no longer exists (<#7>), so those logs are lost.");
         issue.SuggestedFix.ShouldBe("Choose another channel with `/LevelSettings LogSet`, or turn that log off.");
     }
 
@@ -336,23 +374,26 @@ public sealed class GuildIssueRecordTests
 {
     private static readonly GuildId _guild = new(1);
     private static readonly DateTimeOffset _now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero).AddTicks(7);
+    private readonly List<Alert> _alerts = [];
+    private readonly FakeDatabase _database;
 
     private readonly Journal _journal = new();
     private readonly FakeTelemetry _telemetry = new();
-    private readonly List<Grimoire.Features.Shared.Alerts.Alert> _alerts = [];
-    private readonly FakeDatabase _database;
-
-    public GuildIssueRecordTests() => this._database = new FakeDatabase(this._journal);
 
     private readonly ManualTimeProvider _time = new(_now);
-    private Grimoire.Features.Shared.Channels.GuildLog.GuildLog _guildLog = null!;
+    private GuildLog _guildLog = null!;
+
+    public GuildIssueRecordTests()
+    {
+        this._database = new FakeDatabase(this._journal);
+    }
 
     private GuildIssueReporter Reporter()
     {
-        this._guildLog = new Grimoire.Features.Shared.Channels.GuildLog.GuildLog(
-            Grimoire.UnitTests.SettingsLayer.Services.BridgeModules.Create(), this._time);
+        this._guildLog = new GuildLog(
+            BridgeModules.Create(), this._time);
         return new GuildIssueReporter(this._guildLog, new Alerts(this._alerts), this._database, this._telemetry,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<GuildIssueReporter>.Instance, this._time);
+            NullLogger<GuildIssueReporter>.Instance, this._time);
     }
 
     private Seq<DiscordEmbed> Posted()
@@ -373,13 +414,13 @@ public sealed class GuildIssueRecordTests
         this._database.Affects(GuildIssueSql.RecordName, 1);
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        await this.Reporter().ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter().ReportAsync(issue, TestContext.Current.CancellationToken);
 
-        var embed = this.Posted().ShouldHaveSingleItem();
+        var embed = Posted().ShouldHaveSingleItem();
         embed.Author!.Name.ShouldBe("Setup problem");
         embed.Description.ShouldBe($"{issue.Summary}\n{GuildIssueReporter.FixLine(issue)}");
         embed.Footer!.Text.ShouldBe(GuildIssueReporter.Footer);
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Yellow);
+        embed.Color.ShouldBe(GrimoireColor.Yellow);
     }
 
     [Fact]
@@ -387,15 +428,15 @@ public sealed class GuildIssueRecordTests
     {
         this._database.Affects(GuildIssueSql.RecordName, 1);
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
-        var reporter = this.Reporter();
+        var reporter = Reporter();
 
         await reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
         await reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
-        this.Posted().Count.ShouldBe(1);
+        Posted().Count.ShouldBe(1);
         this._time.Advance(TimeSpan.FromDays(1));
         await reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
 
-        this.Posted().ShouldHaveSingleItem().Description
+        Posted().ShouldHaveSingleItem().Description
             .ShouldEndWith("\nThis happened 1 more time(s) since it was last shown.");
         this._database.Calls.Count.ShouldBe(3);
     }
@@ -406,7 +447,7 @@ public sealed class GuildIssueRecordTests
         this._database.Affects(GuildIssueSql.RecordName, 1);
         var issue = GuildIssueCatalog.CannotDeleteSpam(_guild, new ChannelId(7));
 
-        await this.Reporter().ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter().ReportAsync(issue, TestContext.Current.CancellationToken);
 
         var sql = this._database.Calls.ShouldHaveSingleItem();
         sql.Name.ShouldBe(GuildIssueSql.RecordName);
@@ -416,8 +457,10 @@ public sealed class GuildIssueRecordTests
             .ShouldBe(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
         sql.Parameters.GetType().GetProperty("Check")!.GetValue(sql.Parameters)
             .ShouldBe(IssueCheckJson.Serialize(issue.Check));
-        this._telemetry.Counts.ShouldBe([(Counter.GuildIssuesRecorded,
-            Tags.Of((TelemetryNames.GuildIssueOutcome, "recorded")))]);
+        this._telemetry.Counts.ShouldBe([
+            (Counter.GuildIssuesRecorded,
+                Tags.Of((TelemetryNames.GuildIssueOutcome, "recorded")))
+        ]);
         this._alerts.ShouldHaveSingleItem().Discriminator.ShouldBe(issue.Code);
     }
 
@@ -427,17 +470,13 @@ public sealed class GuildIssueRecordTests
         this._database.Fails(GuildIssueSql.RecordName, Error.New("database down"));
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        await this.Reporter().ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter().ReportAsync(issue, TestContext.Current.CancellationToken);
 
-        this._telemetry.Counts.ShouldBe([(Counter.GuildIssuesRecorded,
-            Tags.Of((TelemetryNames.GuildIssueOutcome, "failed")))]);
+        this._telemetry.Counts.ShouldBe([
+            (Counter.GuildIssuesRecorded,
+                Tags.Of((TelemetryNames.GuildIssueOutcome, "failed")))
+        ]);
         this._alerts.ShouldHaveSingleItem().Message.ShouldBe(issue.Summary);
-    }
-
-    private sealed class Alerts(List<Grimoire.Features.Shared.Alerts.Alert> sent)
-        : Grimoire.Features.Shared.Alerts.IAlertSender
-    {
-        public void Send(Grimoire.Features.Shared.Alerts.Alert alert) => sent.Add(alert);
     }
 
     [Fact]
@@ -458,5 +497,11 @@ public sealed class GuildIssueRecordTests
         issue.Summary.ShouldBe("While I was away, 12 mutes ended, but I couldn't lift them.");
         issue.SuggestedFix.ShouldBe("Use `/Unmute` on <@1>, <@2>, <@3>, <@4>, <@5>, <@6>, <@7>, <@8>, <@9>, <@10> "
                                     + "and 2 more if they're still in place.");
+    }
+
+    private sealed class Alerts(List<Alert> sent)
+        : IAlertSender
+    {
+        public void Send(Alert alert) => sent.Add(alert);
     }
 }

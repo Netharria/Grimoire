@@ -25,32 +25,37 @@ public sealed record Backoffs(HashMap<string, ItemBackoff> Entries)
 
     [Pure]
     public bool ShouldAttempt(string key, DateTimeOffset now) =>
-        this.Entries.Find(key).Match(entry => now >= entry.NextAttempt, () => true);
+        Entries.Find(key).Match(entry => now >= entry.NextAttempt, () => true);
 
     /// <summary>30 s, 1 min, 2 min, 4 min … up to 15 min. Idle entries are pruned once there are 1,000.</summary>
     [Pure]
     public Backoffs Failed(string key, DateTimeOffset now)
     {
-        var failures = this.Entries.Find(key).Match(entry => entry.Failures + 1, () => 1);
+        var failures = Entries.Find(key).Match(entry => entry.Failures + 1, () => 1);
         var delay = TimeSpan.FromTicks(Math.Min(
             FirstDelay.Ticks * (1L << Math.Min(failures - 1, 20)),
             MaxDelay.Ticks));
 
-        var kept = this.Entries.Count >= PruneThreshold
-            ? this.Entries.Filter(entry => entry.NextAttempt >= now - MaxDelay)
-            : this.Entries;
+        var kept = Entries.Count >= PruneThreshold
+            ? Entries.Filter(entry => entry.NextAttempt >= now - MaxDelay)
+            : Entries;
         return new Backoffs(kept.AddOrUpdate(key, new ItemBackoff(failures, now + delay)));
     }
 
     [Pure]
-    public Backoffs Succeeded(string key) => new(this.Entries.Remove(key));
+    public Backoffs Succeeded(string key) => new(Entries.Remove(key));
 }
 
 /// <summary>What the five-minute summary line reports.</summary>
 public sealed record RunSummary(long Runs, long Failures, TimeSpan Average, TimeSpan Max);
 
 /// <summary>Tick counts since the last summary.</summary>
-public sealed record RunStats(long Runs, long Failures, TimeSpan Total, TimeSpan Max, Option<DateTimeOffset> NextSummary)
+public sealed record RunStats(
+    long Runs,
+    long Failures,
+    TimeSpan Total,
+    TimeSpan Max,
+    Option<DateTimeOffset> NextSummary)
 {
     public static readonly TimeSpan SummaryInterval = TimeSpan.FromMinutes(5);
 
@@ -65,14 +70,14 @@ public sealed record RunStats(long Runs, long Failures, TimeSpan Total, TimeSpan
     {
         var counted = this with
         {
-            Runs = this.Runs + 1,
-            Failures = this.Failures + (failed ? 1 : 0),
-            Total = this.Total + elapsed,
-            Max = elapsed > this.Max ? elapsed : this.Max,
-            NextSummary = this.NextSummary.IfNone(now + SummaryInterval)
+            Runs = Runs + 1,
+            Failures = Failures + (failed ? 1 : 0),
+            Total = Total + elapsed,
+            Max = elapsed > Max ? elapsed : Max,
+            NextSummary = NextSummary.IfNone(now + SummaryInterval)
         };
 
-        return this.NextSummary.Match(
+        return NextSummary.Match(
             due => now >= due
                 ? (Empty with { NextSummary = now + SummaryInterval },
                     Some(new RunSummary(counted.Runs, counted.Failures, counted.Total / counted.Runs, counted.Max)))
@@ -91,7 +96,7 @@ public sealed record WorkerState(int ConsecutiveFailures, RunStats Stats, Backof
     public WorkerState TickSucceeded() => this with { ConsecutiveFailures = 0 };
 
     [Pure]
-    public WorkerState TickFailed() => this with { ConsecutiveFailures = this.ConsecutiveFailures + 1 };
+    public WorkerState TickFailed() => this with { ConsecutiveFailures = ConsecutiveFailures + 1 };
 
     /// <summary>
     ///     A single failed tick is a warning. From the third in a row it's urgent, unless the cause is

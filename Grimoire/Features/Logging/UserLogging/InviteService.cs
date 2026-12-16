@@ -33,7 +33,7 @@ public sealed class InviteService : IInviteService
         => this._guilds[guildInvites.GuildId] = guildInvites;
 
     public void UpdateAllInvites(List<GuildInviteDto> guildInvites)
-        => guildInvites.ForEach(this.UpdateGuildInvites);
+        => guildInvites.ForEach(UpdateGuildInvites);
 
     public Invite? CalculateInviteUsed(GuildInviteDto guildInvites)
     {

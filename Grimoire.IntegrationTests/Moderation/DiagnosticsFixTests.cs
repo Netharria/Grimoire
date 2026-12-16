@@ -5,8 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -55,25 +57,27 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Fix_DeniesTheMuteRole_AndGivesTheBotItsOverwrite_ThenReportsPrivately()
     {
-        await this.StartAsync();
-        var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("fix"));
+        await StartAsync();
+        var interaction = this._bot.RunSlashCommand("diagnostics", Guild.Admin, SlashOption.Subcommand("fix"));
 
         var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
             request => request.Files.ContainsKey(FixFile));
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Embed!["title"]!.GetValue<string>().ShouldBe("Diagnostics fix");
-        var puts = this.OverwritePuts(this.Guild.General.Id);
-        puts.ShouldBe([$"channels/{this.Guild.General.Id}/permissions/{this.Guild.Bot.Id}",
-            $"channels/{this.Guild.General.Id}/permissions/{this._muteRoleId}"]);
-        ((this.Guild.OverwriteOf(this.Guild.General.Id, this._muteRoleId)?.Deny ?? 0) & TextLock).ShouldBe(TextLock);
+        var puts = OverwritePuts(Guild.General.Id);
+        puts.ShouldBe([
+            $"channels/{Guild.General.Id}/permissions/{Guild.Bot.Id}",
+            $"channels/{Guild.General.Id}/permissions/{this._muteRoleId}"
+        ]);
+        ((Guild.OverwriteOf(Guild.General.Id, this._muteRoleId)?.Deny ?? 0) & TextLock).ShouldBe(TextLock);
         var steps = this._bot.Rest.Requests.Where(interaction.IsOriginalResponseEdit)
             .Select(edit => edit.Json!["embeds"]![0]!["description"]!.GetValue<string>()).ToList();
         steps[0].ShouldBe("Step 1 of 3: reading this server's settings, channels and roles…");
         steps.ShouldContain(step => step.StartsWith("Step 2 of 3: updating ", StringComparison.Ordinal));
         steps.ShouldContain("Step 3 of 3: checking again…");
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?
-            .StartsWith($"<@{this.Guild.Admin.Id}> ran `/Diagnostics Fix`: updated ", StringComparison.Ordinal) == true);
+            .StartsWith($"<@{Guild.Admin.Id}> ran `/Diagnostics Fix`: updated ", StringComparison.Ordinal) == true);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -82,46 +86,47 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Fix_FixesExistingOverwrites_AndKeepsUnrelatedBits()
     {
-        await this.StartAsync(guild => guild.SetOverwrite(guild.General.Id, this._muteRoleId, 0, AttachFiles, SendMessages));
+        await StartAsync(guild => guild.SetOverwrite(guild.General.Id, this._muteRoleId, 0, AttachFiles, SendMessages));
 
-        await this.FixAsync();
+        await FixAsync();
 
-        this.Guild.OverwriteOf(this.Guild.General.Id, this._muteRoleId).ShouldBe((AttachFiles, TextLock));
+        Guild.OverwriteOf(Guild.General.Id, this._muteRoleId).ShouldBe((AttachFiles, TextLock));
     }
 
     /// <summary>A category and the channels synced with it get the same values, category first, so they stay synced.</summary>
     [Fact]
     public async Task Fix_ChangesACategoryAndItsSyncedChannelsAlike_SoTheyStaySynced()
     {
-        await this.StartAsync(guild =>
+        await StartAsync(guild =>
         {
             guild.SetParent(guild.General, guild.Category);
             guild.SetParent(guild.ModLog, guild.Category);
         });
-        FakeChannel[] synced = [this.Guild.General, this.Guild.ModLog];
+        FakeChannel[] synced = [Guild.General, Guild.ModLog];
 
-        await this.FixAsync();
+        await FixAsync();
 
         var order = this._bot.Rest.Requests
-            .Where(request => request.Method == HttpMethod.Put && request.Path.EndsWith($"/permissions/{this._muteRoleId}", StringComparison.Ordinal))
+            .Where(request => request.Method == HttpMethod.Put &&
+                              request.Path.EndsWith($"/permissions/{this._muteRoleId}", StringComparison.Ordinal))
             .Select(request => request.Path).ToList();
-        order.IndexOf($"channels/{this.Guild.Category.Id}/permissions/{this._muteRoleId}")
+        order.IndexOf($"channels/{Guild.Category.Id}/permissions/{this._muteRoleId}")
             .ShouldBeLessThan(order.IndexOf($"channels/{synced[0].Id}/permissions/{this._muteRoleId}"));
         foreach (var channel in synced)
-            this.Guild.OverwriteOf(channel.Id, this._muteRoleId)
-                .ShouldBe(this.Guild.OverwriteOf(this.Guild.Category.Id, this._muteRoleId), channel.Name);
+            Guild.OverwriteOf(channel.Id, this._muteRoleId)
+                .ShouldBe(Guild.OverwriteOf(Guild.Category.Id, this._muteRoleId), channel.Name);
     }
 
     /// <summary>A role allowed to post isn't touched: Fix lists it for a person to decide.</summary>
     [Fact]
     public async Task Fix_LeavesARoleAllowInPlace_AndListsItByHand()
     {
-        await this.StartAsync(guild => guild.SetOverwrite(guild.General.Id, guild.HigherRoleId, 0,
+        await StartAsync(guild => guild.SetOverwrite(guild.General.Id, guild.HigherRoleId, 0,
             FakeGuild.ViewChannelPermission | SendMessages, 0));
 
-        var report = await this.FixAsync();
+        var report = await FixAsync();
 
-        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.HigherRoleId)
+        Guild.OverwriteOf(Guild.General.Id, Guild.HigherRoleId)
             .ShouldBe((FakeGuild.ViewChannelPermission | SendMessages, 0UL));
         report.ShouldContain("## Still to do\n\n");
         report.ShouldContain("**Roles can still post while muted** (1 channel)\n\n");
@@ -131,12 +136,12 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Fix_LeavesOutABitTheBotDoesntHold_AndAsksForItInTheServer()
     {
-        await this.StartAsync(botPermissions: FullBot & ~SendTtsMessages);
+        await StartAsync(botPermissions: FullBot & ~SendTtsMessages);
 
-        var report = await this.FixAsync();
+        var report = await FixAsync();
 
-        ((this.Guild.OverwriteOf(this.Guild.General.Id, this._muteRoleId)?.Deny ?? 0) & SendTtsMessages).ShouldBe(0UL);
-        ((this.Guild.OverwriteOf(this.Guild.General.Id, this._muteRoleId)?.Deny ?? 0) & SendMessages).ShouldBe(SendMessages);
+        ((Guild.OverwriteOf(Guild.General.Id, this._muteRoleId)?.Deny ?? 0) & SendTtsMessages).ShouldBe(0UL);
+        ((Guild.OverwriteOf(Guild.General.Id, this._muteRoleId)?.Deny ?? 0) & SendMessages).ShouldBe(SendMessages);
         report.ShouldContain("### Permissions my role is missing");
         report.ShouldContain("**Send Text-to-Speech Messages**");
         report.ShouldNotContain("## What I couldn't change");
@@ -146,12 +151,13 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Fix_AsText_ReactsWithALock()
     {
-        await this.StartAsync();
+        await StartAsync();
 
-        var messageId = this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "!diagnostics fix");
+        var messageId = this._bot.SendMessage(Guild.Admin, Guild.General, "!diagnostics fix");
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-            && request.Path == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
+                                                            && request.Path ==
+                                                            $"channels/{Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
     }
 
     /// <summary>
@@ -161,13 +167,13 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Fix_WithModerationOff_RepairsALogChannel_AndListsWhatIsLeftByHand()
     {
-        await this.StartAsync(guild => guild.SetOverwrite(guild.ModLog.Id, guild.Bot.Id, 1, 0,
+        await StartAsync(guild => guild.SetOverwrite(guild.ModLog.Id, guild.Bot.Id, 1, 0,
             FakeGuild.EmbedLinksPermission));
         await this._bot.SetModuleAsync(Module.Moderation, false);
-        await this._bot.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
-            .Execute(GuildIssueSql.Record(GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id)),
+        await this._bot.RunEffectAsync(Db<GrimoireRuntime>
+            .Execute(GuildIssueSql.Record(GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id)),
                 DateTimeOffset.UtcNow.AddHours(-1))));
-        var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("fix"));
+        var interaction = this._bot.RunSlashCommand("diagnostics", Guild.Admin, SlashOption.Subcommand("fix"));
 
         var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
             request => request.Files.ContainsKey(FixFile));
@@ -175,13 +181,13 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Put
                                                  && request.Path.Contains("/permissions/", StringComparison.Ordinal))
             .Select(request => request.Path)
-            .ShouldBe([$"channels/{this.Guild.ModLog.Id}/permissions/{this.Guild.Bot.Id}"]);
-        this.Guild.OverwriteOf(this.Guild.ModLog.Id, this.Guild.Bot.Id)
+            .ShouldBe([$"channels/{Guild.ModLog.Id}/permissions/{Guild.Bot.Id}"]);
+        Guild.OverwriteOf(Guild.ModLog.Id, Guild.Bot.Id)
             .ShouldBe((FakeGuild.EmbedLinksPermission, 0UL));
         reply.Description.ShouldStartWith("**Fixed 1 of 2 problems.** I updated 1 channel:\n"
                                           + "- make sure I can post the moderation log in 1 channel");
         reply.Description.ShouldContain("**Still to do by hand:**\n- "
-                                        + GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id)).Summary);
+                                        + GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id)).Summary);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -194,21 +200,25 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
             configure?.Invoke(guild);
         });
         await this._bot.ConfigureModerationAsync();
-        (await this.Settings.SetMuteRole(new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id),
+        (await Settings.SetMuteRole(new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
             new RoleId(this._muteRoleId), TestContext.Current.CancellationToken)).ShouldBeSaved();
     }
 
     /// <summary>Runs Fix as the admin and returns its report.</summary>
     private async Task<string> FixAsync()
     {
-        var interaction = this._bot.RunSlashCommand("diagnostics", this.Guild.Admin, SlashOption.Subcommand("fix"));
+        var interaction = this._bot.RunSlashCommand("diagnostics", Guild.Admin, SlashOption.Subcommand("fix"));
         await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request => request.Files.ContainsKey(FixFile));
         return this._bot.Rest.Requests.Last(interaction.IsOriginalResponseEdit).Files[FixFile];
     }
 
     private List<string> OverwritePuts(ulong channelId)
-        => [.. this._bot.Rest.Requests
-            .Where(request => request.Method == HttpMethod.Put
-                              && request.Path.StartsWith($"channels/{channelId}/permissions/", StringComparison.Ordinal))
-            .Select(request => request.Path)];
+        =>
+        [
+            .. this._bot.Rest.Requests
+                .Where(request => request.Method == HttpMethod.Put
+                                  && request.Path.StartsWith($"channels/{channelId}/permissions/",
+                                      StringComparison.Ordinal))
+                .Select(request => request.Path)
+        ];
 }

@@ -6,9 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 using Module = Grimoire.Settings.Enums.Module;
 
@@ -28,7 +28,8 @@ internal static class SettingSamples
     {
         ["GeneralConfig.ModerationLogChannel"] = new GeneralConfig { ModerationLogChannel = Channel },
         ["GeneralConfig.UserCommandChannel"] = new GeneralConfig { UserCommandChannel = Channel },
-        ["ModerationConfig.PublicModerationLogChannel"] = new ModerationConfig { PublicModerationLogChannel = Channel },
+        ["ModerationConfig.PublicModerationLogChannel"] =
+            new ModerationConfig { PublicModerationLogChannel = Channel },
         ["ModerationConfig.MuteRole"] = new ModerationConfig { MuteRole = Role },
         ["MessageLogConfig.DeleteLogChannel"] = new MessageLogConfig { DeleteLogChannel = Channel },
         ["MessageLogConfig.BulkDeleteLogChannel"] = new MessageLogConfig { BulkDeleteLogChannel = Channel },
@@ -39,12 +40,15 @@ internal static class SettingSamples
         ["UserLogConfig.NicknameLogChannel"] = new UserLogConfig { NicknameLogChannel = Channel },
         ["UserLogConfig.AvatarLogChannel"] = new UserLogConfig { AvatarLogChannel = Channel },
         ["LevelingConfig.LogChannel"] = new LevelingConfig { LogChannel = Channel },
-        ["MessageLogOverrides.Channels"] = MessageLogOverrides.Empty.With(Channel, MessageLogOverrideOption.NeverLog),
-        ["SpamFilterOverrides.Channels"] = SpamFilterOverrides.Empty.With(Channel, SpamFilterOverrideOption.NeverFilter),
+        ["MessageLogOverrides.Channels"] =
+            MessageLogOverrides.Empty.With(Channel, MessageLogOverrideOption.NeverLog),
+        ["SpamFilterOverrides.Channels"] =
+            SpamFilterOverrides.Empty.With(Channel, SpamFilterOverrideOption.NeverFilter),
         ["XpExclusions.Channels"] = XpExclusions.Empty.Add([new XpTarget.Channel(Channel)]).Document,
         ["XpExclusions.Roles"] = XpExclusions.Empty.Add([new XpTarget.Role(Role)]).Document,
         ["LevelRewards.Roles"] = LevelRewards.Empty.Set(new RewardEntry(Role, 20, null)).Document,
-        ["DiagnosticsIgnoreList.Roles"] = DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(Role)]).Document
+        ["DiagnosticsIgnoreList.Roles"] =
+            DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(Role)]).Document
     };
 
     /// <summary>
@@ -63,8 +67,8 @@ internal static class SettingSamples
     {
         var bare = Nullable.GetUnderlyingType(type) ?? type;
         return bare == typeof(ChannelId) || bare == typeof(RoleId)
-               || bare.IsGenericType && bare.GetGenericArguments()[0] is var key
-                                     && (key == typeof(ChannelId) || key == typeof(RoleId));
+                                         || (bare.IsGenericType && bare.GetGenericArguments()[0] is var key
+                                                                && (key == typeof(ChannelId) || key == typeof(RoleId)));
     }
 
     /// <summary>Every module on, every document empty but <paramref name="document" />.</summary>
@@ -107,10 +111,11 @@ public sealed class SettingReferencesTests
             var method = typeof(Cleanup).GetMethod(role ? nameof(Cleanup.WithoutRole) : nameof(Cleanup.WithoutChannel),
                 [type, role ? typeof(RoleId) : typeof(ChannelId)]).ShouldNotBeNull(key);
 
-            var result = (System.Runtime.CompilerServices.ITuple)method.Invoke(null,
+            var result = (ITuple)method.Invoke(null,
                 [document, role ? SettingSamples.Role : SettingSamples.Channel])!;
 
-            result[0].ShouldBe(type.GetProperty("Empty", BindingFlags.Public | BindingFlags.Static)!.GetValue(null), key);
+            result[0].ShouldBe(type.GetProperty("Empty", BindingFlags.Public | BindingFlags.Static)!.GetValue(null),
+                key);
             ((Seq<RemovedSetting>)result[1]!).Count.ShouldBe(1, key);
         }
     }

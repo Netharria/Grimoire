@@ -12,9 +12,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;
@@ -54,8 +54,8 @@ public static class LogProfileChange<RT>
     /// <summary>The cache entry, or on a miss the newest stored values.</summary>
     private static Eff<RT, StoredProfile> Stored(MemberProfile profile, Option<StoredProfile> known) =>
         known.Match(
-            Some: Eff<RT, StoredProfile>.Pure,
-            None: () => ProfileHistory<RT>.Latest(profile.Guild, profile.User));
+            Eff<RT, StoredProfile>.Pure,
+            () => ProfileHistory<RT>.Latest(profile.Guild, profile.User));
 
     /// <summary>Nothing changed: a miss fills the cache. Otherwise the change is recorded, then logged.</summary>
     private static Eff<RT, Unit> Apply(MemberProfile profile, Option<StoredProfile> known, StoredProfile stored,

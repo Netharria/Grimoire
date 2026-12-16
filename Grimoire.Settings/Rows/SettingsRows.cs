@@ -51,17 +51,17 @@ internal abstract class ItemRow
     public string? LastFailure { get; init; }
 
     public OutboxRetry ToRetry()
-        => new(this.Attempts, Optional(this.NextAttemptAt),
-            Optional(this.LastFailure).Map(failure => Enum.Parse<ItemFailure>(failure)));
+        => new(Attempts, Optional(NextAttemptAt),
+            Optional(LastFailure).Map(failure => Enum.Parse<ItemFailure>(failure)));
 
     public ItemState ToState()
-        => this.State switch
+        => State switch
         {
             nameof(ItemState.Pending) => new ItemState.Pending(),
-            nameof(ItemState.Active) => new ItemState.Active(Required(this.ActivatedAt)),
-            nameof(ItemState.Expired) => new ItemState.Expired(Required(this.EndedAt)),
-            nameof(ItemState.Removed) => new ItemState.Removed(Required(this.EndedAt), Required(this.RemovedBy),
-                this.RemoveReason),
+            nameof(ItemState.Active) => new ItemState.Active(Required(ActivatedAt)),
+            nameof(ItemState.Expired) => new ItemState.Expired(Required(EndedAt)),
+            nameof(ItemState.Removed) => new ItemState.Removed(Required(EndedAt), Required(RemovedBy),
+                RemoveReason),
             _ => throw new InvariantViolationException("A stored item has an unknown state.")
         };
 
@@ -80,14 +80,11 @@ internal sealed class MuteRow : ItemRow
     public ModeratorId? ModeratorId { get; init; }
 
     public Mute ToMute()
-        => new(this.GuildId, this.UserId, this.SinId, this.MuteRoleId,
-            this.ModeratorId is { } moderator
+        => new(GuildId, UserId, SinId, MuteRoleId,
+            ModeratorId is { } moderator
                 ? new ModerationActor.Moderator(moderator)
-                : new ModerationActor.System(), this.SetAt,
-            this.EndTime, this.ToState())
-        {
-            Retry = this.ToRetry()
-        };
+                : new ModerationActor.System(), SetAt,
+            EndTime, ToState()) { Retry = ToRetry() };
 }
 
 internal sealed class ChannelLockRow : ItemRow
@@ -99,11 +96,8 @@ internal sealed class ChannelLockRow : ItemRow
     public required PreviouslyDeniedPermissions PreviouslyDenied { get; init; }
 
     public ChannelLock ToLock()
-        => new(this.GuildId, this.ChannelId, this.Reason, this.ModeratorId, this.SetAt, this.EndTime,
-            this.PreviouslyAllowed, this.PreviouslyDenied, this.ToState())
-        {
-            Retry = this.ToRetry()
-        };
+        => new(GuildId, ChannelId, Reason, ModeratorId, SetAt, EndTime,
+            PreviouslyAllowed, PreviouslyDenied, ToState()) { Retry = ToRetry() };
 }
 
 internal sealed class ThreadLockRow : ItemRow
@@ -113,11 +107,8 @@ internal sealed class ThreadLockRow : ItemRow
     public ModerationReason? Reason { get; init; }
 
     public ThreadLock ToLock()
-        => new(this.GuildId, this.ChannelId, this.Reason, this.ModeratorId, this.SetAt, this.EndTime,
-            this.ToState())
-        {
-            Retry = this.ToRetry()
-        };
+        => new(GuildId, ChannelId, Reason, ModeratorId, SetAt, EndTime,
+            ToState()) { Retry = ToRetry() };
 }
 
 /// <summary>When a guild's settings were last scanned for channels and roles that no longer exist.</summary>

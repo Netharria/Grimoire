@@ -5,10 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+using System.Net;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -20,13 +22,12 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection(TestCollections.Serial)]
 public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -35,7 +36,8 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         this._muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await this.Settings.SetMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RoleId(this._muteRoleId))).ShouldBeSaved();
+        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(this._muteRoleId)))
+            .ShouldBeSaved();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -47,12 +49,16 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Spam_MutesTheSpammer_DeletesTheMessage_AndLogs()
     {
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path.EndsWith($"/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}", StringComparison.Ordinal));
+                                                            && request.Path.EndsWith(
+                                                                $"/members/{Guild.User1.Id}/roles/{this._muteRoleId}",
+                                                                StringComparison.Ordinal));
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
+                                                            && request.Path.StartsWith(
+                                                                $"channels/{Guild.General.Id}/messages/",
+                                                                StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
         await this._bot.SettleAsync();
         await using var dbContext = database.CreateDbContext();
@@ -70,13 +76,14 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task Spam_WhoseMessageCannotBeDeleted_IsStillLoggedAndTold()
     {
         this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+",
-            _ => FakeDiscordRest.Error(System.Net.HttpStatusCode.NotFound, 10008, "Unknown Message"));
+            _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message"));
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                            && request.Path == $"channels/{this.Guild.User1.Id + 1000}/messages");
+                                                            && request.Path ==
+                                                            $"channels/{Guild.User1.Id + 1000}/messages");
     }
 
     /// <summary>
@@ -89,11 +96,11 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         for (var i = 0; i < 2; i++)
         {
-            this._bot.SendMessage(this.Guild.User1, this.Guild.General, $"holiday pictures {i}", images);
+            this._bot.SendMessage(Guild.User1, Guild.General, $"holiday pictures {i}", images);
             await Task.Delay(TimeSpan.FromMilliseconds(30), TestContext.Current.CancellationToken);
         }
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>With the AntiSpam module off, the filter leaves everyone alone.</summary>
@@ -102,19 +109,19 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, false);
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>A few ordinary messages stay under the threshold.</summary>
     [Fact]
     public async Task OrdinaryMessages_AreNotFiltered()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "how is everyone");
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
+        this._bot.SendMessage(Guild.User1, Guild.General, "how is everyone");
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>Members with Manage Channels, and the owner, are never filtered.</summary>
@@ -123,9 +130,9 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     [InlineData("owner")]
     public async Task Staff_AreNeverFiltered(string who)
     {
-        await this.SpamAsync(who == "admin" ? this.Guild.Admin : this.Guild.Owner, this.Guild.General);
+        await SpamAsync(who == "admin" ? Guild.Admin : Guild.Owner, Guild.General);
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>A Never override on a channel, or on a thread's parent, turns the filter off there.</summary>
@@ -134,12 +141,14 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     [InlineData("parent")]
     public async Task NeverOverride_TurnsTheFilterOff(string where)
     {
-        var overridden = where == "channel" ? this.Guild.General : this.Guild.Forum;
-        (await this.Settings.SetSpamFilterOverrideAsync(new ChannelId(overridden.Id), this.GuildId, new ModeratorId(this.Guild.Owner.Id), SpamFilterOverrideOption.NeverFilter, TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        var overridden = where == "channel" ? Guild.General : Guild.Forum;
+        (await Settings.SetSpamFilterOverrideAsync(new ChannelId(overridden.Id), GuildId,
+            new ModeratorId(Guild.Owner.Id), SpamFilterOverrideOption.NeverFilter,
+            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        await this.SpamAsync(this.Guild.User1, where == "channel" ? this.Guild.General : this.Guild.ForumPost);
+        await SpamAsync(Guild.User1, where == "channel" ? Guild.General : Guild.ForumPost);
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>
@@ -154,15 +163,19 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         if (situation == "moderation off")
             await this._bot.SetModuleAsync(Module.Moderation, false);
         else
-            (await this.Settings.DisableMuteRole(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+            (await Settings.DisableMuteRole(GuildId, new ModeratorId(Guild.Owner.Id),
+                TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Deleted spam from {this.Guild.User1.Mention} in {this.Guild.General.Mention}. Nobody was muted: {why}");
+                                                     ==
+                                                     $"Deleted spam from {Guild.User1.Mention} in {Guild.General.Mention}. Nobody was muted: {why}");
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
-        await this.ShouldNotBeFilteredAsync();
+                                                            && request.Path.StartsWith(
+                                                                $"channels/{Guild.General.Id}/messages/",
+                                                                StringComparison.Ordinal));
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>System messages ("X pinned a message") carry the member as author, but aren't scored.</summary>
@@ -170,9 +183,9 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task SystemMessages_AreNotScored()
     {
         for (var i = 0; i < 8; i++)
-            this._bot.SendSystemMessage(this.Guild.User1, this.Guild.General, 6);
+            this._bot.SendSystemMessage(Guild.User1, Guild.General, 6);
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
         this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Delete);
     }
 
@@ -184,43 +197,50 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task TheSpamsDelete_IsLoggedWithTheBotAsTheDeleter()
     {
         await this._bot.ConfigureMessageLogAsync();
-        (await this.Settings.SetLogChannelSetting(GuildLogType.MessageDeleted, this.GuildId,
-            new ModeratorId(this.Guild.Owner.Id), new ChannelId(this.Guild.ModLog.Id),
+        (await Settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId,
+            new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id),
             TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
         var delete = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/", StringComparison.Ordinal));
-        var messageId = ulong.Parse(delete.Path.Split('/')[^1], System.Globalization.CultureInfo.InvariantCulture);
+                                                                         && request.Path.StartsWith(
+                                                                             $"channels/{Guild.General.Id}/messages/",
+                                                                             StringComparison.Ordinal));
+        var messageId = ulong.Parse(delete.Path.Split('/')[^1], CultureInfo.InvariantCulture);
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await using var dbContext = database.CreateDbContext();
             return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
                 TestContext.Current.CancellationToken);
         }, saved => saved)).ShouldBeTrue();
-        this._bot.DeleteMessage(messageId, this.Guild.General);
+        this._bot.DeleteMessage(messageId, Guild.General);
 
         var log = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) == true);
+            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) ==
+            true);
         log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
-                                                        && field["value"]!.GetValue<string>().EndsWith("(spam)", StringComparison.Ordinal));
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
+                                                        && field["value"]!.GetValue<string>()
+                                                            .EndsWith("(spam)", StringComparison.Ordinal));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
     /// <summary>Always and Never are stored and confirmed, and View lists them.</summary>
     [Fact]
     public async Task Override_StoresTheSetting_AndViewListsIt()
     {
-        (await this.OverrideAsync(SpamFilterOverrideSetting.Never, this.Guild.General)).Description
-            .ShouldBe($"Will now never filter spam messages from {this.Guild.General.Mention} and its sub channels/threads.");
-        (await this.OverrideAsync(SpamFilterOverrideSetting.Always, this.Guild.Forum)).Description
-            .ShouldBe($"Will now always filter spam messages from {this.Guild.Forum.Mention} and its sub channels/threads.");
+        (await OverrideAsync(SpamFilterOverrideSetting.Never, Guild.General)).Description
+            .ShouldBe(
+                $"Will now never filter spam messages from {Guild.General.Mention} and its sub channels/threads.");
+        (await OverrideAsync(SpamFilterOverrideSetting.Always, Guild.Forum)).Description
+            .ShouldBe($"Will now always filter spam messages from {Guild.Forum.Mention} and its sub channels/threads.");
 
-        var view = await this._bot.RunSlashCommandAndWaitAsync("spam_filter", this.Guild.Admin, SlashOption.Subcommand("view"));
+        var view = await this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Admin,
+            SlashOption.Subcommand("view"));
 
         view.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
-        view.Description.ShouldNotBeNull().ShouldContain($"{this.Guild.General.Mention} - Never Filter");
-        view.Description.ShouldContain($"{this.Guild.Forum.Mention} - Always Filter");
+        view.Description.ShouldNotBeNull().ShouldContain($"{Guild.General.Mention} - Never Filter");
+        view.Description.ShouldContain($"{Guild.Forum.Mention} - Always Filter");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -228,18 +248,19 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Override_Inherit_ClearsTheOverrideAndSaysSo()
     {
-        await this.OverrideAsync(SpamFilterOverrideSetting.Never, this.Guild.General);
+        await OverrideAsync(SpamFilterOverrideSetting.Never, Guild.General);
 
-        (await this.OverrideAsync(SpamFilterOverrideSetting.Inherit, this.Guild.General)).Description
-            .ShouldNotBeNull().ShouldContain(this.Guild.General.Mention);
+        (await OverrideAsync(SpamFilterOverrideSetting.Inherit, Guild.General)).Description
+            .ShouldNotBeNull().ShouldContain(Guild.General.Mention);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>A thread can be overridden too. The filter honours it, and the reply promises it.</summary>
     [Fact]
     public async Task Override_OfAThread_IsAccepted()
-        => (await this.OverrideAsync(SpamFilterOverrideSetting.Never, this.Guild.PublicThread)).Description
-            .ShouldBe($"Will now never filter spam messages from {this.Guild.PublicThread.Mention} and its sub channels/threads.");
+        => (await OverrideAsync(SpamFilterOverrideSetting.Never, Guild.PublicThread)).Description
+            .ShouldBe(
+                $"Will now never filter spam messages from {Guild.PublicThread.Mention} and its sub channels/threads.");
 
     /// <summary>Override and View both need Manage Channels.</summary>
     [Theory]
@@ -251,13 +272,14 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
             ? SlashOption.Subcommand("view")
             : SlashOption.Subcommand("override", SlashOption.Enum("option", SpamFilterOverrideSetting.Never));
 
-        (await this._bot.RunSlashCommandAndWaitAsync("spam_filter", this.Guild.Moderator, options)).Description
+        (await this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Moderator, options)).Description
             .ShouldBe("You do not have the required permissions to use this command.");
     }
 
     private Task<FakeReply> OverrideAsync(SpamFilterOverrideSetting setting, FakeChannel channel)
-        => this._bot.RunSlashCommandAndWaitAsync("spam_filter", this.Guild.Admin,
-            SlashOption.Subcommand("override", SlashOption.Enum("option", setting), SlashOption.Channel("channel", channel)));
+        => this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Admin,
+            SlashOption.Subcommand("override", SlashOption.Enum("option", setting),
+                SlashOption.Channel("channel", channel)));
 
     /// <summary>Six identical messages in a row, well over the threshold.</summary>
     private async Task SpamAsync(FakeUser user, FakeChannel channel)
@@ -274,7 +296,8 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SettleAsync();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal))
+        this._bot.Rest.Requests.Count(request =>
+                request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal))
             .ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty("a flagged message currently logs an error (KI-31)");
     }

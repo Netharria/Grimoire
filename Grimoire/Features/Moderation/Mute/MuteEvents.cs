@@ -13,6 +13,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using JetBrains.Annotations;
@@ -22,25 +23,26 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Grimoire.Settings.Domain.Mute;
+using Mute = Settings.Domain.Mute;
 
 /// <summary>The two mute events' shells: they copy the ids and hand the effect to the runner.</summary>
 [UsedImplicitly]
 internal sealed class MuteEventHandlers(EventRunner runner)
     : IEventHandler<GuildMemberAddedEventArgs>, IEventHandler<GuildDownloadCompletedEventArgs>
 {
+    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
+    {
+        var guilds = toSeq(args.Guilds.Keys.Select(id => new GuildId(id)).ToArray());
+        return runner.Run(MuteRestore<GrimoireRuntime>.Handler, None,
+            () => MuteRestore<GrimoireRuntime>.Handle(guilds));
+    }
+
     public Task HandleEventAsync(DiscordClient sender, GuildMemberAddedEventArgs args)
     {
         var guild = args.Guild.GetGuildId();
         var user = args.Member.GetUserId();
         return runner.Run(MuteRejoined<GrimoireRuntime>.Handler, guild,
             () => MuteRejoined<GrimoireRuntime>.Handle(guild, user));
-    }
-
-    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
-    {
-        var guilds = toSeq(args.Guilds.Keys.Select(id => new GuildId(id)).ToArray());
-        return runner.Run(MuteRestore<GrimoireRuntime>.Handler, None, () => MuteRestore<GrimoireRuntime>.Handle(guilds));
     }
 }
 
@@ -138,14 +140,14 @@ public static class MuteRestore<RT>
 
     private static Eff<RT, bool> Attempted(Mute mute, DateTimeOffset now) =>
         Boundary<RT>.Attempt(Restore(mute, now)).Bind(result => result.Match(
-            Succ: Eff<RT, bool>.Pure,
-            Fail: error => Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
+            Eff<RT, bool>.Pure,
+            error => Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
                 ? Eff<RT, bool>.Fail(error)
                 : from _ in Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
-                      "Could not restore mute {SinId} in guild {GuildId}: {Reason}", mute.SinId.Value,
-                      mute.GuildId.Value, error.Message)
-                  from __ in BotRefusals<RT>.Report(error, Category)
-                  select false)));
+                    "Could not restore mute {SinId} in guild {GuildId}: {Reason}", mute.SinId.Value,
+                    mute.GuildId.Value, error.Message)
+                from __ in BotRefusals<RT>.Report(error, Category)
+                select false)));
 
     /// <summary>True when the role was given back.</summary>
     private static Eff<RT, bool> Restore(Mute mute, DateTimeOffset now) =>
@@ -166,7 +168,7 @@ public static class MuteRestore<RT>
         from restored in member.Match(
             None: () => Eff<RT, bool>.Pure(false),
             Some: present =>
-                from configured in Settings<RT>.Read<Settings.Domain.Documents.ModerationConfig>(mute.GuildId)
+                from configured in Settings<RT>.Read<ModerationConfig>(mute.GuildId)
                     .Map(config => Optional(config.MuteRole))
                 from role in MuteActions<RT>.ResolveRole(mute.GuildId, Optional(mute.MuteRoleId), configured)
                 from given in role.Match(
@@ -177,11 +179,11 @@ public static class MuteRestore<RT>
                     Some: found => MuteRoles.Holds(present, found)
                         ? Eff<RT, bool>.Pure(false)
                         : from _ in Discord<RT>.GrantRole(mute.GuildId, mute.UserId, found, AuditReason)
-                          from __ in MuteTelemetry<RT>.Restored(MuteTelemetry.ViaStartup)
-                          from ___ in GuildLogs<RT>.Post(mute.GuildId, GuildLogType.Moderation,
-                              Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(mute.GuildId,
-                                  GuildLogType.Moderation, now, MuteEmbeds.RestoredLog(mute.UserId))))
-                          select true)
+                        from __ in MuteTelemetry<RT>.Restored(MuteTelemetry.ViaStartup)
+                        from ___ in GuildLogs<RT>.Post(mute.GuildId, GuildLogType.Moderation,
+                            Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(mute.GuildId,
+                                GuildLogType.Moderation, now, MuteEmbeds.RestoredLog(mute.UserId))))
+                        select true)
                 select given)
         select restored;
 }

@@ -5,6 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace Grimoire.Domain;
 
 /// <summary>The unit a moderator gives a mute or lock's length in. The slash commands offer these as choices.</summary>
@@ -24,11 +27,18 @@ public readonly record struct ModerationDuration
     /// <summary>100 years in days, as the commands' <c>[MinMaxValue(1, 36_500)]</c> allows.</summary>
     public const int MaxAmount = 36_500;
 
+    public const string FormatMessage = "Give the length as a number and a unit, such as 10m, 2h or 7d.";
+
+    private static readonly Regex _shape =
+        new(@"^\s*(\d{1,6})\s*([a-z]+)\s*$",
+            RegexOptions.IgnoreCase
+            | RegexOptions.CultureInvariant);
+
     private ModerationDuration(DurationType unit, int amount, TimeSpan value)
     {
-        this.Unit = unit;
-        this.Amount = amount;
-        this.Value = value;
+        Unit = unit;
+        Amount = amount;
+        Value = value;
     }
 
     public DurationType Unit { get; }
@@ -46,19 +56,15 @@ public readonly record struct ModerationDuration
 
         return unit switch
         {
-            DurationType.Minutes => Success<Error, ModerationDuration>(new(unit, amount, TimeSpan.FromMinutes(amount))),
-            DurationType.Hours => Success<Error, ModerationDuration>(new(unit, amount, TimeSpan.FromHours(amount))),
-            DurationType.Days => Success<Error, ModerationDuration>(new(unit, amount, TimeSpan.FromDays(amount))),
+            DurationType.Minutes => Success<Error, ModerationDuration>(new ModerationDuration(unit, amount,
+                TimeSpan.FromMinutes(amount))),
+            DurationType.Hours => Success<Error, ModerationDuration>(new ModerationDuration(unit, amount,
+                TimeSpan.FromHours(amount))),
+            DurationType.Days => Success<Error, ModerationDuration>(new ModerationDuration(unit, amount,
+                TimeSpan.FromDays(amount))),
             _ => new Invalid("Choose minutes, hours or days.")
         };
     }
-
-    public const string FormatMessage = "Give the length as a number and a unit, such as 10m, 2h or 7d.";
-
-    private static readonly System.Text.RegularExpressions.Regex _shape =
-        new(@"^\s*(\d{1,6})\s*([a-z]+)\s*$",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase
-            | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     ///     A length as a moderator types it: a number and a unit, with or without a space:
@@ -70,8 +76,8 @@ public readonly record struct ModerationDuration
         if (!match.Success)
             return new Invalid(FormatMessage);
         return UnitOf(match.Groups[2].Value).Match(
-            Some: unit => From(unit, int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)),
-            None: () => Fail<Error, ModerationDuration>(new Invalid(FormatMessage)));
+            unit => From(unit, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)),
+            () => Fail<Error, ModerationDuration>(new Invalid(FormatMessage)));
     }
 
     /// <summary>The unit a word names, for <see cref="Parse" /> and the text converter's look at the next word.</summary>
@@ -86,12 +92,12 @@ public readonly record struct ModerationDuration
     /// <summary>"1 Minute", "5 Minutes".</summary>
     public override string ToString()
     {
-        var unit = this.Unit switch
+        var unit = Unit switch
         {
             DurationType.Minutes => "Minute",
             DurationType.Hours => "Hour",
             _ => "Day"
         };
-        return this.Amount == 1 ? $"1 {unit}" : $"{this.Amount} {unit}s";
+        return Amount == 1 ? $"1 {unit}" : $"{Amount} {unit}s";
     }
 }

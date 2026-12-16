@@ -1,6 +1,7 @@
 # Section 7: Moderation actions
 
-Reviewed 2026-11-09, against the code as it will be once every fix in `review-decisions.md` is in (D-2, M-7, S-12 and the
+Reviewed 2026-11-09, against the code as it will be once every fix in `review-decisions.md` is in (D-2, M-7, S-12 and
+the
 `RequiredGuild` ruling in particular). Scope: `Moderation/{Ban,Kick,Mute,Warn,Lock}`, `ModerationDirectMessage`,
 `ModerationRank`, the two expiry tasks, and the helpers only they use (`ExpiredItemTriage`, `OverwriteChannelResult`,
 `DurationType`). That is 1,911 lines today.
@@ -9,18 +10,21 @@ The biggest win is moving the ten action commands onto T-1 (MOD-1, about −190 
 shared pieces: a pure rank check that also covers self-targeting (MOD-2), one embed and sin-save helper (MOD-3), one
 optional-reason type from the parameter through to `BanAddedEvent` (MOD-4), and a duration value (MOD-5). After that
 come the expiry polls, which re-scan the whole mute and lock history every 5 seconds (MOD-6), and the background-task
-cleanups (MOD-7, MOD-8). That makes 14 findings: 4 med, 8 low, 2 optional. Together they come to about −300 lines once the
+cleanups (MOD-7, MOD-8). That makes 14 findings: 4 med, 8 low, 2 optional. Together they come to about −300 lines once
+the
 overlap between MOD-1 and MOD-2..4 is taken out.
 
 ## Findings
 
 #### MOD-1 The action commands measured against T-1  `pipe` · **med**
+
 - **Where:** `Kick/KickUser.cs:31-88`, `Ban/Commands/AddBanCommand.cs:28-92`, `Ban/Commands/RemoveBanCommand.cs:24-54`,
   `Mute/Commands/MuteUser.cs:35-123`, `Mute/Commands/UnmuteUser.cs:27-98`, `Lock/Commands/LockChannel.cs:27-79`,
-  `Lock/Commands/UnlockChannel.cs:26-52`, `Mute/Commands/MuteAdminCommands.Set.cs:17-42`, `MuteAdminCommands.View.cs:14-36`.
+  `Lock/Commands/UnlockChannel.cs:26-52`, `Mute/Commands/MuteAdminCommands.Set.cs:17-42`,
+  `MuteAdminCommands.View.cs:14-36`.
 - **Now:** every command defers, then handles each refusal with its own `if (...) { reply; return; }`. The refusals in
-  Ban, Kick, Mute and Unmute's no-role case, Lock's "Channel not of valid type." and every Unlock and Unban failure use a
-  **public** `ctx.ReplyAsync(GrimoireColor.Yellow, ...)` or a plain `ReplyAsync(message:)`. So KI-21's ephemeral rule
+  Ban, Kick, Mute and Unmute's no-role case, Lock's "Channel not of valid type." and every Unlock and Unban failure use
+  a **public** `ctx.ReplyAsync(GrimoireColor.Yellow, ...)` or a plain `ReplyAsync(message:)`. So KI-21's ephemeral rule
   only covers the few `SendErrorResponseAsync`/`SendWarningResponseAsync` calls. Each command also builds a reply and
   log pair by hand. `LockChannel` collects its outcome into a mutable `Error? failure` through
   `.Match<Error?>(_ => null, e => e)` (`:47-66`). `UnlockChannel` replies inside `TapAsync` and logs inside `Match`
@@ -58,23 +62,24 @@ overlap between MOD-1 and MOD-2..4 is taken out.
       _ => new Error.Invalid("Channel not of valid type."),
   };
   ```
-  Lock and Unlock reply with different text from what they log, so they use `new Reply(embed, Log: new GuildLogMessage {...})`
+  Lock and Unlock reply with different text from what they log, so they use
+  `new Reply(embed, Log: new GuildLogMessage {...})`
   rather than `Reply.Logged`. `/Mutes Create` and `/Mutes Refresh` post progress edits and a diagnostics follow-up, so
   they're like the paged replies in T-1's "Where the shape doesn't fit". Leave them as they are, apart from MOD-13.
 - **Size:** estimated per file, header and usings included:
 
-  | Command | Today | Target | Delta |
-  |---|---|---|---|
-  | Kick | 89 | ~62 | −27 |
-  | Ban | 93 | ~75 | −18 (the `CancelBan` try/catch stays) |
-  | Unban | 55 | ~42 | −13 (with MOD-11) |
-  | Mute | 156 | ~118 | −38 (`TryRecordMuteAsync` stays; its `bool` becomes `Result<Unit>`) |
-  | Unmute | 104 | ~82 | −22 |
-  | Lock | 131 | ~98 | −33 |
-  | Unlock | 75 | ~52 | −23 |
-  | Mutes Set | 53 | ~42 | −11 (`MuteRoleProblem` becomes the input) |
-  | Mutes View | 42 | ~38 | −4 |
-  | **Total** | 798 | ~609 | **about −190** |
+  | Command    | Today | Target | Delta                                                               |
+  |------------|-------|--------|---------------------------------------------------------------------|
+  | Kick       | 89    | ~62    | −27                                                                 |
+  | Ban        | 93    | ~75    | −18 (the `CancelBan` try/catch stays)                               |
+  | Unban      | 55    | ~42    | −13 (with MOD-11)                                                   |
+  | Mute       | 156   | ~118   | −38 (`TryRecordMuteAsync` stays; its `bool` becomes `Result<Unit>`) |
+  | Unmute     | 104   | ~82    | −22                                                                 |
+  | Lock       | 131   | ~98    | −33                                                                 |
+  | Unlock     | 75    | ~52    | −23                                                                 |
+  | Mutes Set  | 53    | ~42    | −11 (`MuteRoleProblem` becomes the input)                           |
+  | Mutes View | 42    | ~38    | −4                                                                  |
+  | **Total**  | 798   | ~609   | **about −190**                                                      |
 
   Warn (77 → 56) is F-5's own sample and isn't counted again here.
 - **Needs:** F-3, F-4, F-5. MOD-2, MOD-3 and MOD-4 make up about a third of the cut.
@@ -83,6 +88,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
   only, so they keep passing provided `RunSlashCommandAndWaitAsync` returns the ephemeral response.
 
 #### MOD-2 `ModerationRank` becomes pure and also does the self-check  `pipe` `state` · **low**
+
 - **Where:** `ModerationRank.GetRefusalReasonAsync` (`ModerationRank.cs:19-37`). The self-checks are at
   `KickUser.cs:41-45`, `AddBanCommand.cs:48-52` and `MuteUser.cs:52-56`. The mute role is read at `ModerationRank.cs:30`
   and again at `MuteUser.cs:64-71`.
@@ -101,6 +107,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** KI-01, KI-02 (behaviour kept). Ban still checks rank only when the user is a member.
 
 #### MOD-3 One moderation embed and one sin save  `remove` · **low**
+
 - **Where:** the "Author, User, Sin Id, Moderator, [Length], Reason, colour, timestamp" embed in `Warn.cs:55-62`,
   `KickUser.cs:71-80`, `MuteUser.cs:99-109`, `AddBanCommand.cs:84-91` and `BanAddedEvent.cs:47-56`. The
   `CreateDbContextAsync → Sins.Add → SaveChangesAsync` block in `Warn.cs:48-54`, `KickUser.cs:53,68-69`,
@@ -118,6 +125,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** D-2, S-12, section 8 (`SpamEvents` uses the same helpers).
 
 #### MOD-4 One optional-reason type from the parameter to the event  `state` · **med**
+
 - **Where:** `KickUser.cs:35,56,62,66,79`, `MuteUser.cs:45,84,88,108,116`, `AddBanCommand.cs:35,65,68,74,89`,
   `BanHandoff.cs:13` (`PendingBan(ModeratorId, string Reason)`), `BanAddedEvent.cs:40-42,56,64-70`,
   `LockChannel.cs:40,91,117`, and `ModerationDirectMessage.ForReason(string?)` (`:44`).
@@ -138,6 +146,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** F-6, F-7, D-2, M-7. Lock's blank-reason behaviour changes (see Questions).
 
 #### MOD-5 A duration value instead of `(DurationType, int)` and three end-time checks  `state` · **med**
+
 - **Where:** `MuteUser.cs:40-43,81,104,116`, `LockChannel.cs:30-33,49,54,69,77,84,101,114,127`,
   `DurationTypeExtensions.GetDateTimeOffset` (`Shared/SharedDtos/DurationType.cs`). The end-time checks are in
   `MuteAdded.Create`, `ChannelLocked.Create` and `ThreadLocked.Create` (`endTime <= setAt`).
@@ -157,6 +166,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** KI-07, M-10, S-12 (the same factories lose their id checks).
 
 #### MOD-6 The expiry polls re-scan the whole mute and lock history every 5 seconds  `perf` · **med**
+
 - **Where:** `SettingsModule.GetAllExpiredMutes` (`SettingsModule.Moderation.Mutes.cs:116-131`),
   `GetAllExpiredChannelLocks` and `GetAllExpiredThreadLocks` (`SettingsModule.Moderation.Locks.cs:96-116, 167-187`),
   through `ActiveMutes`/`ActiveChannelLocks`/`ActiveThreadLocks` (`:147-151`, `:190-201`). Called from
@@ -168,19 +178,20 @@ overlap between MOD-1 and MOD-2..4 is taken out.
   due. Rows for guilds the bot has left are returned on every tick and only then thrown away by `ExpiredItemTriage`
   (`KeepForLater`).
 - **Proposed:** in this order:
-  1. Run `EXPLAIN (ANALYZE, BUFFERS)` on the three queries against a copy of production, and add it to "Before
-     deploying". If it's under a millisecond, stop here.
-  2. Pass the bot's guild ids in, `Where(x => guildIds.Contains(x.GuildId))` from `discordClient.Guilds.Keys`. That
-     removes the guilds the bot left from the result and the `KeepForLater` branch from both tasks (see MOD-7). Before
-     the guild download finishes the set is empty, which is the same as today's "keep for later".
-  3. Only if the plan is still history-bound: put a lower bound on the scan (`end_time > now - 90 days`), so an item
-     that has failed for 90 days stops being retried. That needs a decision (see Questions).
+    1. Run `EXPLAIN (ANALYZE, BUFFERS)` on the three queries against a copy of production, and add it to "Before
+       deploying". If it's under a millisecond, stop here.
+    2. Pass the bot's guild ids in, `Where(x => guildIds.Contains(x.GuildId))` from `discordClient.Guilds.Keys`. That
+       removes the guilds the bot left from the result and the `KeepForLater` branch from both tasks (see MOD-7). Before
+       the guild download finishes the set is empty, which is the same as today's "keep for later".
+    3. Only if the plan is still history-bound: put a lower bound on the scan (`end_time > now - 90 days`), so an item
+       that has failed for 90 days stops being retried. That needs a decision (see Questions).
 - **Size:** step 2 is about +3 lines in Settings and −4 in the tasks. Step 3 is 3 lines.
 - **Needs:** a production measurement. Step 3 needs an owner decision.
 - **Interacts with:** P-5/S-8 (the `DropRedundantIndexes` migration keeps the primary key the probe uses, and the
   `end_time` index), section 3 (report the query shape once), F-9.
 
 #### MOD-7 `ExpiredItemTriage` takes two bools and callers then use `!`  `state` `remove` · **low**
+
 - **Where:** `Utilities/ExpiredItemTriage.cs` (34 lines), `MuteBackgroundTasks.cs:47-62`, `LockBackgroundTasks.cs:53-71`
   and `:103-120`.
 - **Now:** the tasks turn "guild found" and "member/channel found" into two `bool`s, map them to an enum, `switch` on
@@ -199,12 +210,15 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** F-9, T-5.
 
 #### MOD-8 Background tasks: inject the singletons, constant reasons, and one unlock writer  `remove` · **low**
+
 - **Where:** `MuteBackgroundTasks.RunTask` (`:24-27`) and `LockBackgroundTasks.RunTask` (`:24-27`), the static
-  `Process…`/`Record…` methods that take 5 or 6 parameters each, and `RecordChannelUnlockAsync`/`RecordThreadUnlockAsync`
+  `Process…`/`Record…` methods that take 5 or 6 parameters each, and `RecordChannelUnlockAsync`/
+  `RecordThreadUnlockAsync`
   (`LockBackgroundTasks.cs:123-147`). Also `MuteBackgroundTasks.cs:140`, where
   `new ModeratorId(discordClient.CurrentUser.Id)` duplicates `GetGrimoireModeratorId()`.
 - **Now:** `SettingsModule`, `DiscordClient`, `GuildLog` and `GuildIssueReporter` are all singletons
-  (`GrimoireServiceRegistration.cs:116, 220`, `SettingsServiceRegistration.cs:27`), but each tick resolves them from a new
+  (`GrimoireServiceRegistration.cs:116, 220`, `SettingsServiceRegistration.cs:27`), but each tick resolves them from a
+  new
   scope and threads them through every static method. Each `Record…UnlockAsync` validates a string literal with
   `ModerationReason.Create("Channel lock expired.")` and only then builds the unlock. That's T-4's second group, with a
   constant as the input.
@@ -217,6 +231,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** F-9, F-12, S-12, T-4.
 
 #### MOD-9 `MuteRoleResolver` returns the role, not an id to look up again  `remove` · **low**
+
 - **Where:** `MuteRoleResolver.Resolve` (`MuteRoleResolver.cs:17-20`), with callers at `UnmuteUser.cs:41-44`,
   `MuteBackgroundTasks.cs:71-84` and `UserJoinedWhileMutedEvent.cs:28-32`.
 - **Now:** each caller passes `id => guild.Roles.ContainsKey(id.Value)`, gets a `RoleId?` back, and then indexes
@@ -228,6 +243,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** none.
 
 #### MOD-10 Mute lookups: independent awaits, and a DB query before the cached gate  `perf` · **low**
+
 - **Where:** `UnmuteUser.cs:37-40` (`GetActiveMute`, then `GetEffectiveMuteRole`) and
   `UserJoinedWhileMuted.HandleEventAsync` (`UserJoinedWhileMutedEvent.cs:21-25`), which runs on every member join.
 - **Now:** `/Unmute` awaits a DB query and then a cached settings read that doesn't depend on it. On every join,
@@ -240,6 +256,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** F-1. Section 5 doesn't cover member joins.
 
 #### MOD-11 `/Unban` renders its own outage message and leaks the handoff on other failures  `pipe` · **low**
+
 - **Where:** `RemoveBanCommand.UnbanAsync` (`RemoveBanCommand.cs:33-53`).
 - **Now:** a `ServerErrorException` gets a hand-written "error when communicating with discord" reply, which duplicates
   `CommandHandler`'s generic error. Any other exception, `UnauthorizedException` for example, leaves the
@@ -253,6 +270,7 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** KI-09, KI-10, F-8.
 
 #### MOD-12 `BanHandoff` keeps two copies of the same table  `remove` · **optional**
+
 - **Where:** `BanHandoff` (`BanHandoff.cs:39-68`): `ExpectBan`/`TakeBan`/`CancelBan` and
   `ExpectUnban`/`TakeUnban`/`CancelUnban` over two `ConcurrentDictionary`s.
 - **Now:** six methods that are pairwise identical apart from the value type.
@@ -263,16 +281,20 @@ overlap between MOD-1 and MOD-2..4 is taken out.
 - **Interacts with:** KI-03, KI-09.
 
 #### MOD-13 `OverwriteChannelResult` is a success flag plus a channel  `state` `remove` · **low**
-- **Where:** `Utilities/OverwriteChannelResult.cs`, `MuteAdminCommands.SetMuteRolePermissionsAsync`/`OverwriteChannelAsync`
+
+- **Where:** `Utilities/OverwriteChannelResult.cs`, `MuteAdminCommands.SetMuteRolePermissionsAsync`/
+  `OverwriteChannelAsync`
   (`MuteAdminCommands.cs:50-81`), and the `.Where(x => !x.WasSuccessful)` in `Create.cs:47-49` and `Refresh.cs:34-36`.
 - **Now:** every channel yields a result object, and both callers throw away the successes.
-- **Proposed:** `SetMuteRolePermissionsAsync` yields only the channels it couldn't set (`IAsyncEnumerable<DiscordChannel>`),
+- **Proposed:** `SetMuteRolePermissionsAsync` yields only the channels it couldn't set
+  (`IAsyncEnumerable<DiscordChannel>`),
   and `OverwriteChannelAsync` returns `bool` through `RetryDiscordCall(..., defaultValue: false)`. Delete the type.
 - **Size:** about −18 lines, 4 files.
 - **Needs:** nothing.
 - **Interacts with:** KI-27.
 
 #### MOD-14 Lock permissions go through `long.Parse(ToString())`  `remove` · **optional**
+
 - **Where:** `LockChannel.ChannelLockAsync` (`LockChannel.cs:99-100`).
 - **Now:** the lock bits are turned into a decimal string by `DiscordPermissions.ToString()` (a `BigInteger` in
   DSharpPlus) and parsed back with a culture-dependent `long.Parse`. The reverse direction already has its own
@@ -302,8 +324,8 @@ indexer would otherwise have covered.
   the cache before REST, so `/Mute`'s role lookup and the expiry tasks' member and channel lookups cost no REST call in
   the common case.
 - **The order in `/Ban` and `/Kick` (DM, then act) can't run in parallel.** After the action the bot no longer shares
-  a guild with the member. `/Mute`'s DM and reply are independent, but T-1 sends the DM before the reply anyway
-  (F-1 Question 5).
+  a guild with the member. `/Mute`'s DM and reply are independent, but T-1 sends the DM before the reply anyway (F-1
+  Question 5).
 - **The mute-expiry DM is its own copy, not `DirectMessageAsync`.** Its failure is silent on purpose, because the guild
   log right after records the expiry anyway.
 - **`/Mute` compensates** in `TryRecordMuteAsync` because the sin and the mute live in two contexts. A single

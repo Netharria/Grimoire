@@ -7,8 +7,8 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -26,7 +26,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     public async ValueTask InitializeAsync()
@@ -45,11 +45,14 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     {
         await this._bot.SetModuleAsync(Module.UserLog, true);
 
-        var embed = await this.UserInfoAsync(this.Guild.User1);
+        var embed = await UserInfoAsync(Guild.User1);
 
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("User info for user1");
         embed["thumbnail"]!["url"]!.GetValue<string>().ShouldNotBeNullOrEmpty();
-        FieldNames(embed).ShouldBe(["Joined On", "Usernames", "Display Names", "Level", "Can Gain Xp", "Earned Rewards", "Warns", "Mutes", "Bans"]);
+        FieldNames(embed).ShouldBe([
+            "Joined On", "Usernames", "Display Names", "Level", "Can Gain Xp", "Earned Rewards", "Warns", "Mutes",
+            "Bans"
+        ]);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -57,14 +60,14 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     /// <summary>A member shows their join date, and their roles count.</summary>
     [Fact]
     public async Task ForAMember_ShowsTheirJoinDate()
-        => Field(await this.UserInfoAsync(this.Guild.User1), "Joined On").ShouldStartWith("<t:");
+        => Field(await UserInfoAsync(Guild.User1), "Joined On").ShouldStartWith("<t:");
 
     /// <summary>Newest first, at most three, and empty nicknames left out.</summary>
     [Fact]
     public async Task UsernamesAndNicknames_ShowTheNewestThree()
     {
         await this._bot.SetModuleAsync(Module.UserLog, true);
-        var userId = new UserId(this.Guild.User1.Id);
+        var userId = new UserId(Guild.User1.Id);
         var start = DateTimeOffset.UtcNow.AddMinutes(1);
         await using (var seed = database.CreateDbContext())
         {
@@ -72,14 +75,12 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
             {
                 seed.UsernameHistory.Add(new UsernameHistory
                 {
-                    UserId = userId,
-                    Username = Username.Create(name),
-                    Timestamp = start.AddMinutes(minutes)
+                    UserId = userId, Username = Username.Create(name), Timestamp = start.AddMinutes(minutes)
                 });
                 seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
                 {
                     UserId = userId,
-                    GuildId = this.GuildId,
+                    GuildId = GuildId,
                     DisplayName = DisplayName.FromDiscord($"nick-{name}"),
                     Timestamp = start.AddMinutes(minutes)
                 });
@@ -87,15 +88,12 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
             seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
             {
-                UserId = userId,
-                GuildId = this.GuildId,
-                DisplayName = null,
-                Timestamp = start.AddMinutes(5)
+                UserId = userId, GuildId = GuildId, DisplayName = null, Timestamp = start.AddMinutes(5)
             });
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var embed = await this.UserInfoAsync(this.Guild.User1);
+        var embed = await UserInfoAsync(Guild.User1);
 
         Field(embed, "Usernames").ShouldBe("fourth\nthird\nsecond");
         Field(embed, "Display Names").ShouldBe("nick-fourth\nnick-third\nnick-second");
@@ -107,10 +105,10 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     {
         var stranger = new FakeUser(1_100_000_000_000_000_099, "stranger");
 
-        var embed = await this.UserInfoAsync(stranger);
+        var embed = await UserInfoAsync(stranger);
 
         Field(embed, "Joined On").ShouldBe("Not On Server");
-        Field(embed, "Level").ShouldBe((await this.LevelForXpAsync(0)).ToString());
+        Field(embed, "Level").ShouldBe((await LevelForXpAsync(0)).ToString());
         Field(embed, "Earned Rewards").ShouldBe("None");
         new[] { "Warns", "Mutes", "Bans" }.Select(name => Field(embed, name)).ShouldAllBe(count => count == "0");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -120,46 +118,46 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task Level_CountsOnlyThisGuildsXp()
     {
-        await this.SeedXpAsync(this.GuildId, 120, 80);
-        await this.SeedXpAsync(new GuildId(1_100_000_000_000_000_999), 100_000);
+        await SeedXpAsync(GuildId, 120, 80);
+        await SeedXpAsync(new GuildId(1_100_000_000_000_000_999), 100_000);
 
-        Field(await this.UserInfoAsync(this.Guild.User1), "Level").ShouldBe((await this.LevelForXpAsync(200)).ToString());
+        Field(await UserInfoAsync(Guild.User1), "Level").ShouldBe((await LevelForXpAsync(200)).ToString());
     }
 
     [Fact]
     public async Task CanGainXp_IsNoForAnIgnoredMember_AndYesOtherwise()
     {
-        Field(await this.UserInfoAsync(this.Guild.User1), "Can Gain Xp").ShouldBe("Yes");
+        Field(await UserInfoAsync(Guild.User1), "Can Gain Xp").ShouldBe("Yes");
 
-        XpTarget ignored = new XpTarget.Member(new UserId(this.Guild.User1.Id));
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id),
+        XpTarget ignored = new XpTarget.Member(new UserId(Guild.User1.Id));
+        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
             new HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        Field(await this.UserInfoAsync(this.Guild.User1), "Can Gain Xp").ShouldBe("No");
+        Field(await UserInfoAsync(Guild.User1), "Can Gain Xp").ShouldBe("No");
     }
 
     /// <summary>The member's roles never reach the check.</summary>
     [Fact]
     public async Task CanGainXp_IsNoForAMemberWithAnIgnoredRole()
     {
-        XpTarget ignored = new XpTarget.Role(new RoleId(this.Guild.ModeratorRoleId));
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id),
+        XpTarget ignored = new XpTarget.Role(new RoleId(Guild.ModeratorRoleId));
+        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
             new HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        Field(await this.UserInfoAsync(this.Guild.Moderator), "Can Gain Xp").ShouldBe("No");
+        Field(await UserInfoAsync(Guild.Moderator), "Can Gain Xp").ShouldBe("No");
     }
 
     /// <summary>Rewards at or below the member's level are listed, others are not.</summary>
     [Fact]
     public async Task EarnedRewards_ListsOnlyRewardsAtOrBelowTheMembersLevel()
     {
-        await this.SeedXpAsync(this.GuildId, 5_000);
-        var level = await this.LevelForXpAsync(5_000);
+        await SeedXpAsync(GuildId, 5_000);
+        var level = await LevelForXpAsync(5_000);
         level.ShouldBeGreaterThan(1, "the seeded XP should reach a level above 1");
-        await this.AddRewardAsync(this.Guild.ManagerRoleId, level);
-        await this.AddRewardAsync(this.Guild.AdminRoleId, level + 1);
+        await AddRewardAsync(Guild.ManagerRoleId, level);
+        await AddRewardAsync(Guild.AdminRoleId, level + 1);
 
-        Field(await this.UserInfoAsync(this.Guild.User1), "Earned Rewards").ShouldBe($"<@&{this.Guild.ManagerRoleId}>");
+        Field(await UserInfoAsync(Guild.User1), "Earned Rewards").ShouldBe($"<@&{Guild.ManagerRoleId}>");
     }
 
     /// <summary>
@@ -169,14 +167,15 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow()
     {
-        (await this.Settings.SetAutoPardonDuration(this.GuildId, new ModeratorId(this.Guild.Owner.Id), TimeSpan.FromDays(30), TestContext.Current.CancellationToken))
+        (await Settings.SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
+                TestContext.Current.CancellationToken))
             .ShouldBeSaved();
         var now = DateTimeOffset.UtcNow;
-        await this.SeedSinsAsync(
+        await SeedSinsAsync(
             (SinType.Warn, now.AddDays(-1)), (SinType.Warn, now.AddDays(-2)), (SinType.Mute, now.AddDays(-3)),
             (SinType.Ban, now.AddDays(-4)), (SinType.Warn, now.AddDays(-40)));
 
-        var embed = await this.UserInfoAsync(this.Guild.User1);
+        var embed = await UserInfoAsync(Guild.User1);
 
         Field(embed, "Warns").ShouldBe("2");
         Field(embed, "Mutes").ShouldBe("1");
@@ -192,7 +191,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         foreach (var other in _workingSectionModules.Where(other => other != module))
             await this._bot.SetModuleAsync(other, false);
 
-        FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", .. fields]);
+        FieldNames(await UserInfoAsync(Guild.User1)).ShouldBe(["Joined On", .. fields]);
     }
 
     /// <summary>The User Log section, which currently makes the command throw.</summary>
@@ -203,7 +202,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
             await this._bot.SetModuleAsync(other, false);
         await this._bot.SetModuleAsync(Module.UserLog, true);
 
-        FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On", "Usernames", "Display Names"]);
+        FieldNames(await UserInfoAsync(Guild.User1)).ShouldBe(["Joined On", "Usernames", "Display Names"]);
     }
 
     [Fact]
@@ -212,30 +211,33 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         foreach (var module in _workingSectionModules)
             await this._bot.SetModuleAsync(module, false);
 
-        FieldNames(await this.UserInfoAsync(this.Guild.User1)).ShouldBe(["Joined On"]);
+        FieldNames(await UserInfoAsync(Guild.User1)).ShouldBe(["Joined On"]);
     }
 
     [Fact]
     public async Task ForTheBot_Works()
     {
-        (await this.UserInfoAsync(this.Guild.Bot))["author"]!["name"]!.GetValue<string>().ShouldBe("User info for Grimoire");
+        (await UserInfoAsync(Guild.Bot))["author"]!["name"]!.GetValue<string>().ShouldBe("User info for Grimoire");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>UserInfo needs ManageMessages, the same gate as the other moderator commands.</summary>
     [Fact]
     public async Task WithoutManageMessages_IsDenied()
-        => (await this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.User1, SlashOption.User("user", this.Guild.User1)))
+        => (await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.User1,
+                SlashOption.User("user", Guild.User1)))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
     [Fact]
     public async Task AModerator_CanUseIt()
-        => (await this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.Moderator, SlashOption.User("user", this.Guild.User1)))
+        => (await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Moderator,
+                SlashOption.User("user", Guild.User1)))
             .Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("User info for user1");
 
     private async Task<JsonNode> UserInfoAsync(FakeUser target)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.Admin, SlashOption.User("user", target));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
+            SlashOption.User("user", target));
         return reply.Embed ?? throw new InvalidOperationException($"No embed in reply: {reply.Message.ToJsonString()}");
     }
 
@@ -243,36 +245,39 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         => [.. (embed["fields"]?.AsArray() ?? []).Select(field => field!["name"]!.GetValue<string>())];
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 
     private async Task<int> LevelForXpAsync(long xp)
-        => (await this.Settings.GetLevelingSettings(this.GuildId)).ShouldSucceed().GetLevelFromXp(xp);
+        => (await Settings.GetLevelingSettings(GuildId)).ShouldSucceed().GetLevelFromXp(xp);
 
     private async Task SeedXpAsync(GuildId guildId, params long[] amounts)
     {
         await using var seed = database.CreateDbContext();
         foreach (var amount in amounts)
-            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(amount).ShouldSucceed(), new UserId(this.Guild.User1.Id),
+            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(amount).ShouldSucceed(),
+                new UserId(Guild.User1.Id),
                 guildId, DateTimeOffset.UtcNow));
         await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task AddRewardAsync(ulong roleId, int level)
-        => (await this.Settings.SetRewardAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
+        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
+            new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
 
     private async Task SeedSinsAsync(params (SinType Type, DateTimeOffset At)[] sins)
     {
         await using var seed = database.CreateDbContext();
-        var actor = new ModerationActor.Moderator(new ModeratorId(this.Guild.Moderator.Id));
-        var userId = new UserId(this.Guild.User1.Id);
+        var actor = new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id));
+        var userId = new UserId(Guild.User1.Id);
         foreach (var (type, at) in sins)
-            seed.Sins.Add((type switch
+            seed.Sins.Add(type switch
             {
-                SinType.Warn => SinRows.Warn(actor, userId, this.GuildId, at),
-                SinType.Mute => SinRows.Mute(actor, userId, this.GuildId, at),
-                SinType.Ban => SinRows.Ban(actor, userId, this.GuildId, at),
-                _ => SinRows.Kick(actor, userId, this.GuildId, at)
-            }));
+                SinType.Warn => SinRows.Warn(actor, userId, GuildId, at),
+                SinType.Mute => SinRows.Mute(actor, userId, GuildId, at),
+                SinType.Ban => SinRows.Ban(actor, userId, GuildId, at),
+                _ => SinRows.Kick(actor, userId, GuildId, at)
+            });
         await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 }

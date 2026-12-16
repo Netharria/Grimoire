@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Array = System.Array;
+
 namespace Grimoire.UnitTests.Features.CustomCommands;
 
 public sealed class GetCustomCommandTests
@@ -86,7 +88,8 @@ public sealed class GetCustomCommandTests
     {
         var name = CustomCommandName.Create("cmd").ShouldSucceed();
         var content = CustomCommandContent.Create("hi").ShouldSucceed();
-        var cmd = TextCustomCommand.Create(name, new GuildId(1), content, [], [], new ModeratorId(1UL), DateTimeOffset.UtcNow);
+        var cmd = TextCustomCommand.Create(name, new GuildId(1), content, [], [], new ModeratorId(1UL),
+            DateTimeOffset.UtcNow);
 
         GetCustomCommand.IsUserAuthorized(null, cmd).ShouldBeFalse();
     }
@@ -106,8 +109,11 @@ public sealed class GetCustomCommandTests
         bool hasDenyRole, bool expected)
     {
         RoleId allow = new(10UL), deny = new(20UL), unrelated = new(30UL);
-        RoleId[] memberRoles = [unrelated, .. hasAllowRole ? [allow] : System.Array.Empty<RoleId>(),
-            .. hasDenyRole ? [deny] : System.Array.Empty<RoleId>()];
+        RoleId[] memberRoles =
+        [
+            unrelated, .. hasAllowRole ? [allow] : Array.Empty<RoleId>(),
+            .. hasDenyRole ? [deny] : Array.Empty<RoleId>()
+        ];
 
         GetCustomCommand.IsUserAuthorized(memberRoles, allowConfigured ? [allow] : [], denyConfigured ? [deny] : [])
             .ShouldBe(expected);

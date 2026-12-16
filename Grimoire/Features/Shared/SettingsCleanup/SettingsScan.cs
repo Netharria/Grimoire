@@ -32,7 +32,7 @@ internal sealed class SettingsScanService(GrimoireEnv env) : EffectBackgroundSer
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from downloaded in Discord<GrimoireRuntime>.GuildsDownloaded
-        from _ in Effect.When(downloaded, this.ScanDue())
+        from _ in Effect.When(downloaded, ScanDue())
         select unit;
 
     private Eff<GrimoireRuntime, Unit> ScanDue() =>
@@ -40,12 +40,12 @@ internal sealed class SettingsScanService(GrimoireEnv env) : EffectBackgroundSer
         from now in Clock<GrimoireRuntime>.UtcNow
         from due in Db<GrimoireRuntime>.Query<SettingsScanSql.DueGuild>(
             SettingsScanSql.Due(joined, now - Every, Limit))
-        from _ in this.ScanEach(due.Map(row => row.Id))
+        from _ in ScanEach(due.Map(row => row.Id))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> ScanEach(Seq<GuildId> guilds) =>
         guilds.Fold(Effect.Done<GrimoireRuntime>(), (done, guild) => done.Bind(_ =>
-            this.Items.Item($"settings scan {guild.Value}", SettingsScan<GrimoireRuntime>.Run(guild))));
+            Items.Item($"settings scan {guild.Value}", SettingsScan<GrimoireRuntime>.Run(guild))));
 }
 
 /// <summary>How one guild's scan ended.</summary>
@@ -135,8 +135,8 @@ public static class SettingsScan<RT>
 
     private static Eff<RT, ScanOutcome> Scanned(GuildId guild, Option<GuildLayout> layout) =>
         layout.Match(
-            Some: found => Scan(guild, found),
-            None: () => Eff<RT, ScanOutcome>.Pure(ScanOutcome.GuildGone));
+            found => Scan(guild, found),
+            () => Eff<RT, ScanOutcome>.Pure(ScanOutcome.GuildGone));
 
     private static Eff<RT, ScanOutcome> Scan(GuildId guild, GuildLayout layout) =>
         from configured in ConfiguredSettings<RT>.Read(guild)

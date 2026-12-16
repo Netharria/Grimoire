@@ -28,7 +28,7 @@ public sealed class ProfileDiffTests
 
     [Fact]
     public void ANewUsername_IsLogged() =>
-        Update(Stored(), Profile(username: "user2", displayName: "user2")).ShouldBe([
+        Update(Stored(), Profile("user2", "user2")).ShouldBe([
             new ProfileChange.UsernameChanged(Username.Create("user1"), Username.Create("user2")),
             new ProfileChange.DisplayNameChanged(DisplayName.FromDiscord("user1"), DisplayName.FromDiscord("user2"))
         ]);
@@ -63,10 +63,7 @@ public sealed class ProfileDiffTests
 
     [Fact]
     public void NoStoredRows_AreRecordedQuietly() =>
-        Update(Stored(username: null, displayName: new StoredDisplayName.Missing(), avatarUrl: null) with
-            {
-                Avatar = None
-            }, Profile())
+        Update(Stored(null, new StoredDisplayName.Missing(), null) with { Avatar = None }, Profile())
             .ShouldBe([
                 new ProfileChange.Silent(ProfileField.Username), new ProfileChange.Silent(ProfileField.DisplayName),
                 new ProfileChange.Silent(ProfileField.Avatar)
@@ -91,7 +88,7 @@ public sealed class ProfileDiffTests
     [Fact]
     public void Sync_RecordsEveryChangeQuietly() =>
         Sync(Stored(displayName: new StoredDisplayName.LegacyNoNickname()),
-                Profile(username: "user2", displayName: "nick", hasNickname: true, avatar: "new"))
+                Profile("user2", "nick", true, "new"))
             .ShouldBe([
                 new ProfileChange.Silent(ProfileField.Username), new ProfileChange.Silent(ProfileField.DisplayName),
                 new ProfileChange.Silent(ProfileField.Avatar)

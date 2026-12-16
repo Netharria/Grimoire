@@ -13,8 +13,8 @@ namespace Grimoire.IntegrationTests;
 /// <summary>Collects every log event the bot writes so tests can wait on startup and assert nothing errored.</summary>
 public sealed class TestLogSink : ILogEventSink
 {
-    private readonly Lock _lock = new();
     private readonly List<LogEvent> _events = [];
+    private readonly Lock _lock = new();
     private readonly List<(Func<LogEvent, bool> Match, TaskCompletionSource<LogEvent> Done)> _waiters = [];
 
     public IReadOnlyList<LogEvent> Events
@@ -27,9 +27,12 @@ public sealed class TestLogSink : ILogEventSink
     }
 
     public IReadOnlyList<string> Errors
-        => [.. this.Events
-            .Where(logEvent => logEvent.Level >= LogEventLevel.Error)
-            .Select(logEvent => $"{logEvent.RenderMessage()} {logEvent.Exception}")];
+        =>
+        [
+            .. Events
+                .Where(logEvent => logEvent.Level >= LogEventLevel.Error)
+                .Select(logEvent => $"{logEvent.RenderMessage()} {logEvent.Exception}")
+        ];
 
     public void Emit(LogEvent logEvent)
     {

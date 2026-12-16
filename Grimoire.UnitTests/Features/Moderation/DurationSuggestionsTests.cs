@@ -43,8 +43,8 @@ public sealed class DurationSuggestionsTests
     public void EachValue_IsALengthTheParserAccepts()
     {
         foreach (var typed in new[] { "", "5", "5h", "36500d" })
-            foreach (var (_, value) in DurationSuggestions.For(typed))
-                ModerationDuration.Parse(value).ShouldSucceed();
+        foreach (var (_, value) in DurationSuggestions.For(typed))
+            ModerationDuration.Parse(value).ShouldSucceed();
         DurationSuggestions.For("5").Map(choice => choice.Value).ShouldBe(["5m", "5h", "5d"]);
     }
 

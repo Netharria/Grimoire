@@ -25,13 +25,13 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.RefreshLeaderboardAsync();
+        await RefreshLeaderboardAsync();
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.SetModuleAsync(Module.Leveling, true);
     }
@@ -40,7 +40,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     {
         await this._bot.DisposeAsync();
         await database.ResetDatabase();
-        await this.RefreshLeaderboardAsync();
+        await RefreshLeaderboardAsync();
     }
 
     /// <summary>
@@ -50,13 +50,13 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Level_ForAUserWhoLeft_ShowsTheirXp_WithTheirUserProfile()
     {
-        await this.SeedXpAsync((this.Guild.User1, 20));
-        this._bot.MemberLeaves(this.Guild.User1);
+        await SeedXpAsync((Guild.User1, 20));
+        this._bot.MemberLeaves(Guild.User1);
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.Admin,
-            SlashOption.User("user", this.Guild.User1))).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.Admin,
+            SlashOption.User("user", Guild.User1))).Embed!;
 
-        embed["title"]!.GetValue<string>().ShouldBe($"Level and EXP for {this.Guild.User1.Username}");
+        embed["title"]!.GetValue<string>().ShouldBe($"Level and EXP for {Guild.User1.Username}");
         Field(embed, "XP").ShouldBe("20");
         Field(embed, "Level").ShouldBe("2");
         embed["color"]!.GetValue<int>().ShouldBe(DiscordColor.Blurple.Value);
@@ -68,18 +68,19 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     ///     When the nearest reward's role was deleted and no XP gain has removed that reward yet, Next Reward shows the
     ///     next reward that still has a role.
     /// </summary>
-    [Fact(Skip = "Fails: the nearest reward is picked before its role is looked up, so a deleted role shows \"None\". KI-79")]
+    [Fact(Skip =
+        "Fails: the nearest reward is picked before its role is looked up, so a deleted role shows \"None\". KI-79")]
     public async Task Level_WhenTheNearestRewardsRoleWasDeleted_ShowsTheNextReward()
     {
         var doomed = this._bot.Rest.CreateRole("doomed");
-        await this.AddRewardAsync(doomed, 3);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 5);
+        await AddRewardAsync(doomed, 3);
+        await AddRewardAsync(Guild.KickerRoleId, 5);
         this._bot.Rest.DeleteRole(doomed);
         await this._bot.SettleAsync();
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
-        Field(embed, "Next Reward").ShouldBe($"<@&{this.Guild.KickerRoleId}>\n at level 5");
+        Field(embed, "Next Reward").ShouldBe($"<@&{Guild.KickerRoleId}>\n at level 5");
     }
 
     /// <summary>
@@ -89,15 +90,16 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Leaderboard_Top_WithAUser_IgnoresTheUser()
     {
-        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}")).ToArray();
-        await this.SeedXpAsync([.. others.Select((user, i) => (user, 1000 - i * 10)), (this.Guild.User1, 1)]);
+        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}"))
+            .ToArray();
+        await SeedXpAsync([.. others.Select((user, i) => (user, 1000 - (i * 10))), (Guild.User1, 1)]);
 
-        var reply = await this.LeaderboardAsync(LeaderboardOption.Top, this.Guild.User1);
+        var reply = await LeaderboardAsync(LeaderboardOption.Top, Guild.User1);
 
         var lines = reply.Description!.Split('\n');
         lines.Length.ShouldBe(15);
         lines[0].ShouldBe($"**1** {others[0].Mention} **XP:** 1000");
-        lines.ShouldNotContain(line => line.Contains(this.Guild.User1.Mention, StringComparison.Ordinal));
+        lines.ShouldNotContain(line => line.Contains(Guild.User1.Mention, StringComparison.Ordinal));
         reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 21");
     }
 
@@ -105,27 +107,27 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Leaderboard_LeavesOutAMemberReclaimedToZero()
     {
-        await this.SeedXpAsync((this.Guild.User1, 10), (this.Guild.Moderator, 30));
-        await this._bot.RunSlashCommandAndWaitAsync("reclaim", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1), SlashOption.Enum("option", XpOption.All));
-        await GrimoireTestBot.EventuallyAsync(this.XpOfUser1Async, xp => xp == 0);
-        await this.RefreshLeaderboardAsync();
+        await SeedXpAsync((Guild.User1, 10), (Guild.Moderator, 30));
+        await this._bot.RunSlashCommandAndWaitAsync("reclaim", Guild.Moderator,
+            SlashOption.User("user", Guild.User1), SlashOption.Enum("option", XpOption.All));
+        await GrimoireTestBot.EventuallyAsync(XpOfUser1Async, xp => xp == 0);
+        await RefreshLeaderboardAsync();
 
-        var reply = await this.LeaderboardAsync(LeaderboardOption.Top);
+        var reply = await LeaderboardAsync(LeaderboardOption.Top);
 
-        reply.Description.ShouldBe($"**1** {this.Guild.Moderator.Mention} **XP:** 30");
+        reply.Description.ShouldBe($"**1** {Guild.Moderator.Mention} **XP:** 30");
     }
 
     private async Task<long> XpOfUser1Async()
     {
         await using var dbContext = database.CreateDbContext();
         return await dbContext.XpHistory
-            .Where(xp => xp.UserId == new UserId(this.Guild.User1.Id) && xp.GuildId == this.GuildId)
+            .Where(xp => xp.UserId == new UserId(Guild.User1.Id) && xp.GuildId == GuildId)
             .SumAsync(xp => xp.RawXp, Token);
     }
 
     private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null)
-        => this._bot.RunSlashCommandAndWaitAsync("leaderboard", this.Guild.User1,
+        => this._bot.RunSlashCommandAndWaitAsync("leaderboard", Guild.User1,
         [
             SlashOption.Enum("option", option),
             .. user is null ? Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
@@ -135,12 +137,13 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     {
         await using (var seed = database.CreateDbContext())
         {
-            seed.XpHistory.AddRange(entries.Select(entry => EarnedXp.Create(PositiveXpAmount.Create(entry.Xp).ShouldSucceed(),
-                new UserId(entry.User.Id), this.GuildId, DateTimeOffset.UtcNow.AddMinutes(-10))));
+            seed.XpHistory.AddRange(entries.Select(entry => EarnedXp.Create(
+                PositiveXpAmount.Create(entry.Xp).ShouldSucceed(),
+                new UserId(entry.User.Id), GuildId, DateTimeOffset.UtcNow.AddMinutes(-10))));
             await seed.SaveChangesAsync(Token);
         }
 
-        await this.RefreshLeaderboardAsync();
+        await RefreshLeaderboardAsync();
     }
 
     private async Task RefreshLeaderboardAsync()
@@ -150,8 +153,10 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     }
 
     private async Task AddRewardAsync(ulong roleId, int level)
-        => (await this.Settings.SetRewardAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
+        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
+            new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

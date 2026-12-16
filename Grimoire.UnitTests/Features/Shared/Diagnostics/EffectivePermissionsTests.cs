@@ -8,7 +8,6 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
@@ -42,7 +41,7 @@ public sealed class EffectivePermissionsTests
 
     [Fact]
     public void A_role_allow_beats_another_roles_deny()
-        => For(Channel(overwrites: [MuteDeny, Role(ModeratorRole, allow: Speak)]), MuteRole, ModeratorRole)
+        => For(Channel(overwrites: [MuteDeny, Role(ModeratorRole, Speak)]), MuteRole, ModeratorRole)
             .HasAllPermissions(Speak).ShouldBeTrue();
 
     [Fact]
@@ -58,7 +57,7 @@ public sealed class EffectivePermissionsTests
 
     [Fact]
     public void A_role_that_may_see_a_hidden_channel_gets_its_permissions()
-        => For(Channel(overwrites: [Role(Everyone, deny: See), Role(ModeratorRole, allow: See)]), ModeratorRole)
+        => For(Channel(overwrites: [Role(Everyone, deny: See), Role(ModeratorRole, See)]), ModeratorRole)
             .HasAllPermissions(Speak).ShouldBeTrue();
 
     [Fact]
@@ -72,7 +71,8 @@ public sealed class EffectivePermissionsTests
 
     [Fact]
     public void The_members_own_deny_of_view_channel_hides_the_channel()
-        => ForMember(Channel(overwrites: Member(999, DiscordPermissions.None, See)), 999).ShouldBe(DiscordPermissions.None);
+        => ForMember(Channel(overwrites: Member(999, DiscordPermissions.None, See)), 999)
+            .ShouldBe(DiscordPermissions.None);
 
     [Fact]
     public void Another_members_overwrite_is_ignored()

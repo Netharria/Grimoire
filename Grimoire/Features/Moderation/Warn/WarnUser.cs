@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
@@ -49,9 +50,9 @@ public sealed record WarnRequest
 {
     private WarnRequest(ModeratorCall call, UserSnapshot target, ModerationReason reason)
     {
-        this.Call = call;
-        this.Target = target;
-        this.Reason = reason;
+        Call = call;
+        Target = target;
+        Reason = reason;
     }
 
     /// <summary>The call's time is the sin's, the reason's, the embed's and the log's.</summary>

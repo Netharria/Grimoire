@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Functional.Boundary;
@@ -33,7 +34,10 @@ public sealed class BanUserTests
 
     private readonly TestEnv _env = new();
 
-    public BanUserTests() => this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = MuteRole });
+    public BanUserTests()
+    {
+        this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = MuteRole });
+    }
 
     private static BanRequest Request(UserSnapshot target, string? reason = "spam") =>
         BanRequest.Validate(Slash("Ban"), new BanInput(Call(), target, reason)).ShouldSucceed();
@@ -50,10 +54,10 @@ public sealed class BanUserTests
     [Fact]
     public async Task AMember_IsRanked_Dmed_Claimed_Banned_ThenAwaited()
     {
-        this.AMember(Member(Target, 10));
+        AMember(Member(Target, 10));
         this._env.BanHandoff.RecordsWith(SinNumber);
 
-        var reply = await this.Ban(User(Target)).ShouldSucceed();
+        var reply = await Ban(User(Target)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([GetMember, ReadModeration, SendDm, Expect, BanCall, Await]);
         reply.Embed.Author!.Name.ShouldBe("Banned");
@@ -70,9 +74,9 @@ public sealed class BanUserTests
     [Fact]
     public async Task TheClaim_CarriesTheModerator_TheReason_TheTime_AndTheDm()
     {
-        this.AMember(Member(Target, 10));
+        AMember(Member(Target, 10));
 
-        await this.Ban(User(Target)).ShouldSucceed();
+        await Ban(User(Target)).ShouldSucceed();
 
         var claim = (await this._env.Run(BanHandoff<CommandRuntime>.TakeBan(Guild, Target))).ShouldSucceed()
             .ShouldBeSome().Claim;
@@ -85,7 +89,7 @@ public sealed class BanUserTests
     [Fact]
     public async Task AUserNotInTheServer_IsBanned_WithoutARankCheckOrADm()
     {
-        var reply = await this.Ban(User(Target)).ShouldSucceed();
+        var reply = await Ban(User(Target)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([GetMember, Expect, BanCall, Await]);
         Field(reply.Embed, "Notified").ShouldBe("No: they aren't in the server");
@@ -95,9 +99,9 @@ public sealed class BanUserTests
     [Fact]
     public async Task ABot_IsRanked_ButNotDmed()
     {
-        this.AMember(Member(Target, 10, bot: true));
+        AMember(Member(Target, 10, true));
 
-        var reply = await this.Ban(User(Target, bot: true)).ShouldSucceed();
+        var reply = await Ban(User(Target, true)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([GetMember, ReadModeration, Expect, BanCall, Await]);
         Field(reply.Embed, "Notified").ShouldBe("No: bots can't receive DMs");
@@ -106,9 +110,9 @@ public sealed class BanUserTests
     [Fact]
     public async Task ARankRefusal_StopsBeforeTheDm()
     {
-        this.AMember(Member(Target, 30));
+        AMember(Member(Target, 30));
 
-        (await this.Ban(User(Target))).ShouldFail().ShouldBeOfType<Forbidden>().Message
+        (await Ban(User(Target))).ShouldFail().ShouldBeOfType<Forbidden>().Message
             .ShouldBe("You can't ban someone ranked at or above you.");
 
         this._env.Journal.Entries.ShouldBe([GetMember, ReadModeration]);
@@ -121,7 +125,7 @@ public sealed class BanUserTests
     [InlineData("defect")]
     public async Task AFailedBan_CancelsItsClaim_AndFailsWithTheError(string failure)
     {
-        Error error = failure switch
+        var error = failure switch
         {
             "forbidden" => FakeDiscord.MissingPermission(Guild, "Ban Members"),
             "outage" => FakeDiscord.Outage("Discord.Ban"),
@@ -129,7 +133,7 @@ public sealed class BanUserTests
         };
         this._env.Discord.Fails("Discord.Ban", error);
 
-        var result = await this.Ban(User(Target));
+        var result = await Ban(User(Target));
 
         result.ShouldFail();
         this._env.Journal.Entries.ShouldBe([GetMember, Expect, BanCall, Cancel]);
@@ -141,7 +145,7 @@ public sealed class BanUserTests
     {
         this._env.Discord.Fails("Discord.Ban", FakeDiscord.Outage("Discord.Ban"));
 
-        await this.Ban(User(Target));
+        await Ban(User(Target));
 
         this._env.Journal.Entries.Count(entry => entry == BanCall).ShouldBe(1);
     }
@@ -151,7 +155,7 @@ public sealed class BanUserTests
     {
         this._env.Discord.Fails("Discord.GetMember", FakeDiscord.Outage("Discord.GetMember"));
 
-        (await this.Ban(User(Target))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Ban(User(Target))).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Discord.Actions.ShouldBeEmpty();
     }
@@ -160,7 +164,7 @@ public sealed class BanUserTests
     [Fact]
     public async Task ABanTheEventHasntRecorded_SaysItWillAppearInTheModLog()
     {
-        var reply = await this.Ban(User(Target)).ShouldSucceed();
+        var reply = await Ban(User(Target)).ShouldSucceed();
 
         Field(reply.Embed, "Sin Id").ShouldBe(ModerationEmbeds.NotRecordedYet);
     }
@@ -168,9 +172,9 @@ public sealed class BanUserTests
     [Fact]
     public async Task NoReason_LeavesTheReasonOut_Everywhere()
     {
-        this.AMember(Member(Target, 10));
+        AMember(Member(Target, 10));
 
-        var reply = await this.Ban(User(Target), null).ShouldSucceed();
+        var reply = await Ban(User(Target), null).ShouldSucceed();
 
         FieldNames(reply.Embed).ShouldNotContain("Reason");
         this._env.Discord.Actions.ShouldHaveSingleItem().Reason.IsNone.ShouldBeTrue();
@@ -181,16 +185,16 @@ public sealed class BanUserTests
     [Fact]
     public async Task TheBan_IsCounted_WithItsDm()
     {
-        await this.Ban(User(Target)).ShouldSucceed();
+        await Ban(User(Target)).ShouldSucceed();
 
         var (counter, tags) = this._env.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.ModerationActions);
-        (tags.Find(TelemetryNames.ModerationAction).ShouldBeSome(), tags.Find(TelemetryNames.ModerationDm).ShouldBeSome())
+        (tags.Find(TelemetryNames.ModerationAction).ShouldBeSome(),
+                tags.Find(TelemetryNames.ModerationDm).ShouldBeSome())
             .ShouldBe(("ban", "not_in_server"));
     }
 
     /// <summary>Runs /Ban through the boundary, with the real Validate and Run.</summary>
-
     private Task<Fin<CommandOutcome>> RunCommand(UserSnapshot target)
     {
         this._env.Settings.Has(Guild, new ModuleStates { Moderation = true });
@@ -203,7 +207,7 @@ public sealed class BanUserTests
     [Fact]
     public async Task BanningYourself_IsRefusedBeforeTheDefer()
     {
-        (await this.RunCommand(User(Moderator))).ShouldSucceed().ShouldBe(CommandOutcome.Invalid);
+        (await RunCommand(User(Moderator))).ShouldSucceed().ShouldBe(CommandOutcome.Invalid);
 
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
         (refused.Delivery, refused.Embed.Description).ShouldBe((Delivery.Ephemeral, "You can't ban yourself."));
@@ -213,9 +217,9 @@ public sealed class BanUserTests
     [Fact]
     public async Task ARankRefusal_IsPrivate_AndRaisesNoGuildIssue()
     {
-        this.AMember(Member(Target, 30));
+        AMember(Member(Target, 30));
 
-        (await this.RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         this._env.Command.Calls.Last().ShouldBeOfType<Refused>().Delivery.ShouldBe(Delivery.Ephemeral);
         this._env.GuildIssues.Reported.ShouldBeEmpty();
@@ -225,7 +229,7 @@ public sealed class BanUserTests
     [Fact]
     public async Task TheRootSpan_SaysWhenTheEventWasTooLate()
     {
-        (await this.RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.HandoffResult)
             .ShouldBeSome().ShouldBe("timed_out");
@@ -236,7 +240,7 @@ public sealed class BanUserTests
     {
         this._env.BanHandoff.RecordsWith(SinNumber);
 
-        (await this.RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.HandoffResult)
             .ShouldBeSome().ShouldBe("recorded");
@@ -257,7 +261,7 @@ public sealed class UnbanUserTests
     {
         this._env.Discord.Has(new BanSnapshot(Target, None), Guild);
 
-        var reply = await this.Unban().ShouldSucceed();
+        var reply = await Unban().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe(["handoff ExpectUnban", "discord Discord.Unban"]);
         reply.Embed.Author!.Name.ShouldBe("Unbanned");
@@ -271,11 +275,12 @@ public sealed class UnbanUserTests
     [Fact]
     public async Task SomeoneNotBanned_IsNotFound_AndTheClaimCancelled()
     {
-        (await this.Unban()).ShouldFail().ShouldBeOfType<NotFound>().Message
+        (await Unban()).ShouldFail().ShouldBeOfType<NotFound>().Message
             .ShouldBe("someone was not unbanned because user is not banned.");
 
         this._env.Journal.Entries.Last().ShouldBe("handoff CancelUnban");
-        (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target))).ShouldSucceed().IsNone.ShouldBeTrue();
+        (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target))).ShouldSucceed().IsNone
+            .ShouldBeTrue();
     }
 
     /// <summary>A refused or failed unban leaves no claim to credit a later outside unban.</summary>
@@ -289,7 +294,7 @@ public sealed class UnbanUserTests
             : FakeDiscord.Outage("Discord.Unban");
         this._env.Discord.Fails("Discord.Unban", error);
 
-        (await this.Unban()).ShouldFail().ShouldBe(error);
+        (await Unban()).ShouldFail().ShouldBe(error);
 
         this._env.Journal.Entries.ShouldBe(["handoff ExpectUnban", "discord Discord.Unban", "handoff CancelUnban"]);
     }
@@ -299,10 +304,11 @@ public sealed class UnbanUserTests
     {
         this._env.Discord.Has(new BanSnapshot(Target, None), Guild);
 
-        await this.Unban().ShouldSucceed();
+        await Unban().ShouldSucceed();
 
         var tags = this._env.Telemetry.Counts.ShouldHaveSingleItem().Tags;
-        (tags.Find(TelemetryNames.ModerationAction).ShouldBeSome(), tags.Find(TelemetryNames.ModerationDm).ShouldBeSome())
+        (tags.Find(TelemetryNames.ModerationAction).ShouldBeSome(),
+                tags.Find(TelemetryNames.ModerationDm).ShouldBeSome())
             .ShouldBe(("unban", "none"));
     }
 }

@@ -27,7 +27,8 @@ namespace Grimoire.Features.Moderation.Lock;
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
-[RequirePermissions([DiscordPermission.ManageChannels, DiscordPermission.ManageRoles], [DiscordPermission.ManageMessages])]
+[RequirePermissions([DiscordPermission.ManageChannels, DiscordPermission.ManageRoles],
+    [DiscordPermission.ManageMessages])]
 internal sealed class LockCommand(CommandRunner runner)
 {
     [UsedImplicitly]
@@ -67,10 +68,10 @@ public sealed record LockRequest
     private LockRequest(ModeratorCall call, TargetInput target, ModerationDuration duration,
         Option<ModerationReason> reason)
     {
-        this.Call = call;
-        this.Target = target;
-        this.Duration = duration;
-        this.Reason = reason;
+        Call = call;
+        Target = target;
+        Duration = duration;
+        Reason = reason;
     }
 
     /// <summary>The call's time, to the microsecond, is the lock's key, the reply's and the log's.</summary>
@@ -82,6 +83,9 @@ public sealed record LockRequest
     public ModerationDuration Duration { get; }
     public Option<ModerationReason> Reason { get; }
 
+    /// <summary>The audit log's reason for the overwrite: who asked, and why.</summary>
+    public string AuditReason => LockChecks.AuditReason("Locked", Call.Acting.ModeratorName, Reason);
+
     /// <summary>Pure and applicative: the call, the duration, the target's kind, the reason.</summary>
     public static Validation<Error, LockRequest> Validate(Invocation invocation, LockInput input) =>
         (ModeratorCall.Of(invocation, input.Call),
@@ -90,9 +94,6 @@ public sealed record LockRequest
             ModerationChecks.OptionalReason(input.Reason))
         .Apply((call, duration, _, reason) => new LockRequest(call, input.Target, duration, reason))
         .As();
-
-    /// <summary>The audit log's reason for the overwrite: who asked, and why.</summary>
-    public string AuditReason => LockChecks.AuditReason("Locked", this.Call.Acting.ModeratorName, this.Reason);
 }
 
 /// <summary>

@@ -20,6 +20,10 @@ namespace Grimoire.Features.Shared.GuildIssues;
 /// </summary>
 public static class GuildIssueCatalog
 {
+    private const string ManageRolesFix =
+        "Give my role **Manage Roles** in that channel (in the channel's settings it's called Manage Permissions). "
+        + "`/Diagnostics Check` lists what else locks need there.";
+
     private static readonly IReadOnlyDictionary<string, string> _permissionForCommand =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -185,10 +189,6 @@ public static class GuildIssueCatalog
             "Give my role **Manage Messages** in that thread's channel.",
             new IssueCheck.CanLock(threadId), IssueFix.DiagnosticsFix);
 
-    private const string ManageRolesFix =
-        "Give my role **Manage Roles** in that channel (in the channel's settings it's called Manage Permissions). "
-        + "`/Diagnostics Check` lists what else locks need there.";
-
     public static GuildIssue CannotUnmuteMember(GuildId guildId, UserId userId)
         => new(guildId, $"mute.cannot-unmute:{userId}",
             $"I could not remove the mute role from <@{userId}> when their mute ended. I will try again for about "
@@ -225,7 +225,7 @@ public static class GuildIssueCatalog
     {
         var shown = items.Take(10).ToSeq();
         var rest = items.Count - shown.Count;
-        Seq<string> parts = rest > 0 ? shown.Add($"{rest} more") : shown;
+        var parts = rest > 0 ? shown.Add($"{rest} more") : shown;
         return parts.Count == 1
             ? parts[0]
             : $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[parts.Count - 1]}";

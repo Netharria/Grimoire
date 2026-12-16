@@ -58,9 +58,9 @@ public sealed record BanRequest
 {
     private BanRequest(ModeratorCall call, UserSnapshot target, Option<ModerationReason> reason)
     {
-        this.Call = call;
-        this.Target = target;
-        this.Reason = reason;
+        Call = call;
+        Target = target;
+        Reason = reason;
     }
 
     /// <summary>The call's time is the sin's, through the claim, and the reply's.</summary>
@@ -108,14 +108,14 @@ public static class BanUser<RT>
     private static Eff<RT, Unit> Ranked(BanRequest request, MemberSnapshot member) =>
         Settings<RT>.Read<ModerationConfig>(request.Call.Guild).Bind(config =>
             ModerationRank.Check(request.Call.Acting, member, Optional(config.MuteRole), Action)
-                .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail));
+                .Match(Eff<RT, Unit>.Pure, Eff<RT, Unit>.Fail));
 
     /// <summary>The ban, cancelling the claim on any failure.</summary>
     private static Eff<RT, Unit> Banned(BanRequest request) =>
         Boundary<RT>.Attempt(Discord<RT>.Ban(request.Call.Guild, request.Target.Id,
                 request.Reason.Map(reason => reason.Value)))
             .Bind(result => result.Match(
-                Succ: Eff<RT, Unit>.Pure,
-                Fail: error => BanHandoff<RT>.CancelBan(request.Call.Guild, request.Target.Id)
+                Eff<RT, Unit>.Pure,
+                error => BanHandoff<RT>.CancelBan(request.Call.Guild, request.Target.Id)
                     .Bind(_ => Eff<RT, Unit>.Fail(error))));
 }

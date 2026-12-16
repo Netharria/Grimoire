@@ -93,9 +93,11 @@ public sealed class HistoryCommandTests(GrimoireCoreFactory factory) : IAsyncLif
 
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_name, _guildId, content1, [], [], _modId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_name, _guildId, content1, [], [], _modId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
-            await db.AddAsync(TextCustomCommand.Create(_name, otherGuildId, content2, [], [], _modId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_name, otherGuildId, content2, [], [], _modId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }

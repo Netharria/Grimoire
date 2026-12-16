@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using Grimoire.Features.Moderation.SpamFilter;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
@@ -55,7 +56,7 @@ public sealed class LiveSpamTrackerIOTests
     public void AConcurrentBurst_GetsOneVerdict()
     {
         var tracker = new LiveSpamTrackerIO();
-        var verdicts = new System.Collections.Concurrent.ConcurrentBag<SpamVerdict>();
+        var verdicts = new ConcurrentBag<SpamVerdict>();
 
         Parallel.For(1, 10, id => verdicts.Add(Score(tracker, _member, Empty(id))));
 

@@ -35,7 +35,7 @@ internal static class LogGuild
 
     public static TestEnv Env(ChannelId? log = null, bool denied = true)
     {
-        var env = DiagnosticsGuild.Env(moderation: false, bot: BotHolds);
+        var env = DiagnosticsGuild.Env(false, bot: BotHolds);
         env.Settings.Has(Guild, new GeneralConfig { ModerationLogChannel = log ?? Logs });
         if (denied)
             env.Discord.HasOverwrite(Logs, new OverwriteSnapshot(new OverwriteTarget.Member(BotId),
@@ -59,21 +59,23 @@ public sealed class SettingsCheckPipelineTests
         var reply = await Check(LogGuild.Env()).ShouldSucceed();
 
         reply.Embed.Description!.ShouldStartWith("### General\n- I can't post the moderation log in <#1000>: I need "
-                                                + "**Embed Links** there. *Automatic:* run `/Diagnostics Fix`.");
-        reply.Embed.Description!.ShouldContain("**`/Diagnostics Fix` can fix 1 of 1 problem.** It would update 1 channel:\n"
-                                              + "- make sure I can post the moderation log in 1 channel");
+                                                 + "**Embed Links** there. *Automatic:* run `/Diagnostics Fix`.");
+        reply.Embed.Description!.ShouldContain(
+            "**`/Diagnostics Fix` can fix 1 of 1 problem.** It would update 1 channel:\n"
+            + "- make sure I can post the moderation log in 1 channel");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
     }
 
     [Fact]
     public async Task A_log_set_to_a_deleted_channel_is_looked_up_once_and_reported()
     {
-        var env = LogGuild.Env(LogGuild.Deleted, denied: false);
+        var env = LogGuild.Env(LogGuild.Deleted, false);
 
         var reply = await Check(env).ShouldSucceed();
 
-        reply.Embed.Description!.ShouldContain("The moderation log's channel no longer exists. *By hand:* choose another "
-                                              + "channel with `/GeneralSettings ModLogChannel`, or turn the setting off.");
+        reply.Embed.Description!.ShouldContain(
+            "The moderation log's channel no longer exists. *By hand:* choose another "
+            + "channel with `/GeneralSettings ModLogChannel`, or turn the setting off.");
         env.Journal.Entries.Count(entry => entry.Contains("Discord.GetChannel", StringComparison.Ordinal)).ShouldBe(1);
         env.Telemetry.Spans.ShouldNotBeEmpty();
     }
@@ -81,7 +83,7 @@ public sealed class SettingsCheckPipelineTests
     [Fact]
     public async Task A_log_set_to_another_servers_channel_is_gone()
     {
-        var env = LogGuild.Env(LogGuild.Deleted, denied: false);
+        var env = LogGuild.Env(LogGuild.Deleted, false);
         env.Discord.Has(new ChannelSnapshot(LogGuild.Deleted, Some(new GuildId(98765)), "elsewhere",
             DiscordChannelType.Text, None));
 
@@ -92,7 +94,7 @@ public sealed class SettingsCheckPipelineTests
     [Fact]
     public async Task A_lookup_during_an_outage_fails_the_command()
     {
-        var env = LogGuild.Env(LogGuild.Deleted, denied: false);
+        var env = LogGuild.Env(LogGuild.Deleted, false);
         env.Discord.Fails("Discord.GetChannel", FakeDiscord.Outage());
 
         (await Check(env).ShouldFail()).ShouldBeOfType<Unavailable>();
@@ -118,10 +120,11 @@ public sealed class SettingsCheckPipelineTests
 
         var reply = await Check(env).ShouldSucceed();
 
-        reply.Embed.Description!.ShouldContain("### Recent problems\nProblems I ran into in the past week that are still "
-                                              + "there, newest first. I cleared 1 that is fixed now.\n"
-                                              + "- Summary of unknown. *By hand:* give my role **Manage Messages**. — "
-                                              + "last seen <t:86400:R>, 2 times.");
+        reply.Embed.Description!.ShouldContain(
+            "### Recent problems\nProblems I ran into in the past week that are still "
+            + "there, newest first. I cleared 1 that is fixed now.\n"
+            + "- Summary of unknown. *By hand:* give my role **Manage Messages**. — "
+            + "last seen <t:86400:R>, 2 times.");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         env.Database.Calls.Filter(sql => sql.Name == GuildIssueSql.ResolveName).ShouldHaveSingleItem();
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.GuildIssuesRechecked).Count.ShouldBe(2);
@@ -163,7 +166,7 @@ public sealed class SettingsCheckPipelineTests
 
         var reads = env.Journal.Entries.Filter(entry => entry.StartsWith("settings.read ", StringComparison.Ordinal))
             .Map(entry => entry["settings.read ".Length..]).Distinct();
-        reads.ShouldBe(["Modules", "General"], ignoreOrder: true);
+        reads.ShouldBe(["Modules", "General"], true);
     }
 
     [Fact]
@@ -197,7 +200,7 @@ public sealed class SettingsCheckPipelineTests
                 ["grimoire.guild_issues.status=resolved", "grimoire.guild_issues.check=permissions_in"],
                 ["grimoire.guild_issues.status=unknown", "grimoire.guild_issues.check=none"],
                 ["grimoire.guild_issues.status=holds", "grimoire.guild_issues.check=permission_in_server"]
-            ], ignoreOrder: true);
+            ], true);
     }
 }
 
@@ -221,14 +224,14 @@ public sealed class SettingsFixPipelineTests
             DiscordPermissions.None));
         change.Reason.ShouldEndWith(": so I can post the logs here.");
         reply.Embed.Description!.ShouldStartWith("**Fixed 1 of 2 problems.** I updated 1 channel:\n"
-                                                + "- make sure I can post the moderation log in 1 channel");
+                                                 + "- make sure I can post the moderation log in 1 channel");
         reply.Embed.Description!.ShouldContain("**Still to do by hand:**\n- Summary of audit.");
     }
 
     [Fact]
     public async Task With_moderation_off_and_nothing_to_repair_it_writes_nothing_and_lists_what_is_left()
     {
-        var env = LogGuild.Env(LogGuild.Deleted, denied: false);
+        var env = LogGuild.Env(LogGuild.Deleted, false);
         env.Database.Returns(GuildIssueSql.RecentName,
             LogGuild.Row(new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog), "audit"));
 
@@ -236,7 +239,8 @@ public sealed class SettingsFixPipelineTests
 
         env.Discord.OverwriteChanges.ShouldBeEmpty();
         reply.Embed.Description!.ShouldStartWith(FixEmbeds.NothingICanChange);
-        reply.Embed.Description!.ShouldContain("**Still to do by hand:**\n- The moderation log's channel no longer exists.");
+        reply.Embed.Description!.ShouldContain(
+            "**Still to do by hand:**\n- The moderation log's channel no longer exists.");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         reply.Embed.Description!.ShouldContain("2 problems need you");
         reply.Embed.Description!.ShouldContain("**Still to do by hand:**\n- The moderation log's channel no longer "
@@ -263,7 +267,8 @@ public sealed class SettingsFixPipelineTests
 
         var reply = await Fix(env).ShouldSucceed();
 
-        env.Discord.OverwriteChanges.ShouldHaveSingleItem().Reason.ShouldEndWith(": so I can do what Discord refused here.");
+        env.Discord.OverwriteChanges.ShouldHaveSingleItem().Reason
+            .ShouldEndWith(": so I can do what Discord refused here.");
         env.Database.Calls.Filter(sql => sql.Name == GuildIssueSql.ResolveName).ShouldHaveSingleItem();
         reply.Embed.Description!.ShouldContain("- give myself what Discord refused me in 1 channel");
         reply.Embed.Description!.ShouldNotContain("Still to do");

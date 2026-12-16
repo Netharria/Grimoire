@@ -7,8 +7,8 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
@@ -53,7 +53,7 @@ public sealed class CommandBoundaryGateTests
     {
         this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
-        (await this.Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._acted.ShouldBeTrue();
         this._env.Journal.Entries.ShouldBe(["settings.read Modules", "deferred", "replied"]);
@@ -62,7 +62,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task AModuleThatIsOff_IsRefusedBeforeValidationAndTheDefer_InRed()
     {
-        (await this.Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
         refused.Delivery.ShouldBe(Delivery.Ephemeral);
@@ -80,7 +80,7 @@ public sealed class CommandBoundaryGateTests
     {
         this._env.Settings.Fails(new Unavailable("settings down"));
 
-        (await this.Run(Slash, Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
+        (await Run(Slash, Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
         this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Embed.Description!
@@ -92,7 +92,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task NoGate_ReadsNoSettings()
     {
-        await this.Run(Slash, None);
+        await Run(Slash, None);
 
         this._env.Journal.Entries.ShouldNotContain(entry => entry.StartsWith("settings", StringComparison.Ordinal));
         this._acted.ShouldBeTrue();
@@ -101,7 +101,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task General_IsAlwaysOn_WithoutARead()
     {
-        await this.Run(Slash, Module.General);
+        await Run(Slash, Module.General);
 
         this._env.Journal.Entries.ShouldBe(["deferred", "replied"]);
     }
@@ -109,7 +109,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task APrivateCommandRunAsText_ReactsWithoutReadingTheGate()
     {
-        var outcome = await this.Run(Slash with { Kind = InvocationKind.Text }, Module.Leveling, Privacy.Private);
+        var outcome = await Run(Slash with { Kind = InvocationKind.Text }, Module.Leveling, Privacy.Private);
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.PrivateOnText);
         this._env.Journal.Entries.ShouldBe(["reacted"]);
@@ -118,7 +118,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task AGatedCommandOutsideAGuild_IsADefect()
     {
-        (await this.Run(Slash with { Guild = None }, Module.Leveling)).ShouldSucceed()
+        (await Run(Slash with { Guild = None }, Module.Leveling)).ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
         this._acted.ShouldBeFalse();
@@ -129,7 +129,7 @@ public sealed class CommandBoundaryGateTests
     {
         this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
-        await this.Run(Slash, Module.Leveling);
+        await Run(Slash, Module.Leveling);
 
         var gate = this._env.Telemetry.Single("settings Modules.Read");
         gate.Parent.ShouldBe(Some("command Probe"));

@@ -5,18 +5,18 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Data;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
-using System.Data;
-using Grimoire.Functional.Capabilities;
+using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.PluralKit;
+using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Features.Shared.PluralKit;
-using Grimoire.Features.Shared.PluralKit.Models;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -102,6 +102,12 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
 {
     private static Eff<RT, IDiscordIO> Trait => Has<Eff<RT>, RT, IDiscordIO>.ask.As();
     private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
+
+    /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
+    public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
+
+    /// <summary>Whether the startup guild download has finished. No span: it makes no request.</summary>
+    public static Eff<RT, bool> GuildsDownloaded => Trait.Bind(discord => discord.GuildsDownloaded.As());
 
     public static Eff<RT, GuildSnapshot> GetGuild(GuildId guild) =>
         Retried(Operation.Discord("Discord.GetGuild", guild), discord => discord.GetGuild(guild));
@@ -206,12 +212,6 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, GuildLayout> GetLayout(GuildId guild) =>
         Retried(Operation.Discord("Discord.GetLayout", guild), discord => discord.GetLayout(guild));
 
-    /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
-    public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
-
-    /// <summary>Whether the startup guild download has finished. No span: it makes no request.</summary>
-    public static Eff<RT, bool> GuildsDownloaded => Trait.Bind(discord => discord.GuildsDownloaded.As());
-
     /// <summary>
     ///     Whether a channel or role a setting names still exists. A read, so retried; only Discord's Unknown Channel
     ///     or Unknown Role is <c>Deleted</c>.
@@ -287,9 +287,9 @@ public static class PluralKit<RT>
                             ? IO.fail<Option<PluralKitMessage>>(error)
                             : IO.fail<Option<PluralKitMessage>>(PluralKitErrors.TooSlow(pluralKit.Cap)))))
             .Bind(found => found.Match(
-                Some: message => message.Classify(deleted).Match(
-                    Succ: Eff<RT, ProxyLookup>.Pure, Fail: Eff<RT, ProxyLookup>.Fail),
-                None: () => Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotProxied()))));
+                message => message.Classify(deleted).Match(
+                    Eff<RT, ProxyLookup>.Pure, Eff<RT, ProxyLookup>.Fail),
+                () => Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotProxied()))));
 }
 
 /// <summary>
@@ -378,14 +378,14 @@ public static class Command<RT>
 
     private static Eff<RT, Unit> Show(DiscordEmbed embed, string kind) =>
         from at in Clock<RT>.Timestamp
-        from shown in Trait.Bind(command => command.Progress(embed, at)).Match(Succ: Fin.Succ, Fail: Fin.Fail<Unit>)
+        from shown in Trait.Bind(command => command.Progress(embed, at)).Match(Fin.Succ, Fin.Fail<Unit>)
         from _ in Shown(shown, kind)
         select unit;
 
     private static Eff<RT, Unit> Shown(Fin<Unit> shown, string kind) =>
         shown.Match(
-            Succ: _ => Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, true)),
-            Fail: error =>
+            _ => Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, true)),
+            error =>
                 from _ in Log<RT>.Debug(Category, "Could not show a command's progress: {Reason}", error.Message)
                 from __ in Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, false))
                 select unit);
@@ -424,7 +424,8 @@ public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IT
         IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
         from db in Trait
         from telemetry in TelemetryTrait
-        from result in Observed.Call(telemetry, Operation.DatabaseTransaction(isolation), db.Transaction(body, isolation))
+        from result in Observed.Call(telemetry, Operation.DatabaseTransaction(isolation),
+            db.Transaction(body, isolation))
         select result;
 
     /// <summary>See <see cref="IDatabaseIO.Fold{A, S}" />: a pure step over a streamed result.</summary>
@@ -544,9 +545,9 @@ public static class Effect
     ///     included, still fails.
     /// </summary>
     public static Eff<RT, Option<A>> OrNone<RT, A>(Eff<RT, A> lookup) =>
-        lookup.Match(Succ: value => Fin.Succ(Some(value)),
-                Fail: error => error is NotFound ? Fin.Succ(Option<A>.None) : Fin.Fail<Option<A>>(error))
-            .Bind(result => result.Match(Succ: Eff<RT, Option<A>>.Pure, Fail: Eff<RT, Option<A>>.Fail));
+        lookup.Match(value => Fin.Succ(Some(value)),
+                error => error is NotFound ? Fin.Succ(Option<A>.None) : Fin.Fail<Option<A>>(error))
+            .Bind(result => result.Match(Eff<RT, Option<A>>.Pure, Eff<RT, Option<A>>.Fail));
 
     /// <summary>
     ///     Turns an absent value into an error case. Bind an <c>Option</c> through this, never directly in a

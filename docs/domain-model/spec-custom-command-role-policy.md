@@ -1,6 +1,7 @@
 # Spec: CustomCommand Role Policy
 
-> **Implemented spec, historical record.** Later decisions may have changed the details: check [`../review/design-decisions.md`](../review/design-decisions.md) and the migration plan.
+> **Implemented spec, historical record.** Later decisions may have changed the details: check [
+> `../review/design-decisions.md`](../review/design-decisions.md) and the migration plan.
 
 
 > **Status: Implemented** — `IsUserAuthorized` encodes all four cases; no column or toggle required.
@@ -10,19 +11,20 @@
 Custom command access is determined by the combination of `CustomCommandAllowRole` and
 `CustomCommandDenyRole` entries attached to the command. Deny roles always act as a veto.
 
-| Allow roles configured | Deny roles configured | User has allow role | User has deny role | Result |
-|:---:|:---:|:---:|:---:|:---:|
-| ❌ | ❌ | — | — | ✅ Everyone |
-| ✅ | ❌ | ✅ | — | ✅ Allowed |
-| ✅ | ❌ | ❌ | — | ❌ Denied |
-| ❌ | ✅ | — | ❌ | ✅ Allowed |
-| ❌ | ✅ | — | ✅ | ❌ Denied |
-| ✅ | ✅ | ✅ | ❌ | ✅ Allowed |
-| ✅ | ✅ | ✅ | ✅ | ❌ Denied — deny always vetoes |
-| ✅ | ✅ | ❌ | ❌ | ❌ Denied — allow list is a gate |
-| ✅ | ✅ | ❌ | ✅ | ❌ Denied |
+| Allow roles configured | Deny roles configured | User has allow role | User has deny role |              Result              |
+|:----------------------:|:---------------------:|:-------------------:|:------------------:|:--------------------------------:|
+|           ❌           |          ❌           |          —          |         —          |           ✅ Everyone            |
+|           ✅           |          ❌           |         ✅          |         —          |            ✅ Allowed            |
+|           ✅           |          ❌           |         ❌          |         —          |            ❌ Denied             |
+|           ❌           |          ✅           |          —          |         ❌         |            ✅ Allowed            |
+|           ❌           |          ✅           |          —          |         ✅         |            ❌ Denied             |
+|           ✅           |          ✅           |         ✅          |         ❌         |            ✅ Allowed            |
+|           ✅           |          ✅           |         ✅          |         ✅         |  ❌ Denied — deny always vetoes  |
+|           ✅           |          ✅           |         ❌          |         ❌         | ❌ Denied — allow list is a gate |
+|           ✅           |          ✅           |         ❌          |         ✅         |            ❌ Denied             |
 
 Key rules:
+
 - **No roles configured** → unrestricted; everyone can use the command.
 - **Allow list only** → acts as an allowlist; anyone without an allow role is denied.
 - **Deny list only** → acts as a blocklist; anyone without a deny role is allowed.

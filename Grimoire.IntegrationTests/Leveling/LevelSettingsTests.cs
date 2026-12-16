@@ -21,7 +21,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -36,7 +36,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task View_ShowsTheModuleTimeoutAndLogChannel()
     {
-        var reply = await this.LevelSettingsAsync("view");
+        var reply = await LevelSettingsAsync("view");
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Current Level System Settings");
         reply.Description.ShouldNotBeNull().ShouldStartWith("**Module Enabled:** True\n**Text Time:** 3 minutes.\n");
@@ -46,7 +46,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
 
     [Fact]
     public async Task View_ShowsTheNumbersPlainly()
-        => (await this.LevelSettingsAsync("view")).Description.ShouldNotBeNull()
+        => (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .ShouldContain("**Base:** 15\n**Modifier:** 50\n**Reward Amount:** 5\n");
 
     [Theory]
@@ -56,9 +56,10 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     [InlineData(Option.Amount, 12)]
     public async Task Set_StoresTheValue_AndLogsIt(Option option, int value)
     {
-        (await this.SetAsync(option, value)).Description.ShouldBe($"Updated {option} level setting to {value}");
+        (await SetAsync(option, value)).Description.ShouldBe($"Updated {option} level setting to {value}");
 
-        var settings = (await this.Settings.GetLevelingSettings(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed();
+        var settings = (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken))
+            .ShouldSucceed();
         (option switch
         {
             Option.TextTime => (int)settings.XpTimeoutPeriod.Value.TotalMinutes,
@@ -67,7 +68,8 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
             _ => settings.Amount.Value
         }).ShouldBe(value);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.Admin.MemberMention} updated {option} level setting to {value}");
+                                                     ==
+                                                     $"{Guild.Admin.MemberMention} updated {option} level setting to {value}");
     }
 
     [Theory]
@@ -77,26 +79,29 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     [InlineData(Option.Amount, 101, "Xp gain amount must be a value between 1 and 100.")]
     public async Task Set_OutOfRange_IsRejected_AndNothingChanges(Option option, int value, string error)
     {
-        (await this.SetAsync(option, value)).Description.ShouldBe(error);
+        (await SetAsync(option, value)).Description.ShouldBe(error);
 
-        var settings = (await this.Settings.GetLevelingSettings(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed();
-        (settings.Base.Value, settings.Modifier.Value, settings.Amount.Value, settings.XpTimeoutPeriod.Value.TotalMinutes)
+        var settings = (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken))
+            .ShouldSucceed();
+        (settings.Base.Value, settings.Modifier.Value, settings.Amount.Value,
+                settings.XpTimeoutPeriod.Value.TotalMinutes)
             .ShouldBe((15, 50, 5, 3d));
     }
 
     [Fact]
     public async Task LogSet_StoresTheChannel_ViewShowsIt_AndOffClearsIt()
     {
-        (await this.LogSetAsync(ChannelOption.SelectChannel, this.Guild.General)).Description
-            .ShouldBe($"Updated the level log to {this.Guild.General.Mention}");
-        (await this.LogChannelAsync()).ShouldBe(this.Guild.General.Id);
+        (await LogSetAsync(ChannelOption.SelectChannel, Guild.General)).Description
+            .ShouldBe($"Updated the level log to {Guild.General.Mention}");
+        (await LogChannelAsync()).ShouldBe(Guild.General.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.Admin.MemberMention} updated the level log to {this.Guild.General.Mention}.");
-        (await this.LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .ShouldEndWith($"**Log-Channel:** {this.Guild.General.Mention}\n");
+                                                     ==
+                                                     $"{Guild.Admin.MemberMention} updated the level log to {Guild.General.Mention}.");
+        (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
+            .ShouldEndWith($"**Log-Channel:** {Guild.General.Mention}\n");
 
-        (await this.LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level log.");
-        (await this.LogChannelAsync()).ShouldBeNull();
+        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level log.");
+        (await LogChannelAsync()).ShouldBeNull();
     }
 
     [Fact]
@@ -106,14 +111,14 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
 
-        (await this.LogSetAsync(ChannelOption.SelectChannel, this.Guild.Private)).Description
-            .ShouldBe($"{this.Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
-        (await this.LogChannelAsync()).ShouldBeNull();
+        (await LogSetAsync(ChannelOption.SelectChannel, Guild.Private)).Description
+            .ShouldBe($"{Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
+        (await LogChannelAsync()).ShouldBeNull();
     }
 
     [Fact]
     public async Task LevelSettings_NeedManageGuild()
-        => (await this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Moderator,
+        => (await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Moderator,
                 SlashOption.Subcommand("view")))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
@@ -123,25 +128,26 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        (await this.LevelSettingsAsync("view")).Description.ShouldNotBeNull()
+        (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .ShouldStartWith("**Module Enabled:** False\n**Text Time:** 3 minutes.\n");
-        (await this.SetAsync(Option.Base, 30)).Description.ShouldBe("This module is disabled in this server.");
-        (await this.LogSetAsync(ChannelOption.Off)).Description.ShouldBe("This module is disabled in this server.");
+        (await SetAsync(Option.Base, 30)).Description.ShouldBe("This module is disabled in this server.");
+        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("This module is disabled in this server.");
     }
 
     private Task<FakeReply> LevelSettingsAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Admin, SlashOption.Subcommand(subcommand, options));
+        => this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
+            SlashOption.Subcommand(subcommand, options));
 
     private Task<FakeReply> SetAsync(Option option, int value)
-        => this.LevelSettingsAsync("set", SlashOption.Enum("setting", option), SlashOption.Integer("value", value));
+        => LevelSettingsAsync("set", SlashOption.Enum("setting", option), SlashOption.Integer("value", value));
 
     private Task<FakeReply> LogSetAsync(ChannelOption option, FakeChannel? channel = null)
-        => this.LevelSettingsAsync("log_set",
+        => LevelSettingsAsync("log_set",
         [
             SlashOption.Enum("option", option),
             .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)]
         ]);
 
     private async Task<ulong?> LogChannelAsync()
-        => (await this.Settings.GetLogChannelSetting(GuildLogType.Leveling, this.GuildId)).ShouldSucceed().ToNullable()?.Value;
+        => (await Settings.GetLogChannelSetting(GuildLogType.Leveling, GuildId)).ShouldSucceed().ToNullable()?.Value;
 }

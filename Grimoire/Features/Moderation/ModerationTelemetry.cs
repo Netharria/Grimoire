@@ -20,7 +20,8 @@ public static class ModerationTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
     /// <summary>Tags the command's root span and counts the action, with what happened to its DM.</summary>
     public static Eff<RT, Unit> Acted(string action, DirectMessageOutcome dm)
     {
-        var tags = Tags.Of((TelemetryNames.ModerationAction, action), (TelemetryNames.ModerationDm, ModerationTags.Of(dm)));
+        var tags = Tags.Of((TelemetryNames.ModerationAction, action),
+            (TelemetryNames.ModerationDm, ModerationTags.Of(dm)));
         return Telemetry<RT>.Tag(tags).Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
     }
 

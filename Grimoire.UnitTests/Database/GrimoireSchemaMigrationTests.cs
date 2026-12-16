@@ -18,7 +18,8 @@ namespace Grimoire.UnitTests.Database;
 public sealed class GrimoireSchemaMigrationTests
 {
     /// <summary>Tables created after main, with bigint ids from the start: they are not converted.</summary>
-    private static readonly string[] _createdAfterMain = ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory", "GuildIssues"];
+    private static readonly string[] _createdAfterMain =
+        ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory", "GuildIssues"];
 
     private static readonly Type[] _snowflakes =
     [
@@ -58,7 +59,8 @@ public sealed class GrimoireSchemaMigrationTests
         var model = merged.GetService<IDesignTimeModel>().Model.GetRelationalModel();
 
         model.Tables
-            .SelectMany(table => table.Columns.Where(column => column.StoreType.StartsWith("numeric", StringComparison.Ordinal))
+            .SelectMany(table => table.Columns
+                .Where(column => column.StoreType.StartsWith("numeric", StringComparison.Ordinal))
                 .Select(column => $"{table.Schema}.{table.Name}.{column.Name}"))
             .ShouldBeEmpty();
     }

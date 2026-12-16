@@ -25,17 +25,35 @@ public sealed class IssueChecksTests
         Only(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
             DiscordPermission.AttachFiles, DiscordPermission.ManageRoles);
 
+    public static readonly TheoryData<IssueCheck> EveryCheck =
+    [
+        new IssueCheck.LogPostable(GuildLogType.AvatarUpdated),
+        new IssueCheck.PermissionsIn(new ChannelId(18446744073709551615),
+            [DiscordPermission.ViewChannel, DiscordPermission.SendThreadMessages]),
+        new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog),
+        new IssueCheck.CanLock(new ChannelId(123)),
+        new IssueCheck.MuteRoleUsable(),
+        new IssueCheck.RewardsGiveable(),
+        new IssueCheck.SetAgain([
+            new RemovedSetting.Log(GuildLogType.Moderation), new RemovedSetting.UserCommandChannel(),
+            new RemovedSetting.MuteRole(), new RemovedSetting.Reward(20),
+            new RemovedSetting.Entry(SettingsCollection.XpExclusions)
+        ]),
+        new IssueCheck.SetAgain([]),
+        new IssueCheck.None()
+    ];
+
     private static Seq<RoleSnapshot> WithRewardRoles =>
         Roles() + Seq(RoleOf(HighRole, "High", 12, DiscordPermissions.None),
             RoleOf(ManagedRole, "Booster", 3, DiscordPermissions.None) with { IsManaged = true });
+
+    private static ConfiguredSettings AllOn => SettingSamples.With(GeneralConfig.Empty);
 
     private static GuildLayout Layout(DiscordPermissions bot, params OverwriteSnapshot[] overwrites) =>
         Guild([Channel(DiscordChannelType.Text, overwrites)], WithRewardRoles, bot);
 
     private static ConfiguredSettings DeleteLogIn(ChannelId channel) =>
         SettingSamples.With(MessageLogConfig.Empty.WithLogChannel(GuildLogType.MessageDeleted, channel));
-
-    private static ConfiguredSettings AllOn => SettingSamples.With(GeneralConfig.Empty);
 
     private static IssueStatus Status(IssueCheck check, GuildLayout layout, ConfiguredSettings settings) =>
         IssueChecks.StillHolds(check, layout, settings);
@@ -121,6 +139,7 @@ public sealed class IssueChecksTests
     public void Rewards_hold_while_any_existing_reward_role_cannot_be_given()
     {
         var check = new IssueCheck.RewardsGiveable();
+
         ConfiguredSettings Rewards(params RoleId[] roles) =>
             SettingSamples.With(roles.Select((role, index) => new RewardEntry(role, index + 1, null))
                 .Aggregate(LevelRewards.Empty, (rewards, entry) => rewards.Set(entry).Document));
@@ -139,10 +158,14 @@ public sealed class IssueChecksTests
         var logSet = DeleteLogIn(new ChannelId(5));
 
         Status(check, Layout(Poster), logSet).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), logSet with { General = GeneralConfig.Empty with { UserCommandChannel = new ChannelId(6) } })
+        Status(check, Layout(Poster),
+                logSet with { General = GeneralConfig.Empty with { UserCommandChannel = new ChannelId(6) } })
             .ShouldBe(IssueStatus.Resolved);
         Status(check, Layout(Poster),
-                AllOn with { MessageLog = None, General = GeneralConfig.Empty with { UserCommandChannel = new ChannelId(6) } })
+                AllOn with
+                {
+                    MessageLog = None, General = GeneralConfig.Empty with { UserCommandChannel = new ChannelId(6) }
+                })
             .ShouldBe(IssueStatus.Resolved);
     }
 
@@ -176,24 +199,6 @@ public sealed class IssueChecksTests
     public void An_issue_that_cannot_be_checked_is_unknown()
         => Status(new IssueCheck.None(), Layout(Poster), AllOn).ShouldBe(IssueStatus.Unknown);
 
-    public static readonly TheoryData<IssueCheck> EveryCheck =
-    [
-        new IssueCheck.LogPostable(GuildLogType.AvatarUpdated),
-        new IssueCheck.PermissionsIn(new ChannelId(18446744073709551615),
-            [DiscordPermission.ViewChannel, DiscordPermission.SendThreadMessages]),
-        new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog),
-        new IssueCheck.CanLock(new ChannelId(123)),
-        new IssueCheck.MuteRoleUsable(),
-        new IssueCheck.RewardsGiveable(),
-        new IssueCheck.SetAgain([
-            new RemovedSetting.Log(GuildLogType.Moderation), new RemovedSetting.UserCommandChannel(),
-            new RemovedSetting.MuteRole(), new RemovedSetting.Reward(20),
-            new RemovedSetting.Entry(SettingsCollection.XpExclusions)
-        ]),
-        new IssueCheck.SetAgain([]),
-        new IssueCheck.None()
-    ];
-
     [Theory]
     [MemberData(nameof(EveryCheck))]
     public void Every_check_round_trips_through_json(IssueCheck check)
@@ -222,12 +227,12 @@ public sealed class RewardRefusalsTests
 
     [Fact]
     public void Without_manage_roles_that_is_the_reason_whatever_else_holds()
-        => RewardRefusals.Of(Bot(Only(DiscordPermission.ViewChannel)), Reward(12, managed: true))
+        => RewardRefusals.Of(Bot(Only(DiscordPermission.ViewChannel)), Reward(12, true))
             .ShouldBe(RewardRefusal.NoManageRoles);
 
     [Fact]
     public void A_managed_role_comes_before_its_rank()
-        => RewardRefusals.Of(Bot(Only(DiscordPermission.ManageRoles)), Reward(12, managed: true))
+        => RewardRefusals.Of(Bot(Only(DiscordPermission.ManageRoles)), Reward(12, true))
             .ShouldBe(RewardRefusal.Managed);
 
     [Theory]

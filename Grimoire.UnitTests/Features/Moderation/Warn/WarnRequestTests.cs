@@ -23,7 +23,8 @@ public sealed class WarnRequestTests
 
         var request = WarnRequest.Validate(Slash, Input(target)).ShouldSucceed();
 
-        (request.Call.Guild, request.Call.GuildName, request.Call.Acting.Moderator, request.Target, request.Reason.Value, request.Call.At)
+        (request.Call.Guild, request.Call.GuildName, request.Call.Acting.Moderator, request.Target,
+                request.Reason.Value, request.Call.At)
             .ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), target, "be nice", At));
     }
 

@@ -57,7 +57,10 @@ public abstract record StoredDisplayName
 }
 
 /// <summary>A member's values as last recorded: what the next update is compared against.</summary>
-public sealed record StoredProfile(Option<Username> Username, StoredDisplayName DisplayName, Option<AvatarFileName> Avatar)
+public sealed record StoredProfile(
+    Option<Username> Username,
+    StoredDisplayName DisplayName,
+    Option<AvatarFileName> Avatar)
 {
     /// <summary>What is stored once <paramref name="profile" /> is recorded.</summary>
     [Pure]
@@ -100,7 +103,7 @@ public abstract record ProfileChange
     /// <summary>Recorded without a log: a first value, a sync, or an old row brought up to date.</summary>
     public sealed record Silent(ProfileField Recorded) : ProfileChange
     {
-        public override ProfileField Field => this.Recorded;
+        public override ProfileField Field => Recorded;
     }
 }
 
@@ -118,8 +121,8 @@ public static class ProfileDiff
     [Pure]
     public static bool SameAvatar(AvatarFileName before, AvatarFileName after) =>
         (from first in AvatarKey.Of(before)
-         from second in AvatarKey.Of(after)
-         select first == second)
+            from second in AvatarKey.Of(after)
+            select first == second)
         .IfNone(() => before.Value == after.Value);
 
     private static Option<ProfileChange> UsernameChange(Option<Username> stored, MemberProfile now, DiffMode mode) =>
@@ -129,7 +132,8 @@ public static class ProfileDiff
                 ? None
                 : Some(Logged(mode, ProfileField.Username, new ProfileChange.UsernameChanged(before, now.Username))));
 
-    private static Option<ProfileChange> DisplayNameChange(StoredDisplayName stored, MemberProfile now, DiffMode mode) =>
+    private static Option<ProfileChange>
+        DisplayNameChange(StoredDisplayName stored, MemberProfile now, DiffMode mode) =>
         stored switch
         {
             StoredDisplayName.Name(var before) when before.Value == now.DisplayName.Value => None,
@@ -141,7 +145,8 @@ public static class ProfileDiff
         };
 
     /// <summary>A stored or current URL with no key is recorded quietly.</summary>
-    private static Option<ProfileChange> AvatarChange(Option<AvatarFileName> stored, MemberProfile now, DiffMode mode) =>
+    private static Option<ProfileChange>
+        AvatarChange(Option<AvatarFileName> stored, MemberProfile now, DiffMode mode) =>
         stored.Match(
             None: () => Some<ProfileChange>(new ProfileChange.Silent(ProfileField.Avatar)),
             Some: before => SameAvatar(before, now.Avatar)

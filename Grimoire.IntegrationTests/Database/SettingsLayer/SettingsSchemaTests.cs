@@ -87,10 +87,10 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     [InlineData("[]", 1)]
     [InlineData("1", 1)]
     public async Task ADocumentRow_NeedsAVersionFromOne_AndAnObject(string value, int version)
-        => (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync($"""
-                INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-                VALUES (1, 'Modules', {version}, '{value}', 0, now());
-                """))).SqlState.ShouldBe(CheckViolation);
+        => (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync($"""
+                                                                           INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
+                                                                           VALUES (1, 'Modules', {version}, '{value}', 0, now());
+                                                                           """))).SqlState.ShouldBe(CheckViolation);
 
     /// <summary>
     ///     A mute row is refused unless it holds what its state needs: Active its start, Expired its end, Removed its
@@ -104,27 +104,27 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     [InlineData("'Removed', now(), now(), NULL")]
     [InlineData("'Lifted', now(), NULL, NULL")]
     public async Task AMuteRow_HoldsExactlyWhatItsStateNeeds(string state)
-        => (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync($"""
-                INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime",
-                    "State", "ActivatedAt", "EndedAt", "RemovedBy")
-                VALUES (1, 2, 3, 9, now(), now() + interval '1 hour', {state});
-                """))).SqlState.ShouldBe(CheckViolation);
+        => (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync($"""
+                                                                           INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime",
+                                                                               "State", "ActivatedAt", "EndedAt", "RemovedBy")
+                                                                           VALUES (1, 2, 3, 9, now(), now() + interval '1 hour', {state});
+                                                                           """))).SqlState.ShouldBe(CheckViolation);
 
     [Fact]
     public async Task AMember_HasAtMostOneMuteInForce_ButAnyNumberEnded()
     {
-        await this.ExecuteAsync("""
-            INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
-                "ActivatedAt", "EndedAt", "RemovedBy")
-            VALUES (1, 2, 3, 9, now(), now(), 'Removed', now(), now(), 9),
-                   (1, 2, 4, 9, now(), now(), 'Expired', now(), now(), NULL),
-                   (1, 2, 5, 9, now(), now() + interval '1 hour', 'Active', now(), NULL, NULL);
-            """);
+        await ExecuteAsync("""
+                           INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
+                               "ActivatedAt", "EndedAt", "RemovedBy")
+                           VALUES (1, 2, 3, 9, now(), now(), 'Removed', now(), now(), 9),
+                                  (1, 2, 4, 9, now(), now(), 'Expired', now(), now(), NULL),
+                                  (1, 2, 5, 9, now(), now() + interval '1 hour', 'Active', now(), NULL, NULL);
+                           """);
 
-        (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync("""
-            INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")
-            VALUES (1, 2, 6, 9, now(), now() + interval '1 hour', 'Pending');
-            """))).SqlState.ShouldBe(UniqueViolation);
+        (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync("""
+                                                                       INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")
+                                                                       VALUES (1, 2, 6, 9, now(), now() + interval '1 hour', 'Pending');
+                                                                       """))).SqlState.ShouldBe(UniqueViolation);
     }
 
     [Theory]
@@ -133,28 +133,28 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     public async Task AChannel_HasAtMostOneLockInForce(string table, string columns, string values)
     {
         var insert = $"""
-            INSERT INTO "Settings"."{table}" ("GuildId", "ChannelId", "ModeratorId", "SetAt", "EndTime", "State",
-                "ActivatedAt"{columns})
-            VALUES (1, 2, 9, now(), now() + interval '1 hour', 'Active', now(){values});
-            """;
-        await this.ExecuteAsync(insert);
+                      INSERT INTO "Settings"."{table}" ("GuildId", "ChannelId", "ModeratorId", "SetAt", "EndTime", "State",
+                          "ActivatedAt"{columns})
+                      VALUES (1, 2, 9, now(), now() + interval '1 hour', 'Active', now(){values});
+                      """;
+        await ExecuteAsync(insert);
 
-        (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync(insert))).SqlState.ShouldBe(UniqueViolation);
+        (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync(insert))).SqlState.ShouldBe(UniqueViolation);
     }
 
     [Fact]
     public async Task EachMute_ComesFromItsOwnSin()
     {
-        await this.ExecuteAsync("""
-            INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
-                                            "ActivatedAt")
-            VALUES (1, 2, 7, 9, now(), now() + interval '1 hour', 'Active', now());
-            """);
+        await ExecuteAsync("""
+                           INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
+                                                           "ActivatedAt")
+                           VALUES (1, 2, 7, 9, now(), now() + interval '1 hour', 'Active', now());
+                           """);
 
-        (await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync("""
-            INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")
-            VALUES (1, 3, 7, 9, now(), now() + interval '1 hour', 'Pending');
-            """))).SqlState.ShouldBe(UniqueViolation);
+        (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync("""
+                                                                       INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")
+                                                                       VALUES (1, 3, 7, 9, now(), now() + interval '1 hour', 'Pending');
+                                                                       """))).SqlState.ShouldBe(UniqueViolation);
     }
 
     private async Task ExecuteAsync(string sql)

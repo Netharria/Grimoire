@@ -23,7 +23,7 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -45,23 +45,25 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
         foreach (var (setting, value) in new[] { (Option.Amount, 10), (Option.Amount, 12) })
-            await this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Admin,
-                SlashOption.Subcommand("set", SlashOption.Enum("setting", setting), SlashOption.Integer("value", value)));
+            await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
+                SlashOption.Subcommand("set", SlashOption.Enum("setting", setting),
+                    SlashOption.Integer("value", value)));
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("settings", this.Guild.Admin,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("settings", Guild.Admin,
             SlashOption.Subcommand("history", SlashOption.Enum("setting", SettingsHistoryChoice.Leveling)));
 
         reply.IsEphemeral.ShouldBeTrue();
         var page = reply.Description.ShouldNotBeNull();
-        page.IndexOf("**v2**", StringComparison.Ordinal).ShouldBeLessThan(page.IndexOf("**v1**", StringComparison.Ordinal));
+        page.IndexOf("**v2**", StringComparison.Ordinal)
+            .ShouldBeLessThan(page.IndexOf("**v1**", StringComparison.Ordinal));
         page.ShouldContain("XP per message: 10 → 12");
-        page.ShouldContain($"<@{this.Guild.Admin.Id}>");
+        page.ShouldContain($"<@{Guild.Admin.Id}>");
     }
 
     [Fact]
     public async Task History_OfAnUntouchedDocument_SaysNothingChanged()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("settings", this.Guild.Admin,
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("settings", Guild.Admin,
             SlashOption.Subcommand("history", SlashOption.Enum("setting", SettingsHistoryChoice.Rewards)));
 
         reply.Description.ShouldBe("Nothing has been changed in the reward settings yet.");
@@ -75,19 +77,19 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     public async Task AWriteThroughTheBridge_IsSeenByTheEffect_AndTheReverse()
     {
         var bridge = this._bot.Services.GetRequiredService<SettingsModule>();
-        (await bridge.IsModuleEnabled(Module.UserLog, this.GuildId, TestContext.Current.CancellationToken))
+        (await bridge.IsModuleEnabled(Module.UserLog, GuildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeFalse();
-        (await this.RunEffect(Settings<GrimoireRuntime>.IsEnabled(this.GuildId, Module.UserLog))).ShouldSucceed()
+        (await RunEffect(Settings<GrimoireRuntime>.IsEnabled(GuildId, Module.UserLog))).ShouldSucceed()
             .ShouldBeFalse();
 
-        await bridge.SetModuleState(Module.UserLog, this.GuildId, new ModeratorId(1), true,
+        await bridge.SetModuleState(Module.UserLog, GuildId, new ModeratorId(1), true,
             TestContext.Current.CancellationToken);
-        (await this.RunEffect(Settings<GrimoireRuntime>.IsEnabled(this.GuildId, Module.UserLog))).ShouldSucceed()
+        (await RunEffect(Settings<GrimoireRuntime>.IsEnabled(GuildId, Module.UserLog))).ShouldSucceed()
             .ShouldBeTrue();
 
-        await this.RunEffect(Settings<GrimoireRuntime>.Update<ModuleStates>(this.GuildId, new ModeratorId(1),
+        await RunEffect(Settings<GrimoireRuntime>.Update<ModuleStates>(GuildId, new ModeratorId(1),
             modules => modules.With(Module.UserLog, false)));
-        (await bridge.IsModuleEnabled(Module.UserLog, this.GuildId, TestContext.Current.CancellationToken))
+        (await bridge.IsModuleEnabled(Module.UserLog, GuildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeFalse();
     }
 }

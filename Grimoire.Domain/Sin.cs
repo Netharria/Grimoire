@@ -46,12 +46,12 @@ public sealed record NewSin
     private NewSin(SinType type, ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
         Option<ModerationReason> reason)
     {
-        this.Type = type;
-        this.Actor = actor;
-        this.User = user;
-        this.Guild = guild;
-        this.At = at.AddTicks(-(at.UtcTicks % TimeSpan.TicksPerMicrosecond));
-        this.Reason = reason;
+        Type = type;
+        Actor = actor;
+        User = user;
+        Guild = guild;
+        At = at.AddTicks(-(at.UtcTicks % TimeSpan.TicksPerMicrosecond));
+        Reason = reason;
     }
 
     public SinType Type { get; }

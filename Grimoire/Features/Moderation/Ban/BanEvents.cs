@@ -31,7 +31,8 @@ internal sealed class BanEventHandlers(EventRunner runner)
     {
         var guild = args.Guild.GetGuildId();
         var user = args.Member.GetUserId();
-        return runner.Run(BanAdded<GrimoireRuntime>.Handler, guild, () => BanAdded<GrimoireRuntime>.Handle(guild, user));
+        return runner.Run(BanAdded<GrimoireRuntime>.Handler, guild,
+            () => BanAdded<GrimoireRuntime>.Handle(guild, user));
     }
 
     public Task HandleEventAsync(DiscordClient sender, GuildBanRemovedEventArgs args)
@@ -54,7 +55,8 @@ public abstract record BanAttribution
     public sealed record ByCommand(PendingBan Pending) : BanAttribution;
 
     /// <summary>From Discord's client, and the audit log names the moderator (or nobody: System).</summary>
-    public sealed record FromAuditLog(ModerationActor Actor, Option<ModerationReason> Reason) : BanAttribution;
+    public sealed record FromAuditLog(ModerationActor Actor, LanguageExt.Option<ModerationReason> Reason)
+        : BanAttribution;
 
     /// <summary>The audit log couldn't say. The ban itself may still carry its reason.</summary>
     public sealed record Unattributed(Option<ModerationReason> Reason) : BanAttribution;
@@ -80,8 +82,8 @@ public static class BanAdded<RT>
         from claim in BanHandoff<RT>.TakeBan(guild, user)
         from now in Clock<RT>.UtcNow
         from attribution in claim.Match(
-            Some: pending => Eff<RT, BanAttribution>.Pure(new BanAttribution.ByCommand(pending)),
-            None: () => Attribute(guild, user))
+            pending => Eff<RT, BanAttribution>.Pure(new BanAttribution.ByCommand(pending)),
+            () => Attribute(guild, user))
         let newSin = NewSinOf(attribution, guild, user, now)
         from sin in Db<RT>.WriteReturning<SinId>(SinSql.Insert(newSin))
         from _ in WakeCommand(attribution, sin)
@@ -127,14 +129,14 @@ public static class BanAdded<RT>
     private static Eff<RT, BanAttribution> Attribute(GuildId guild, UserId user) =>
         Boundary<RT>.Attempt(Discord<RT>.FindAuditLogEntry(guild, AuditLogAction.Ban, user))
             .Bind(found => found.Match(
-                Succ: entry => entry.Match(
-                    Some: value => ReasonOf(guild, value.Reason).Map(reason => (BanAttribution)
+                entry => entry.Match(
+                    value => ReasonOf(guild, value.Reason).Map(reason => (BanAttribution)
                         new BanAttribution.FromAuditLog(value.Responsible.Match(
                             responsible => (ModerationActor)new ModerationActor.Moderator(
                                 new ModeratorId(responsible.Value)),
                             () => new ModerationActor.System()), reason)),
-                    None: () => Unattributed(guild, user)),
-                Fail: error => AuditLogFailed(guild, error).Bind(_ => Unattributed(guild, user))));
+                    () => Unattributed(guild, user)),
+                error => AuditLogFailed(guild, error).Bind(_ => Unattributed(guild, user))));
 
     private static Eff<RT, Unit> AuditLogFailed(GuildId guild, Error error) =>
         Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
@@ -151,8 +153,8 @@ public static class BanAdded<RT>
     private static Eff<RT, BanAttribution> Unattributed(GuildId guild, UserId user) =>
         Boundary<RT>.Attempt(Discord<RT>.GetBan(guild, user))
             .Bind(found => found.Match(
-                Succ: ban => ReasonOf(guild, ban.Reason),
-                Fail: _ => Eff<RT, Option<ModerationReason>>.Pure(None)))
+                ban => ReasonOf(guild, ban.Reason),
+                _ => Eff<RT, Option<ModerationReason>>.Pure(None)))
             .Map(reason => (BanAttribution)new BanAttribution.Unattributed(reason));
 
     /// <summary>An unusable reason, such as one over 1000 characters, is left out: never a lost ban.</summary>
@@ -184,8 +186,8 @@ public static class BanRemoved<RT>
         from latest in Db<RT>.QueryOptional<SinSql.LatestBanRow>(SinSql.LatestBan(guild, user))
         from _ in Effect.ForSome(latest, row =>
             from unbannedBy in claim.Match(
-                Some: moderator => Eff<RT, Option<ModeratorId>>.Pure(Some(moderator)),
-                None: () => WhoUnbanned(guild, user))
+                moderator => Eff<RT, Option<ModeratorId>>.Pure(Some(moderator)),
+                () => WhoUnbanned(guild, user))
             from now in Clock<RT>.UtcNow
             from posted in GuildLogs<RT>.Post(guild, GuildLogType.Moderation,
                 Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Embed(guild, GuildLogType.Moderation, now,
@@ -197,6 +199,6 @@ public static class BanRemoved<RT>
     private static Eff<RT, Option<ModeratorId>> WhoUnbanned(GuildId guild, UserId user) =>
         Boundary<RT>.Attempt(Discord<RT>.FindAuditLogEntry(guild, AuditLogAction.Unban, user))
             .Map(found => found.Match(
-                Succ: entry => entry.Bind(value => value.Responsible).Map(id => new ModeratorId(id.Value)),
-                Fail: _ => Option<ModeratorId>.None));
+                entry => entry.Bind(value => value.Responsible).Map(id => new ModeratorId(id.Value)),
+                _ => Option<ModeratorId>.None));
 }

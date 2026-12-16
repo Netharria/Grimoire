@@ -19,7 +19,6 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
@@ -40,24 +39,24 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         await this._bot.SetModuleAsync(Module.UserLog, true);
         var settings = this._bot.Services.GetRequiredService<SettingsModule>();
         foreach (var logType in new[] { GuildLogType.UserJoined, GuildLogType.AvatarUpdated })
-            (await settings.SetLogChannelSetting(logType, new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id),
-                new ChannelId(this.Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+            (await settings.SetLogChannelSetting(logType, new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
+                new ChannelId(Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
 
-        await GrimoireTestBot.EventuallyAsync(this.HistoryAsync,
-            history => history.Usernames.Count >= this.Guild.Members.Count);
+        await GrimoireTestBot.EventuallyAsync(HistoryAsync,
+            history => history.Usernames.Count >= Guild.Members.Count);
     }
 
     [Fact]
     public async Task Startup_StoresEveryMembersUsernameNicknameAndAvatar()
     {
-        await this.StartAsync();
+        await StartAsync();
 
-        var memberIds = this.Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
-        var (usernames, nicknames, avatars) = await this.HistoryAsync();
-        usernames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, ignoreOrder: true);
-        usernames.Single(row => row.UserId == new UserId(this.Guild.User1.Id)).Username.Value.ShouldBe("user1");
-        nicknames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, ignoreOrder: true);
-        avatars.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, ignoreOrder: true);
+        var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
+        var (usernames, nicknames, avatars) = await HistoryAsync();
+        usernames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
+        usernames.Single(row => row.UserId == new UserId(Guild.User1.Id)).Username.Value.ShouldBe("user1");
+        nicknames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
+        avatars.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
     }
 
     /// <summary>
@@ -67,22 +66,23 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task WithoutManageServer_StartupStillSyncs_AndJoinsAreLoggedWithNoInvite()
     {
-        var invite = new FakeInvite("once", new FakeGuild().Admin, uses: 0, maxUses: 1);
-        await this.StartAsync(guild =>
+        var invite = new FakeInvite("once", new FakeGuild().Admin, 0, 1);
+        await StartAsync(guild =>
         {
             guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
-                                   | FakeGuild.EmbedLinksPermission | FakeGuild.ViewAuditLogPermission;
+                                                                   | FakeGuild.EmbedLinksPermission |
+                                                                   FakeGuild.ViewAuditLogPermission;
             guild.Invites.Add(invite);
         });
 
-        var memberIds = this.Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
-        (await this.HistoryAsync()).Usernames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, ignoreOrder: true);
+        var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
+        (await HistoryAsync()).Usernames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
 
-        this._bot.MemberLeaves(this.Guild.User1);
-        this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
+        this._bot.MemberLeaves(Guild.User1);
+        this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        Field(await this.WaitForJoinLogAsync(), "Invite Used").ShouldBe("Unknown (I need Manage Server to see invites)");
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{this.Guild.Id}/invites");
+        Field(await WaitForJoinLogAsync(), "Invite Used").ShouldBe("Unknown (I need Manage Server to see invites)");
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{Guild.Id}/invites");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -93,16 +93,19 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AnInviteDeleted_WithoutViewAuditLog_IsReportedToTheGuild_NotRaisedAsAnError()
     {
-        await this.StartAsync(guild => guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
-                                                                | FakeGuild.EmbedLinksPermission | FakeGuild.ManageGuildPermission);
+        await StartAsync(guild => guild.BotPermissions = FakeGuild.ViewChannelPermission |
+                                                         FakeGuild.SendMessagesPermission
+                                                         | FakeGuild.EmbedLinksPermission |
+                                                         FakeGuild.ManageGuildPermission);
         await this._bot.ConfigureModerationAsync();
 
-        this._bot.Gateway.Dispatch("INVITE_DELETE", new JsonObject
-        {
-            ["channel_id"] = FakeUser.Snowflake(this.Guild.General.Id),
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["code"] = "gone"
-        });
+        this._bot.Gateway.Dispatch("INVITE_DELETE",
+            new JsonObject
+            {
+                ["channel_id"] = FakeUser.Snowflake(Guild.General.Id),
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["code"] = "gone"
+            });
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.Contains("audit log",
             StringComparison.OrdinalIgnoreCase) == true);
@@ -114,13 +117,13 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AJoin_WithAnInviteThatHasNoInviter_ShowsItsCreatorAsUnknown()
     {
-        var invite = new FakeInvite("once", inviter: null, uses: 0, maxUses: 1);
-        await this.StartAsync(guild => guild.Invites.Add(invite));
-        this._bot.MemberLeaves(this.Guild.User1);
+        var invite = new FakeInvite("once", null, 0, 1);
+        await StartAsync(guild => guild.Invites.Add(invite));
+        this._bot.MemberLeaves(Guild.User1);
 
-        this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
+        this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        var inviteUsed = Field(await this.WaitForJoinLogAsync(), "Invite Used");
+        var inviteUsed = Field(await WaitForJoinLogAsync(), "Invite Used");
         inviteUsed.ShouldStartWith("https://discord.gg/once ");
         inviteUsed.ShouldEndWith("\n**Created By:** Unknown");
     }
@@ -129,13 +132,13 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task Restarting_DoesNotDuplicateHistory()
     {
-        await this.StartAsync();
-        var before = await this.HistoryAsync();
+        await StartAsync();
+        var before = await HistoryAsync();
         await this._bot.DisposeAsync();
 
-        await this.StartAsync();
+        await StartAsync();
 
-        var after = await this.HistoryAsync();
+        var after = await HistoryAsync();
         (after.Usernames.Count, after.Nicknames.Count, after.Avatars.Count)
             .ShouldBe((before.Usernames.Count, before.Nicknames.Count, before.Avatars.Count));
     }
@@ -143,13 +146,14 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AJoin_ShowsTheInviteThatWasUsed()
     {
-        var invite = new FakeInvite("abc123", new FakeGuild().Moderator, uses: 4);
-        await this.StartAsync(guild => guild.Invites.AddRange([new FakeInvite("other", guild.Admin, uses: 9), invite]));
-        this._bot.MemberLeaves(this.Guild.User1);
+        var invite = new FakeInvite("abc123", new FakeGuild().Moderator, 4);
+        await StartAsync(guild => guild.Invites.AddRange([new FakeInvite("other", guild.Admin, 9), invite]));
+        this._bot.MemberLeaves(Guild.User1);
 
-        this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
+        this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        Field(await this.WaitForJoinLogAsync(), "Invite Used").ShouldBe("https://discord.gg/abc123 (5 uses)\n**Created By:** mod");
+        Field(await WaitForJoinLogAsync(), "Invite Used")
+            .ShouldBe("https://discord.gg/abc123 (5 uses)\n**Created By:** mod");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -157,13 +161,13 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AJoin_WithASingleUseInvite_ShowsIt()
     {
-        var invite = new FakeInvite("once", new FakeGuild().Admin, uses: 0, maxUses: 1);
-        await this.StartAsync(guild => guild.Invites.Add(invite));
-        this._bot.MemberLeaves(this.Guild.User1);
+        var invite = new FakeInvite("once", new FakeGuild().Admin, 0, 1);
+        await StartAsync(guild => guild.Invites.Add(invite));
+        this._bot.MemberLeaves(Guild.User1);
 
-        this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
+        this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        var inviteUsed = Field(await this.WaitForJoinLogAsync(), "Invite Used");
+        var inviteUsed = Field(await WaitForJoinLogAsync(), "Invite Used");
         inviteUsed.ShouldStartWith("https://discord.gg/once ");
         inviteUsed.ShouldEndWith("\n**Created By:** admin");
     }
@@ -171,13 +175,13 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AJoin_WithASingleUseInvite_CountsTheUse()
     {
-        var invite = new FakeInvite("once", new FakeGuild().Admin, uses: 0, maxUses: 1);
-        await this.StartAsync(guild => guild.Invites.Add(invite));
-        this._bot.MemberLeaves(this.Guild.User1);
+        var invite = new FakeInvite("once", new FakeGuild().Admin, 0, 1);
+        await StartAsync(guild => guild.Invites.Add(invite));
+        this._bot.MemberLeaves(Guild.User1);
 
-        this._bot.MemberJoinsWithInvite(this.Guild.User1, invite);
+        this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        Field(await this.WaitForJoinLogAsync(), "Invite Used").ShouldStartWith("https://discord.gg/once (1 uses)");
+        Field(await WaitForJoinLogAsync(), "Invite Used").ShouldStartWith("https://discord.gg/once (1 uses)");
     }
 
     /// <summary>Two joins in a row are each matched to their own invite.</summary>
@@ -186,54 +190,59 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     {
         var first = new FakeInvite("first", new FakeGuild().Moderator);
         var second = new FakeInvite("second", new FakeGuild().Admin);
-        await this.StartAsync(guild => guild.Invites.AddRange([first, second]));
-        this._bot.MemberLeaves(this.Guild.User1);
-        this._bot.MemberLeaves(this.Guild.Higher);
+        await StartAsync(guild => guild.Invites.AddRange([first, second]));
+        this._bot.MemberLeaves(Guild.User1);
+        this._bot.MemberLeaves(Guild.Higher);
         await this._bot.SettleAsync();
 
-        this._bot.MemberJoinsWithInvite(this.Guild.User1, first);
-        Field(await this.WaitForJoinLogAsync(this.Guild.User1), "Invite Used").ShouldStartWith("https://discord.gg/first ");
-        this._bot.MemberJoinsWithInvite(this.Guild.Higher, second);
+        this._bot.MemberJoinsWithInvite(Guild.User1, first);
+        Field(await WaitForJoinLogAsync(Guild.User1), "Invite Used").ShouldStartWith("https://discord.gg/first ");
+        this._bot.MemberJoinsWithInvite(Guild.Higher, second);
 
-        Field(await this.WaitForJoinLogAsync(this.Guild.Higher), "Invite Used").ShouldStartWith("https://discord.gg/second ");
+        Field(await WaitForJoinLogAsync(Guild.Higher), "Invite Used").ShouldStartWith("https://discord.gg/second ");
     }
 
     /// <summary>A rejoining member's next profile event shouldn't read as an avatar change.</summary>
     [Fact]
     public async Task ARejoin_DoesNotCauseAFalseAvatarChange()
     {
-        await this.StartAsync();
-        this._bot.MemberLeaves(this.Guild.User1);
-        this._bot.MemberJoins(this.Guild.User1);
-        await this.WaitForJoinLogAsync();
+        await StartAsync();
+        this._bot.MemberLeaves(Guild.User1);
+        this._bot.MemberJoins(Guild.User1);
+        await WaitForJoinLogAsync();
 
-        this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
+        this._bot.SetRolesByHand(Guild.User1, Guild.KickerRoleId);
 
         (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated")).ShouldBeFalse();
+                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
+                                                               ?.ToString() == "Avatar Updated")).ShouldBeFalse();
     }
 
     /// <summary>A member the bot has never seen gets history rows when they join.</summary>
     [Fact]
     public async Task ANewMember_GetsHistoryWhenTheyJoin()
     {
-        await this.StartAsync();
-        this._bot.MemberLeaves(this.Guild.User1);
+        await StartAsync();
+        this._bot.MemberLeaves(Guild.User1);
         await using (var dbContext = database.CreateDbContext())
-            await dbContext.UsernameHistory.Where(row => row.UserId == new UserId(this.Guild.User1.Id)).ExecuteDeleteAsync(Token);
+            await dbContext.UsernameHistory.Where(row => row.UserId == new UserId(Guild.User1.Id))
+                .ExecuteDeleteAsync(Token);
 
-        this._bot.MemberJoins(this.Guild.User1);
+        this._bot.MemberJoins(Guild.User1);
 
-        (await GrimoireTestBot.EventuallyAsync(async () => (await this.HistoryAsync()).Usernames
-                .Count(row => row.UserId == new UserId(this.Guild.User1.Id)), count => count == 1))
+        (await GrimoireTestBot.EventuallyAsync(async () => (await HistoryAsync()).Usernames
+                .Count(row => row.UserId == new UserId(Guild.User1.Id)), count => count == 1))
             .ShouldBe(1);
     }
 
     private async Task<JsonNode> WaitForJoinLogAsync(FakeUser? user = null)
-        => await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "User Joined"
-                                                            && Field(embed, "Name") == (user ?? this.Guild.User1).Mention);
+        => await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]?["name"]?.GetValue<string>() == "User Joined"
+            && Field(embed, "Name") == (user ?? Guild.User1).Mention);
 
-    private async Task<(List<UsernameHistory> Usernames, List<ServerDisplayNameHistory> Nicknames, List<Avatar> Avatars)> HistoryAsync()
+    private async
+        Task<(List<UsernameHistory> Usernames, List<ServerDisplayNameHistory> Nicknames, List<Avatar> Avatars)>
+        HistoryAsync()
     {
         await using var dbContext = database.CreateDbContext();
         return (await dbContext.UsernameHistory.AsNoTracking().ToListAsync(Token),
@@ -242,5 +251,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     }
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

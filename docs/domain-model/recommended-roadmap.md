@@ -1,6 +1,7 @@
 # Recommended Domain Model Roadmap
 
-> **Historical (April 2026 review).** Kept for the reasoning behind the current model. Where it disagrees with the code, the code and [`docs/README.md`](../README.md)'s current sources win. Moves to `docs/archive/` in migration Phase 5.
+> **Historical (April 2026 review).** Kept for the reasoning behind the current model. Where it disagrees with the code,
+> the code and [`docs/README.md`](../README.md)'s current sources win. Moves to `docs/archive/` in migration Phase 5.
 
 
 Date: 2026-04-18
@@ -27,9 +28,12 @@ This roadmap is not a ranking of code quality alone. It is a combined view of:
 
 The buckets mean:
 
-- **Redesign** — the public model still hides important invariants or leaks persistence shape enough that a deeper redesign is justified.
-- **Harden Incrementally** — the current model is already a reasonable replacement boundary; improve it with value objects, factories, invariant checks, and any safe pre-production schema cleanup instead of another broad rewrite.
-- **Leave Alone for Now** — the current shape is good enough relative to its migration cost and should not be a near-term focus.
+- **Redesign** — the public model still hides important invariants or leaks persistence shape enough that a deeper
+  redesign is justified.
+- **Harden Incrementally** — the current model is already a reasonable replacement boundary; improve it with value
+  objects, factories, invariant checks, and any safe pre-production schema cleanup instead of another broad rewrite.
+- **Leave Alone for Now** — the current shape is good enough relative to its migration cost and should not be a
+  near-term focus.
 
 ---
 
@@ -63,7 +67,8 @@ Role-policy target:
 
 Specific note:
 
-If the command is an embed, the color should not be modeled as mandatory. The better target shape is an explicit choice such as:
+If the command is an embed, the color should not be modeled as mandatory. The better target shape is an explicit choice
+such as:
 
 - `EmbedColorSetting.None`
 - `EmbedColorSetting.Specified(CustomCommandEmbedColor)`
@@ -94,7 +99,9 @@ What to redesign toward:
 
 Migration note:
 
-This is an especially good candidate to fix before first production rollout. It does not need the same caution level as live `Grimoire.Domain` tables, but the redesign should still be staged carefully because settings history and tests already rely on the current append-only behavior.
+This is an especially good candidate to fix before first production rollout. It does not need the same caution level as
+live `Grimoire.Domain` tables, but the redesign should still be staged carefully because settings history and tests
+already rely on the current append-only behavior.
 
 ### `Grimoire.Domain/XpHistory.cs`
 
@@ -136,15 +143,19 @@ What to redesign toward:
 
 Migration note:
 
-This is another area where the end state should improve, but the rollout should preserve old rows throughout the transition.
+This is another area where the end state should improve, but the rollout should preserve old rows throughout the
+transition.
 
 ---
 
 ## Harden Incrementally
 
-These types are already the newer replacement boundary or otherwise close enough to a good model that they should usually be improved without a broad redesign. Because the settings-side rollout has not hit production yet, safe cleanup in this bucket should happen earlier than it otherwise would.
+These types are already the newer replacement boundary or otherwise close enough to a good model that they should
+usually be improved without a broad redesign. Because the settings-side rollout has not hit production yet, safe cleanup
+in this bucket should happen earlier than it otherwise would.
 
 ### `Grimoire.Settings/Domain/ChannelLock.cs`
+
 ### `Grimoire.Settings/Domain/ThreadLock.cs`
 
 Why they belong here:
@@ -162,6 +173,7 @@ Recommended improvements:
 - prefer doing the low-risk schema and migration cleanup before the first production settings rollout
 
 ### `Grimoire.Settings/Domain/MessageLogChannelOverride.cs`
+
 ### `Grimoire.Settings/Domain/SpamFilterOverride.cs`
 
 Why they belong here:
@@ -177,12 +189,14 @@ Recommended improvements:
 - take any schema cleanup now if the obsolete settings-era rows still map cleanly into the revised shape
 
 ### `Grimoire.Settings/Domain/Mute.cs`
+
 ### `Grimoire.Settings/Domain/Reward.cs`
 
 Why they belong here:
 
 - they are active replacement models, but still somewhat thin
-- the likely wins are better value objects and temporal/numeric validation, not necessarily a major structural rewrite first
+- the likely wins are better value objects and temporal/numeric validation, not necessarily a major structural rewrite
+  first
 
 Recommended improvements:
 
@@ -208,7 +222,8 @@ Recommended improvements:
 
 ## Leave Alone for Now
 
-These models look good enough relative to their current risk and migration cost that they should not be near-term priorities.
+These models look good enough relative to their current risk and migration cost that they should not be near-term
+priorities.
 
 ### `Grimoire.Domain/MessageHistory.cs`
 
@@ -232,7 +247,8 @@ Why they belong here by default:
 
 - they already represent progress away from the older obsolete `Grimoire.Domain` settings-era entities
 - reopening all of them at once would risk losing migration focus and architectural clarity
-- the default action should be to preserve the replacement boundary and improve it surgically, while still taking safe pre-production fixes where the migration path is obvious
+- the default action should be to preserve the replacement boundary and improve it surgically, while still taking safe
+  pre-production fixes where the migration path is obvious
 
 This “leave alone” guidance is not permanent. It means “do not make this a top-level redesign project right now.”
 
@@ -261,5 +277,6 @@ If the model has not reached production yet, add a second question:
 
 > "Is there a safe cleanup I should do now before the first production migration makes this shape harder to change?"
 
-If the answer is no because the public model still leaks storage concerns or hides critical invariants, promote it back into the redesign bucket.
+If the answer is no because the public model still leaks storage concerns or hides critical invariants, promote it back
+into the redesign bucket.
 

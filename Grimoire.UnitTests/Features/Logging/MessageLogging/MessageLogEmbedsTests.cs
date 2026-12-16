@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text;
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Shared;
@@ -32,7 +33,7 @@ public sealed class MessageLogEmbedsTests
         Fields(embed).ShouldBe([
             ("Channel", "<#501>"), ("Message Id", "900"), ("Author", "<@40>"), ("**Content**", "bye")
         ]);
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Red);
+        embed.Color.ShouldBe(GrimoireColor.Red);
         embed.Timestamp.ShouldBe(At);
     }
 
@@ -54,7 +55,8 @@ public sealed class MessageLogEmbedsTests
 
     [Fact]
     public void ADeleteWithoutText_HasNoContentField() =>
-        Fields(MessageLogEmbeds.Deleted(Stored(""), _deleted, new Deleter.Unknown(), BotId, At)).Map(field => field.Name)
+        Fields(MessageLogEmbeds.Deleted(Stored(""), _deleted, new Deleter.Unknown(), BotId, At))
+            .Map(field => field.Name)
             .ShouldNotContain("**Content**");
 
     [Fact]
@@ -87,13 +89,14 @@ public sealed class MessageLogEmbedsTests
     [Fact]
     public void AnEdit_ShowsBeforeAndAfterInOneEmbed()
     {
-        var embed = MessageLogEmbeds.Edited(Stored("before"), _edit, Text("before"), Text("after")).ShouldHaveSingleItem();
+        var embed = MessageLogEmbeds.Edited(Stored("before"), _edit, Text("before"), Text("after"))
+            .ShouldHaveSingleItem();
 
         embed.Author!.Name.ShouldBe("Message edited in #general");
         embed.Description.ShouldBe("**[Jump Url](https://discord.com/channels/10/501/900)**");
         Fields(embed).ShouldContain(("Before", "before"));
         Fields(embed).ShouldContain(("After", "after"));
-        embed.Color.ShouldBe((DiscordColor?)GrimoireColor.Yellow);
+        embed.Color.ShouldBe(GrimoireColor.Yellow);
     }
 
     [Fact]
@@ -117,9 +120,11 @@ public sealed class MessageLogEmbedsTests
     [Fact]
     public void TheBulkEmbed_CountsEveryDelete_AndShowsTheReason()
     {
-        var bulk = new BulkDeletedMessages(Guild, Channel, [new MessageId(1), new MessageId(2), new MessageId(3)], BotId);
+        var bulk = new BulkDeletedMessages(Guild, Channel, [new MessageId(1), new MessageId(2), new MessageId(3)],
+            BotId);
 
-        var embed = MessageLogEmbeds.BulkDeleted(bulk, 2, new Deleter.Moderator(BotId, "ModName purged these messages."),
+        var embed = MessageLogEmbeds.BulkDeleted(bulk, 2,
+            new Deleter.Moderator(BotId, "ModName purged these messages."),
             BotId, At);
 
         embed.Title.ShouldBe("Bulk message delete");
@@ -143,7 +148,9 @@ public sealed class BulkDumpTests
 {
     [Fact]
     public void EachMessage_IsNamed_ThenShownExactlyInACodeBlock() =>
-        BulkDump.Markdown([Stored("# not a heading\n```code```", username: "mo_d", attachments: ["https://cdn.test/a.png"])])
+        BulkDump.Markdown([
+                Stored("# not a heading\n```code```", username: "mo_d", attachments: ["https://cdn.test/a.png"])
+            ])
             .ShouldBe("# Bulk message delete\n\n1 message\n\n"
                       + "**mo\\_d** (`40`) · message `900`\n\n````\n# not a heading\n```code```\n````\n"
                       + "\nAttachments:\n\n- <https://cdn.test/a.png>\n\n");
@@ -168,7 +175,8 @@ public sealed class BulkDumpTests
 
     [Fact]
     public void OneEdit_IsOneTime() =>
-        BulkDump.Markdown([Stored("first", [Edited(1, "last")])]).ShouldContain("<summary>Edited 1 time: earlier versions</summary>");
+        BulkDump.Markdown([Stored("first", [Edited(1, "last")])])
+            .ShouldContain("<summary>Edited 1 time: earlier versions</summary>");
 
     [Fact]
     public void EachAttachment_IsOneLine() =>
@@ -181,7 +189,7 @@ public sealed class BulkDumpTests
         Seq<StoredMessage> messages = [Stored("first", [Edited(1, "last")])];
         var full = BulkDump.Markdown(messages);
 
-        var exact = BulkDump.Markdown(messages, System.Text.Encoding.UTF8.GetByteCount(full));
+        var exact = BulkDump.Markdown(messages, Encoding.UTF8.GetByteCount(full));
 
         exact.ShouldBe(full);
         exact.ShouldNotContain("left out");
@@ -190,12 +198,13 @@ public sealed class BulkDumpTests
     [Fact]
     public void TheLongestHistory_ByItsWholeLength_IsLeftOutFirst()
     {
-        var manyEdits = Stored(new string('m', 2000), [Edited(1, new string('n', 2000)), Edited(2, "now")], id: new MessageId(1));
+        var manyEdits = Stored(new string('m', 2000), [Edited(1, new string('n', 2000)), Edited(2, "now")],
+            id: new MessageId(1));
         var oneLongEdit = Stored("kept-earlier-" + new string('o', 3000), [Edited(1, "then")], id: new MessageId(2));
         Seq<StoredMessage> messages = [manyEdits, oneLongEdit];
         var full = BulkDump.Markdown(messages);
 
-        var trimmed = BulkDump.Markdown(messages, System.Text.Encoding.UTF8.GetByteCount(full) - 3500);
+        var trimmed = BulkDump.Markdown(messages, Encoding.UTF8.GetByteCount(full) - 3500);
 
         trimmed.ShouldContain("kept-earlier-");
         trimmed.ShouldNotContain(new string('m', 2000));

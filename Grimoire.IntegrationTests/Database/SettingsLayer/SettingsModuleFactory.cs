@@ -74,14 +74,15 @@ internal static class SettingsModuleFactory
 
         public Schedule ReadRetry => live.ReadRetry;
 
-        public IO<Seq<A>> Query<A>(Sql sql) => this.Guard(() => live.Query<A>(sql));
-        public IO<Option<A>> QueryOptional<A>(Sql sql) => this.Guard(() => live.QueryOptional<A>(sql));
-        public IO<A> QuerySingle<A>(Sql sql) => this.Guard(() => live.QuerySingle<A>(sql));
-        public IO<int> Execute(Sql sql) => this.Guard(() => live.Execute(sql));
-        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => this.Guard(() => live.Fold(sql, seed, step));
+        public IO<Seq<A>> Query<A>(Sql sql) => Guard(() => live.Query<A>(sql));
+        public IO<Option<A>> QueryOptional<A>(Sql sql) => Guard(() => live.QueryOptional<A>(sql));
+        public IO<A> QuerySingle<A>(Sql sql) => Guard(() => live.QuerySingle<A>(sql));
+        public IO<int> Execute(Sql sql) => Guard(() => live.Execute(sql));
+        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => Guard(() => live.Fold(sql, seed, step));
 
         public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull => this.Guard(() => live.Transaction(body, isolation));
+            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
+            Guard(() => live.Transaction(body, isolation));
 
         private IO<A> Guard<A>(Func<IO<A>> call) =>
             IO.lift(() => isDown?.Invoke() == true).Bind(down => down ? IO.fail<A>(_down) : call());

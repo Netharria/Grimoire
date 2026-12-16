@@ -16,7 +16,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Grimoire.Settings.Domain.Mute;
+using Mute = Settings.Domain.Mute;
 
 /// <summary>What happened when a mute's role was to be given. Never a failure.</summary>
 public abstract record MuteApplication
@@ -79,6 +79,14 @@ public abstract record MuteWork
     {
     }
 
+    [Pure]
+    public static MuteWork Decide(Mute mute, DateTimeOffset now) => mute.State switch
+    {
+        ItemState.Pending or ItemState.Active when mute.EndTime <= now => new Lift(mute),
+        ItemState.Pending => new Apply(mute),
+        _ => new Nothing()
+    };
+
     /// <summary>Pending, its end still ahead: give the role.</summary>
     public sealed record Apply(Mute Mute) : MuteWork;
 
@@ -87,14 +95,6 @@ public abstract record MuteWork
 
     /// <summary>Not due: the query shouldn't have returned it.</summary>
     public sealed record Nothing : MuteWork;
-
-    [Pure]
-    public static MuteWork Decide(Mute mute, DateTimeOffset now) => mute.State switch
-    {
-        ItemState.Pending or ItemState.Active when mute.EndTime <= now => new Lift(mute),
-        ItemState.Pending => new Apply(mute),
-        _ => new Nothing()
-    };
 }
 
 /// <summary>Which role a mute gives or takes, and whether the bot can. Pure.</summary>
@@ -154,12 +154,12 @@ public static class MuteActions<RT>
     public static Eff<RT, MuteRecording> RecordUnlessMuted(NewSin sin, MuteOrder order) =>
         Boundary<RT>.Attempt(Db<RT>.Transaction(MuteSql.RecordUnlessInForce(sin, order)))
             .Bind(result => result.Match(
-                Succ: Eff<RT, MuteRecording>.Pure,
-                Fail: error => error == MuteSql.InForceMeanwhile
+                Eff<RT, MuteRecording>.Pure,
+                error => error == MuteSql.InForceMeanwhile
                     ? Db<RT>.Query<MuteSql.MuteRecord>(MuteSql.InForce(order.Guild, order.User))
                         .Bind(rows => rows.Head.Match(
-                            Some: row => Eff<RT, MuteRecording>.Pure(new MuteRecording.AlreadyMuted(row.ToMute())),
-                            None: () => Eff<RT, MuteRecording>.Fail(error)))
+                            row => Eff<RT, MuteRecording>.Pure(new MuteRecording.AlreadyMuted(row.ToMute())),
+                            () => Eff<RT, MuteRecording>.Fail(error)))
                     : Eff<RT, MuteRecording>.Fail(error)));
 
     /// <summary>
@@ -187,8 +187,8 @@ public static class MuteActions<RT>
                 Some: present =>
                     from role in ResolveRole(mute.GuildId, Optional(mute.MuteRoleId), configured)
                     from given in role.Match(
-                        Some: found => Give(mute, present, found, auditReason),
-                        None: () => Eff<RT, MuteApplication>.Pure(new MuteApplication.Queued(
+                        found => Give(mute, present, found, auditReason),
+                        () => Eff<RT, MuteApplication>.Pure(new MuteApplication.Queued(
                             new NotFound("The mute role no longer exists."), ItemFailure.RoleGone)))
                     select given)
             select application);
@@ -241,8 +241,8 @@ public static class MuteActions<RT>
     private static Eff<RT, bool> Activate(Mute mute, DateTimeOffset at) =>
         Boundary<RT>.Attempt(Db<RT>.Execute(MuteSql.Activate(mute.SinId, at)))
             .Bind(result => result.Match(
-                Succ: _ => Eff<RT, bool>.Pure(true),
-                Fail: error => Rethrow<bool>(error).Bind(_ =>
+                _ => Eff<RT, bool>.Pure(true),
+                error => Rethrow<bool>(error).Bind(_ =>
                     Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                             "Gave the mute role to user {UserId} in guild {GuildId}, but could not mark mute {SinId} "
                             + "Active: {Reason}", mute.UserId.Value, mute.GuildId.Value, mute.SinId.Value,

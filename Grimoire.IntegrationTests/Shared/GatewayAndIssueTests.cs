@@ -23,7 +23,6 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
     private GrimoireTestBot _bot = null!;
 
@@ -51,19 +50,20 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task AnIssue_PostsOncePerDay_AndCountsRepeats()
     {
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
 
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
 
-        var first = await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
+        var first = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
         first["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
         first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n{GuildIssueReporter.FixLine(issue)}");
-        (await this.ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
+        (await ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
-        await this.Reporter.ReportAsync(issue, cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith(
             "\nThis happened 2 more time(s) since it was last shown.", StringComparison.Ordinal) == true);
@@ -80,13 +80,18 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task DifferentIssues_AreThrottledSeparately()
     {
-        var guildId = new GuildId(this.Guild.Id);
+        var guildId = new GuildId(Guild.Id);
 
-        await this.Reporter.ReportAsync(GuildIssueCatalog.CannotReadAuditLog(guildId), cancellationToken: TestContext.Current.CancellationToken);
-        await this.Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId), cancellationToken: TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(GuildIssueCatalog.CannotReadAuditLog(guildId),
+            TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId), TestContext.Current.CancellationToken);
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("I cannot read the audit log", StringComparison.Ordinal) == true);
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("The configured mute role no longer exists", StringComparison.Ordinal) == true);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()?.StartsWith("I cannot read the audit log", StringComparison.Ordinal) ==
+            true);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+                ?.StartsWith("The configured mute role no longer exists", StringComparison.Ordinal) == true);
     }
 
     /// <summary>When Discord asks for a reconnect, the bot resumes its session and keeps handling commands.</summary>
@@ -95,23 +100,26 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     {
         this._bot.Gateway.RequestReconnect();
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Gateway.SentByBot.Count(sent => sent["op"]?.GetValue<int>() == 6)),
+        (await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(this._bot.Gateway.SentByBot.Count(sent => sent["op"]?.GetValue<int>() == 6)),
             resumes => resumes > 0)).ShouldBe(1);
-        (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).ShouldNotBeNull();
+        (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).ShouldNotBeNull();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>A resume after known downtime is recorded as a warning.</summary>
-    [Fact(Skip = "Fails: DSharpPlus 5.0.0-nightly-02611's resume loop consumes the RESUMED payload without forwarding " +
-                 "it, so SessionResumed never fires after a resume. KI-48")]
+    [Fact(Skip =
+        "Fails: DSharpPlus 5.0.0-nightly-02611's resume loop consumes the RESUMED payload without forwarding " +
+        "it, so SessionResumed never fires after a resume. KI-48")]
     public async Task AResumeAfterDowntime_IsRecordedAsAWarning()
     {
-        this.Health.MarkDisconnected();
+        Health.MarkDisconnected();
         this._clock.Advance(TimeSpan.FromSeconds(40));
 
         this._bot.Gateway.RequestReconnect();
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.Health.DisconnectedFor()), downtime => downtime is null)).ShouldBeNull();
+        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Health.DisconnectedFor()),
+            downtime => downtime is null)).ShouldBeNull();
         await this._bot.RunBackgroundTickAsync<WarningFlushService>();
         await using var dbContext = database.CreateDbContext();
         var occurrence = await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken);
@@ -123,15 +131,15 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task TheWatchdog_AlertsAfterTwoMinutesDown()
     {
-        this.Health.MarkDisconnected();
+        Health.MarkDisconnected();
         this._clock.Advance(TimeSpan.FromMinutes(1));
         await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
-        (await this._bot.SentAfterSettlingAsync(this.IsUrgentPost)).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(IsUrgentPost)).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromMinutes(2));
         await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
 
-        (await this._bot.Rest.WaitForRequestAsync(this.IsUrgentPost)).Json!["content"]!.GetValue<string>()
+        (await this._bot.Rest.WaitForRequestAsync(IsUrgentPost)).Json!["content"]!.GetValue<string>()
             .ShouldBe("**[URGENT]** GatewayDisconnected\nDiscord gateway has been disconnected for 3 minutes.");
     }
 
@@ -144,18 +152,20 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
 
         this._bot.Gateway.CloseFromServer(4000);
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this.Health.DisconnectedFor()), downtime => downtime is not null))
+        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Health.DisconnectedFor()),
+                downtime => downtime is not null))
             .ShouldNotBeNull();
     }
 
     private bool IsUrgentPost(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.General.Id}/messages"
+        => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
                                              && request.Body?.Contains("[URGENT]", StringComparison.Ordinal) == true;
 
     private async Task<int> ModLogPostsAfterSettlingAsync(string text)
     {
         await this._bot.SettleAsync();
         return this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
-                                                        && request.Body?.Contains(text, StringComparison.Ordinal) == true);
+                                                        && request.Body?.Contains(text, StringComparison.Ordinal) ==
+                                                        true);
     }
 }

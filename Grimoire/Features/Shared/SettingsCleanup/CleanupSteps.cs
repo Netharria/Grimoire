@@ -35,7 +35,7 @@ public static class Cleanup<RT>
         Settings<RT>.Read<T>(guild).Bind(current => without(current).Removed.IsEmpty
             ? Nothing
             : Settings<RT>.Update<T, Seq<RemovedSetting>>(guild, bot, document => Fin.Succ(without(document)))
-                .Map(write => write.Match(saved: removed => removed, unchanged: () => Seq<RemovedSetting>())));
+                .Map(write => write.Match(removed => removed, () => Seq<RemovedSetting>())));
 
     /// <summary>The cleanup of a module's document while the module is on; nothing, without a read, while it's off.</summary>
     public static Eff<RT, Seq<RemovedSetting>> WhenOn(ModuleStates modules, Module module,
@@ -79,8 +79,8 @@ public static class Cleanup<RT>
         if (named.IsEmpty)
             return Nothing;
         var clean = Clean<T>(guild, bot, document => Cleanup.Without(document, named,
-            withoutChannel ?? Unchanged<T, ChannelId>, withoutRole ?? Unchanged<T, RoleId>));
-        return module.Match(Some: on => WhenOn(modules, on, clean), None: () => clean);
+            withoutChannel ?? Unchanged, withoutRole ?? Unchanged));
+        return module.Match(on => WhenOn(modules, on, clean), () => clean);
     }
 
     private static (T Document, Seq<RemovedSetting> Removed) Unchanged<T, TId>(T document, TId _) => (document, []);
@@ -90,7 +90,8 @@ public static class Cleanup<RT>
         cleanups.Fold(Nothing, (done, next) => done.Bind(removed => next.Map(more => removed + more)));
 
     /// <summary>
-    ///     A guild issue when something must be set again; otherwise a plain line to the moderation log. Nothing when nothing was removed.
+    ///     A guild issue when something must be set again; otherwise a plain line to the moderation log. Nothing when nothing
+    ///     was removed.
     /// </summary>
     public static Eff<RT, Unit> Tell(GuildId guild, Seq<RemovedSetting> removed, Func<GuildIssue> issue,
         Func<string> line) =>

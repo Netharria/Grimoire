@@ -30,7 +30,8 @@ public static class SettingsModel
             .NameTablesAfterEntitySetsOf(typeof(SettingsDbContext));
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes().Cast<IConventionEntityType>().ToList())
-            if (entityType.ClrType.Assembly == typeof(SettingsDbContext).Assembly && entityType.GetTableName() is not null)
+            if (entityType.ClrType.Assembly == typeof(SettingsDbContext).Assembly &&
+                entityType.GetTableName() is not null)
                 entityType.Builder.ToSchema(Schema);
 
         modelBuilder.FixConstraintNames(type => type.Assembly == typeof(SettingsDbContext).Assembly);

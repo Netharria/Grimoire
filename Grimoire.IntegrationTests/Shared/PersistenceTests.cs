@@ -21,7 +21,6 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.SharedSettings)]
 public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
@@ -30,7 +29,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.StartAsync();
+        await StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -45,50 +44,55 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task ChangingTheXpAmount_AppliesToTheNextMessage()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        (await this.WaitForXpAsync(this.Guild.User1)).ShouldBe(5);
+        this._bot.SendMessage(Guild.User1, Guild.General, "first");
+        (await WaitForXpAsync(Guild.User1)).ShouldBe(5);
 
-        await this.AdminAsync("level_settings", SlashOption.Subcommand("set", SlashOption.Enum("setting", LevelOption.Amount), SlashOption.Integer("value", 12)));
-        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
+        await AdminAsync("level_settings",
+            SlashOption.Subcommand("set", SlashOption.Enum("setting", LevelOption.Amount),
+                SlashOption.Integer("value", 12)));
+        this._bot.SendMessage(Guild.Moderator, Guild.General, "second");
 
-        (await this.WaitForXpAsync(this.Guild.Moderator)).ShouldBe(12);
+        (await WaitForXpAsync(Guild.Moderator)).ShouldBe(12);
     }
 
     [Fact]
     public async Task AddingAReward_ShowsInTheNextLevelCheck()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        Field(await this.LevelEmbedAsync(), "Next Reward").ShouldBe("None");
+        Field(await LevelEmbedAsync(), "Next Reward").ShouldBe("None");
 
-        await this.AdminAsync("rewards", SlashOption.Subcommand("add", SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 4)));
+        await AdminAsync("rewards",
+            SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 4)));
 
-        Field(await this.LevelEmbedAsync(), "Next Reward").ShouldStartWith($"<@&{this.Guild.KickerRoleId}>");
+        Field(await LevelEmbedAsync(), "Next Reward").ShouldStartWith($"<@&{Guild.KickerRoleId}>");
     }
 
     [Fact]
     public async Task IgnoringAMember_AppliesToTheirNextMessage()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
-        (await this.WaitForXpAsync(this.Guild.User1)).ShouldBe(5);
+        this._bot.SendMessage(Guild.User1, Guild.General, "first");
+        (await WaitForXpAsync(Guild.User1)).ShouldBe(5);
 
-        await this.AdminAsync("ignore", SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.Moderator)));
-        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "ignored");
+        await AdminAsync("ignore",
+            SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.Moderator)));
+        this._bot.SendMessage(Guild.Moderator, Guild.General, "ignored");
 
-        (await this._bot.AfterSettlingAsync(() => this.XpAsync(this.Guild.Moderator))).ShouldBe(0);
+        (await this._bot.AfterSettlingAsync(() => XpAsync(Guild.Moderator))).ShouldBe(0);
     }
 
     [Fact]
     public async Task ANeverOverride_AppliesToTheNextMessage()
     {
         await this._bot.ConfigureMessageLogAsync();
-        (await this.WaitForSavedAsync(this._bot.SendMessage(this.Guild.User1, this.Guild.General, "logged"))).ShouldBeTrue();
+        (await WaitForSavedAsync(this._bot.SendMessage(Guild.User1, Guild.General, "logged"))).ShouldBeTrue();
 
-        await this.AdminAsync("log", SlashOption.Group("message", SlashOption.Subcommand("override",
-            SlashOption.Enum("option", OverrideSetting.Never), SlashOption.Channel("channel", this.Guild.General))));
+        await AdminAsync("log", SlashOption.Group("message", SlashOption.Subcommand("override",
+            SlashOption.Enum("option", OverrideSetting.Never), SlashOption.Channel("channel", Guild.General))));
 
-        var hidden = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden");
-        (await this._bot.AfterSettlingAsync(() => this.SavedAsync(hidden))).ShouldBeFalse();
+        var hidden = this._bot.SendMessage(Guild.User1, Guild.General, "hidden");
+        (await this._bot.AfterSettlingAsync(() => SavedAsync(hidden))).ShouldBeFalse();
     }
 
     /// <summary>Settings made through commands are still there after the bot restarts on the same database.</summary>
@@ -96,38 +100,45 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task Settings_SurviveARestart()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        await this.AdminAsync("level_settings", SlashOption.Subcommand("set", SlashOption.Enum("setting", LevelOption.Base), SlashOption.Integer("value", 30)));
-        await this.AdminAsync("level_settings", SlashOption.Subcommand("log_set", SlashOption.Enum("option", ChannelOption.SelectChannel),
-            SlashOption.Channel("channel", this.Guild.General)));
-        await this.AdminAsync("rewards", SlashOption.Subcommand("add", SlashOption.Role("role", this.Guild.KickerRoleId), SlashOption.Integer("level", 4)));
-        var before = (await this.AdminAsync("level_settings", SlashOption.Subcommand("view"))).Description;
+        await AdminAsync("level_settings",
+            SlashOption.Subcommand("set", SlashOption.Enum("setting", LevelOption.Base),
+                SlashOption.Integer("value", 30)));
+        await AdminAsync("level_settings", SlashOption.Subcommand("log_set",
+            SlashOption.Enum("option", ChannelOption.SelectChannel),
+            SlashOption.Channel("channel", Guild.General)));
+        await AdminAsync("rewards",
+            SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 4)));
+        var before = (await AdminAsync("level_settings", SlashOption.Subcommand("view"))).Description;
 
         await this._bot.DisposeAsync();
-        await this.StartAsync();
+        await StartAsync();
 
-        (await this.AdminAsync("level_settings", SlashOption.Subcommand("view"))).Description.ShouldBe(before);
-        before.ShouldNotBeNull().ShouldContain($"**Log-Channel:** {this.Guild.General.Mention}");
-        (await this.AdminAsync("rewards", SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
-            .ShouldContain($"Level:4 Role:<@&{this.Guild.KickerRoleId}>");
+        (await AdminAsync("level_settings", SlashOption.Subcommand("view"))).Description.ShouldBe(before);
+        before.ShouldNotBeNull().ShouldContain($"**Log-Channel:** {Guild.General.Mention}");
+        (await AdminAsync("rewards", SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
+            .ShouldContain($"Level:4 Role:<@&{Guild.KickerRoleId}>");
     }
 
     private Task<FakeReply> AdminAsync(string command, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync(command, this.Guild.Admin, options);
+        => this._bot.RunSlashCommandAndWaitAsync(command, Guild.Admin, options);
 
-    private async Task<JsonNode> LevelEmbedAsync() => (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).Embed!;
+    private async Task<JsonNode> LevelEmbedAsync() =>
+        (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
     private Task<long> WaitForXpAsync(FakeUser user)
-        => GrimoireTestBot.EventuallyAsync(() => this.XpAsync(user), xp => xp > 0);
+        => GrimoireTestBot.EventuallyAsync(() => XpAsync(user), xp => xp > 0);
 
     private async Task<long> XpAsync(FakeUser user)
     {
         await using var dbContext = database.CreateDbContext();
-        return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id)).ToListAsync(Token))
+        return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id))
+                .ToListAsync(Token))
             .Sum(xp => xp.Xp.Value);
     }
 
     private Task<bool> WaitForSavedAsync(ulong messageId)
-        => GrimoireTestBot.EventuallyAsync(() => this.SavedAsync(messageId), saved => saved);
+        => GrimoireTestBot.EventuallyAsync(() => SavedAsync(messageId), saved => saved);
 
     private async Task<bool> SavedAsync(ulong messageId)
     {
@@ -136,5 +147,6 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 }

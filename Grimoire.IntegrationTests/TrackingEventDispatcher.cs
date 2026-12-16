@@ -30,15 +30,16 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
     /// <summary>The gateway event name of a settle marker. Its data is <c>{ "id": n }</c>.</summary>
     public const string MarkerEvent = "GRIMOIRE_TEST_SETTLE";
 
-    private readonly IServiceProvider _services;
-    private readonly EventHandlerCollection _handlers;
     private readonly IClientErrorHandler _errorHandler;
-    private readonly DefaultEventDispatcher _waiters;
-    private readonly ConcurrentDictionary<long, Task> _running = new();
+    private readonly EventHandlerCollection _handlers;
     private readonly ConcurrentDictionary<long, TaskCompletionSource> _markers = new();
+    private readonly ConcurrentDictionary<long, Task> _running = new();
+
+    private readonly IServiceProvider _services;
+    private readonly DefaultEventDispatcher _waiters;
     private long _dispatchCount;
-    private long _markerCount;
     private bool _disposed;
+    private long _markerCount;
 
     public TrackingEventDispatcher(IServiceProvider services, IOptions<EventHandlerCollection> handlers,
         IClientErrorHandler errorHandler, ILogger<IEventDispatcher> logger, IMemoryCache cache)
@@ -53,15 +54,12 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
     /// <summary>The handler runs dispatched so far that haven't finished.</summary>
     public Task[] Running => [.. this._running.Values];
 
-    /// <summary>
-    ///     A new marker id and the task that completes when the marker with that id is dispatched.
-    /// </summary>
-    public (long Id, Task Dispatched) NewMarker()
+    public void Dispose()
     {
-        var id = Interlocked.Increment(ref this._markerCount);
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        this._markers[id] = dispatched;
-        return (id, dispatched.Task);
+        if (this._disposed)
+            return;
+        this._disposed = true;
+        this._waiters.Dispose();
     }
 
     public ValueTask DispatchAsync<T>(DiscordClient client, T eventArgs) where T : DiscordEventArgs
@@ -96,13 +94,32 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
         var run = Interlocked.Increment(ref this._dispatchCount);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         this._running[run] = finished.Task;
-        _ = this.RunAsync(client, eventArgs, handlers, scope).ContinueWith(_ =>
+        _ = RunAsync(client, eventArgs, handlers, scope).ContinueWith(_ =>
         {
-            this._running.TryRemove(run, out Task? _);
+            this._running.TryRemove(run, out var _);
             finished.TrySetResult();
         }, TaskScheduler.Default);
 
         return ValueTask.CompletedTask;
+    }
+
+    public EventWaiter<T> CreateEventWaiter<T>(Func<T, bool> condition, TimeSpan timeout)
+        where T : DiscordEventArgs
+        => this._waiters.CreateEventWaiter(condition, timeout);
+
+    public EventCollector<T> CreateEventCollector<T>(Func<T, bool> condition, TimeSpan timeout)
+        where T : DiscordEventArgs
+        => this._waiters.CreateEventCollector(condition, timeout);
+
+    /// <summary>
+    ///     A new marker id and the task that completes when the marker with that id is dispatched.
+    /// </summary>
+    public (long Id, Task Dispatched) NewMarker()
+    {
+        var id = Interlocked.Increment(ref this._markerCount);
+        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._markers[id] = dispatched;
+        return (id, dispatched.Task);
     }
 
     private async Task RunAsync<T>(DiscordClient client, T eventArgs, IReadOnlyList<object> handlers,
@@ -128,21 +145,5 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
         {
             scope.Dispose();
         }
-    }
-
-    public EventWaiter<T> CreateEventWaiter<T>(Func<T, bool> condition, TimeSpan timeout)
-        where T : DiscordEventArgs
-        => this._waiters.CreateEventWaiter(condition, timeout);
-
-    public EventCollector<T> CreateEventCollector<T>(Func<T, bool> condition, TimeSpan timeout)
-        where T : DiscordEventArgs
-        => this._waiters.CreateEventCollector(condition, timeout);
-
-    public void Dispose()
-    {
-        if (this._disposed)
-            return;
-        this._disposed = true;
-        this._waiters.Dispose();
     }
 }

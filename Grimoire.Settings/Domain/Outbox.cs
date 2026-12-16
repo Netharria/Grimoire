@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.Contracts;
+
 namespace Grimoire.Settings.Domain;
 
 /// <summary>
@@ -46,7 +48,7 @@ public static class ItemFailures
     ///     The stored failure for an error that uses up a try. None for an outage, which doesn't. A 404 is the
     ///     target gone (a member who left, a deleted channel); a 403 a refusal; anything else a defect.
     /// </summary>
-    [System.Diagnostics.Contracts.Pure]
+    [Pure]
     public static Option<ItemFailure> Of(Error error) => error switch
     {
         Unavailable => None,
@@ -75,7 +77,7 @@ public static class OutboxSchedule
     ///     After the <paramref name="failures" />-th failed lift (counting this one): 1, 4 and 10 minutes later, then
     ///     None, which means give up.
     /// </summary>
-    [System.Diagnostics.Contracts.Pure]
+    [Pure]
     public static Option<DateTimeOffset> NextLift(int failures, DateTimeOffset now)
         => failures >= 1 && failures <= _delays.Length ? Some(now + _delays[failures - 1]) : None;
 
@@ -83,7 +85,7 @@ public static class OutboxSchedule
     ///     After the <paramref name="failures" />-th failed apply: 1, 4 and 10 minutes, then every hour. Never past the
     ///     end, where the mute expires instead.
     /// </summary>
-    [System.Diagnostics.Contracts.Pure]
+    [Pure]
     public static DateTimeOffset NextApply(int failures, DateTimeOffset now, DateTimeOffset end)
     {
         var next = now + (failures >= 1 && failures <= _delays.Length ? _delays[failures - 1] : ParkFor);
@@ -91,7 +93,7 @@ public static class OutboxSchedule
     }
 
     /// <summary>An absent member's Pending mute: look again in an hour, or at the end if that's sooner.</summary>
-    [System.Diagnostics.Contracts.Pure]
+    [Pure]
     public static DateTimeOffset Parked(DateTimeOffset now, DateTimeOffset end)
         => now + ParkFor < end ? now + ParkFor : end;
 }

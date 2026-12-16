@@ -21,11 +21,11 @@ public sealed partial class FakeDiscordRest
     private const int ChannelMessageCallback = 4;
     private const int DeferredChannelMessageCallback = 5;
     private const int UpdateMessageCallback = 7;
-
-    private readonly Dictionary<ulong, JsonObject> _webhookMessages = [];
-    private readonly Dictionary<string, ulong> _originalOfToken = [];
     private readonly Dictionary<string, ulong> _channelOfToken = [];
     private readonly Dictionary<string, JsonNode?> _deferredFlagsOfToken = [];
+    private readonly Dictionary<string, ulong> _originalOfToken = [];
+
+    private readonly Dictionary<ulong, JsonObject> _webhookMessages = [];
 
     /// <summary>The channel an interaction was sent from, so its responses are posted there.</summary>
     public void RememberInteractionChannel(string token, ulong channelId)
@@ -51,7 +51,8 @@ public sealed partial class FakeDiscordRest
     public JsonObject? OriginalResponseOf(string token)
     {
         lock (this._lock)
-            return this._originalOfToken.TryGetValue(token, out var id) && this._webhookMessages.TryGetValue(id, out var message)
+            return this._originalOfToken.TryGetValue(token, out var id) &&
+                   this._webhookMessages.TryGetValue(id, out var message)
                 ? (JsonObject)message.DeepClone()
                 : null;
     }
@@ -60,7 +61,9 @@ public sealed partial class FakeDiscordRest
     public JsonObject? WebhookMessage(ulong messageId)
     {
         lock (this._lock)
-            return this._webhookMessages.TryGetValue(messageId, out var message) ? (JsonObject)message.DeepClone() : null;
+            return this._webhookMessages.TryGetValue(messageId, out var message)
+                ? (JsonObject)message.DeepClone()
+                : null;
     }
 
     private HttpResponseMessage InteractionCallbackResponse(RecordedRequest request)
@@ -70,15 +73,13 @@ public sealed partial class FakeDiscordRest
         var type = callback?["type"]?.GetValue<int>();
         var data = callback?["data"] as JsonObject;
         lock (this._lock)
-        {
             if (type == DeferredChannelMessageCallback)
                 this._deferredFlagsOfToken[token] = data?["flags"]?.DeepClone();
             else if (type == ChannelMessageCallback)
-                this._originalOfToken[token] = this.StoreWebhookMessage(token, data);
+                this._originalOfToken[token] = StoreWebhookMessage(token, data);
             else if (type == UpdateMessageCallback && this._originalOfToken.TryGetValue(token, out var id)
                                                    && this._webhookMessages.TryGetValue(id, out var message))
                 ApplyEdit(message, data);
-        }
 
         return new HttpResponseMessage(HttpStatusCode.NoContent);
     }
@@ -99,7 +100,7 @@ public sealed partial class FakeDiscordRest
             {
                 if (stored is null && which == "@original")
                 {
-                    this._originalOfToken[token] = this.StoreWebhookMessage(token, request.Json as JsonObject);
+                    this._originalOfToken[token] = StoreWebhookMessage(token, request.Json as JsonObject);
                     return Json(this._webhookMessages[this._originalOfToken[token]].DeepClone());
                 }
 
@@ -126,14 +127,14 @@ public sealed partial class FakeDiscordRest
     {
         var token = FollowupMessage().Match(request.Path).Value.Split('/')[2];
         lock (this._lock)
-            return Json(this._webhookMessages[this.StoreWebhookMessage(token, request.Json as JsonObject)].DeepClone());
+            return Json(this._webhookMessages[StoreWebhookMessage(token, request.Json as JsonObject)].DeepClone());
     }
 
     /// <summary>Call under <c>_lock</c>.</summary>
     private ulong StoreWebhookMessage(string token, JsonObject? body)
     {
-        var channelId = this._channelOfToken.TryGetValue(token, out var channel) ? channel : this.Guild.General.Id;
-        var message = this.MessageJson(channelId, body);
+        var channelId = this._channelOfToken.TryGetValue(token, out var channel) ? channel : Guild.General.Id;
+        var message = MessageJson(channelId, body);
         message["flags"] = this._deferredFlagsOfToken.Remove(token, out var deferredFlags) && deferredFlags is not null
             ? deferredFlags
             : body?["flags"]?.DeepClone() ?? 0;

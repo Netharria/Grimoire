@@ -63,6 +63,6 @@ public sealed partial class InviteEvents(
             inviteService.DeleteInvite(args.Guild.GetGuildId(), args.Invite.GetInviteCode());
     }
 
-    [LoggerMessage(LogLevel.Warning, "Was not able to retrieve audit log entry for deleted invite.")]
+    [LoggerMessage(LogLevel.Warning, "Was not able to retrieve audit log entry for deleted invite")]
     static partial void LogAuditError(ILogger logger);
 }

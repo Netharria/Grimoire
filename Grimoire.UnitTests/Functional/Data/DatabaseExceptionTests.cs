@@ -23,7 +23,7 @@ public sealed class DatabaseExceptionTests
 
     private static PostgresException UniqueViolation() =>
         new("duplicate key value violates unique constraint \"PK_Sins\"", "ERROR", "ERROR", "23505",
-            detail: $"Key (\"Reason\")=({SecretValue}) already exists.", hint: "Try another key", position: 12,
+            $"Key (\"Reason\")=({SecretValue}) already exists.", "Try another key", 12,
             where: "SQL statement\nin function", schemaName: "public", tableName: "Sins",
             constraintName: "PK_Sins", routine: "_bt_check_unique");
 
@@ -55,7 +55,8 @@ public sealed class DatabaseExceptionTests
         diagnosis.Details.ShouldBe(
             "  Hint: Try another key · Position: 12 · Where: SQL statement | in function · Routine: _bt_check_unique\n"
             + "  Parameters: @Id, @Reason");
-        diagnosis.ToString().ShouldStartWith($"{typeof(DatabaseException).FullName}: {diagnosis.Message}\n{diagnosis.Details}");
+        diagnosis.ToString()
+            .ShouldStartWith($"{typeof(DatabaseException).FullName}: {diagnosis.Message}\n{diagnosis.Details}");
         diagnosis.ToString().ShouldContain(nameof(PostgresException));
     }
 

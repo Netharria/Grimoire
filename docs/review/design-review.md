@@ -1,6 +1,7 @@
 # Design Review: functional style, performance and C# 15
 
-> **Completed review (findings only).** The owner's answers are in [`design-decisions.md`](design-decisions.md), and the migration plan ([`../langext-migration/plan.md`](../langext-migration/plan.md)) overrides both where they differ.
+> **Completed review (findings only).** The owner's answers are in [`design-decisions.md`](design-decisions.md), and the
+> migration plan ([`../langext-migration/plan.md`](../langext-migration/plan.md)) overrides both where they differ.
 
 
 A section-by-section review of the whole codebase against the design goals of this update. It is a different review from
@@ -11,13 +12,13 @@ is aiming for. Findings only: nothing is changed until the owner picks what to d
 
 Every finding serves one of these goals. Tag each finding with the goal's tag.
 
-| Tag | Goal | What to look for |
-|-----|------|------------------|
-| `pipe` | Happy-path pipelines, one way of handling errors | Imperative `if (...) { await SendErrorResponseAsync(...); return; }` chains that could be one `Result` pipeline ending in a single error renderer. `.Match(..., _ => throw new UnreachableException())` used to unwrap a `Result`. `try/catch` around expected failures. Each feature reporting errors its own way. |
-| `state` | Invalid state cannot be represented | Primitives standing in for domain concepts, nullable fields that are only valid together, `bool` flags that pick a mode, objects that can be built half-valid, `_ =>` arms that hide a missing case. |
-| `perf` | No unnecessary work | Queries per message or event, the same row loaded twice in one flow, data loaded and then thrown away, results buffered with `ToListAsync` when streaming would do, missing `AsNoTracking`, or projections and compiled queries on hot paths. Frequently read rows that should be cached, and caches that are never invalidated. Sequential awaits that are independent. |
-| `remove` | Remove what doesn't pay for itself | Types, layers, wrappers, tables, columns or indirection that add code without adding safety or speed. This includes parts of the database model overhaul that turned out not to pay off. |
-| `cs15` | C# 15 adoption | `closed` hierarchies, `union` types, `[with(...)]` collection arguments, extension indexers and labeled `break`/`continue`, wherever they remove code or a runtime check. These are applied only after the move to `net11.0` (see "C# 15 readiness"). |
+| Tag      | Goal                                             | What to look for                                                                                                                                                                                                                                                                                                                                                         |
+|----------|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `pipe`   | Happy-path pipelines, one way of handling errors | Imperative `if (...) { await SendErrorResponseAsync(...); return; }` chains that could be one `Result` pipeline ending in a single error renderer. `.Match(..., _ => throw new UnreachableException())` used to unwrap a `Result`. `try/catch` around expected failures. Each feature reporting errors its own way.                                                      |
+| `state`  | Invalid state cannot be represented              | Primitives standing in for domain concepts, nullable fields that are only valid together, `bool` flags that pick a mode, objects that can be built half-valid, `_ =>` arms that hide a missing case.                                                                                                                                                                     |
+| `perf`   | No unnecessary work                              | Queries per message or event, the same row loaded twice in one flow, data loaded and then thrown away, results buffered with `ToListAsync` when streaming would do, missing `AsNoTracking`, or projections and compiled queries on hot paths. Frequently read rows that should be cached, and caches that are never invalidated. Sequential awaits that are independent. |
+| `remove` | Remove what doesn't pay for itself               | Types, layers, wrappers, tables, columns or indirection that add code without adding safety or speed. This includes parts of the database model overhaul that turned out not to pay off.                                                                                                                                                                                 |
+| `cs15`   | C# 15 adoption                                   | `closed` hierarchies, `union` types, `[with(...)]` collection arguments, extension indexers and labeled `break`/`continue`, wherever they remove code or a runtime check. These are applied only after the move to `net11.0` (see "C# 15 readiness").                                                                                                                    |
 
 Check every finding against the ten coding principles in project memory (`feedback_coding_principles`).
 
@@ -77,20 +78,20 @@ Each section can run in a fresh session or as a subagent.
 
 ## Sections
 
-| # | Status | Section | Prefix | Paths | Lines |
-|---|--------|---------|--------|-------|-------|
-| 1 | `[x]` | Foundations: Result, errors, command boundary | `F` | `Grimoire.Domain/{Result,ResultCombinators,ResultTaskExtensions,Validation,ValidationCombinators,ValidationTaskExtensions,Error,Unit}.cs`, `Grimoire/Extensions/CommandContextExtension.cs` and the error-response helpers, `Grimoire/Utilities/GenericBackgroundService.cs`, plus three sample commands (`Moderation/Warn`, `Leveling/Rewards`, `CustomCommands`) to test the shapes on | ~900 + samples |
-| 2 | `[x]` | Domain model | `D` | `Grimoire.Domain` (except section 1 files), `Grimoire.Settings/Domain` | ~3,000 |
-| 3 | `[x]` | Persistence and queries | `P` | `Grimoire.Data`, `Grimoire/DatabaseQueryHelpers`, the last three migrations and the model snapshot. Look at query *shapes* across the code (`grep` for `CreateDbContextAsync`), not feature logic | ~1,400 + queries |
-| 4 | `[x]` | Settings and caching | `SET` | `Grimoire.Settings` (except `Domain`), plus every FusionCache use (`SpamTrackerModule`, `DiscordAuditLogParserService`, `GrimoireServiceRegistration`) | ~2,500 |
-| 5 | `[x]` | Message hot path (cross-feature) | `HOT` | The five `MessageCreatedEventArgs` handlers: `GainUserXp`, `AddMessageEvent`, `LockedThreadEvents`, `TextCustomCommandProcessor`, `SpamEvents`. Also `UpdateMessageEvent`, `DeleteMessageEvent` and `ReactionEvents`. Look only at the work done per event, and at work duplicated *between* handlers (settings lookups, module checks, member fetches, PluralKit calls). The feature sections cover the rest of these files | ~1,000 |
-| 6 | `[x]` | Shared infrastructure | `SH` | `Grimoire/Features/Shared` (except Commands), `Grimoire/Extensions`, `Grimoire/Utilities`, `Program.cs`, `GrimoireServiceRegistration.cs` | ~3,500 |
-| 7 | `[x]` | Moderation: actions | `MOD` | `Moderation/{Ban,Kick,Mute,Warn,Lock}` and the background tasks | ~1,850 |
-| 8 | `[x]` | Moderation: sins and diagnostics | `SIN` | `Moderation/{SinAdmin,PublishSins,Diagnostics,SpamFilter}`, plus `Shared/Commands` (general settings, modules, purge, user info) | ~2,600 |
-| 9 | `[x]` | Logging | `LOG` | `Grimoire/Features/Logging`, `Grimoire/Features/LogCleanup` | ~1,750 |
-| 10 | `[x]` | Leveling | `LVL` | `Grimoire/Features/Leveling` | ~1,300 |
-| 11 | `[x]` | Custom commands | `CC` | `Grimoire/Features/CustomCommands` | ~1,200 |
-| 12 | `[x]` | Roll-up | n/a | All section files: remove duplicates, reconcile with `review-decisions.md`, put the changes in order (what to do before and after `net11.0` and what needs migrations), and estimate the net line change | n/a |
+| #  | Status | Section                                       | Prefix | Paths                                                                                                                                                                                                                                                                                                                                                                                                                        | Lines            |
+|----|--------|-----------------------------------------------|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------|
+| 1  | `[x]`  | Foundations: Result, errors, command boundary | `F`    | `Grimoire.Domain/{Result,ResultCombinators,ResultTaskExtensions,Validation,ValidationCombinators,ValidationTaskExtensions,Error,Unit}.cs`, `Grimoire/Extensions/CommandContextExtension.cs` and the error-response helpers, `Grimoire/Utilities/GenericBackgroundService.cs`, plus three sample commands (`Moderation/Warn`, `Leveling/Rewards`, `CustomCommands`) to test the shapes on                                     | ~900 + samples   |
+| 2  | `[x]`  | Domain model                                  | `D`    | `Grimoire.Domain` (except section 1 files), `Grimoire.Settings/Domain`                                                                                                                                                                                                                                                                                                                                                       | ~3,000           |
+| 3  | `[x]`  | Persistence and queries                       | `P`    | `Grimoire.Data`, `Grimoire/DatabaseQueryHelpers`, the last three migrations and the model snapshot. Look at query *shapes* across the code (`grep` for `CreateDbContextAsync`), not feature logic                                                                                                                                                                                                                            | ~1,400 + queries |
+| 4  | `[x]`  | Settings and caching                          | `SET`  | `Grimoire.Settings` (except `Domain`), plus every FusionCache use (`SpamTrackerModule`, `DiscordAuditLogParserService`, `GrimoireServiceRegistration`)                                                                                                                                                                                                                                                                       | ~2,500           |
+| 5  | `[x]`  | Message hot path (cross-feature)              | `HOT`  | The five `MessageCreatedEventArgs` handlers: `GainUserXp`, `AddMessageEvent`, `LockedThreadEvents`, `TextCustomCommandProcessor`, `SpamEvents`. Also `UpdateMessageEvent`, `DeleteMessageEvent` and `ReactionEvents`. Look only at the work done per event, and at work duplicated *between* handlers (settings lookups, module checks, member fetches, PluralKit calls). The feature sections cover the rest of these files | ~1,000           |
+| 6  | `[x]`  | Shared infrastructure                         | `SH`   | `Grimoire/Features/Shared` (except Commands), `Grimoire/Extensions`, `Grimoire/Utilities`, `Program.cs`, `GrimoireServiceRegistration.cs`                                                                                                                                                                                                                                                                                    | ~3,500           |
+| 7  | `[x]`  | Moderation: actions                           | `MOD`  | `Moderation/{Ban,Kick,Mute,Warn,Lock}` and the background tasks                                                                                                                                                                                                                                                                                                                                                              | ~1,850           |
+| 8  | `[x]`  | Moderation: sins and diagnostics              | `SIN`  | `Moderation/{SinAdmin,PublishSins,Diagnostics,SpamFilter}`, plus `Shared/Commands` (general settings, modules, purge, user info)                                                                                                                                                                                                                                                                                             | ~2,600           |
+| 9  | `[x]`  | Logging                                       | `LOG`  | `Grimoire/Features/Logging`, `Grimoire/Features/LogCleanup`                                                                                                                                                                                                                                                                                                                                                                  | ~1,750           |
+| 10 | `[x]`  | Leveling                                      | `LVL`  | `Grimoire/Features/Leveling`                                                                                                                                                                                                                                                                                                                                                                                                 | ~1,300           |
+| 11 | `[x]`  | Custom commands                               | `CC`   | `Grimoire/Features/CustomCommands`                                                                                                                                                                                                                                                                                                                                                                                           | ~1,200           |
+| 12 | `[x]`  | Roll-up                                       | n/a    | All section files: remove duplicates, reconcile with `review-decisions.md`, put the changes in order (what to do before and after `net11.0` and what needs migrations), and estimate the net line change                                                                                                                                                                                                                     | n/a              |
 
 Tests (`Grimoire.Tests`, `*.Test.Unit`) aren't reviewed. Note a test only when it blocks a proposed change, for example
 a test that pins the current error text.
@@ -98,6 +99,7 @@ a test that pins the current error text.
 ## Section-specific questions
 
 **1. Foundations.** Decide the target shapes and write them as short code sketches, not just as findings:
+
 - The command shape. Can a command be `validate → load → act → reply` returning `Result<Reply>`, with one boundary that
   sends the reply, renders any error (handling the deferred and ephemeral rules from KI-21) and logs? Where does the
   DSharpPlus context end and pure code begin?
@@ -116,7 +118,8 @@ redesign earns its place: TPH hierarchies, strongly-typed IDs that are never mix
 reads, `Obsolete/` types. Where can an entity still be built in an invalid state?
 
 **3. Persistence.** Per-event query counts and round trips. Indexes that match the real query shapes. Places where
-compiled queries, projections, `ExecuteUpdate`/`ExecuteDelete`, `AsAsyncEnumerable` or split queries would help. EF value
+compiled queries, projections, `ExecuteUpdate`/`ExecuteDelete`, `AsAsyncEnumerable` or split queries would help. EF
+value
 converters that cost a lot on hot paths. Whether EF Core and Npgsql handle `closed` hierarchies (the compiler adds
 `[CompilerFeatureRequired]` to constructors). Flag this as a spike to run once the .NET 11 SDK is installed, and don't
 guess the answer.
@@ -150,19 +153,19 @@ skipped early, run in parallel or batched.
 
 Measured on 2026-11-07, excluding migrations, `bin` and `obj`. Use these to see how the code changes, not as goals.
 
-| Measure | Count |
-|---------|-------|
-| `throw new` | 79 |
-| `catch (` | 62 |
-| `UnreachableException` | 45 |
-| `_ =>` switch arms | 138 |
-| `abstract record` hierarchies | 20 |
-| Early `return;` in `Features` | 148 |
-| `SendErrorResponseAsync` calls | 27 |
-| `CreateDbContext` calls | 84 |
-| `SaveChangesAsync` | 42 |
-| `ToListAsync` / `ToArrayAsync` / `ToDictionaryAsync` | 34 |
-| `IAsyncEnumerable` / `AsAsyncEnumerable` | 8 / 5 |
-| Compiled queries | 1 (`GainUserXp`) |
-| Files using FusionCache | 4 |
-| `MessageCreated` handlers | 5 |
+| Measure                                              | Count            |
+|------------------------------------------------------|------------------|
+| `throw new`                                          | 79               |
+| `catch (`                                            | 62               |
+| `UnreachableException`                               | 45               |
+| `_ =>` switch arms                                   | 138              |
+| `abstract record` hierarchies                        | 20               |
+| Early `return;` in `Features`                        | 148              |
+| `SendErrorResponseAsync` calls                       | 27               |
+| `CreateDbContext` calls                              | 84               |
+| `SaveChangesAsync`                                   | 42               |
+| `ToListAsync` / `ToArrayAsync` / `ToDictionaryAsync` | 34               |
+| `IAsyncEnumerable` / `AsAsyncEnumerable`             | 8 / 5            |
+| Compiled queries                                     | 1 (`GainUserXp`) |
+| Files using FusionCache                              | 4                |
+| `MessageCreated` handlers                            | 5                |

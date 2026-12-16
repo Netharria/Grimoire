@@ -1,6 +1,9 @@
 # Native C# Error, Result, and Validation Strategy
 
-> **Superseded 2026-11-14.** Grimoire's own `Result`, `Validation`, `Error` and `Unit` are gone, replaced by language-ext's `Fin`, `Validation<Error, _>`, `Error` and `Unit`, with the cases `NotFound`, `Invalid`, `Forbidden` and `Unavailable` (migration section 1.1). The current description is [`../architecture.md`](../architecture.md), section 3. See also [`../langext-migration/plan.md`](../langext-migration/plan.md), part 2 (C1, C2, C4).
+> **Superseded 2026-11-14.** Grimoire's own `Result`, `Validation`, `Error` and `Unit` are gone, replaced by
+> language-ext's `Fin`, `Validation<Error, _>`, `Error` and `Unit`, with the cases `NotFound`, `Invalid`, `Forbidden` and
+> `Unavailable` (migration section 1.1). The current description is [`../architecture.md`](../architecture.md), section 3.
+> See also [`../langext-migration/plan.md`](../langext-migration/plan.md), part 2 (C1, C2, C4).
 
 
 Date: 2026-04-18
@@ -15,7 +18,8 @@ Date: 2026-04-18
 
 ## Purpose
 
-This document describes a native C# approach for introducing shared error, validation, and result primitives across `Grimoire.Domain` and `Grimoire.Settings`.
+This document describes a native C# approach for introducing shared error, validation, and result primitives across
+`Grimoire.Domain` and `Grimoire.Settings`.
 
 It is intentionally implementation-oriented and should be read alongside:
 
@@ -24,7 +28,8 @@ It is intentionally implementation-oriented and should be read alongside:
 - [`recommended-roadmap.md`](./recommended-roadmap.md)
 - [`migration-strategy.md`](./migration-strategy.md)
 
-The goal is to improve functional-style modeling and construction-time safety **without** introducing a third-party functional library.
+The goal is to improve functional-style modeling and construction-time safety **without** introducing a third-party
+functional library.
 
 ## Goals
 
@@ -71,7 +76,8 @@ Examples:
 Keep this in `Grimoire.Domain` so that:
 
 - `Grimoire.Domain` can use it directly
-- `Grimoire.Settings` can use it through the existing `global using Grimoire.Domain;` in `Grimoire.Settings/GlobalUsings.cs`
+- `Grimoire.Settings` can use it through the existing `global using Grimoire.Domain;` in
+  `Grimoire.Settings/GlobalUsings.cs`
 
 ## 2. `Validation<T>`
 
@@ -116,7 +122,8 @@ That is narrower and more specific than a generic operation result.
 
 ## 3. Richer `Result<T>`
 
-Use `Result<T>` for domain and application operations that can succeed or fail for reasons broader than simple input invalidity.
+Use `Result<T>` for domain and application operations that can succeed or fail for reasons broader than simple input
+invalidity.
 
 Shape:
 
@@ -138,14 +145,17 @@ public abstract record Result<T>
 ```
 
 Each failure carries one `Error`. `Validation<T>.ToResult()` folds several validation errors into one. `Map`, `Bind` and
-`BindAsync` carry a failure across unchanged, keeping its case. `Match` sends every failure to `onFailure` unless the caller
-passes `onNotFound` or `onNotModified` for that case. Callers that treat `NotModified` as success (a setting set to the value
+`BindAsync` carry a failure across unchanged, keeping its case. `Match` sends every failure to `onFailure` unless the
+caller
+passes `onNotFound` or `onNotModified` for that case. Callers that treat `NotModified` as success (a setting set to the
+value
 it already has) pass `onNotModified`.
 
 On a `Task<Result<T>>`, `Match` with handlers that return a `Task` or `ValueTask` awaits the handler as well, so
 `await LoadAsync().Match(...)` finishes only after the reply or log has been sent.
 
-Add a case only when a caller handles it differently from `Invalid`. `Conflict` and `Forbidden` were removed in 2026-11 because
+Add a case only when a caller handles it differently from `Invalid`. `Conflict` and `Forbidden` were removed in 2026-11
+because
 nothing produced them.
 
 ### Intended use
@@ -383,7 +393,8 @@ These give good signal with relatively low architectural risk:
 
 ### Existing domain result consumers
 
-Any existing code already using `Grimoire.Domain/Result.cs` should be early migration targets once the richer shape is ready.
+Any existing code already using `Grimoire.Domain/Result.cs` should be early migration targets once the richer shape is
+ready.
 
 ## Areas to avoid first
 
@@ -506,5 +517,6 @@ Recommended family:
 - `Result<T>` for domain/application operations
 - `SettingsResult<T>` for settings write outcomes
 
-That gives consistency where it helps, without erasing the semantic differences between validation, operations, and write-status reporting.
+That gives consistency where it helps, without erasing the semantic differences between validation, operations, and
+write-status reporting.
 

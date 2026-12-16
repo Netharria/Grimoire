@@ -5,8 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Reflection;
 using System.Text;
 using DSharpPlus;
+using DSharpPlus.Entities;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared.Discord;
@@ -15,7 +17,8 @@ namespace Grimoire.IntegrationTests.Shared.Discord;
 ///     What DSharpPlus does with the next post to a channel after a post to it timed out. Each run starts a fresh bot,
 ///     so DSharpPlus's rate-limit state starts empty. These are investigations: explicit, so they don't run with the
 ///     suite. Run them with
-///     <c>dotnet test --project Grimoire.IntegrationTests -- --filter-class *DSharpPlusTimeoutInvestigation* --explicit on</c>.
+///     <c>dotnet test --project Grimoire.IntegrationTests -- --filter-class *DSharpPlusTimeoutInvestigation* --explicit on</c>
+///     .
 ///     The failure message lists every run that went wrong, with its stack trace.
 /// </summary>
 [Collection(TestCollections.Shared)]
@@ -27,21 +30,21 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
     /// <summary>The timed-out post is the first one DSharpPlus makes on that channel's route.</summary>
     [Fact(Explicit = true)]
     public Task AfterTheRoutesFirstPostTimesOut_TheNextPostStillGoesThrough()
-        => this.InvestigateAsync(warmRouteFirst: false);
+        => InvestigateAsync(false);
 
     /// <summary>An earlier post to the channel went through, then one timed out.</summary>
     [Fact(Explicit = true)]
     public Task AfterALaterPostTimesOut_TheNextPostStillGoesThrough()
-        => this.InvestigateAsync(warmRouteFirst: true);
+        => InvestigateAsync(true);
 
     /// <summary>
     ///     A post straight after the bot starts, before DSharpPlus has finished caching the guild.
     /// </summary>
     [Fact(Explicit = true)]
     public Task APostRightAfterStartup_GoesThrough()
-        => this.InvestigateAsync(_ => this.PostRightAfterStartupAsync());
+        => InvestigateAsync(_ => PostRightAfterStartupAsync());
 
-    private Task InvestigateAsync(bool warmRouteFirst) => this.InvestigateAsync(_ => this.RunOnceAsync(warmRouteFirst));
+    private Task InvestigateAsync(bool warmRouteFirst) => InvestigateAsync(_ => RunOnceAsync(warmRouteFirst));
 
     private async Task InvestigateAsync(Func<int, Task<(bool Failed, string Summary)>> once)
     {
@@ -81,14 +84,14 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
     ///     Whether the channel DSharpPlus handed back, and the one in its guild cache, know their client. DSharpPlus's
     ///     <c>DiscordChannel.Guild</c> dereferences <c>Discord</c> without a check, so a null there throws.
     /// </summary>
-    private static string Diagnose(DiscordClient client, DSharpPlus.Entities.DiscordChannel returned, ulong channelId)
+    private static string Diagnose(DiscordClient client, DiscordChannel returned, ulong channelId)
     {
         static string ClientOf(object? entity) =>
             entity is null
                 ? "not cached"
                 : entity.GetType().GetProperty("Discord",
-                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
-                        | System.Reflection.BindingFlags.NonPublic)?.GetValue(entity) is null
+                    BindingFlags.Instance | BindingFlags.Public
+                                          | BindingFlags.NonPublic)?.GetValue(entity) is null
                     ? "Discord is NULL"
                     : "Discord set";
 

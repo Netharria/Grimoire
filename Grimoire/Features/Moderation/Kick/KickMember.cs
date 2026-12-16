@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
@@ -49,9 +50,9 @@ public sealed record KickRequest
 {
     private KickRequest(ModeratorCall call, MemberSnapshot target, Option<ModerationReason> reason)
     {
-        this.Call = call;
-        this.Target = target;
-        this.Reason = reason;
+        Call = call;
+        Target = target;
+        Reason = reason;
     }
 
     public ModeratorCall Call { get; }
@@ -80,7 +81,7 @@ public static class KickMember<RT>
     public static Eff<RT, Reply> Run(KickRequest request) =>
         from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
         from _ in ModerationRank.Check(request.Call.Acting, request.Target, Optional(config.MuteRole), Action)
-            .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail)
+            .Match(Eff<RT, Unit>.Pure, Eff<RT, Unit>.Fail)
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target.User,
             Some(request.Target), KickEmbeds.DirectMessage(request))
         from __ in Discord<RT>.Kick(request.Call.Guild, request.Target.User.Id,

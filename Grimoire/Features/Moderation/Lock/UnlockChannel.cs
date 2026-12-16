@@ -24,7 +24,8 @@ namespace Grimoire.Features.Moderation.Lock;
 /// <summary><c>/Unlock</c>: the shell. Text reads <c>!unlock [#channel] [reason]</c>.</summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
-[RequirePermissions([DiscordPermission.ManageChannels, DiscordPermission.ManageRoles], [DiscordPermission.ManageMessages])]
+[RequirePermissions([DiscordPermission.ManageChannels, DiscordPermission.ManageRoles],
+    [DiscordPermission.ManageMessages])]
 internal sealed class UnlockCommand(CommandRunner runner)
 {
     [UsedImplicitly]
@@ -37,7 +38,10 @@ internal sealed class UnlockCommand(CommandRunner runner)
         [Parameter("channel")]
         [Description("The channel to unlock. Current channel if not specified.")]
         LeadingChannel? channel = null,
-        [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the unlock.")]
+        [MinMaxLength(maxLength: 1000)]
+        [RemainingText]
+        [Parameter("reason")]
+        [Description("The reason for the unlock.")]
         string? reason = null)
         => runner.Run(ctx,
             (invocation, call) =>
@@ -58,9 +62,9 @@ public sealed record UnlockRequest
 {
     private UnlockRequest(ModeratorCall call, TargetInput target, Option<ModerationReason> reason)
     {
-        this.Call = call;
-        this.Target = target;
-        this.Reason = reason;
+        Call = call;
+        Target = target;
+        Reason = reason;
     }
 
     public ModeratorCall Call { get; }
@@ -69,7 +73,7 @@ public sealed record UnlockRequest
     /// <summary>The optional reason, stored in the row's <c>RemoveReason</c>.</summary>
     public Option<ModerationReason> Reason { get; }
 
-    public string AuditReason => LockChecks.AuditReason("Unlocked", this.Call.Acting.ModeratorName, this.Reason);
+    public string AuditReason => LockChecks.AuditReason("Unlocked", Call.Acting.ModeratorName, Reason);
 
     /// <summary>Pure and applicative: the call, the target's kind, the reason.</summary>
     public static Validation<Error, UnlockRequest> Validate(Invocation invocation, UnlockInput input) =>
@@ -87,20 +91,6 @@ public abstract record UnlockCase
     {
     }
 
-    public sealed record NotLocked : UnlockCase;
-
-    /// <summary>In force: restore the overwrite, then Removed.</summary>
-    public sealed record Channel(ChannelLock Lock) : UnlockCase;
-
-    /// <summary>In force: Removed, and out of the index.</summary>
-    public sealed record Thread(ThreadLock Lock) : UnlockCase;
-
-    /// <summary>
-    ///     The expiry gave up, or ended while the bot was out of the server, and the channel may still be locked:
-    ///     restore only; the lock did end.
-    /// </summary>
-    public sealed record GaveUp(ChannelLock Lock) : UnlockCase;
-
     [Pure]
     public static UnlockCase Of(LockTarget target, Option<ChannelLock> channelInForce, Option<ThreadLock> threadInForce,
         Option<ChannelLock> latest) => target switch
@@ -115,6 +105,20 @@ public abstract record UnlockCase
                 .Match<UnlockCase>(found => new GaveUp(found), () => new NotLocked())),
         _ => throw new UnreachableException($"Unhandled lock target {target}.")
     };
+
+    public sealed record NotLocked : UnlockCase;
+
+    /// <summary>In force: restore the overwrite, then Removed.</summary>
+    public sealed record Channel(ChannelLock Lock) : UnlockCase;
+
+    /// <summary>In force: Removed, and out of the index.</summary>
+    public sealed record Thread(ThreadLock Lock) : UnlockCase;
+
+    /// <summary>
+    ///     The expiry gave up, or ended while the bot was out of the server, and the channel may still be locked:
+    ///     restore only; the lock did end.
+    /// </summary>
+    public sealed record GaveUp(ChannelLock Lock) : UnlockCase;
 }
 
 /// <summary>
@@ -168,9 +172,9 @@ public static class UnlockChannel<RT>
             ? Db<RT>.QueryOptional<LockSql.ThreadLockRecord>(LockSql.ThreadInForce(guild, target.Snapshot.Id))
                 .Map(row => UnlockCase.Of(target, None, row.Map(found => found.ToLock()), None))
             : from inForce in Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(
-                  LockSql.ChannelInForce(guild, target.Snapshot.Id))
-              from latest in LatestUnlessInForce(guild, target, inForce)
-              select UnlockCase.Of(target, inForce.Map(row => row.ToLock()), None, latest.Map(row => row.ToLock()));
+                LockSql.ChannelInForce(guild, target.Snapshot.Id))
+            from latest in LatestUnlessInForce(guild, target, inForce)
+            select UnlockCase.Of(target, inForce.Map(row => row.ToLock()), None, latest.Map(row => row.ToLock()));
 
     /// <summary>The latest lock, read only when none is in force: it may be an expiry that gave up.</summary>
     private static Eff<RT, Option<LockSql.ChannelLockRecord>> LatestUnlessInForce(GuildId guild, LockTarget target,

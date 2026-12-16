@@ -30,7 +30,7 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
         {
 #pragma warning disable CA2254
             loggerFactory.CreateLogger(entry.Category)
-                .Log(entry.Level, entry.Exception.OrNull(), entry.Template, [..entry.Args]);
+                .Log(entry.Level, entry.Exception.OrNull(), entry.Template, [.. entry.Args]);
 #pragma warning restore CA2254
             return unit;
         });
@@ -80,4 +80,3 @@ internal sealed partial class LiveGuildIssueIO(GuildIssueReporter reporter, ILog
     [LoggerMessage(LogLevel.Error, "Could not report setup problem {Code} for guild {GuildId}")]
     private static partial void LogReportFailure(ILogger logger, Exception exception, GuildId guildId, string code);
 }
-

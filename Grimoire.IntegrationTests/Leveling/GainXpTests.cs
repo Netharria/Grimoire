@@ -6,11 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain.Values;
-using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
+using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Domain.Values;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -23,19 +23,20 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection(TestCollections.Leveling)]
 public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
-    private ModeratorId Owner => new(this.Guild.Owner.Id);
+    private GuildId GuildId => new(Guild.Id);
+    private ModeratorId Owner => new(Guild.Owner.Id);
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.StartAsync();
+        await StartAsync();
     }
+
+    public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>Starts the bot, or restarts it on the same database for a test that needs a different guild.</summary>
     private async Task StartAsync(Action<FakeGuild>? configureGuild = null)
@@ -45,19 +46,17 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot = await GrimoireTestBot.StartAsync(database, configureGuild);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await this.Settings.SetLogChannelSetting(GuildLogType.Leveling, this.GuildId, this.Owner,
-            new ChannelId(this.Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
+            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
     }
-
-    public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>A message earns the configured amount, with a timeout that ends one timeout period later.</summary>
     [Fact]
     public async Task AMessage_EarnsXp_WithATimeout()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
 
-        var earned = (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem();
+        var earned = (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem();
         earned.Xp.Value.ShouldBe(XpGainAmount.Default.Value);
         earned.TimeOut.ShouldBe(DateTimeOffset.UtcNow + XpTimeoutPeriod.Default.Value, TimeSpan.FromSeconds(30));
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -66,12 +65,12 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ASecondMessage_DuringTheTimeout_EarnsNothing()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "one");
-        await this.WaitForEarnedAsync(this.Guild.User1, 1);
+        this._bot.SendMessage(Guild.User1, Guild.General, "one");
+        await WaitForEarnedAsync(Guild.User1, 1);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "two");
+        this._bot.SendMessage(Guild.User1, Guild.General, "two");
 
-        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))).Count.ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
     }
 
     /// <summary>Messages from bots, from ignored members, roles and channels, and with the module off, earn nothing.</summary>
@@ -83,74 +82,77 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData("module off")]
     public async Task Messages_ThatShouldNotCount_EarnNothing(string situation)
     {
-        var author = situation == "bot" ? this.Guild.Bot : this.Guild.Moderator;
+        var author = situation == "bot" ? Guild.Bot : Guild.Moderator;
         var now = DateTimeOffset.UtcNow;
         XpTarget? ignored = situation switch
         {
             "ignored member" => new XpTarget.Member(new UserId(author.Id)),
-            "ignored role" => new XpTarget.Role(new RoleId(this.Guild.ModeratorRoleId)),
-            "ignored channel" => new XpTarget.Channel(new ChannelId(this.Guild.General.Id)),
+            "ignored role" => new XpTarget.Role(new RoleId(Guild.ModeratorRoleId)),
+            "ignored channel" => new XpTarget.Channel(new ChannelId(Guild.General.Id)),
             _ => null
         };
         if (ignored is not null)
-            (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget> { ignored }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+            (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id), new HashSet<XpTarget> { ignored },
+                TestContext.Current.CancellationToken)).ShouldBeSaved();
         if (situation == "module off")
             await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        this._bot.SendMessage(author, this.Guild.General, "hello");
+        this._bot.SendMessage(author, Guild.General, "hello");
 
-        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(author))).ShouldBeEmpty();
+        (await this._bot.AfterSettlingAsync(() => EarnedAsync(author))).ShouldBeEmpty();
     }
 
     /// <summary>An ignored channel doesn't stop XP in other channels.</summary>
     [Fact]
     public async Task AnIgnoredChannel_DoesNotAffectOtherChannels()
     {
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget>
-        {
-            new XpTarget.Channel(new ChannelId(this.Guild.ModLog.Id))
-        }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
+            new HashSet<XpTarget> { new XpTarget.Channel(new ChannelId(Guild.ModLog.Id)) },
+            TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
 
-        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
+        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
     }
 
     [Fact]
     public async Task CrossingALevel_PostsToTheLevelingLog()
     {
-        await this.SetAmountAsync(15);
+        await SetAmountAsync(15);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         var embed = await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.User1.MemberMention} has leveled to level 2.");
-        embed["footer"]!["text"]!.GetValue<string>().ShouldBe(this.Guild.User1.Id.ToString());
+                                                                   ==
+                                                                   $"{Guild.User1.MemberMention} has leveled to level 2.");
+        embed["footer"]!["text"]!.GetValue<string>().ShouldBe(Guild.User1.Id.ToString());
     }
 
     [Fact]
     public async Task StayingOnALevel_PostsNothing()
     {
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
-        await this.WaitForEarnedAsync(this.Guild.User1, 1);
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
+        await WaitForEarnedAsync(Guild.User1, 1);
 
-        (await this._bot.SentAfterSettlingAsync(this.IsLog("has leveled"))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(IsLog("has leveled"))).ShouldBeFalse();
     }
 
     /// <summary>Reaching a reward's level grants the role, DMs the reward message, and logs it.</summary>
     [Fact]
     public async Task ReachingARewardLevel_GrantsTheRole_DmsTheMessage_AndLogsIt()
     {
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 2, "well done");
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.KickerRoleId, 2, "well done");
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.User1.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this.Guild.KickerRoleId);
+                                                       ==
+                                                       $"{Guild.User1.MemberMention} has earned <@&{Guild.KickerRoleId}>");
+        Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
         var dm = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path == $"channels/{this.Guild.User1.Id + 1000}/messages");
+                                                                     && request.Path ==
+                                                                     $"channels/{Guild.User1.Id + 1000}/messages");
         dm.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe("well done");
     }
 
@@ -160,86 +162,93 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ARewardMessageWithBackslashes_IsSentAsWritten_ExceptForLineBreaks()
     {
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 2, """well done \o/ \*really\* in C:\dir\nsee you""");
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.KickerRoleId, 2, """well done \o/ \*really\* in C:\dir\nsee you""");
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         var dm = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                    && request.Path == $"channels/{this.Guild.User1.Id + 1000}/messages");
-        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe("well done \\o/ \\*really\\* in C:\\dir\nsee you");
+                                                                     && request.Path ==
+                                                                     $"channels/{Guild.User1.Id + 1000}/messages");
+        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldBe("well done \\o/ \\*really\\* in C:\\dir\nsee you");
     }
 
     /// <summary>A reward for a higher level isn't granted yet.</summary>
     [Fact]
     public async Task ARewardForAHigherLevel_IsNotGrantedYet()
     {
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 5, null);
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.KickerRoleId, 5, null);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith("has leveled to level 2.", StringComparison.Ordinal) == true);
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()?.EndsWith("has leveled to level 2.", StringComparison.Ordinal) ==
+            true);
 
-        (await this._bot.SentAfterSettlingAsync(this.IsLog("has earned"))).ShouldBeFalse();
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
+        (await this._bot.SentAfterSettlingAsync(IsLog("has earned"))).ShouldBeFalse();
+        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
     }
 
     /// <summary>A reward role above the bot's top role is reported as a setup problem.</summary>
     [Fact]
     public async Task ARewardRoleTheBotCannotGrant_IsReported()
     {
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.HigherRoleId, 2, null);
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.HigherRoleId, 2, null);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not give these level reward roles:\n- <@&{this.Guild.HigherRoleId}> is at or above my highest role.",
+            $"I could not give these level reward roles:\n- <@&{Guild.HigherRoleId}> is at or above my highest role.",
             StringComparison.Ordinal) == true);
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.HigherRoleId);
+        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.HigherRoleId);
     }
 
     /// <summary>When the role couldn't be granted, the log doesn't say the member earned it.</summary>
     [Fact]
     public async Task ARewardRoleTheBotCannotGrant_IsNotLoggedAsEarned()
     {
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.HigherRoleId, 2, null);
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.HigherRoleId, 2, null);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith("I could not give", StringComparison.Ordinal) == true);
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()?.StartsWith("I could not give", StringComparison.Ordinal) == true);
 
-        (await this._bot.SentAfterSettlingAsync(this.IsLog("has earned"))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(IsLog("has earned"))).ShouldBeFalse();
     }
 
     /// <summary>
     ///     A reward whose role was deleted while Leveling was off is removed at the next XP gain, recorded as removed by
-    ///     the bot, and reported once as a setup problem. That happens even when nobody has reached its level yet, and the other rewards are still
+    ///     the bot, and reported once as a setup problem. That happens even when nobody has reached its level yet, and the
+    ///     other rewards are still
     ///     granted.
     /// </summary>
     [Fact]
     public async Task ARewardForADeletedRole_IsRemoved_TheModeratorsAreTold_AndTheOthersAreGranted()
     {
-        await this.SetAmountAsync(15);
+        await SetAmountAsync(15);
         var doomed = this._bot.Rest.CreateRole("doomed");
-        await this.AddRewardAsync(doomed, 50, null);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 2, null);
-        await this.DeleteRoleWhileLevelingIsOffAsync(doomed);
+        await AddRewardAsync(doomed, 50, null);
+        await AddRewardAsync(Guild.KickerRoleId, 2, null);
+        await DeleteRoleWhileLevelingIsOffAsync(doomed);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         var notice = await this._bot.WaitForModLogEmbedAsync(IsRewardsRemovedIssue);
         notice["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
         notice["description"]!.GetValue<string>().ShouldStartWith(
             $"These level rewards were removed because their roles were deleted:\n**Level 50:** role `{doomed}`\n**Fix (by hand):** ");
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.User1.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
+                                                       ==
+                                                       $"{Guild.User1.MemberMention} has earned <@&{Guild.KickerRoleId}>");
 
-        (await this.Settings.GetLevelingRewardsAsync(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed()
-            .Select(reward => reward.RoleId).ShouldBe([new RoleId(this.Guild.KickerRoleId)]);
+        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .Select(reward => reward.RoleId).ShouldBe([new RoleId(Guild.KickerRoleId)]);
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestDocument(settingsContext, this.GuildId, SettingsDocument.Rewards,
-            TestContext.Current.CancellationToken))!.SetBy.ShouldBe(new ModeratorId(this.Guild.Bot.Id));
+        (await SettingsRows.LatestDocument(settingsContext, GuildId, SettingsDocument.Rewards,
+            TestContext.Current.CancellationToken))!.SetBy.ShouldBe(new ModeratorId(Guild.Bot.Id));
     }
 
     /// <summary>
@@ -248,21 +257,22 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ARewardForADeletedRole_IsOnlyRemovedOnce()
     {
-        await this.SetAmountAsync(15);
+        await SetAmountAsync(15);
         var doomed = this._bot.Rest.CreateRole("doomed");
-        await this.AddRewardAsync(doomed, 50, null);
-        await this.DeleteRoleWhileLevelingIsOffAsync(doomed);
+        await AddRewardAsync(doomed, 50, null);
+        await DeleteRoleWhileLevelingIsOffAsync(doomed);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
+        this._bot.SendMessage(Guild.User1, Guild.General, "first");
         await this._bot.WaitForModLogEmbedAsync(IsRewardsRemovedIssue);
-        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
-        await this.WaitForEarnedAsync(this.Guild.Moderator, 1);
+        this._bot.SendMessage(Guild.Moderator, Guild.General, "second");
+        await WaitForEarnedAsync(Guild.Moderator, 1);
         await this._bot.SettleAsync();
 
         this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
-            .Count(request => request.Body?.Contains("level rewards were removed", StringComparison.Ordinal) == true).ShouldBe(1);
+            .Count(request => request.Body?.Contains("level rewards were removed", StringComparison.Ordinal) == true)
+            .ShouldBe(1);
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestDocument(settingsContext, this.GuildId, SettingsDocument.Rewards,
+        (await SettingsRows.LatestDocument(settingsContext, GuildId, SettingsDocument.Rewards,
             TestContext.Current.CancellationToken))!.Version.ShouldBe(2);
     }
 
@@ -273,19 +283,20 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task AMemberWithAManagedRole_StillEarnsTheReward()
     {
         ulong booster = 0;
-        await this.StartAsync(guild =>
+        await StartAsync(guild =>
         {
             booster = guild.AddRole("Server Booster", managed: true);
             guild.GrantRole(guild.User1, booster);
         });
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 2, null);
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.KickerRoleId, 2, null);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.User1.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([booster, this.Guild.KickerRoleId], ignoreOrder: true);
+                                                       ==
+                                                       $"{Guild.User1.MemberMention} has earned <@&{Guild.KickerRoleId}>");
+        Guild.GetMember(Guild.User1).RoleIds.ShouldBe([booster, Guild.KickerRoleId], true);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -293,18 +304,19 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ARewardTheBotCannotGrant_DoesNotBlockTheOthers()
     {
-        await this.SetAmountAsync(15);
-        await this.AddRewardAsync(this.Guild.HigherRoleId, 2, null);
-        await this.AddRewardAsync(this.Guild.KickerRoleId, 2, null);
+        await SetAmountAsync(15);
+        await AddRewardAsync(Guild.HigherRoleId, 2, null);
+        await AddRewardAsync(Guild.KickerRoleId, 2, null);
 
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
+        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.User1.MemberMention} has earned <@&{this.Guild.KickerRoleId}>");
+                                                       ==
+                                                       $"{Guild.User1.MemberMention} has earned <@&{Guild.KickerRoleId}>");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.Contains(
-            $"I could not give these level reward roles:\n- <@&{this.Guild.HigherRoleId}> is at or above my highest role.",
+            $"I could not give these level reward roles:\n- <@&{Guild.HigherRoleId}> is at or above my highest role.",
             StringComparison.Ordinal) == true);
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([this.Guild.KickerRoleId]);
+        Guild.GetMember(Guild.User1).RoleIds.ShouldBe([Guild.KickerRoleId]);
     }
 
     /// <summary>
@@ -314,47 +326,52 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ASecondRemovalOnTheSameDay_IsStillShown()
     {
-        await this.SetAmountAsync(15);
+        await SetAmountAsync(15);
         var first = this._bot.Rest.CreateRole("first");
-        await this.AddRewardAsync(first, 50, null);
-        await this.DeleteRoleWhileLevelingIsOffAsync(first);
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
+        await AddRewardAsync(first, 50, null);
+        await DeleteRoleWhileLevelingIsOffAsync(first);
+        this._bot.SendMessage(Guild.User1, Guild.General, "first");
         await this._bot.WaitForModLogEmbedAsync(embed => IsRewardsRemovedIssue(embed)
-                                                         && embed["description"]!.GetValue<string>().Contains($"`{first}`", StringComparison.Ordinal));
+                                                         && embed["description"]!.GetValue<string>()
+                                                             .Contains($"`{first}`", StringComparison.Ordinal));
 
         var second = this._bot.Rest.CreateRole("second");
-        await this.AddRewardAsync(second, 60, null);
-        await this.DeleteRoleWhileLevelingIsOffAsync(second);
-        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "second");
+        await AddRewardAsync(second, 60, null);
+        await DeleteRoleWhileLevelingIsOffAsync(second);
+        this._bot.SendMessage(Guild.Moderator, Guild.General, "second");
 
         await this._bot.WaitForModLogEmbedAsync(embed => IsRewardsRemovedIssue(embed)
-                                                         && embed["description"]!.GetValue<string>().Contains($"`{second}`", StringComparison.Ordinal));
+                                                         && embed["description"]!.GetValue<string>()
+                                                             .Contains($"`{second}`", StringComparison.Ordinal));
     }
 
     private static bool IsRewardsRemovedIssue(JsonNode embed)
-        => embed["description"]?.GetValue<string>().StartsWith("These level rewards were removed", StringComparison.Ordinal) == true;
+        => embed["description"]?.GetValue<string>()
+            .StartsWith("These level rewards were removed", StringComparison.Ordinal) == true;
 
     private async Task SetAmountAsync(int amount)
-        => (await this.Settings.SetLevelingSettings(this.GuildId, this.Owner, LevelSettings.Amount, amount)).ShouldBeSaved();
+        => (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.Amount, amount)).ShouldBeSaved();
 
     private async Task AddRewardAsync(ulong roleId, int level, string? message)
-        => (await this.Settings.SetRewardAsync(this.GuildId, this.Owner, new RewardEntry(new RoleId(roleId), level, message is null ? null : RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
+        => (await Settings.SetRewardAsync(GuildId, Owner,
+            new RewardEntry(new RoleId(roleId), level,
+                message is null ? null : RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
 
     private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(user), earned => earned.Count >= count);
+        => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
     private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
     {
         await using var dbContext = database.CreateDbContext();
         return await dbContext.XpHistory.OfType<EarnedXp>()
-            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == this.GuildId)
+            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId)
             .ToListAsync(TestContext.Current.CancellationToken);
     }
 
     private Func<RecordedRequest, bool> IsLog(string text)
         => request => this._bot.IsLevelLogPost(request)
-            && request.Json?["embeds"]?[0]?["description"]?.ToString()
-                                                                   .Contains(text, StringComparison.Ordinal) == true;
+                      && request.Json?["embeds"]?[0]?["description"]?.ToString()
+                          .Contains(text, StringComparison.Ordinal) == true;
 
     /// <summary>
     ///     Deletes the role while Leveling is off, so the cleanup on delete leaves its reward, then turns Leveling on.

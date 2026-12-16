@@ -20,14 +20,14 @@ totals at the next export. App Platform's console logs always have every line, w
 
 Set these as app-level environment variables. Encrypt the header.
 
-| Variable | Value |
-|---|---|
+| Variable                      | Value                                                                                        |
+|-------------------------------|----------------------------------------------------------------------------------------------|
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `https://otlp.<domain>` (no path: the exporters add `/v1/traces`, `/v1/metrics`, `/v1/logs`) |
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (the code sets it too) |
-| `OTEL_EXPORTER_OTLP_HEADERS` | `Authorization=Basic <base64 of user:password>`, encrypted |
-| `OTEL_EXPORTER_OTLP_TIMEOUT` | `10000` |
-| `OTEL_RESOURCE_ATTRIBUTES` | optional, for example `deployment.environment.name=production` |
-| `telemetryTraceUrl` | optional: a Grafana link with `{traceId}` in it, added to alerts. See section 4 |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (the code sets it too)                                                       |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | `Authorization=Basic <base64 of user:password>`, encrypted                                   |
+| `OTEL_EXPORTER_OTLP_TIMEOUT`  | `10000`                                                                                      |
+| `OTEL_RESOURCE_ATTRIBUTES`    | optional, for example `deployment.environment.name=production`                               |
+| `telemetryTraceUrl`           | optional: a Grafana link with `{traceId}` in it, added to alerts. See section 4              |
 
 Without `OTEL_EXPORTER_OTLP_ENDPOINT`, nothing is exported and the bot logs "Telemetry export is off" once at
 startup. Spans still run in process, so the error id in a reply is still a trace id.
@@ -74,7 +74,8 @@ volumes:
 the image's own collector config, as its header says. It keeps every trace except a worker tick that succeeded and
 did nothing, and a message that succeeded and was kept (`grimoire.message.fate = kept`: neither a locked thread's
 delete nor spam; spec 3.9, which replaced 3.7's clean-spam-check rule), and an edit that succeeded and recorded
-nothing (`grimoire.message.logged` is `unchanged` or `unsaved`; spec 3.10's `drop-quiet-edits`). Deletes are all kept. Check the config path and the policy keys against the image's collector version.
+nothing (`grimoire.message.logged` is `unchanged` or `unsaved`; spec 3.10's `drop-quiet-edits`). Deletes are all kept.
+Check the config path and the policy keys against the image's collector version.
 
 **Retention** (spec 1.6, OQ-8): traces 90 days, logs 90 days, metrics 2 years. Each is set in its backend's config
 inside the image (Tempo's `compactor.compaction.block_retention`, Loki's `limits_config.retention_period` with the
@@ -88,10 +89,10 @@ and back up the volume before changing it.
 
 Two proxy hosts. Never publish 4317, 4318 or 3000 directly.
 
-| Host | Forwards to | Protection |
-|---|---|---|
-| `otlp.<domain>` | `otel-lgtm:4318` (HTTP) | TLS (Let's Encrypt), an access list with basic auth (the user and password in the bot's header). Raise the client body size to at least 8 MB (Advanced: `client_max_body_size 8m;`), so a big batch isn't refused with 413 |
-| `grafana.<domain>` | `otel-lgtm:3000` | TLS, Grafana's own login with the admin password changed. An access list as well if you like |
+| Host               | Forwards to             | Protection                                                                                                                                                                                                                 |
+|--------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `otlp.<domain>`    | `otel-lgtm:4318` (HTTP) | TLS (Let's Encrypt), an access list with basic auth (the user and password in the bot's header). Raise the client body size to at least 8 MB (Advanced: `client_max_body_size 8m;`), so a big batch isn't refused with 413 |
+| `grafana.<domain>` | `otel-lgtm:3000`        | TLS, Grafana's own login with the admin password changed. An access list as well if you like                                                                                                                               |
 
 Test the OTLP route from anywhere: `curl -i -u user:password -X POST https://otlp.<domain>/v1/traces -H
 'Content-Type: application/x-protobuf' --data-binary ''` should answer 200 (an empty export), and 401 without `-u`.
@@ -107,29 +108,30 @@ reason or other text). The logs for the same trace are one click away (Loki, by 
 command's lines have no `trace_id` (search Loki by its name instead). Slow-command alerts carry the trace id too.
 
 **From an alert.** Urgent and warning alerts for commands, events and workers carry "[Id …]", the same trace id. With
-`telemetryTraceUrl` set, for example `https://grafana.<domain>/explore?left={"datasource":"tempo","queries":[{"query":"{traceId}","queryType":"traceql"}]}`
+`telemetryTraceUrl` set, for example
+`https://grafana.<domain>/explore?left={"datasource":"tempo","queries":[{"query":"{traceId}","queryType":"traceql"}]}`
 (adjust to your Grafana's data source name), the alert has a "View trace" link.
 
 **Starter dashboards** (build in Grafana, from Mimir):
 
-| Panel | Query idea |
-|---|---|
-| Command latency, p50/p95, by command | `histogram_quantile(0.95, sum by (le, grimoire_command) (rate(grimoire_command_duration_seconds_bucket[5m])))` |
-| Error rate | `grimoire_outcome` of `Unavailable` and `Defect` over all, from the duration histograms' counts |
-| Outages by dependency | `sum by (grimoire_dependency, grimoire_operation) (rate(grimoire_call_duration_seconds_count{grimoire_outcome="Unavailable"}[5m]))` |
-| Retries | `rate(grimoire_call_retries_total[5m])` by dependency |
-| Queues | `grimoire_guildlog_queue_depth`, `grimoire_pluralkit_queue_depth` |
-| Gateway | `grimoire_gateway_disconnected_seconds` |
-| Database pool | Npgsql's `db_client_connection_count` by state, pool `grimoire` |
-| Settings cache hit rate | FusionCache's hit and miss counters, for the cache named `Settings` (spec 3.1) |
-| Settings served from fail-safe | `sum by (grimoire_settings_document, error_type) (rate(grimoire_settings_stale_total[5m]))`: anything above 0 means the database is failing and guilds are running on their last good settings |
-| Moderation DMs not delivered | `sum by (grimoire_moderation_action, grimoire_moderation_dm) (increase(grimoire_moderation_actions_total[1d]))` (spec 3.2): the share of each action whose DM was `refused` (closed DMs), `failed` (an outage or a bug), `not_in_server` or `bot`, against `sent`. A rise in `failed` is worth a look; `refused` is members' own settings |
-| Mutes that gave up | `sum by (grimoire_mute_transition, grimoire_mute_via) (increase(grimoire_moderation_mute_transitions_total[1d]))` (spec 3.4): `activated`, `expired`, `removed` and `gave_up`. A `gave_up` is an expiry that couldn't take the role off after about 15 minutes of tries, so the member may still hold it; the mod log says so in red |
-| Mute roles given back | `sum by (grimoire_mute_via) (increase(grimoire_moderation_mute_restored_total[1d]))`: `rejoin` (a member rejoined during a mute) or `startup` (the check after a guild download found one who rejoined while the bot was offline) |
-| Locks that gave up | `sum by (grimoire_lock_transition, grimoire_lock_kind, grimoire_lock_via) (increase(grimoire_moderation_lock_transitions_total[1d]))` (spec 3.5): `activated`, `expired`, `removed` and `gave_up`. A `gave_up` is an expiry that couldn't restore a channel after about 15 minutes of tries, so it may still be locked; `/Unlock` finishes it |
-| Thread lock enforcement | `sum by (grimoire_thread_lock_what, grimoire_thread_lock_author) (increase(grimoire_moderation_thread_lock_enforced_total[1d]))`: messages and reactions removed from locked threads, by `member`, `bot` or `webhook` (a PluralKit proxy, KI-112) |
-| Outbox backlog | `grimoire_outbox_due` by `grimoire_outbox_kind` (`mute`, `channel_lock`, `thread_lock`) and `grimoire_outbox_phase` (`apply`, `lift`): the due items the last tick found. A value stuck at 50, the tick's limit, means the processor is behind |
-| Bans the bot couldn't attribute | `sum by (grimoire_ban_source) (increase(grimoire_moderation_bans_recorded_total[1d]))` (spec 3.3): `command`, `audit_log` or `unattributed`. `unattributed` bans are recorded as System, usually because a guild denied View Audit Log. A `/Ban` whose event came too late shows `grimoire.handoff.result=timed_out` on its command span; its event's trace is separate (the gateway event has no link to the command) |
+| Panel                                | Query idea                                                                                                                                                                                                                                                                                                                                                                                                             |
+|--------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Command latency, p50/p95, by command | `histogram_quantile(0.95, sum by (le, grimoire_command) (rate(grimoire_command_duration_seconds_bucket[5m])))`                                                                                                                                                                                                                                                                                                         |
+| Error rate                           | `grimoire_outcome` of `Unavailable` and `Defect` over all, from the duration histograms' counts                                                                                                                                                                                                                                                                                                                        |
+| Outages by dependency                | `sum by (grimoire_dependency, grimoire_operation) (rate(grimoire_call_duration_seconds_count{grimoire_outcome="Unavailable"}[5m]))`                                                                                                                                                                                                                                                                                    |
+| Retries                              | `rate(grimoire_call_retries_total[5m])` by dependency                                                                                                                                                                                                                                                                                                                                                                  |
+| Queues                               | `grimoire_guildlog_queue_depth`, `grimoire_pluralkit_queue_depth`                                                                                                                                                                                                                                                                                                                                                      |
+| Gateway                              | `grimoire_gateway_disconnected_seconds`                                                                                                                                                                                                                                                                                                                                                                                |
+| Database pool                        | Npgsql's `db_client_connection_count` by state, pool `grimoire`                                                                                                                                                                                                                                                                                                                                                        |
+| Settings cache hit rate              | FusionCache's hit and miss counters, for the cache named `Settings` (spec 3.1)                                                                                                                                                                                                                                                                                                                                         |
+| Settings served from fail-safe       | `sum by (grimoire_settings_document, error_type) (rate(grimoire_settings_stale_total[5m]))`: anything above 0 means the database is failing and guilds are running on their last good settings                                                                                                                                                                                                                         |
+| Moderation DMs not delivered         | `sum by (grimoire_moderation_action, grimoire_moderation_dm) (increase(grimoire_moderation_actions_total[1d]))` (spec 3.2): the share of each action whose DM was `refused` (closed DMs), `failed` (an outage or a bug), `not_in_server` or `bot`, against `sent`. A rise in `failed` is worth a look; `refused` is members' own settings                                                                              |
+| Mutes that gave up                   | `sum by (grimoire_mute_transition, grimoire_mute_via) (increase(grimoire_moderation_mute_transitions_total[1d]))` (spec 3.4): `activated`, `expired`, `removed` and `gave_up`. A `gave_up` is an expiry that couldn't take the role off after about 15 minutes of tries, so the member may still hold it; the mod log says so in red                                                                                   |
+| Mute roles given back                | `sum by (grimoire_mute_via) (increase(grimoire_moderation_mute_restored_total[1d]))`: `rejoin` (a member rejoined during a mute) or `startup` (the check after a guild download found one who rejoined while the bot was offline)                                                                                                                                                                                      |
+| Locks that gave up                   | `sum by (grimoire_lock_transition, grimoire_lock_kind, grimoire_lock_via) (increase(grimoire_moderation_lock_transitions_total[1d]))` (spec 3.5): `activated`, `expired`, `removed` and `gave_up`. A `gave_up` is an expiry that couldn't restore a channel after about 15 minutes of tries, so it may still be locked; `/Unlock` finishes it                                                                          |
+| Thread lock enforcement              | `sum by (grimoire_thread_lock_what, grimoire_thread_lock_author) (increase(grimoire_moderation_thread_lock_enforced_total[1d]))`: messages and reactions removed from locked threads, by `member`, `bot` or `webhook` (a PluralKit proxy, KI-112)                                                                                                                                                                      |
+| Outbox backlog                       | `grimoire_outbox_due` by `grimoire_outbox_kind` (`mute`, `channel_lock`, `thread_lock`) and `grimoire_outbox_phase` (`apply`, `lift`): the due items the last tick found. A value stuck at 50, the tick's limit, means the processor is behind                                                                                                                                                                         |
+| Bans the bot couldn't attribute      | `sum by (grimoire_ban_source) (increase(grimoire_moderation_bans_recorded_total[1d]))` (spec 3.3): `command`, `audit_log` or `unattributed`. `unattributed` bans are recorded as System, usually because a guild denied View Audit Log. A `/Ban` whose event came too late shows `grimoire.handoff.result=timed_out` on its command span; its event's trace is separate (the gateway event has no link to the command) |
 
 The exact metric names depend on how Mimir translates OTLP names (dots become underscores, units and `_total` are
 added). Check them in Explore first.

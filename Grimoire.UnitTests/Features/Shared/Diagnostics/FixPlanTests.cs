@@ -10,11 +10,8 @@ using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
-using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
-
-using Grimoire.UnitTests.Features.Moderation.Diagnostics;
 
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
@@ -26,7 +23,8 @@ public sealed class MuteRoleStateTests
 
     [Fact]
     public void A_set_role_that_exists_is_present()
-        => MuteRoleState.Of(Some(MuteRole), Guild([])).ShouldBeOfType<MuteRoleState.Present>().Role.Id.ShouldBe(MuteRole);
+        => MuteRoleState.Of(Some(MuteRole), Guild([])).ShouldBeOfType<MuteRoleState.Present>().Role.Id
+            .ShouldBe(MuteRole);
 
     [Fact]
     public void A_set_role_that_is_gone_is_missing()
@@ -59,22 +57,27 @@ public sealed class FixPlanTests
 
     [Fact]
     public void The_mute_roles_allow_of_the_set_is_removed()
-        => Plan(Guild([Channel(overwrites: Role(MuteRole, allow: Speak | See))])).Edits.Filter(edit => edit.Target == Mute)
+        => Plan(Guild([Channel(overwrites: Role(MuteRole, Speak | See))])).Edits.Filter(edit => edit.Target == Mute)
             .ShouldHaveSingleItem().After.ShouldBe(new Overwrite(See, Speak));
 
     [Fact]
     public void The_bots_overwrite_is_merged_and_keeps_its_other_bits()
     {
-        var edit = Plan(Guild([Channel(overwrites: [MuteDeny, BotMember(Only(DiscordPermission.Connect), Only(DiscordPermission.SendMessages))])]))
+        var edit = Plan(Guild([
+                Channel(overwrites:
+                    [MuteDeny, BotMember(Only(DiscordPermission.Connect), Only(DiscordPermission.SendMessages))])
+            ]))
             .Edits.ShouldHaveSingleItem();
 
         edit.Purposes.ShouldBe([FixPurpose.BotOverwrite]);
-        edit.After.ShouldBe(new Overwrite(Only(DiscordPermission.Connect) | BotOverwrite.Allows, DiscordPermissions.None));
+        edit.After.ShouldBe(new Overwrite(Only(DiscordPermission.Connect) | BotOverwrite.Allows,
+            DiscordPermissions.None));
     }
 
     [Fact]
     public void Without_a_mute_role_only_the_bots_overwrite_is_planned()
-        => Plan(Guild([Channel()]), muteRole: false).Edits.Map(edit => toSeq(edit.Purposes)).ShouldBe([[FixPurpose.BotOverwrite]]);
+        => Plan(Guild([Channel()]), false).Edits.Map(edit => toSeq(edit.Purposes))
+            .ShouldBe([[FixPurpose.BotOverwrite]]);
 
     [Fact]
     public void Nothing_to_change_is_an_empty_plan()
@@ -82,7 +85,9 @@ public sealed class FixPlanTests
 
     [Fact]
     public void Announcement_channels_and_threads_are_not_planned()
-        => Plan(Guild([Channel(DiscordChannelType.News), Channel(new ChannelId(300), DiscordChannelType.PublicThread, None)]))
+        => Plan(Guild([
+                Channel(DiscordChannelType.News), Channel(new ChannelId(300), DiscordChannelType.PublicThread, None)
+            ]))
             .Edits.ShouldBeEmpty();
 
     [Fact]
@@ -118,7 +123,8 @@ public sealed class FixPlanTests
     [Fact]
     public void A_deny_on_a_channel_nobody_muted_can_post_in_is_preventive()
     {
-        var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See), Lockable);
+        var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See),
+            Lockable);
         var plan = Plan(layout);
 
         var leaking = Guild([Channel()], bot: Lockable);
@@ -145,12 +151,14 @@ public sealed class FixPlanTests
             result.Channels.Filter(finding => finding.Remedy is Remedy.Automatic)
                 .Filter(finding => !edited.Contains(finding.Channel.Id))
                 .ShouldBeEmpty($"seed {seed}");
-            result.Channels.Filter(finding => blocked.Contains(finding.Channel.Id) && finding.Remedy is Remedy.Automatic)
+            result.Channels
+                .Filter(finding => blocked.Contains(finding.Channel.Id) && finding.Remedy is Remedy.Automatic)
                 .ShouldBeEmpty($"seed {seed}");
             var groups = layout.Groups();
             plan.Edits.Filter(edit =>
                 {
-                    var writable = BotNeeds.CanWriteAll(plan.CategoriesApplied(layout), groups.For(layout.Channel(edit.Channel.Id)
+                    var writable = BotNeeds.CanWriteAll(plan.CategoriesApplied(layout), groups.For(layout
+                        .Channel(edit.Channel.Id)
                         .IfNone(() => throw new InvalidOperationException("A planned channel is in the layout."))));
                     return (BotNeeds.Changed(edit.Before, edit.After) & ~writable) != DiscordPermissions.None;
                 })
@@ -162,13 +170,15 @@ public sealed class FixPlanTests
     {
         Seq<OverwriteSnapshot> pool =
         [
-            MuteDeny, Role(MuteRole, deny: VoiceSpeak), Role(MuteRole, allow: Speak), Role(MemberRole, allow: Speak),
+            MuteDeny, Role(MuteRole, deny: VoiceSpeak), Role(MuteRole, Speak), Role(MemberRole, Speak),
             Role(BotRole, deny: Only(DiscordPermission.ManageRoles)), Role(BotRole, deny: See),
-            Role(BotRole, allow: Speak | Only(DiscordPermission.EmbedLinks)), BotMember(Only(DiscordPermission.ManageRoles)),
+            Role(BotRole, Speak | Only(DiscordPermission.EmbedLinks)), BotMember(Only(DiscordPermission.ManageRoles)),
             BotMember(Speak), Role(Everyone, deny: See), Role(Everyone, deny: Speak), Member(999, Speak)
         ];
+
         Seq<OverwriteSnapshot> Pick() =>
             toSeq(pool.Filter(_ => random.Next(4) == 0).DistinctBy(entry => entry.Target));
+
         Seq<DiscordChannelType> types =
         [
             DiscordChannelType.Text, DiscordChannelType.Voice, DiscordChannelType.Stage, DiscordChannelType.GuildForum,

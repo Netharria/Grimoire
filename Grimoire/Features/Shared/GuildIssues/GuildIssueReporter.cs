@@ -11,7 +11,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
-using LanguageExt;
 using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Shared.GuildIssues;
@@ -46,7 +45,7 @@ public sealed partial class GuildIssueReporter(
     public async Task ReportAsync(GuildIssue issue, CancellationToken cancellationToken = default)
     {
         LogIssue(logger, issue.GuildId, issue.Code);
-        await this.RecordAsync(issue, cancellationToken);
+        await RecordAsync(issue, cancellationToken);
         alerts.Send(new Alert
         {
             Severity = AlertSeverity.Warning,
@@ -66,7 +65,9 @@ public sealed partial class GuildIssueReporter(
             Color = GrimoireColor.Yellow,
             Title = "Setup problem",
             Description = $"{issue.Summary}\n{FixLine(issue)}"
-                          + (repeats > 0 ? $"\nThis happened {repeats} more time(s) since it was last shown." : string.Empty),
+                          + (repeats > 0
+                              ? $"\nThis happened {repeats} more time(s) since it was last shown."
+                              : string.Empty),
             Footer = Footer
         }, cancellationToken);
     }

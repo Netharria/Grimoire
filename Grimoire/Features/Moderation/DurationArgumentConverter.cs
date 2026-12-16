@@ -6,9 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.Converters;
+using DSharpPlus.Commands.Processors.TextCommands;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
-using DSharpPlus.Commands.Processors.TextCommands;
 using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Moderation;
@@ -21,7 +21,7 @@ public readonly record struct DurationText(string Value) : ISpanOption
 {
     /// <summary>The parsed length in seconds, or <c>invalid</c>; never the text, which can be a reason's first word.</summary>
     public Seq<OptionTag> SpanTags =>
-        ModerationDuration.Parse(this.Value).Match(
+        ModerationDuration.Parse(Value).Match(
             Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
             Fail: _ => Seq(OptionTag.Of("invalid")));
 }
@@ -53,7 +53,7 @@ public sealed class DurationArgumentConverter
     /// </summary>
     internal static string ReadLength(TextConverterContext text, string word) =>
         word.Length > 0 && word.All(char.IsAsciiDigit)
-        && NextWord(text) is { } next && ModerationDuration.UnitOf(next).IsSome && text.NextArgument()
+                        && NextWord(text) is { } next && ModerationDuration.UnitOf(next).IsSome && text.NextArgument()
             ? $"{word} {text.Argument}"
             : word;
 

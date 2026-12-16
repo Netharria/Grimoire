@@ -14,7 +14,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -246,8 +245,8 @@ public static class CatchSpam<RT>
     /// <summary>What a delete came to: a refusal is reported and succeeds; any other failure fails.</summary>
     private static Eff<RT, Unit> Deleted(SpamMessage message, Fin<Unit> deleted) =>
         deleted.Match(
-            Succ: Eff<RT, Unit>.Pure,
-            Fail: error => error is Forbidden
+            Eff<RT, Unit>.Pure,
+            error => error is Forbidden
                 ? Boundary<RT>.Quietly(
                     GuildIssues<RT>.Report(GuildIssueCatalog.CannotDeleteSpam(message.Guild, message.Channel)),
                     Category, "Could not report guild issue {Code}", "spam.cannot-delete")

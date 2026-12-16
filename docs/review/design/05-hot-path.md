@@ -3,7 +3,8 @@
 Reviewed 2026-11-09, against the code as it will be once every fix in `review-decisions.md` is in (F-1 is still an open
 question, so the counts below are given for today's settings layer).
 
-An ordinary message costs **3 database round trips and 9 cache reads**, and no Discord REST or PluralKit calls. A message
+An ordinary message costs **3 database round trips and 9 cache reads**, and no Discord REST or PluralKit calls. A
+message
 that earns XP costs **5 round trips and 11 cache reads**. Two changes bring both cases down by 2 round trips: an
 in-memory XP cooldown that also fixes KI-74 (HOT-1), and saving the logged message without a separate `COMMIT`
 (HOT-2). One `MessageCreated` pipeline with a shared `MessageContext` (HOT-3) cuts the cache reads from 9 to 5. It also
@@ -34,16 +35,16 @@ where 1 would do (HOT-6). Link embeds cause `MessageUpdated` events, and each co
 
 ### `MessageCreated`, common case
 
-| Handler | Gate before any I/O | DB round trips | Cache reads | Discord REST | PluralKit |
-|---|---|---|---|---|---|
-| `GainUserXp`, member in cooldown | Default/Reply, `DiscordMember`, not bot | 1: the compiled `Max(TimeOut)` (`GainUserXp.cs:59`) | 2: `IsModuleEnabled(Leveling)`, `GetAllIgnoredItems` | 0 | 0 |
-| `GainUserXp`, earns XP | same | 3: `Max`, `Sum(RawXp)` (`:64`), insert (`:86`) | 4: also `GetLevelingSettings`, `GetLevelingRewardsAsync` | 0, or one `GrantRoleAsync` per missing reward | 0 |
-| `AddMessageEvent` | guild, not the bot itself, Default/Reply | 2: one batch (`Message`, `MessageCreatedEntry`, attachments) plus `COMMIT` (`AddMessageEvent.cs:77`) | 3: `IsModuleEnabled(MessageLog)`, then `GetChannelLogOverride` for the channel and for the category (`ShouldLogMessage`, `SettingsModule.MessageLog.ChannelOverrides.cs:18`) | 0 | 0 |
-| `LockedThreadEvents` | guild, is a thread | 0 (not a thread) | 0. In a thread: 2 (`IsModuleEnabled(Moderation)`, `IsThreadLocked`) | 0. In a locked thread: 1 delete | 0 |
-| `TextCustomCommandProcessor` | none: every message goes through the `Validation` pipeline (F-10) | 0 | 0 | 0 | 0 |
-| `SpamEvents` | not bot, guild | 0 | 4: `IsModuleEnabled(AntiSpam)`, `GetSpamFilterOverrideAsync` for the channel and the category, the member's `SpamTracker` (`SpamTrackerModule.cs:50`, `:64`) | 0 | 0 |
-| **Total, in cooldown** | five different gates | **3** (2 statements and a `COMMIT`), 2 contexts | **9** | **0** | **0** |
-| **Total, earns XP** | | **5**, 2 contexts | **11** | 0, or one grant per missing reward. A level-up log is queued | **0** |
+| Handler                          | Gate before any I/O                                               | DB round trips                                                                                       | Cache reads                                                                                                                                                                  | Discord REST                                                 | PluralKit |
+|----------------------------------|-------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------|-----------|
+| `GainUserXp`, member in cooldown | Default/Reply, `DiscordMember`, not bot                           | 1: the compiled `Max(TimeOut)` (`GainUserXp.cs:59`)                                                  | 2: `IsModuleEnabled(Leveling)`, `GetAllIgnoredItems`                                                                                                                         | 0                                                            | 0         |
+| `GainUserXp`, earns XP           | same                                                              | 3: `Max`, `Sum(RawXp)` (`:64`), insert (`:86`)                                                       | 4: also `GetLevelingSettings`, `GetLevelingRewardsAsync`                                                                                                                     | 0, or one `GrantRoleAsync` per missing reward                | 0         |
+| `AddMessageEvent`                | guild, not the bot itself, Default/Reply                          | 2: one batch (`Message`, `MessageCreatedEntry`, attachments) plus `COMMIT` (`AddMessageEvent.cs:77`) | 3: `IsModuleEnabled(MessageLog)`, then `GetChannelLogOverride` for the channel and for the category (`ShouldLogMessage`, `SettingsModule.MessageLog.ChannelOverrides.cs:18`) | 0                                                            | 0         |
+| `LockedThreadEvents`             | guild, is a thread                                                | 0 (not a thread)                                                                                     | 0. In a thread: 2 (`IsModuleEnabled(Moderation)`, `IsThreadLocked`)                                                                                                          | 0. In a locked thread: 1 delete                              | 0         |
+| `TextCustomCommandProcessor`     | none: every message goes through the `Validation` pipeline (F-10) | 0                                                                                                    | 0                                                                                                                                                                            | 0                                                            | 0         |
+| `SpamEvents`                     | not bot, guild                                                    | 0                                                                                                    | 4: `IsModuleEnabled(AntiSpam)`, `GetSpamFilterOverrideAsync` for the channel and the category, the member's `SpamTracker` (`SpamTrackerModule.cs:50`, `:64`)                 | 0                                                            | 0         |
+| **Total, in cooldown**           | five different gates                                              | **3** (2 statements and a `COMMIT`), 2 contexts                                                      | **9**                                                                                                                                                                        | **0**                                                        | **0**     |
+| **Total, earns XP**              |                                                                   | **5**, 2 contexts                                                                                    | **11**                                                                                                                                                                       | 0, or one grant per missing reward. A level-up log is queued | **0**     |
 
 A message in a thread adds 2 cache reads in `LockedThreadEvents` and one more override read in each of `AddMessageEvent`
 and `SpamEvents`, for 13 in all. Once X-12 is in (an ignored channel covers its threads), `GainUserXp` walks the same
@@ -52,29 +53,29 @@ ancestors a third time. When a text command is found, `TextCustomCommandProcesso
 
 ### The other message events
 
-| Event, case | DB round trips | Cache reads | Discord REST | PluralKit |
-|---|---|---|---|---|
-| `UpdateMessageEvent`, real edit of a logged message | 2: select (`UpdateMessageEvent.cs:39`), insert (`:71`) | 1 | 0 to 2: `GetUserAvatar` does a member lookup, then a user lookup (both usually cached). Log queued | 0 |
-| `UpdateMessageEvent`, link embed added, content unchanged | 1: the select, then a return at `:57` | 1 | 0 | 0 |
-| `DeleteMessageEvent`, member deletes their own logged message, older than 60 s | 2: select (`DeleteMessageEvent.cs:48`), insert (`:133`) | 2 (`IsModuleEnabled`, `IsLogChannelSet`), +2 if an audit entry is found | 1 `GetAuditLogsAsync` (`DiscordAuditLogParserService.cs:48`), 0 to 2 avatar lookups, one CDN download per image. Log queued | 0 |
-| same, younger than 60 s | 2 | 2 | same | 1 (`PluralkitService.cs:47`) |
-| `DeleteMessageEvent`, PluralKit removing an original it proxied | 2: select, link insert (`:96`) | 1 | 0 | 1 |
-| `DeleteMessageEvent`, Grimoire deleting spam or a locked-thread message | 2 | 2 | 1 audit-log read, plus avatar lookups. Log queued | 1, because the message is always under 60 s old |
-| `ReactionEvents`, new reaction on a logged message | 3: `ReviveAsync` (`ReactionEvents.cs:107`, 0 rows), `Messages.AnyAsync` (`:108`), insert (`:114`) | 1 | 0 | 0 |
-| `ReactionEvents`, reaction on a message that wasn't logged | 2 | 1 | 0 | 0 |
-| `ReactionEvents`, re-add / remove / clear | 1 | 1 | 0 | 0 |
-| `LockedThreadEvents`, reaction in a thread | 0 | 2 | 1 delete if the thread is locked | 0 |
+| Event, case                                                                    | DB round trips                                                                                    | Cache reads                                                             | Discord REST                                                                                                                | PluralKit                                       |
+|--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------|
+| `UpdateMessageEvent`, real edit of a logged message                            | 2: select (`UpdateMessageEvent.cs:39`), insert (`:71`)                                            | 1                                                                       | 0 to 2: `GetUserAvatar` does a member lookup, then a user lookup (both usually cached). Log queued                          | 0                                               |
+| `UpdateMessageEvent`, link embed added, content unchanged                      | 1: the select, then a return at `:57`                                                             | 1                                                                       | 0                                                                                                                           | 0                                               |
+| `DeleteMessageEvent`, member deletes their own logged message, older than 60 s | 2: select (`DeleteMessageEvent.cs:48`), insert (`:133`)                                           | 2 (`IsModuleEnabled`, `IsLogChannelSet`), +2 if an audit entry is found | 1 `GetAuditLogsAsync` (`DiscordAuditLogParserService.cs:48`), 0 to 2 avatar lookups, one CDN download per image. Log queued | 0                                               |
+| same, younger than 60 s                                                        | 2                                                                                                 | 2                                                                       | same                                                                                                                        | 1 (`PluralkitService.cs:47`)                    |
+| `DeleteMessageEvent`, PluralKit removing an original it proxied                | 2: select, link insert (`:96`)                                                                    | 1                                                                       | 0                                                                                                                           | 1                                               |
+| `DeleteMessageEvent`, Grimoire deleting spam or a locked-thread message        | 2                                                                                                 | 2                                                                       | 1 audit-log read, plus avatar lookups. Log queued                                                                           | 1, because the message is always under 60 s old |
+| `ReactionEvents`, new reaction on a logged message                             | 3: `ReviveAsync` (`ReactionEvents.cs:107`, 0 rows), `Messages.AnyAsync` (`:108`), insert (`:114`) | 1                                                                       | 0                                                                                                                           | 0                                               |
+| `ReactionEvents`, reaction on a message that wasn't logged                     | 2                                                                                                 | 1                                                                       | 0                                                                                                                           | 0                                               |
+| `ReactionEvents`, re-add / remove / clear                                      | 1                                                                                                 | 1                                                                       | 0                                                                                                                           | 0                                               |
+| `LockedThreadEvents`, reaction in a thread                                     | 0                                                                                                 | 2                                                                       | 1 delete if the thread is locked                                                                                            | 0                                               |
 
 ### Now and proposed, per message
 
-| Case | Now: DB / cache / REST / PK | Proposed: DB / cache / REST / PK | Findings |
-|---|---|---|---|
-| Ordinary message, member in cooldown | 3 / 9 / 0 / 0 | **1** / **5** / 0 / 0 | HOT-1, HOT-2, HOT-3, HOT-5 |
-| Ordinary message, earns XP | 5 / 11 / 0 / 0 | **3** / **7** / 0 / 0 | HOT-1, HOT-2, HOT-3, HOT-5 |
-| Message in a locked thread (deleted) | 3 to 5 for the message, then 2 DB, 1 audit read and 1 PK call on the delete | 0 for the message, then 1 DB and no audit read or PK call on the delete | HOT-4 |
-| New reaction on a logged message | 3 / 1 / 0 / 0 | **1** / 1 / 0 / 0 | HOT-6 |
-| Link embed added (update, content unchanged) | 1 / 1 / 0 / 0 | **0** / 0 / 0 / 0 | HOT-7 |
-| Delete of a bot or webhook message under 60 s | 2 / 2 / 1+ / 1 | 2 / 2 / 1+ / **0** | HOT-8 |
+| Case                                          | Now: DB / cache / REST / PK                                                 | Proposed: DB / cache / REST / PK                                        | Findings                   |
+|-----------------------------------------------|-----------------------------------------------------------------------------|-------------------------------------------------------------------------|----------------------------|
+| Ordinary message, member in cooldown          | 3 / 9 / 0 / 0                                                               | **1** / **5** / 0 / 0                                                   | HOT-1, HOT-2, HOT-3, HOT-5 |
+| Ordinary message, earns XP                    | 5 / 11 / 0 / 0                                                              | **3** / **7** / 0 / 0                                                   | HOT-1, HOT-2, HOT-3, HOT-5 |
+| Message in a locked thread (deleted)          | 3 to 5 for the message, then 2 DB, 1 audit read and 1 PK call on the delete | 0 for the message, then 1 DB and no audit read or PK call on the delete | HOT-4                      |
+| New reaction on a logged message              | 3 / 1 / 0 / 0                                                               | **1** / 1 / 0 / 0                                                       | HOT-6                      |
+| Link embed added (update, content unchanged)  | 1 / 1 / 0 / 0                                                               | **0** / 0 / 0 / 0                                                       | HOT-7                      |
+| Delete of a bot or webhook message under 60 s | 2 / 2 / 1+ / 1                                                              | 2 / 2 / 1+ / **0**                                                      | HOT-8                      |
 
 The cache-read savings are in-process and cheap on their own: a FusionCache hit costs well under a microsecond plus
 about ten allocations (HOT-9). The round trips are where the time goes. On a busy guild, HOT-1 and HOT-2 together
@@ -83,6 +84,7 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 ## Findings
 
 #### HOT-1 Keep the XP cooldown in memory, and claim it atomically  `perf` `state` · **high**
+
 - **Where:** `GainUserXp.HandleEventAsync` (`Grimoire/Features/Leveling/Events/GainUserXp.cs:58-66`), the compiled
   `_getUserXpInfoQuery` (`:27-31`), on every `MessageCreated` in a guild with Leveling on.
 - **Now:** every message from a member asks the database for `Max(TimeOut)`, which is one indexed query. With the
@@ -121,6 +123,7 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 - **Interacts with:** KI-74 (fixed by this), F-7 (`BuildEarnedXp`), X-12. Section 10 shouldn't re-report it.
 
 #### HOT-2 Save the logged message without a separate `COMMIT`  `perf` · **high**
+
 - **Where:** `AddMessageEvent.HandleEventAsync` (`Grimoire/Features/Logging/MessageLogging/AddMessageEvent.cs:74-89`),
   on every message in a logged channel.
 - **Now:** one `SaveChangesAsync` inserts the `Message`, its `MessageCreatedEntry` and any attachments. That's more
@@ -139,6 +142,7 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 - **Interacts with:** P-8. Section 3 may count the same round trip. Keep one of the two.
 
 #### HOT-3 One `MessageCreated` pipeline with a `MessageContext` computed once  `perf` `remove` `state` · **med**
+
 - **Where:** the five `HandleEventAsync(DiscordClient, MessageCreatedEventArgs)` methods: `GainUserXp.cs:38-56`,
   `AddMessageEvent.cs:24-38`, `LockedThreadEvents.cs:19-33`, `TextCustomCommandProcessor.cs:27-48` and
   `SpamEvents.cs:28-41`, plus `SettingsModule.IsModuleEnabled` (`SettingsModule.ModuleEnabled.cs:41`) and the two
@@ -146,7 +150,8 @@ remove about two thirds of the database traffic `MessageCreated` causes.
   `CheckSpam`'s `Parent` loop (`SpamTrackerModule.cs:48-62`).
 - **Now:** each handler writes its own gate, and no two are the same. `GainUserXp` and `TextCustomCommandProcessor`
   check the message type, member and bot flag. `AddMessageEvent` checks the guild, self and the type, but not the bot
-  flag, because PluralKit proxies are webhook messages. `SpamEvents` checks only the bot flag and the guild, so it scores
+  flag, because PluralKit proxies are webhook messages. `SpamEvents` checks only the bot flag and the guild, so it
+  scores
   system messages such as "X joined" and "X pinned a message", which carry the member as author. Three handlers each
   read their module's enabled flag, `GainUserXp` builds a `HashSet` of role ids on every message (`:53`), and the
   channel's ancestors are walked twice (three times after X-12). None of the handlers knows what the others decided, so
@@ -193,21 +198,26 @@ remove about two thirds of the database traffic `MessageCreated` causes.
   KI-107. Section 4 owns the per-guild module-state cache entry. Sections 9 to 11 shouldn't re-report the gates.
 
 #### HOT-4 A locked thread or a spam verdict still pays the full cost of the message and of its delete  `perf` · **med**
-- **Where:** `LockedThreadEvents.HandleEventAsync` (`LockedThreadEvents.cs:31-32`) and `SpamEvents` (`SpamEvents.cs:102`),
+
+- **Where:** `LockedThreadEvents.HandleEventAsync` (`LockedThreadEvents.cs:31-32`) and `SpamEvents`
+  (`SpamEvents.cs:102`),
   running alongside the other handlers. Then `DeleteMessageEvent.HandleEventAsync` (`DeleteMessageEvent.cs:74-116`).
 - **Now:** thread locks work by deleting each new message (KI-20). While that happens, the other handlers run in
   parallel: the message is saved, XP may be earned, and a `!command` gets its reply. The delete then comes back as a
   `MessageDeleted` event. The message is always under 60 seconds old, so the handler calls PluralKit, reads the audit
   log, saves a history row and posts a delete log, all to find out that Grimoire deleted it.
 - **Proposed:** two parts.
-  1. In HOT-3's pipeline, run `locks.EnforceAsync(ctx)` before the other steps, and return if it deleted the message.
-     Whether the message should still be logged is a question for the owner (see Questions).
-  2. A `BotDeletions` handoff like `BanHandoff` (`Grimoire/Features/Moderation/Ban/BanHandoff.cs:39`). The lock and spam
-     paths call `Expect(messageId, reason)` before `DeleteAsync`. `DeleteMessageEvent` calls `Take(messageId)` right
-     after its row lookup. When the take succeeds, it skips PluralKit and the audit log, and records
-     `MessageDeletedByModeratorEntry` with the bot as moderator. Entries expire after about a minute, as `BanHandoff`'s
-     do.
-- **Saves:** for each message in a locked thread, 3 to 5 round trips on the create, plus 1 PluralKit call and 1 audit-log
+    1. In HOT-3's pipeline, run `locks.EnforceAsync(ctx)` before the other steps, and return if it deleted the message.
+       Whether the message should still be logged is a question for the owner (see Questions).
+    2. A `BotDeletions` handoff like `BanHandoff` (`Grimoire/Features/Moderation/Ban/BanHandoff.cs:39`). The lock and
+       spam
+       paths call `Expect(messageId, reason)` before `DeleteAsync`. `DeleteMessageEvent` calls `Take(messageId)` right
+       after its row lookup. When the take succeeds, it skips PluralKit and the audit log, and records
+       `MessageDeletedByModeratorEntry` with the bot as moderator. Entries expire after about a minute, as `BanHandoff`
+       's
+       do.
+- **Saves:** for each message in a locked thread, 3 to 5 round trips on the create, plus 1 PluralKit call and 1
+  audit-log
   read on the delete. For each spam mute, 1 PluralKit call and 1 audit-log read.
 - **Size:** about +30 lines (handoff and registration), about −2. 4 files.
 - **Needs:** HOT-3 for part 1. Part 2 needs nothing.
@@ -215,8 +225,10 @@ remove about two thirds of the database traffic `MessageCreated` causes.
   makes it simpler to reason about), I-3.
 
 #### HOT-5 Load channel overrides once per guild, not once per channel  `perf` · **med**
+
 - **Where:** `SettingsModule.GetChannelLogOverride` (`SettingsModule.MessageLog.ChannelOverrides.cs:48-69`, key
-  `LogOverrides_{channelId}`) and `GetSpamFilterOverrideAsync` (`SettingsModule.Moderation.SpamFilterOverrides.cs:17-42`,
+  `LogOverrides_{channelId}`) and `GetSpamFilterOverrideAsync`
+  (`SettingsModule.Moderation.SpamFilterOverrides.cs:17-42`,
   key `SpamFilterOverrides_{channelId}`). These are read for every ancestor of every message's channel.
 - **Now:** each channel and each category has its own cache entry for each of the two kinds. A guild with no overrides
   still pays 2 reads per kind on each message, and 3 in a thread. Each new thread or forum post, and each channel once a
@@ -238,9 +250,12 @@ remove about two thirds of the database traffic `MessageCreated` causes.
   it proposes the same thing, keep section 4's version and cite HOT-5 for the per-message numbers.
 
 #### HOT-6 One upsert per reaction  `perf` · **med**
-- **Where:** `ReactionEvents.SaveReactionAsync` and `ReviveAsync` (`Grimoire/Features/Logging/MessageLogging/ReactionEvents.cs:103-130`),
+
+- **Where:** `ReactionEvents.SaveReactionAsync` and `ReviveAsync`
+  (`Grimoire/Features/Logging/MessageLogging/ReactionEvents.cs:103-130`),
   on every `MessageReactionAdded` in a guild with MessageLog on.
-- **Now:** an `UPDATE` tries to revive the reaction. For a new reaction it matches nothing, so `AnyAsync` checks that the
+- **Now:** an `UPDATE` tries to revive the reaction. For a new reaction it matches nothing, so `AnyAsync` checks that
+  the
   message was logged, and then an `INSERT` follows. That's 3 round trips for the most common case, 2 for a reaction on a
   message that wasn't logged, and 1 for a re-add. Two concurrent adds of the same reaction rely on the
   `UniqueConstraintException` catch.
@@ -266,7 +281,9 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 - **Interacts with:** `project_reaction_tracking`. Section 3 and section 9 may count the same query.
 
 #### HOT-7 Skip `MessageUpdated` events that aren't edits before querying  `perf` · **med**
-- **Where:** `UpdateMessageEvent.HandleEventAsync` (`Grimoire/Features/Logging/MessageLogging/UpdateMessageEvent.cs:27-60`
+
+- **Where:** `UpdateMessageEvent.HandleEventAsync`
+  (`Grimoire/Features/Logging/MessageLogging/UpdateMessageEvent.cs:27-60`
   and `:79`).
 - **Now:** Discord sends `MESSAGE_UPDATE` when it adds a link's embed, and for pins and flag changes. For each one, the
   handler reads the module setting and queries the stored row with its latest content, and only then finds that the
@@ -291,15 +308,19 @@ remove about two thirds of the database traffic `MessageCreated` causes.
   behaviour, so fix KI-69 there if it gets fixed. KI-38.
 
 #### HOT-8 Don't ask PluralKit about messages it can't have proxied  `perf` · **low**
+
 - **Where:** `DeleteMessageEvent.HandleEventAsync` (`DeleteMessageEvent.cs:74-76`) and
   `PluralkitService.GetProxiedMessageInformation` (`Grimoire/Features/Shared/PluralKit/PluralkitService.cs:47-52`).
 - **Now:** every delete of a logged message under 60 seconds old makes a PluralKit call, which is limited to 2 a second.
   That includes deletes of webhook and bot messages, and deletes of proxies. A proxy's own lookup returns
-  `Id == args.Message.Id`, so the result is thrown away (`:81`). Only an original, which is always a human's message, can
+  `Id == args.Message.Id`, so the result is thrown away (`:81`). Only an original, which is always a human's message,
+  can
   produce a link.
 - **Proposed:** skip the call when the cached message says it can't be an original:
-  call only when `args.Message is not { Author: { } author } || author is { IsBot: false } && args.Message.WebhookId is null`.
-  An uncached message, with no author, keeps the call. Together with HOT-4 part 2, the rate limiter is left for the real originals.
+  call only when
+  `args.Message is not { Author: { } author } || author is { IsBot: false } && args.Message.WebhookId is null`.
+  An uncached message, with no author, keeps the call. Together with HOT-4 part 2, the rate limiter is left for the real
+  originals.
 - **Saves:** 1 PluralKit call for each deleted proxy or bot message under 60 seconds old. In PluralKit guilds this takes
   away a good part of what pushes the 2-a-second limit (I-3).
 - **Size:** +2 lines, 1 file.
@@ -307,8 +328,10 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 - **Interacts with:** I-3, KI-101.
 
 #### HOT-9 Cached settings reads allocate on every hit  `perf` · **low**
+
 - **Where:** `SettingsModule.GetGuildSetting` (`SettingsModule.cs:31-49`, the anonymous state `new { key, guildId,
-  this._dbContextFactory }` at `:36`), `GetChannelLogOverride` (`new { channelId, guildId }`), `GetSpamFilterOverrideAsync`
+  this._dbContextFactory }` at `:36`), `GetChannelLogOverride` (`new { channelId, guildId }`),
+  `GetSpamFilterOverrideAsync`
   (`new { GuildId, ChannelId }`), the interpolated keys in `CacheKey`, and `IsModuleEnabled`'s `ToSettingType` →
   `BindAsync` → `Map` chain (`SettingsModule.ModuleEnabled.cs:41-49`). These run 9 times per message.
 - **Now:** even on a hit, each read allocates its state object, its key string, the closures for `ExecuteSafelyAsync`,
@@ -323,11 +346,13 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 - **Interacts with:** F-1, S-4. Section 4 may report the same thing. If so, keep one.
 
 #### HOT-10 Write-behind batching for message rows  `perf` · **optional**
+
 - **Where:** `AddMessageEvent.HandleEventAsync` (`AddMessageEvent.cs:40-89`), and the inserts in `GainUserXp`.
 - **Now:** each message makes its own save, so the round trips grow with message volume.
 - **Proposed:** an option, not a recommendation. Queue `Message` rows on a bounded `Channel`, as `GuildLog` does, and
   flush them every 100 ms or every 100 rows in one save. With HOT-1 and HOT-2 in, this would take a busy guild from 1
-  round trip per message to 1 per flush. The cost: a delete, edit or reaction that arrives before the flush finds no row.
+  round trip per message to 1 per flush. The cost: a delete, edit or reaction that arrives before the flush finds no
+  row.
   PluralKit deletes its originals within about a second, so that window matters. A replayed message would fail the whole
   batch unless the flush used `ON CONFLICT DO NOTHING`. And a crash loses up to one flush of messages.
 - **Size:** about +60 lines, 2 files.
@@ -360,13 +385,16 @@ remove about two thirds of the database traffic `MessageCreated` causes.
    order. It changes how failures are reported: by step name, through `IClientErrorHandler`. The feature folders keep
    their logic, but no longer register their own `MessageCreated` handler. Is that split acceptable?
 2. **HOT-4: messages in a locked thread.** Once the lock has deleted a message, should it still be saved to the message
-   log, so the delete log shows what was said? Should it still earn XP or run a custom command? I'd skip XP and commands,
+   log, so the delete log shows what was said? Should it still earn XP or run a custom command? I'd skip XP and
+   commands,
    and keep the log row, with the bot recorded as deleter through the handoff.
 3. **HOT-3: system messages and the spam filter.** With the shared Default/Reply gate, `SpamEvents` stops scoring
    member-join, pin and thread-created notices. I assume that's wanted. Confirm?
 4. **HOT-6: raw SQL.** Is one `INSERT … ON CONFLICT` acceptable here, or do you want the EF-only fallback, with its
    database error for each reaction on a message that wasn't logged?
-5. **HOT-10: batching.** Do you want write-behind for message rows at all? It only pays off on busy guilds, and it widens
+5. **HOT-10: batching.** Do you want write-behind for message rows at all? It only pays off on busy guilds, and it
+   widens
    the window in which a fast delete or edit finds no row.
 6. **HOT-1: the member's XP total.** Caching the running `Sum` too would make a gain cost 1 round trip (the insert)
-   instead of 2. But `/Award`, `/Reclaim` and any future XP reset would then have to update it. I left this out. Want it?
+   instead of 2. But `/Award`, `/Reclaim` and any future XP reset would then have to update it. I left this out. Want
+   it?

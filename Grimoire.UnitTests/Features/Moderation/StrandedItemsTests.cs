@@ -25,24 +25,26 @@ public sealed class StrandedItemsTests
     private static readonly DateTimeOffset Now = TestEnv.Start;
     private readonly TestEnv _env = new();
 
-    public StrandedItemsTests() =>
+    public StrandedItemsTests()
+    {
         this._env.Database
             .Returns(MuteSql.ExpireStrandedName, new MuteSql.StrandedMuteRecord(5, 40, Now.AddHours(-1)))
             .Returns(LockSql.ExpireStrandedChannelsName, new LockSql.StrandedLockRecord(70, Now.AddMinutes(-3)))
             .Returns(LockSql.ExpireStrandedThreadsName, new LockSql.StrandedLockRecord(71, Now.AddMinutes(-2)));
+    }
+
+    private Seq<string> Writes => this._env.Database.Calls.Map(call => call.Name);
 
     private Task<Fin<Unit>> Expire() =>
         this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.WorkerItem("StrandedItemsService", "stranded 10"),
             StrandedItems<GrimoireRuntime>.Expire(Guild, Now)));
 
-    private Seq<string> Writes => this._env.Database.Calls.Map(call => call.Name);
-
     [Fact]
     public async Task A_server_Discord_no_longer_has_expires_every_item_in_one_transaction()
     {
-        await this.Expire().ShouldSucceed();
+        await Expire().ShouldSucceed();
 
-        this.Writes.ShouldBe([
+        Writes.ShouldBe([
             MuteSql.ExpireStrandedName, LockSql.ExpireStrandedChannelsName, LockSql.ExpireStrandedThreadsName
         ]);
         this._env.Journal.Entries.ShouldContain("begin");
@@ -55,7 +57,7 @@ public sealed class StrandedItemsTests
     [Fact]
     public async Task Each_expiry_is_counted_as_left_server()
     {
-        await this.Expire().ShouldSucceed();
+        await Expire().ShouldSucceed();
 
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.MuteTransitions)
             .ShouldHaveSingleItem().Tags.Find(TelemetryNames.MuteVia).ShouldBe(Some((object)"left_server"));
@@ -67,7 +69,7 @@ public sealed class StrandedItemsTests
     {
         this._env.Discord.Has(new GuildSnapshot(Guild, GuildName, Owner));
 
-        await this.Expire().ShouldSucceed();
+        await Expire().ShouldSucceed();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -77,7 +79,7 @@ public sealed class StrandedItemsTests
     {
         this._env.Discord.Fails("Discord.GetGuild", FakeDiscord.Outage());
 
-        (await this.Expire()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Expire()).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.Database.Calls.ShouldBeEmpty();
     }
 
@@ -103,7 +105,7 @@ public sealed class StrandedItemsServiceTests
         this._env.Discord.Downloaded = false;
         this._env.Discord.Guilds = Seq(Guild);
 
-        await this.Tick();
+        await Tick();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -113,7 +115,7 @@ public sealed class StrandedItemsServiceTests
     {
         this._env.Discord.Guilds = Seq<GuildId>();
 
-        await this.Tick();
+        await Tick();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -130,10 +132,11 @@ public sealed class StrandedItemsServiceTests
             .Returns<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedChannelsName)
             .Returns<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedThreadsName);
 
-        await this.Tick();
+        await Tick();
 
         this._env.Telemetry.Spans.Filter(span => span.Operation.Kind == OperationKind.WorkerItem)
-            .ShouldHaveSingleItem().Operation.Tags.Items.ShouldContain(tag => Equals(tag.Value, $"stranded {left.Value}"));
+            .ShouldHaveSingleItem().Operation.Tags.Items
+            .ShouldContain(tag => Equals(tag.Value, $"stranded {left.Value}"));
     }
 }
 
@@ -152,7 +155,7 @@ public sealed class StrandedItemsRejoinTests
                 new MuteSql.StrandedMuteRecord(6, 40, At))
             .Returns(LockSql.ChannelsBotRemovedSinceName, new LockSql.StrandedLockRecord(70, At));
 
-        await this.Rejoin().ShouldSucceed();
+        await Rejoin().ShouldSucceed();
 
         var issue = this._env.GuildIssues.Reported.ShouldHaveSingleItem();
         issue.ShouldBe(GuildIssueCatalog.ItemsEndedWhileAway(Guild, [new UserId(40)], [new ChannelId(70)]));
@@ -166,7 +169,7 @@ public sealed class StrandedItemsRejoinTests
             .Returns<MuteSql.StrandedMuteRecord>(MuteSql.BotRemovedSinceName)
             .Returns<LockSql.StrandedLockRecord>(LockSql.ChannelsBotRemovedSinceName);
 
-        await this.Rejoin().ShouldSucceed();
+        await Rejoin().ShouldSucceed();
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }

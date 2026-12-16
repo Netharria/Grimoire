@@ -23,7 +23,8 @@ namespace Grimoire.IntegrationTests.Shared;
 public sealed class StartupOrderTests
 {
     /// <summary>Services that query the database should start after migrations are applied.</summary>
-    [Fact(Skip = "Fails: WarningFlushService and DailyWarningReportService are registered before DiscordStartService, so they start before migrations finish. KI-106")]
+    [Fact(Skip =
+        "Fails: WarningFlushService and DailyWarningReportService are registered before DiscordStartService, so they start before migrations finish. KI-106")]
     public void TheWarningServices_StartAfterMigrations()
     {
         var order = HostedServiceOrder(out var startsConcurrently);
@@ -47,7 +48,10 @@ public sealed class StartupOrderTests
         var services = new ServiceCollection().AddGrimoire(configuration);
         using var provider = services.BuildServiceProvider();
         startsConcurrently = provider.GetRequiredService<IOptions<HostOptions>>().Value.ServicesStartConcurrently;
-        return [.. services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
-            .Select(descriptor => descriptor.ImplementationType)];
+        return
+        [
+            .. services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
+                .Select(descriptor => descriptor.ImplementationType)
+        ];
     }
 }

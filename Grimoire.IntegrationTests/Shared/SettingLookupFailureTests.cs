@@ -6,8 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Rows;
 using Microsoft.Extensions.DependencyInjection;
 using ZiggyCreatures.Caching.Fusion;
 
@@ -24,11 +25,12 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     private IFusionCache SettingsCache =>
-        this._bot.Services.GetRequiredService<IFusionCacheProvider>().GetCache(Grimoire.Settings.Helpers.SettingsCache.Name);
+        this._bot.Services.GetRequiredService<IFusionCacheProvider>()
+            .GetCache(Grimoire.Settings.Helpers.SettingsCache.Name);
 
     public async ValueTask InitializeAsync()
     {
@@ -37,7 +39,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetModuleAsync(Module.Moderation, true);
         foreach (var module in new[] { Module.Leveling, Module.Moderation, Module.UserLog })
-            await this.Settings.IsModuleEnabled(module, this.GuildId, TestContext.Current.CancellationToken);
+            await Settings.IsModuleEnabled(module, GuildId, TestContext.Current.CancellationToken);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -45,14 +47,15 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task ModulesView_WhenTheModulesCannotBeRead_SaysSoPrivately()
     {
-        await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules, this.GuildId),
+        await SettingsCache.RemoveAsync(
+            Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules, GuildId),
             token: TestContext.Current.CancellationToken);
-        var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("modules", this.Guild.Admin, SlashOption.Subcommand("view")));
+        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+            this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load the module states. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     /// <summary>
@@ -62,14 +65,14 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_SaysSo_NotThatTheModuleIsOff()
     {
-        await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
-            this.GuildId), token: TestContext.Current.CancellationToken);
-        var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand("view")));
+        await SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
+            GuildId), token: TestContext.Current.CancellationToken);
+        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+            this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load this server's settings. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     /// <summary>
@@ -80,73 +83,74 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
     {
-        await this.SettingsCache.ExpireAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
-            this.GuildId), token: TestContext.Current.CancellationToken);
-        var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand("view")));
+        await SettingsCache.ExpireAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
+            GuildId), token: TestContext.Current.CancellationToken);
+        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+            this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load the rewards. Please try again later.");
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task LevelSettingsView_WhenTheSettingsCannotBeRead_SaysSoPrivately()
     {
-        var reply = await this.WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("level_settings", this.Guild.Admin, SlashOption.Subcommand("view")));
+        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+            this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load the leveling settings. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task RewardsView_WhenTheRewardsCannotBeRead_SaysSoPrivately()
     {
-        var reply = await this.WhileRewardsUnreadableAsync(() =>
-            this._bot.RunSlashCommandAndWaitAsync("rewards", this.Guild.Admin, SlashOption.Subcommand("view")));
+        var reply = await WhileRewardsUnreadableAsync(() =>
+            this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load the rewards. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task Level_WhenTheRewardsCannotBeRead_StillShowsTheLevel()
     {
-        var reply = await this.WhileRewardsUnreadableAsync(() =>
-            this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1));
+        var reply = await WhileRewardsUnreadableAsync(() =>
+            this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1));
 
         Field(reply.Embed!, "Level").ShouldBe("1");
         Field(reply.Embed!, "Next Reward").ShouldBe("Unavailable");
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task UserInfo_WhenTheRewardsCannotBeRead_LeavesOutOnlyTheLevelFields()
     {
-        var reply = await this.WhileRewardsUnreadableAsync(() =>
-            this._bot.RunSlashCommandAndWaitAsync("user_info", this.Guild.Admin, SlashOption.User("user", this.Guild.User1)));
+        var reply = await WhileRewardsUnreadableAsync(() =>
+            this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin, SlashOption.User("user", Guild.User1)));
 
         FieldNames(reply.Embed!).ShouldBe(["Joined On", "Warns", "Mutes", "Bans"]);
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task GainingXp_WhenTheRewardsCannotBeRead_KeepsTheXp_AndDoesNotCrash()
     {
-        await this.WhileRewardsUnreadableAsync(async () =>
+        await WhileRewardsUnreadableAsync(async () =>
         {
-            this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+            this._bot.SendMessage(Guild.User1, Guild.General, "hello");
             return await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
                 "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
         });
         await this._bot.SettleAsync();
 
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.XpHistory.CountAsync(xp => xp.UserId == new UserId(this.Guild.User1.Id), TestContext.Current.CancellationToken))
+        (await dbContext.XpHistory.CountAsync(xp => xp.UserId == new UserId(Guild.User1.Id),
+                TestContext.Current.CancellationToken))
             .ShouldBe(1);
-        this.ShouldNotHaveCrashed();
+        ShouldNotHaveCrashed();
     }
 
     /// <summary>A null in place of the failed value surfaces as either, depending on whether LINQ or the code reads it.</summary>
@@ -159,7 +163,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         => [.. (embed["fields"]?.AsArray() ?? []).Select(field => field!["name"]!.GetValue<string>())];
 
     private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!.GetValue<string>();
+        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
+            .GetValue<string>();
 
     private async Task<T> WhileUnreadableAsync<T>(string entityName, Func<Task<T>> action)
     {
@@ -175,15 +180,20 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     {
         await using (var settings = database.CreateSettingsDbContext())
         {
-            settings.GuildSettings.Add(new Settings.Rows.GuildSettingRow
+            settings.GuildSettings.Add(new GuildSettingRow
             {
-                GuildId = this.GuildId, Document = SettingsDocument.Rewards, Version = 1,
-                Value = """{"Roles": "unreadable"}""", SetBy = new ModeratorId(0), SetAt = DateTimeOffset.UtcNow
+                GuildId = GuildId,
+                Document = SettingsDocument.Rewards,
+                Version = 1,
+                Value = """{"Roles": "unreadable"}""",
+                SetBy = new ModeratorId(0),
+                SetAt = DateTimeOffset.UtcNow
             });
             await settings.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await this.SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Rewards, this.GuildId),
+        await SettingsCache.RemoveAsync(
+            Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Rewards, GuildId),
             token: TestContext.Current.CancellationToken);
         return await action();
     }

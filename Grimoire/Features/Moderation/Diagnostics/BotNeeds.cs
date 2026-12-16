@@ -55,7 +55,10 @@ public static class BotNeeds
     public static DiscordPermissions CanWriteAll(GuildLayout layout, Seq<ChannelLayout> group) =>
         group.Fold(DiscordPermissions.All, (writable, channel) => writable & CanWrite(layout, channel));
 
-    /// <summary>The overwrite as <paramref name="after" /> for the writable bits, and as <paramref name="before" /> for the rest.</summary>
+    /// <summary>
+    ///     The overwrite as <paramref name="after" /> for the writable bits, and as <paramref name="before" /> for the
+    ///     rest.
+    /// </summary>
     [Pure]
     public static Overwrite Trim(Overwrite before, Overwrite after, DiscordPermissions writable) =>
         new((after.Allowed & writable) | (before.Allowed & ~writable),

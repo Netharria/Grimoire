@@ -29,11 +29,13 @@ public sealed class PooledContextTests(GrimoireCoreFactory database) : IAsyncLif
 
     [Fact]
     public Task TheMainContext_IsPooled_AndTheMigrationTimeoutDoesNotCarryOver()
-        => AssertPooledWithoutTimeoutLeakAsync(this._bot.Services.GetRequiredService<IDbContextFactory<GrimoireDbContext>>());
+        => AssertPooledWithoutTimeoutLeakAsync(this._bot.Services
+            .GetRequiredService<IDbContextFactory<GrimoireDbContext>>());
 
     [Fact]
     public Task TheSettingsContext_IsPooled_AndTheMigrationTimeoutDoesNotCarryOver()
-        => AssertPooledWithoutTimeoutLeakAsync(this._bot.Services.GetRequiredService<IDbContextFactory<SettingsDbContext>>());
+        => AssertPooledWithoutTimeoutLeakAsync(this._bot.Services
+            .GetRequiredService<IDbContextFactory<SettingsDbContext>>());
 
     private static async Task AssertPooledWithoutTimeoutLeakAsync<TContext>(IDbContextFactory<TContext> factory)
         where TContext : DbContext

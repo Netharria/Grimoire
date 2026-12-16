@@ -20,13 +20,16 @@ public sealed class DapperTypeHandlerTests
 {
     private const ulong Snowflake = 1_290_123_456_789_012_345;
 
-    static DapperTypeHandlerTests() => DapperTypeHandlers.Register();
-
     /// <summary>Value types without a <c>FromDatabase</c> factory, read through <c>Create</c>.</summary>
     private static readonly Type[] _createOnly =
     [
         typeof(Username), typeof(AttachmentUrl), typeof(AvatarFileName), typeof(InviteCode), typeof(InviteUrl)
     ];
+
+    static DapperTypeHandlerTests()
+    {
+        DapperTypeHandlers.Register();
+    }
 
     public static TheoryData<Type> StoredTypes()
     {
@@ -35,7 +38,8 @@ public sealed class DapperTypeHandlerTests
                                        && type.Name.EndsWith("Id", StringComparison.Ordinal)
                                        && type.GetProperty("Value")?.PropertyType is { } value
                                        && (value == typeof(ulong) || value == typeof(long)));
-        var factories = domain.Where(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+        var factories = domain.Where(type => type
+            .GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
             .Any(method => method.Name is "FromDatabase" or "ParseFromDatabase"));
         return new TheoryData<Type>(ids.Concat(factories).Concat(_createOnly).Distinct());
     }
@@ -125,14 +129,13 @@ public sealed class DapperTypeHandlerTests
         DatabaseColumns.Actor(null).ShouldBeOfType<ModerationActor.System>();
         DatabaseColumns.Actor(9).ShouldBeOfType<ModerationActor.Moderator>().Id.ShouldBe(new ModeratorId(9));
         DatabaseColumns.ActorColumn(new ModerationActor.System()).ShouldBeNull();
-        DatabaseColumns.ActorColumn(new ModerationActor.Moderator(new ModeratorId(Snowflake))).ShouldBe((long)Snowflake);
+        DatabaseColumns.ActorColumn(new ModerationActor.Moderator(new ModeratorId(Snowflake)))
+            .ShouldBe((long)Snowflake);
     }
 
     [Fact]
     public void IdArrays_AreBigints() =>
         DatabaseColumns.Ids([new GuildId(1), new GuildId(Snowflake)]).ShouldBe([1L, (long)Snowflake]);
-
-    private sealed record TestDocument(int Version, bool Enabled = true, string? LogChannel = null);
 
     [Fact]
     public void AJsonbDocument_IsSentAsJsonb_AndReadBack()
@@ -156,4 +159,6 @@ public sealed class DapperTypeHandlerTests
     public void AJsonbDocument_ThatDoesNotParse_Throws() =>
         Should.Throw<JsonException>(() =>
             new DapperTypeHandlers.JsonbHandler<TestDocument>(JsonSerializerOptions.Web).Parse("""{"version":"x"}"""));
+
+    private sealed record TestDocument(int Version, bool Enabled = true, string? LogChannel = null);
 }

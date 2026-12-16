@@ -30,7 +30,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task Success_ReportsNothing()
     {
-        (await this.Run(Eff<GrimoireRuntime, Unit>.Pure(unit))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await Run(Eff<GrimoireRuntime, Unit>.Pure(unit))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldBeEmpty();
@@ -39,7 +39,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task NotFound_IsADebugLine_WithNoAlert()
     {
-        (await this.Run(Failing(new NotFound("message deleted")))).ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
+        (await Run(Failing(new NotFound("message deleted")))).ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Debug);
@@ -52,7 +52,7 @@ public sealed class EventBoundaryTests
     {
         Error error = invalid ? new Invalid("too long") : new Forbidden("missing Manage Roles");
 
-        await this.Run(Failing(error));
+        await Run(Failing(error));
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Warning);
@@ -65,7 +65,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AnOutage_IsAnImmediateAlert()
     {
-        await this.Run(Failing(Unavailable.From("db down", new TimeoutException())));
+        await Run(Failing(Unavailable.From("db down", new TimeoutException())));
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
@@ -77,7 +77,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AThrow_IsADefect_AndTheBoundaryStillSucceeds()
     {
-        var outcome = await this.Run(Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("bug")));
+        var outcome = await Run(Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("bug")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -109,7 +109,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task NoFailures_IsASuccess_WithNothingReported()
     {
-        (await this.Run()).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await Run()).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldBeEmpty();
@@ -118,7 +118,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task EachFailedStep_IsAlertedByItsName_AndTheWorstIsTheOutcome()
     {
-        var outcome = await this.Run(new StepFailure("xp", new Forbidden("no Manage Roles")),
+        var outcome = await Run(new StepFailure("xp", new Forbidden("no Manage Roles")),
             new StepFailure("message_log", Unavailable.From("db down", new TimeoutException())));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
@@ -134,7 +134,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task ANotFoundStep_IsADebugLine_WithNoAlert()
     {
-        (await this.Run(new StepFailure("xp", new NotFound("gone")))).ShouldSucceed()
+        (await Run(new StepFailure("xp", new NotFound("gone")))).ShouldSucceed()
             .ShouldBe(CommandOutcome.NotFound);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
@@ -144,7 +144,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task AThrowingStep_IsADefect()
     {
-        (await this.Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug"))))).ShouldSucceed()
+        (await Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug"))))).ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);

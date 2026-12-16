@@ -7,6 +7,7 @@
 
 using System.Diagnostics;
 using System.Net;
+using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
@@ -83,7 +84,7 @@ public sealed class SpanResultTests
     [Fact]
     public void ACancellation_DuringShutdown_IsCancelled_WithoutError()
     {
-        var end = Failed(Errors.Cancelled, shuttingDown: true);
+        var end = Failed(Errors.Cancelled, true);
 
         end.Outcome.ShouldBe("Cancelled");
         end.IsError.ShouldBeFalse();
@@ -174,7 +175,7 @@ public sealed class TelemetryTagsTests
     public void APluralKitFailure_IsTaggedWithItsProblemAndStatus()
     {
         var error = PluralKitErrors.FromResponse(HttpStatusCode.Forbidden, """{"message":"blocked","code":0}""")
-            .Match(Succ: _ => throw new InvalidOperationException("expected a failure"), Fail: e => e);
+            .Match(_ => throw new InvalidOperationException("expected a failure"), e => e);
 
         var tags = TelemetryTags.Of(error);
 
@@ -224,15 +225,17 @@ public sealed class GrimoireSamplerTests
     public void AParentlessSpanWithoutTheRootTag_IsDropped()
     {
         GrimoireSampler.Decide(default, null).ShouldBeFalse();
-        GrimoireSampler.Decide(default, [new("url.full", "https://discord.com/api")]).ShouldBeFalse();
-        GrimoireSampler.Decide(default, [new(TelemetryNames.Root, "true")]).ShouldBeFalse();
+        GrimoireSampler.Decide(default, [new KeyValuePair<string, object?>("url.full", "https://discord.com/api")])
+            .ShouldBeFalse();
+        GrimoireSampler.Decide(default, [new KeyValuePair<string, object?>(TelemetryNames.Root, "true")])
+            .ShouldBeFalse();
     }
 
     [Fact]
     public void AChild_FollowsItsParent()
     {
-        GrimoireSampler.Decide(Parent(recorded: true), null).ShouldBeTrue();
-        GrimoireSampler.Decide(Parent(recorded: false), _rootTags).ShouldBeFalse();
+        GrimoireSampler.Decide(Parent(true), null).ShouldBeTrue();
+        GrimoireSampler.Decide(Parent(false), _rootTags).ShouldBeFalse();
     }
 }
 
@@ -261,9 +264,9 @@ public sealed class AlertTraceLinkTests
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
     private const string Template = "https://grafana.example/explore?trace={traceId}";
 
-    private static Grimoire.Features.Shared.Alerts.Alert Alert(string? traceId) => new()
+    private static Alert Alert(string? traceId) => new()
     {
-        Severity = Grimoire.Features.Shared.Alerts.AlertSeverity.Urgent,
+        Severity = AlertSeverity.Urgent,
         Type = "Unavailable",
         Message = "probe could not reach a dependency",
         TraceId = traceId
@@ -271,7 +274,7 @@ public sealed class AlertTraceLinkTests
 
     [Fact]
     public void AnUrgentAlertWithATraceId_LinksToTheTrace()
-        => Grimoire.Features.Shared.Alerts.AlertMessageFormatter.FormatUrgent(Alert(TraceId), 0, Template)
+        => AlertMessageFormatter.FormatUrgent(Alert(TraceId), 0, Template)
             .ShouldEndWith($"[View trace](<https://grafana.example/explore?trace={TraceId}>)");
 
     [Theory]
@@ -280,7 +283,7 @@ public sealed class AlertTraceLinkTests
     [InlineData(TraceId, null)]
     [InlineData(TraceId, "https://grafana.example/explore")]
     public void WithoutATraceOrALink_ThereIsNoLink(string? traceId, string? template)
-        => Grimoire.Features.Shared.Alerts.AlertMessageFormatter.FormatUrgent(Alert(traceId), 0, template)
+        => AlertMessageFormatter.FormatUrgent(Alert(traceId), 0, template)
             .ShouldNotContain("View trace");
 }
 
@@ -289,15 +292,15 @@ public sealed class AlertTraceLinkTests
 /// </summary>
 public sealed class RedactingProcessorTests : IDisposable
 {
-    private readonly ActivityListener _listener;
     private readonly ActivitySource _http = new(RedactingProcessor.HttpSource);
+    private readonly ActivityListener _listener;
 
     public RedactingProcessorTests()
     {
         this._listener = new ActivityListener
         {
             ShouldListenTo = source => ReferenceEquals(source, this._http),
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded
         };
         ActivitySource.AddActivityListener(this._listener);
     }
@@ -326,7 +329,7 @@ public sealed class RedactingProcessorTests : IDisposable
         using var listener = new ActivityListener
         {
             ShouldListenTo = source => ReferenceEquals(source, other),
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded
         };
         ActivitySource.AddActivityListener(listener);
         using var span = other.StartActivity("POST").ShouldNotBeNull();

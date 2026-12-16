@@ -18,8 +18,8 @@ public static class PublishSql
     /// <summary>The public post made before for this sin and type, if any. A read, so it's retried.</summary>
     public static Sql Stored(SinId sin, PublishType what) =>
         Sql.Read(StoredName, """
-            SELECT "MessageId" FROM "PublishedMessages" WHERE "SinId" = @Sin AND "PublishType" = @Type
-            """, new { Sin = sin, Type = (int)what });
+                             SELECT "MessageId" FROM "PublishedMessages" WHERE "SinId" = @Sin AND "PublishType" = @Type
+                             """, new { Sin = sin, Type = (int)what });
 
     /// <summary>
     ///     Remembers the post, replacing an older one's id, in one upsert. <c>FOR KEY SHARE</c> holds the sin against a
@@ -27,13 +27,13 @@ public static class PublishSql
     /// </summary>
     public static Sql Remember(SinId sin, PublishType what, MessageId message) =>
         Sql.Write(RememberName, """
-            WITH sin AS (
-                SELECT "Id" FROM "Sins" WHERE "Id" = @Sin FOR KEY SHARE
-            ), saved AS (
-                INSERT INTO "PublishedMessages" ("SinId", "PublishType", "MessageId")
-                SELECT "Id", @Type, @Message FROM sin
-                ON CONFLICT ("SinId", "PublishType") DO UPDATE SET "MessageId" = EXCLUDED."MessageId"
-            )
-            SELECT EXISTS (SELECT 1 FROM sin)
-            """, new { Sin = sin, Type = (int)what, Message = message });
+                                WITH sin AS (
+                                    SELECT "Id" FROM "Sins" WHERE "Id" = @Sin FOR KEY SHARE
+                                ), saved AS (
+                                    INSERT INTO "PublishedMessages" ("SinId", "PublishType", "MessageId")
+                                    SELECT "Id", @Type, @Message FROM sin
+                                    ON CONFLICT ("SinId", "PublishType") DO UPDATE SET "MessageId" = EXCLUDED."MessageId"
+                                )
+                                SELECT EXISTS (SELECT 1 FROM sin)
+                                """, new { Sin = sin, Type = (int)what, Message = message });
 }

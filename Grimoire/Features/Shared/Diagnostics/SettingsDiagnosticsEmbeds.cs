@@ -8,7 +8,6 @@
 using System.Text;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
@@ -53,10 +52,7 @@ public static class SettingsDiagnosticsEmbeds
     private static DiagnosticsSection Section(Module module, SettingsResult result, bool anything, TextStyle style)
     {
         var part = Part(module, result, style);
-        return part with
-        {
-            Summary = part.Summary.Length > 0 ? part.Summary : anything ? NoProblems : NothingSetUp
-        };
+        return part with { Summary = part.Summary.Length > 0 ? part.Summary : anything ? NoProblems : NothingSetUp };
     }
 
     /// <summary>The problems and leftovers alone: an empty summary when there are none.</summary>
@@ -82,7 +78,8 @@ public static class SettingsDiagnosticsEmbeds
     [Pure]
     public static Seq<string> ByHand(SettingsResult result, TextStyle style) =>
         result.Setup.Map(finding => Setup(finding, style))
-        + result.Findings.Filter(finding => finding.Remedy is not Remedy.Automatic).Map(finding => Line(finding, style));
+        + result.Findings.Filter(finding => finding.Remedy is not Remedy.Automatic)
+            .Map(finding => Line(finding, style));
 
     [Pure]
     private static string Setup(SettingsSetupFinding finding, TextStyle style) => finding switch

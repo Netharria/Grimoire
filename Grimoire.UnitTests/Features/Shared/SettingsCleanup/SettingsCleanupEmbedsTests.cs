@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
@@ -52,14 +51,17 @@ public sealed class SettingsCleanupEmbedsTests
 
     [Fact]
     public void A_thread_is_called_a_thread()
-        => SettingsCleanupEmbeds.Line(Channel("help", thread: true), [new RemovedSetting.Log(GuildLogType.Leveling)])
+        => SettingsCleanupEmbeds.Line(Channel("help", true), [new RemovedSetting.Log(GuildLogType.Leveling)])
             .ShouldBe("The level log thread (#help) was deleted, so I turned off the level log.");
 
     [Fact]
     public void Logs_of_two_commands_and_the_user_command_channel_name_each_command()
     {
-        Seq<RemovedSetting> removed = [new RemovedSetting.Log(GuildLogType.Moderation),
-            new RemovedSetting.UserCommandChannel(), new RemovedSetting.Log(GuildLogType.UserJoined)];
+        Seq<RemovedSetting> removed =
+        [
+            new RemovedSetting.Log(GuildLogType.Moderation),
+            new RemovedSetting.UserCommandChannel(), new RemovedSetting.Log(GuildLogType.UserJoined)
+        ];
 
         SettingsCleanupEmbeds.Line(Channel("mod"), removed).ShouldBe(
             "The channel for the moderation log and the join log (#mod) was deleted, so I turned off the moderation "
@@ -94,7 +96,8 @@ public sealed class SettingsCleanupEmbedsTests
     {
         SettingsCleanupEmbeds.Line(Role("Veteran"), [new RemovedSetting.Reward(20)])
             .ShouldBe("The reward role for level 20 (@Veteran) was deleted, so I removed the reward.");
-        SettingsCleanupEmbeds.Line(Role(None), [new RemovedSetting.Reward(20), .. Entries(SettingsCollection.XpExclusions)])
+        SettingsCleanupEmbeds.Line(Role(None),
+                [new RemovedSetting.Reward(20), .. Entries(SettingsCollection.XpExclusions)])
             .ShouldBe("The reward role for level 20 was deleted, so I removed the reward and its XP exclusion.");
     }
 
@@ -131,8 +134,10 @@ public sealed class SettingsCleanupEmbedsTests
 
     [Fact]
     public void Three_logs_take_commas()
-        => SettingsCleanupEmbeds.Sentence("channel", None, [new RemovedSetting.Log(GuildLogType.UserJoined),
-                new RemovedSetting.Log(GuildLogType.UserLeft), new RemovedSetting.Log(GuildLogType.AvatarUpdated)])
+        => SettingsCleanupEmbeds.Sentence("channel", None, [
+                new RemovedSetting.Log(GuildLogType.UserJoined),
+                new RemovedSetting.Log(GuildLogType.UserLeft), new RemovedSetting.Log(GuildLogType.AvatarUpdated)
+            ])
             .ShouldBe("The channel for the join log, the leave log and the avatar log was deleted, so I turned off the "
                       + "join log, the leave log and the avatar log.");
 

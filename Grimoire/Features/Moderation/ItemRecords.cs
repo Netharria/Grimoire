@@ -36,8 +36,9 @@ public static class ItemRecords
     [Pure]
     public static ModerationReason? Reason(string? stored) =>
         ModerationReason.CreateIfNotBlank(stored).ToFin()
-            .Match(Succ: reason => reason.ToNullable(), Fail: _ => null);
+            .Match(reason => reason.ToNullable(), _ => null);
 
     private static T Required<T>(T? value, string table) where T : struct =>
-        value ?? throw new InvariantViolationException($"A stored row of {table} is missing a field its state requires.");
+        value ?? throw new InvariantViolationException(
+            $"A stored row of {table} is missing a field its state requires.");
 }

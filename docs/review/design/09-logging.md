@@ -10,6 +10,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 (LOG-8). Twelve findings: 1 high, 3 med, 7 low, 1 optional, about −230 lines in all.
 
 **How this section measures against section 1.**
+
 - **F-5 (T-1):** Logging's commands are `/Log Message Override`, `Set`, `View`, `ViewOverrides` and `/Log User Set`,
   `View`. The two Sets go through `ChannelSettingCommand`, which is shared, so section 8 counts them. Override and the
   two Views save about −12 lines on `ctx.RunAsync`: the two `SlashCommandContext` defer branches become
@@ -28,7 +29,9 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 ## Findings
 
 #### LOG-1 One handler for member updates, with a pure diff  `remove` `perf` `state` · **high**
-- **Where:** `UserLogging/UpdatedUsernameEvent.cs:23-63`, `UpdatedNicknameEvent.cs:23-71`, `UpdatedAvatarEvent.cs:26-76`,
+
+- **Where:** `UserLogging/UpdatedUsernameEvent.cs:23-63`, `UpdatedNicknameEvent.cs:23-71`,
+  `UpdatedAvatarEvent.cs:26-76`,
   registered separately at `GrimoireServiceRegistration.cs:135-137`. `Shared/Events/MemberAdded.cs:22-78` repeats the
   same three "latest row" queries and the same comparisons.
 - **Now:** three `IEventHandler<GuildMemberUpdatedEventArgs>`, each run on **every** member update (role changes,
@@ -64,6 +67,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   username row is still per guild event), LOG-2. Section 6 owns `MemberAdded`, so this finding counts its share.
 
 #### LOG-2 Gate log building in `GuildLog`, not in each handler  `perf` `remove` · **med**
+
 - **Where:** `SettingsModule.IsLogChannelSet` calls at `DeleteMessageEvent.cs:136`, `BulkMessageDeletedEvent.cs:74` and
   `UpdatedAvatarEvent.cs:54` (the L-7 fix). It is missing at `UpdateMessageEvent.cs:79`, where `GetUserAvatar` is a
   member lookup and possibly a REST user fetch on every logged edit, even with the edit log off.
@@ -91,6 +95,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   every join to keep its snapshot right (LOG-8).
 
 #### LOG-3 One nullable `ProxyAuthor` instead of three nullable fields  `state` · **low**
+
 - **Where:** `DeleteMessageEvent.Response` (`DeleteMessageEvent.cs:189-198`, plus the projection at `:63-65`), the
   anonymous projection at `UpdateMessageEvent.cs:51-53`, and
   `MessageLogEmbedExtensions.AddMessageAuthorFields`/`OrPrivate` (`MessageLogEmbedExtensions.cs:18-27`).
@@ -99,7 +104,8 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   refuses blanks), and whose FK guarantees the original message. So `OrPrivate`'s "Private" arm can't run.
   `AddMessageAuthorFields` takes four parameters, and nothing stops a caller from passing a system id with no original
   author.
-- **Proposed:** `sealed record ProxyAuthor(UserId OriginalUserId, PluralKitSystemId SystemId, PluralKitMemberId MemberId)`.
+- **Proposed:**
+  `sealed record ProxyAuthor(UserId OriginalUserId, PluralKitSystemId SystemId, PluralKitMemberId MemberId)`.
   Project it as `Proxy = m.ProxiedMessageLink == null ? null : new ProxyAuthor(...)`, and change the signature to
   `AddMessageAuthorFields(UserId author, ProxyAuthor? proxy)`. Delete `OrPrivate`. `Response` becomes a positional
   private record with `required` members. Today `UserId` defaults to 0 if the projection misses it. Its `AttachmentDto`
@@ -110,6 +116,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 - **Interacts with:** L-3, L-12 (`AddMessageAuthorFields` was its fix), LOG-4.
 
 #### LOG-4 PluralKit hands back the typed link  `state` `pipe` · **low**
+
 - **Where:** `DeleteMessageEvent.cs:74-93` (an eight-clause `&&` chain of `ulong.TryParse`, null checks and
   `is Validation<…>.Valid(var …)`), `Shared/PluralKit/Models/PluralKitMessage.cs` (all `string?`), and
   `IPluralkitService.GetProxiedMessageInformation`, whose only caller is this one.
@@ -124,12 +131,14 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 - **Interacts with:** D-6, F-2, KI-101. Section 6 owns `PluralkitService`.
 
 #### LOG-5 Delete and edit embeds as pure functions; fetch in parallel  `pipe` `perf` · **low**
+
 - **Where:** `DeleteMessageEvent.BuildLogMessage` (`:147-181`) and `UpdateMessageEvent.cs:79-105`.
 - **Now:** both mix I/O (avatar lookup, image download) into embed building. The edit log's Before/After split, which
   L-5 had to fix, can only be tested through the fake gateway. `message.Content.ToString()?.Length` (`:95`) calls
   `?.` on a `string` that is never null, and `Nullable<T>.ToString()` gives `""`. In the delete log, the avatar lookup
   and `BuildImageEmbedAsync`'s downloads are independent but run one after the other.
-- **Proposed:** `static DiscordEmbedBuilder DeleteLogEmbed(StoredMessage, ChannelInfo, DiscordUser? deletedBy, string? avatar)`
+- **Proposed:**
+  `static DiscordEmbedBuilder DeleteLogEmbed(StoredMessage, ChannelInfo, DiscordUser? deletedBy, string? avatar)`
   and `static IReadOnlyList<DiscordEmbed> EditLogEmbeds(MessageContent? before, string after, …, string? avatar)`. The
   handler fetches and then calls the pure builders. In the delete log, start the avatar lookup and the image downloads
   together. That needs `BuildImageEmbedAsync` to take the embed later, or to return the files separately (section 6).
@@ -139,6 +148,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 - **Interacts with:** L-5, L-11 (avatar optional, original author), I-6.
 
 #### LOG-6 Cleanup: classify each delete, and stop swallowing outages  `pipe` `state` · **med**
+
 - **Where:** `LogCleanup/CleanupLogsBackgroundTask.cs:68-85` (`DeleteMessageAsync`), `:87-117`
   (`UpdateOldGrimoireLogEntries`) and `:160-164` (`DeleteMessageResult`). It runs every minute.
 - **Now:** each old post costs a `GetMessageOrDefaultAsync` and then a `DeleteAsync`. Every outcome, including a 5xx, a
@@ -164,6 +174,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   `APostInADeletedChannel_CountsAsAFailedTry` (see Questions).
 
 #### LOG-7 Cleanup: bound each tick and record as it goes  `perf` `state` · **low**
+
 - **Where:** `CleanupLogsBackgroundTask.RunTask` (`:29-66`). The retention dates are at `:33` (`DateTime.UtcNow - 30d`)
   and `:122` (`DateTimeOffset.UtcNow - 31d`).
 - **Now:** one tick buffers every due post in every channel (`ToArrayAsync`), deletes them one by one, and writes the
@@ -172,7 +183,8 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   posts that are gone. The two retention periods are separate literals, although L-2 depends on the second being longer
   than the first. They read the wall clock, while the history trim uses the injected `TimeProvider`.
 - **Proposed:** `.OrderBy(p => p.CreatedAt).Take(500)` per tick. Write each channel's outcomes as soon as that channel
-  is done (this falls out of LOG-6's per-channel item). Run channels with `Task.WhenAll`, since Discord's delete limit is
+  is done (this falls out of LOG-6's per-channel item). Run channels with `Task.WhenAll`, since Discord's delete limit
+  is
   per channel. Add `LogPostRetention = 30d` and `MessageRetention = LogPostRetention + 1d` as named constants, and read
   `timeProvider` for both.
 - **Size:** about ±0 lines. 1 file. Tests can then move the clock instead of back-dating rows.
@@ -180,6 +192,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 - **Interacts with:** L-10, L-13 (the `GroupBy` key, already done).
 
 #### LOG-8 `InviteService`: replace the snapshot, pure diff, no DTO, no interface  `state` `remove` · **med**
+
 - **Where:** `UserLogging/InviteService.cs:12-80`, `Extensions/DiscordGuildExtensions.GetGuildInvitesAsync` (`:23-31`),
   and the `?? new GuildInviteDto { … }` fallbacks at `Shared/Events/GuildAdded.cs:36-37` and `UpdateAllGuilds.cs:41-42`.
   It runs on every join.
@@ -223,6 +236,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   Their changes are one line each.
 
 #### LOG-9 One log table per module drives Set, View and the reply names  `remove` · **low**
+
 - **Where:** `Settings/LogSettingsCommands.Message.Set.cs:45-57`, `User.Set.cs:49-63`, `Message.View.cs:28-37`,
   `User.View.cs:28-39`.
 - **Now:** each module states its logs three times: a `switch` from the command enum to `GuildLogType`, a
@@ -249,6 +263,7 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 - **Interacts with:** KI-65, KI-66, L-12, I-19.
 
 #### LOG-10 `MessageHistoryEntry.GuildId` is written and never read  `remove` `state` · **low**
+
 - **Where:** `Grimoire.Domain/MessageHistory.cs:14` (`MessageHistoryEntry.GuildId`). It is written at
   `AddMessageEvent.cs:67`, `UpdateMessageEvent.cs:65`, `DeleteMessageEvent.cs:123,130` and
   `BulkMessageDeletedEvent.cs:70`. The model snapshot shows the column with no index.
@@ -261,16 +276,19 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   same shape, but see Questions.
 
 #### LOG-11 Join log: invite text as one expression  `pipe` · **optional**
+
 - **Where:** `GuildMemberAddedEvent.cs:31-38` and `:45-53`.
 - **Now:** the invite text uses a mutable `string?` and an `if/else if/else` chain. "Created in the last 7 days" is
   computed twice, once for the colour and once for the extra field.
-- **Proposed:** `var inviteText = (inviteUsed, args.Guild.VanityUrlCode) switch { ({ } i, _) => …, (null, { Length: > 0 }) => "Vanity Invite", _ => "Unknown Invite" };`
+- **Proposed:**
+  `var inviteText = (inviteUsed, args.Guild.VanityUrlCode) switch { ({ } i, _) => …, (null, { Length: > 0 }) => "Vanity Invite", _ => "Unknown Invite" };`
   and one `var isNewAccount`.
 - **Size:** about −6 lines, 1 file.
 - **Needs:** nothing.
 - **Interacts with:** KI-67 (the vanity wording stays as decided there).
 
 #### LOG-12 Logging and rethrowing what the boundary already logs  `remove` · **low**
+
 - **Where:** `DeleteMessageEvent.cs:94-110` (three catches) with `:183-187` (two log methods), and
   `AddMessageEvent.cs:85-89` with `:95-97` (`LogOriginalMessageForDebugging`).
 - **Now:** the delete handler logs a duplicate or FK-violating proxy link at **Error**, although both are expected

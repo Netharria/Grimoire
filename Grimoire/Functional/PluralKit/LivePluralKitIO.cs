@@ -27,6 +27,8 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
     public const string ClientName = "Pluralkit";
     private const string MessageEndpoint = "messages/";
 
+    private readonly TokenBucketRateLimiter _limiter = new(Limits);
+
     /// <summary>
     ///     5 a second: one token every 200 ms with a burst of 2, so no second ever sees more than 7. A queue of 50
     ///     keeps the longest wait at about 10 s.
@@ -41,8 +43,6 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
         AutoReplenishment = true
     };
 
-    private readonly TokenBucketRateLimiter _limiter = new(Limits);
-
     /// <summary>The bucket's queue and tokens, for the "PluralKit queue" gauge.</summary>
     public RateLimiterStatistics? Statistics => this._limiter.GetStatistics();
 
@@ -55,7 +55,7 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
     public TimeSpan Cap => PluralKitRetry.Cap;
 
     public IO<Option<PluralKitMessage>> GetMessage(MessageId message) =>
-        this.Attempt(message).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<Option<PluralKitMessage>>));
+        Attempt(message).Bind(result => result.Match(IO.pure, IO.fail<Option<PluralKitMessage>>));
 
     private IO<Fin<Option<PluralKitMessage>>> Attempt(MessageId message) =>
         IO.liftAsync(async env =>
@@ -93,7 +93,9 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
 internal sealed partial class DisabledPluralKitIO : IPluralKitIO
 {
     public DisabledPluralKitIO(Seq<string> problems, ILogger<DisabledPluralKitIO> logger)
-        => LogDisabled(logger, string.Join("; ", problems));
+    {
+        LogDisabled(logger, string.Join("; ", problems));
+    }
 
     public bool IsEnabled => false;
 
@@ -104,7 +106,7 @@ internal sealed partial class DisabledPluralKitIO : IPluralKitIO
 
     public TimeSpan Cap => TimeSpan.Zero;
 
-    [LoggerMessage(LogLevel.Warning, "PluralKit integration is off: {Problems}.")]
+    [LoggerMessage(LogLevel.Warning, "PluralKit integration is off: {Problems}")]
     static partial void LogDisabled(ILogger logger, string problems);
 }
 

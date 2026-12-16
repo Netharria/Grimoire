@@ -5,11 +5,11 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
 using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
-using Grimoire.Settings.Domain.Documents;
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -20,12 +20,11 @@ namespace Grimoire.IntegrationTests.Leveling;
 [Collection(TestCollections.Leveling)]
 public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
+    private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -42,55 +41,59 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreAdd_StopsXp_AndIsLogged()
     {
-        var expected = $"<@{this.Guild.User1.Id}> <@&{this.Guild.KickerRoleId}> are now ignored for xp gain.";
+        var expected = $"<@{Guild.User1.Id}> <@&{Guild.KickerRoleId}> are now ignored for xp gain.";
 
-        (await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1),
-            SlashOption.MentionableRole("items_1", this.Guild.KickerRoleId))).Description.ShouldBe(expected);
+        (await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1),
+            SlashOption.MentionableRole("items_1", Guild.KickerRoleId))).Description.ShouldBe(expected);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == expected);
-        var ignored = (await this.Settings.GetAllIgnoredItems(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed();
-        ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(this.Guild.User1.Id));
-        ignored.OfType<XpTarget.Role>().ShouldHaveSingleItem().Id.ShouldBe(new RoleId(this.Guild.KickerRoleId));
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        var ignored =
+            (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed();
+        ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(Guild.User1.Id));
+        ignored.OfType<XpTarget.Role>().ShouldHaveSingleItem().Id.ShouldBe(new RoleId(Guild.KickerRoleId));
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
         await this._bot.SettleAsync();
-        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
+        (await XpOfAsync(Guild.User1)).ShouldBe(0);
     }
 
     [Fact]
     public async Task IgnoreRemove_LetsXpThroughAgain()
     {
-        await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1));
+        await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
 
-        await this.IgnoreAsync("remove", SlashOption.MentionableUser("items_0", this.Guild.User1));
+        await IgnoreAsync("remove", SlashOption.MentionableUser("items_0", Guild.User1));
 
-        (await this.Settings.GetAllIgnoredItems(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeEmpty();
-        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
-        (await this.XpOfAsync(this.Guild.User1, expectAtLeast: 1)).ShouldBeGreaterThan(0);
+        (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .ShouldBeEmpty();
+        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
+        (await XpOfAsync(Guild.User1, 1)).ShouldBeGreaterThan(0);
     }
 
     [Fact]
     public async Task IgnoreRemove_SaysWhatIsNoLongerIgnored()
     {
-        await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1));
+        await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
 
-        (await this.IgnoreAsync("remove", SlashOption.MentionableUser("items_0", this.Guild.User1))).Description
-            .ShouldBe($"<@{this.Guild.User1.Id}> are no longer ignored for xp gain.");
+        (await IgnoreAsync("remove", SlashOption.MentionableUser("items_0", Guild.User1))).Description
+            .ShouldBe($"<@{Guild.User1.Id}> are no longer ignored for xp gain.");
     }
 
     /// <summary>Adding what's already ignored changes nothing, says so, and isn't logged.</summary>
     [Fact]
     public async Task IgnoreAdd_OfAnIgnoredItem_SaysSo_AndSavesNothing()
     {
-        await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1));
+        await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
 
-        (await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1))).Description
-            .ShouldBe($"<@{this.Guild.User1.Id}> were already ignored.");
+        (await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1))).Description
+            .ShouldBe($"<@{Guild.User1.Id}> were already ignored.");
 
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(1);
+        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, GuildId, TestContext.Current.CancellationToken))
+            .Targets.Count.ShouldBe(1);
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
-                                                 && request.Body?.Contains("ignored for xp gain", StringComparison.Ordinal) == true)
+                                                 && request.Body?.Contains("ignored for xp gain",
+                                                     StringComparison.Ordinal) == true)
             .ShouldBe(1);
     }
 
@@ -98,60 +101,65 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreAdd_WithSomeAlreadyIgnored_ReportsBoth()
     {
-        await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1));
+        await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
 
-        (await this.IgnoreAsync("add", SlashOption.MentionableUser("items_0", this.Guild.User1),
-                SlashOption.MentionableRole("items_1", this.Guild.KickerRoleId))).Description
-            .ShouldBe($"<@&{this.Guild.KickerRoleId}> are now ignored for xp gain.\n<@{this.Guild.User1.Id}> were already ignored.");
+        (await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1),
+                SlashOption.MentionableRole("items_1", Guild.KickerRoleId))).Description
+            .ShouldBe(
+                $"<@&{Guild.KickerRoleId}> are now ignored for xp gain.\n<@{Guild.User1.Id}> were already ignored.");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"<@&{this.Guild.KickerRoleId}> are now ignored for xp gain.");
+                                                     == $"<@&{Guild.KickerRoleId}> are now ignored for xp gain.");
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(2);
+        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, GuildId, TestContext.Current.CancellationToken))
+            .Targets.Count.ShouldBe(2);
     }
 
     /// <summary>Removing what isn't ignored changes nothing and says so.</summary>
     [Fact]
     public async Task IgnoreRemove_OfAnItemNotIgnored_SaysSo_AndSavesNothing()
     {
-        (await this.IgnoreAsync("remove", SlashOption.MentionableUser("items_0", this.Guild.User1))).Description
-            .ShouldBe($"<@{this.Guild.User1.Id}> were not ignored.");
+        (await IgnoreAsync("remove", SlashOption.MentionableUser("items_0", Guild.User1))).Description
+            .ShouldBe($"<@{Guild.User1.Id}> were not ignored.");
 
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, this.GuildId, TestContext.Current.CancellationToken)).Targets.Count.ShouldBe(0);
+        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, GuildId, TestContext.Current.CancellationToken))
+            .Targets.Count.ShouldBe(0);
     }
 
     [Fact]
     public async Task IgnoreView_WithNothingIgnored_SaysSo()
-        => (await this.IgnoreAsync("view")).Description.ShouldBe("This server does not have any ignored channels, roles or users.");
+        => (await IgnoreAsync("view")).Description.ShouldBe(
+            "This server does not have any ignored channels, roles or users.");
 
     [Fact]
     public async Task IgnoreView_ListsChannelsRolesAndUsers()
     {
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), new HashSet<XpTarget>
-        {
-            new XpTarget.Channel(new ChannelId(this.Guild.General.Id)),
-            new XpTarget.Role(new RoleId(this.Guild.KickerRoleId)),
-            new XpTarget.Member(new UserId(this.Guild.User1.Id))
-        }, cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
+            new HashSet<XpTarget>
+            {
+                new XpTarget.Channel(new ChannelId(Guild.General.Id)),
+                new XpTarget.Role(new RoleId(Guild.KickerRoleId)),
+                new XpTarget.Member(new UserId(Guild.User1.Id))
+            }, TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        var reply = await this.IgnoreAsync("view");
+        var reply = await IgnoreAsync("view");
 
         reply.Embed!["title"]!.GetValue<string>().ShouldBe("Ignored Channels Roles and Users.");
-        reply.Description.ShouldNotBeNull().ShouldContain($"**Channels**\n{this.Guild.General.Mention}");
-        reply.Description.ShouldContain($"**Roles**\n<@&{this.Guild.KickerRoleId}>");
-        reply.Description.ShouldContain($"**Users**\n<@{this.Guild.User1.Id}>");
+        reply.Description.ShouldNotBeNull().ShouldContain($"**Channels**\n{Guild.General.Mention}");
+        reply.Description.ShouldContain($"**Roles**\n<@&{Guild.KickerRoleId}>");
+        reply.Description.ShouldContain($"**Users**\n<@{Guild.User1.Id}>");
     }
 
     /// <summary>One item per line: the paginator splits a long list across pages.</summary>
     [Fact]
     public async Task IgnoreView_WithHundredsOfItems_IsSplitAcrossPages()
     {
-        (await this.Settings.IgnoreXpAsync(this.GuildId, new ModeratorId(this.Guild.Owner.Id), Enumerable.Range(0, 300)
+        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id), Enumerable.Range(0, 300)
             .Select(i => (XpTarget)new XpTarget.Member(new UserId(1_100_000_000_000_100_000 + (ulong)i)))
-            .ToHashSet(), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+            .ToHashSet(), TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        var reply = await this.IgnoreAsync("view");
+        var reply = await IgnoreAsync("view");
 
         reply.Description.ShouldNotBeNull().Length.ShouldBeLessThanOrEqualTo(4096);
         reply.Description.ShouldContain("**Users**\n<@1100000000000100");
@@ -175,38 +183,42 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Ignore_AChannel_CanBeAddedAndRemoved()
     {
-        (await this.IgnoreAsync("add", SlashOption.Channel("channel", this.Guild.General))).Description
-            .ShouldBe($"{this.Guild.General.Mention} are now ignored for xp gain.");
-        (await this.Settings.GetAllIgnoredItems(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldHaveSingleItem()
+        (await IgnoreAsync("add", SlashOption.Channel("channel", Guild.General))).Description
+            .ShouldBe($"{Guild.General.Mention} are now ignored for xp gain.");
+        (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .ShouldHaveSingleItem()
             .ShouldBeOfType<XpTarget.Channel>();
 
-        (await this.IgnoreAsync("remove", SlashOption.Channel("channel", this.Guild.General))).Description
-            .ShouldBe($"{this.Guild.General.Mention} are no longer ignored for xp gain.");
-        (await this.Settings.GetAllIgnoredItems(this.GuildId, cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeEmpty();
+        (await IgnoreAsync("remove", SlashOption.Channel("channel", Guild.General))).Description
+            .ShouldBe($"{Guild.General.Mention} are no longer ignored for xp gain.");
+        (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .ShouldBeEmpty();
     }
 
     [Fact]
     public async Task IgnoreAdd_WithNothingSelected_SaysSo()
-        => (await this.IgnoreAsync("add")).Description.ShouldBe("Could not parse any ids from the submitted values.");
+        => (await IgnoreAsync("add")).Description.ShouldBe("Could not parse any ids from the submitted values.");
 
     [Fact]
     public async Task IgnoreAdd_ByAMemberWithoutManageGuild_IsRefused()
-        => (await this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Moderator,
-                SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", this.Guild.User1))))
+        => (await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Moderator,
+                SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1))))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
     [Fact]
     public async Task Award_AddsXp_AndIsLogged()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("award", this.Guild.Moderator,
-            SlashOption.User("user", this.Guild.User1), SlashOption.Integer("xp", 50));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("award", Guild.Moderator,
+            SlashOption.User("user", Guild.User1), SlashOption.Integer("xp", 50));
 
-        reply.Description.ShouldBe($"{this.Guild.User1.MemberMention} has been awarded 50 xp.");
-        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(50);
+        reply.Description.ShouldBe($"{Guild.User1.MemberMention} has been awarded 50 xp.");
+        (await XpOfAsync(Guild.User1)).ShouldBe(50);
         await using (var dbContext = database.CreateDbContext())
-            (await dbContext.XpHistory.OfType<AwardedXp>().SingleAsync(Token)).AwarderId.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
+            (await dbContext.XpHistory.OfType<AwardedXp>().SingleAsync(Token)).AwarderId.ShouldBe(
+                new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{this.Guild.User1.MemberMention} has been awarded 50 xp by {this.Guild.Moderator.MemberMention}.");
+                                                     ==
+                                                     $"{Guild.User1.MemberMention} has been awarded 50 xp by {Guild.Moderator.MemberMention}.");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -216,55 +228,56 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [InlineData(XpOption.All, 0, 50, 0)]
     public async Task Reclaim_TakesXp_NeverMoreThanTheyHave(XpOption option, int amount, int taken, int left)
     {
-        await this.SeedXpAsync(this.Guild.User1, 50);
+        await SeedXpAsync(Guild.User1, 50);
 
-        var reply = await this.ReclaimAsync(option, amount);
+        var reply = await ReclaimAsync(option, amount);
 
-        reply.Description.ShouldBe($"{taken} xp has been taken from {this.Guild.User1.Mention}.");
-        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(left);
+        reply.Description.ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
+        (await XpOfAsync(Guild.User1)).ShouldBe(left);
         await using (var dbContext = database.CreateDbContext())
             (await dbContext.XpHistory.OfType<ReclaimedXp>().SingleAsync(Token)).ModeratorId
-                .ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
+                .ShouldBe(new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{taken} xp has been taken from {this.Guild.User1.Mention} by {this.Guild.Moderator.MemberMention}.");
+                                                     ==
+                                                     $"{taken} xp has been taken from {Guild.User1.Mention} by {Guild.Moderator.MemberMention}.");
     }
 
     [Fact]
     public async Task Reclaim_FromAMemberWithNoXp_SaysSo()
-        => (await this.ReclaimAsync(XpOption.All, 0)).Description.ShouldBe($"{this.Guild.User1.Mention} has no xp to take.");
+        => (await ReclaimAsync(XpOption.All, 0)).Description.ShouldBe($"{Guild.User1.Mention} has no xp to take.");
 
     [Fact]
     public async Task Reclaim_AnAmountOfZero_IsRejected()
     {
-        await this.SeedXpAsync(this.Guild.User1, 50);
+        await SeedXpAsync(Guild.User1, 50);
 
-        (await this.ReclaimAsync(XpOption.Amount, 0)).Description.ShouldBe("Specify an amount greater than 0");
-        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(50);
+        (await ReclaimAsync(XpOption.Amount, 0)).Description.ShouldBe("Specify an amount greater than 0");
+        (await XpOfAsync(Guild.User1)).ShouldBe(50);
     }
 
     [Theory]
     [InlineData("award")]
     [InlineData("reclaim")]
     public async Task AwardAndReclaim_NeedManageMessages(string command)
-        => (await this._bot.RunSlashCommandAndWaitAsync(command, this.Guild.User1, command == "award"
-                ? [SlashOption.User("user", this.Guild.Moderator), SlashOption.Integer("xp", 5)]
-                : [SlashOption.User("user", this.Guild.Moderator), SlashOption.Enum("option", XpOption.All)]))
+        => (await this._bot.RunSlashCommandAndWaitAsync(command, Guild.User1, command == "award"
+                ? [SlashOption.User("user", Guild.Moderator), SlashOption.Integer("xp", 5)]
+                : [SlashOption.User("user", Guild.Moderator), SlashOption.Enum("option", XpOption.All)]))
             .Description.ShouldBe("You do not have the required permissions to use this command.");
 
     private Task<FakeReply> IgnoreAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("ignore", this.Guild.Admin, SlashOption.Subcommand(subcommand, options));
+        => this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand(subcommand, options));
 
     private Task<FakeReply> ReclaimAsync(XpOption option, int amount)
-        => this._bot.RunSlashCommandAndWaitAsync("reclaim", this.Guild.Moderator,
+        => this._bot.RunSlashCommandAndWaitAsync("reclaim", Guild.Moderator,
         [
-            SlashOption.User("user", this.Guild.User1), SlashOption.Enum("option", option),
+            SlashOption.User("user", Guild.User1), SlashOption.Enum("option", option),
             .. amount == 0 ? Array.Empty<SlashOption>() : [SlashOption.Integer("amount", amount)]
         ]);
 
     private async Task SeedXpAsync(FakeUser user, int xp)
     {
         await using var seed = database.CreateDbContext();
-        seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), new UserId(user.Id), this.GuildId,
+        seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), new UserId(user.Id), GuildId,
             DateTimeOffset.UtcNow.AddMinutes(-10)));
         await seed.SaveChangesAsync(Token);
     }

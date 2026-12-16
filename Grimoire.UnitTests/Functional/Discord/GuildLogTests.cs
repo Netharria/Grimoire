@@ -81,7 +81,8 @@ public sealed class GuildLogMessageTests
         message.At.ShouldBe(_at);
         message.Type.ShouldBe(GuildLogType.Leveling);
         var embed = message.Message.Embeds.ShouldHaveSingleItem();
-        (embed.Description, embed.Author!.Name, embed.Timestamp).ShouldBe(("levelled up", "Level", (DateTimeOffset?)_at));
+        (embed.Description, embed.Author!.Name, embed.Timestamp).ShouldBe(
+            ("levelled up", "Level", (DateTimeOffset?)_at));
     }
 
     [Fact]
@@ -96,7 +97,8 @@ public sealed class GuildLogMessageTests
     public void TheBridge_StampsAnOldCustomEmbed_ThatHasNoTimestamp()
         => new GuildLogMessageCustomEmbed
             {
-                GuildId = _guild, GuildLogType = GuildLogType.Moderation,
+                GuildId = _guild,
+                GuildLogType = GuildLogType.Moderation,
                 Embed = new DiscordEmbedBuilder().WithDescription("x").Build()
             }
             .ToMessage(_at).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_at);
@@ -117,14 +119,14 @@ public sealed class GuildLogPostTests
     });
 
     private Task<Fin<Unit>> Post() =>
-        this._env.Run(GuildLogs<GrimoireRuntime>.Post(_guild, GuildLogType.MessageEdited, this.Build));
+        this._env.Run(GuildLogs<GrimoireRuntime>.Post(_guild, GuildLogType.MessageEdited, Build));
 
     [Fact]
     public async Task WhenTheLogIsOff_TheBuildNeverRuns()
     {
         this._env.GuildLog.Logged = false;
 
-        (await this.Post()).ShouldSucceed();
+        (await Post()).ShouldSucceed();
 
         this._built.ShouldBeFalse();
         this._env.GuildLog.Sent.ShouldBeEmpty();
@@ -133,7 +135,7 @@ public sealed class GuildLogPostTests
     [Fact]
     public async Task WhenTheLogIsOn_ItIsBuilt_ThenQueued()
     {
-        (await this.Post()).ShouldSucceed();
+        (await Post()).ShouldSucceed();
 
         this._built.ShouldBeTrue();
         this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem().Description

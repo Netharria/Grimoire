@@ -11,6 +11,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -20,7 +21,7 @@ internal sealed partial class DiagnosticsCommands
 {
     internal sealed partial class IgnoreCommands
     {
-        [JetBrains.Annotations.UsedImplicitly]
+        [UsedImplicitly]
         [Command("Remove")]
         [Description("Include roles or members in the diagnostics again.")]
         public Task RemoveAsync(CommandContext ctx,
@@ -47,6 +48,6 @@ public static class StopIgnoringForDiagnostics<RT>
                 return Fin.Succ((document, toSeq(removed)));
             })
             .Map(write => write.Match(
-                saved: removed => DiagnosticsEmbeds.Saved(request, removed, false),
-                unchanged: () => Reply.Of(GrimoireColor.Yellow, DiagnosticsEmbeds.NotIgnored)));
+                removed => DiagnosticsEmbeds.Saved(request, removed, false),
+                () => Reply.Of(GrimoireColor.Yellow, DiagnosticsEmbeds.NotIgnored)));
 }

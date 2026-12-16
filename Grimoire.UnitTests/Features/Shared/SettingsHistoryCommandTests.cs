@@ -5,8 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -17,7 +19,22 @@ namespace Grimoire.UnitTests.Features.Shared;
 public sealed class SettingsHistoryCommandTests
 {
     private static Invocation Slash { get; } = new("settings history", InvocationKind.Slash, Guild,
-        new ChannelId(20), new UserId(30), DSharpPlus.Entities.DiscordPermissions.None, TestEnv.Start);
+        new ChannelId(20), new UserId(30), DiscordPermissions.None, TestEnv.Start);
+
+    public static TheoryData<SettingsHistoryChoice, string> Choices => new()
+    {
+        { SettingsHistoryChoice.Modules, "settings.history Modules" },
+        { SettingsHistoryChoice.General, "settings.history General" },
+        { SettingsHistoryChoice.Leveling, "settings.history Leveling" },
+        { SettingsHistoryChoice.Rewards, "settings.history Rewards" },
+        { SettingsHistoryChoice.XpIgnores, "settings.history XpExclusions" },
+        { SettingsHistoryChoice.MessageLog, "settings.history MessageLog" },
+        { SettingsHistoryChoice.MessageLogOverrides, "settings.history MessageLogOverrides" },
+        { SettingsHistoryChoice.Moderation, "settings.history Moderation" },
+        { SettingsHistoryChoice.SpamFilterOverrides, "settings.history SpamFilterOverrides" },
+        { SettingsHistoryChoice.DiagnosticsIgnores, "settings.history DiagnosticsIgnores" },
+        { SettingsHistoryChoice.UserLog, "settings.history UserLog" }
+    };
 
     private static Validation<Error, SettingsHistoryRequest> Validate(SettingsHistoryChoice choice,
         Invocation? invocation = null) =>
@@ -50,28 +67,13 @@ public sealed class SettingsHistoryCommandTests
             .Select(error => error.Message)
             .ShouldBe([ModeratorCall.NotInAGuild, "Choose one of the listed settings."]);
 
-    public static TheoryData<SettingsHistoryChoice, string> Choices => new()
-    {
-        { SettingsHistoryChoice.Modules, "settings.history Modules" },
-        { SettingsHistoryChoice.General, "settings.history General" },
-        { SettingsHistoryChoice.Leveling, "settings.history Leveling" },
-        { SettingsHistoryChoice.Rewards, "settings.history Rewards" },
-        { SettingsHistoryChoice.XpIgnores, "settings.history XpExclusions" },
-        { SettingsHistoryChoice.MessageLog, "settings.history MessageLog" },
-        { SettingsHistoryChoice.MessageLogOverrides, "settings.history MessageLogOverrides" },
-        { SettingsHistoryChoice.Moderation, "settings.history Moderation" },
-        { SettingsHistoryChoice.SpamFilterOverrides, "settings.history SpamFilterOverrides" },
-        { SettingsHistoryChoice.DiagnosticsIgnores, "settings.history DiagnosticsIgnores" },
-        { SettingsHistoryChoice.UserLog, "settings.history UserLog" }
-    };
-
     [Theory]
     [MemberData(nameof(Choices))]
     public async Task EachChoice_ReadsItsDocumentsHistory(SettingsHistoryChoice choice, string read)
     {
         var env = new TestEnv();
 
-        await env.Run(SettingsHistory.Run<Grimoire.Functional.Runtime.CommandRuntime>(
+        await env.Run(SettingsHistory.Run<CommandRuntime>(
             Request(choice)));
 
         env.Journal.Entries.ShouldBe([read]);
@@ -84,7 +86,7 @@ public sealed class SettingsHistoryCommandTests
         for (var i = 0; i < 12; i++)
             env.Settings.Has(Guild, new ModuleStates { Leveling = i % 2 == 0 });
 
-        var reply = (await env.Run(SettingsHistory.Run<Grimoire.Functional.Runtime.CommandRuntime>(
+        var reply = (await env.Run(SettingsHistory.Run<CommandRuntime>(
             Request(SettingsHistoryChoice.Modules)))).ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Module settings: 12 versions");

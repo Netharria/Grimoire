@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Microsoft.Extensions.DependencyInjection;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -42,12 +42,12 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     [InlineData("forum")]
     public async Task MemberMessageInALockedThread_IsDeleted(string kind)
     {
-        var thread = this.Thread(kind);
+        var thread = Thread(kind);
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        var messageId = this._bot.SendMessage(this.Guild.User1, thread, "can I still post?");
+        var messageId = this._bot.SendMessage(Guild.User1, thread, "can I still post?");
 
-        var delete = await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, messageId));
+        var delete = await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, messageId));
         delete.AuditLogReason.ShouldBe(LockReason);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -63,41 +63,45 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.ConfigureMessageLogAsync();
         (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageDeleted,
-            new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), new ChannelId(this.Guild.ModLog.Id),
+            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id),
             TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        var messageId = this._bot.SendMessage(this.Guild.User1, thread, "posted in a locked thread");
-        await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, messageId));
+        var messageId = this._bot.SendMessage(Guild.User1, thread, "posted in a locked thread");
+        await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, messageId));
         await using (var dbContext = database.CreateDbContext())
             (await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
                 TestContext.Current.CancellationToken)).ShouldBeTrue();
         this._bot.DeleteMessage(messageId, thread);
 
         var log = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) == true);
+            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) ==
+            true);
         log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
-                                                        && field["value"]!.GetValue<string>().EndsWith("(thread locked)", StringComparison.Ordinal));
+                                                        && field["value"]!.GetValue<string>()
+                                                            .EndsWith("(thread locked)", StringComparison.Ordinal));
         await using (var dbContext = database.CreateDbContext())
             (await dbContext.MessageHistory.OfType<MessageDeletedByModeratorEntry>()
-                    .SingleAsync(entry => entry.MessageId == new MessageId(messageId), TestContext.Current.CancellationToken))
-                .ModeratorId.ShouldBe(new ModeratorId(this.Guild.Bot.Id));
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
+                    .SingleAsync(entry => entry.MessageId == new MessageId(messageId),
+                        TestContext.Current.CancellationToken))
+                .ModeratorId.ShouldBe(new ModeratorId(Guild.Bot.Id));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task MemberReactionInALockedThread_IsRemoved()
     {
-        var messageId = this._bot.SendMessage(this.Guild.Moderator, this.Guild.PublicThread, "the thread is locked");
+        var messageId = this._bot.SendMessage(Guild.Moderator, Guild.PublicThread, "the thread is locked");
         await this._bot.SettleAsync();
-        await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(2));
+        await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(2));
 
-        this._bot.AddReaction(this.Guild.User1, this.Guild.PublicThread, messageId, _thumbsUp);
+        this._bot.AddReaction(Guild.User1, Guild.PublicThread, messageId, _thumbsUp);
 
         var removal = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Delete
-            && request.Path == $"channels/{this.Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{this.Guild.User1.Id}");
+            && request.Path == $"channels/{Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{Guild.User1.Id}");
         removal.AuditLogReason.ShouldBe(LockReason);
     }
 
@@ -107,36 +111,36 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     [InlineData("admin")]
     public async Task StaffMessagesAndReactions_StayInALockedThread(string who)
     {
-        var staff = who == "mod" ? this.Guild.Moderator : this.Guild.Admin;
-        var thread = this.Guild.PublicThread;
+        var staff = who == "mod" ? Guild.Moderator : Guild.Admin;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
         var messageId = this._bot.SendMessage(staff, thread, "staff message");
         this._bot.AddReaction(staff, thread, messageId, _thumbsUp);
 
-        (await this.AnythingDeletedAsync(thread)).ShouldBeFalse();
+        (await AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
     /// <summary>The bot's own messages stay: its role has Administrator.</summary>
     [Fact]
     public async Task BotsOwnMessage_StaysInALockedThread()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        this._bot.SendMessage(this.Guild.Bot, thread, "a command reply");
+        this._bot.SendMessage(Guild.Bot, thread, "a command reply");
 
-        (await this.AnythingDeletedAsync(thread)).ShouldBeFalse();
+        (await AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
     [Fact]
     public async Task MemberMessageInAThreadThatIsNotLocked_Stays()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
 
-        this._bot.SendMessage(this.Guild.User1, thread, "normal message");
+        this._bot.SendMessage(Guild.User1, thread, "normal message");
 
-        (await this.AnythingDeletedAsync(thread)).ShouldBeFalse();
+        (await AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
     /// <summary>
@@ -145,35 +149,35 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task UnlockingLiftsTheLock_AndLockingAgainRestoresIt()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
         await this._bot.UnlockThreadAsync(thread);
 
-        this._bot.SendMessage(this.Guild.User1, thread, "unlocked now");
-        (await this.AnythingDeletedAsync(thread)).ShouldBeFalse("the thread was unlocked");
+        this._bot.SendMessage(Guild.User1, thread, "unlocked now");
+        (await AnythingDeletedAsync(thread)).ShouldBeFalse("the thread was unlocked");
 
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(5));
-        var messageId = this._bot.SendMessage(this.Guild.User1, thread, "locked again");
-        await this._bot.Rest.WaitForRequestAsync(this.IsMessageDelete(thread, messageId));
+        var messageId = this._bot.SendMessage(Guild.User1, thread, "locked again");
+        await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, messageId));
     }
 
     [Fact]
     public async Task WithModerationDisabled_MessagesInALockedThreadStay()
     {
-        var thread = this.Guild.PublicThread;
+        var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        this._bot.SendMessage(this.Guild.User1, thread, "module is off");
+        this._bot.SendMessage(Guild.User1, thread, "module is off");
 
-        (await this.AnythingDeletedAsync(thread)).ShouldBeFalse();
+        (await AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
     private FakeChannel Thread(string kind) => kind switch
     {
-        "public" => this.Guild.PublicThread,
-        "private" => this.Guild.PrivateThread,
-        "forum" => this.Guild.ForumPost,
+        "public" => Guild.PublicThread,
+        "private" => Guild.PrivateThread,
+        "forum" => Guild.ForumPost,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 
@@ -184,6 +188,6 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     /// <summary>Whether the bot deletes anything in the thread, watched over a window.</summary>
     private Task<bool> AnythingDeletedAsync(FakeChannel thread)
         => this._bot.SentAfterSettlingAsync(request =>
-                request.Method == HttpMethod.Delete
-                && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal));
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal));
 }

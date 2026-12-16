@@ -40,15 +40,6 @@ public abstract record GuildThreadLocks
     {
     }
 
-    public sealed record Loaded(HashMap<ChannelId, DateTimeOffset> Locks) : GuildThreadLocks;
-
-    public sealed record Loading(HashMap<ChannelId, DateTimeOffset> Added, LanguageExt.HashSet<ChannelId> Removed)
-        : GuildThreadLocks
-    {
-        public static Loading Empty { get; } =
-            new(HashMap<ChannelId, DateTimeOffset>(), LanguageExt.HashSet<ChannelId>.Empty);
-    }
-
     /// <summary>A lock stops being enforced at its end, without waiting for the processor's tick.</summary>
     [Pure]
     public static Option<bool> Enforces(Option<GuildThreadLocks> entry, ChannelId thread, DateTimeOffset now) =>
@@ -57,9 +48,10 @@ public abstract record GuildThreadLocks
             : None);
 
     [Pure]
-    public static GuildThreadLocks Load(Option<GuildThreadLocks> entry, Seq<(ChannelId Thread, DateTimeOffset End)> rows) =>
+    public static GuildThreadLocks Load(Option<GuildThreadLocks> entry,
+        Seq<(ChannelId Thread, DateTimeOffset End)> rows) =>
         entry.Match(
-            Some: existing => existing switch
+            existing => existing switch
             {
                 Loaded => existing,
                 Loading loading => new Loaded(loading.Added.AsIterable().Aggregate(
@@ -68,7 +60,7 @@ public abstract record GuildThreadLocks
                     (map, added) => map.AddOrUpdate(added.Key, added.Value))),
                 _ => throw new UnreachableException($"Unhandled index entry {existing}.")
             },
-            None: () => Load(Some<GuildThreadLocks>(Loading.Empty), rows));
+            () => Load(Some<GuildThreadLocks>(Loading.Empty), rows));
 
     [Pure]
     public static GuildThreadLocks Add(Option<GuildThreadLocks> entry, ChannelId thread, DateTimeOffset end) =>
@@ -87,6 +79,15 @@ public abstract record GuildThreadLocks
             Loading loading => new Loading(loading.Added.Remove(thread), loading.Removed.AddOrUpdate(thread)),
             var other => throw new UnreachableException($"Unhandled index entry {other}.")
         };
+
+    public sealed record Loaded(HashMap<ChannelId, DateTimeOffset> Locks) : GuildThreadLocks;
+
+    public sealed record Loading(HashMap<ChannelId, DateTimeOffset> Added, LanguageExt.HashSet<ChannelId> Removed)
+        : GuildThreadLocks
+    {
+        public static Loading Empty { get; } =
+            new(HashMap<ChannelId, DateTimeOffset>(), LanguageExt.HashSet<ChannelId>.Empty);
+    }
 }
 
 /// <summary>The live index: one <see cref="AtomHashMap{K,V}" /> of guilds.</summary>
@@ -98,13 +99,13 @@ public sealed class LiveThreadLockIO : IThreadLockIO
         IO.lift(() => GuildThreadLocks.Enforces(this._guilds.Find(guild), thread, now));
 
     public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
-        this.Change(guild, entry => GuildThreadLocks.Load(entry, locks));
+        Change(guild, entry => GuildThreadLocks.Load(entry, locks));
 
     public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        this.Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
+        Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
 
     public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
-        this.Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
+        Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
 
     private IO<Unit> Change(GuildId guild, Func<Option<GuildThreadLocks>, GuildThreadLocks> change) =>
         IO.lift(() =>
@@ -127,8 +128,8 @@ public static class ThreadLocks<RT>
     public static Eff<RT, bool> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
         from known in Trait.Bind(index => index.Enforces(guild, thread, now).As())
         from answer in known.Match(
-            Some: Eff<RT, bool>.Pure,
-            None: () =>
+            Eff<RT, bool>.Pure,
+            () =>
                 from rows in Db<RT>.Query<LockSql.LockedThreadRecord>(LockSql.ThreadsInForce(guild, now))
                 from _ in Trait.Bind(index => index.Load(guild, rows.Map(row => (row.Channel, row.EndTime))).As())
                 from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())

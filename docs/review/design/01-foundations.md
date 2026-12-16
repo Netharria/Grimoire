@@ -3,7 +3,8 @@
 Reviewed 2026-11-07, against the code as it will be once every fix in `review-decisions.md` is in.
 
 The biggest win is a rule: `Result` carries only outcomes a user or caller can act on, and infrastructure failures stay
-exceptions (F-1). Today the settings layer catches every exception and returns `Result.Fail`, and 72 callers then default
+exceptions (F-1). Today the settings layer catches every exception and returns `Result.Fail`, and 72 callers then
+default
 the failure away with `GetOrElse`. Next comes one command boundary, `ctx.RunAsync`, which validates before the defer and
 renders every reply, error and log in one place (F-5). After that, `Result<T>` shrinks to two cases with `Validation<T>`
 merged into it (F-2, F-3), and `Error` loses its string `Code` (F-4). Findings F-1 to F-13 follow the target shapes.
@@ -166,11 +167,11 @@ internal sealed class Warn(IDbContextFactory<GrimoireDbContext> dbContextFactory
 
 **Line count.** I wrote both versions out and counted them, header and usings included.
 
-| Version | Lines | Branches | Early returns | `UnreachableException` |
-|---|---|---|---|---|
-| Today | 87 | 3 | 1 | 2 |
-| After D-2, M-7 and `RequiredGuild` | about 72 | 3 | 2 | 1 |
-| Target | 56 | 1 (the member lookup) | 0 | 0 |
+| Version                            | Lines    | Branches              | Early returns | `UnreachableException` |
+|------------------------------------|----------|-----------------------|---------------|------------------------|
+| Today                              | 87       | 3                     | 1             | 2                      |
+| After D-2, M-7 and `RequiredGuild` | about 72 | 3                     | 2             | 1                      |
+| Target                             | 56       | 1 (the member lookup) | 0             | 0                      |
 
 Most of the cut from 87 comes from the decided fixes. D-2 alone removes the 20-line `SinReasonHistory` block. The shape
 itself saves about 16 lines here, plus the shared parts: the `ModerationReason` converter, which is one line per type
@@ -347,12 +348,12 @@ Section 1 has none. With either, use `null` arms, never `_` arms.
 **Rule.** Don't add an `Unwrap()` or `OrThrow()`. It moves the throw somewhere else without removing it. Make the type
 carry the proof instead. Here are the 45, grouped by what removes them:
 
-| Group | Count today | Sites | Removed by |
-|---|---|---|---|
-| Combinator arms on `Result`/`Validation` | 16 | `Result.cs` 8, `Validation.cs` 6, `ResultCombinators.cs` 1, `ValidationTaskExtensions.cs` 1 | T-3 (F-2, F-3), net10. D-4 deletes one file first |
-| A smart constructor unwrapped on input known to be valid | 15 | `Warn` 2, `KickUser` 2, `MuteUser` 2, `SpamEvents` 2, `BanAddedEvent` 2, `UpdateSinReason` 1, `GainUserXp` 1, `AwardUserXp` 1, `ReclaimUserXp` 1, `DiscordMessageExtensions.GetMessageContent` 1 | D-2 and M-7 take most of them. The rest: parameter types (F-6), total conversions and typed producers (F-7) |
-| `_` arm on one of our own hierarchies | 8 | Locks 2 (S-10), `CustomCommand` 2 (D-8), Ignores 2, AutoPardon 1, `UserExtensions.Mention(ModerationActor)` 1 | Decided fixes take 4. **cs15** `closed` takes the other 4 (sections 2 and 4) |
-| `_` arm on an enum | 6 | `ModuleCommands.Set`, `SinLog`, `GetLeaderboard`, `SetLevelSettings`, `SettingsModule.Levelsettings`, `GetChannelOption` | Keep them. C# enums are open, so these guards are correct. Only `SinLog`'s "Handled above" is a restructuring (section 8) |
+| Group                                                    | Count today | Sites                                                                                                                                                                                            | Removed by                                                                                                                |
+|----------------------------------------------------------|-------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| Combinator arms on `Result`/`Validation`                 | 16          | `Result.cs` 8, `Validation.cs` 6, `ResultCombinators.cs` 1, `ValidationTaskExtensions.cs` 1                                                                                                      | T-3 (F-2, F-3), net10. D-4 deletes one file first                                                                         |
+| A smart constructor unwrapped on input known to be valid | 15          | `Warn` 2, `KickUser` 2, `MuteUser` 2, `SpamEvents` 2, `BanAddedEvent` 2, `UpdateSinReason` 1, `GainUserXp` 1, `AwardUserXp` 1, `ReclaimUserXp` 1, `DiscordMessageExtensions.GetMessageContent` 1 | D-2 and M-7 take most of them. The rest: parameter types (F-6), total conversions and typed producers (F-7)               |
+| `_` arm on one of our own hierarchies                    | 8           | Locks 2 (S-10), `CustomCommand` 2 (D-8), Ignores 2, AutoPardon 1, `UserExtensions.Mention(ModerationActor)` 1                                                                                    | Decided fixes take 4. **cs15** `closed` takes the other 4 (sections 2 and 4)                                              |
+| `_` arm on an enum                                       | 6           | `ModuleCommands.Set`, `SinLog`, `GetLeaderboard`, `SetLevelSettings`, `SettingsModule.Levelsettings`, `GetChannelOption`                                                                         | Keep them. C# enums are open, so these guards are correct. Only `SinLog`'s "Handled above" is a restructuring (section 8) |
 
 Four techniques remove the second group:
 
@@ -416,6 +417,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 ## Findings
 
 #### F-1 Infrastructure failures stay exceptions; `Result` is for domain outcomes  `pipe` · **high**
+
 - **Where:** `Grimoire.Settings/Services/SettingsModule.cs:143` (`ExecuteSafelyAsync`, 15 users), the
   `catch (Exception ex)` blocks at `SettingsModule.cs:59`, `:87` and `:128` (`GetGuildSetting`, `GetGuildSettings`,
   `SetGuildSetting`), and `SettingsModule.Leveling.Levelsettings.cs` (`GetLevelingSettings`). That is 10
@@ -438,6 +440,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
   X-5, C-6, M-5.
 
 #### F-2 Merge `Validation<T>` into `Result<T>`  `remove` · **med**
+
 - **Where:** `Grimoire.Domain/Validation.cs`, `ValidationCombinators.cs`, `ValidationTaskExtensions.cs` and
   `ResultCombinators.cs`, `CommandContextExtension.cs:83` (`SendErrorResponseAsync(IEnumerable<Error>)`), and 15
   `.ToResult()` calls.
@@ -452,6 +455,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
   which D-3 already says needs updating.
 
 #### F-3 `Result<T>` with two cases and `Match` on each case  `pipe` `state` · **med**
+
 - **Where:** `Grimoire.Domain/Result.cs:12-170` and `ResultTaskExtensions.cs`. `NotModified` is produced in six places,
   for example `SettingsModule.cs:119` and `SettingsModule.Moderation.DiagnosticsIgnores.cs:48`.
 - **Now:** six cases, four after D-3. Each combinator repeats every failure arm and ends with
@@ -467,6 +471,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
   automatic), X-12.
 
 #### F-4 Drop `Error.Code` and `Error.Target`; put the kind in the case  `state` · **med**
+
 - **Where:** `Grimoire.Domain/Error.cs:10`, 173 `new Error(` sites, `TextCustomCommandProcessor.cs:59`
   (`switch (error.Code)`) and `GainUserXp.cs:76`.
 - **Now:** every error carries a dotted code string, and one place dispatches on it. Whether an error shows red or
@@ -478,6 +483,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** none in `review-decisions.md`.
 
 #### F-5 One command boundary: `ctx.RunAsync` and `Reply`  `pipe` `state` · **high**
+
 - **Where:** `Grimoire/Extensions/CommandContextExtension.cs:18-85` (`ReplyAsync`, `SendErrorResponseAsync`,
   `SendWarningResponseAsync`). Uses across `Features`: 24 `SendErrorResponseAsync`, 11 `SendWarningResponseAsync`, 9
   ephemeral-defer branches, 11 private `On…`/`OnFail` helpers that take `ctx`, and 6
@@ -496,6 +502,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
   `RewardCommandsTests.Add_ARoleAboveTheBot_IsRefused`.
 
 #### F-6 Validated parameter types through one converter base  `state` `pipe` · **med**
+
 - **Where:** `Moderation/Warn/Warn.cs` (`string reason`), plus `KickUser`, `MuteUser`, `UpdateSinReason`, `PardonSin`,
   `AwardUserXp` (`int xpToAward` with `[MinMaxValue(1)]`), `RewardCommandGroup.AddReward` (`string? message`) and
   `CustomCommandSettings.Learn` (`string content`). Also `CommandNameArgumentConverter.cs:27`, where `FromNoValue`
@@ -541,6 +548,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** M-7 (the converter refuses blank reasons instead of a check in each command), D-2, KI-32.
 
 #### F-7 The remaining unwraps: total conversions and typed producers  `state` · **low**
+
 - **Where:** `GainUserXp.BuildEarnedXp` (`GainUserXp.cs:105`), `ReclaimUserXp.PersistReclaimAsync` (`:97`),
   `AwardUserXp.AwardAsync` (`:40`), `DiscordMessageExtensions.GetMessageContent` (`:19`), and the reason `Create` that
   D-2 leaves in `SpamEvents` and `BanAddedEvent`.
@@ -555,6 +563,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** D-5, D-6, D-2, X-13.
 
 #### F-8 `CommandHandler` renders errors by different rules from KI-21  `pipe` · **med**
+
 - **Where:** `Grimoire/Features/Shared/CommandHandler.cs:148` (`SendOrEditMessageAsync`), called from all four branches
   of `HandleEventAsync(CommandErroredEventArgs)`.
 - **Now:** if the command has follow-ups, it edits the response. Otherwise a slash command gets
@@ -570,6 +579,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** KI-21. Section 6 shouldn't re-report this.
 
 #### F-9 Background items drop `Result` failures  `pipe` · **med**
+
 - **Where:** `LockBackgroundTasks.ProcessExpiredChannelLockAsync`/`ProcessExpiredThreadLockAsync`
   (`LockBackgroundTasks.cs:89`, `:116`), `MuteBackgroundTasks.RemoveMuteAsync` (`MuteBackgroundTasks.cs:134`, which
   returns `Task<Result<MuteAdded>>` as a plain `Task`) and `GenericBackgroundService.ProcessItemAsync`
@@ -586,6 +596,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** S-4 (which makes the mute half real), S-10, M-6.
 
 #### F-10 "This message isn't for me" is not an error  `perf` `pipe` · **med**
+
 - **Where:** `TextCustomCommandProcessor.cs:30-65`, on every `MessageCreated`.
 - **Now:** every message goes through `Validation`/`Result`. A message that isn't a command allocates `Error`,
   `ImmutableArray`, `Validation.Invalid` and `Result.Invalid` records, runs `Distinct().ToArray()` in `ToResult`, and
@@ -600,6 +611,7 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** C-9. Sections 5 and 11 should cite this rather than re-report it.
 
 #### F-11 Make CS8509 a build error before relying on exhaustive switches  `state` `cs15` · **low**
+
 - **Where:** each `*.csproj` (`<WarningsAsErrors>Nullable</WarningsAsErrors>`, repeated in six files).
 - **Now:** a switch expression that misses a case is only a warning. Once cs15 removes the `_` arms, a new case added to
   a closed hierarchy gives warnings instead of build failures, which swaps a runtime throw for a warning that's easy
@@ -611,7 +623,9 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** none.
 
 #### F-12 Background services log under the base class's category  `remove` · **low**
-- **Where:** `GenericBackgroundService.cs:19` (`ILogger<GenericBackgroundService> logger`), `DailyWarningReportService.cs:17`,
+
+- **Where:** `GenericBackgroundService.cs:19` (`ILogger<GenericBackgroundService> logger`),
+  `DailyWarningReportService.cs:17`,
   `GatewayWatchdogService.cs:16`, and `WarningFlushService.cs:17-20`, which takes `baseLogger` and `logger`, both
   `ILogger<WarningFlushService>`.
 - **Now:** two services inject `ILogger<GenericBackgroundService>`, so their logs aren't filed under their own
@@ -623,10 +637,12 @@ is stored as text in `AlertOccurrence`, so an enum would only add lines.
 - **Interacts with:** none.
 
 #### F-13 `ReplyAsync`'s optional parameters pick modes  `state` · **optional**
+
 - **Where:** `CommandContextExtension.ReplyAsync` (`CommandContextExtension.cs:18-39`).
 - **Now:** if `embed` is passed, `color`, `message`, `title`, `footer` and `timeStamp` are silently ignored.
   `ephemeral` only takes effect before the interaction has been acknowledged.
-- **Proposed:** two overloads, `ReplyAsync(DiscordEmbed)` and `ReplyAsync(DiscordColor, string message, string title = "")`,
+- **Proposed:** two overloads, `ReplyAsync(DiscordEmbed)` and
+  `ReplyAsync(DiscordColor, string message, string title = "")`,
   with no `ephemeral`. Visibility is set at the defer (T-1). Once F-5 is in, most commands no longer call `ReplyAsync`.
 - **Size:** about ±0 lines, 1 file plus call sites.
 - **Needs:** F-5 to be worth doing.

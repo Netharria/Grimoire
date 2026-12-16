@@ -25,9 +25,9 @@ internal sealed class BulkDeleteEvents(EventRunner runner) : IEventHandler<Messa
 {
     public Task HandleEventAsync(DiscordClient sender, MessagesBulkDeletedEventArgs args) =>
         BulkDeletedMessages.From(args, sender.CurrentUser.Id).Match(
-            Some: bulk => runner.Run(LogBulkDelete<GrimoireRuntime>.Handler, bulk.Guild,
+            bulk => runner.Run(LogBulkDelete<GrimoireRuntime>.Handler, bulk.Guild,
                 () => LogBulkDelete<GrimoireRuntime>.Run(bulk)),
-            None: () => Task.CompletedTask);
+            () => Task.CompletedTask);
 }
 
 /// <summary>A bulk delete, copied from the event: every id Discord sent.</summary>

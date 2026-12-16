@@ -38,12 +38,12 @@ public sealed partial class CustomCommandSettings
 
         await ParseVersion(name, version)
             .ToFin()
-            .BindAsync(createdAt => this.FetchVersionAsync(guild.GetGuildId(), name, createdAt))
+            .BindAsync(createdAt => FetchVersionAsync(guild.GetGuildId(), name, createdAt))
             .Match(
                 async target =>
                 {
-                    await this.SaveCommandAsync(target.AsNewVersion(ctx.GetModeratorId(), DateTimeOffset.UtcNow));
-                    await this.OnRevertSuccessAsync(ctx, guild, name, target.CreatedAt);
+                    await SaveCommandAsync(target.AsNewVersion(ctx.GetModeratorId(), DateTimeOffset.UtcNow));
+                    await OnRevertSuccessAsync(ctx, guild, name, target.CreatedAt);
                 },
                 error => ctx.SendWarningResponseAsync(error.Message).AsTask());
     }
@@ -61,8 +61,7 @@ public sealed partial class CustomCommandSettings
             true => Success<Error, DateTimeOffset>(new DateTimeOffset(ticks, TimeSpan.Zero))
         };
 
-    private static NotFound VersionNotFound(CustomCommandName name)
-        => new NotFound($"Version not found for command `{name}`.");
+    private static NotFound VersionNotFound(CustomCommandName name) => new($"Version not found for command `{name}`.");
 
     private async Task<Fin<CustomCommand>> FetchVersionAsync(GuildId guildId, CustomCommandName name,
         DateTimeOffset targetCreatedAt)
@@ -74,7 +73,7 @@ public sealed partial class CustomCommandSettings
             .FirstOrDefaultAsync(x => x.GuildId == guildId && x.Name == name && x.CreatedAt == targetCreatedAt);
         return target is null
             ? Fin.Fail<CustomCommand>(VersionNotFound(name))
-            : Fin.Succ<CustomCommand>(target);
+            : Fin.Succ(target);
     }
 
     private async Task OnRevertSuccessAsync(CommandContext ctx, DiscordGuild guild, CustomCommandName name,

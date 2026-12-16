@@ -20,14 +20,15 @@ public sealed class GetLeaderboardTests(GrimoireCoreFactory factory) : IAsyncLif
     public async ValueTask DisposeAsync()
     {
         await factory.ResetDatabase();
-        await this.RefreshLeaderboardViewAsync();
+        await RefreshLeaderboardViewAsync();
     }
 
     private GetLeaderboard CreateSut() => new(factory.CreateDbContextFactory(), null!);
 
     private async Task SeedXpAsync(UserId userId, GuildId guildId, long xp)
     {
-        var earned = EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), userId, guildId, DateTimeOffset.UtcNow);
+        var earned = EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), userId, guildId,
+            DateTimeOffset.UtcNow);
 
         await using var db = factory.CreateDbContext();
         await db.XpHistory.AddAsync(earned);

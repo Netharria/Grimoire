@@ -41,7 +41,7 @@ public sealed class GetLevel(IDbContextFactory<GrimoireDbContext> dbContextFacto
             .SumAsync(x => x.RawXp);
 
         if (await settingsModule.GetLevelingSettings(guild.GetGuildId())
-                is not Fin<LevelingSettingEntry>.Succ { Value: var levelingSettings })
+            is not Fin<LevelingSettingEntry>.Succ { Value: var levelingSettings })
         {
             await ctx.ReplyAsync(GrimoireColor.Yellow, "Could not load leveling settings. Please try again later.");
             return;

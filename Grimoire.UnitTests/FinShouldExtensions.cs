@@ -21,7 +21,9 @@ public static class FinShouldExtensions
         ///     The failure, for asserting its case and message: <c>ShouldFail().ShouldBeOfType&lt;Invalid&gt;()</c>.
         /// </summary>
         public Error ShouldFail()
-            => fin is Fin<T>.Fail(var error) ? error : throw new ShouldAssertException($"expected a failure, got {fin}");
+            => fin is Fin<T>.Fail(var error)
+                ? error
+                : throw new ShouldAssertException($"expected a failure, got {fin}");
     }
 
     extension<T>(Task<Fin<T>> task)

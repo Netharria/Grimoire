@@ -84,7 +84,7 @@ public sealed record AwardedXp : XpHistoryEntry
 
     public static AwardedXp Create(
         PositiveXpAmount xp, ModeratorId awarderId, UserId userId, GuildId guildId, DateTimeOffset timeOut)
-        => new AwardedXp
+        => new()
         {
             RawXp = xp.Value,
             AwarderId = awarderId,
@@ -105,7 +105,14 @@ public sealed record ReclaimedXp : XpHistoryEntry
 
     public static ReclaimedXp Create(
         NegativeXpAmount xp, ModeratorId moderatorId, UserId userId, GuildId guildId, DateTimeOffset timeOut)
-        => new() { RawXp = xp.Value, ModeratorId = moderatorId, UserId = userId, GuildId = guildId, TimeOut = timeOut };
+        => new()
+        {
+            RawXp = xp.Value,
+            ModeratorId = moderatorId,
+            UserId = userId,
+            GuildId = guildId,
+            TimeOut = timeOut
+        };
 }
 
 /// <summary>

@@ -19,15 +19,21 @@ public sealed class ModuleDocumentTests
     private static readonly Type[] _allDocuments = typeof(ModuleStates).Assembly.GetTypes()
         .Where(type => type is { IsClass: true, IsAbstract: false })
         .Where(type => type.GetInterfaces().Any(i => i.IsGenericType
-                                                    && i.GetGenericTypeDefinition() == typeof(ISettingsDocument<>)))
+                                                     && i.GetGenericTypeDefinition() == typeof(ISettingsDocument<>)))
         .ToArray();
+
+    private static readonly ChannelId _channel = new(long.MaxValue);
+    private static readonly RoleId _role = new(42);
+    private static readonly UserId _user = new(7);
+
+    public static TheoryData<string> Kinds => new(Enum.GetNames<SettingsDocument>());
 
     [Fact]
     public void EveryDocumentButModulesAndGeneral_BelongsToAModule()
         => _allDocuments
             .Where(type => !type.GetInterfaces().Any(i => i.IsGenericType
-                                                        && i.GetGenericTypeDefinition() == typeof(IModuleDocument<>)))
-            .ShouldBe([typeof(ModuleStates), typeof(GeneralConfig)], ignoreOrder: true);
+                                                          && i.GetGenericTypeDefinition() == typeof(IModuleDocument<>)))
+            .ShouldBe([typeof(ModuleStates), typeof(GeneralConfig)], true);
 
     [Fact]
     public void EachDocument_BelongsToTheModuleItsCommandsAreGatedOn()
@@ -45,16 +51,14 @@ public sealed class ModuleDocumentTests
 
     [Fact]
     public void EveryDocument_IsRegisteredWithDapper()
-        => SettingsSql._documentTypes.ShouldBe(_allDocuments, ignoreOrder: true);
+        => SettingsSql._documentTypes.ShouldBe(_allDocuments, true);
 
     [Fact]
     public void EveryKind_HasOneDocumentType()
         => _allDocuments.Select(type => (SettingsDocument)type
                 .GetProperty(nameof(ISettingsDocument<ModuleStates>.Kind), BindingFlags.Public | BindingFlags.Static)!
                 .GetValue(null)!)
-            .ShouldBe(Enum.GetValues<SettingsDocument>(), ignoreOrder: true);
-
-    public static TheoryData<string> Kinds => new(Enum.GetNames<SettingsDocument>());
+            .ShouldBe(Enum.GetValues<SettingsDocument>(), true);
 
     /// <summary>What a write caches equals what a re-read would return.</summary>
     [Theory]
@@ -76,48 +80,66 @@ public sealed class ModuleDocumentTests
 
     private static Module ModuleOf<T>() where T : class, IModuleDocument<T> => T.Module;
 
-    private static readonly ChannelId _channel = new(long.MaxValue);
-    private static readonly RoleId _role = new(42);
-    private static readonly UserId _user = new(7);
-
     private static object[] Samples(SettingsDocument kind) => kind switch
     {
         SettingsDocument.Modules =>
         [
             ModuleStates.Empty,
             new ModuleStates
-                { Leveling = true, UserLog = true, Moderation = true, MessageLog = true, Commands = true, AntiSpam = true }
+            {
+                Leveling = true,
+                UserLog = true,
+                Moderation = true,
+                MessageLog = true,
+                Commands = true,
+                AntiSpam = true
+            }
         ],
         SettingsDocument.General =>
-            [GeneralConfig.Empty, new GeneralConfig { ModerationLogChannel = _channel, UserCommandChannel = new(2) }],
+        [
+            GeneralConfig.Empty,
+            new GeneralConfig { ModerationLogChannel = _channel, UserCommandChannel = new ChannelId(2) }
+        ],
         SettingsDocument.Leveling =>
         [
             LevelingConfig.Empty,
             new LevelingConfig
             {
-                XpGainAmount = XpGainAmount.FromDatabase(9), LevelScalingBase = LevelScalingBase.FromDatabase(20),
+                XpGainAmount = XpGainAmount.FromDatabase(9),
+                LevelScalingBase = LevelScalingBase.FromDatabase(20),
                 LevelScalingModifier = LevelScalingModifier.FromDatabase(40),
-                XpTimeout = XpTimeoutPeriod.FromDatabase(300), LogChannel = _channel
+                XpTimeout = XpTimeoutPeriod.FromDatabase(300),
+                LogChannel = _channel
             }
         ],
         SettingsDocument.MessageLog =>
         [
             MessageLogConfig.Empty,
-            new MessageLogConfig { DeleteLogChannel = _channel, BulkDeleteLogChannel = new(3), EditLogChannel = new(4) }
+            new MessageLogConfig
+            {
+                DeleteLogChannel = _channel,
+                BulkDeleteLogChannel = new ChannelId(3),
+                EditLogChannel = new ChannelId(4)
+            }
         ],
         SettingsDocument.Moderation =>
         [
             ModerationConfig.Empty,
             new ModerationConfig
-                { PublicModerationLogChannel = _channel, AutoPardonAfter = TimeSpan.FromDays(30), MuteRole = _role }
+            {
+                PublicModerationLogChannel = _channel, AutoPardonAfter = TimeSpan.FromDays(30), MuteRole = _role
+            }
         ],
         SettingsDocument.UserLog =>
         [
             UserLogConfig.Empty,
             new UserLogConfig
             {
-                JoinLogChannel = _channel, LeaveLogChannel = new(5), UsernameLogChannel = new(6),
-                NicknameLogChannel = new(7), AvatarLogChannel = new(8)
+                JoinLogChannel = _channel,
+                LeaveLogChannel = new ChannelId(5),
+                UsernameLogChannel = new ChannelId(6),
+                NicknameLogChannel = new ChannelId(7),
+                AvatarLogChannel = new ChannelId(8)
             }
         ],
         SettingsDocument.Rewards =>
@@ -125,7 +147,8 @@ public sealed class ModuleDocumentTests
             LevelRewards.Empty,
             new LevelRewards
             {
-                Roles = Map((_role, new Reward(5, RewardMessage.FromDatabase("Well done"))), (new RoleId(43), new Reward(10)))
+                Roles = Map((_role, new Reward(5, RewardMessage.FromDatabase("Well done"))),
+                    (new RoleId(43), new Reward(10)))
             }
         ],
         SettingsDocument.XpExclusions =>

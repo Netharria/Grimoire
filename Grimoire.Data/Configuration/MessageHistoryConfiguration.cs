@@ -35,7 +35,8 @@ internal sealed class MessageHistoryConfiguration : IEntityTypeConfiguration<Mes
 }
 
 [ExcludeFromCodeCoverage]
-internal sealed class MessageDeletedByModeratorEntryConfiguration : IEntityTypeConfiguration<MessageDeletedByModeratorEntry>
+internal sealed class
+    MessageDeletedByModeratorEntryConfiguration : IEntityTypeConfiguration<MessageDeletedByModeratorEntry>
 {
     public void Configure(EntityTypeBuilder<MessageDeletedByModeratorEntry> builder)
         => builder.Property(e => e.ModeratorId)

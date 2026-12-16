@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using DSharpPlus.Commands.Converters;
 using DSharpPlus.Commands.Processors.TextCommands;
 using Grimoire.Functional.Discord;
@@ -22,7 +23,7 @@ public readonly record struct LockLead(Option<ChannelId> Target, DurationText Du
 {
     /// <summary>The length's tags, and <c>channel</c>: the target's id when text gave one.</summary>
     public Seq<OptionTag> SpanTags =>
-        this.Duration.SpanTags + this.Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
+        Duration.SpanTags + Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
 }
 
 /// <summary>
@@ -30,28 +31,30 @@ public readonly record struct LockLead(Option<ChannelId> Target, DurationText Du
 ///     (<see cref="Named" />), or the raw rest of the text from this word on (<see cref="Rest" />), which is the reason.
 ///     Default: nothing given.
 /// </summary>
-public readonly record struct ChannelArgument(Option<ChannelSnapshot> Picked, Option<ChannelId> Named,
+public readonly record struct ChannelArgument(
+    Option<ChannelSnapshot> Picked,
+    Option<ChannelId> Named,
     Option<string> Rest) : ISpanOption
 {
     /// <summary>The picked or named channel's id; <c>text</c> for the rest of a text command, never the text.</summary>
-    public Seq<OptionTag> SpanTags => TagsOf(this.Picked, this.Named, this.Rest.IsSome);
+    public Seq<OptionTag> SpanTags => TagsOf(Picked, Named, Rest.IsSome);
 
     private static Seq<OptionTag> TagsOf(Option<ChannelSnapshot> picked, Option<ChannelId> named, bool isText) =>
         (picked.Map(channel => channel.Id) | named).Match(
-            Some: id => Seq(OptionTag.Of(CommandOptions.Id(id.Value))),
-            None: () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>());
+            id => Seq(OptionTag.Of(CommandOptions.Id(id.Value))),
+            () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>());
 }
 
 /// <summary><c>/Lock</c>'s channel: in text it comes first (in <see cref="LockLead" />), so here it's always the reason.</summary>
 public readonly record struct TrailingChannel(ChannelArgument Value) : ISpanOption
 {
-    public Seq<OptionTag> SpanTags => this.Value.SpanTags;
+    public Seq<OptionTag> SpanTags => Value.SpanTags;
 }
 
 /// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>
 public readonly record struct LeadingChannel(ChannelArgument Value) : ISpanOption
 {
-    public Seq<OptionTag> SpanTags => this.Value.SpanTags;
+    public Seq<OptionTag> SpanTags => Value.SpanTags;
 }
 
 /// <summary>
@@ -82,7 +85,7 @@ public static class LockArguments
     /// <summary>The channel slash resolved for this option. None in an autocomplete, which resolves nothing.</summary>
     internal static Option<ChannelSnapshot> Picked(InteractionConverterContext context) =>
         context.Interaction.Data.Resolved is { } resolved
-        && ulong.TryParse(context.Argument?.RawValue, System.Globalization.CultureInfo.InvariantCulture, out var id)
+        && ulong.TryParse(context.Argument?.RawValue, CultureInfo.InvariantCulture, out var id)
         && resolved.Channels.TryGetValue(id, out var channel)
             ? ChannelSnapshot.From(channel)
             : None;

@@ -9,9 +9,9 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;
@@ -26,12 +26,6 @@ internal sealed class ProfileSyncEvents(EventRunner runner)
     : IEventHandler<GuildDownloadCompletedEventArgs>, IEventHandler<GuildCreatedEventArgs>,
         IEventHandler<GuildDeletedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
-    {
-        var guilds = toSeq(args.Guilds.Values.Select(GuildMembers.From).ToArray());
-        return runner.Run(SyncProfiles<GrimoireRuntime>.Handler, None, () => SyncProfiles<GrimoireRuntime>.Run(guilds));
-    }
-
     public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args)
     {
         var guild = GuildMembers.From(args.Guild);
@@ -45,6 +39,12 @@ internal sealed class ProfileSyncEvents(EventRunner runner)
         return runner.Run(SyncProfiles<GrimoireRuntime>.ForgetHandler, guild,
             () => KnownProfiles<GrimoireRuntime>.ForgetGuild(guild));
     }
+
+    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
+    {
+        var guilds = toSeq(args.Guilds.Values.Select(GuildMembers.From).ToArray());
+        return runner.Run(SyncProfiles<GrimoireRuntime>.Handler, None, () => SyncProfiles<GrimoireRuntime>.Run(guilds));
+    }
 }
 
 /// <summary>A guild's members, as the guild download cached them.</summary>
@@ -54,7 +54,8 @@ public sealed record GuildMembers(GuildId Guild, Seq<MemberProfile> Members)
     public static GuildMembers From(DiscordGuild guild)
     {
         var id = guild.GetGuildId();
-        return new GuildMembers(id, toSeq(guild.Members.Values.Select(member => MemberProfile.From(id, member)).ToArray()));
+        return new GuildMembers(id,
+            toSeq(guild.Members.Values.Select(member => MemberProfile.From(id, member)).ToArray()));
     }
 }
 
@@ -73,6 +74,8 @@ public static class SyncProfiles<RT>
 
     private static readonly UserLogSql.RecordedCounts Nothing = new(0, 0, 0);
 
+    private static StoredProfile Unrecorded => new(None, new StoredDisplayName.Missing(), None);
+
     public static Eff<RT, Unit> Run(Seq<GuildMembers> guilds) =>
         from written in SyncEach(guilds)
         let members = guilds.Sum(guild => guild.Members.Count)
@@ -90,8 +93,8 @@ public static class SyncProfiles<RT>
 
     private static Eff<RT, UserLogSql.RecordedCounts> Attempted(GuildMembers guild) =>
         Boundary<RT>.Attempt(Sync(guild)).Bind(result => result.Match(
-            Succ: Eff<RT, UserLogSql.RecordedCounts>.Pure,
-            Fail: error => Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
+            Eff<RT, UserLogSql.RecordedCounts>.Pure,
+            error => Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
                 ? Eff<RT, UserLogSql.RecordedCounts>.Fail(error)
                 : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                         "Could not sync the profiles of guild {GuildId}: {Reason}", guild.Guild.Value, error.Message)
@@ -130,6 +133,4 @@ public static class SyncProfiles<RT>
         writes.IsEmpty
             ? Eff<RT, UserLogSql.RecordedCounts>.Pure(Nothing)
             : Db<RT>.WriteReturning<UserLogSql.RecordedCounts>(UserLogSql.RecordMany(guild, writes, at));
-
-    private static StoredProfile Unrecorded => new(None, new StoredDisplayName.Missing(), None);
 }

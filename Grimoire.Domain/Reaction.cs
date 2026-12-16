@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using System.Globalization;
 using System.Text.RegularExpressions;
 using JetBrains.Annotations;
@@ -29,7 +30,7 @@ public sealed record Reaction
     /// <summary>When the reaction was taken off the message, or <c>null</c> while it is still there.</summary>
     public DateTimeOffset? RemovedAt { get; init; }
 
-    public bool IsRemoved => this.RemovedAt is not null;
+    public bool IsRemoved => RemovedAt is not null;
 }
 
 /// <summary>
@@ -59,9 +60,9 @@ public abstract partial record ReactionEmoji
     {
         private Custom(EmojiId id, string? name, bool isAnimated)
         {
-            this.Id = id;
-            this.Name = name;
-            this.IsAnimated = isAnimated;
+            Id = id;
+            Name = name;
+            IsAnimated = isAnimated;
         }
 
         public EmojiId Id { get; }
@@ -89,7 +90,7 @@ public abstract partial record ReactionEmoji
 
         /// <summary>Discord's message markup, which is also the stored form.</summary>
         public override string ToString()
-            => $"<{(this.IsAnimated ? "a" : "")}:{this.Name}:{this.Id.Value.ToString(CultureInfo.InvariantCulture)}>";
+            => $"<{(IsAnimated ? "a" : "")}:{Name}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
 
         [GeneratedRegex(@"^[A-Za-z0-9_]{2,32}$", RegexOptions.None, 1000)]
         private static partial Regex ValidName();
@@ -98,7 +99,10 @@ public abstract partial record ReactionEmoji
     /// <summary>A standard Unicode emoji, such as 👍, stored as the emoji itself.</summary>
     public sealed record Standard : ReactionEmoji
     {
-        private Standard(string value) => this.Value = value;
+        private Standard(string value)
+        {
+            Value = value;
+        }
 
         public string Value { get; }
 
@@ -118,6 +122,6 @@ public abstract partial record ReactionEmoji
                 Succ: emoji => emoji,
                 Fail: _ => throw new ArgumentException($"'{value}' is not a valid standard emoji.", nameof(value)));
 
-        public override string ToString() => this.Value;
+        public override string ToString() => Value;
     }
 }

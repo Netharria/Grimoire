@@ -1,8 +1,8 @@
 # Architecture
 
 The current description of how Grimoire's code is put together: the layers, effects and runtimes, the error model,
-the boundaries, and how each is tested. It's kept up to date as the language-ext migration
-([`langext-migration/plan.md`](langext-migration/plan.md)) lands. Code that hasn't been ported yet still works the
+the boundaries, and how each is tested. It's kept up to date as the language-ext migration ([
+`langext-migration/plan.md`](langext-migration/plan.md)) lands. Code that hasn't been ported yet still works the
 old way (EF Core queries in command bodies, exceptions to `CommandHandler`); the plan lists which section ports what.
 
 ## 1. Layers
@@ -26,8 +26,8 @@ DSharpPlus ──► shell: [Command] method, IEventHandler, EffectBackgroundSer
 - **Shell.** Thin classes DSharpPlus calls. They copy the arguments into Grimoire records and hand an effect to a
   runner. Discord types a test can't construct (`DiscordMember`, `DiscordGuild`, `DiscordChannel`, `DiscordMessage`)
   stay here (plan C5).
-- **Core.** Pure code: records, `Create` smart constructors returning `Validation<Error, T>` when they can fail
-  (TD-5), decisions, and embeds. Builder types such as `DiscordEmbedBuilder` are allowed (C5).
+- **Core.** Pure code: records, `Create` smart constructors returning `Validation<Error, T>` when they can fail (TD-5),
+  decisions, and embeds. Builder types such as `DiscordEmbedBuilder` are allowed (C5).
 - **Effects.** A feature's work is an `Eff<RT, A>`: a description that runs only when a boundary runs it.
 - **Capabilities.** One interface per kind of side effect, each method returning `IO<A>`. Live implementations
   are the imperative shell; unit tests use recording fakes.
@@ -37,24 +37,24 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 
 ## 2. Effects and runtimes
 
-| Capability | Effect module | What it does | Section |
-|---|---|---|---|
-| `ITimeIO` | `Clock<RT>` | Wall-clock time and monotonic timestamps | 1.2 |
-| `ILogIO` | `Log<RT>` | Structured log lines (message templates, so Serilog keeps the properties) | 1.2 |
-| `IAlertIO` | `Alerts<RT>` | Alerts, through `IAlertSender` | 1.2 |
-| `IGuildLogIO` | `GuildLogs<RT>` | Guild log posts, through the `GuildLog` queue and its gate (1.4) | 1.2 |
-| `ITelemetryIO` | `Telemetry<RT>` | Spans, span events and counters; the error id quoted in the generic reply is the trace id | 1.2, 1.6 |
-| `ICommandIO` | `Command<RT>` | Defer, reply, refuse and react, for one invocation | 1.2 |
-| `IDatabaseIO` | `Db<RT>` | Dapper over Npgsql | 1.3 |
-| `IDiscordIO` | `Discord<RT>` | Discord lookups and actions: ids in, snapshots out, the error cases on failure | 1.4 |
-| `IGuildIssueIO` | `GuildIssues<RT>` | Setup problems shown to a guild's moderators, through `GuildIssueReporter` | 1.4 |
-| `IPluralKitIO` | `PluralKit<RT>` | PluralKit's message lookup, rate limited, with the error cases on failure | 1.5 |
-| `ISettingsIO` | `Settings<RT>` | Guild settings documents, cached: read, write (a pure change), history | 3.1 |
-| `IBanHandoffIO` | `BanHandoff<RT>` | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it | 3.3 |
-| `IThreadLockIO` | `ThreadLocks<RT>` | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer | 3.5 |
-| `IBotDeletionIO` | `BotDeletions<RT>` | In memory: a message the bot is about to delete and why, so the delete log records the bot as the deleter without PluralKit or the audit log (Q15) | 3.5 |
-| `IDeleteClaimIO` | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message | 3.10 |
-| `IAttachmentIO` | `Attachments<RT>` | Downloads a stored message's images, all at once, for a log that uploads them again; never fails | 3.10 |
+| Capability       | Effect module           | What it does                                                                                                                                       | Section  |
+|------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|----------|
+| `ITimeIO`        | `Clock<RT>`             | Wall-clock time and monotonic timestamps                                                                                                           | 1.2      |
+| `ILogIO`         | `Log<RT>`               | Structured log lines (message templates, so Serilog keeps the properties)                                                                          | 1.2      |
+| `IAlertIO`       | `Alerts<RT>`            | Alerts, through `IAlertSender`                                                                                                                     | 1.2      |
+| `IGuildLogIO`    | `GuildLogs<RT>`         | Guild log posts, through the `GuildLog` queue and its gate (1.4)                                                                                   | 1.2      |
+| `ITelemetryIO`   | `Telemetry<RT>`         | Spans, span events and counters; the error id quoted in the generic reply is the trace id                                                          | 1.2, 1.6 |
+| `ICommandIO`     | `Command<RT>`           | Defer, reply, refuse and react, for one invocation                                                                                                 | 1.2      |
+| `IDatabaseIO`    | `Db<RT>`                | Dapper over Npgsql                                                                                                                                 | 1.3      |
+| `IDiscordIO`     | `Discord<RT>`           | Discord lookups and actions: ids in, snapshots out, the error cases on failure                                                                     | 1.4      |
+| `IGuildIssueIO`  | `GuildIssues<RT>`       | Setup problems shown to a guild's moderators, through `GuildIssueReporter`                                                                         | 1.4      |
+| `IPluralKitIO`   | `PluralKit<RT>`         | PluralKit's message lookup, rate limited, with the error cases on failure                                                                          | 1.5      |
+| `ISettingsIO`    | `Settings<RT>`          | Guild settings documents, cached: read, write (a pure change), history                                                                             | 3.1      |
+| `IBanHandoffIO`  | `BanHandoff<RT>`        | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it                              | 3.3      |
+| `IThreadLockIO`  | `ThreadLocks<RT>`       | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer   | 3.5      |
+| `IBotDeletionIO` | `BotDeletions<RT>`      | In memory: a message the bot is about to delete and why, so the delete log records the bot as the deleter without PluralKit or the audit log (Q15) | 3.5      |
+| `IDeleteClaimIO` | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message               | 3.10     |
+| `IAttachmentIO`  | `Attachments<RT>`       | Downloads a stored message's images, all at once, for a log that uploads them again; never fails                                                   | 3.10     |
 
 Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and workers. **`CommandRuntime`** adds
 `ICommandIO`, so only a command can reply: an event handler that tries doesn't compile. Each runtime implements
@@ -67,7 +67,8 @@ can't reference `Grimoire` (spec 3.1). Its live implementation, `LiveSettingsIO`
 `IBanHandoffIO` and `LiveBanHandoffIO` live with the feature that owns them, in `Features/Moderation/Ban/BanHandoff.cs`
 (spec 3.3), as `IThreadLockIO` does in `Features/Moderation/Lock/ThreadLockIndex.cs` and `IBotDeletionIO` in
 `Features/Shared/BotDeletions.cs` (spec 3.5). `IDeleteClaimIO` lives in
-`Features/Logging/MessageLogging/DeleteAttribution.cs` and `IAttachmentIO` in `Features/Shared/Attachments/Attachments.cs`
+`Features/Logging/MessageLogging/DeleteAttribution.cs` and `IAttachmentIO` in
+`Features/Shared/Attachments/Attachments.cs`
 (spec 3.10).
 
 Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect), `Require`, which turns an
@@ -84,12 +85,12 @@ From spec 1.1, section 3.
   converts it once, before any I/O (Q2a). **Absent values** are `Option<T>`, never `null`.
 - **An error is its case plus a message** (Q2b). Four cases, all `Expected`, in `Grimoire.Domain/Errors.cs`:
 
-  | Case | Means | Shown to the user | Colour |
-  |---|---|---|---|
-  | `Invalid` | Bad input, or an action the rules don't allow | its message | red |
-  | `NotFound` | The thing asked for doesn't exist | its message | yellow |
-  | `Forbidden` | Discord or a permission check refused | its message | red |
-  | `Unavailable` | A dependency is down (Q1) | the generic reply only | yellow (generic) |
+  | Case          | Means                                         | Shown to the user      | Colour           |
+  |---------------|-----------------------------------------------|------------------------|------------------|
+  | `Invalid`     | Bad input, or an action the rules don't allow | its message            | red              |
+  | `NotFound`    | The thing asked for doesn't exist             | its message            | yellow           |
+  | `Forbidden`   | Discord or a permission check refused         | its message            | red              |
+  | `Unavailable` | A dependency is down (Q1)                     | the generic reply only | yellow (generic) |
 
 - **Any other `Error` is a defect**: an exception, `Errors.None`, or a language-ext error that isn't one of the four.
   Timeouts and cancellations that aren't shutdown count as `Unavailable`.
@@ -142,8 +143,8 @@ commands follow as they're ported:
   checks. The call holds the
   guild, the guild's name, the acting members (the invoker, the bot and the owner; the moderator's `ModeratorId`,
   `Actor` and username are worked out from the invoker) and the time. Moderation, leveling, custom commands and the
-  settings commands all start from it; a settings write passes it to `Settings<RT>.Update(call, change)`.
-  **It doesn't authorize:** the check attributes decide who may run a command. Only DSharpPlus's
+  settings commands all start from it; a settings write passes it to `Settings<RT>.Update(call, change)`. **It doesn't
+  authorize:** the check attributes decide who may run a command. Only DSharpPlus's
   `[RequirePermissions]` registers `default_member_permissions`, so Discord hides the command; Grimoire's
   `[RequireUserGuildPermissions]` is checked by the bot alone (`docs/testing/09-cross-cutting.md`, part D).
 - **One time from the invocation.** `ModeratorCall.At`, the invocation's creation time to the microsecond, is the
@@ -157,7 +158,8 @@ commands follow as they're ported:
 - **Shared moderation pieces** (spec 3.3): `ModerationChecks` (not self, an optional reason where blank means none;
   the guild is the call's), the pure `ModerationRank.Check` over the call's `ActingMembers` (run in the act step,
   after reading the mute role; its refusals are `Forbidden` without a `BotRefusal`), `BotRank.CanGive` (a role below
-  the bot's highest; spec 3.5b), and `ModerationEmbeds.Action`, the one action embed (User, Sin Id, Moderator, Reason, Notified; a part
+  the bot's highest; spec 3.5b), and `ModerationEmbeds.Action`, the one action embed (User, Sin Id, Moderator, Reason,
+  Notified; a part
   with no value is left out).
 - **An action the gateway reports back** (`/Ban`, `/Unban`): the event is the only writer, since it also sees actions
   made from Discord's client. The command leaves a claim in `BanHandoff<RT>` just before the Discord call, cancels it
@@ -183,15 +185,15 @@ commands follow as they're ported:
 8. **Render**: the reply, then the log post; or the refusal; or, for an outage or a defect, a log line and an
    Urgent alert first, then the generic "[ID …]" reply.
 
-| Outcome | Slash | Text |
-|---|---|---|
-| Success | the deferred response is edited; follow-ups keep its visibility | public reply, or DM |
-| Refusal before the defer | ephemeral initial response | public reply, or DM |
-| Refusal after the defer | deferred response deleted, ephemeral follow-up (KI-21) | public reply, or DM |
-| Outage or defect | Urgent alert, then the generic reply, ephemeral | the same, public or DM |
-| Private command run as text | — | 🔒 reaction, nothing runs |
-| Module off (`[ModuleGate]`) | ephemeral initial response, red | public reply, or DM |
-| DM-only command, DMs closed | — | 🔒 reaction |
+| Outcome                     | Slash                                                           | Text                      |
+|-----------------------------|-----------------------------------------------------------------|---------------------------|
+| Success                     | the deferred response is edited; follow-ups keep its visibility | public reply, or DM       |
+| Refusal before the defer    | ephemeral initial response                                      | public reply, or DM       |
+| Refusal after the defer     | deferred response deleted, ephemeral follow-up (KI-21)          | public reply, or DM       |
+| Outage or defect            | Urgent alert, then the generic reply, ephemeral                 | the same, public or DM    |
+| Private command run as text | —                                                               | 🔒 reaction, nothing runs |
+| Module off (`[ModuleGate]`) | ephemeral initial response, red                                 | public reply, or DM       |
+| DM-only command, DMs closed | —                                                               | 🔒 reaction               |
 
 Text custom commands aren't commands to DSharpPlus. Their handler reacts ❓ for both "not found" and "not allowed",
 so a restricted command's existence isn't revealed (Q44, section 3.17).
@@ -223,7 +225,8 @@ log saves the message, then the lock or the spam filter removes it, or the custo
 the lock or the spam filter removes earns no XP and runs no custom command, and the delete log always finds its row.
 Each step's gate is a pure function in `MessageGates`; each step is attempted on its own, and
 `EventRunner.RunSteps` reports a failed one under `MessageCreated.<step>` (its own alert, a `step.failed` span event)
-while the others go on. A feature adds a step and its gate there, never its own `IEventHandler<MessageCreatedEventArgs>`.
+while the others go on. A feature adds a step and its gate there, never its own
+`IEventHandler<MessageCreatedEventArgs>`.
 The message log's step is `SaveMessage<RT>` (spec 3.10): it saves a member's message (not a bot's) or a webhook's.
 Until 3.14 and 3.17 port them, XP and custom commands run as `BridgeSteps`: their old handler bodies, lifted into
 `Eff`. The edit, delete and bulk delete logs are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
@@ -282,8 +285,8 @@ changes nothing in Discord, so it's recorded `Active` and the worker only expire
   download gives it back to members who rejoined while the bot couldn't see the join (`MuteRestore`).
 - **An item in a server the bot was removed from expires at its end** (spec 3.8d): the workers never act in a server
   the bot isn't in, so `StrandedItemsService` (`Features/Moderation/StrandedItems.cs`) expires each item past its end
-  there, once Discord answers that the server is unknown, with `ItemFailure.BotRemoved` for a mute or channel lock
-  (its role or overwrite was never undone; a thread lock has nothing to undo). If the bot is invited back, one guild
+  there, once Discord answers that the server is unknown, with `ItemFailure.BotRemoved` for a mute or channel lock (its
+  role or overwrite was never undone; a thread lock has nothing to undo). If the bot is invited back, one guild
   issue lists them, `/Unmute` takes off the role such a mute gave, and `/Unlock` restores the overwrite such a lock
   saved, as for a lift that gave up.
 
@@ -336,9 +339,9 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   over a lapse. `SinCounts` only counts; the caller picks the sins.
 - **The message log** (spec 3.10): `MessageLogSql.Save` writes a message, its `Created` history row and its
   attachments in one statement (a CTE), so a replay conflicts and writes nothing. The reads return a message with its
-  proxy link, the shown author's stored avatar and username, and its whole history as parallel arrays.
-  **Whether a message is live or deleted, and its text, come only from `MessageState.Of`** over its history rows
-  (DD-3): the first delete is final, and the newest `Created` or `Edited` row is the text. An edit's row is keyed by
+  proxy link, the shown author's stored avatar and username, and its whole history as parallel arrays. **Whether a
+  message is live or deleted, and its text, come only from `MessageState.Of`** over its history rows (DD-3): the first
+  delete is final, and the newest `Created` or `Edited` row is the text. An edit's row is keyed by
   Discord's edit time, so a replayed edit writes nothing.
 - **A write that must find its parent row** (`SinSql.Pardon`, `AddReason`, `PublishSql.Remember`, and the message
   log's `RecordEdit`, `RecordDelete`, `RecordDeletes` and `LinkProxy`) selects it in a
@@ -398,8 +401,8 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   collection is keyed in the JSON, a LanguageExt `Map` or `Set` keyed by snowflake, so a key can appear only once and
   "off" is a missing entry, not a row of its own. `Map` and `Set` compare by value and keep their keys sorted, so the
   same content always writes the same JSON. The snowflake ids implement `IComparable<T>` for this. A collection write
-  uses `UpdateDocument<T, TResult>`, whose pure change also returns what it changed against the version it replaces
-  (the targets newly excluded, or a reward's `RewardChange`), so the reply is right even after a lost race. The pure
+  uses `UpdateDocument<T, TResult>`, whose pure change also returns what it changed against the version it replaces (the
+  targets newly excluded, or a reward's `RewardChange`), so the reply is right even after a lost race. The pure
   decisions live on the documents: `XpExclusions.ExcludesMessage`, `MessageLogOverrides.ShouldLog` (the walk up
   through a channel's parents).
 - **Mutes, channel locks and thread locks are one row each** (TD-1, TD-2), whose `State` only moves forward:
@@ -411,12 +414,12 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
 
 **Errors** (`DatabaseErrors.Classify`, the one place a database exception becomes a value):
 
-| Failure | Becomes |
-|---|---|
-| The run's token cancelled (shutdown) | `Errors.Cancelled` |
+| Failure                                                                                                             | Becomes                                   |
+|---------------------------------------------------------------------------------------------------------------------|-------------------------------------------|
+| The run's token cancelled (shutdown)                                                                                | `Errors.Cancelled`                        |
 | Connection refused or lost, a timeout, the pool exhausted, Postgres classes `08` and `53`, `57P01`–`57P03`, `57014` | `Unavailable`, transient (a read retries) |
-| `40001` serialization, `40P01` deadlock | `Unavailable`, not retried |
-| Constraint (`23xxx`), syntax or unknown column (`42xxx`), data (`22xxx`), a mapping error, anything else | defect |
+| `40001` serialization, `40P01` deadlock                                                                             | `Unavailable`, not retried                |
+| Constraint (`23xxx`), syntax or unknown column (`42xxx`), data (`22xxx`), a mapping error, anything else            | defect                                    |
 
 Either way the error keeps a `DatabaseException`. Its message, which the alert shows, names the statement, whether it
 was a read or a write and in a transaction, the SQLSTATE and its name, Postgres's message, and the schema, table,
@@ -440,8 +443,8 @@ error, never the connection string.
 
 **Tests.** Unit tests run pipelines against `FakeDatabase` (in `TestEnv`), which answers by statement name, records
 every call in the `Journal` (with `begin`, `commit` and `rollback` around a transaction), and can fail a statement a
-given number of times. SQL tests live in `Grimoire.IntegrationTests/Database/`, one class per SQL module
-(`WarnSqlTests` for `WarnSql`). They build the production `Sql` value and run it through `DatabaseTestEnv`, the live
+given number of times. SQL tests live in `Grimoire.IntegrationTests/Database/`, one class per SQL module (`WarnSqlTests`
+for `WarnSql`). They build the production `Sql` value and run it through `DatabaseTestEnv`, the live
 capability over the test container. `DatabaseTestEnv` sends every `Sql.Read` to a read-only connection, so a
 statement marked as a read that writes fails its test.
 
@@ -478,24 +481,25 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
 the exception once (the status, which DSharpPlus keeps on `UnauthorizedException` for both 401 and 403, and the JSON
 `code` and top-level `message`); the decision is a pure function of that.
 
-| Failure | Becomes |
-|---|---|
-| The run's token cancelled | `Errors.Cancelled` |
-| 404 | `NotFound` ("That member no longer exists."). On the guild lookup itself, also 403 50001: "The server is no longer available to me." (provisional, spec 1.4 OQ-9) |
-| 403 50013 Missing Permissions, 50001 Missing Access | `Forbidden` naming the permission (and the role order for member and role actions), with a `BotRefusal` when the call has a guild |
-| 403 50007 | `Forbidden`: closed DMs, no refusal |
-| 401 | defect: the token is bad |
-| 400, 405, 413, a bulk delete of old messages | `Invalid`, quoting only Discord's top-level message, never its `errors` (which can echo content) |
-| 5xx, a timeout, a lost connection | `Unavailable`, transient |
-| A rate limit DSharpPlus couldn't absorb; a `NullReferenceException` inside DSharpPlus's REST client (KI-54) | `Unavailable`, not retried |
-| Anything else | defect |
+| Failure                                                                                                     | Becomes                                                                                                                                                           |
+|-------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| The run's token cancelled                                                                                   | `Errors.Cancelled`                                                                                                                                                |
+| 404                                                                                                         | `NotFound` ("That member no longer exists."). On the guild lookup itself, also 403 50001: "The server is no longer available to me." (provisional, spec 1.4 OQ-9) |
+| 403 50013 Missing Permissions, 50001 Missing Access                                                         | `Forbidden` naming the permission (and the role order for member and role actions), with a `BotRefusal` when the call has a guild                                 |
+| 403 50007                                                                                                   | `Forbidden`: closed DMs, no refusal                                                                                                                               |
+| 401                                                                                                         | defect: the token is bad                                                                                                                                          |
+| 400, 405, 413, a bulk delete of old messages                                                                | `Invalid`, quoting only Discord's top-level message, never its `errors` (which can echo content)                                                                  |
+| 5xx, a timeout, a lost connection                                                                           | `Unavailable`, transient                                                                                                                                          |
+| A rate limit DSharpPlus couldn't absorb; a `NullReferenceException` inside DSharpPlus's REST client (KI-54) | `Unavailable`, not retried                                                                                                                                        |
+| Anything else                                                                                               | defect                                                                                                                                                            |
 
 Each `Unavailable` keeps a `DiscordCallException` naming the operation and the status, for the log and the alert.
 
 **What's retried** (Q25): reads, `DeleteMessage`, since spec 3.4 `GrantRole` and `RevokeRole`, and since spec 3.5
 `SetEveryoneOverwrite`, since spec 3.8b `SetOverwrite` under it (the value is computed before the call, so a retry
 sends the same one), `DeleteReaction`,
-and since spec 3.6 `EditMessage` (it sets the whole content), which are idempotent and change nothing the moderator sees on a second try. Never: anything that creates a message, and a
+and since spec 3.6 `EditMessage` (it sets the whole content), which are idempotent and change nothing the moderator sees
+on a second try. Never: anything that creates a message, and a
 ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply, and `CreateRole` (spec 3.8b),
 where a retry makes a second role. `JoinedGuilds` reads
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
@@ -545,15 +549,15 @@ From spec 1.5. Ported code asks PluralKit about a deleted message through `Plura
 - **Errors** (`PluralKitErrors`, the one place an answer or exception becomes a value). Every failure is
   `Unavailable` carrying a `PluralKitCallException` with its `PluralKitProblem`, except a defect:
 
-| Answer | Problem | Retried | The delete log's fallback logs it as |
-|---|---|---|---|
-| 5xx, a timeout, a lost connection | `Outage` | yes | Information |
-| 429 | `RateLimited` | yes | Warning |
-| The bucket's queue is full | `QueueFull` | no | Warning |
-| Past the 15 s cap | `TooSlow` | no | Information |
-| 401, 403, 400, a 404 without code 20006 | `Refused` | no | Warning, and a Warning alert |
-| A body that isn't the message, or is about another message | `Unreadable` | no | Warning |
-| Anything else | `Unexpected` (a defect) | no | Error, and a Warning alert |
+| Answer                                                     | Problem                 | Retried | The delete log's fallback logs it as |
+|------------------------------------------------------------|-------------------------|---------|--------------------------------------|
+| 5xx, a timeout, a lost connection                          | `Outage`                | yes     | Information                          |
+| 429                                                        | `RateLimited`           | yes     | Warning                              |
+| The bucket's queue is full                                 | `QueueFull`             | no      | Warning                              |
+| Past the 15 s cap                                          | `TooSlow`               | no      | Information                          |
+| 401, 403, 400, a 404 without code 20006                    | `Refused`               | no      | Warning, and a Warning alert         |
+| A body that isn't the message, or is about another message | `Unreadable`            | no      | Warning                              |
+| Anything else                                              | `Unexpected` (a defect) | no      | Error, and a Warning alert           |
 
 - **The delete log never loses a delete to PluralKit** (I-3): `DeletedMessageLookup<RT>.Run` logs a failure as above
   and answers `NotProxied`. Only cancellation gets through.
@@ -579,7 +583,8 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   `db transaction`), every `Discord<RT>` call (`discord Discord.{Method}`), `PluralKit<RT>.Lookup` when it asks
   (`pluralkit PluralKit.GetMessage`), every `Settings<RT>` call (`settings {Kind}.Read`, `.Write`, `.History`, with
   `grimoire.settings.cache` = `hit`, `miss` or `stale` on a read, and the write's outcome and attempts; a lost write
-  race is a `conflict` event, a fail-safe read a `fail-safe` event) and each worker item (`worker.item`). Features get these for free; a feature adds
+  race is a `conflict` event, a fail-safe read a `fail-safe` event) and each worker item (`worker.item`). Features get
+  these for free; a feature adds
   only counters of its own events, with bounded tags.
 - **Retries** are `retry` events on the call's one span, one per retry, and `grimoire.call.retries`.
 - **Outcome and status** (`SpanResult`, pure): `grimoire.outcome` is the `CommandOutcome` name (or a value's own
@@ -627,10 +632,10 @@ metrics to in-memory exporters and pick their spans by trace id, since other hos
 
 ## 9. Tests
 
-| Project | Holds | May touch |
-|---|---|---|
-| `Grimoire.UnitTests` | Smart constructors, pure decisions, embed builders, and whole `Eff` pipelines run against the fake runtime (`Functional/Fakes`): outages, refusals, defects, ordering | Nothing outside the process |
-| `Grimoire.IntegrationTests` | SQL against Postgres, migrations, DSharpPlus wiring, event dispatch, PluralKit/HTTP, and one end-to-end smoke test per command and handler (C7) | Docker, the fake Discord harness |
+| Project                     | Holds                                                                                                                                                                 | May touch                        |
+|-----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|
+| `Grimoire.UnitTests`        | Smart constructors, pure decisions, embed builders, and whole `Eff` pipelines run against the fake runtime (`Functional/Fakes`): outages, refusals, defects, ordering | Nothing outside the process      |
+| `Grimoire.IntegrationTests` | SQL against Postgres, migrations, DSharpPlus wiring, event dispatch, PluralKit/HTTP, and one end-to-end smoke test per command and handler (C7)                       | Docker, the fake Discord harness |
 
 The fake runtime is the production `GrimoireRuntime` and `CommandRuntime` built from recording fakes (`TestEnv`),
 `FakeTelemetry` among them. `FakeSettings` holds guild settings as records, with versions and who/when, so a feature

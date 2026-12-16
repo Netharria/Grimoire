@@ -7,6 +7,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics.Tracing;
+using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
@@ -28,14 +29,14 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        this.Dispose();
+        Dispose();
         return Task.CompletedTask;
     }
 
     protected override void OnEventSourceCreated(EventSource eventSource)
     {
         if (eventSource.Name.StartsWith("OpenTelemetry-", StringComparison.Ordinal))
-            this.EnableEvents(eventSource, EventLevel.Warning);
+            EnableEvents(eventSource, EventLevel.Warning);
     }
 
     protected override void OnEventWritten(EventWrittenEventArgs eventData)
@@ -50,7 +51,7 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
         this._lastWritten[key] = now;
 
         var message = eventData.Message is { Length: > 0 } template && eventData.Payload is { Count: > 0 } payload
-            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, template, [.. payload])
+            ? string.Format(CultureInfo.InvariantCulture, template, [.. payload])
             : eventData.Message ?? eventData.EventName ?? "an SDK warning";
         LogExportProblem(logger, eventData.EventSource.Name, message);
     }

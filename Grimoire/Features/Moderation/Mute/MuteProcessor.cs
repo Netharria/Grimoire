@@ -25,7 +25,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Grimoire.Settings.Domain.Mute;
+using Mute = Settings.Domain.Mute;
 
 /// <summary>
 ///     The mute outbox's worker. Every 5 seconds it reads the due mutes of the bot's guilds and runs each as its own
@@ -40,15 +40,15 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
-        from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
+        from _ in Effect.Unless(guilds.IsEmpty, Process(guilds))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> Process(Seq<GuildId> guilds) =>
         from now in Clock<GrimoireRuntime>.UtcNow
         from rows in Db<GrimoireRuntime>.Query<MuteSql.MuteRecord>(MuteSql.Due(now, guilds, Limit))
         let mutes = rows.Map(row => row.ToMute())
-        from _ in this.RecordBacklog(mutes, now)
-        from __ in this.ProcessMutes(mutes, now)
+        from _ in RecordBacklog(mutes, now)
+        from __ in ProcessMutes(mutes, now)
         select unit;
 
     /// <summary>The backlog gauge: how many mutes wait to be applied or lifted.</summary>
@@ -64,7 +64,7 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
     /// <summary>Each due mute as its own item, one after another.</summary>
     private Eff<GrimoireRuntime, Unit> ProcessMutes(Seq<Mute> mutes, DateTimeOffset now) =>
         mutes.Fold(Effect.Done<GrimoireRuntime>(), (done, mute) => done.Bind(_ =>
-            this.Items.Item($"mute {mute.SinId.Value}", MuteProcessing<GrimoireRuntime>.Process(mute, now))));
+            Items.Item($"mute {mute.SinId.Value}", MuteProcessing<GrimoireRuntime>.Process(mute, now))));
 }
 
 /// <summary>
@@ -107,7 +107,8 @@ public static class MuteProcessing<RT>
                 from _ in MuteTelemetry<RT>.Applied(applied, via)
                 from __ in Log(mute.GuildId, now, MuteEmbeds.NowInForceLog(mute.UserId))
                 select unit,
-            MuteApplication.AwaitingRejoin or MuteApplication.Queued(_, { IsSome: true, Case: ItemFailure.TargetGone }) =>
+            MuteApplication.AwaitingRejoin
+                or MuteApplication.Queued(_, { IsSome: true, Case: ItemFailure.TargetGone }) =>
                 Db<RT>.Execute(MuteSql.Park(mute.SinId, OutboxSchedule.Parked(now, mute.EndTime))).Map(_ => unit),
             MuteApplication.Queued(var error, var failure) => failure.Match(
                 None: () => Eff<RT, Unit>.Fail(error),
@@ -157,10 +158,10 @@ public static class MuteProcessing<RT>
         mute.State is ItemState.Pending
             ? Log(mute.GuildId, now, MuteEmbeds.EndedUnappliedLog(mute.UserId))
             : from name in GuildName(mute.GuildId)
-              from _ in ModerationDirectMessages<RT>.Send("mute expiry", mute.GuildId, member.User, Some(member),
-                  MuteEmbeds.Ended(name))
-              from __ in Log(mute.GuildId, now, MuteEmbeds.ExpiredLog(mute.UserId))
-              select unit;
+            from _ in ModerationDirectMessages<RT>.Send("mute expiry", mute.GuildId, member.User, Some(member),
+                MuteEmbeds.Ended(name))
+            from __ in Log(mute.GuildId, now, MuteEmbeds.ExpiredLog(mute.UserId))
+            select unit;
 
     /// <summary>
     ///     Nothing to take off: the member left or the role is gone. The mute ended on time either way. A Pending mute
@@ -177,8 +178,8 @@ public static class MuteProcessing<RT>
     /// <summary>A refused or failed lift: try again at about 1, 5 and 15 minutes, then give up.</summary>
     private static Eff<RT, Unit> LiftFailed(Mute mute, ItemFailure failure, Error error, DateTimeOffset now) =>
         from _ in OutboxSchedule.NextLift(mute.Retry.Attempts + 1, now).Match(
-            Some: next => Failed(mute, next, failure),
-            None: () =>
+            next => Failed(mute, next, failure),
+            () =>
                 from expired in Expire(mute, now, Some(failure))
                 from __ in Effect.When(expired,
                     from counted in MuteTelemetry<RT>.Transition("gave_up", MuteTelemetry.ViaProcessor)
@@ -230,5 +231,5 @@ public static class MuteProcessing<RT>
     /// <summary>The server's name for the DM; "the server" if it can't be looked up. Never fails.</summary>
     private static Eff<RT, string> GuildName(GuildId guild) =>
         Boundary<RT>.Attempt(Discord<RT>.GetGuild(guild))
-            .Map(result => result.Match(Succ: found => found.Name, Fail: _ => "the server"));
+            .Map(result => result.Match(found => found.Name, _ => "the server"));
 }

@@ -13,6 +13,7 @@ using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
+
 /// <summary>The telemetry the mute effects add. Every tag is bounded.</summary>
 public static class MuteTelemetry
 {

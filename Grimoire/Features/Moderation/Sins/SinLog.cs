@@ -15,9 +15,9 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Sins;
 
@@ -101,7 +101,7 @@ public abstract record SinLogQuery
     /// <summary>The sins a user received; None for every type.</summary>
     public sealed record Sins(Option<SinType> Type) : SinLogQuery
     {
-        public override string Tag => this.Type.Match(type => type.ToString().ToLowerInvariant(), () => "all");
+        public override string Tag => Type.Match(type => type.ToString().ToLowerInvariant(), () => "all");
     }
 
     /// <summary>The sins a moderator issued, counted by type, all time.</summary>
@@ -118,11 +118,11 @@ public sealed record SinLogRequest
     private SinLogRequest(GuildId guild, UserSnapshot target, SinLogQuery query, SinLogRange range,
         DateTimeOffset at)
     {
-        this.Guild = guild;
-        this.Target = target;
-        this.Query = query;
-        this.Range = range;
-        this.At = at;
+        Guild = guild;
+        Target = target;
+        Query = query;
+        Range = range;
+        At = at;
     }
 
     public GuildId Guild { get; }
@@ -153,8 +153,8 @@ public sealed record SinLogRequest
 
     private static Validation<Error, GuildId> GuildOf(Invocation invocation) =>
         invocation.Guild.Match(
-            Some: Success<Error, GuildId>,
-            None: () => Fail<Error, GuildId>(new Invalid(ModeratorCall.NotInAGuild)));
+            Success<Error, GuildId>,
+            () => Fail<Error, GuildId>(new Invalid(ModeratorCall.NotInAGuild)));
 
     private static Validation<Error, UserId> CanView(Invocation invocation, UserSnapshot target) =>
         invocation.IsModerator || target.Id == invocation.User
@@ -211,7 +211,8 @@ public static class ShowSinLog<RT>
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SinLogLines, view.Listed.Count)))
         select SinEmbeds.Log(request.Target, view);
 
-    private static Eff<RT, SinLogView> ViewOf(SinLogRequest request, ModerationConfig config, Seq<SinSql.SinRow> rows) =>
+    private static Eff<RT, SinLogView>
+        ViewOf(SinLogRequest request, ModerationConfig config, Seq<SinSql.SinRow> rows) =>
         Eff<RT, SinLogView>.Pure(SinLogView.Of(rows.Map(row => row.ToRecord()), config.AutoPardon, request.At,
             request.Range));
 }

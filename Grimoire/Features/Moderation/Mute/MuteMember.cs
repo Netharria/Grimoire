@@ -23,6 +23,7 @@ using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
+
 /// <summary>
 ///     <c>/Mute</c>: the shell. It copies what the core needs and hands it to the runner. It takes any user, not only a
 ///     member: someone who left is muted for when they return.
@@ -61,10 +62,10 @@ public sealed record MuteRequest
     private MuteRequest(ModeratorCall call, UserSnapshot target, ModerationDuration duration,
         Option<ModerationReason> reason)
     {
-        this.Call = call;
-        this.Target = target;
-        this.Duration = duration;
-        this.Reason = reason;
+        Call = call;
+        Target = target;
+        Duration = duration;
+        Reason = reason;
     }
 
     /// <summary>The call's time is the sin's, the mute's and the reply's.</summary>
@@ -107,7 +108,7 @@ public static class MuteMember<RT>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from _ in Effect.ForSome(member, target =>
             ModerationRank.Check(request.Call.Acting, target, Some(muteRole), Action)
-                .Match(Succ: Eff<RT, Unit>.Pure, Fail: Eff<RT, Unit>.Fail))
+                .Match(Eff<RT, Unit>.Pure, Eff<RT, Unit>.Fail))
         from role in Effect.OrNone(Discord<RT>.GetRole(request.Call.Guild, muteRole))
         from found in Effect.Require<RT, RoleSnapshot>(role, new NotFound(RoleDeleted))
         from __ in Effect.Unless(BotRank.CanGive(request.Call.Acting, found),
@@ -119,9 +120,9 @@ public static class MuteMember<RT>
                 request.Duration, muteRole),
             request.Call.Acting.Moderator)
         from application in member.Match(
-            Some: target => MuteActions<RT>.Give(mute, target, muteRole,
+            target => MuteActions<RT>.Give(mute, target, muteRole,
                 request.Reason.Map(reason => reason.Value).IfNone(string.Empty)),
-            None: () => Eff<RT, MuteApplication>.Pure(new MuteApplication.AwaitingRejoin()))
+            () => Eff<RT, MuteApplication>.Pure(new MuteApplication.AwaitingRejoin()))
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
             MuteEmbeds.DirectMessage(request))
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
@@ -136,5 +137,5 @@ public static class MuteMember<RT>
     public static Forbidden RoleAboveTheBot(GuildId guild) =>
         new("I can't give the mute role: it's at or above my highest role. I need **Manage Roles**, and my role "
             + "above the mute role.",
-            new BotRefusal(guild, None, "Manage Roles", "give the mute role", AboutRoleOrder: true));
+            new BotRefusal(guild, None, "Manage Roles", "give the mute role", true));
 }

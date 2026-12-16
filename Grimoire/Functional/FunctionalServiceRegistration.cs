@@ -6,24 +6,23 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
+using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Moderation.Ban;
+using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation.SpamFilter;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Attachments;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Settings;
-using Grimoire.Settings.Services;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-
-using Grimoire.Features.Logging.MessageLogging;
-using Grimoire.Features.Logging.UserLogging;
-using Grimoire.Features.Shared.Attachments;
-using Grimoire.Features.Moderation.Ban;
-using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Moderation.SpamFilter;
-using Grimoire.Features.Shared;
 
 namespace Grimoire.Functional;
 

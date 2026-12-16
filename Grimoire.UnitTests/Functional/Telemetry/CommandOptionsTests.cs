@@ -5,9 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Telemetry;
@@ -37,7 +37,7 @@ public sealed class CommandOptionsTests
 
     [Fact]
     public void AnUnsignedLong_IsText_SoItNeverOverflows() =>
-        Tags(ulong.MaxValue).ShouldBe([OptionTag.Of(ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+        Tags(ulong.MaxValue).ShouldBe([OptionTag.Of(ulong.MaxValue.ToString(CultureInfo.InvariantCulture))]);
 
     [Fact]
     public void ADouble_IsItself() => Tags(1.5).ShouldBe([OptionTag.Of(1.5)]);
@@ -80,11 +80,13 @@ public sealed class CommandOptionsTests
     [Fact]
     public void Tags_AreNamedUnderTheOptionPrefix()
     {
-        var options = CommandOptions.Of([("show", (object?)SinQueryType.Mod), ("length", TimeSpan.FromSeconds(5)),
-            ("reason", "text")]);
+        var options = CommandOptions.Of([
+            ("show", SinQueryType.Mod), ("length", TimeSpan.FromSeconds(5)),
+            ("reason", "text")
+        ]);
 
         CommandOptions.Tags(options).Items.ShouldBe([
-            ("grimoire.command.option.show", (object)"Mod"),
+            ("grimoire.command.option.show", "Mod"),
             ("grimoire.command.option.length.seconds", 5.0)
         ]);
     }
@@ -92,7 +94,7 @@ public sealed class CommandOptionsTests
     [Fact]
     public void TheLogText_KeepsEveryArgument_InTheFinishedLinesForm()
     {
-        var options = CommandOptions.Of([("user", (object?)new UserId(5)), ("reason", "spamming")]);
+        var options = CommandOptions.Of([("user", new UserId(5)), ("reason", "spamming")]);
 
         CommandOptions.LogText(options).ShouldBe(" user '5' reason 'spamming' ");
     }
@@ -103,7 +105,7 @@ public sealed class CommandOptionsTests
     [Fact]
     public void TheCommandsRootSpan_StartsWithItsOptionTags()
     {
-        var invocation = Invocations.Slash with { Options = CommandOptions.Of([("sin_id", (object?)new SinId(9))]) };
+        var invocation = Invocations.Slash with { Options = CommandOptions.Of([("sin_id", new SinId(9))]) };
 
         Operation.Command(invocation, TimeSpan.Zero).StartTags.Find("grimoire.command.option.sin_id")
             .ShouldBe(Some((object)9L));
@@ -113,6 +115,6 @@ public sealed class CommandOptionsTests
 
     private sealed record Chosen : ISpanOption
     {
-        public Seq<OptionTag> SpanTags => [new OptionTag("part", "safe")];
+        public Seq<OptionTag> SpanTags => [new("part", "safe")];
     }
 }

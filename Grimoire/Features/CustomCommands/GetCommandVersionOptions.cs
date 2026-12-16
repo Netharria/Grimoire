@@ -22,7 +22,7 @@ internal sealed class GetCommandVersionOptions(IDbContextFactory<GrimoireDbConte
            && context.Options.FirstOrDefault(o => o.Name.Equals("name", StringComparison.OrdinalIgnoreCase))?.Value
                is string rawName
            && CustomCommandName.Create(rawName) is Validation<Error, CustomCommandName>.Success { Value: var name }
-            ? BuildChoices(await this.GetVersionsAsync(guild.GetGuildId(), name), guild)
+            ? BuildChoices(await GetVersionsAsync(guild.GetGuildId(), name), guild)
             : [];
 
     /// <summary>Only the newest 25 versions, numbered among every version as /Commands History numbers them.</summary>
@@ -34,7 +34,7 @@ internal sealed class GetCommandVersionOptions(IDbContextFactory<GrimoireDbConte
         {
             var versionNumber = total - i;
             var label = $"v{versionNumber} — {v.CreatedAt:MMM d, yyyy h:mm tt} UTC"
-                + (v.ModeratorId is { } mod ? $" by {ResolveDisplayName(guild, mod)}" : string.Empty);
+                        + (v.ModeratorId is { } mod ? $" by {ResolveDisplayName(guild, mod)}" : string.Empty);
             return new DiscordAutoCompleteChoice(
                 label.Length > MaxLabelLength ? string.Concat(label.AsSpan(0, MaxLabelLength - 1), "…") : label,
                 v.CreatedAt.Ticks.ToString());

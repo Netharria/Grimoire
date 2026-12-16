@@ -10,6 +10,8 @@ using System.Reflection;
 using DSharpPlus.Exceptions;
 using DSharpPlus.Net;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 
@@ -172,7 +174,8 @@ public sealed class DiscordErrorsTests
     [InlineData(nameof(DiscordFailureKind.RateLimited), "rate limited beyond DSharpPlus's own waits", false)]
     public void AnOutage_SaysWhatHappened_ForTheLog(string kind, string what, bool transient)
     {
-        var kept = Classify(_send, Enum.Parse<DiscordFailureKind>(kind)).ShouldBeOfType<Unavailable>().Inner.Bind(inner => inner.Exception).Case
+        var kept = Classify(_send, Enum.Parse<DiscordFailureKind>(kind)).ShouldBeOfType<Unavailable>().Inner
+            .Bind(inner => inner.Exception).Case
             .ShouldBeOfType<DiscordCallException>();
 
         kept.Message.ShouldBe($"Discord call Discord.SendMessage failed: {what}");
@@ -231,8 +234,8 @@ public sealed class DiscordErrorsTests
     {
         var defect = Classify(_send, HttpStatusCode.Unauthorized);
 
-        var run = await new TestEnv().Run(Grimoire.Functional.Effects.Effect.Done<Grimoire.Functional.Runtime.GrimoireRuntime>()
-            .Bind(_ => Eff<Grimoire.Functional.Runtime.GrimoireRuntime, Unit>.LiftIO(IO.fail<Unit>(defect))));
+        var run = await new TestEnv().Run(Effect.Done<GrimoireRuntime>()
+            .Bind(_ => Eff<GrimoireRuntime, Unit>.LiftIO(IO.fail<Unit>(defect))));
 
         run.ShouldFail().Message.ShouldContain("401");
     }
@@ -287,15 +290,13 @@ public sealed class DiscordErrorsTests
     [InlineData("")]
     [InlineData("not json")]
     [InlineData("[1, 2]")]
-    public void Read_WithABodyThatIsntAnObject_HasNoCode(string body)
-    {
-        DiscordFailure.Read(Make<ServerErrorException>(HttpStatusCode.BadGateway, body)).Code.ShouldBe(0);
-    }
+    public void Read_WithABodyThatIsntAnObject_HasNoCode(string body) => DiscordFailure
+        .Read(Make<ServerErrorException>(HttpStatusCode.BadGateway, body)).Code.ShouldBe(0);
 
     [Fact]
     public void Read_ABodyWithoutAMessage_HasAnEmptyMessage()
         => DiscordFailure.Read(Make<UnauthorizedException>(HttpStatusCode.Forbidden, """{"code": 50013}"""))
-            .ShouldBe(new DiscordFailure(DiscordFailureKind.Response, HttpStatusCode.Forbidden, 50013, ""));
+            .ShouldBe(new DiscordFailure(DiscordFailureKind.Response, HttpStatusCode.Forbidden, 50013));
 
     [Fact]
     public void Read_ANotFound_KeepsItsStatus()
@@ -344,12 +345,14 @@ public sealed class DiscordErrorsTests
         typeof(RestResponse).GetProperty(nameof(RestResponse.ResponseCode))!.SetValue(response, status);
         typeof(RestResponse).GetProperty(nameof(RestResponse.Response))!.SetValue(response, body);
         return (T)Activator.CreateInstance(typeof(T), BindingFlags.NonPublic | BindingFlags.Instance, null,
-            [new HttpRequestMessage(HttpMethod.Post, "https://discord.test/api/v10/channels/20/messages"),
-                (RestResponse)response], null)!;
+        [
+            new HttpRequestMessage(HttpMethod.Post, "https://discord.test/api/v10/channels/20/messages"),
+            (RestResponse)response
+        ], null)!;
     }
 
     private static DiscordFailure Response(HttpStatusCode status, int code = 0) =>
-        new(DiscordFailureKind.Response, status, code, "");
+        new(DiscordFailureKind.Response, status, code);
 
     [Theory]
     [InlineData(10003)]

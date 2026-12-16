@@ -23,6 +23,7 @@ namespace Grimoire.UnitTests.Functional.PluralKit;
 public sealed class PluralKitEffectTests
 {
     private static readonly MessageId _original = new(100);
+
     private static readonly PluralKitMessage _proxied =
         new("200", "100", new PluralKitMessage.Entity("abcde"), new PluralKitMessage.Entity("fghij"));
 
@@ -34,21 +35,21 @@ public sealed class PluralKitEffectTests
         this._env.Run(PluralKit<GrimoireRuntime>.Lookup(_original, createdAt));
 
     private Task<Fin<ProxyLookup>> ForDelete() =>
-        this._env.Run(DeletedMessageLookup<GrimoireRuntime>.Run(_original, this.Fresh));
+        this._env.Run(DeletedMessageLookup<GrimoireRuntime>.Run(_original, Fresh));
 
     [Fact]
     public async Task AFreshDelete_IsAsked_AndLinked()
     {
         this._env.PluralKit.Knows(_proxied);
 
-        (await this.Lookup(this.Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>()
+        (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>()
             .Link.ProxyMessageId.ShouldBe(new MessageId(200));
         this._env.Journal.Entries.ShouldBe(["pluralkit messages/100"]);
     }
 
     [Fact]
     public async Task AMessagePluralKitDoesntKnow_IsNotProxied()
-        => (await this.Lookup(this.Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
+        => (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
 
     [Theory]
     [InlineData(-60, true)]
@@ -57,7 +58,7 @@ public sealed class PluralKitEffectTests
     [InlineData(5, true)]
     public async Task OnlyMessagesUpToAMinuteOld_AreAsked(int ageSeconds, bool asked)
     {
-        var result = (await this.Lookup(this._env.Clock.Now.AddSeconds(ageSeconds))).ShouldSucceed();
+        var result = (await Lookup(this._env.Clock.Now.AddSeconds(ageSeconds))).ShouldSucceed();
 
         if (asked)
             result.ShouldBeOfType<ProxyLookup.NotProxied>();
@@ -71,16 +72,16 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.IsEnabled = false;
 
-        (await this.Lookup(this.Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotAsked>();
+        (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotAsked>();
         this._env.PluralKit.Calls.ShouldBe(0);
     }
 
     [Fact]
     public async Task AnOutage_IsRetried_AndThenSucceeds()
     {
-        this._env.PluralKit.Knows(_proxied).Fails(FakePluralKitIO.Outage(), times: 2);
+        this._env.PluralKit.Knows(_proxied).Fails(FakePluralKitIO.Outage(), 2);
 
-        (await this.Lookup(this.Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>();
+        (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>();
         this._env.PluralKit.Calls.ShouldBe(3);
     }
 
@@ -89,7 +90,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Fails(FakePluralKitIO.Outage());
 
-        (await this.Lookup(this.Fresh)).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Lookup(Fresh)).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.PluralKit.Calls.ShouldBe(3);
     }
 
@@ -98,7 +99,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Fails(FakePluralKitIO.Refused());
 
-        (await this.Lookup(this.Fresh)).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Lookup(Fresh)).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.PluralKit.Calls.ShouldBe(1);
     }
 
@@ -108,7 +109,7 @@ public sealed class PluralKitEffectTests
         this._env.PluralKit.Cap = TimeSpan.FromMilliseconds(50);
         this._env.PluralKit.Delay = TimeSpan.FromSeconds(5);
 
-        var error = (await this.Lookup(this.Fresh)).ShouldFail();
+        var error = (await Lookup(Fresh)).ShouldFail();
 
         error.ShouldBeOfType<Unavailable>();
         PluralKitErrors.ProblemOf(error).ShouldBeSome().ShouldBe(PluralKitProblem.TooSlow);
@@ -120,7 +121,7 @@ public sealed class PluralKitEffectTests
         this._env.PluralKit.Knows(new PluralKitMessage("200", "100", new PluralKitMessage.Entity("abcde"),
             new PluralKitMessage.Entity(" ")));
 
-        PluralKitErrors.ProblemOf((await this.Lookup(this.Fresh)).ShouldFail()).ShouldBeSome()
+        PluralKitErrors.ProblemOf((await Lookup(Fresh)).ShouldFail()).ShouldBeSome()
             .ShouldBe(PluralKitProblem.Unreadable);
     }
 
@@ -129,7 +130,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Fails(FakePluralKitIO.Outage());
 
-        (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
+        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(LogLevel.Information);
@@ -142,7 +143,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Fails(FakePluralKitIO.Refused());
 
-        (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
+        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
 
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -156,7 +157,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Fails(PluralKitErrors.QueueFull());
 
-        (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
+        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
 
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
         this._env.Alerts.Sent.ShouldBeEmpty();
@@ -167,7 +168,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Fails(Error.New(new InvalidOperationException("boom")));
 
-        (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
+        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
 
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Error);
         this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -180,7 +181,7 @@ public sealed class PluralKitEffectTests
         using var shutdown = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         using var linked = LinkedEnvIO.To(shutdown.Token);
 
-        var result = await DeletedMessageLookup<GrimoireRuntime>.Run(_original, this.Fresh)
+        var result = await DeletedMessageLookup<GrimoireRuntime>.Run(_original, Fresh)
             .RunAsync(this._env.Runtime, linked.Env);
 
         result.ShouldFail().Is(Errors.Cancelled).ShouldBeTrue();
@@ -192,7 +193,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Knows(new PluralKitMessage("200", "100", null, null));
 
-        (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxyOfDeletedMember>();
+        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxyOfDeletedMember>();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(LogLevel.Debug);
@@ -204,7 +205,7 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Knows(_proxied);
 
-        (await this.ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>();
+        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>();
         this._env.Log.Entries.ShouldBeEmpty();
     }
 }

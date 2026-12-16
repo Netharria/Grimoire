@@ -8,7 +8,6 @@
 using System.Linq.Expressions;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Rows;
-using Microsoft.EntityFrameworkCore;
 
 namespace Grimoire.Settings.Services;
 

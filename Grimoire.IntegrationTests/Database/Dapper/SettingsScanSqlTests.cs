@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using LanguageExt;
 using static LanguageExt.Prelude;
@@ -48,26 +47,26 @@ public sealed class SettingsScanSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Due_NeverScannedFirst_ThenTheLongestAgo_AndNotTheRecentOnes()
     {
-        await this.Record(_first, _at.AddDays(-8)).ShouldSucceed();
-        await this.Record(_second, _at.AddDays(-1)).ShouldSucceed();
+        await Record(_first, _at.AddDays(-8)).ShouldSucceed();
+        await Record(_second, _at.AddDays(-1)).ShouldSucceed();
 
-        (await this.Due(Seq(_first, _second, _third))).ShouldBe(Seq(_third, _first));
+        (await Due(Seq(_first, _second, _third))).ShouldBe(Seq(_third, _first));
     }
 
     [Fact]
     public async Task Due_OnlyJoinedGuilds_UpToTheLimit()
     {
-        await this.Record(new GuildId(9UL), _at.AddDays(-30)).ShouldSucceed();
+        await Record(new GuildId(9UL), _at.AddDays(-30)).ShouldSucceed();
 
-        (await this.Due(Seq(_first, _second, _third), limit: 2)).ShouldBe(Seq(_first, _second));
+        (await Due(Seq(_first, _second, _third), 2)).ShouldBe(Seq(_first, _second));
     }
 
     [Fact]
     public async Task Record_ASecondScanReplacesTheFirst()
     {
-        await this.Record(_first, _at.AddDays(-8)).ShouldSucceed();
-        await this.Record(_first, _at).ShouldSucceed();
+        await Record(_first, _at.AddDays(-8)).ShouldSucceed();
+        await Record(_first, _at).ShouldSucceed();
 
-        (await this.Due(Seq(_first))).ShouldBeEmpty();
+        (await Due(Seq(_first))).ShouldBeEmpty();
     }
 }

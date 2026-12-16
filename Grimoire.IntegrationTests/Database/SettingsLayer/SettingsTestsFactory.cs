@@ -23,9 +23,9 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        this.ConnectionString = await TestPostgres.CreateDatabaseAsync();
+        ConnectionString = await TestPostgres.CreateDatabaseAsync();
 
-        this._dbConnection = new NpgsqlConnection(this.ConnectionString);
+        this._dbConnection = new NpgsqlConnection(ConnectionString);
         await this._dbConnection.OpenAsync();
 
         this._respawner = await Respawner.CreateAsync(this._dbConnection,

@@ -65,8 +65,8 @@ public sealed partial class CustomCommandSettings
             .Match(
                 async command =>
                 {
-                    var outcome = await this.SaveCommandAsync(command);
-                    await this.OnLearnSuccessAsync(ctx, guild, command.Name, outcome);
+                    var outcome = await SaveCommandAsync(command);
+                    await OnLearnSuccessAsync(ctx, guild, command.Name, outcome);
                 },
                 error => ctx.SendErrorResponseAsync(error).AsTask());
     }
@@ -74,7 +74,8 @@ public sealed partial class CustomCommandSettings
     /// <summary>
     ///     Refuses a name that one of the bot's own commands has.
     /// </summary>
-    private static Validation<Error, CustomCommandName> NotABuiltInCommand(CommandsExtension extension, CustomCommandName name)
+    private static Validation<Error, CustomCommandName> NotABuiltInCommand(CommandsExtension extension,
+        CustomCommandName name)
         => extension.IsBuiltInCommandName(name.Value)
             ? new Invalid($"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it.")
             : Success<Error, CustomCommandName>(name);
@@ -84,7 +85,8 @@ public sealed partial class CustomCommandSettings
         => embedColor switch
         {
             null => Success<Error, CustomCommandEmbedColor?>(null),
-            _ when !embed => new Invalid("An embed color only applies to an embed. Set embed to true, or leave out the color."),
+            _ when !embed => new Invalid(
+                "An embed color only applies to an embed. Set embed to true, or leave out the color."),
             _ => CustomCommandEmbedColor.Create(embedColor).Map(color => (CustomCommandEmbedColor?)color)
         };
 
@@ -117,7 +119,8 @@ public sealed partial class CustomCommandSettings
             Color = GrimoireColor.Purple,
             Description = outcome switch
             {
-                SaveOutcome.Updated => $"{ctx.User.Mention} asked {guild.CurrentMember.Mention} to update the command: {name}",
+                SaveOutcome.Updated =>
+                    $"{ctx.User.Mention} asked {guild.CurrentMember.Mention} to update the command: {name}",
                 _ => $"{ctx.User.Mention} asked {guild.CurrentMember.Mention} to learn a new command: {name}"
             },
             GuildId = guild.GetGuildId(),

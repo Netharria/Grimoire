@@ -61,7 +61,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     {
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
 
-        var reply = await this.WhileSettingsCannotBeSavedAsync(() => this.RunAsync(command, muteRoleId));
+        var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, muteRoleId));
 
         reply.Description.ShouldBe(error);
         reply.IsEphemeral.ShouldBeTrue();
@@ -75,7 +75,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task SpamFilterOverride_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog()
     {
-        var reply = await this.WhileSettingsCannotBeSavedAsync(() => this.RunAsync("spam_filter override", 0));
+        var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync("spam_filter override", 0));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
@@ -88,9 +88,9 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task MutesCreate_WhenTheDatabaseRefusesTheSave_FailsAndStops()
     {
-        var followUp = await this.WhileSettingsCannotBeSavedAsync(async () =>
+        var followUp = await WhileSettingsCannotBeSavedAsync(async () =>
         {
-            var interaction = this._bot.RunSlashCommand("mutes", this.Guild.Admin, SlashOption.Subcommand("create"));
+            var interaction = this._bot.RunSlashCommand("mutes", Guild.Admin, SlashOption.Subcommand("create"));
             return await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         });
 
@@ -98,42 +98,43 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
             .ShouldStartWith("Something went wrong while running `/Mutes Create`.");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
-                                                            && request.Path.Contains("/permissions/", StringComparison.Ordinal));
+                                                            && request.Path.Contains("/permissions/",
+                                                                StringComparison.Ordinal));
     }
 
     private Task<FakeReply> RunAsync(string command, ulong muteRoleId)
     {
-        var general = this.Guild.General;
+        var general = Guild.General;
         return command switch
         {
-            "modules set" => this.Run("modules", SlashOption.Subcommand("set",
+            "modules set" => Run("modules", SlashOption.Subcommand("set",
                 SlashOption.Enum("module", ModuleArgument.Leveling), SlashOption.Boolean("enable", false))),
-            "general_settings mod_log_channel" => this.Run("general_settings",
+            "general_settings mod_log_channel" => Run("general_settings",
                 ChannelSetting("mod_log_channel", "channel", general)),
-            "general_settings user_commands" => this.Run("general_settings",
+            "general_settings user_commands" => Run("general_settings",
                 ChannelSetting("user_commands", "channel", general)),
-            "mutes set" => this.Run("mutes", SlashOption.Subcommand("set", SlashOption.Role("role", muteRoleId))),
-            "mod_settings auto_pardon" => this.Run("mod_settings", SlashOption.Subcommand("auto_pardon",
+            "mutes set" => Run("mutes", SlashOption.Subcommand("set", SlashOption.Role("role", muteRoleId))),
+            "mod_settings auto_pardon" => Run("mod_settings", SlashOption.Subcommand("auto_pardon",
                 SlashOption.Enum("duration_type", Duration.Days), SlashOption.Integer("duration_amount", 3))),
-            "mod_settings public_ban_log" => this.Run("mod_settings",
+            "mod_settings public_ban_log" => Run("mod_settings",
                 ChannelSetting("public_ban_log", "channel", general)),
-            "level_settings set" => this.Run("level_settings", SlashOption.Subcommand("set",
+            "level_settings set" => Run("level_settings", SlashOption.Subcommand("set",
                 SlashOption.Enum("setting", LevelOption.Amount), SlashOption.Integer("value", 42))),
-            "level_settings log_set" => this.Run("level_settings", ChannelSetting("log_set", "channel", general)),
-            "log message set" => this.Run("log", SlashOption.Group("message",
+            "level_settings log_set" => Run("level_settings", ChannelSetting("log_set", "channel", general)),
+            "log message set" => Run("log", SlashOption.Group("message",
                 ChannelSetting("set", "value", general, SlashOption.Enum("setting", MessageLogSetting.DeleteLog)))),
-            "log user set" => this.Run("log", SlashOption.Group("user",
+            "log user set" => Run("log", SlashOption.Group("user",
                 ChannelSetting("set", "value", general, SlashOption.Enum("setting", UserLogSetting.JoinLog)))),
-            "log message override" => this.Run("log", SlashOption.Group("message", SlashOption.Subcommand("override",
+            "log message override" => Run("log", SlashOption.Group("message", SlashOption.Subcommand("override",
                 SlashOption.Enum("option", MessageOverride.Never), SlashOption.Channel("channel", general)))),
-            "spam_filter override" => this.Run("spam_filter", SlashOption.Subcommand("override",
+            "spam_filter override" => Run("spam_filter", SlashOption.Subcommand("override",
                 SlashOption.Enum("option", SpamFilterOverrideSetting.Never), SlashOption.Channel("channel", general))),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command, null)
         };
     }
 
     private Task<FakeReply> Run(string commandName, SlashOption subcommand)
-        => this._bot.RunSlashCommandAndWaitAsync(commandName, this.Guild.Admin, subcommand);
+        => this._bot.RunSlashCommandAndWaitAsync(commandName, Guild.Admin, subcommand);
 
     private static SlashOption ChannelSetting(string subcommand, string channelOption, FakeChannel channel,
         params SlashOption[] extra)

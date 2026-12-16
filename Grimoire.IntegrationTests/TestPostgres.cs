@@ -5,11 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.IntegrationTests;
 using JetBrains.Annotations;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
-[assembly: AssemblyFixture(typeof(Grimoire.IntegrationTests.TestPostgres))]
+[assembly: AssemblyFixture(typeof(TestPostgres))]
 
 namespace Grimoire.IntegrationTests;
 
@@ -32,6 +33,10 @@ public sealed class TestPostgres : IAsyncLifetime
     private static Task? _started;
     private static int _databaseCount;
 
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+
     /// <summary>Creates a new database from the migrated template and returns its connection string.</summary>
     public static async Task<string> CreateDatabaseAsync()
     {
@@ -40,7 +45,8 @@ public sealed class TestPostgres : IAsyncLifetime
         await _creating.WaitAsync();
         try
         {
-            await ExecuteAsync(Unpooled(_container.GetConnectionString()), $"""CREATE DATABASE "{name}" TEMPLATE "{Template}" """);
+            await ExecuteAsync(Unpooled(_container.GetConnectionString()),
+                $"""CREATE DATABASE "{name}" TEMPLATE "{Template}" """);
         }
         finally
         {
@@ -76,8 +82,4 @@ public sealed class TestPostgres : IAsyncLifetime
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
     }
-
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
-
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
 }

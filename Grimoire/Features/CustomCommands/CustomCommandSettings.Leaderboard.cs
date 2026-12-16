@@ -34,8 +34,8 @@ public sealed partial class CustomCommandSettings
         var guildId = guild.GetGuildId();
         var member = ctx.RequiredMember;
         await (name is null
-                ? this.GetOverallLeaderboardAsync(guildId, member)
-                : this.GetCommandLeaderboardAsync(guildId, member, name.Value))
+                ? GetOverallLeaderboardAsync(guildId, member)
+                : GetCommandLeaderboardAsync(guildId, member, name.Value))
             .Match(
                 display => ctx.ReplyAsync(GrimoireColor.Purple, display.Text, display.Title, display.Footer).AsTask(),
                 error => ctx.SendWarningResponseAsync(error.Message).AsTask());
@@ -94,8 +94,7 @@ public sealed partial class CustomCommandSettings
         => dbContext.CustomCommands.LatestVersions().Where(x => x.GuildId == guildId).HiddenFrom(member)
             .Select(x => x.Name);
 
-    private static NotFound CommandNotFound(CustomCommandName name)
-        => new NotFound($"No command named `{name}` exists.");
+    private static NotFound CommandNotFound(CustomCommandName name) => new($"No command named `{name}` exists.");
 
     private sealed record LeaderboardDisplay(string Text, string Title, string Footer);
 }

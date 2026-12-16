@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using LanguageExt;
-
 namespace Grimoire.UnitTests.Domain;
 
 public sealed class MessageStateTests
@@ -45,7 +43,8 @@ public sealed class MessageStateTests
     [Fact]
     public void ADeleteByAModerator_CarriesTheModerator() =>
         MessageState.Of([
-            Row(0, MessageHistoryKind.Created, "hi"), Row(1, MessageHistoryKind.DeletedByModerator, moderator: _moderator)
+            Row(0, MessageHistoryKind.Created, "hi"),
+            Row(1, MessageHistoryKind.DeletedByModerator, moderator: _moderator)
         ]).ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), _moderator));
 
     [Fact]

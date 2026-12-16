@@ -47,6 +47,6 @@ public static partial class MigrationRunner
         LogMigrationDuration(logger, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
-    [LoggerMessage(LogLevel.Warning, "Applied pending migrations in {time} ms")]
+    [LoggerMessage(LogLevel.Warning, "Applied pending migrations in {Time} ms")]
     static partial void LogMigrationDuration(ILogger logger, long time);
 }

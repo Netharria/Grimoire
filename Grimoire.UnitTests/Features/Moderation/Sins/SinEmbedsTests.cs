@@ -19,17 +19,16 @@ public sealed class SinEmbedsTests
     private static readonly long _unix = _at.ToUnixTimeSeconds();
 
     private static SinRecord Sin(Option<ModerationReason> reason = default, ModerationActor? actor = null) =>
-        new(new SinId(7), SinType.Warn, new UserId(40), Guild, actor ?? new ModerationActor.Moderator(new ModeratorId(30)),
+        new(new SinId(7), SinType.Warn, new UserId(40), Guild,
+            actor ?? new ModerationActor.Moderator(new ModeratorId(30)),
             _at, reason, None);
 
     private static string Base(string reason = "rude", string moderator = "<@30>") =>
         $"**7 : Warn** : <t:{_unix}:f>\n\tReason: {reason}\n\tModerator: {moderator}\n";
 
     [Fact]
-    public void AnActiveSin_IsOneLine()
-    {
+    public void AnActiveSin_IsOneLine() =>
         SinEmbeds.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Active())).ShouldBe(Base());
-    }
 
     /// <summary>The pardon's reason is shown under the pardon.</summary>
     [Fact]
@@ -73,7 +72,7 @@ public sealed class SinEmbedsTests
     [Fact]
     public void Pages_HoldAtMost2048Characters_AndNeverSplitALine()
     {
-        var lines = toSeq(Enumerable.Range(0, 30).Select(i => new string((char)('a' + i % 26), 199) + "\n"));
+        var lines = toSeq(Enumerable.Range(0, 30).Select(i => new string((char)('a' + (i % 26)), 199) + "\n"));
 
         var pages = SinEmbeds.Pages(lines);
 
@@ -83,10 +82,7 @@ public sealed class SinEmbedsTests
     }
 
     [Fact]
-    public void Pages_OfNothing_AreNone()
-    {
-        SinEmbeds.Pages([]).ShouldBeEmpty();
-    }
+    public void Pages_OfNothing_AreNone() => SinEmbeds.Pages([]).ShouldBeEmpty();
 
     [Fact]
     public void TheModeratorCounts_AreInlineFields_InTodaysOrder_InPurple()
@@ -109,9 +105,6 @@ public sealed class SinEmbedsTests
 
     /// <summary>A line longer than a page is its own page; no empty page comes before it.</summary>
     [Fact]
-    public void ALineLongerThanAPage_IsAPageOfItsOwn()
-    {
+    public void ALineLongerThanAPage_IsAPageOfItsOwn() =>
         SinEmbeds.Pages([new string('a', 3000)]).Map(page => page.Length).ShouldBe([3000]);
-    }
-
 }

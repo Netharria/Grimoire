@@ -28,7 +28,8 @@ public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsy
 
     [Fact]
     public async Task No_rows_read_as_the_empty_list()
-        => (await Run(SettingsModuleFactory.CreateSettings(factory.ConnectionString).Read<DiagnosticsIgnoreList>(_guildId)))
+        => (await Run(SettingsModuleFactory.CreateSettings(factory.ConnectionString)
+                .Read<DiagnosticsIgnoreList>(_guildId)))
             .ShouldBe(DiagnosticsIgnoreList.Empty);
 
     /// <summary>Roles and members come back with their kinds from <c>jsonb</c>, with a fresh cache.</summary>
@@ -37,7 +38,9 @@ public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsy
     {
         var settings = SettingsModuleFactory.CreateSettings(factory.ConnectionString);
         await Run(settings.Update<DiagnosticsIgnoreList, Unit>(_guildId, _modId, DateTimeOffset.UtcNow, list =>
-            Fin.Succ((list.Add([new DiagnosticsTarget.Role(new RoleId(10)), new DiagnosticsTarget.Member(new UserId(20))])
+            Fin.Succ((list.Add([
+                    new DiagnosticsTarget.Role(new RoleId(10)), new DiagnosticsTarget.Member(new UserId(20))
+                ])
                 .Document, Unit.Default))));
 
         var read = await Run(SettingsModuleFactory.CreateSettings(factory.ConnectionString)

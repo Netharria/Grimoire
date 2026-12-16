@@ -26,9 +26,12 @@ public sealed class IdConverterTests
         RoundTrip(Converter<Message>(nameof(Message.GuildId)), new GuildId(value)).ShouldBe(new GuildId(value));
         RoundTrip(Converter<Message>(nameof(Message.ChannelId)), new ChannelId(value)).ShouldBe(new ChannelId(value));
         RoundTrip(Converter<Message>(nameof(Message.UserId)), new UserId(value)).ShouldBe(new UserId(value));
-        RoundTrip(Converter<Pardon>(nameof(Pardon.ModeratorId)), new ModeratorId(value)).ShouldBe(new ModeratorId(value));
-        RoundTrip(Converter<CustomCommandRole>(nameof(CustomCommandRole.RoleId)), new RoleId(value)).ShouldBe(new RoleId(value));
-        RoundTrip(Converter<Attachment>(nameof(Attachment.Id)), new AttachmentId(value)).ShouldBe(new AttachmentId(value));
+        RoundTrip(Converter<Pardon>(nameof(Pardon.ModeratorId)), new ModeratorId(value))
+            .ShouldBe(new ModeratorId(value));
+        RoundTrip(Converter<CustomCommandRole>(nameof(CustomCommandRole.RoleId)), new RoleId(value))
+            .ShouldBe(new RoleId(value));
+        RoundTrip(Converter<Attachment>(nameof(Attachment.Id)), new AttachmentId(value))
+            .ShouldBe(new AttachmentId(value));
     }
 
     [Fact]
@@ -48,9 +51,11 @@ public sealed class IdConverterTests
         var converter = Converter<Sin>(nameof(Sin.Actor));
 
         converter.ProviderClrType.ShouldBe(typeof(long?));
-        converter.ConvertToProvider(new ModerationActor.Moderator(new ModeratorId(Snowflake))).ShouldBe((long)Snowflake);
+        converter.ConvertToProvider(new ModerationActor.Moderator(new ModeratorId(Snowflake)))
+            .ShouldBe((long)Snowflake);
         converter.ConvertToProvider(new ModerationActor.System()).ShouldBeNull();
-        converter.ConvertFromProvider((long)Snowflake).ShouldBe(new ModerationActor.Moderator(new ModeratorId(Snowflake)));
+        converter.ConvertFromProvider((long)Snowflake)
+            .ShouldBe(new ModerationActor.Moderator(new ModeratorId(Snowflake)));
         converter.ConvertFromProvider(null).ShouldBe(new ModerationActor.System());
     }
 

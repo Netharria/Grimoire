@@ -6,15 +6,15 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.PublishSins;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using Grimoire.Functional.Telemetry;
-using Grimoire.Features.Moderation;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Sins.SinFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -57,7 +57,7 @@ public sealed class PublishSinTests
     {
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban, reason: "spamming"));
 
-        var reply = await this.Publish(PublishType.Ban).ShouldSucceed();
+        var reply = await Publish(PublishType.Ban).ShouldSucceed();
 
         var (channel, message) = this._env.Discord.Sent.ShouldHaveSingleItem();
         channel.ShouldBe(_banLog);
@@ -77,7 +77,7 @@ public sealed class PublishSinTests
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban)).Returns("PublishedMessages.Stored", _stored);
         this._env.Discord.Has(new MessageSnapshot(_stored, _banLog, Some(Guild), BotId, "", At, None, []));
 
-        await this.Publish(PublishType.Ban).ShouldSucceed();
+        await Publish(PublishType.Ban).ShouldSucceed();
 
         this._env.Discord.Edited.ShouldHaveSingleItem().Message.ShouldBe(_stored);
         this._env.Discord.Sent.ShouldBeEmpty();
@@ -90,7 +90,7 @@ public sealed class PublishSinTests
     {
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban)).Returns("PublishedMessages.Stored", _stored);
 
-        await this.Publish(PublishType.Ban).ShouldSucceed();
+        await Publish(PublishType.Ban).ShouldSucceed();
 
         this._env.Discord.Sent.ShouldHaveSingleItem();
         var remembered = this._env.Database.Calls.Single(call => call.Name == "PublishedMessages.Remember");
@@ -102,16 +102,16 @@ public sealed class PublishSinTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig());
 
-        (await this.Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<NotFound>().Message
+        (await Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<NotFound>().Message
             .ShouldBe("No public ban log is set. Use `/ModSettings PublicBanLog` to set one.");
     }
 
     [Fact]
     public async Task ASinOfAnotherType_IsNotFound()
     {
-        this._env.Database.Returns("Sins.Find", Found(SinType.Warn));
+        this._env.Database.Returns("Sins.Find", Found());
 
-        (await this.Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<NotFound>().Message
+        (await Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<NotFound>().Message
             .ShouldBe("Could not find a ban with that Sin Id.");
     }
 
@@ -120,7 +120,7 @@ public sealed class PublishSinTests
     {
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban));
 
-        (await this.Publish(PublishType.Unban)).ShouldFail().ShouldBeOfType<Invalid>().Message
+        (await Publish(PublishType.Unban)).ShouldFail().ShouldBeOfType<Invalid>().Message
             .ShouldBe("The ban must be pardoned first before the unban can be published.");
         this._env.Discord.Sent.ShouldBeEmpty();
     }
@@ -132,10 +132,10 @@ public sealed class PublishSinTests
     public async Task AnUnban_ShowsThePardonsDateAndReason(string? pardonReason, string shown)
     {
         var pardonedAt = At.AddDays(-2);
-        this._env.Database.Returns("Sins.Find", Found(SinType.Ban, at: At.AddDays(-9), pardonedAt: pardonedAt,
+        this._env.Database.Returns("Sins.Find", Found(SinType.Ban, At.AddDays(-9), pardonedAt: pardonedAt,
             pardonReason: pardonReason));
 
-        await this.Publish(PublishType.Unban).ShouldSucceed();
+        await Publish(PublishType.Unban).ShouldSucceed();
 
         var embed = PostedEmbed(this._env.Discord.Sent.Single().Message);
         embed.Title.ShouldBe("Unban");
@@ -150,7 +150,7 @@ public sealed class PublishSinTests
         this._env.Settings.Has(Guild, new ModerationConfig { PublicModerationLogChannel = new ChannelId(601) });
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban));
 
-        (await this.Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<Invalid>().Message
+        (await Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<Invalid>().Message
             .ShouldBe("The public ban log channel no longer exists. Use `/ModSettings PublicBanLog` to set another.");
     }
 
@@ -160,7 +160,7 @@ public sealed class PublishSinTests
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban));
         this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.MissingPermission(Guild, "Send Messages"));
 
-        (await this.Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<Forbidden>().Refusal.IsSome.ShouldBeTrue();
+        (await Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<Forbidden>().Refusal.IsSome.ShouldBeTrue();
         this._env.Journal.Entries.ShouldNotContain("db PublishedMessages.Remember");
     }
 
@@ -171,7 +171,7 @@ public sealed class PublishSinTests
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban))
             .Fails("PublishedMessages.Remember", new Unavailable("down"));
 
-        (await this.Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Publish(PublishType.Ban)).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.Discord.Sent.ShouldHaveSingleItem();
     }
 
@@ -180,7 +180,7 @@ public sealed class PublishSinTests
     {
         this._env.Database.Returns("Sins.Find", Found(SinType.Kick)).Returns("PublishedMessages.Remember", false);
 
-        (await this.Publish(PublishType.Kick).ShouldSucceed()).Embed.Description
+        (await Publish(PublishType.Kick).ShouldSucceed()).Embed.Description
             .ShouldBe("Successfully published kick : 7");
         this._env.Log.Entries.ShouldContain(entry => entry.Template.Contains("forgotten before its post"));
     }
@@ -191,7 +191,7 @@ public sealed class PublishSinTests
         this._env.Database.Returns("Sins.Find", Found(SinType.Ban));
         this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"));
 
-        await this.Publish(PublishType.Ban);
+        await Publish(PublishType.Ban);
 
         this._env.Journal.Entries.Count(entry => entry == "discord Discord.SendMessage").ShouldBe(1);
     }
@@ -201,10 +201,10 @@ public sealed class PublishSinTests
     public async Task APardonedBan_StillPublishesTheBansDateAndReason()
     {
         var bannedAt = At.AddDays(-9);
-        this._env.Database.Returns("Sins.Find", Found(SinType.Ban, at: bannedAt, reason: "spamming",
-            pardonedAt: At.AddDays(-2), pardonReason: "appealed"));
+        this._env.Database.Returns("Sins.Find", Found(SinType.Ban, bannedAt, "spamming",
+            At.AddDays(-2), "appealed"));
 
-        await this.Publish(PublishType.Ban).ShouldSucceed();
+        await Publish(PublishType.Ban).ShouldSucceed();
 
         var description = PostedEmbed(this._env.Discord.Sent.Single().Message).Description.ShouldNotBeNull();
         description.ShouldContain("**Reason:** spamming");
@@ -216,7 +216,7 @@ public sealed class PublishSinTests
     {
         this._env.Database.Returns<SinSql.FoundRow>("Sins.Find");
 
-        (await this.Publish(PublishType.Unban)).ShouldFail().ShouldBeOfType<NotFound>().Message
+        (await Publish(PublishType.Unban)).ShouldFail().ShouldBeOfType<NotFound>().Message
             .ShouldBe("Could not find a ban with Sin Id: 7");
     }
 
@@ -236,14 +236,15 @@ public sealed class PublishSinTests
 
         (await this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash("Publish"),
                 Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-                invocation => PublishRequest.Validate(invocation, new PublishInput(Call(), SinNumber, PublishType.Kick)),
+                invocation =>
+                    PublishRequest.Validate(invocation, new PublishInput(Call(), SinNumber, PublishType.Kick)),
                 PublishSin<CommandRuntime>.Run, Module.Moderation)))
             .ShouldSucceed();
 
         this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.PublishPost)
             .ShouldBe(Some((object)tag));
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions
-            && count.Tags.Find(TelemetryNames.ModerationAction) == Some((object)"publish_kick"));
+                                                          && count.Tags.Find(TelemetryNames.ModerationAction) ==
+                                                          Some((object)"publish_kick"));
     }
-
 }

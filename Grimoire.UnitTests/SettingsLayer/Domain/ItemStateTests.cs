@@ -16,8 +16,16 @@ public sealed class ItemStateTests
     private static readonly DateTimeOffset _at = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
     private static readonly ModeratorId _moderator = new(5);
 
-    public static TheoryData<string> AllStates => [nameof(ItemState.Pending), nameof(ItemState.Active),
-        nameof(ItemState.Expired), nameof(ItemState.Removed)];
+    public static TheoryData<string> AllStates =>
+    [
+        nameof(ItemState.Pending), nameof(ItemState.Active),
+        nameof(ItemState.Expired), nameof(ItemState.Removed)
+    ];
+
+    private static ItemState Pending => new ItemState.Pending();
+    private static ItemState Active => new ItemState.Active(_at.AddMinutes(-10));
+    private static ItemState Expired => new ItemState.Expired(_at.AddMinutes(-5));
+    private static ItemState Removed => new ItemState.Removed(_at.AddMinutes(-5), _moderator, null);
 
     [Fact]
     public void OnlyPending_CanBeActivated()
@@ -41,7 +49,8 @@ public sealed class ItemStateTests
         }
         else
         {
-            state.Expire(_at).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe($"An item that is {name} can't be expired.");
+            state.Expire(_at).ShouldFail().ShouldBeOfType<Invalid>().Message
+                .ShouldBe($"An item that is {name} can't be expired.");
             state.Remove(_moderator, null, _at).ShouldFail().ShouldBeOfType<Invalid>();
         }
     }
@@ -50,14 +59,15 @@ public sealed class ItemStateTests
     public void ARefusal_SaysWhatCannotHappen()
     {
         Active.Activate(_at).ShouldFail().Message.ShouldBe("An item that is Active can't be activated.");
-        Expired.Remove(_moderator, null, _at).ShouldFail().Message.ShouldBe("An item that is Expired can't be removed.");
+        Expired.Remove(_moderator, null, _at).ShouldFail().Message
+            .ShouldBe("An item that is Expired can't be removed.");
     }
 
     /// <summary>A lock's set time is held to the microsecond, as Postgres stores it.</summary>
     [Fact]
     public void Stored_TruncatesToTheMicrosecond()
     {
-        var time = _at.AddTicks(TimeSpan.TicksPerMicrosecond * 3 + 7);
+        var time = _at.AddTicks((TimeSpan.TicksPerMicrosecond * 3) + 7);
 
         ItemState.Stored(time).ShouldBe(_at.AddTicks(TimeSpan.TicksPerMicrosecond * 3));
         ItemState.Stored(_at).ShouldBe(_at);
@@ -76,7 +86,8 @@ public sealed class ItemStateTests
     [Fact]
     public void AMute_TakesItsNewState()
     {
-        var mute = new Mute(new GuildId(2), new UserId(3), new SinId(4), null, new ModerationActor.Moderator(_moderator), _at,
+        var mute = new Mute(new GuildId(2), new UserId(3), new SinId(4), null,
+            new ModerationActor.Moderator(_moderator), _at,
             _at.AddHours(1), Active);
 
         mute.InForce.ShouldBeTrue();
@@ -97,11 +108,6 @@ public sealed class ItemStateTests
         channelLock.Expire(_at).ShouldSucceed().State.ShouldBe(new ItemState.Expired(_at));
         threadLock.Activate(_at).ShouldSucceed().State.ShouldBe(new ItemState.Active(_at));
     }
-
-    private static ItemState Pending => new ItemState.Pending();
-    private static ItemState Active => new ItemState.Active(_at.AddMinutes(-10));
-    private static ItemState Expired => new ItemState.Expired(_at.AddMinutes(-5));
-    private static ItemState Removed => new ItemState.Removed(_at.AddMinutes(-5), _moderator, null);
 
     private static ItemState StateNamed(string name)
         => name switch

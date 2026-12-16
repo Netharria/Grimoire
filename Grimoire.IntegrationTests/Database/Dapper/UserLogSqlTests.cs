@@ -21,6 +21,9 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     private static readonly UserId _user = new(40UL);
     private static readonly DateTimeOffset _at = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
 
+    private static readonly Seq<ProfileField> _all =
+        [ProfileField.Username, ProfileField.DisplayName, ProfileField.Avatar];
+
     private DatabaseTestEnv _env = null!;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -43,8 +46,6 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
         new(guild ?? _guild, user ?? _user, Username.Create(username), DisplayName.FromDiscord(displayName), false,
             AvatarFileName.Create(avatar), avatar);
 
-    private static readonly Seq<ProfileField> _all = [ProfileField.Username, ProfileField.DisplayName, ProfileField.Avatar];
-
     private Task<StoredProfile> Latest(GuildId? guild = null) =>
         this._env.Run(Db<DatabaseRuntime>.QuerySingle<UserLogSql.LatestRow>(UserLogSql.Latest(guild ?? _guild, _user)),
             Token).ShouldSucceed().Map(row => row.ToStored());
@@ -63,13 +64,14 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
         Db<DatabaseRuntime>.Execute(Sql.Write("Test.Raw", sql, parameters)), Token).ShouldSucceed();
 
     private Task<long> Count(string table) => this._env.Run(
-        Db<DatabaseRuntime>.QuerySingle<long>(Sql.Read("Test.Count", $"""SELECT count(*) FROM "{table}" """)), Token)
+            Db<DatabaseRuntime>.QuerySingle<long>(Sql.Read("Test.Count", $"""SELECT count(*) FROM "{table}" """)),
+            Token)
         .ShouldSucceed();
 
     [Fact]
     public async Task Latest_WithNoRows_IsAllMissing()
     {
-        var stored = await this.Latest();
+        var stored = await Latest();
 
         stored.Username.ShouldBe(None);
         stored.DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
@@ -79,81 +81,81 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Latest_TellsALegacyNullRowFromNoRow()
     {
-        await this.Raw("""
-            INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
-            VALUES (40, 1, NULL, @At)
-            """, new { At = _at });
+        await Raw("""
+                  INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
+                  VALUES (40, 1, NULL, @At)
+                  """, new { At = _at });
 
-        (await this.Latest()).DisplayName.ShouldBeOfType<StoredDisplayName.LegacyNoNickname>();
-        (await this.Latest(_other)).DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
+        (await Latest()).DisplayName.ShouldBeOfType<StoredDisplayName.LegacyNoNickname>();
+        (await Latest(_other)).DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
     }
 
     [Fact]
     public async Task Latest_ReadsTheNewestOfEach()
     {
-        await this.Record(Profile("first", "First", "https://cdn.discordapp.com/avatars/40/a.png"), _all, _at);
-        await this.Record(Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png"), _all,
+        await Record(Profile("first", "First", "https://cdn.discordapp.com/avatars/40/a.png"), _all, _at);
+        await Record(Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png"), _all,
             _at.AddMinutes(1));
 
-        (await this.Latest()).ShouldBe(StoredProfile.Of(Profile("second", "Second",
+        (await Latest()).ShouldBe(StoredProfile.Of(Profile("second", "Second",
             "https://cdn.discordapp.com/avatars/40/b.png")));
     }
 
     [Fact]
     public async Task Record_WritesOnlyTheFieldsAsked()
     {
-        await this.Record(Profile(), [ProfileField.DisplayName], _at);
+        await Record(Profile(), [ProfileField.DisplayName], _at);
 
-        (await this.Count("UsernameHistory")).ShouldBe(0);
-        (await this.Count("ServerDisplayNameHistory")).ShouldBe(1);
-        (await this.Count("Avatars")).ShouldBe(0);
+        (await Count("UsernameHistory")).ShouldBe(0);
+        (await Count("ServerDisplayNameHistory")).ShouldBe(1);
+        (await Count("Avatars")).ShouldBe(0);
     }
 
     [Fact]
     public async Task Record_Repeated_WritesNothing()
     {
-        await this.Record(Profile(), _all, _at);
-        await this.Record(Profile(), _all, _at.AddMinutes(1));
+        await Record(Profile(), _all, _at);
+        await Record(Profile(), _all, _at.AddMinutes(1));
 
-        (await this.Count("UsernameHistory")).ShouldBe(1);
-        (await this.Count("ServerDisplayNameHistory")).ShouldBe(1);
-        (await this.Count("Avatars")).ShouldBe(1);
+        (await Count("UsernameHistory")).ShouldBe(1);
+        (await Count("ServerDisplayNameHistory")).ShouldBe(1);
+        (await Count("Avatars")).ShouldBe(1);
     }
 
     [Fact]
     public async Task Record_FromASecondGuild_WritesNoSecondUsername()
     {
-        await this.Record(Profile(), _all, _at);
-        await this.Record(Profile(guild: _other), _all, _at.AddSeconds(30));
+        await Record(Profile(), _all, _at);
+        await Record(Profile(guild: _other), _all, _at.AddSeconds(30));
 
-        (await this.Count("UsernameHistory")).ShouldBe(1);
-        (await this.Count("ServerDisplayNameHistory")).ShouldBe(2);
+        (await Count("UsernameHistory")).ShouldBe(1);
+        (await Count("ServerDisplayNameHistory")).ShouldBe(2);
     }
 
     [Fact]
     public async Task Record_AnOlderEqualValue_DoesNotSkipANewChange()
     {
-        await this.Record(Profile("a"), [ProfileField.Username], _at);
-        await this.Record(Profile("b"), [ProfileField.Username], _at.AddMinutes(1));
-        await this.Record(Profile("a"), [ProfileField.Username], _at.AddMinutes(2));
+        await Record(Profile("a"), [ProfileField.Username], _at);
+        await Record(Profile("b"), [ProfileField.Username], _at.AddMinutes(1));
+        await Record(Profile("a"), [ProfileField.Username], _at.AddMinutes(2));
 
-        (await this.Count("UsernameHistory")).ShouldBe(3);
+        (await Count("UsernameHistory")).ShouldBe(3);
     }
 
     [Fact]
     public async Task Record_RacingForTheSameChange_WritesOneRow()
     {
         await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
-            this.Record(Profile("new"), [ProfileField.Username], _at.AddTicks(i * 10))));
+            Record(Profile("new"), [ProfileField.Username], _at.AddTicks(i * 10))));
 
-        (await this.Count("UsernameHistory")).ShouldBe(1);
+        (await Count("UsernameHistory")).ShouldBe(1);
     }
 
     [Fact]
     public async Task RecordMany_AMemberOfTwoGuilds_GetsOneUsernameRow()
     {
-        var first = await this.RecordMany(_guild, Profile());
-        var second = await this.RecordMany(_other, Profile(guild: _other));
+        var first = await RecordMany(_guild, Profile());
+        var second = await RecordMany(_other, Profile(guild: _other));
 
         first.ShouldBe(new UserLogSql.RecordedCounts(1, 1, 1));
         second.ShouldBe(new UserLogSql.RecordedCounts(0, 1, 1));
@@ -162,16 +164,16 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task RecordMany_Rerun_WritesNothing()
     {
-        await this.RecordMany(_guild, Profile(), Profile(user: new UserId(41)));
+        await RecordMany(_guild, Profile(), Profile(user: new UserId(41)));
 
-        (await this.RecordMany(_guild, Profile(), Profile(user: new UserId(41))))
+        (await RecordMany(_guild, Profile(), Profile(user: new UserId(41))))
             .ShouldBe(new UserLogSql.RecordedCounts(0, 0, 0));
     }
 
     [Fact]
     public async Task LatestOf_ReturnsARowForEveryUser()
     {
-        await this.RecordMany(_guild, Profile());
+        await RecordMany(_guild, Profile());
         var users = toSeq(Enumerable.Range(40, 1000).Select(id => new UserId((ulong)id)).ToArray());
 
         var rows = await this._env.Run(Db<DatabaseRuntime>.Fold<UserLogSql.LatestOfRow, Seq<UserLogSql.LatestOfRow>>(
@@ -179,6 +181,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
 
         rows.Count.ShouldBe(1000);
         rows.Find(row => row.User == _user).Map(row => row.ToStored()).ShouldBe(Some(StoredProfile.Of(Profile())));
-        rows.Find(row => row.User == new UserId(41)).Map(row => row.ToStored().Username).ShouldBe(Some(Option<Username>.None));
+        rows.Find(row => row.User == new UserId(41)).Map(row => row.ToStored().Username)
+            .ShouldBe(Some(Option<Username>.None));
     }
 }

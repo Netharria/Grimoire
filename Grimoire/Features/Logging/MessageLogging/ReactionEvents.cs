@@ -31,12 +31,12 @@ public sealed partial class ReactionEvents(
 
     public async Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args)
     {
-        if (args.Guild is null || !await this.IsMessageLogEnabledAsync(args.Guild))
+        if (args.Guild is null || !await IsMessageLogEnabledAsync(args.Guild))
             return;
-        if (this.ToReactionEmoji(args.Emoji) is not { } emoji)
+        if (ToReactionEmoji(args.Emoji) is not { } emoji)
             return;
 
-        await this.SaveReactionAsync(new Reaction
+        await SaveReactionAsync(new Reaction
         {
             MessageId = new MessageId(args.Message.Id),
             UserId = args.User.GetUserId(),
@@ -46,39 +46,39 @@ public sealed partial class ReactionEvents(
         });
     }
 
+    public async Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEmojiEventArgs args)
+    {
+        if (args.Guild is null || !await IsMessageLogEnabledAsync(args.Guild))
+            return;
+        if (ToReactionEmoji(args.Emoji) is not { } emoji)
+            return;
+
+        var messageId = new MessageId(args.Message.Id);
+        await SoftDeleteAsync(reactions => reactions.Where(reaction =>
+            reaction.MessageId == messageId && reaction.Emoji == emoji));
+    }
+
     public async Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEventArgs args)
     {
-        if (args.Guild is null || !await this.IsMessageLogEnabledAsync(args.Guild))
+        if (args.Guild is null || !await IsMessageLogEnabledAsync(args.Guild))
             return;
-        if (this.ToReactionEmoji(args.Emoji) is not { } emoji)
+        if (ToReactionEmoji(args.Emoji) is not { } emoji)
             return;
 
         var messageId = new MessageId(args.Message.Id);
         var userId = args.User.GetUserId();
-        await this.SoftDeleteAsync(reactions => reactions.Where(reaction =>
+        await SoftDeleteAsync(reactions => reactions.Where(reaction =>
             reaction.MessageId == messageId && reaction.UserId == userId && reaction.Emoji == emoji));
-    }
-
-    public async Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEmojiEventArgs args)
-    {
-        if (args.Guild is null || !await this.IsMessageLogEnabledAsync(args.Guild))
-            return;
-        if (this.ToReactionEmoji(args.Emoji) is not { } emoji)
-            return;
-
-        var messageId = new MessageId(args.Message.Id);
-        await this.SoftDeleteAsync(reactions => reactions.Where(reaction =>
-            reaction.MessageId == messageId && reaction.Emoji == emoji));
     }
 
     /// <summary>Soft deletes every reaction on the message. The guild comes from the cached channel.</summary>
     public async Task HandleEventAsync(DiscordClient sender, MessageReactionsClearedEventArgs args)
     {
-        if (args.Message.Channel?.Guild is not { } guild || !await this.IsMessageLogEnabledAsync(guild))
+        if (args.Message.Channel?.Guild is not { } guild || !await IsMessageLogEnabledAsync(guild))
             return;
 
         var messageId = new MessageId(args.Message.Id);
-        await this.SoftDeleteAsync(reactions => reactions.Where(reaction => reaction.MessageId == messageId));
+        await SoftDeleteAsync(reactions => reactions.Where(reaction => reaction.MessageId == messageId));
     }
 
     private Task<bool> IsMessageLogEnabledAsync(DiscordGuild guild)
@@ -134,7 +134,8 @@ public sealed partial class ReactionEvents(
             .ExecuteUpdateAsync(setters => setters.SetProperty(reaction => reaction.RemovedAt, removedAt));
     }
 
-    [LoggerMessage(LogLevel.Warning, "Skipped a reaction with an emoji Grimoire cannot store: id {EmojiId}, name {EmojiName}. {Errors}")]
+    [LoggerMessage(LogLevel.Warning,
+        "Skipped a reaction with an emoji Grimoire cannot store: id {EmojiId}, name {EmojiName}. {Errors}")]
     static partial void LogUnrecognizedEmoji(ILogger logger, ulong emojiId, string? emojiName, string errors);
 
     [LoggerMessage(LogLevel.Debug, "Skipped saving a reaction on message {MessageId}: {Reason}")]

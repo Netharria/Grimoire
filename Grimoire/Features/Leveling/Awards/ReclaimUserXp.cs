@@ -44,9 +44,9 @@ public sealed class ReclaimUserXp(IDbContextFactory<GrimoireDbContext> dbContext
         var guild = ctx.RequiredGuild;
 
         await ValidateOption(option, amount)
-            .BindAsync(_ => this.ReclaimAsync(user, guild, option, amount, ctx.GetModeratorId()))
+            .BindAsync(_ => ReclaimAsync(user, guild, option, amount, ctx.GetModeratorId()))
             .MatchAsync(
-                xpTaken => this.ReportReclaimAsync(ctx, user, guild, xpTaken),
+                xpTaken => ReportReclaimAsync(ctx, user, guild, xpTaken),
                 error => ctx.SendErrorResponseAsync(error).AsTask());
     }
 

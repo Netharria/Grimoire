@@ -9,9 +9,9 @@ using System.Collections.Frozen;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
-using LanguageExt;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using LanguageExt;
 
 namespace Grimoire.Features.Leveling.Settings;
 
@@ -49,8 +49,8 @@ public sealed partial class IgnoreCommandGroup(SettingsModule settingsModule, Gu
         var tracked = combined.Select(ToTarget).ToFrozenSet();
         await (await write(guild.GetGuildId(), ctx.GetModeratorId(), tracked)).Match(
             write => write.Match(
-                saved: changed => ReportChangedAsync(changed),
-                unchanged: () => ctx.ReplyAsync(GrimoireColor.Yellow,
+                changed => ReportChangedAsync(changed),
+                () => ctx.ReplyAsync(GrimoireColor.Yellow,
                     $"{BuildIgnoreList(tracked)} {unchangedOutcome}").AsTask()),
             error => ctx.SendErrorResponseAsync(error).AsTask());
 

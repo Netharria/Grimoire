@@ -34,7 +34,7 @@ public sealed class UserLogSqlParameterTests
     [Fact]
     public void RecordMany_SendsEachMemberOnlyToTheTablesItsFieldsName()
     {
-        var other = Profile(username: "other", displayName: "Other", avatar: "def") with { User = new UserId(41) };
+        var other = Profile("other", "Other", avatar: "def") with { User = new UserId(41) };
         var sql = UserLogSql.RecordMany(Guild, [
             (Profile(), Seq(ProfileField.Username)),
             (other, Seq(ProfileField.DisplayName, ProfileField.Avatar))

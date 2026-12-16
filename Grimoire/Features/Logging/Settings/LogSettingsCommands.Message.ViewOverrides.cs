@@ -38,7 +38,8 @@ public partial class LogSettingsCommands
                         : " - Never Log"));
 
             await ctx.ReplyPagedAsync(
-                new DiscordEmbedBuilder().WithColor(GrimoireColor.Purple).WithAuthor("Channel Override Settings"), lines);
+                new DiscordEmbedBuilder().WithColor(GrimoireColor.Purple).WithAuthor("Channel Override Settings"),
+                lines);
         }
     }
 }

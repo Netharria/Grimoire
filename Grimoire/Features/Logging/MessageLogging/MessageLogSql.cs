@@ -29,10 +29,10 @@ public sealed record StoredMessage(
     Seq<string> Attachments,
     Seq<MessageHistoryRow> History)
 {
-    public MessageState State => MessageState.Of(this.History);
+    public MessageState State => MessageState.Of(History);
 
     /// <summary>The account the logs name: the member behind a proxy, else the poster.</summary>
-    public UserId ShownAuthor => this.Proxy.Map(proxy => proxy.OriginalUserId).IfNone(this.Author);
+    public UserId ShownAuthor => Proxy.Map(proxy => proxy.OriginalUserId).IfNone(Author);
 }
 
 public static class MessageLogSql
@@ -51,30 +51,30 @@ public static class MessageLogSql
     ///     history as four parallel arrays in time order.
     /// </summary>
     private const string StoredSelect = """
-        SELECT m."Id", m."UserId" AS "Author", m."ChannelId", m."CreatedTimestamp" AS "CreatedAt",
-               m."ReferencedMessageId" AS "ReplyTo",
-               original."UserId" AS "ProxyAuthor", link."SystemId", link."MemberId",
-               avatar."FileName" AS "Avatar", username."Username",
-               ARRAY(SELECT a."AttachmentUrl" FROM "Attachments" a
-                     WHERE a."MessageId" = m."Id" ORDER BY a."Id") AS "Attachments",
-               ARRAY(SELECT h."TimeStamp" FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryAt",
-               ARRAY(SELECT h."Discriminator" FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryKind",
-               ARRAY(SELECT h."Content" FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryContent",
-               ARRAY(SELECT COALESCE(h."ModeratorId", 0) FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryModerator"
-        FROM "Messages" m
-        LEFT JOIN "ProxiedMessages" link ON link."ProxyMessageId" = m."Id"
-        LEFT JOIN "Messages" original ON original."Id" = link."OriginalMessageId"
-        LEFT JOIN LATERAL (SELECT "FileName" FROM "Avatars"
-                           WHERE "UserId" = COALESCE(original."UserId", m."UserId") AND "GuildId" = m."GuildId"
-                           ORDER BY "Timestamp" DESC LIMIT 1) avatar ON true
-        LEFT JOIN LATERAL (SELECT "Username" FROM "UsernameHistory"
-                           WHERE "UserId" = COALESCE(original."UserId", m."UserId")
-                           ORDER BY "Timestamp" DESC LIMIT 1) username ON true
-        """;
+                                        SELECT m."Id", m."UserId" AS "Author", m."ChannelId", m."CreatedTimestamp" AS "CreatedAt",
+                                               m."ReferencedMessageId" AS "ReplyTo",
+                                               original."UserId" AS "ProxyAuthor", link."SystemId", link."MemberId",
+                                               avatar."FileName" AS "Avatar", username."Username",
+                                               ARRAY(SELECT a."AttachmentUrl" FROM "Attachments" a
+                                                     WHERE a."MessageId" = m."Id" ORDER BY a."Id") AS "Attachments",
+                                               ARRAY(SELECT h."TimeStamp" FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryAt",
+                                               ARRAY(SELECT h."Discriminator" FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryKind",
+                                               ARRAY(SELECT h."Content" FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryContent",
+                                               ARRAY(SELECT COALESCE(h."ModeratorId", 0) FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryModerator"
+                                        FROM "Messages" m
+                                        LEFT JOIN "ProxiedMessages" link ON link."ProxyMessageId" = m."Id"
+                                        LEFT JOIN "Messages" original ON original."Id" = link."OriginalMessageId"
+                                        LEFT JOIN LATERAL (SELECT "FileName" FROM "Avatars"
+                                                           WHERE "UserId" = COALESCE(original."UserId", m."UserId") AND "GuildId" = m."GuildId"
+                                                           ORDER BY "Timestamp" DESC LIMIT 1) avatar ON true
+                                        LEFT JOIN LATERAL (SELECT "Username" FROM "UsernameHistory"
+                                                           WHERE "UserId" = COALESCE(original."UserId", m."UserId")
+                                                           ORDER BY "Timestamp" DESC LIMIT 1) username ON true
+                                        """;
 
     /// <summary>
     ///     Saves the message, its first text and its attachments in one statement.
@@ -83,30 +83,30 @@ public static class MessageLogSql
     /// </summary>
     public static Sql Save(MessageRecord record) =>
         Sql.Write(SaveName, """
-            WITH saved AS (
-                INSERT INTO "Messages" ("Id", "UserId", "GuildId", "ChannelId", "CreatedTimestamp", "ReferencedMessageId")
-                VALUES (@Id, @Author, @Guild, @Channel, @CreatedAt, @ReplyTo)
-                ON CONFLICT ("Id") DO NOTHING
-                RETURNING "Id"
-            ), created AS (
-                INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator", "Content")
-                SELECT "Id", @CreatedAt, 'Created', @Content FROM saved
-            ), attachments AS (
-                INSERT INTO "Attachments" ("Id", "MessageId", "AttachmentUrl")
-                SELECT files.id, saved."Id", files.url
-                FROM saved CROSS JOIN unnest(@AttachmentIds::bigint[], @AttachmentUrls::text[]) AS files(id, url)
-                ON CONFLICT ("Id") DO NOTHING
-            )
-            SELECT count(*)::int FROM saved
-            """, new
+                            WITH saved AS (
+                                INSERT INTO "Messages" ("Id", "UserId", "GuildId", "ChannelId", "CreatedTimestamp", "ReferencedMessageId")
+                                VALUES (@Id, @Author, @Guild, @Channel, @CreatedAt, @ReplyTo)
+                                ON CONFLICT ("Id") DO NOTHING
+                                RETURNING "Id"
+                            ), created AS (
+                                INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator", "Content")
+                                SELECT "Id", @CreatedAt, 'Created', @Content FROM saved
+                            ), attachments AS (
+                                INSERT INTO "Attachments" ("Id", "MessageId", "AttachmentUrl")
+                                SELECT files.id, saved."Id", files.url
+                                FROM saved CROSS JOIN unnest(@AttachmentIds::bigint[], @AttachmentUrls::text[]) AS files(id, url)
+                                ON CONFLICT ("Id") DO NOTHING
+                            )
+                            SELECT count(*)::int FROM saved
+                            """, new
         {
             record.Id,
             record.Author,
             record.Guild,
             record.Channel,
             CreatedAt = GuildIssueSql.ToMicroseconds(record.CreatedAt),
-            ReplyTo = record.ReplyTo,
-            Content = record.Content,
+            record.ReplyTo,
+            record.Content,
             AttachmentIds = record.Attachments.Map(file => unchecked((long)file.Id.Value)).ToArray(),
             AttachmentUrls = record.Attachments.Map(file => file.Url.Value).ToArray()
         });
@@ -114,24 +114,24 @@ public static class MessageLogSql
     /// <summary>The message in this guild, for an edit. A read, so it's retried.</summary>
     public static Sql ForEdit(GuildId guild, MessageId message) =>
         Sql.Read(ForEditName, $"""
-            {StoredSelect}
-            WHERE m."GuildId" = @Guild AND m."Id" = @Message
-            """, new { Guild = guild, Message = message });
+                               {StoredSelect}
+                               WHERE m."GuildId" = @Guild AND m."Id" = @Message
+                               """, new { Guild = guild, Message = message });
 
     /// <summary>The message in this guild, for a delete. A read, so it's retried.</summary>
     public static Sql ForDelete(GuildId guild, MessageId message) =>
         Sql.Read(ForDeleteName, $"""
-            {StoredSelect}
-            WHERE m."GuildId" = @Guild AND m."Id" = @Message
-            """, new { Guild = guild, Message = message });
+                                 {StoredSelect}
+                                 WHERE m."GuildId" = @Guild AND m."Id" = @Message
+                                 """, new { Guild = guild, Message = message });
 
     /// <summary>The saved ones among these messages in this guild, in message order. A read, so it's retried.</summary>
     public static Sql ForBulk(GuildId guild, Seq<MessageId> messages) =>
         Sql.Read(ForBulkName, $"""
-            {StoredSelect}
-            WHERE m."GuildId" = @Guild AND m."Id" = ANY(@Messages::bigint[])
-            ORDER BY m."Id"
-            """, new { Guild = guild, Messages = DatabaseColumns.Ids(messages) });
+                               {StoredSelect}
+                               WHERE m."GuildId" = @Guild AND m."Id" = ANY(@Messages::bigint[])
+                               ORDER BY m."Id"
+                               """, new { Guild = guild, Messages = DatabaseColumns.Ids(messages) });
 
     /// <summary>
     ///     The edit, keyed by Discord's edit time, so a replay writes nothing. 0 rows when the message was purged
@@ -139,35 +139,38 @@ public static class MessageLogSql
     /// </summary>
     public static Sql RecordEdit(MessageId message, MessageContent content, DateTimeOffset at) =>
         Sql.Write(RecordEditName, """
-            WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" = @Message FOR KEY SHARE)
-            INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator", "Content")
-            SELECT "Id", @At, 'Edited', @Content FROM found
-            ON CONFLICT DO NOTHING
-            """, new { Message = message, At = GuildIssueSql.ToMicroseconds(at), Content = content });
+                                  WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" = @Message FOR KEY SHARE)
+                                  INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator", "Content")
+                                  SELECT "Id", @At, 'Edited', @Content FROM found
+                                  ON CONFLICT DO NOTHING
+                                  """,
+            new { Message = message, At = GuildIssueSql.ToMicroseconds(at), Content = content });
 
     /// <summary>The delete, with the moderator or bot when one is named. 0 rows when the message was purged.</summary>
     public static Sql RecordDelete(MessageId message, Option<ModeratorId> by, DateTimeOffset at) =>
         Sql.Write(RecordDeleteName, """
-            WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" = @Message FOR KEY SHARE)
-            INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator", "ModeratorId")
-            SELECT "Id", @At, @Kind, @By FROM found
-            ON CONFLICT DO NOTHING
-            """, new
-        {
-            Message = message,
-            At = GuildIssueSql.ToMicroseconds(at),
-            Kind = by.IsSome ? nameof(MessageHistoryKind.DeletedByModerator) : nameof(MessageHistoryKind.Deleted),
-            By = by
-        });
+                                    WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" = @Message FOR KEY SHARE)
+                                    INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator", "ModeratorId")
+                                    SELECT "Id", @At, @Kind, @By FROM found
+                                    ON CONFLICT DO NOTHING
+                                    """,
+            new
+            {
+                Message = message,
+                At = GuildIssueSql.ToMicroseconds(at),
+                Kind = by.IsSome ? nameof(MessageHistoryKind.DeletedByModerator) : nameof(MessageHistoryKind.Deleted),
+                By = by
+            });
 
     /// <summary>Each of these messages deleted, unattributed. Those purged meanwhile are skipped.</summary>
     public static Sql RecordDeletes(Seq<MessageId> messages, DateTimeOffset at) =>
         Sql.Write(RecordDeletesName, """
-            WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" = ANY(@Messages::bigint[]) FOR KEY SHARE)
-            INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator")
-            SELECT "Id", @At, 'Deleted' FROM found
-            ON CONFLICT DO NOTHING
-            """, new { Messages = DatabaseColumns.Ids(messages), At = GuildIssueSql.ToMicroseconds(at) });
+                                     WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" = ANY(@Messages::bigint[]) FOR KEY SHARE)
+                                     INSERT INTO "MessageHistory" ("MessageId", "TimeStamp", "Discriminator")
+                                     SELECT "Id", @At, 'Deleted' FROM found
+                                     ON CONFLICT DO NOTHING
+                                     """,
+            new { Messages = DatabaseColumns.Ids(messages), At = GuildIssueSql.ToMicroseconds(at) });
 
     /// <summary>
     ///     Links a PluralKit proxy to the original it replaced, when both are saved. 0 rows when either was purged or
@@ -175,18 +178,19 @@ public static class MessageLogSql
     /// </summary>
     public static Sql LinkProxy(ProxiedMessageLink link) =>
         Sql.Write(LinkProxyName, """
-            WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" IN (@Proxy, @Original) FOR KEY SHARE)
-            INSERT INTO "ProxiedMessages" ("ProxyMessageId", "OriginalMessageId", "SystemId", "MemberId")
-            SELECT @Proxy, @Original, @System, @Member
-            WHERE (SELECT count(*) FROM found) = 2
-            ON CONFLICT DO NOTHING
-            """, new
-        {
-            Proxy = link.ProxyMessageId,
-            Original = link.OriginalMessageId,
-            System = link.SystemId,
-            Member = link.MemberId
-        });
+                                 WITH found AS (SELECT "Id" FROM "Messages" WHERE "Id" IN (@Proxy, @Original) FOR KEY SHARE)
+                                 INSERT INTO "ProxiedMessages" ("ProxyMessageId", "OriginalMessageId", "SystemId", "MemberId")
+                                 SELECT @Proxy, @Original, @System, @Member
+                                 WHERE (SELECT count(*) FROM found) = 2
+                                 ON CONFLICT DO NOTHING
+                                 """,
+            new
+            {
+                Proxy = link.ProxyMessageId,
+                Original = link.OriginalMessageId,
+                System = link.SystemId,
+                Member = link.MemberId
+            });
 
     /// <summary>A row of <see cref="ForEdit" />, <see cref="ForDelete" /> and <see cref="ForBulk" />.</summary>
     public sealed record StoredRow(
@@ -207,27 +211,27 @@ public static class MessageLogSql
         Array HistoryModerator)
     {
         public StoredMessage ToStored() =>
-            new(new MessageId(unchecked((ulong)this.Id)),
-                new UserId(unchecked((ulong)this.Author)),
-                new ChannelId(unchecked((ulong)this.ChannelId)),
-                this.CreatedAt,
-                this.ReplyTo,
-                from author in this.ProxyAuthor
-                from system in this.SystemId
-                from member in this.MemberId
+            new(new MessageId(unchecked((ulong)Id)),
+                new UserId(unchecked((ulong)Author)),
+                new ChannelId(unchecked((ulong)ChannelId)),
+                CreatedAt,
+                ReplyTo,
+                from author in ProxyAuthor
+                from system in SystemId
+                from member in MemberId
                 select new ProxyAuthor(author, system, member),
-                this.Avatar.Map(avatar => avatar.Value),
-                this.Username,
-                toSeq(this.Attachments.Cast<string>()),
-                this.History());
+                Avatar.Map(avatar => avatar.Value),
+                Username,
+                toSeq(Attachments.Cast<string>()),
+                History());
 
         /// <summary>The four history arrays, zipped back into rows.</summary>
         private Seq<MessageHistoryRow> History()
         {
-            var kinds = this.HistoryKind.Cast<string>().ToArray();
-            var contents = this.HistoryContent.Cast<string?>().ToArray();
-            var moderators = this.HistoryModerator.Cast<long>().ToArray();
-            return toSeq(this.HistoryAt.Cast<DateTime>().Select((at, index) => new MessageHistoryRow(
+            var kinds = HistoryKind.Cast<string>().ToArray();
+            var contents = HistoryContent.Cast<string?>().ToArray();
+            var moderators = HistoryModerator.Cast<long>().ToArray();
+            return toSeq(HistoryAt.Cast<DateTime>().Select((at, index) => new MessageHistoryRow(
                 new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)),
                 Enum.Parse<MessageHistoryKind>(kinds[index]),
                 Optional(contents[index]).Bind(text => MessageContent.Create(text).ToOption()),

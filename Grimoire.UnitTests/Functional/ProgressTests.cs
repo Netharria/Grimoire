@@ -9,9 +9,8 @@ using DSharpPlus.Entities;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
+using Microsoft.Extensions.Logging;
 
 namespace Grimoire.UnitTests.Functional;
 
@@ -57,7 +56,7 @@ public sealed class ProgressTests
 
         await this._env.Run(Command<CommandRuntime>.Progress("Title", "Step")).ShouldSucceed();
 
-        this._env.Log.Entries.ShouldContain(entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Debug);
+        this._env.Log.Entries.ShouldContain(entry => entry.Level == LogLevel.Debug);
     }
 }
 

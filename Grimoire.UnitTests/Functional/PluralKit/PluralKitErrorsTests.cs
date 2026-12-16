@@ -130,7 +130,8 @@ public sealed class PluralKitErrorsTests
     [InlineData(typeof(SocketException))]
     public void NoResponse_IsATransientOutage(Type exceptionType)
     {
-        var error = PluralKitErrors.Classify((Exception)Activator.CreateInstance(exceptionType)!, CancellationToken.None);
+        var error = PluralKitErrors.Classify((Exception)Activator.CreateInstance(exceptionType)!,
+            CancellationToken.None);
 
         ProblemOf(error).ShouldBe(PluralKitProblem.Outage);
         PluralKitErrors.IsTransient(error).ShouldBeTrue();

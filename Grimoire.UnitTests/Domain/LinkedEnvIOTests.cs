@@ -26,7 +26,7 @@ public sealed class LinkedEnvIOTests
     [Fact]
     public void AnAlreadyCancelledParent_StartsCancelled()
     {
-        using var linked = LinkedEnvIO.To(new CancellationToken(canceled: true));
+        using var linked = LinkedEnvIO.To(new CancellationToken(true));
 
         linked.Env.Token.IsCancellationRequested.ShouldBeTrue();
     }

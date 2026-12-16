@@ -45,15 +45,6 @@ public abstract record AvatarKey
     {
     }
 
-    /// <summary>The user's own avatar: <c>avatars/{user}/{hash}</c>.</summary>
-    public sealed record User(string Hash) : AvatarKey;
-
-    /// <summary>A server avatar: <c>guilds/{guild}/users/{user}/avatars/{hash}</c>.</summary>
-    public sealed record Guild(string Hash) : AvatarKey;
-
-    /// <summary>Discord's default avatar: <c>embed/avatars/{number}.png</c>.</summary>
-    public sealed record Default(int Number) : AvatarKey;
-
     /// <summary>The key of a Discord CDN avatar URL; None for anything else. The extension and query don't count.</summary>
     [Pure]
     public static Option<AvatarKey> Of(AvatarFileName url)
@@ -76,4 +67,13 @@ public abstract record AvatarKey
     /// <summary>The file name without its extension; None when that leaves nothing.</summary>
     private static Option<string> Stem(string file) =>
         Path.GetFileNameWithoutExtension(file) is { Length: > 0 } stem ? Some(stem) : None;
+
+    /// <summary>The user's own avatar: <c>avatars/{user}/{hash}</c>.</summary>
+    public sealed record User(string Hash) : AvatarKey;
+
+    /// <summary>A server avatar: <c>guilds/{guild}/users/{user}/avatars/{hash}</c>.</summary>
+    public sealed record Guild(string Hash) : AvatarKey;
+
+    /// <summary>Discord's default avatar: <c>embed/avatars/{number}.png</c>.</summary>
+    public sealed record Default(int Number) : AvatarKey;
 }

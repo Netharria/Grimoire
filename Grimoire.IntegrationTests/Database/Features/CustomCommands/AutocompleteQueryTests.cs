@@ -46,7 +46,8 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
     {
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_wave, _guildId, _v1Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_wave, _guildId, _v1Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
@@ -65,7 +66,8 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
     {
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_wave, _guildId, _v1Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_wave, _guildId, _v1Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
@@ -74,7 +76,8 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
 
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_wave, _guildId, _v2Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_wave, _guildId, _v2Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
@@ -96,7 +99,8 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
 
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_wave, _guildId, _v1Content, roles, [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_wave, _guildId, _v1Content, roles, [], _moderatorId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
@@ -116,7 +120,9 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
     {
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_wave, new GuildId(2UL), _v1Content, [], [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_wave, new GuildId(2UL), _v1Content, [], [], _moderatorId,
+                    DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
@@ -137,9 +143,11 @@ public sealed class AutocompleteQueryTests(GrimoireCoreFactory factory) : IAsync
 
         await using (var db = factory.CreateDbContext())
         {
-            await db.AddAsync(TextCustomCommand.Create(_wave, _guildId, waveContent, [], [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_wave, _guildId, waveContent, [], [], _moderatorId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
-            await db.AddAsync(TextCustomCommand.Create(_greet, _guildId, greetContent, [], [], _moderatorId, DateTimeOffset.UtcNow),
+            await db.AddAsync(
+                TextCustomCommand.Create(_greet, _guildId, greetContent, [], [], _moderatorId, DateTimeOffset.UtcNow),
                 TestContext.Current.CancellationToken);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }

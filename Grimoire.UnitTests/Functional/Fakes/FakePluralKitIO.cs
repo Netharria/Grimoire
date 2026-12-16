@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Net;
 using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.PluralKit;
@@ -37,12 +38,12 @@ public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
         IO.liftAsync<Fin<Option<PluralKitMessage>>>(async env =>
         {
             journal.Add($"pluralkit messages/{message.Value}");
-            if (this.Delay > TimeSpan.Zero)
-                await Task.Delay(this.Delay, env.Token);
-            return this.TakeFailure().Case is Error error
+            if (Delay > TimeSpan.Zero)
+                await Task.Delay(Delay, env.Token);
+            return TakeFailure().Case is Error error
                 ? Fin.Fail<Option<PluralKitMessage>>(error)
                 : Fin.Succ(this._messages.Value.Find(message.Value));
-        }).Bind(result => result.Match(Succ: IO.pure, Fail: IO.fail<Option<PluralKitMessage>>));
+        }).Bind(result => result.Match(IO.pure, IO.fail<Option<PluralKitMessage>>));
 
     /// <summary>PluralKit knows this message, by its proxy id and by its original id.</summary>
     public FakePluralKitIO Knows(PluralKitMessage message)
@@ -62,21 +63,21 @@ public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
 
     /// <summary>A 5xx as the live edge reports it: transient, so it's retried.</summary>
     public static Error Outage() =>
-        PluralKitErrors.FromResponse(System.Net.HttpStatusCode.BadGateway, string.Empty)
-            .Match(Succ: _ => throw new InvalidOperationException(), Fail: error => error);
+        PluralKitErrors.FromResponse(HttpStatusCode.BadGateway, string.Empty)
+            .Match(_ => throw new InvalidOperationException(), error => error);
 
     /// <summary>A 401 as the live edge reports it: a refusal, never retried.</summary>
     public static Error Refused() =>
-        PluralKitErrors.FromResponse(System.Net.HttpStatusCode.Unauthorized,
+        PluralKitErrors.FromResponse(HttpStatusCode.Unauthorized,
                 """{"message": "401: Missing or invalid Authorization header", "code": 0}""")
-            .Match(Succ: _ => throw new InvalidOperationException(), Fail: error => error);
+            .Match(_ => throw new InvalidOperationException(), error => error);
 
     private Option<Error> TakeFailure()
     {
         if (this._failures.Value.Head.Case is not (Error error, int remaining and > 0))
             return None;
 
-        this._failures.Swap(failures => remaining > 1 ? [(error, remaining - 1), ..failures.Tail] : failures.Tail);
+        this._failures.Swap(failures => remaining > 1 ? [(error, remaining - 1), .. failures.Tail] : failures.Tail);
         return error;
     }
 }

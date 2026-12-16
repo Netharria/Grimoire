@@ -8,8 +8,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation;
 
@@ -55,7 +55,8 @@ public static partial class DurationSuggestions
 
     private static Option<(string Name, string Value)> Choice(DurationType unit, int amount) =>
         ModerationDuration.From(unit, amount).ToOption().Map(duration =>
-            (duration.ToString(), $"{amount}{_units.Find(known => known.Unit == unit).Map(known => known.Letter).IfNone("m")}"));
+            (duration.ToString(),
+                $"{amount}{_units.Find(known => known.Unit == unit).Map(known => known.Letter).IfNone("m")}"));
 
     [GeneratedRegex(@"^\s*(\d{1,6})\s*([a-z]*)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Shape();

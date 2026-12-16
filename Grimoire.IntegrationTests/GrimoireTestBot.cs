@@ -8,6 +8,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using DSharpPlus;
 using DSharpPlus.Clients;
@@ -17,15 +18,19 @@ using DSharpPlus.Net;
 using DSharpPlus.Net.Gateway;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.LogCleanup;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.Features.Moderation;
-using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
+using Grimoire.Features.Shared.SettingsCleanup;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Workers;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Utilities;
+using LanguageExt;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -33,9 +38,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
-
-using Grimoire.Functional.Workers;
-using LanguageExt;
+using Module = Grimoire.Settings.Enums.Module;
 
 namespace Grimoire.IntegrationTests;
 
@@ -47,10 +50,13 @@ namespace Grimoire.IntegrationTests;
 /// </summary>
 public sealed class GrimoireTestBot : IAsyncDisposable
 {
-    private static readonly TimeSpan _startupTimeout = TimeSpan.FromSeconds(30);
-
     /// <summary>Added to the second guild's ids. Users are shared between the guilds.</summary>
     public const ulong SecondGuildIdOffset = 1_000_000;
+
+    private const int ButtonComponentType = 2;
+    private const int StringSelectComponentType = 3;
+    private const int MessageComponentInteractionType = 3;
+    private static readonly TimeSpan _startupTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     ///     Timer-driven background services, which the test host leaves out: a test sees only the work its own events
@@ -72,13 +78,15 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     private static readonly TimeSpan _settleTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _settlePoll = TimeSpan.FromMilliseconds(2);
 
-    private readonly IHost _host;
+    private static readonly ModerationDuration _anHour = ModerationDuration.From(DurationType.Hours, 1).ShouldSucceed();
     private readonly Dictionary<Type, object> _backgroundServices = [];
-    private readonly List<IHostedService> _startedServices = [];
     private readonly TrackingEventDispatcher _events;
     private readonly GuildLog _guildLog;
+
+    private readonly IHost _host;
     private readonly ConcurrentDictionary<Activity, byte> _openSpans = new();
     private readonly ActivityListener _spans;
+    private readonly List<IHostedService> _startedServices = [];
     private int _interactionCount;
     private long _snowflakeCount;
 
@@ -86,17 +94,17 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         TestLogSink logs)
     {
         this._host = host;
-        this.Guild = guild;
-        this.Gateway = gateway;
-        this.Rest = rest;
-        this.Logs = logs;
+        Guild = guild;
+        Gateway = gateway;
+        Rest = rest;
+        Logs = logs;
         this._events = host.Services.GetRequiredService<TrackingEventDispatcher>();
         this._guildLog = host.Services.GetRequiredService<GuildLog>();
         var source = host.Services.GetRequiredService<ActivitySource>();
         this._spans = new ActivityListener
         {
             ShouldListenTo = candidate => ReferenceEquals(candidate, source),
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.None,
+            Sample = (ref _) => ActivitySamplingResult.None,
             ActivityStarted = activity =>
             {
                 if (activity.Parent is null)
@@ -112,18 +120,16 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// <summary>A second guild with its own channels and roles and the same users, when the test asked for one.</summary>
     public FakeGuild? SecondGuild { get; private init; }
 
-    /// <summary>The guild a channel belongs to, so helpers given a second-guild channel act in that guild.</summary>
-    public FakeGuild GuildOf(FakeChannel channel)
-        => this.SecondGuild is { } second && (second.Channels.Contains(channel) || second.Threads.Contains(channel))
-            ? second
-            : this.Guild;
     public FakeGatewayTransport Gateway { get; }
     public FakeDiscordRest Rest { get; }
     public TestLogSink Logs { get; }
 
     /// <summary>Image downloads the bot made, for avatars and attachments in log embeds.</summary>
     public FakeCdn Cdn { get; private init; } = null!;
+
     public IServiceProvider Services => this._host.Services;
+
+    private bool IsBusy => !this._openSpans.IsEmpty || this._guildLog.PendingCount > 0 || Rest.InFlight > 0;
 
     public async ValueTask DisposeAsync()
     {
@@ -134,6 +140,12 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         this._host.Dispose();
         this._spans.Dispose();
     }
+
+    /// <summary>The guild a channel belongs to, so helpers given a second-guild channel act in that guild.</summary>
+    public FakeGuild GuildOf(FakeChannel channel)
+        => SecondGuild is { } second && (second.Channels.Contains(channel) || second.Threads.Contains(channel))
+            ? second
+            : Guild;
 
     /// <param name="database">The shared Postgres fixture. Reset it before starting a bot.</param>
     /// <param name="configureGuild">Changes the fake guild before the bot connects, such as narrower bot permissions.</param>
@@ -189,7 +201,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 .MinimumLevel.Override("System.Net.Http", LogEventLevel.Warning)
                 .WriteTo.Sink(logs)
                 .WriteTo.Sink(new TestOutputSink()),
-            preserveStaticLogger: true);
+            true);
 
         foreach (var scheduled in builder.Services
                      .Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
@@ -224,12 +236,12 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     private async Task WaitUntilReadyAsync()
     {
-        await this.Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text.Contains(
+        await Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text.Contains(
             "top-level slash commands", StringComparison.Ordinal), _startupTimeout);
 
-        var client = this.Services.GetRequiredService<DiscordClient>();
+        var client = Services.GetRequiredService<DiscordClient>();
         using var timeout = new CancellationTokenSource(_startupTimeout);
-        while (!IsCached(client, this.Guild) || this.SecondGuild is { } second && !IsCached(client, second))
+        while (!IsCached(client, Guild) || (SecondGuild is { } second && !IsCached(client, second)))
             await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
     }
 
@@ -262,7 +274,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         using var deadline = new CancellationTokenSource(_settleTimeout);
         try
         {
-            while (!await this.SettlePassAsync(deadline.Token))
+            while (!await SettlePassAsync(deadline.Token))
             {
             }
         }
@@ -271,22 +283,22 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             throw new TimeoutException(
                 $"The bot was still busy after {_settleTimeout.TotalSeconds:0} s: {this._events.Running.Length} event runs, "
                 + $"{this._openSpans.Count} spans ({string.Join(", ", this._openSpans.Keys.Select(span => span.DisplayName))}), "
-                + $"{this._guildLog.PendingCount} pending logs, {this.Rest.InFlight} REST requests.");
+                + $"{this._guildLog.PendingCount} pending logs, {Rest.InFlight} REST requests.");
         }
     }
 
     /// <returns>Whether the pass found nothing running from start to end.</returns>
     private async Task<bool> SettlePassAsync(CancellationToken cancellationToken)
     {
-        var busyBefore = this.IsBusy;
+        var busyBefore = IsBusy;
         var (id, dispatched) = this._events.NewMarker();
-        this.Gateway.Dispatch(TrackingEventDispatcher.MarkerEvent, new JsonObject { ["id"] = id });
+        Gateway.Dispatch(TrackingEventDispatcher.MarkerEvent, new JsonObject { ["id"] = id });
         await dispatched.WaitAsync(cancellationToken);
 
         var running = this._events.Running;
         await Task.WhenAll(running).WaitAsync(cancellationToken);
-        var busyAfter = this.IsBusy;
-        while (this.IsBusy)
+        var busyAfter = IsBusy;
+        while (IsBusy)
             await Task.Delay(_settlePoll, cancellationToken);
 
         return !busyBefore && running.Length == 0 && !busyAfter;
@@ -295,24 +307,22 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// <summary>Whether the bot sent a matching REST request, asked once it has settled.</summary>
     public async Task<bool> SentAfterSettlingAsync(Func<RecordedRequest, bool> match)
     {
-        await this.SettleAsync();
-        return this.Rest.Requests.Any(match);
+        await SettleAsync();
+        return Rest.Requests.Any(match);
     }
 
     /// <summary>Reads once the bot has settled, for an assertion that something didn't happen.</summary>
     public async Task<T> AfterSettlingAsync<T>(Func<Task<T>> read)
     {
-        await this.SettleAsync();
+        await SettleAsync();
         return await read();
     }
-
-    private bool IsBusy => !this._openSpans.IsEmpty || this._guildLog.PendingCount > 0 || this.Rest.InFlight > 0;
 
     /// <summary>Turns on a module and points its log channel at the guild's mod-log channel.</summary>
     public async Task ConfigureModerationAsync(FakeGuild? guild = null)
     {
-        guild ??= this.Guild;
-        var settings = this.Services.GetRequiredService<SettingsModule>();
+        guild ??= Guild;
+        var settings = Services.GetRequiredService<SettingsModule>();
         var guildId = new GuildId(guild.Id);
         var moderatorId = new ModeratorId(guild.Owner.Id);
 
@@ -322,30 +332,31 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     }
 
     public bool IsModLogPost(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.ModLog.Id}/messages";
+        => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.ModLog.Id}/messages";
 
     /// <summary>Waits for a mod-log post whose first embed matches, and returns that embed.</summary>
     public async Task<JsonNode> WaitForModLogEmbedAsync(Func<JsonNode, bool> match)
-        => (await this.Rest.WaitForRequestAsync(request =>
-                this.IsModLogPost(request) && request.Json?["embeds"]?[0] is { } embed && match(embed)))
+        => (await Rest.WaitForRequestAsync(request =>
+                IsModLogPost(request) && request.Json?["embeds"]?[0] is { } embed && match(embed)))
             .Json!["embeds"]![0]!;
 
     public bool IsLevelLogPost(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{this.Guild.LevelLog.Id}/messages";
+        => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.LevelLog.Id}/messages";
 
     /// <summary>Waits for a leveling-log post whose first embed matches, and returns that embed.</summary>
     public async Task<JsonNode> WaitForLevelLogEmbedAsync(Func<JsonNode, bool> match)
-        => (await this.Rest.WaitForRequestAsync(request =>
-                this.IsLevelLogPost(request) && request.Json?["embeds"]?[0] is { } embed && match(embed)))
+        => (await Rest.WaitForRequestAsync(request =>
+                IsLevelLogPost(request) && request.Json?["embeds"]?[0] is { } embed && match(embed)))
             .Json!["embeds"]![0]!;
 
     /// <summary>Runs a slash command and waits for the reply the invoking member sees.</summary>
-    public Task<FakeReply> RunSlashCommandAndWaitAsync(string commandName, FakeUser invoker, params SlashOption[] options)
-        => FakeReply.WaitForAsync(this.Rest, this.RunSlashCommand(commandName, invoker, options));
+    public Task<FakeReply> RunSlashCommandAndWaitAsync(string commandName, FakeUser invoker,
+        params SlashOption[] options)
+        => FakeReply.WaitForAsync(Rest, RunSlashCommand(commandName, invoker, options));
 
     public Task<FakeReply> RunSlashCommandAndWaitAsync(FakeChannel channel, string commandName, FakeUser invoker,
         params SlashOption[] options)
-        => FakeReply.WaitForAsync(this.Rest, this.RunSlashCommand(channel, commandName, invoker, options));
+        => FakeReply.WaitForAsync(Rest, RunSlashCommand(channel, commandName, invoker, options));
 
     /// <summary>
     ///     Runs one tick of a timer-driven background service now, the way its loop does: in a new scope, through its
@@ -353,10 +364,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     public async Task RunBackgroundTickAsync<T>() where T : GenericBackgroundService
     {
-        var service = this.BackgroundService<T>();
-        var runTask = typeof(T).GetMethod("RunTask", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+        var service = BackgroundService<T>();
+        var runTask = typeof(T).GetMethod("RunTask", BindingFlags.Instance | BindingFlags.NonPublic)
                       ?? throw new InvalidOperationException($"{typeof(T).Name} has no RunTask method.");
-        await using var scope = this.Services.CreateAsyncScope();
+        await using var scope = Services.CreateAsyncScope();
         await (Task)runTask.Invoke(service, [scope.ServiceProvider, CancellationToken.None])!;
     }
 
@@ -366,9 +377,9 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     public Task RunEffectTickAsync<T>() where T : EffectBackgroundService
         => ((T)(this._backgroundServices.TryGetValue(typeof(T), out var existing)
-            ? existing
-            : this._backgroundServices[typeof(T)] = ActivatorUtilities.CreateInstance<T>(this.Services)))
-        .RunTickAsync(CancellationToken.None);
+                ? existing
+                : this._backgroundServices[typeof(T)] = ActivatorUtilities.CreateInstance<T>(Services)))
+            .RunTickAsync(CancellationToken.None);
 
     /// <summary>
     ///     Starts a background service that the test host leaves out, on its real timer. Its first tick comes after
@@ -376,14 +387,14 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     public async Task StartBackgroundServiceAsync<T>() where T : BackgroundService
     {
-        var service = this.BackgroundService<T>();
+        var service = BackgroundService<T>();
         await service.StartAsync(CancellationToken.None);
         this._startedServices.Add(service);
     }
 
     /// <summary>The member's mute in force, read with the production statement.</summary>
     public async Task<Option<Mute>> MuteInForceAsync(GuildId guild, UserId user)
-        => (await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+        => (await RunEffectAsync(Db<GrimoireRuntime>
                 .QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(guild, user))))
             .Map(row => row.ToMute());
 
@@ -395,42 +406,40 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     {
         var now = DateTimeOffset.UtcNow;
         var moderator = new ModerationActor.Moderator(by);
-        var mute = await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>.Transaction(
+        var mute = await RunEffectAsync(Db<GrimoireRuntime>.Transaction(
             MuteSql.Record(NewSin.Mute(moderator, user, guild, now, Option<ModerationReason>.None),
                 new MuteOrder(guild, user, moderator, now, _anHour, role), by)));
-        await this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+        await RunEffectAsync(Db<GrimoireRuntime>
             .Execute(MuteSql.Activate(mute.SinId, mute.SetAt)));
         return mute;
     }
 
-    private static readonly ModerationDuration _anHour = ModerationDuration.From(DurationType.Hours, 1).ShouldSucceed();
-
     /// <summary>Ends the member's mute in force as <c>/Unmute</c> would, without touching the role.</summary>
     public Task EndMuteAsync(GuildId guild, UserId user, ModeratorId by)
-        => this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
+        => RunEffectAsync(Db<GrimoireRuntime>
             .Execute(MuteSql.Remove(guild, user, by, DateTimeOffset.UtcNow)));
 
     /// <summary>Runs an effect against the host's live runtime.</summary>
-    public async Task<A> RunEffectAsync<A>(Eff<Functional.Runtime.GrimoireRuntime, A> effect)
+    public async Task<A> RunEffectAsync<A>(Eff<GrimoireRuntime, A> effect)
     {
         using var linked = LinkedEnvIO.To(CancellationToken.None);
         return (await effect.RunAsync(
-                new Functional.Runtime.GrimoireRuntime(
-                    this.Services.GetRequiredService<Functional.Runtime.GrimoireEnv>()), linked.Env))
+                new GrimoireRuntime(
+                    Services.GetRequiredService<GrimoireEnv>()), linked.Env))
             .ShouldSucceed();
     }
 
     private T BackgroundService<T>() where T : BackgroundService
         => (T)(this._backgroundServices.TryGetValue(typeof(T), out var existing)
             ? existing
-            : this._backgroundServices[typeof(T)] = ActivatorUtilities.CreateInstance<T>(this.Services));
+            : this._backgroundServices[typeof(T)] = ActivatorUtilities.CreateInstance<T>(Services));
 
     /// <summary>A moderator deletes a channel or thread, and the gateway tells the bot.</summary>
     public void DeleteChannel(FakeChannel channel)
     {
-        var json = this.Guild.ChannelJson(channel);
-        this.Guild.DeleteChannel(channel);
-        this.Gateway.Dispatch(channel.IsThread ? "THREAD_DELETE" : "CHANNEL_DELETE", json);
+        var json = Guild.ChannelJson(channel);
+        Guild.DeleteChannel(channel);
+        Gateway.Dispatch(channel.IsThread ? "THREAD_DELETE" : "CHANNEL_DELETE", json);
     }
 
     /// <summary>
@@ -439,10 +448,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     public async Task DeleteChannelWhileOffAsync(FakeChannel channel, Module module)
     {
-        await this.SetModuleAsync(module, false);
-        this.DeleteChannel(channel);
-        await this.SettleAsync();
-        await this.SetModuleAsync(module, true);
+        await SetModuleAsync(module, false);
+        DeleteChannel(channel);
+        await SettleAsync();
+        await SetModuleAsync(module, true);
     }
 
     /// <summary>
@@ -451,17 +460,14 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     afterwards adds the bot back.
     /// </summary>
     public void BotLeavesGuild(FakeGuild guild)
-        => this.Gateway.Dispatch("GUILD_DELETE", new JsonObject { ["id"] = FakeUser.Snowflake(guild.Id) });
+        => Gateway.Dispatch("GUILD_DELETE", new JsonObject { ["id"] = FakeUser.Snowflake(guild.Id) });
 
     /// <summary>The member leaves the guild, and the gateway tells the bot.</summary>
     public void MemberLeaves(FakeUser user)
     {
-        this.Guild.Depart(user);
-        this.Gateway.Dispatch("GUILD_MEMBER_REMOVE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["user"] = user.ToJson()
-        });
+        Guild.Depart(user);
+        Gateway.Dispatch("GUILD_MEMBER_REMOVE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["user"] = user.ToJson() });
     }
 
     /// <summary>
@@ -472,18 +478,18 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     {
         invite.Uses++;
         if (invite.MaxUses > 0 && invite.Uses >= invite.MaxUses)
-            this.Guild.Invites.Remove(invite);
-        this.MemberJoins(user);
+            Guild.Invites.Remove(invite);
+        MemberJoins(user);
     }
 
     /// <summary>The member joins again with no roles, and the gateway tells the bot.</summary>
     public void MemberJoins(FakeUser user)
     {
-        this.Guild.Return(user);
-        var member = FakeGuild.MemberJson(this.Guild.GetMember(user));
-        member["guild_id"] = FakeUser.Snowflake(this.Guild.Id);
+        Guild.Return(user);
+        var member = FakeGuild.MemberJson(Guild.GetMember(user));
+        member["guild_id"] = FakeUser.Snowflake(Guild.Id);
         member["joined_at"] = DateTimeOffset.UtcNow.ToString("O");
-        this.Gateway.Dispatch("GUILD_MEMBER_ADD", member);
+        Gateway.Dispatch("GUILD_MEMBER_ADD", member);
     }
 
     /// <summary>
@@ -491,11 +497,12 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     only what changes. A nickname of "" clears it. <paramref name="guildAvatarHash" /> is the avatar set for this
     ///     server only, which shows here instead of the global one.
     /// </summary>
-    public void UpdateProfile(FakeUser user, string? nickname = null, string? username = null, string? avatarHash = null,
+    public void UpdateProfile(FakeUser user, string? nickname = null, string? username = null,
+        string? avatarHash = null,
         string? guildAvatarHash = null)
     {
-        var member = FakeGuild.MemberJson(this.Guild.GetMember(user));
-        member["guild_id"] = FakeUser.Snowflake(this.Guild.Id);
+        var member = FakeGuild.MemberJson(Guild.GetMember(user));
+        member["guild_id"] = FakeUser.Snowflake(Guild.Id);
         if (nickname is not null)
             member["nick"] = nickname.Length == 0 ? null : nickname;
         if (guildAvatarHash is not null)
@@ -509,16 +516,16 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
         if (avatarHash is not null)
             userJson["avatar"] = avatarHash;
-        this.Gateway.Dispatch("GUILD_MEMBER_UPDATE", member);
+        Gateway.Dispatch("GUILD_MEMBER_UPDATE", member);
     }
 
     /// <summary>A moderator changes a member's roles by hand, and the gateway tells the bot.</summary>
     public void SetRolesByHand(FakeUser user, params ulong[] roleIds)
     {
-        this.Guild.SetRoles(user, roleIds);
-        var member = FakeGuild.MemberJson(this.Guild.GetMember(user));
-        member["guild_id"] = FakeUser.Snowflake(this.Guild.Id);
-        this.Gateway.Dispatch("GUILD_MEMBER_UPDATE", member);
+        Guild.SetRoles(user, roleIds);
+        var member = FakeGuild.MemberJson(Guild.GetMember(user));
+        member["guild_id"] = FakeUser.Snowflake(Guild.Id);
+        Gateway.Dispatch("GUILD_MEMBER_UPDATE", member);
     }
 
     /// <summary>
@@ -526,56 +533,56 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     REST still knows them, so a cache-first lookup asks it.
     /// </summary>
     public void EvictCachedMember(FakeUser user) =>
-        ((ConcurrentDictionary<ulong, DiscordMember>)this.Services.GetRequiredService<DiscordClient>()
-            .Guilds[this.Guild.Id].Members).TryRemove(user.Id, out _).ShouldBeTrue();
+        ((ConcurrentDictionary<ulong, DiscordMember>)Services.GetRequiredService<DiscordClient>()
+            .Guilds[Guild.Id].Members).TryRemove(user.Id, out _).ShouldBeTrue();
 
     /// <summary>A moderator bans someone from Discord's own client, not through the bot.</summary>
     public void BanFromClient(FakeUser moderator, FakeUser target, string? reason = null)
     {
-        this.Rest.RememberUser(target);
-        this.Rest.ApplyBan(moderator, target.Id, reason);
+        Rest.RememberUser(target);
+        Rest.ApplyBan(moderator, target.Id, reason);
     }
 
     /// <summary>A moderator lifts a ban from Discord's own client.</summary>
-    public void UnbanFromClient(FakeUser moderator, FakeUser target) => this.Rest.ApplyUnban(moderator, target.Id);
+    public void UnbanFromClient(FakeUser moderator, FakeUser target) => Rest.ApplyUnban(moderator, target.Id);
 
     /// <summary>
     ///     Records a thread lock the way <c>/Lock</c> does: the production record, which puts it in the
     ///     index, without going through the command. The duration is in whole minutes.
     /// </summary>
     public Task LockThreadAsync(FakeChannel thread, TimeSpan duration)
-        => this.RunEffectAsync(LockActions<Functional.Runtime.GrimoireRuntime>.Record(new NewThreadLock(
-            new LockOrder(new GuildId(this.Guild.Id), new ChannelId(thread.Id),
-                new ModeratorId(this.Guild.Moderator.Id), DateTimeOffset.UtcNow,
+        => RunEffectAsync(LockActions<GrimoireRuntime>.Record(new NewThreadLock(
+            new LockOrder(new GuildId(Guild.Id), new ChannelId(thread.Id),
+                new ModeratorId(Guild.Moderator.Id), DateTimeOffset.UtcNow,
                 ModerationDuration.From(DurationType.Minutes, (int)duration.TotalMinutes).ShouldSucceed(),
                 Option<ModerationReason>.None))));
 
     /// <summary>Ends the thread's lock as <c>/Unlock</c> does: Removed, and out of the index.</summary>
     public Task UnlockThreadAsync(FakeChannel thread)
-        => this.RunEffectAsync(Functional.Effects.Db<Functional.Runtime.GrimoireRuntime>
-            .Execute(LockSql.RemoveThread(new GuildId(this.Guild.Id), new ChannelId(thread.Id),
-                new ModeratorId(this.Guild.Moderator.Id), Option<ModerationReason>.None, DateTimeOffset.UtcNow))
-            .Bind(_ => ThreadLocks<Functional.Runtime.GrimoireRuntime>.Remove(new GuildId(this.Guild.Id),
+        => RunEffectAsync(Db<GrimoireRuntime>
+            .Execute(LockSql.RemoveThread(new GuildId(Guild.Id), new ChannelId(thread.Id),
+                new ModeratorId(Guild.Moderator.Id), Option<ModerationReason>.None, DateTimeOffset.UtcNow))
+            .Bind(_ => ThreadLocks<GrimoireRuntime>.Remove(new GuildId(Guild.Id),
                 new ChannelId(thread.Id))));
 
     public async Task SetModuleAsync(Module module, bool enabled, FakeGuild? guild = null)
-        => (await this.Services.GetRequiredService<SettingsModule>().SetModuleState(module,
-            new GuildId((guild ?? this.Guild).Id), new ModeratorId(this.Guild.Owner.Id), enabled)).ShouldBeSetOrUnchanged();
+        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(module,
+            new GuildId((guild ?? Guild).Id), new ModeratorId(Guild.Owner.Id), enabled)).ShouldBeSetOrUnchanged();
 
     /// <summary>Turns on the message log, which logs every channel unless an override says otherwise.</summary>
     public async Task ConfigureMessageLogAsync()
-        => (await this.Services.GetRequiredService<SettingsModule>().SetModuleState(Module.MessageLog,
-            new GuildId(this.Guild.Id), new ModeratorId(this.Guild.Owner.Id), true)).ShouldBeSetOrUnchanged();
+        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(Module.MessageLog,
+            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), true)).ShouldBeSetOrUnchanged();
 
     /// <summary>
     ///     Sends a <c>MESSAGE_CREATE</c> and returns the message id. Ids are minted from the current time.
     /// </summary>
     public ulong SendMessage(FakeUser author, FakeChannel channel, string content, params string[] attachmentFileNames)
     {
-        var messageId = this.NextSnowflake();
-        var message = this.MessageJson(messageId, author, channel, content, edited: false);
+        var messageId = NextSnowflake();
+        var message = MessageJson(messageId, author, channel, content, false);
         message["attachments"] = new JsonArray([
-            .. attachmentFileNames.Select(fileName => (fileName, id: this.NextSnowflake())).Select(attachment =>
+            .. attachmentFileNames.Select(fileName => (fileName, id: NextSnowflake())).Select(attachment =>
                 (JsonNode)new JsonObject
                 {
                     ["id"] = FakeUser.Snowflake(attachment.id),
@@ -585,7 +592,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                     ["proxy_url"] = AttachmentUrl(channel, attachment.id, attachment.fileName)
                 })
         ]);
-        this.Gateway.Dispatch("MESSAGE_CREATE", message);
+        Gateway.Dispatch("MESSAGE_CREATE", message);
         return messageId;
     }
 
@@ -595,10 +602,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     public ulong SendSystemMessage(FakeUser author, FakeChannel channel, int type)
     {
-        var messageId = this.NextSnowflake();
-        var message = this.MessageJson(messageId, author, channel, string.Empty, edited: false);
+        var messageId = NextSnowflake();
+        var message = MessageJson(messageId, author, channel, string.Empty, false);
         message["type"] = type;
-        this.Gateway.Dispatch("MESSAGE_CREATE", message);
+        Gateway.Dispatch("MESSAGE_CREATE", message);
         return messageId;
     }
 
@@ -606,44 +613,48 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     Sends a <c>MESSAGE_CREATE</c> whose <c>mentions</c> array lists <paramref name="mentioned" />, as Discord
     ///     resolves user mentions for the bot.
     /// </summary>
-    public ulong SendMessageMentioning(FakeUser author, FakeChannel channel, string content, params FakeUser[] mentioned)
+    public ulong SendMessageMentioning(FakeUser author, FakeChannel channel, string content,
+        params FakeUser[] mentioned)
     {
-        var messageId = this.NextSnowflake();
-        var message = this.MessageJson(messageId, author, channel, content, edited: false);
+        var messageId = NextSnowflake();
+        var message = MessageJson(messageId, author, channel, content, false);
         message["mentions"] = new JsonArray([.. mentioned.Select(user => (JsonNode)user.ToJson())]);
-        this.Gateway.Dispatch("MESSAGE_CREATE", message);
+        Gateway.Dispatch("MESSAGE_CREATE", message);
         return messageId;
     }
 
     /// <summary>A CDN attachment URL in Discord's signed form, with the expiry and signature in the query string.</summary>
     public static string AttachmentUrl(FakeChannel channel, ulong attachmentId, string fileName)
-        => $"https://cdn.discordapp.com/attachments/{channel.Id}/{attachmentId}/{fileName}?ex=6a1b2c3d&is=6a19dabd&hm=0123456789abcdef";
+        =>
+            $"https://cdn.discordapp.com/attachments/{channel.Id}/{attachmentId}/{fileName}?ex=6a1b2c3d&is=6a19dabd&hm=0123456789abcdef";
 
     /// <summary>The author edits a message, and the gateway sends <c>MESSAGE_UPDATE</c> with the new content.</summary>
     public void EditMessage(ulong messageId, FakeUser author, FakeChannel channel, string newContent)
-        => this.Gateway.Dispatch("MESSAGE_UPDATE", this.MessageJson(messageId, author, channel, newContent, edited: true));
+        => Gateway.Dispatch("MESSAGE_UPDATE", MessageJson(messageId, author, channel, newContent, true));
 
     /// <summary>A message is deleted, and the gateway sends <c>MESSAGE_DELETE</c>.</summary>
     public void DeleteMessage(ulong messageId, FakeChannel channel)
-        => this.Gateway.Dispatch("MESSAGE_DELETE", new JsonObject
-        {
-            ["id"] = FakeUser.Snowflake(messageId),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["guild_id"] = FakeUser.Snowflake(this.GuildOf(channel).Id)
-        });
+        => Gateway.Dispatch("MESSAGE_DELETE",
+            new JsonObject
+            {
+                ["id"] = FakeUser.Snowflake(messageId),
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["guild_id"] = FakeUser.Snowflake(GuildOf(channel).Id)
+            });
 
     /// <summary>Several messages are deleted at once, and the gateway sends <c>MESSAGE_DELETE_BULK</c>.</summary>
     public void BulkDeleteMessages(FakeChannel channel, params ulong[] messageIds)
-        => this.Gateway.Dispatch("MESSAGE_DELETE_BULK", new JsonObject
-        {
-            ["ids"] = new JsonArray([.. messageIds.Select(id => (JsonNode)FakeUser.Snowflake(id))]),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["guild_id"] = FakeUser.Snowflake(this.GuildOf(channel).Id)
-        });
+        => Gateway.Dispatch("MESSAGE_DELETE_BULK",
+            new JsonObject
+            {
+                ["ids"] = new JsonArray([.. messageIds.Select(id => (JsonNode)FakeUser.Snowflake(id))]),
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["guild_id"] = FakeUser.Snowflake(GuildOf(channel).Id)
+            });
 
     private JsonObject MessageJson(ulong messageId, FakeUser author, FakeChannel channel, string content, bool edited)
     {
-        var guild = this.GuildOf(channel);
+        var guild = GuildOf(channel);
         return new JsonObject
         {
             ["id"] = FakeUser.Snowflake(messageId),
@@ -651,9 +662,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             ["guild_id"] = FakeUser.Snowflake(guild.Id),
             ["author"] = author.ToJson(),
             ["member"] = guild.Members.Any(member => member.User.Id == author.Id)
-            ? FakeGuild.MemberJson(guild.GetMember(author), false)
-            : null,
-            ["webhook_id"] = guild.Members.Any(member => member.User.Id == author.Id) ? null : FakeUser.Snowflake(author.Id),
+                ? FakeGuild.MemberJson(guild.GetMember(author), false)
+                : null,
+            ["webhook_id"] =
+                guild.Members.Any(member => member.User.Id == author.Id) ? null : FakeUser.Snowflake(author.Id),
             ["content"] = content,
             ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
             ["edited_timestamp"] = edited ? DateTimeOffset.UtcNow.ToString("O") : null,
@@ -672,47 +684,51 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
 
     public void AddReaction(FakeUser user, FakeChannel channel, ulong messageId, FakeEmoji emoji)
-        => this.Gateway.Dispatch("MESSAGE_REACTION_ADD", new JsonObject
-        {
-            ["user_id"] = FakeUser.Snowflake(user.Id),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["message_id"] = FakeUser.Snowflake(messageId),
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["member"] = FakeGuild.MemberJson(this.Guild.GetMember(user)),
-            ["emoji"] = emoji.ToJson(),
-            ["burst"] = false,
-            ["type"] = 0
-        });
+        => Gateway.Dispatch("MESSAGE_REACTION_ADD",
+            new JsonObject
+            {
+                ["user_id"] = FakeUser.Snowflake(user.Id),
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["message_id"] = FakeUser.Snowflake(messageId),
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["member"] = FakeGuild.MemberJson(Guild.GetMember(user)),
+                ["emoji"] = emoji.ToJson(),
+                ["burst"] = false,
+                ["type"] = 0
+            });
 
     public void RemoveReaction(FakeUser user, FakeChannel channel, ulong messageId, FakeEmoji emoji)
-        => this.Gateway.Dispatch("MESSAGE_REACTION_REMOVE", new JsonObject
-        {
-            ["user_id"] = FakeUser.Snowflake(user.Id),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["message_id"] = FakeUser.Snowflake(messageId),
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["emoji"] = emoji.ToJson(),
-            ["burst"] = false,
-            ["type"] = 0
-        });
+        => Gateway.Dispatch("MESSAGE_REACTION_REMOVE",
+            new JsonObject
+            {
+                ["user_id"] = FakeUser.Snowflake(user.Id),
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["message_id"] = FakeUser.Snowflake(messageId),
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["emoji"] = emoji.ToJson(),
+                ["burst"] = false,
+                ["type"] = 0
+            });
 
     /// <summary>A moderator removing one emoji from a message for everyone.</summary>
     public void RemoveEmoji(FakeChannel channel, ulong messageId, FakeEmoji emoji)
-        => this.Gateway.Dispatch("MESSAGE_REACTION_REMOVE_EMOJI", new JsonObject
-        {
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["message_id"] = FakeUser.Snowflake(messageId),
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
-            ["emoji"] = emoji.ToJson()
-        });
+        => Gateway.Dispatch("MESSAGE_REACTION_REMOVE_EMOJI",
+            new JsonObject
+            {
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["message_id"] = FakeUser.Snowflake(messageId),
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["emoji"] = emoji.ToJson()
+            });
 
     public void RemoveAllReactions(FakeChannel channel, ulong messageId)
-        => this.Gateway.Dispatch("MESSAGE_REACTION_REMOVE_ALL", new JsonObject
-        {
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["message_id"] = FakeUser.Snowflake(messageId),
-            ["guild_id"] = FakeUser.Snowflake(this.Guild.Id)
-        });
+        => Gateway.Dispatch("MESSAGE_REACTION_REMOVE_ALL",
+            new JsonObject
+            {
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["message_id"] = FakeUser.Snowflake(messageId),
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id)
+            });
 
     public ulong NextSnowflake()
     {
@@ -740,15 +756,15 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     /// <summary>Sends an <c>INTERACTION_CREATE</c> for a slash command, as Discord does when a member runs it.</summary>
     public FakeInteraction RunSlashCommand(string commandName, FakeUser invoker, params SlashOption[] options)
-        => this.RunSlashCommand(this.Guild.General, commandName, invoker, options);
+        => RunSlashCommand(Guild.General, commandName, invoker, options);
 
     /// <summary>Runs a slash command from <paramref name="channel" />, which is what "Current Channel" options use.</summary>
     public FakeInteraction RunSlashCommand(FakeChannel channel, string commandName, FakeUser invoker,
         params SlashOption[] options)
     {
-        var guild = this.GuildOf(channel);
+        var guild = GuildOf(channel);
         var number = Interlocked.Increment(ref this._interactionCount);
-        var interaction = new FakeInteraction(this.NextSnowflake(), $"fake-interaction-token-{number}");
+        var interaction = new FakeInteraction(NextSnowflake(), $"fake-interaction-token-{number}");
         var member = guild.GetMember(invoker);
         var memberJson = FakeGuild.MemberJson(member);
         memberJson["permissions"] = guild.ChannelPermissionsOf(invoker, channel).ToString(CultureInfo.InvariantCulture);
@@ -757,7 +773,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         var resolvedMembers = new JsonObject();
         foreach (var user in options.SelectMany(option => option.ResolvedUsers()).Distinct())
         {
-            this.Rest.RememberUser(user);
+            Rest.RememberUser(user);
             resolvedUsers[FakeUser.Snowflake(user.Id)] = user.ToJson();
             if (guild.Members.FirstOrDefault(m => m.User.Id == user.Id) is { } resolvedMember)
                 resolvedMembers[FakeUser.Snowflake(user.Id)] = FakeGuild.MemberJson(resolvedMember, false);
@@ -772,40 +788,42 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         foreach (var resolvedChannel in options.SelectMany(option => option.ResolvedChannels()).Distinct())
             resolvedChannels[FakeUser.Snowflake(resolvedChannel.Id)] = guild.ChannelJson(resolvedChannel);
 
-        this.Rest.RememberInteractionChannel(interaction.Token, channel.Id);
-        this.Gateway.Dispatch("INTERACTION_CREATE", new JsonObject
-        {
-            ["id"] = FakeUser.Snowflake(interaction.Id),
-            ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
-            ["type"] = 2,
-            ["token"] = interaction.Token,
-            ["version"] = 1,
-            ["guild_id"] = FakeUser.Snowflake(guild.Id),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["channel"] = guild.ChannelJson(channel),
-            ["member"] = memberJson,
-            ["app_permissions"] = guild.ChannelPermissionsOf(guild.Bot, channel).ToString(CultureInfo.InvariantCulture),
-            ["locale"] = "en-US",
-            ["guild_locale"] = "en-US",
-            ["entitlements"] = new JsonArray(),
-            ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
-            ["context"] = 0,
-            ["data"] = new JsonObject
+        Rest.RememberInteractionChannel(interaction.Token, channel.Id);
+        Gateway.Dispatch("INTERACTION_CREATE",
+            new JsonObject
             {
-                ["id"] = FakeUser.Snowflake(this.Rest.GetCommandId(commandName)),
-                ["name"] = commandName.ToLowerInvariant(),
-                ["type"] = 1,
+                ["id"] = FakeUser.Snowflake(interaction.Id),
+                ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
+                ["type"] = 2,
+                ["token"] = interaction.Token,
+                ["version"] = 1,
                 ["guild_id"] = FakeUser.Snowflake(guild.Id),
-                ["options"] = new JsonArray([.. options.Select(option => (JsonNode)option.ToJson())]),
-                ["resolved"] = new JsonObject
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["channel"] = guild.ChannelJson(channel),
+                ["member"] = memberJson,
+                ["app_permissions"] =
+                    guild.ChannelPermissionsOf(guild.Bot, channel).ToString(CultureInfo.InvariantCulture),
+                ["locale"] = "en-US",
+                ["guild_locale"] = "en-US",
+                ["entitlements"] = new JsonArray(),
+                ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
+                ["context"] = 0,
+                ["data"] = new JsonObject
                 {
-                    ["users"] = resolvedUsers,
-                    ["members"] = resolvedMembers,
-                    ["channels"] = resolvedChannels,
-                    ["roles"] = resolvedRoles
+                    ["id"] = FakeUser.Snowflake(Rest.GetCommandId(commandName)),
+                    ["name"] = commandName.ToLowerInvariant(),
+                    ["type"] = 1,
+                    ["guild_id"] = FakeUser.Snowflake(guild.Id),
+                    ["options"] = new JsonArray([.. options.Select(option => (JsonNode)option.ToJson())]),
+                    ["resolved"] = new JsonObject
+                    {
+                        ["users"] = resolvedUsers,
+                        ["members"] = resolvedMembers,
+                        ["channels"] = resolvedChannels,
+                        ["roles"] = resolvedRoles
+                    }
                 }
-            }
-        });
+            });
 
         return interaction;
     }
@@ -814,40 +832,40 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     ///     The original response the member now sees for <paramref name="interaction" />, with its components, or
     ///     null before the bot answered or after the message was deleted.
     /// </summary>
-    public JsonObject? ResponseMessageOf(FakeInteraction interaction) => this.Rest.OriginalResponseOf(interaction.Token);
+    public JsonObject? ResponseMessageOf(FakeInteraction interaction) => Rest.OriginalResponseOf(interaction.Token);
 
     /// <summary>The <c>custom_id</c> of every button and select on a message, in the order Discord shows them.</summary>
     public static IReadOnlyList<string> ComponentIds(JsonNode message)
-        => [.. (message["components"]?.AsArray() ?? [])
+        =>
+        [
+            .. (message["components"]?.AsArray() ?? [])
             .SelectMany(row => row?["components"]?.AsArray() ?? [])
             .Select(component => component?["custom_id"]?.GetValue<string>())
-            .OfType<string>()];
+            .OfType<string>()
+        ];
 
     /// <summary><paramref name="user" /> clicks the button <paramref name="customId" /> on a bot message.</summary>
     public FakeInteraction ClickButton(FakeUser user, JsonObject message, string customId)
-        => this.UseComponent(user, message, customId, ButtonComponentType, null);
+        => UseComponent(user, message, customId, ButtonComponentType, null);
 
     /// <summary><paramref name="user" /> picks <paramref name="values" /> in the string select <paramref name="customId" />.</summary>
     public FakeInteraction ChooseInSelect(FakeUser user, JsonObject message, string customId, params string[] values)
-        => this.UseComponent(user, message, customId, StringSelectComponentType, values);
-
-    private const int ButtonComponentType = 2;
-    private const int StringSelectComponentType = 3;
-    private const int MessageComponentInteractionType = 3;
+        => UseComponent(user, message, customId, StringSelectComponentType, values);
 
     /// <summary>Sends <c>INTERACTION_CREATE</c> type 3, as Discord does when a member uses a component on a message.</summary>
     private FakeInteraction UseComponent(FakeUser user, JsonObject message, string customId, int componentType,
         string[]? values)
     {
         var channelId = ulong.Parse(message["channel_id"]!.ToString(), CultureInfo.InvariantCulture);
-        var channel = this.Guild.Channels.Concat(this.Guild.Threads)
-                          .Concat(this.SecondGuild is { } second ? second.Channels.Concat(second.Threads) : [])
+        var channel = Guild.Channels.Concat(Guild.Threads)
+                          .Concat(SecondGuild is { } second ? second.Channels.Concat(second.Threads) : [])
                           .FirstOrDefault(c => c.Id == channelId)
-                      ?? this.Guild.General;
-        var guild = this.GuildOf(channel);
+                      ?? Guild.General;
+        var guild = GuildOf(channel);
         var number = Interlocked.Increment(ref this._interactionCount);
-        var interaction = new FakeInteraction(this.NextSnowflake(), $"fake-interaction-token-{number}");
-        this.Rest.RememberComponentTarget(interaction.Token, ulong.Parse(message["id"]!.ToString(), CultureInfo.InvariantCulture),
+        var interaction = new FakeInteraction(NextSnowflake(), $"fake-interaction-token-{number}");
+        Rest.RememberComponentTarget(interaction.Token,
+            ulong.Parse(message["id"]!.ToString(), CultureInfo.InvariantCulture),
             channel.Id);
         var memberJson = FakeGuild.MemberJson(guild.GetMember(user));
         memberJson["permissions"] = guild.GuildPermissionsOf(user).ToString(CultureInfo.InvariantCulture);
@@ -855,26 +873,27 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         if (values is not null)
             data["values"] = new JsonArray([.. values.Select(value => (JsonNode)value)]);
 
-        this.Gateway.Dispatch("INTERACTION_CREATE", new JsonObject
-        {
-            ["id"] = FakeUser.Snowflake(interaction.Id),
-            ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
-            ["type"] = MessageComponentInteractionType,
-            ["token"] = interaction.Token,
-            ["version"] = 1,
-            ["guild_id"] = FakeUser.Snowflake(guild.Id),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["channel"] = guild.ChannelJson(channel),
-            ["member"] = memberJson,
-            ["app_permissions"] = guild.BotPermissions.ToString(CultureInfo.InvariantCulture),
-            ["locale"] = "en-US",
-            ["guild_locale"] = "en-US",
-            ["entitlements"] = new JsonArray(),
-            ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
-            ["context"] = 0,
-            ["message"] = message.DeepClone(),
-            ["data"] = data
-        });
+        Gateway.Dispatch("INTERACTION_CREATE",
+            new JsonObject
+            {
+                ["id"] = FakeUser.Snowflake(interaction.Id),
+                ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
+                ["type"] = MessageComponentInteractionType,
+                ["token"] = interaction.Token,
+                ["version"] = 1,
+                ["guild_id"] = FakeUser.Snowflake(guild.Id),
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["channel"] = guild.ChannelJson(channel),
+                ["member"] = memberJson,
+                ["app_permissions"] = guild.BotPermissions.ToString(CultureInfo.InvariantCulture),
+                ["locale"] = "en-US",
+                ["guild_locale"] = "en-US",
+                ["entitlements"] = new JsonArray(),
+                ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
+                ["context"] = 0,
+                ["message"] = message.DeepClone(),
+                ["data"] = data
+            });
 
         return interaction;
     }
@@ -884,17 +903,19 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 public sealed record FakeInteraction(ulong Id, string Token)
 {
     public bool IsCallback(RecordedRequest request)
-        => request.Path == $"interactions/{this.Id}/{this.Token}/callback";
+        => request.Path == $"interactions/{Id}/{Token}/callback";
 
     public bool IsOriginalResponseEdit(RecordedRequest request)
-        => request.Method == HttpMethod.Patch && request.Path.EndsWith($"/{this.Token}/messages/@original", StringComparison.Ordinal);
+        => request.Method == HttpMethod.Patch &&
+           request.Path.EndsWith($"/{Token}/messages/@original", StringComparison.Ordinal);
 
     public bool IsFollowup(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path.EndsWith($"/{this.Token}", StringComparison.Ordinal);
+        => request.Method == HttpMethod.Post && request.Path.EndsWith($"/{Token}", StringComparison.Ordinal);
 
     /// <summary>The bot deleted its deferred response, which leaves the invoker with nothing.</summary>
     public bool IsOriginalResponseDelete(RecordedRequest request)
-        => request.Method == HttpMethod.Delete && request.Path.EndsWith($"/{this.Token}/messages/@original", StringComparison.Ordinal);
+        => request.Method == HttpMethod.Delete &&
+           request.Path.EndsWith($"/{Token}/messages/@original", StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -906,10 +927,10 @@ public sealed record FakeReply(JsonNode Message, bool IsEphemeral, bool WasDefer
     private const int EphemeralFlag = 1 << 6;
     private const int DeferredCallbackType = 5;
 
-    public JsonNode? Embed => this.Message["embeds"]?.AsArray().FirstOrDefault();
+    public JsonNode? Embed => Message["embeds"]?.AsArray().FirstOrDefault();
 
     /// <summary>The embed's description, which is where <c>ReplyAsync</c> and the error handler put their text.</summary>
-    public string? Description => this.Embed?["description"]?.GetValue<string>();
+    public string? Description => Embed?["description"]?.GetValue<string>();
 
     public static async Task<FakeReply> WaitForAsync(FakeDiscordRest rest, FakeInteraction interaction)
     {
@@ -919,9 +940,11 @@ public sealed record FakeReply(JsonNode Message, bool IsEphemeral, bool WasDefer
         if (callback["type"]!.GetValue<int>() != DeferredCallbackType)
             return new FakeReply(data!, isEphemeral, false);
 
-        var response = await rest.WaitForRequestAsync(request => interaction.IsOriginalResponseEdit(request) || interaction.IsFollowup(request));
+        var response = await rest.WaitForRequestAsync(request =>
+            interaction.IsOriginalResponseEdit(request) || interaction.IsFollowup(request));
         return interaction.IsFollowup(response)
-            ? new FakeReply(response.Json!, ((response.Json!["flags"]?.GetValue<int>() ?? 0) & EphemeralFlag) != 0, true)
+            ? new FakeReply(response.Json!, ((response.Json!["flags"]?.GetValue<int>() ?? 0) & EphemeralFlag) != 0,
+                true)
             : new FakeReply(response.Json!, isEphemeral, true);
     }
 
@@ -934,7 +957,8 @@ public sealed record FakeReply(JsonNode Message, bool IsEphemeral, bool WasDefer
     {
         var callback = (await rest.WaitForRequestAsync(interaction.IsCallback)).Json!;
         var isEphemeral = ((callback["data"]?["flags"]?.GetValue<int>() ?? 0) & EphemeralFlag) != 0;
-        var response = await rest.WaitForRequestAsync(request => interaction.IsOriginalResponseEdit(request) && isFinal(request));
+        var response =
+            await rest.WaitForRequestAsync(request => interaction.IsOriginalResponseEdit(request) && isFinal(request));
         return new FakeReply(response.Json!, isEphemeral, true);
     }
 }
@@ -969,10 +993,12 @@ public sealed record SlashOption(
     public static SlashOption Channel(string name, FakeChannel channel)
         => new(name, 7, FakeUser.Snowflake(channel.Id), ResolvedChannel: channel);
 
-    public static SlashOption Role(string name, ulong roleId) => new(name, 8, FakeUser.Snowflake(roleId), ResolvedRoleId: roleId);
+    public static SlashOption Role(string name, ulong roleId) =>
+        new(name, 8, FakeUser.Snowflake(roleId), ResolvedRoleId: roleId);
 
     /// <summary>A mentionable option (type 9) holding a member.</summary>
-    public static SlashOption MentionableUser(string name, FakeUser user) => new(name, 9, FakeUser.Snowflake(user.Id), user);
+    public static SlashOption MentionableUser(string name, FakeUser user) =>
+        new(name, 9, FakeUser.Snowflake(user.Id), user);
 
     /// <summary>A mentionable option (type 9) holding a role.</summary>
     public static SlashOption MentionableRole(string name, ulong roleId)
@@ -986,26 +1012,26 @@ public sealed record SlashOption(
 
     /// <summary>Users anywhere in this option tree, which Discord lists in the interaction's resolved data.</summary>
     public IEnumerable<FakeUser> ResolvedUsers()
-        => (this.ResolvedUser is { } user ? [user] : Array.Empty<FakeUser>())
-            .Concat((this.Options ?? []).SelectMany(option => option.ResolvedUsers()));
+        => (ResolvedUser is { } user ? [user] : Array.Empty<FakeUser>())
+            .Concat((Options ?? []).SelectMany(option => option.ResolvedUsers()));
 
     /// <summary>Roles anywhere in this option tree, which Discord lists in the interaction's resolved data.</summary>
     public IEnumerable<ulong> ResolvedRoles()
-        => (this.ResolvedRoleId is { } roleId ? [roleId] : Array.Empty<ulong>())
-            .Concat((this.Options ?? []).SelectMany(option => option.ResolvedRoles()));
+        => (ResolvedRoleId is { } roleId ? [roleId] : Array.Empty<ulong>())
+            .Concat((Options ?? []).SelectMany(option => option.ResolvedRoles()));
 
     /// <summary>Channels anywhere in this option tree, which Discord lists in the interaction's resolved data.</summary>
     public IEnumerable<FakeChannel> ResolvedChannels()
-        => (this.ResolvedChannel is { } channel ? [channel] : Array.Empty<FakeChannel>())
-            .Concat((this.Options ?? []).SelectMany(option => option.ResolvedChannels()));
+        => (ResolvedChannel is { } channel ? [channel] : Array.Empty<FakeChannel>())
+            .Concat((Options ?? []).SelectMany(option => option.ResolvedChannels()));
 
     public JsonObject ToJson()
     {
-        var json = new JsonObject { ["name"] = this.Name, ["type"] = this.Type };
-        if (this.Options is not null)
-            json["options"] = new JsonArray([.. this.Options.Select(option => (JsonNode)option.ToJson())]);
+        var json = new JsonObject { ["name"] = Name, ["type"] = Type };
+        if (Options is not null)
+            json["options"] = new JsonArray([.. Options.Select(option => (JsonNode)option.ToJson())]);
         else
-            json["value"] = this.Value?.DeepClone();
+            json["value"] = Value?.DeepClone();
         return json;
     }
 }

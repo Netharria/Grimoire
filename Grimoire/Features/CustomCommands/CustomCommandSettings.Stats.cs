@@ -31,7 +31,7 @@ public sealed partial class CustomCommandSettings
         await ctx.DeferResponseAsync();
         var guild = ctx.RequiredGuild;
 
-        await this.QueryStatsAsync(guild.GetGuildId(), ctx.RequiredMember, name)
+        await QueryStatsAsync(guild.GetGuildId(), ctx.RequiredMember, name)
             .Match(
                 r => ctx.ReplyAsync(embed: BuildStatsEmbed(name, r.Usage, r.TopUsers)).AsTask(),
                 error => error is NotFound

@@ -133,12 +133,14 @@ public static class CommandBoundary<RT>
             None: () => Read(invocation, delivery, read, input, act),
             Some: module => invocation.Guild.Match(
                 None: () => Failed(invocation, delivery,
-                    Error.New(new InvariantViolationException($"{invocation.Command} is gated on a module outside a guild."))),
-                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(gateRead => gateRead.Match(
-                    Fail: error => Failed(invocation, delivery, error),
-                    Succ: enabled => enabled
-                        ? Read(invocation, delivery, read, input, act)
-                        : Failed(invocation, delivery, ModuleDisabled)))));
+                    Error.New(new InvariantViolationException(
+                        $"{invocation.Command} is gated on a module outside a guild."))),
+                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(gateRead =>
+                    gateRead.Match(
+                        Fail: error => Failed(invocation, delivery, error),
+                        Succ: enabled => enabled
+                            ? Read(invocation, delivery, read, input, act)
+                            : Failed(invocation, delivery, ModuleDisabled)))));
 
     private static Eff<RT, CommandOutcome> PrivateOnText(Invocation invocation) =>
         from _ in Log<RT>.Debug(Category, "Command {Command} is private; reacted to its text use in guild {GuildId}",
@@ -189,9 +191,9 @@ public static class CommandBoundary<RT>
         IsDirectMessageClosed(delivery, error)
             ? DirectMessageClosed(invocation, error)
             : from shuttingDown in Boundary<RT>.ShuttingDown
-              let outcome = Outcome.Classify(error, shuttingDown)
-              from _ in ReportReplyFailure(invocation, "defer", error)
-              select outcome;
+            let outcome = Outcome.Classify(error, shuttingDown)
+            from _ in ReportReplyFailure(invocation, "defer", error)
+            select outcome;
 
     /// <summary>
     ///     A DM-only text command finds the member's DMs closed at the defer or at the first reply. Either way it
@@ -210,24 +212,25 @@ public static class CommandBoundary<RT>
     /// <summary>Sends a refusal or the generic reply. Its failure is only logged: the alert, if any, already went.</summary>
     private static Eff<RT, Unit> SendRefusal(Invocation invocation, Delivery delivery, DiscordEmbed embed) =>
         Boundary<RT>.Attempt(Command<RT>.Refuse(delivery, embed)).Bind(sent => sent.Match(
-            Succ: Eff<RT, Unit>.Pure,
-            Fail: error => IsDirectMessageClosed(delivery, error)
+            Eff<RT, Unit>.Pure,
+            error => IsDirectMessageClosed(delivery, error)
                 ? DirectMessageClosed(invocation, error).Map(_ => unit)
                 : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                     "Could not send the error reply for {Command}: {Reason}", invocation.Command, error.Message)));
 
     /// <summary>Sends the reply, then posts the log. A failed reply is reported, never retried.</summary>
     private static Eff<RT, CommandOutcome> Render(Invocation invocation, Delivery delivery, Reply reply) =>
-        Boundary<RT>.Attempt(Command<RT>.Reply(delivery, reply.Embed, reply.FollowUps, reply.File)).Bind(sent => sent.Match(
-            Fail: error => IsDirectMessageClosed(delivery, error)
-                ? DirectMessageClosed(invocation, error)
-                : ReportReplyFailure(invocation, "reply", error).Map(_ => CommandOutcome.Success),
-            Succ: _ => reply.Log.Match(
-                log => Boundary<RT>.Attempt(GuildLogs<RT>.Post(log)).Bind(posted => posted.Match(
-                    Fail: error => ReportReplyFailure(invocation, "guild log post", error)
-                        .Map(_ => CommandOutcome.Success),
-                    Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))),
-                () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))));
+        Boundary<RT>.Attempt(Command<RT>.Reply(delivery, reply.Embed, reply.FollowUps, reply.File)).Bind(sent =>
+            sent.Match(
+                Fail: error => IsDirectMessageClosed(delivery, error)
+                    ? DirectMessageClosed(invocation, error)
+                    : ReportReplyFailure(invocation, "reply", error).Map(_ => CommandOutcome.Success),
+                Succ: _ => reply.Log.Match(
+                    log => Boundary<RT>.Attempt(GuildLogs<RT>.Post(log)).Bind(posted => posted.Match(
+                        Fail: error => ReportReplyFailure(invocation, "guild log post", error)
+                            .Map(_ => CommandOutcome.Success),
+                        Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))),
+                    () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))));
 
     private static Eff<RT, CommandOutcome> Failed(Invocation invocation, Delivery delivery, Error error) =>
         from shuttingDown in Boundary<RT>.ShuttingDown

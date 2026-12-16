@@ -41,11 +41,11 @@ internal static class ItemRowConfiguration
 
     /// <summary>Which fields each state requires, as <see cref="ItemState" /> holds them.</summary>
     private const string StateRule = """
-        ("State" = 'Pending' AND "ActivatedAt" IS NULL AND "EndedAt" IS NULL AND "RemovedBy" IS NULL AND "RemoveReason" IS NULL)
-        OR ("State" = 'Active' AND "ActivatedAt" IS NOT NULL AND "EndedAt" IS NULL AND "RemovedBy" IS NULL AND "RemoveReason" IS NULL)
-        OR ("State" = 'Expired' AND "EndedAt" IS NOT NULL AND "RemovedBy" IS NULL AND "RemoveReason" IS NULL)
-        OR ("State" = 'Removed' AND "EndedAt" IS NOT NULL AND "RemovedBy" IS NOT NULL)
-        """;
+                                     ("State" = 'Pending' AND "ActivatedAt" IS NULL AND "EndedAt" IS NULL AND "RemovedBy" IS NULL AND "RemoveReason" IS NULL)
+                                     OR ("State" = 'Active' AND "ActivatedAt" IS NOT NULL AND "EndedAt" IS NULL AND "RemovedBy" IS NULL AND "RemoveReason" IS NULL)
+                                     OR ("State" = 'Expired' AND "EndedAt" IS NOT NULL AND "RemovedBy" IS NULL AND "RemoveReason" IS NULL)
+                                     OR ("State" = 'Removed' AND "EndedAt" IS NOT NULL AND "RemovedBy" IS NOT NULL)
+                                     """;
 
     public static void ConfigureItem<T>(this EntityTypeBuilder<T> builder, string table) where T : ItemRow
     {

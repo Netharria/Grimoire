@@ -44,7 +44,7 @@ public static class CommandOptions
     [Pure]
     public static Seq<CommandOption> Of(IEnumerable<(string Name, object? Value)> arguments) =>
         toSeq(arguments.Select(argument =>
-            new CommandOption(argument.Name, $"{argument.Name} '{argument.Value}' ", TagsOf(argument.Value)))
+                new CommandOption(argument.Name, $"{argument.Name} '{argument.Value}' ", TagsOf(argument.Value)))
             .ToArray());
 
     /// <summary>The span tags of every option, under <c>grimoire.command.option.</c>. Pure.</summary>
@@ -61,7 +61,9 @@ public static class CommandOptions
 
     [Pure]
     public static string TagName(string name, string suffix) =>
-        suffix.Length == 0 ? $"{TelemetryNames.CommandOption}.{name}" : $"{TelemetryNames.CommandOption}.{name}.{suffix}";
+        suffix.Length == 0
+            ? $"{TelemetryNames.CommandOption}.{name}"
+            : $"{TelemetryNames.CommandOption}.{name}.{suffix}";
 
     /// <summary>The tags of one argument by its runtime type; the first matching case wins.</summary>
     [Pure]
@@ -73,7 +75,8 @@ public static class CommandOptions
             string => [],
             Enum choice => [OptionTag.Of(choice.ToString())],
             bool flag => [OptionTag.Of(flag)],
-            sbyte or byte or short or ushort or int or uint or long => [OptionTag.Of(Convert.ToInt64(value, CultureInfo.InvariantCulture))],
+            sbyte or byte or short or ushort or int or uint or long =>
+                [OptionTag.Of(Convert.ToInt64(value, CultureInfo.InvariantCulture))],
             ulong number => [OptionTag.Of(number.ToString(CultureInfo.InvariantCulture))],
             float or double or decimal => [OptionTag.Of(Convert.ToDouble(value, CultureInfo.InvariantCulture))],
             TimeSpan length => [new OptionTag("seconds", length.TotalSeconds)],

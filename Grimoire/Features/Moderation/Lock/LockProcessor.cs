@@ -36,7 +36,7 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
-        from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
+        from _ in Effect.Unless(guilds.IsEmpty, Process(guilds))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> Process(Seq<GuildId> guilds) =>
@@ -45,9 +45,9 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
         from threadRows in Db<GrimoireRuntime>.Query<LockSql.ThreadLockRecord>(LockSql.ThreadDue(now, guilds, Limit))
         let channelLocks = channelRows.Map(row => row.ToLock())
         let threadLocks = threadRows.Map(row => row.ToLock())
-        from _ in this.RecordBacklog(channelLocks, threadLocks, now)
-        from __ in this.ProcessChannels(channelLocks, now)
-        from ___ in this.ExpireThreads(threadLocks, now)
+        from _ in RecordBacklog(channelLocks, threadLocks, now)
+        from __ in ProcessChannels(channelLocks, now)
+        from ___ in ExpireThreads(threadLocks, now)
         select unit;
 
     /// <summary>The backlog gauge: how many locks of each kind wait to be applied or lifted.</summary>
@@ -65,13 +65,13 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
     /// <summary>Each due channel lock as its own item, one after another.</summary>
     private Eff<GrimoireRuntime, Unit> ProcessChannels(Seq<ChannelLock> channelLocks, DateTimeOffset now) =>
         channelLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, channelLock) => done.Bind(_ =>
-            this.Items.Item($"channel lock {channelLock.ChannelId.Value}",
+            Items.Item($"channel lock {channelLock.ChannelId.Value}",
                 LockProcessing<GrimoireRuntime>.Process(channelLock, now))));
 
     /// <summary>Each ended thread lock as its own item, one after another.</summary>
     private Eff<GrimoireRuntime, Unit> ExpireThreads(Seq<ThreadLock> threadLocks, DateTimeOffset now) =>
         threadLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, threadLock) => done.Bind(_ =>
-            this.Items.Item($"thread lock {threadLock.ChannelId.Value}",
+            Items.Item($"thread lock {threadLock.ChannelId.Value}",
                 LockProcessing<GrimoireRuntime>.Expire(threadLock, now))));
 }
 
@@ -161,8 +161,8 @@ public static class LockProcessing<RT>
     private static Eff<RT, Unit> LiftFailed(ChannelLock channelLock, ItemFailure failure, Error error,
         DateTimeOffset now) =>
         from _ in OutboxSchedule.NextLift(channelLock.Retry.Attempts + 1, now).Match(
-            Some: next => Failed(channelLock, next, failure),
-            None: () =>
+            next => Failed(channelLock, next, failure),
+            () =>
                 from expired in Expire(channelLock, now, Some(failure))
                 from __ in Effect.When(expired,
                     GuildLogs<RT>.Post(channelLock.GuildId, GuildLogType.Moderation,
@@ -215,7 +215,8 @@ public static class LockProcessing<RT>
                 or DiscordChannelType.GuildMedia,
             Boundary<RT>.Quietly(
                 Discord<RT>.SendMessage(channel.Id, new DiscordMessageBuilder()
-                    .AddEmbed(new DiscordEmbedBuilder().WithDescription(LockEmbeds.ExpiredLog(channel.Id)))).Map(_ => unit),
+                        .AddEmbed(new DiscordEmbedBuilder().WithDescription(LockEmbeds.ExpiredLog(channel.Id))))
+                    .Map(_ => unit),
                 Category, "Could not announce the end of the lock in channel {ChannelId}", channel.Id.Value))
         from __ in Log(guild, now, LockEmbeds.ExpiredLog(channel.Id))
         select unit;

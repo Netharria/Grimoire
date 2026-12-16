@@ -37,14 +37,14 @@ internal sealed partial class LiveSettingsIO(
     private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
 
     public IO<T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
-        IO.liftAsync(env => this.ReadCached<T>(guild, env.Token)).Bind(read => read.Match(
-            Succ: value => this.Describe<T>(value.Outcome, value.Failure).Map(_ => value.Document),
-            Fail: IO.fail<T>));
+        IO.liftAsync(env => ReadCached<T>(guild, env.Token)).Bind(read => read.Match(
+            value => Describe<T>(value.Outcome, value.Failure).Map(_ => value.Document),
+            IO.fail<T>));
 
     public IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T> =>
-        this.Attempt(guild, by, at, change, 1);
+        Attempt(guild, by, at, change, 1);
 
     public IO<SettingsHistory<T>> History<T>(GuildId guild, int limit) where T : class, ISettingsDocument<T>
     {
@@ -64,18 +64,18 @@ internal sealed partial class LiveSettingsIO(
     private IO<Write<R>> Attempt<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change, int attempt)
         where T : class, ISettingsDocument<T> =>
-        this.Latest<T>(guild)
+        Latest<T>(guild)
             .Bind(latest => Lift(DocumentWrite.Plan(latest, change)))
             .Bind(plan => plan switch
             {
-                WritePlan<T, R>.Keep(var current) => this.Store(guild, current)
-                    .Bind(_ => this.Written<R>(new Write<R>.Unchanged(), "unchanged", attempt)),
-                WritePlan<T, R>.Insert(var version, var document, var result) => this.Insert(guild, by, at, version,
+                WritePlan<T, R>.Keep(var current) => Store(guild, current)
+                    .Bind(_ => Written<R>(new Write<R>.Unchanged(), "unchanged", attempt)),
+                WritePlan<T, R>.Insert(var version, var document, var result) => Insert(guild, by, at, version,
                         document)
                     .Bind(stored => stored
-                        ? this.Store(guild, document)
-                            .Bind(_ => this.Written(new Write<R>.Saved(result), "saved", attempt))
-                        : this.LostRace(guild, by, at, change, attempt)),
+                        ? Store(guild, document)
+                            .Bind(_ => Written(new Write<R>.Saved(result), "saved", attempt))
+                        : LostRace(guild, by, at, change, attempt)),
                 _ => throw new InvariantViolationException()
             });
 
@@ -91,7 +91,7 @@ internal sealed partial class LiveSettingsIO(
         where T : class, ISettingsDocument<T> =>
         attempt < WriteAttempts
             ? telemetry.Event(TelemetryNames.ConflictEvent, Tags.Of((TelemetryNames.Attempt, attempt)))
-                .Bind(_ => this.Attempt(guild, by, at, change, attempt + 1))
+                .Bind(_ => Attempt(guild, by, at, change, attempt + 1))
             : IO.fail<Write<R>>(new Unavailable($"The {T.Kind} settings kept changing while they were being saved."));
 
     private IO<Write<R>> Written<R>(Write<R> write, string outcome, int attempts) =>
@@ -125,7 +125,7 @@ internal sealed partial class LiveSettingsIO(
                     var envIO = linkedEnvIO.Env;
                     try
                     {
-                        var loaded = await this.Latest<T>(guild).RunAsync(envIO);
+                        var loaded = await Latest<T>(guild).RunAsync(envIO);
                         load.Completed();
                         return loaded.Map(stored => stored.Document).IfNone(T.Empty);
                     }
@@ -176,10 +176,11 @@ internal sealed partial class LiveSettingsIO(
         _ => Error.New(exception)
     };
 
-    private static IO<A> Lift<A>(Fin<A> result) => result.Match(Succ: IO.pure, Fail: IO.fail<A>);
+    private static IO<A> Lift<A>(Fin<A> result) => result.Match(IO.pure, IO.fail<A>);
 
     [LoggerMessage("The {Document} settings could not be loaded, so the last good version was used")]
-    private static partial void LogStale(ILogger logger, LogLevel level, SettingsDocument document, Exception exception);
+    private static partial void LogStale(ILogger logger, LogLevel level, SettingsDocument document,
+        Exception exception);
 
     private sealed record CachedRead<T>(T Document, CacheOutcome Outcome, Option<Error> Failure);
 
@@ -189,8 +190,8 @@ internal sealed partial class LiveSettingsIO(
     /// </summary>
     private sealed class LoadState
     {
-        private int _state;
         private Error? _failure;
+        private int _state;
 
         public CacheOutcome Outcome => Volatile.Read(ref this._state) switch
         {

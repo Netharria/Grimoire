@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Data;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Workers;
@@ -69,7 +70,7 @@ public sealed class WorkerStateTests
 
         var pruned = full.Failed("new", _now);
 
-        pruned.Entries.Keys.ShouldBe(["edge", "recent", "new"], ignoreOrder: true);
+        pruned.Entries.Keys.ShouldBe(["edge", "recent", "new"], true);
     }
 
     [Fact]
@@ -125,6 +126,10 @@ public sealed class EffectBackgroundServiceTests
 {
     private readonly TestEnv _env = new();
 
+    private static Error DatabaseOutage =>
+        DatabaseErrors.Classify(new TimeoutException(),
+            Sql.Read("Probe.Read", "SELECT 1"), false, "db:5432", CancellationToken.None);
+
     [Fact]
     public async Task AFailedItem_DoesNotStopTheNext_AndIsRetriedOnlyAfterItsBackoff()
     {
@@ -178,7 +183,8 @@ public sealed class EffectBackgroundServiceTests
         await worker.RunTickAsync(CancellationToken.None);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
-        this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("bot-missing-permission:Manage Channels:guild");
+        this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code
+            .ShouldBe("bot-missing-permission:Manage Channels:guild");
         worker.Processed.ShouldBe(["bad", "good"]);
     }
 
@@ -306,12 +312,8 @@ public sealed class EffectBackgroundServiceTests
         tick.Outcome.ShouldBe("Unavailable");
         tick.End.IsError.ShouldBeTrue();
         this._env.Alerts.Sent.ShouldContain(alert => alert.Type == "BackgroundTaskFailure"
-                                                    && alert.Message.Contains(FakeTelemetry.Id));
+                                                     && alert.Message.Contains(FakeTelemetry.Id));
     }
-
-    private static Error DatabaseOutage =>
-        Grimoire.Functional.Data.DatabaseErrors.Classify(new TimeoutException(),
-            Grimoire.Functional.Data.Sql.Read("Probe.Read", "SELECT 1"), false, "db:5432", CancellationToken.None);
 
     /// <summary>Processes "bad" then "good" each tick, through <see cref="EffectBackgroundService.Items" />.</summary>
     private sealed class ProbeWorker(GrimoireEnv env) : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
@@ -322,15 +324,15 @@ public sealed class EffectBackgroundServiceTests
         public Seq<string> Processed => this._processed.Value;
 
         protected override Eff<GrimoireRuntime, Unit> Tick() =>
-            from _ in this.Process("bad")
-            from __ in this.Process("good")
+            from _ in Process("bad")
+            from __ in Process("good")
             select unit;
 
         private Eff<GrimoireRuntime, Unit> Process(string key) =>
-            this.Items.Item(key, Eff<GrimoireRuntime, Unit>.Lift(() =>
+            Items.Item(key, Eff<GrimoireRuntime, Unit>.Lift(() =>
             {
                 this._processed.Swap(processed => processed.Add(key));
                 return unit;
-            }).Bind(_ => this.Work(key)));
+            }).Bind(_ => Work(key)));
     }
 }

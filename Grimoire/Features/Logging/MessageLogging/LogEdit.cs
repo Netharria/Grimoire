@@ -12,9 +12,9 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.MessageLogging;
@@ -24,9 +24,9 @@ internal sealed class MessageEditEvents(EventRunner runner) : IEventHandler<Mess
 {
     public Task HandleEventAsync(DiscordClient sender, MessageUpdatedEventArgs args) =>
         EditedMessage.From(args, sender.CurrentUser.Id).Match(
-            Some: edit => runner.Run(LogEdit<GrimoireRuntime>.Handler, edit.Guild,
+            edit => runner.Run(LogEdit<GrimoireRuntime>.Handler, edit.Guild,
                 () => LogEdit<GrimoireRuntime>.Run(edit)),
-            None: () => Task.CompletedTask);
+            () => Task.CompletedTask);
 }
 
 /// <summary>An edit, copied from the event.</summary>
@@ -61,11 +61,6 @@ public abstract record EditDecision
     {
     }
 
-    /// <summary>The message is deleted, or its text didn't change.</summary>
-    public sealed record Ignore(MessageLogged Why) : EditDecision;
-
-    public sealed record Record(Option<MessageContent> Before, MessageContent After) : EditDecision;
-
     /// <summary>Ignored when deleted or unchanged (compared ordinally); otherwise recorded. Pure.</summary>
     [Pure]
     public static EditDecision Of(StoredMessage stored, MessageContent after) => stored.State switch
@@ -75,6 +70,11 @@ public abstract record EditDecision
         MessageState.Live(var before) => new Record(before, after),
         _ => new Ignore(MessageLogged.AlreadyDeleted)
     };
+
+    /// <summary>The message is deleted, or its text didn't change.</summary>
+    public sealed record Ignore(MessageLogged Why) : EditDecision;
+
+    public sealed record Record(Option<MessageContent> Before, MessageContent After) : EditDecision;
 }
 
 public static class LogEdit<RT>
@@ -89,14 +89,14 @@ public static class LogEdit<RT>
 
     private static Eff<RT, Unit> Checked(EditedMessage edit) =>
         MessageContent.Create(edit.After).ToFin().Match(
-            Succ: after => Read(edit, after),
-            Fail: Eff<RT, Unit>.Fail);
+            after => Read(edit, after),
+            Eff<RT, Unit>.Fail);
 
     private static Eff<RT, Unit> Read(EditedMessage edit, MessageContent after) =>
         Db<RT>.QueryOptional<MessageLogSql.StoredRow>(MessageLogSql.ForEdit(edit.Guild, edit.Message))
             .Bind(row => row.Match(
-                Some: found => Decide(edit, found.ToStored(), after),
-                None: () => MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)));
+                found => Decide(edit, found.ToStored(), after),
+                () => MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)));
 
     private static Eff<RT, Unit> Decide(EditedMessage edit, StoredMessage stored, MessageContent after) =>
         EditDecision.Of(stored, after) switch

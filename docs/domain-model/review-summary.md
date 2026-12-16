@@ -1,6 +1,7 @@
 # Domain Model Review Summary
 
-> **Historical (April 2026 review).** Kept for the reasoning behind the current model. Where it disagrees with the code, the code and [`docs/README.md`](../README.md)'s current sources win. Moves to `docs/archive/` in migration Phase 5.
+> **Historical (April 2026 review).** Kept for the reasoning behind the current model. Where it disagrees with the code,
+> the code and [`docs/README.md`](../README.md)'s current sources win. Moves to `docs/archive/` in migration Phase 5.
 
 
 Date: 2026-04-18
@@ -20,9 +21,11 @@ The codebase already has a strong foundation:
 
 - strongly typed identifiers in `Grimoire.Domain/StronglyTypedIds.cs`
 - broad use of records and init-only state
-- a few good variant-style models already in place, especially `Grimoire.Domain/MessageHistory.cs` and several event types under `Grimoire.Settings/Domain`
+- a few good variant-style models already in place, especially `Grimoire.Domain/MessageHistory.cs` and several event
+  types under `Grimoire.Settings/Domain`
 
-The main weakness is that many domain types are still shaped as EF-friendly property bags instead of domain-first types with construction-time invariants.
+The main weakness is that many domain types are still shaped as EF-friendly property bags instead of domain-first types
+with construction-time invariants.
 
 In practice, this means:
 
@@ -31,7 +34,9 @@ In practice, this means:
 - boolean flags often stand in for richer state
 - public models sometimes reflect persistence shortcuts more than domain intent
 
-One important constraint changes how these recommendations should be applied: `Grimoire.Domain` tables already contain live data that must migrate successfully across schema changes. That does not change the end-state recommendation, but it does change the delivery strategy. For live tables, prefer staged schema evolution over one-shot rewrites.
+One important constraint changes how these recommendations should be applied: `Grimoire.Domain` tables already contain
+live data that must migrate successfully across schema changes. That does not change the end-state recommendation, but
+it does change the delivery strategy. For live tables, prefer staged schema evolution over one-shot rewrites.
 
 In practice, that means:
 
@@ -40,14 +45,21 @@ In practice, that means:
 - keep read/write compatibility during a transition window when practical
 - remove legacy columns only after the new representation is proven and fully populated
 
-Another important constraint changes the `Grimoire.Settings` side of the review: many `Grimoire.Settings/Domain` types are already the migrated successors to obsolete models still visible through `Grimoire/GrimoireDbContext.cs`, but those settings models have not been migrated to production yet. That means the newer boundary should still be preserved conceptually, while safe schema and model improvements that translate cleanly from the obsolete data should be taken now rather than deferred.
+Another important constraint changes the `Grimoire.Settings` side of the review: many `Grimoire.Settings/Domain` types
+are already the migrated successors to obsolete models still visible through `Grimoire/GrimoireDbContext.cs`, but those
+settings models have not been migrated to production yet. That means the newer boundary should still be preserved
+conceptually, while safe schema and model improvements that translate cleanly from the obsolete data should be taken now
+rather than deferred.
 
 In practice, that means:
 
 - keep full redesign pressure on models that still leak persistence shape or hide important invariants
-- prefer front-loading safe changes before first production cutover when the migration from obsolete rows is straightforward
-- use incremental hardening for settings replacements that are already clearly better than their obsolete predecessors, but do that hardening now when it reduces future migration cost
-- avoid reopening stable replacement models only when the remaining design debt is minor enough that changing it now would create more churn than safety
+- prefer front-loading safe changes before first production cutover when the migration from obsolete rows is
+  straightforward
+- use incremental hardening for settings replacements that are already clearly better than their obsolete predecessors,
+  but do that hardening now when it reduces future migration cost
+- avoid reopening stable replacement models only when the remaining design debt is minor enough that changing it now
+  would create more churn than safety
 
 ## What is already working well
 
@@ -139,7 +151,8 @@ Examples:
 - `Grimoire.Domain/Sin.cs`
 - `Grimoire.Domain/SinReasonHistory.cs`
 
-These shapes usually force consumers to remember rules like “this property must be set only when that enum equals X”. A variant model is safer and easier to reason about.
+These shapes usually force consumers to remember rules like “this property must be set only when that enum equals X”. A
+variant model is safer and easier to reason about.
 
 ### 5. Some types are persistence-shaped rather than domain-shaped
 
@@ -164,7 +177,8 @@ Examples:
 - `Sin.ReasonHistory`
 - `CustomCommand.Roles`
 
-These are all exposed as mutable collections. The domain model would be clearer with read-only exposure and explicit mutation through methods or event creation.
+These are all exposed as mutable collections. The domain model would be clearer with read-only exposure and explicit
+mutation through methods or event creation.
 
 ## Prioritized recommendations
 
@@ -188,7 +202,8 @@ Recommendation:
 - model role access as an explicit policy rather than a simple restricted/unrestricted flag
 - capture the four current behaviors directly: `Everyone`, `NoOne`, `AllowListed(roles)`, and `DenyListed(roles)`
 - validate `CustomCommandName`
-- model embed color as an explicit choice such as `None` or `Specified(CustomCommandEmbedColor)` rather than assuming every embed has a color
+- model embed color as an explicit choice such as `None` or `Specified(CustomCommandEmbedColor)` rather than assuming
+  every embed has a color
 - for the live `CustomCommand` table, migrate in stages rather than replacing the shape in a single schema change
 
 This recommendation matches the current runtime behavior in `Grimoire/Features/CustomCommands/GetCustomCommand.cs`:
@@ -218,7 +233,8 @@ Recommendation:
 - keep append-only event history if desired, but let each subtype own its domain meaning
 - make enabled/disabled transitions explicit in names or events if that improves clarity
 
-`XpIgnoredItem` remains a redesign target even with the newer settings boundary in place, because it still exposes a persistence-shaped generic `Id` in the public model.
+`XpIgnoredItem` remains a redesign target even with the newer settings boundary in place, because it still exposes a
+persistence-shaped generic `Id` in the public model.
 
 ## P3 — redesign `XpHistory`
 
@@ -273,7 +289,8 @@ Affected files:
 Why it matters:
 
 - these types are already the migrated replacements for obsolete settings-era models in `Grimoire.Domain`
-- they have not been migrated to production yet, so this is the cleanest point to tighten schema and model rules that still migrate safely from the obsolete source data
+- they have not been migrated to production yet, so this is the cleanest point to tighten schema and model rules that
+  still migrate safely from the obsolete source data
 - the current lock implementations already behave like append-only event histories
 - “active lock” is derived by selecting the latest event per channel/guild pair
 - unlock events currently use `Reason = string.Empty`
@@ -282,7 +299,8 @@ Why it matters:
 Recommendation:
 
 - preserve the current replacement boundary unless a model still leaks important persistence details
-- prefer making safe structural fixes now, before first production rollout, when obsolete-to-settings migration logic can still be adjusted in one coordinated pass
+- prefer making safe structural fixes now, before first production rollout, when obsolete-to-settings migration logic
+  can still be adjusted in one coordinated pass
 - improve these types incrementally with validated value objects, factory methods, and temporal invariants
 - keep the append-only event pattern for lock histories where that remains part of the feature design
 - rename and model the events more explicitly if desired (`ChannelLocked` / `ChannelUnlocked`)
@@ -341,13 +359,19 @@ When EF Core requires mutable storage, prefer:
 
 ### `GrimoireDbContext`
 
-`Grimoire/GrimoireDbContext.cs` still includes several obsolete settings-related tables and types. The review assumes the long-term direction is to keep the old shapes isolated and continue moving active settings behavior into `Grimoire.Settings`.
+`Grimoire/GrimoireDbContext.cs` still includes several obsolete settings-related tables and types. The review assumes
+the long-term direction is to keep the old shapes isolated and continue moving active settings behavior into
+`Grimoire.Settings`.
 
-That includes the obsolete `Lock` model in `Grimoire.Domain/Obsolete/Lock.cs`, which is a good example of the older, more weakly-typed style being replaced by the newer settings module event model.
+That includes the obsolete `Lock` model in `Grimoire.Domain/Obsolete/Lock.cs`, which is a good example of the older,
+more weakly-typed style being replaced by the newer settings module event model.
 
-The same replacement pattern applies to several other obsolete sets still referenced by `Grimoire/GrimoireDbContext.cs`, including the old settings models for ignored items, mutes, rewards, spam filter overrides, and message log overrides. In those areas, `Grimoire.Settings` should generally be treated as the active model boundary.
+The same replacement pattern applies to several other obsolete sets still referenced by `Grimoire/GrimoireDbContext.cs`,
+including the old settings models for ignored items, mutes, rewards, spam filter overrides, and message log overrides.
+In those areas, `Grimoire.Settings` should generally be treated as the active model boundary.
 
-For non-obsolete `Grimoire.Domain` tables with existing data, the recommendation is to treat schema evolution as an explicit part of the design:
+For non-obsolete `Grimoire.Domain` tables with existing data, the recommendation is to treat schema evolution as an
+explicit part of the design:
 
 1. add the new representation in a backward-compatible form
 2. backfill from the current columns
@@ -365,7 +389,11 @@ For non-obsolete `Grimoire.Domain` tables with existing data, the recommendation
 - `ThreadLocks`
 - and other settings tables
 
-That is compatible with a more domain-first design. Because these settings tables have not yet been migrated to production, the right default here is to take safe schema improvements now when the obsolete-to-settings migration can still be changed without live production churn. The main exceptions remain the same conceptually: some types only need incremental hardening, while others still expose obvious persistence shortcuts, such as `XpIgnoredItem`, or stringly-typed state, such as parts of `GuildSetting`.
+That is compatible with a more domain-first design. Because these settings tables have not yet been migrated to
+production, the right default here is to take safe schema improvements now when the obsolete-to-settings migration can
+still be changed without live production churn. The main exceptions remain the same conceptually: some types only need
+incremental hardening, while others still expose obvious persistence shortcuts, such as `XpIgnoredItem`, or
+stringly-typed state, such as parts of `GuildSetting`.
 
 ## Suggested refactor order
 
@@ -374,14 +402,18 @@ That is compatible with a more domain-first design. Because these settings table
 3. Redesign `XpIgnoredItem`
 4. Redesign `XpHistory`
 5. Improve `Sin` actor/reason modeling
-6. Apply safe pre-production `Grimoire.Settings` improvements with factories, temporal invariants, validated value objects, and any low-risk schema cleanups that still migrate cleanly from obsolete rows
-7. Replace public mutable collection exposure with read-only views where it improves correctness without fighting EF unnecessarily
+6. Apply safe pre-production `Grimoire.Settings` improvements with factories, temporal invariants, validated value
+   objects, and any low-risk schema cleanups that still migrate cleanly from obsolete rows
+7. Replace public mutable collection exposure with read-only views where it improves correctness without fighting EF
+   unnecessarily
 
 ## Cross-cutting rule of thumb
 
-When deciding between two shapes, prefer the one that makes misuse impossible at construction time, even if the EF Core configuration becomes slightly more explicit.
+When deciding between two shapes, prefer the one that makes misuse impossible at construction time, even if the EF Core
+configuration becomes slightly more explicit.
 
-For live tables, add a second rule: prefer the migration path that keeps old data valid and observable throughout the transition, even if the final cleanup takes more than one release.
+For live tables, add a second rule: prefer the migration path that keeps old data valid and observable throughout the
+transition, even if the final cleanup takes more than one release.
 
 
 

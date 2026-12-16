@@ -33,7 +33,8 @@ public sealed partial class RewardCommandGroup
 
         if (rewards.Count == 0)
         {
-            await ctx.ReplyAsync(GrimoireColor.DarkPurple, title: "Rewards", message: "This server does not have any rewards.");
+            await ctx.ReplyAsync(GrimoireColor.DarkPurple, title: "Rewards",
+                message: "This server does not have any rewards.");
             return;
         }
 

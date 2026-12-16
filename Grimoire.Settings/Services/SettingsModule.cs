@@ -27,14 +27,14 @@ public sealed partial class SettingsModule(
     /// <summary>A guild's document. A missing document is <c>Empty</c>: every setting in it is the default.</summary>
     private Task<Fin<T>> GetDocument<T>(GuildId guildId, CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
-        => this.Bridge(settings.Read<T>(guildId),
+        => Bridge(settings.Read<T>(guildId),
             $"Failed when retrieving the {T.Kind} settings for guild {guildId}", cancellationToken);
 
     /// <summary>A guild's document with <paramref name="read" /> applied to it.</summary>
     private async Task<Fin<TOut>> ReadDocument<T, TOut>(GuildId guildId, Func<T, TOut> read,
         CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
-        => (await this.GetDocument<T>(guildId, cancellationToken)).Map(read);
+        => (await GetDocument<T>(guildId, cancellationToken)).Map(read);
 
     /// <summary>
     ///     Applies <paramref name="change" /> to the latest version of a document and stores the result as the next
@@ -46,7 +46,7 @@ public sealed partial class SettingsModule(
         Func<T, Fin<T>> change,
         CancellationToken cancellationToken)
         where T : class, ISettingsDocument<T>
-        => this.UpdateDocument<T, T>(guildId, setBy,
+        => UpdateDocument<T, T>(guildId, setBy,
             current => change(current).Map(updated => (updated, updated)), cancellationToken);
 
     /// <summary>
@@ -61,10 +61,10 @@ public sealed partial class SettingsModule(
         CancellationToken cancellationToken,
         string failureMessage = "Was not able to save the setting to the database.")
         where T : class, ISettingsDocument<T>
-        => this.Bridge(settings.Update(guildId, setBy, DateTimeOffset.UtcNow, change), failureMessage,
+        => Bridge(settings.Update(guildId, setBy, DateTimeOffset.UtcNow, change), failureMessage,
             cancellationToken);
 
-    [LoggerMessage(LogLevel.Error, "Settings module operation failed: {message}")]
+    [LoggerMessage(LogLevel.Error, "Settings module operation failed: {Message}")]
     private static partial void LogOperationFailure(ILogger logger, string message, Exception? ex);
 
     /// <summary>

@@ -37,7 +37,7 @@ public sealed record Invocation(
     public Seq<CommandOption> Options { get; init; } = [];
 
     /// <summary>The usual test for "moderator" across the bot: Manage Messages in the guild.</summary>
-    public bool IsModerator => this.Permissions.HasPermission(DiscordPermission.ManageMessages);
+    public bool IsModerator => Permissions.HasPermission(DiscordPermission.ManageMessages);
 }
 
 /// <summary>Who may see a command's replies. On slash, both private cases are ephemeral.</summary>
@@ -88,5 +88,5 @@ public sealed class PrivateReplyAttribute : Attribute
 {
     public bool DirectMessageOnText { get; init; }
 
-    public Privacy Privacy => this.DirectMessageOnText ? Privacy.PrivateByDirectMessage : Privacy.Private;
+    public Privacy Privacy => DirectMessageOnText ? Privacy.PrivateByDirectMessage : Privacy.Private;
 }

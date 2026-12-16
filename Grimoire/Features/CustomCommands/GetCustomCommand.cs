@@ -102,7 +102,8 @@ public sealed class GetCustomCommand(IDbContextFactory<GrimoireDbContext> dbCont
     ///     The reply text: <c>%Mention</c> and <c>%Message</c> filled in, cut to what Discord allows. Null when that leaves
     ///     nothing, as a command made only of the two does without them.
     /// </summary>
-    internal static string? RenderContent(CustomCommand command, SnowflakeObject? mention, string message, ulong guildId)
+    internal static string? RenderContent(CustomCommand command, SnowflakeObject? mention, string message,
+        ulong guildId)
     {
         var content = TruncateForDiscord(
             ApplyMessage(ApplyMention(command.Content.Value, mention, guildId), message),

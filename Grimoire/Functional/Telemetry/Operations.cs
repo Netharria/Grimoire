@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Data;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Settings.Domain.Documents;
@@ -34,13 +35,13 @@ public sealed record Tags(Seq<(string Name, object Value)> Items)
     public static Tags Of(params (string Name, object? Value)[] tags) =>
         new(toSeq(tags.Where(tag => tag.Value is not null).Select(tag => (tag.Name, tag.Value!))));
 
-    public Tags Add(Tags more) => new(this.Items + more.Items);
+    public Tags Add(Tags more) => new(Items + more.Items);
 
-    public Tags Add(string name, object? value) => value is null ? this : new Tags(this.Items.Add((name, value)));
+    public Tags Add(string name, object? value) => value is null ? this : new Tags(Items.Add((name, value)));
 
     /// <summary>The value of a tag, for tests and the sampler.</summary>
     public Option<object> Find(string name) =>
-        this.Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
+        Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
 }
 
 /// <summary>
@@ -55,25 +56,25 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     public Option<ActivityContext> LinkedTo { get; init; }
 
     /// <summary>"command warn", "db Warn.InsertSin". Bounded: never an id or free text.</summary>
-    public string SpanName => this.Kind switch
+    public string SpanName => Kind switch
     {
-        OperationKind.Command => $"command {this.Name}",
-        OperationKind.Event => $"event {this.Name}",
-        OperationKind.WorkerTick => $"worker {this.Name}",
+        OperationKind.Command => $"command {Name}",
+        OperationKind.Event => $"event {Name}",
+        OperationKind.WorkerTick => $"worker {Name}",
         OperationKind.WorkerItem => "worker.item",
         OperationKind.GuildLogPost => "guildlog post",
-        OperationKind.Database => $"db {this.Name}",
-        OperationKind.Discord => $"discord {this.Name}",
-        OperationKind.PluralKit => $"pluralkit {this.Name}",
-        OperationKind.Settings => $"settings {this.Name}",
-        _ => this.Name
+        OperationKind.Database => $"db {Name}",
+        OperationKind.Discord => $"discord {Name}",
+        OperationKind.PluralKit => $"pluralkit {Name}",
+        OperationKind.Settings => $"settings {Name}",
+        _ => Name
     };
 
     /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
-    public bool IsRoot => this.Kind is OperationKind.Command or OperationKind.Event or OperationKind.WorkerTick
+    public bool IsRoot => Kind is OperationKind.Command or OperationKind.Event or OperationKind.WorkerTick
         or OperationKind.GuildLogPost;
 
-    public ActivityKind ActivityKind => this.Kind switch
+    public ActivityKind ActivityKind => Kind switch
     {
         OperationKind.Command => ActivityKind.Server,
         OperationKind.Event or OperationKind.GuildLogPost => ActivityKind.Consumer,
@@ -82,7 +83,7 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     };
 
     /// <summary>The dependency a call goes to, for <c>grimoire.call.duration</c>. None for boundaries and items.</summary>
-    public Option<string> Dependency => this.Kind switch
+    public Option<string> Dependency => Kind switch
     {
         OperationKind.Database => "db",
         OperationKind.Discord => "discord",
@@ -92,14 +93,14 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     };
 
     /// <summary>The tags the span starts with: the operation's own, plus <c>grimoire.root</c> on a boundary's.</summary>
-    public Tags StartTags => this.IsRoot ? this.Tags.Add(TelemetryNames.Root, true) : this.Tags;
+    public Tags StartTags => IsRoot ? Tags.Add(TelemetryNames.Root, true) : Tags;
 
     public static Operation Command(Invocation invocation, TimeSpan queueDelay) =>
         new(OperationKind.Command, invocation.Command, Tags.Of(
-            (TelemetryNames.Command, invocation.Command),
-            (TelemetryNames.Invocation, invocation.Kind is InvocationKind.Slash ? "slash" : "text"),
-            (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
-            (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds)))
+                (TelemetryNames.Command, invocation.Command),
+                (TelemetryNames.Invocation, invocation.Kind is InvocationKind.Slash ? "slash" : "text"),
+                (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
+                (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds)))
             .Add(CommandOptions.Tags(invocation.Options)));
 
     public static Operation Event(string handler, Option<GuildId> guild) =>
@@ -126,7 +127,7 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
             (TelemetryNames.DbSystem, "postgresql"),
             (TelemetryNames.SqlRead, sql.IsRead)));
 
-    public static Operation DatabaseTransaction(System.Data.IsolationLevel isolation) =>
+    public static Operation DatabaseTransaction(IsolationLevel isolation) =>
         new(OperationKind.Database, "transaction", Tags.Of(
             (TelemetryNames.DbSystem, "postgresql"),
             (TelemetryNames.DbIsolation, isolation.ToString())));
@@ -262,6 +263,7 @@ public static class TelemetryNames
 
     /// <summary>The prefix of a command option's tags: <c>grimoire.command.option.{name}</c>.</summary>
     public const string CommandOption = "grimoire.command.option";
+
     public const string Handler = "grimoire.handler";
     public const string Worker = "grimoire.worker";
     public const string WorkerItem = "grimoire.worker.item";

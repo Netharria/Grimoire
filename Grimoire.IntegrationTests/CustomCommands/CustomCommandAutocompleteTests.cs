@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
@@ -37,17 +38,19 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task VersionChoices_AreNewestFirst_WithTheirNumberDateAndModerator()
     {
         var start = new DateTimeOffset(2026, 3, 4, 13, 5, 0, TimeSpan.Zero);
-        await this.SeedVersionsAsync(this.Guild, "hello", 3, start);
+        await SeedVersionsAsync(Guild, "hello", 3, start);
 
-        var choices = await this.VersionChoicesAsync("hello");
+        var choices = await VersionChoicesAsync("hello");
 
         choices.Select(choice => choice.Name).ShouldBe([
             "v3 — Mar 4, 2026 3:05 PM UTC by admin",
             "v2 — Mar 4, 2026 2:05 PM UTC by admin",
             "v1 — Mar 4, 2026 1:05 PM UTC by admin"
         ]);
-        choices.Select(choice => choice.Value).ShouldBe([.. new[] { 2, 1, 0 }
-            .Select(hours => start.AddHours(hours).UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+        choices.Select(choice => choice.Value).ShouldBe([
+            .. new[] { 2, 1, 0 }
+                .Select(hours => start.AddHours(hours).UtcTicks.ToString(CultureInfo.InvariantCulture))
+        ]);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -56,15 +59,17 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task AVersionChoice_RevertsToThatVersion()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 2, new DateTimeOffset(2026, 3, 4, 13, 5, 0, TimeSpan.Zero));
-        var oldest = (await this.VersionChoicesAsync("hello"))[^1];
+        await SeedVersionsAsync(Guild, "hello", 2, new DateTimeOffset(2026, 3, 4, 13, 5, 0, TimeSpan.Zero));
+        var oldest = (await VersionChoicesAsync("hello"))[^1];
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin, SlashOption.Subcommand("revert",
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand(
+            "revert",
             SlashOption.String("name", "hello"), SlashOption.String("version", oldest.Value)));
 
         reply.Description.ShouldStartWith("Reverted `hello` to version from <t:");
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommands.AsNoTracking().OrderByDescending(command => command.CreatedAt).FirstAsync(Token))
+        (await dbContext.CustomCommands.AsNoTracking().OrderByDescending(command => command.CreatedAt)
+                .FirstAsync(Token))
             .Content.Value.ShouldBe("content 1");
     }
 
@@ -72,9 +77,9 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task ThirtyVersions_OfferTheNewest25_NumberedFromTheFullCount()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 30, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        await SeedVersionsAsync(Guild, "hello", 30, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-        var choices = await this.VersionChoicesAsync("hello");
+        var choices = await VersionChoicesAsync("hello");
 
         choices.Count.ShouldBe(25);
         choices[0].Name.ShouldStartWith("v30 — ");
@@ -83,17 +88,17 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
 
     [Fact]
     public async Task VersionChoices_ForAnUnknownName_AreEmpty()
-        => (await this.VersionChoicesAsync("nope")).ShouldBeEmpty();
+        => (await VersionChoicesAsync("nope")).ShouldBeEmpty();
 
     /// <summary>With nothing typed, the first five by name, and placeholders shown in the label.</summary>
     [Fact]
     public async Task NameChoices_WithNothingTyped_AreTheFirstFiveByName_WithPlaceholderHints()
     {
         foreach (var name in new[] { "zeta", "alpha", "hug", "delta", "beta", "gamma", "omega" })
-            await this.SeedVersionsAsync(this.Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1),
+            await SeedVersionsAsync(Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1),
                 name == "hug" ? "%Mention gets a hug: %message" : "hi");
 
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", ""));
 
         choices.ShouldBe([
@@ -108,9 +113,9 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task NameChoices_ForATypo_PutTheClosestNameFirst()
     {
         foreach (var name in new[] { "zeta", "alpha", "hug", "delta", "beta", "gamma", "omega" })
-            await this.SeedVersionsAsync(this.Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1));
+            await SeedVersionsAsync(Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", "hgu"));
 
         choices[0].Value.ShouldBe("hug");
@@ -120,9 +125,9 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_ForA300CharacterWord_StillAppear()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", new string('x', 300)));
 
         choices.ShouldBe([new FakeChoice("hello", "hello")]);
@@ -133,9 +138,9 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_AreOfferedInTheCommandsSubcommands()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        (await this._bot.RunAutocompleteAndWaitAsync("commands", this.Guild.User1, "name",
+        (await this._bot.RunAutocompleteAndWaitAsync("commands", Guild.User1, "name",
                 SlashOption.Subcommand("stats", SlashOption.String("name", "hel"))))
             .ShouldBe([new FakeChoice("hello", "hello")]);
     }
@@ -144,15 +149,15 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_LeaveOutAForgottenCommand()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 2, DateTimeOffset.UtcNow.AddDays(-1));
-        await this.SeedVersionsAsync(this.Guild, "bye", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        (await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        await SeedVersionsAsync(Guild, "hello", 2, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(Guild, "bye", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["bye", "hello"]);
 
-        await this._bot.RunSlashCommandAndWaitAsync("commands", this.Guild.Admin,
+        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin,
             SlashOption.Subcommand("forget", SlashOption.String("name", "hello")));
 
-        (await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["bye"]);
     }
 
@@ -160,11 +165,11 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_LeaveOutRestrictedCommands_TheMemberCannotRun()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        await this.SeedVersionsAsync(this.Guild, "secret", 1, DateTimeOffset.UtcNow.AddDays(-1),
-            allowRoleIds: [this.Guild.ModeratorRoleId]);
+        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(Guild, "secret", 1, DateTimeOffset.UtcNow.AddDays(-1),
+            allowRoleIds: [Guild.ModeratorRoleId]);
 
-        (await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["hello"]);
     }
 
@@ -172,15 +177,15 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_LeaveOutOtherGuildsCommands()
     {
-        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        await this.SeedVersionsAsync(this._bot.SecondGuild!, "elsewhere", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(this._bot.SecondGuild!, "elsewhere", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        (await this._bot.RunAutocompleteAndWaitAsync("command", this.Guild.User1, "command_name",
+        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["hello"]);
     }
 
     private Task<IReadOnlyList<FakeChoice>> VersionChoicesAsync(string name)
-        => this._bot.RunAutocompleteAndWaitAsync("commands", this.Guild.Admin, "version",
+        => this._bot.RunAutocompleteAndWaitAsync("commands", Guild.Admin, "version",
             SlashOption.Subcommand("revert", SlashOption.String("name", name), SlashOption.String("version", "")));
 
     /// <summary>Saves <paramref name="count" /> versions an hour apart, by <c>admin</c>, with content "content 1" up.</summary>

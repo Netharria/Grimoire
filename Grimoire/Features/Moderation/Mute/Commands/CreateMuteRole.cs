@@ -16,6 +16,7 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -23,7 +24,7 @@ namespace Grimoire.Features.Moderation.Mute.Commands;
 
 public partial class MuteAdminCommands
 {
-    [JetBrains.Annotations.UsedImplicitly]
+    [UsedImplicitly]
     [Command("Create")]
     [Description("Creates a mute role and denies it in every channel.")]
     [ModuleGate(Module.Moderation)]
@@ -36,7 +37,8 @@ public partial class MuteAdminCommands
 
 /// <summary>
 ///     <c>/Mutes Create</c>: makes a role with no permissions, saves it as the mute role, logs it, then runs Fix with
-///     the role added to the layout it read. Refused while the mute role is set and present. A role saved by nobody, because the settings couldn't be written, is a reply, not a
+///     the role added to the layout it read. Refused while the mute role is set and present. A role saved by nobody,
+///     because the settings couldn't be written, is a reply, not a
 ///     failure: nothing after the save runs.
 /// </summary>
 public static class CreateMuteRole<RT>
@@ -66,10 +68,10 @@ public static class CreateMuteRole<RT>
     private static Eff<RT, bool> Save(ModeratorCall call, RoleSnapshot role) =>
         Settings<RT>.Update<ModerationConfig>(call, current => Fin.Succ(current with { MuteRole = role.Id }))
             .Map(_ => true)
-            .Match(Succ: Fin.Succ, Fail: Fin.Fail<bool>)
+            .Match(Fin.Succ, Fin.Fail<bool>)
             .Bind(saved => saved.Match(
-                Succ: Eff<RT, bool>.Pure,
-                Fail: error => error is Unavailable
+                Eff<RT, bool>.Pure,
+                error => error is Unavailable
                     ? Log<RT>.Warning(Category, None, "Created mute role {RoleId} but could not save it: {Reason}",
                             role.Id.Value, error.Message)
                         .Map(_ => false)
@@ -79,10 +81,10 @@ public static class CreateMuteRole<RT>
     private static Eff<RT, Reply> Saved(ModeratorCall call, GuildLayout layout, RoleSnapshot role, bool saved) =>
         saved
             ? from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, true)))
-              from __ in GuildLogs<RT>.Post(FixEmbeds.RoleCreated(call, role))
-              from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
-              from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role),
-                  Some(new ModerationFix(Some(role.Id), ignores)), _ => [], FixEmbeds.Create)
-              select FixEmbeds.Created(role, outcome)
+            from __ in GuildLogs<RT>.Post(FixEmbeds.RoleCreated(call, role))
+            from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
+            from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role),
+                Some(new ModerationFix(Some(role.Id), ignores)), _ => [], FixEmbeds.Create)
+            select FixEmbeds.Created(role, outcome)
             : Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, false))).Map(_ => FixEmbeds.NotSaved(role));
 }

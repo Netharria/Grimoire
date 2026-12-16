@@ -22,7 +22,7 @@ public sealed class WriteTests
     [Fact]
     public void Match_picks_the_branch_for_the_case()
     {
-        new Write<int>.Saved(3).Match(saved: x => $"saved {x}", unchanged: () => "unchanged").ShouldBe("saved 3");
-        new Write<int>.Unchanged().Match(saved: x => $"saved {x}", unchanged: () => "unchanged").ShouldBe("unchanged");
+        new Write<int>.Saved(3).Match(x => $"saved {x}", () => "unchanged").ShouldBe("saved 3");
+        new Write<int>.Unchanged().Match(x => $"saved {x}", () => "unchanged").ShouldBe("unchanged");
     }
 }

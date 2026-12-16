@@ -96,8 +96,10 @@ public sealed class LogChannelRulesTests
     {
         var denied = Guild([Channel(DiscordChannelType.Text, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks)))],
             bot: Poster);
-        var given = Guild([Channel(DiscordChannelType.Text, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks)),
-            BotMember(Only(DiscordPermission.EmbedLinks)))], bot: Poster);
+        var given = Guild([
+            Channel(DiscordChannelType.Text, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks)),
+                BotMember(Only(DiscordPermission.EmbedLinks)))
+        ], bot: Poster);
 
         Lacks(denied, denied.Channels[0].Channel, GuildLogType.UserJoined).ShouldBe([DiscordPermission.EmbedLinks]);
         Lacks(given, given.Channels[0].Channel, GuildLogType.UserJoined).ShouldBeEmpty();
@@ -124,7 +126,8 @@ public sealed class LogChannelRulesTests
     [Fact]
     public void In_a_voice_channel_it_cannot_see_both_gates_are_named()
     {
-        var layout = Guild([Channel(DiscordChannelType.Voice, Role(Everyone, deny: See))], bot: DiscordPermissions.None);
+        var layout = Guild([Channel(DiscordChannelType.Voice, Role(Everyone, deny: See))],
+            bot: DiscordPermissions.None);
 
         Lacks(layout, layout.Channels[0].Channel, GuildLogType.Moderation)
             .ShouldBe([DiscordPermission.ViewChannel, DiscordPermission.Connect]);
@@ -133,7 +136,8 @@ public sealed class LogChannelRulesTests
     [Fact]
     public void A_thread_is_checked_against_its_parent()
     {
-        var layout = Guild([Channel(DiscordChannelType.Text, Role(BotRole, deny: Only(DiscordPermission.SendThreadMessages)))],
+        var layout = Guild(
+            [Channel(DiscordChannelType.Text, Role(BotRole, deny: Only(DiscordPermission.SendThreadMessages)))],
             bot: Poster | Only(DiscordPermission.SendThreadMessages));
         var thread = new ChannelSnapshot(new ChannelId(500), Some(TestGuild), "thread", DiscordChannelType.PublicThread,
             Some(General));

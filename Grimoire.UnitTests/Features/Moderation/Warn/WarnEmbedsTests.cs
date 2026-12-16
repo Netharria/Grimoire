@@ -15,6 +15,15 @@ namespace Grimoire.UnitTests.Features.Moderation.Warn;
 /// <summary>The warn's reply and DM.</summary>
 public sealed class WarnEmbedsTests
 {
+    public static TheoryData<DirectMessageOutcome, string> Outcomes => new()
+    {
+        { new DirectMessageOutcome.Sent(), "By DM" },
+        { new DirectMessageOutcome.NotInServer(), "No: they aren't in the server" },
+        { new DirectMessageOutcome.Bot(), "No: bots can't receive DMs" },
+        { new DirectMessageOutcome.Refused(), "No: their DMs are closed" },
+        { new DirectMessageOutcome.Failed(), "No: the DM couldn't be sent" }
+    };
+
     [Fact]
     public void TheReply_HasItsFieldsInOrder()
     {
@@ -31,15 +40,6 @@ public sealed class WarnEmbedsTests
         embed.Color.ShouldBe(GrimoireColor.Yellow);
         embed.Timestamp.ShouldBe(At);
     }
-
-    public static TheoryData<DirectMessageOutcome, string> Outcomes => new()
-    {
-        { new DirectMessageOutcome.Sent(), "By DM" },
-        { new DirectMessageOutcome.NotInServer(), "No: they aren't in the server" },
-        { new DirectMessageOutcome.Bot(), "No: bots can't receive DMs" },
-        { new DirectMessageOutcome.Refused(), "No: their DMs are closed" },
-        { new DirectMessageOutcome.Failed(), "No: the DM couldn't be sent" }
-    };
 
     [Theory]
     [MemberData(nameof(Outcomes))]

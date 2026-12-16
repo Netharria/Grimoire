@@ -5,11 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Entities;
 using Grimoire.Features.Moderation;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
-using Grimoire.Functional.Boundary;
 using LanguageExt;
 using Microsoft.Extensions.Logging;
 using static Grimoire.UnitTests.Features.Moderation.Warn.WarnFixture;
@@ -19,8 +20,8 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// <summary>The shared moderation DM step, apart from any one command.</summary>
 public sealed class ModerationDirectMessagesTests
 {
-    private static readonly DSharpPlus.Entities.DiscordEmbed _embed =
-        new DSharpPlus.Entities.DiscordEmbedBuilder().WithDescription("You have been warned").Build();
+    private static readonly DiscordEmbed _embed =
+        new DiscordEmbedBuilder().WithDescription("You have been warned").Build();
 
     private readonly TestEnv _env = new();
 
@@ -31,7 +32,7 @@ public sealed class ModerationDirectMessagesTests
     [Fact]
     public async Task AMember_IsSent_TheEmbed()
     {
-        (await this.Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Sent>();
+        (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Sent>();
 
         this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem().Description
             .ShouldBe("You have been warned");
@@ -40,7 +41,7 @@ public sealed class ModerationDirectMessagesTests
     [Fact]
     public async Task ANonMember_IsNotSentAnything()
     {
-        (await this.Send(User(Target), member: false).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.NotInServer>();
+        (await Send(User(Target), false).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.NotInServer>();
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }
@@ -48,7 +49,7 @@ public sealed class ModerationDirectMessagesTests
     [Fact]
     public async Task ABot_IsNotSentAnything_EvenAsAMember()
     {
-        (await this.Send(User(Target, bot: true)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Bot>();
+        (await Send(User(Target, true)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Bot>();
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }
@@ -58,7 +59,7 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", new Forbidden("closed"));
 
-        (await this.Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Refused>();
+        (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Refused>();
     }
 
     [Theory]
@@ -67,7 +68,7 @@ public sealed class ModerationDirectMessagesTests
     [InlineData("defect")]
     public async Task AnyOtherFailure_IsFailed_NotAnError(string kind)
     {
-        Error error = kind switch
+        var error = kind switch
         {
             "unavailable" => FakeDiscord.Outage(),
             "notfound" => new NotFound("That user no longer exists."),
@@ -75,7 +76,7 @@ public sealed class ModerationDirectMessagesTests
         };
         this._env.Discord.Fails("Discord.SendDirectMessage", error);
 
-        (await this.Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Failed>();
+        (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Failed>();
 
         this._env.Alerts.Sent.Count.ShouldBe(kind == "defect" ? 1 : 0);
     }
@@ -85,7 +86,7 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", new Forbidden("closed"));
 
-        await this.Send(User(Target)).ShouldSucceed();
+        await Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Debug, "Grimoire.Moderation",
@@ -98,7 +99,7 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", FakeDiscord.Outage());
 
-        await this.Send(User(Target)).ShouldSucceed();
+        await Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Warning, "Grimoire.Moderation",
@@ -112,7 +113,7 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", Error.New(new InvalidOperationException("boom")));
 
-        await this.Send(User(Target)).ShouldSucceed();
+        await Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Error, "Grimoire.Moderation",

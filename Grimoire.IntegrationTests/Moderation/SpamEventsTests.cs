@@ -8,9 +8,9 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -30,13 +30,13 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private FakeGuild Guild => this._bot.Guild;
     private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
-    private GuildId GuildId => new(this.Guild.Id);
-    private ModeratorId OwnerId => new(this.Guild.Owner.Id);
+    private GuildId GuildId => new(Guild.Id);
+    private ModeratorId OwnerId => new(Guild.Owner.Id);
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await this.StartBotAsync();
+        await StartBotAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -51,18 +51,20 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         foreach (var minutes in new[] { 1, 2, 4 })
         {
             var started = DateTimeOffset.UtcNow;
-            await this.SpamAsync(this.Guild.User1, this.Guild.General);
+            await SpamAsync(Guild.User1, Guild.General);
 
-            var embed = await this.WaitForSpamMuteLogAsync(minutes);
+            var embed = await WaitForSpamMuteLogAsync(minutes);
             Field(embed, "Reason").ShouldBe(SpamReason);
-            var mute = await this.ActiveMuteAsync(this.Guild.User1);
-            (mute.EndTime - started).ShouldBeInRange(TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(10));
+            var mute = await ActiveMuteAsync(Guild.User1);
+            (mute.EndTime - started).ShouldBeInRange(TimeSpan.FromMinutes(minutes),
+                TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(10));
 
-            await this.LiftMuteAsync(this.Guild.User1);
+            await LiftMuteAsync(Guild.User1);
         }
 
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(sin => sin.SinType == SinType.Mute, TestContext.Current.CancellationToken)).ShouldBe(3);
+        (await dbContext.Sins.CountAsync(sin => sin.SinType == SinType.Mute, TestContext.Current.CancellationToken))
+            .ShouldBe(3);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -71,43 +73,44 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AManualMuteEarlierToday_DoublesTheSpamMute()
     {
-        await this.SeedMuteSinAsync(new ModerationActor.Moderator(new ModeratorId(this.Guild.Moderator.Id)), DateTimeOffset.UtcNow.AddHours(-1));
+        await SeedMuteSinAsync(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)),
+            DateTimeOffset.UtcNow.AddHours(-1));
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
-        await this.WaitForSpamMuteLogAsync(2);
+        await WaitForSpamMuteLogAsync(2);
     }
 
     /// <summary>A pardoned spam mute doesn't count toward the escalation.</summary>
     [Fact]
     public async Task APardonedSpamMute_DoesNotDoubleTheNext()
     {
-        var sin = await this.SeedMuteSinAsync(new ModerationActor.System(), DateTimeOffset.UtcNow.AddMinutes(-30));
+        var sin = await SeedMuteSinAsync(new ModerationActor.System(), DateTimeOffset.UtcNow.AddMinutes(-30));
         await using (var seed = database.CreateDbContext())
         {
             seed.Pardons.Add(new Pardon
             {
                 SinId = sin.Id,
-                ModeratorId = new ModeratorId(this.Guild.Admin.Id),
+                ModeratorId = new ModeratorId(Guild.Admin.Id),
                 SetAt = DateTimeOffset.UtcNow.AddMinutes(-20)
             });
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
-        await this.WaitForSpamMuteLogAsync(1);
+        await WaitForSpamMuteLogAsync(1);
     }
 
     /// <summary>A mute older than a day doesn't count, so the next spam mute is back to one minute.</summary>
     [Fact]
     public async Task AMuteOlderThanADay_DoesNotCount()
     {
-        await this.SeedMuteSinAsync(new ModerationActor.System(), DateTimeOffset.UtcNow.AddHours(-25));
+        await SeedMuteSinAsync(new ModerationActor.System(), DateTimeOffset.UtcNow.AddHours(-25));
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
-        await this.WaitForSpamMuteLogAsync(1);
+        await WaitForSpamMuteLogAsync(1);
     }
 
     /// <summary>
@@ -117,16 +120,19 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task SpamWhileStillMuted_IsDeleted_AndTheModLogToldTheMuteLeaks()
     {
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
-        await this.WaitForSpamMuteLogAsync(1);
+        await SpamAsync(Guild.User1, Guild.General);
+        await WaitForSpamMuteLogAsync(1);
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.Announcements);
+        await SpamAsync(Guild.User1, Guild.Announcements);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() is { } description
-                                                     && description.Contains("but the mute role doesn't stop them posting there",
+                                                     && description.Contains(
+                                                         "but the mute role doesn't stop them posting there",
                                                          StringComparison.Ordinal)
-                                                     && description.Contains(this.Guild.Announcements.Mention, StringComparison.Ordinal));
+                                                     && description.Contains(Guild.Announcements.Mention,
+                                                         StringComparison.Ordinal));
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith($"channels/{this.Guild.Announcements.Id}/messages/",
+                                                            && request.Path.StartsWith(
+                                                                $"channels/{Guild.Announcements.Id}/messages/",
                                                                 StringComparison.Ordinal));
 
         await using var dbContext = database.CreateDbContext();
@@ -139,16 +145,16 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task MessagesFullOfMentions_AreSpamOnTheThird()
     {
-        FakeUser[] mentioned = [this.Guild.Owner, this.Guild.Moderator, this.Guild.Admin, this.Guild.Higher, this.Guild.OtherBot, this.Guild.Bot];
+        FakeUser[] mentioned = [Guild.Owner, Guild.Moderator, Guild.Admin, Guild.Higher, Guild.OtherBot, Guild.Bot];
         var mentions = string.Join(' ', mentioned.Select(user => user.Mention));
         var ids = new List<ulong>();
         foreach (var text in new[] { "look at this", "and this one", "seriously everyone" })
         {
-            ids.Add(this._bot.SendMessageMentioning(this.Guild.User1, this.Guild.General, $"{text} {mentions}", mentioned));
+            ids.Add(this._bot.SendMessageMentioning(Guild.User1, Guild.General, $"{text} {mentions}", mentioned));
             await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
 
-        await this.ShouldBeSpamAtAsync(ids, 2);
+        await ShouldBeSpamAtAsync(ids, 2);
     }
 
     /// <summary>Six one-word messages are exactly 60 points, which is not over the threshold. The seventh is.</summary>
@@ -158,11 +164,11 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         var ids = new List<ulong>();
         foreach (var word in new[] { "a", "b", "c", "d", "e", "f", "g" })
         {
-            ids.Add(this._bot.SendMessage(this.Guild.User1, this.Guild.General, word));
+            ids.Add(this._bot.SendMessage(Guild.User1, Guild.General, word));
             await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
 
-        await this.ShouldBeSpamAtAsync(ids, 6);
+        await ShouldBeSpamAtAsync(ids, 6);
     }
 
     /// <summary>A 40-line message is about 39 points, and repeating it at once is spam.</summary>
@@ -170,11 +176,11 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ALongMessageRepeated_IsSpamOnTheSecondCopy()
     {
         var text = string.Join('\n', Enumerable.Range(1, 40).Select(line => $"line {line}"));
-        var first = this._bot.SendMessage(this.Guild.User1, this.Guild.General, text);
+        var first = this._bot.SendMessage(Guild.User1, Guild.General, text);
         await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
-        var second = this._bot.SendMessage(this.Guild.User1, this.Guild.General, text);
+        var second = this._bot.SendMessage(Guild.User1, Guild.General, text);
 
-        await this.ShouldBeSpamAtAsync([first, second], 1);
+        await ShouldBeSpamAtAsync([first, second], 1);
     }
 
     /// <summary>
@@ -186,25 +192,28 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [InlineData("higher")]
     public async Task MembersWithoutManageChannels_AreFiltered(string who)
     {
-        var member = who == "mod" ? this.Guild.Moderator : this.Guild.Higher;
+        var member = who == "mod" ? Guild.Moderator : Guild.Higher;
 
-        await this.SpamAsync(member, this.Guild.General);
+        await SpamAsync(member, Guild.General);
 
-        await this.WaitForSpamMuteLogAsync(1);
-        this.Guild.GetMember(member).RoleIds.ShouldContain(this._muteRoleId);
+        await WaitForSpamMuteLogAsync(1);
+        Guild.GetMember(member).RoleIds.ShouldContain(this._muteRoleId);
         await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken)).UserId.ShouldBe(new UserId(member.Id));
+        (await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken)).UserId
+            .ShouldBe(new UserId(member.Id));
     }
 
     /// <summary>A voice channel's text chat is filtered like any channel.</summary>
     [Fact]
     public async Task SpamInAVoiceChannelsChat_IsFiltered()
     {
-        await this.SpamAsync(this.Guild.User1, this.Guild.Voice);
+        await SpamAsync(Guild.User1, Guild.Voice);
 
-        await this.WaitForSpamMuteLogAsync(1);
+        await WaitForSpamMuteLogAsync(1);
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith($"channels/{this.Guild.Voice.Id}/messages/", StringComparison.Ordinal));
+                                                            && request.Path.StartsWith(
+                                                                $"channels/{Guild.Voice.Id}/messages/",
+                                                                StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -216,20 +225,21 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [InlineData("SPAM-21", "Never", "Always", null, true)]
     [InlineData("SPAM-22", "Never", "Inherit", null, false)]
     [InlineData("SPAM-23", null, "Never", "Always", true)]
-    public async Task Overrides_AreInheritedFromTheNearestSetting(string caseId, string? category, string? channel, string? thread,
+    public async Task Overrides_AreInheritedFromTheNearestSetting(string caseId, string? category, string? channel,
+        string? thread,
         bool filtered)
     {
-        await this.RestartWithGeneralInTheCategoryAsync();
-        await this.OverrideAsync(this.Guild.Category, category);
-        await this.OverrideAsync(this.Guild.General, channel);
-        await this.OverrideAsync(this.Guild.PublicThread, thread);
+        await RestartWithGeneralInTheCategoryAsync();
+        await OverrideAsync(Guild.Category, category);
+        await OverrideAsync(Guild.General, channel);
+        await OverrideAsync(Guild.PublicThread, thread);
 
-        await this.SpamAsync(this.Guild.User1, thread is null ? this.Guild.General : this.Guild.PublicThread);
+        await SpamAsync(Guild.User1, thread is null ? Guild.General : Guild.PublicThread);
 
         if (filtered)
-            await this.WaitForSpamMuteLogAsync(1);
+            await WaitForSpamMuteLogAsync(1);
         else
-            await this.ShouldNotBeFilteredAsync();
+            await ShouldNotBeFilteredAsync();
         this._bot.Logs.Errors.ShouldBeEmpty(caseId);
     }
 
@@ -240,20 +250,21 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task SpamFromAMemberWithClosedDms_IsStillMuted_AndTheModLogTold()
     {
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.User1.Id + 1_000}/messages",
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.User1.Id + 1_000}/messages",
             _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
-        var embed = await this.WaitForSpamMuteLogAsync(1);
+        var embed = await WaitForSpamMuteLogAsync(1);
         Field(embed, "Notified").ShouldBe("No: their DMs are closed");
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this._muteRoleId);
-        await this.ActiveMuteAsync(this.Guild.User1);
+        Guild.GetMember(Guild.User1).RoleIds.ShouldContain(this._muteRoleId);
+        await ActiveMuteAsync(Guild.User1);
     }
 
     /// <summary>
     ///     When the bot can't give the mute role (no Manage Roles, the role above the bot, or the role deleted while
-    ///     Moderation was off, so the setting still names it), nothing is recorded and the mod log is told why. The role is granted before the sin and the mute are saved, so the
+    ///     Moderation was off, so the setting still names it), nothing is recorded and the mod log is told why. The role is
+    ///     granted before the sin and the mute are saved, so the
     ///     expiry task never "unmutes" a member who was never muted.
     /// </summary>
     [Theory]
@@ -263,10 +274,12 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task WhenTheMuteRoleCannotBeGiven_NothingIsRecorded(string situation)
     {
         if (situation.StartsWith("SPAM-27", StringComparison.Ordinal))
-            await this.RestartAsync(guild => guild.BotPermissions = FakeGuild.ManageMessagesPermission | FakeGuild.ViewChannelPermission
-                                                                    | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+            await RestartAsync(guild => guild.BotPermissions = FakeGuild.ManageMessagesPermission |
+                                                               FakeGuild.ViewChannelPermission
+                                                               | FakeGuild.SendMessagesPermission |
+                                                               FakeGuild.EmbedLinksPermission);
         else if (situation.StartsWith("SPAM-28", StringComparison.Ordinal))
-            await this.UseMuteRoleAsync(this._bot.Rest.CreateRole("Muted above", position: FakeGuild.RoleAboveTheBot));
+            await UseMuteRoleAsync(this._bot.Rest.CreateRole("Muted above", position: FakeGuild.RoleAboveTheBot));
         else
         {
             await this._bot.SetModuleAsync(Module.Moderation, false);
@@ -275,13 +288,14 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
             await this._bot.SetModuleAsync(Module.Moderation, true);
         }
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
         var notice = await this._bot.WaitForModLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>() is { } description && description.Contains("nobody was muted", StringComparison.Ordinal));
+            e["description"]?.GetValue<string>() is { } description &&
+            description.Contains("nobody was muted", StringComparison.Ordinal));
         notice["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem", situation);
         await this._bot.SettleAsync();
-        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse(situation);
         await using var settingsContext = database.CreateSettingsDbContext();
@@ -297,14 +311,14 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database, secondGuild: true);
-        await this.ConfigureSpamFilterAsync(this.Guild);
+        await ConfigureSpamFilterAsync(Guild);
         var second = this._bot.SecondGuild!;
-        await this.ConfigureSpamFilterAsync(second);
+        await ConfigureSpamFilterAsync(second);
 
-        await this.SendDifferentMessagesAsync(this.Guild.General, "one", "two", "three", "four", "five");
-        await this.SendDifferentMessagesAsync(second.General, "six", "seven", "eight", "nine", "ten");
+        await SendDifferentMessagesAsync(Guild.General, "one", "two", "three", "four", "five");
+        await SendDifferentMessagesAsync(second.General, "six", "seven", "eight", "nine", "ten");
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>
@@ -314,13 +328,13 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Points_AreForgottenOnRestart()
     {
-        await this.SendDifferentMessagesAsync(this.Guild.General, "one", "two", "three", "four", "five");
+        await SendDifferentMessagesAsync(Guild.General, "one", "two", "three", "four", "five");
         await this._bot.SettleAsync();
 
-        await this.RestartAsync();
-        await this.SendDifferentMessagesAsync(this.Guild.General, "six", "seven", "eight", "nine", "ten");
+        await RestartAsync();
+        await SendDifferentMessagesAsync(Guild.General, "six", "seven", "eight", "nine", "ten");
 
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     /// <summary>
@@ -332,32 +346,34 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        await SpamAsync(Guild.User1, Guild.General);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"Deleted spam from {this.Guild.User1.Mention} in {this.Guild.General.Mention}. Nobody was muted: the "
-            + "Moderation module is off.");
+                                                     ==
+                                                     $"Deleted spam from {Guild.User1.Mention} in {Guild.General.Mention}. Nobody was muted: the "
+                                                     + "Moderation module is off.");
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith($"channels/{this.Guild.General.Id}/messages/",
+                                                            && request.Path.StartsWith(
+                                                                $"channels/{Guild.General.Id}/messages/",
                                                                 StringComparison.Ordinal));
-        await this.ShouldNotBeFilteredAsync();
+        await ShouldNotBeFilteredAsync();
     }
 
     private async Task StartBotAsync(Action<FakeGuild>? configureGuild = null)
     {
         this._bot = await GrimoireTestBot.StartAsync(database, configureGuild);
-        await this.ConfigureSpamFilterAsync(this.Guild);
+        await ConfigureSpamFilterAsync(Guild);
     }
 
     /// <summary>A restart keeps the database. The new fake guild hands out the same id for the recreated mute role.</summary>
     private async Task RestartAsync(Action<FakeGuild>? configureGuild = null)
     {
         await this._bot.DisposeAsync();
-        await this.StartBotAsync(configureGuild);
+        await StartBotAsync(configureGuild);
     }
 
     private Task RestartWithGeneralInTheCategoryAsync()
-        => this.RestartAsync(guild => guild.SetParent(guild.General, guild.Category));
+        => RestartAsync(guild => guild.SetParent(guild.General, guild.Category));
 
     /// <summary>Moderation on with the mod log, AntiSpam on, and a Muted role the bot can give.</summary>
     private async Task ConfigureSpamFilterAsync(FakeGuild guild)
@@ -365,19 +381,21 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.ConfigureModerationAsync(guild);
         await this._bot.SetModuleAsync(Module.AntiSpam, true, guild);
         var roleId = guild.AddRole("Muted");
-        this._bot.Gateway.Dispatch("GUILD_ROLE_CREATE", new JsonObject
-        {
-            ["guild_id"] = FakeUser.Snowflake(guild.Id), ["role"] = guild.RoleJsonOf(roleId)!.DeepClone()
-        });
-        (await this.Settings.SetMuteRole(new GuildId(guild.Id), new ModeratorId(guild.Owner.Id), new RoleId(roleId))).ShouldBeSetOrUnchanged();
-        if (guild == this.Guild)
+        this._bot.Gateway.Dispatch("GUILD_ROLE_CREATE",
+            new JsonObject
+            {
+                ["guild_id"] = FakeUser.Snowflake(guild.Id), ["role"] = guild.RoleJsonOf(roleId)!.DeepClone()
+            });
+        (await Settings.SetMuteRole(new GuildId(guild.Id), new ModeratorId(guild.Owner.Id), new RoleId(roleId)))
+            .ShouldBeSetOrUnchanged();
+        if (guild == Guild)
             this._muteRoleId = roleId;
         await this._bot.SettleAsync();
     }
 
     private async Task UseMuteRoleAsync(ulong roleId)
     {
-        (await this.Settings.SetMuteRole(this.GuildId, this.OwnerId, new RoleId(roleId))).ShouldBeSaved();
+        (await Settings.SetMuteRole(GuildId, OwnerId, new RoleId(roleId))).ShouldBeSaved();
         await this._bot.SettleAsync();
     }
 
@@ -391,7 +409,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
             "Never" => SpamFilterOverrideOption.NeverFilter,
             _ => Option<SpamFilterOverrideOption>.None
         };
-        (await this.Settings.SetSpamFilterOverrideAsync(new ChannelId(channel.Id), this.GuildId, this.OwnerId, setting,
+        (await Settings.SetSpamFilterOverrideAsync(new ChannelId(channel.Id), GuildId, OwnerId, setting,
             TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
     }
 
@@ -412,7 +430,7 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         foreach (var text in texts)
         {
-            this._bot.SendMessage(this.Guild.User1, channel, text);
+            this._bot.SendMessage(Guild.User1, channel, text);
             await Task.Delay(_betweenMessages, TestContext.Current.CancellationToken);
         }
     }
@@ -420,11 +438,13 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
     /// <summary>Exactly the message at <paramref name="spamIndex" /> tripped the filter: it alone is deleted, with one sin.</summary>
     private async Task ShouldBeSpamAtAsync(IReadOnlyList<ulong> ids, int spamIndex)
     {
-        await this.WaitForSpamMuteLogAsync(1);
+        await WaitForSpamMuteLogAsync(1);
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path == $"channels/{this.Guild.General.Id}/messages/{ids[spamIndex]}");
+                                                            && request.Path ==
+                                                            $"channels/{Guild.General.Id}/messages/{ids[spamIndex]}");
         await this._bot.SettleAsync();
-        this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Delete && request.Path.Contains("/messages/", StringComparison.Ordinal))
+        this._bot.Rest.Requests.Where(request =>
+                request.Method == HttpMethod.Delete && request.Path.Contains("/messages/", StringComparison.Ordinal))
             .ShouldHaveSingleItem();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
@@ -432,28 +452,31 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private Task<JsonNode> WaitForSpamMuteLogAsync(int minutes)
         => this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute"
-                                                  && Field(e, "Length") == (minutes == 1 ? "1 Minute" : $"{minutes} Minutes"));
+                                                  && Field(e, "Length") ==
+                                                  (minutes == 1 ? "1 Minute" : $"{minutes} Minutes"));
 
     private static string? Field(JsonNode embed, string name)
-        => embed["fields"]?.AsArray().FirstOrDefault(field => field?["name"]?.GetValue<string>() == name)?["value"]?.GetValue<string>();
+        => embed["fields"]?.AsArray().FirstOrDefault(field => field?["name"]?.GetValue<string>() == name)?["value"]
+            ?.GetValue<string>();
 
     private async Task<Mute> ActiveMuteAsync(FakeUser user)
         => await GrimoireTestBot.EventuallyAsync(
-            async () => (await this._bot.MuteInForceAsync(this.GuildId, new UserId(user.Id))).Match(mute => mute, () => null!),
+            async () =>
+                (await this._bot.MuteInForceAsync(GuildId, new UserId(user.Id))).Match(mute => mute, () => null!),
             mute => mute is not null) ?? throw new ShouldAssertException($"{user.Username} has no active mute");
 
     /// <summary>Ends the mute as the expiry task would: the mute is recorded as removed and the role comes off.</summary>
     private async Task LiftMuteAsync(FakeUser user)
     {
-        await this.ActiveMuteAsync(user);
-        await this._bot.EndMuteAsync(this.GuildId, new UserId(user.Id), new ModeratorId(this.Guild.Bot.Id));
-        this._bot.SetRolesByHand(user, [.. this.Guild.GetMember(user).RoleIds.Where(role => role != this._muteRoleId)]);
+        await ActiveMuteAsync(user);
+        await this._bot.EndMuteAsync(GuildId, new UserId(user.Id), new ModeratorId(Guild.Bot.Id));
+        this._bot.SetRolesByHand(user, [.. Guild.GetMember(user).RoleIds.Where(role => role != this._muteRoleId)]);
         await this._bot.SettleAsync();
     }
 
     private async Task<Sin> SeedMuteSinAsync(ModerationActor actor, DateTimeOffset at)
     {
-        var sin = SinRows.Mute(actor, new UserId(this.Guild.User1.Id), this.GuildId, at);
+        var sin = SinRows.Mute(actor, new UserId(Guild.User1.Id), GuildId, at);
         await using var dbContext = database.CreateDbContext();
         dbContext.Sins.Add(sin);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -465,7 +488,8 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SettleAsync();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal));
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 }

@@ -30,8 +30,8 @@ public sealed partial class SettingsModule
     /// </summary>
     public async Task<bool> IsLogChannelSet(GuildLogType guildLogType, GuildId guildId,
         CancellationToken cancellationToken = default)
-        => (await GetLogChannelSetting(guildLogType, guildId, cancellationToken)
-            .OrNullDuringMigration()) is not null;
+        => await GetLogChannelSetting(guildLogType, guildId, cancellationToken)
+            .OrNullDuringMigration() is not null;
 
     /// <summary>Saves a log's channel. A null channel turns the log off.</summary>
     public Task<Fin<Write<Option<ChannelId>>>> SetLogChannelSetting(

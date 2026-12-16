@@ -26,13 +26,12 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     private static readonly ModeratorId _moderator = new(999UL);
 
     /// <summary>A tenth of a microsecond past a whole one, which NewSin drops before Postgres would.</summary>
-    private static readonly DateTimeOffset _at = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
+    private static readonly DateTimeOffset _at =
+        new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
 
     private DatabaseTestEnv _env = null!;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    private static ModerationReason Reason(string text) => ModerationReason.Create(text).ShouldSucceed();
 
     public ValueTask InitializeAsync()
     {
@@ -46,6 +45,8 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await factory.ResetDatabase();
     }
 
+    private static ModerationReason Reason(string text) => ModerationReason.Create(text).ShouldSucceed();
+
     private Task<Fin<SinId>> Insert(NewSin sin) =>
         this._env.Run(Db<DatabaseRuntime>.WriteReturning<SinId>(SinSql.Insert(sin)), Token);
 
@@ -54,12 +55,13 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         var sin = NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason("be nice"));
 
-        var id = await this.Insert(sin).ShouldSucceed();
+        var id = await Insert(sin).ShouldSucceed();
 
         await using var dbContext = factory.CreateDbContext();
         var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
         (stored.Id, stored.SinType, stored.UserId, stored.GuildId, stored.Actor, stored.SinOn)
-            .ShouldBe((id, SinType.Warn, _user, _guild, (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At));
+            .ShouldBe((id, SinType.Warn, _user, _guild, (ModerationActor)new ModerationActor.Moderator(_moderator),
+                sin.At));
         var reason = stored.ReasonHistory.ShouldHaveSingleItem();
         (reason.Reason.Value, reason.Actor, reason.SetAt)
             .ShouldBe(("be nice", (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At));
@@ -68,7 +70,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ASinWithNoReason_HasNoReasonRow()
     {
-        await this.Insert(NewSin.Kick(new ModerationActor.Moderator(_moderator), _user, _guild, _at, None)).ShouldSucceed();
+        await Insert(NewSin.Kick(new ModerationActor.Moderator(_moderator), _user, _guild, _at, None)).ShouldSucceed();
 
         await using var dbContext = factory.CreateDbContext();
         (await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token)).ReasonHistory.ShouldBeEmpty();
@@ -77,7 +79,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task TheSystem_IsStoredAsNoModerator_InBothTables()
     {
-        await this.Insert(NewSin.Mute(new ModerationActor.System(), _user, _guild, _at, Reason("spamming"))).ShouldSucceed();
+        await Insert(NewSin.Mute(new ModerationActor.System(), _user, _guild, _at, Reason("spamming"))).ShouldSucceed();
 
         await using var dbContext = factory.CreateDbContext();
         var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
@@ -90,7 +92,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task TheType_IsStoredAsItsNumber()
     {
-        await this.Insert(NewSin.Ban(new ModerationActor.System(), _user, _guild, _at, None)).ShouldSucceed();
+        await Insert(NewSin.Ban(new ModerationActor.System(), _user, _guild, _at, None)).ShouldSucceed();
 
         await using var dbContext = factory.CreateDbContext();
         (await dbContext.Database.SqlQueryRaw<int>("""SELECT "SinType" AS "Value" FROM "Sins" """).SingleAsync(Token))
@@ -100,9 +102,9 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task TwoInserts_GetDistinctIncreasingIds()
     {
-        var first = await this.Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at,
+        var first = await Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at,
             Reason("one"))).ShouldSucceed();
-        var second = await this.Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at,
+        var second = await Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at,
             Reason("two"))).ShouldSucceed();
 
         second.Value.ShouldBeGreaterThan(first.Value);
@@ -113,7 +115,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         const string text = "@everyone **hi** `code`";
 
-        await this.Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason(text)))
+        await Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason(text)))
             .ShouldSucceed();
 
         await using var dbContext = factory.CreateDbContext();
@@ -138,54 +140,55 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         this._env.Run(Db<DatabaseRuntime>.QueryOptional<SinSql.LatestBanRow>(SinSql.LatestBan(guild, user))
             .Map(row => row.Map(found => found.ToLatestBan())), Token);
 
-    private Task<Fin<SinId>> Ban(ModerationActor actor, DateTimeOffset at, UserId? user = null, GuildId? guild = null) =>
-        this.Insert(NewSin.Ban(actor, user ?? _user, guild ?? _guild, at, None));
+    private Task<Fin<SinId>> Ban(ModerationActor actor, DateTimeOffset at, UserId? user = null,
+        GuildId? guild = null) =>
+        Insert(NewSin.Ban(actor, user ?? _user, guild ?? _guild, at, None));
 
     /// <summary>The newer ban, not a later warn, read on the read-only connection.</summary>
     [Fact]
     public async Task LatestBan_IsTheNewerBan_WithWhoBanned()
     {
-        await this.Ban(new ModerationActor.System(), _at.AddDays(-2)).ShouldSucceed();
-        var newer = await this.Ban(new ModerationActor.Moderator(_moderator), _at.AddDays(-1)).ShouldSucceed();
-        await this.Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason("later")))
+        await Ban(new ModerationActor.System(), _at.AddDays(-2)).ShouldSucceed();
+        var newer = await Ban(new ModerationActor.Moderator(_moderator), _at.AddDays(-1)).ShouldSucceed();
+        await Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason("later")))
             .ShouldSucceed();
 
-        (await this.LatestBan(_guild, _user)).ShouldSucceed().ShouldBe(
+        (await LatestBan(_guild, _user)).ShouldSucceed().ShouldBe(
             Some(new LatestBan(newer, new ModerationActor.Moderator(_moderator))));
     }
 
     [Fact]
     public async Task LatestBan_ByTheSystem_IsTheSystem()
     {
-        await this.Ban(new ModerationActor.System(), _at).ShouldSucceed();
+        await Ban(new ModerationActor.System(), _at).ShouldSucceed();
 
-        (await this.LatestBan(_guild, _user)).ShouldSucceed().ShouldBeSome().BannedBy
+        (await LatestBan(_guild, _user)).ShouldSucceed().ShouldBeSome().BannedBy
             .ShouldBeOfType<ModerationActor.System>();
     }
 
     [Fact]
     public async Task LatestBan_IgnoresOtherGuildsAndUsers()
     {
-        await this.Ban(new ModerationActor.System(), _at, user: new UserId(101)).ShouldSucceed();
-        await this.Ban(new ModerationActor.System(), _at, guild: new GuildId(2)).ShouldSucceed();
+        await Ban(new ModerationActor.System(), _at, new UserId(101)).ShouldSucceed();
+        await Ban(new ModerationActor.System(), _at, guild: new GuildId(2)).ShouldSucceed();
 
-        (await this.LatestBan(_guild, _user)).ShouldSucceed().IsNone.ShouldBeTrue();
+        (await LatestBan(_guild, _user)).ShouldSucceed().IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task LatestBan_OfTwoAtOnce_IsTheHigherId()
     {
-        await this.Ban(new ModerationActor.System(), _at).ShouldSucceed();
-        var second = await this.Ban(new ModerationActor.System(), _at).ShouldSucceed();
+        await Ban(new ModerationActor.System(), _at).ShouldSucceed();
+        var second = await Ban(new ModerationActor.System(), _at).ShouldSucceed();
 
-        (await this.LatestBan(_guild, _user)).ShouldSucceed().ShouldBeSome().Sin.ShouldBe(second);
+        (await LatestBan(_guild, _user)).ShouldSucceed().ShouldBeSome().Sin.ShouldBe(second);
     }
 
     /// <summary>A kick inserted here reads back through EF as a kick.</summary>
     [Fact]
     public async Task AKick_ReadsBackThroughEf_AsAKick()
     {
-        await this.Insert(NewSin.Kick(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason("rude")))
+        await Insert(NewSin.Kick(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason("rude")))
             .ShouldSucceed();
 
         await using var dbContext = factory.CreateDbContext();

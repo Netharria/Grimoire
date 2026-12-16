@@ -43,7 +43,8 @@ internal sealed class UserIdConverter()
     : ValueConverter<UserId, long>(id => unchecked((long)id.Value), value => new UserId(unchecked((ulong)value)));
 
 internal sealed class ModeratorIdConverter()
-    : ValueConverter<ModeratorId, long>(id => unchecked((long)id.Value), value => new ModeratorId(unchecked((ulong)value)));
+    : ValueConverter<ModeratorId, long>(id => unchecked((long)id.Value),
+        value => new ModeratorId(unchecked((ulong)value)));
 
 internal sealed class GuildIdConverter()
     : ValueConverter<GuildId, long>(id => unchecked((long)id.Value), value => new GuildId(unchecked((ulong)value)));
@@ -57,6 +58,8 @@ internal sealed class RoleIdConverter()
 internal sealed class SinIdConverter() : ValueConverter<SinId, long>(id => id.Value, value => new SinId(value));
 
 internal sealed class AttachmentIdConverter()
-    : ValueConverter<AttachmentId, long>(id => unchecked((long)id.Value), value => new AttachmentId(unchecked((ulong)value)));
+    : ValueConverter<AttachmentId, long>(id => unchecked((long)id.Value),
+        value => new AttachmentId(unchecked((ulong)value)));
 
-internal sealed class SnowflakeConverter() : ValueConverter<ulong, long>(id => unchecked((long)id), value => unchecked((ulong)value));
+internal sealed class SnowflakeConverter()
+    : ValueConverter<ulong, long>(id => unchecked((long)id), value => unchecked((ulong)value));

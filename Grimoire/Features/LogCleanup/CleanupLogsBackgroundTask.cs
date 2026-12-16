@@ -49,11 +49,7 @@ internal sealed class CleanupLogsBackgroundTask(
                 }
                 catch (UnauthorizedException) { }
 
-                return new
-                {
-                    DiscordChannel = discordChannel,
-                    DatabaseChannel = channel
-                };
+                return new { DiscordChannel = discordChannel, DatabaseChannel = channel };
             })
             .SelectMany(channelInfo =>
                 channelInfo.DatabaseChannel.MessageIds

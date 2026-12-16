@@ -51,8 +51,8 @@ public sealed class PluralKitCallException : Exception
         int? status = null)
         : base(message, inner)
     {
-        this.Problem = problem;
-        this.Status = status;
+        Problem = problem;
+        Status = status;
     }
 
     public PluralKitProblem Problem { get; }
@@ -61,7 +61,7 @@ public sealed class PluralKitCallException : Exception
     public int? Status { get; }
 
     /// <summary>Worth asking again: an outage or a rate limit.</summary>
-    public bool IsTransient => this.Problem is PluralKitProblem.Outage or PluralKitProblem.RateLimited;
+    public bool IsTransient => Problem is PluralKitProblem.Outage or PluralKitProblem.RateLimited;
 }
 
 /// <summary>
@@ -87,10 +87,11 @@ internal static class PluralKitErrors
             (HttpStatusCode.NotFound, _) => Fail(PluralKitProblem.Refused,
                 "answered 404 without code 20006; check pluralkitApiEndpoint", status),
             (HttpStatusCode.TooManyRequests, _) => Fail(PluralKitProblem.RateLimited,
-                $"answered 429 (retry after {error.RetryAfterMs.Match(ms => $"{ms} ms", () => "an unknown time")})", status),
+                $"answered 429 (retry after {error.RetryAfterMs.Match(ms => $"{ms} ms", () => "an unknown time")})",
+                status),
             (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest, _) =>
                 Fail(PluralKitProblem.Refused, $"refused the lookup: {Describe(status, error)}", status),
-            ( >= HttpStatusCode.InternalServerError, _) =>
+            (>= HttpStatusCode.InternalServerError, _) =>
                 Fail(PluralKitProblem.Outage, $"failed: {Describe(status, error)}", status),
             _ => Fail(PluralKitProblem.Unexpected, $"answered {Describe(status, error)}", status)
         };
@@ -107,7 +108,7 @@ internal static class PluralKitErrors
             {
                 OperationCanceledException or TimeoutException or HttpRequestException or IOException
                     or SocketException => Failure(PluralKitProblem.Outage,
-                        $"failed: no response (timeout or connection)", exception),
+                        "failed: no response (timeout or connection)", exception),
                 _ => Failure(PluralKitProblem.Unexpected, $"failed: {exception.GetType().Name}", exception)
             };
 

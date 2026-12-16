@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation;
+using Grimoire.Features.Moderation.PublishSins;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation.Sins;
@@ -55,8 +56,8 @@ public sealed class SinSqlTests
                 (SinSql.Pardon(guild, sin, new ModeratorId(3), reason, _at), false),
                 (SinSql.AddReason(guild, sin, new ModerationActor.System(), reason, _at), false),
                 (SinSql.Forget(guild, sin), false),
-                (Grimoire.Features.Moderation.PublishSins.PublishSql.Stored(sin, PublishType.Ban), true),
-                (Grimoire.Features.Moderation.PublishSins.PublishSql.Remember(sin, PublishType.Ban, new MessageId(4)),
+                (PublishSql.Stored(sin, PublishType.Ban), true),
+                (PublishSql.Remember(sin, PublishType.Ban, new MessageId(4)),
                     false))
             .Iter(pair => pair.Item1.IsRead.ShouldBe(pair.Item2, pair.Item1.Name));
     }
@@ -65,13 +66,14 @@ public sealed class SinSqlTests
     public void ForUser_SendsNoTypeAsNull_AndATypeAsItsNumber()
     {
         Value(SinSql.ForUser(new GuildId(2), new UserId(1), None).Parameters!, "Type").ShouldBeNull();
-        Value(SinSql.ForUser(new GuildId(2), new UserId(1), SinType.Ban).Parameters!, "Type").ShouldBe((int)SinType.Ban);
+        Value(SinSql.ForUser(new GuildId(2), new UserId(1), SinType.Ban).Parameters!, "Type")
+            .ShouldBe((int)SinType.Ban);
     }
 
     [Fact]
     public void Publish_SendsTheTypeAsItsNumber()
     {
-        Value(Grimoire.Features.Moderation.PublishSins.PublishSql.Stored(new SinId(7), PublishType.Kick).Parameters!,
+        Value(PublishSql.Stored(new SinId(7), PublishType.Kick).Parameters!,
             "Type").ShouldBe((int)PublishType.Kick);
     }
 

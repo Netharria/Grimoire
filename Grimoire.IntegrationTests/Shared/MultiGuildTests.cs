@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,7 +18,6 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild A => this._bot.Guild;
@@ -30,7 +30,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         await database.ResetDatabase();
         this._bot = await GrimoireTestBot.StartAsync(database, secondGuild: true);
         await this._bot.ConfigureModerationAsync();
-        await this._bot.ConfigureModerationAsync(this.B);
+        await this._bot.ConfigureModerationAsync(B);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -41,11 +41,11 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         var guilds = await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await using var dbContext = database.CreateDbContext();
-            return await dbContext.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(this.A.User1.Id))
+            return await dbContext.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(A.User1.Id))
                 .Select(row => row.GuildId).ToListAsync(Token);
         }, rows => rows.Count >= 2);
 
-        guilds.ShouldBe([new GuildId(this.A.Id), new GuildId(this.B.Id)], ignoreOrder: true);
+        guilds.ShouldBe([new GuildId(A.Id), new GuildId(B.Id)], true);
     }
 
     /// <summary>A module turned on in A stays off in B.</summary>
@@ -54,23 +54,26 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
 
-        (await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "level", this.B.User1)).Description
+        (await this._bot.RunSlashCommandAndWaitAsync(B.General, "level", B.User1)).Description
             .ShouldBe("This module is disabled in this server.");
-        (await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "level", this.A.User1)).Embed!["title"].ShouldNotBeNull();
+        (await this._bot.RunSlashCommandAndWaitAsync(A.General, "level", A.User1)).Embed!["title"].ShouldNotBeNull();
     }
 
     /// <summary>Banning in B bans only in B, records the sin in B, and logs to B's mod log.</summary>
     [Fact]
     public async Task ABanInB_OnlyAffectsB()
     {
-        await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "ban", this.B.Moderator,
-            SlashOption.User("user", this.B.User1), SlashOption.String("reason", "spam"));
+        await this._bot.RunSlashCommandAndWaitAsync(B.General, "ban", B.Moderator,
+            SlashOption.User("user", B.User1), SlashOption.String("reason", "spam"));
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put && request.Path == $"guilds/{this.B.Id}/bans/{this.B.User1.Id}");
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path.StartsWith($"guilds/{this.A.Id}/bans", StringComparison.Ordinal));
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Put && request.Path == $"guilds/{B.Id}/bans/{B.User1.Id}");
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path.StartsWith($"guilds/{A.Id}/bans", StringComparison.Ordinal));
         await using (var dbContext = database.CreateDbContext())
-            (await dbContext.Sins.Select(sin => sin.GuildId).ToListAsync(Token)).ShouldBe([new GuildId(this.B.Id)]);
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post && request.Path == $"channels/{this.B.ModLog.Id}/messages");
+            (await dbContext.Sins.Select(sin => sin.GuildId).ToListAsync(Token)).ShouldBe([new GuildId(B.Id)]);
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{B.ModLog.Id}/messages");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse("A's mod log stays quiet");
     }
 
@@ -78,32 +81,34 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AMuteInB_OnlyAffectsB()
     {
-        (await this.Settings.SetMuteRole(new GuildId(this.B.Id), new ModeratorId(this.B.Owner.Id), new RoleId(this.B.KickerRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+        (await Settings.SetMuteRole(new GuildId(B.Id), new ModeratorId(B.Owner.Id), new RoleId(B.KickerRoleId),
+            TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "mute", this.B.Moderator, SlashOption.User("user", this.B.User1),
+        await this._bot.RunSlashCommandAndWaitAsync(B.General, "mute", B.Moderator, SlashOption.User("user", B.User1),
             SlashOption.String("duration", "1h"));
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                           && request.Path == $"guilds/{this.B.Id}/members/{this.B.User1.Id}/roles/{this.B.KickerRoleId}");
-        this.B.GetMember(this.B.User1).RoleIds.ShouldContain(this.B.KickerRoleId);
-        this.A.GetMember(this.A.User1).RoleIds.ShouldBeEmpty();
-        (await this._bot.MuteInForceAsync(new GuildId(this.B.Id), new UserId(this.B.User1.Id))).IsSome.ShouldBeTrue();
-        (await this._bot.MuteInForceAsync(new GuildId(this.A.Id), new UserId(this.A.User1.Id))).IsNone.ShouldBeTrue();
+                                                            && request.Path ==
+                                                            $"guilds/{B.Id}/members/{B.User1.Id}/roles/{B.KickerRoleId}");
+        B.GetMember(B.User1).RoleIds.ShouldContain(B.KickerRoleId);
+        A.GetMember(A.User1).RoleIds.ShouldBeEmpty();
+        (await this._bot.MuteInForceAsync(new GuildId(B.Id), new UserId(B.User1.Id))).IsSome.ShouldBeTrue();
+        (await this._bot.MuteInForceAsync(new GuildId(A.Id), new UserId(A.User1.Id))).IsNone.ShouldBeTrue();
     }
 
     /// <summary>Sins from A don't show in B's sin log.</summary>
     [Fact]
     public async Task SinsFromA_DoNotShowInB()
     {
-        await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "warn", this.A.Moderator,
-            SlashOption.User("user", this.A.User1), SlashOption.String("reason", "rude in A"));
+        await this._bot.RunSlashCommandAndWaitAsync(A.General, "warn", A.Moderator,
+            SlashOption.User("user", A.User1), SlashOption.String("reason", "rude in A"));
 
-        var inB = await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "sin_log", this.B.Moderator,
-            SlashOption.Enum("type", Features.Moderation.Sins.SinQueryType.All), SlashOption.User("user", this.B.User1));
+        var inB = await this._bot.RunSlashCommandAndWaitAsync(B.General, "sin_log", B.Moderator,
+            SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", B.User1));
 
         (inB.Description ?? string.Empty).ShouldNotContain("rude in A");
-        var inA = await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "sin_log", this.A.Moderator,
-            SlashOption.Enum("type", Features.Moderation.Sins.SinQueryType.All), SlashOption.User("user", this.A.User1));
+        var inA = await this._bot.RunSlashCommandAndWaitAsync(A.General, "sin_log", A.Moderator,
+            SlashOption.Enum("type", SinQueryType.All), SlashOption.User("user", A.User1));
         inA.Description.ShouldNotBeNull().ShouldContain("rude in A");
     }
 
@@ -112,17 +117,18 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task XpFromA_DoesNotCountInB()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        await this._bot.SetModuleAsync(Module.Leveling, true, this.B);
-        this._bot.SendMessage(this.A.User1, this.A.General, "hello");
+        await this._bot.SetModuleAsync(Module.Leveling, true, B);
+        this._bot.SendMessage(A.User1, A.General, "hello");
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await using var dbContext = database.CreateDbContext();
             return await dbContext.XpHistory.CountAsync(Token);
         }, count => count == 1)).ShouldBe(1);
 
-        var inB = (await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "level", this.B.User1)).Embed!;
+        var inB = (await this._bot.RunSlashCommandAndWaitAsync(B.General, "level", B.User1)).Embed!;
 
-        inB["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "XP")!["value"]!.GetValue<string>().ShouldBe("0");
+        inB["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "XP")!["value"]!
+            .GetValue<string>().ShouldBe("0");
     }
 
     /// <summary>A custom command learned in A can't be triggered in B, and B can have its own of the same name.</summary>
@@ -130,21 +136,23 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task CustomCommands_AreSeparate()
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.SetModuleAsync(Module.Commands, true, this.B);
-        await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "commands", this.A.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"), SlashOption.String("content", "from A")));
+        await this._bot.SetModuleAsync(Module.Commands, true, B);
+        await this._bot.RunSlashCommandAndWaitAsync(A.General, "commands", A.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
+                SlashOption.String("content", "from A")));
 
-        this._bot.SendMessage(this.B.User1, this.B.General, "!hello");
+        this._bot.SendMessage(B.User1, B.General, "!hello");
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-            && request.Path == $"channels/{this.B.General.Id}/messages"))
+                                                           && request.Path == $"channels/{B.General.Id}/messages"))
             .ShouldBeFalse();
 
-        await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "commands", this.B.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"), SlashOption.String("content", "from B")));
-        this._bot.SendMessage(this.B.User1, this.B.General, "!hello");
+        await this._bot.RunSlashCommandAndWaitAsync(B.General, "commands", B.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
+                SlashOption.String("content", "from B")));
+        this._bot.SendMessage(B.User1, B.General, "!hello");
 
         (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                            && request.Path == $"channels/{this.B.General.Id}/messages"))
+                                                             && request.Path == $"channels/{B.General.Id}/messages"))
             .Json!["content"]!.GetValue<string>().ShouldBe("from B");
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
@@ -157,9 +165,10 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AMuteInB_DoesNotUseAsMuteRole()
     {
-        (await this.Settings.SetMuteRole(new GuildId(this.A.Id), new ModeratorId(this.A.Owner.Id), new RoleId(this.A.KickerRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+        (await Settings.SetMuteRole(new GuildId(A.Id), new ModeratorId(A.Owner.Id), new RoleId(A.KickerRoleId),
+            TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        (await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "mute", this.B.Moderator, SlashOption.User("user", this.B.User1),
+        (await this._bot.RunSlashCommandAndWaitAsync(B.General, "mute", B.Moderator, SlashOption.User("user", B.User1),
                 SlashOption.String("duration", "1h")))
             .Description.ShouldBe("The mute role is not configured. Please configure it before using this command.");
     }
@@ -168,9 +177,11 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task MutesViewInB_ShowsBsOwnSetting()
     {
-        (await this.Settings.SetMuteRole(new GuildId(this.A.Id), new ModeratorId(this.A.Owner.Id), new RoleId(this.A.KickerRoleId), cancellationToken: TestContext.Current.CancellationToken)).ShouldBeSaved();
+        (await Settings.SetMuteRole(new GuildId(A.Id), new ModeratorId(A.Owner.Id), new RoleId(A.KickerRoleId),
+            TestContext.Current.CancellationToken)).ShouldBeSaved();
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(this.B.General, "mutes", this.B.Admin, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(B.General, "mutes", B.Admin,
+            SlashOption.Subcommand("view"));
 
         reply.Embed!["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Mute Role")!["value"]!
             .GetValue<string>().ShouldBe("None");
@@ -180,13 +191,19 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task ALockInA_LeavesBAlone()
     {
-        await this._bot.RunSlashCommandAndWaitAsync(this.A.General, "lock", this.A.Moderator,
+        await this._bot.RunSlashCommandAndWaitAsync(A.General, "lock", A.Moderator,
             SlashOption.String("duration", "1h"));
 
         await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                           && request.Path.StartsWith($"channels/{this.A.General.Id}/permissions/", StringComparison.Ordinal));
-        (await this._bot.SentAfterSettlingAsync(request => request.Path.StartsWith($"channels/{this.B.General.Id}/permissions/", StringComparison.Ordinal))).ShouldBeFalse();
+                                                            && request.Path.StartsWith(
+                                                                $"channels/{A.General.Id}/permissions/",
+                                                                StringComparison.Ordinal));
+        (await this._bot.SentAfterSettlingAsync(request =>
+                request.Path.StartsWith($"channels/{B.General.Id}/permissions/", StringComparison.Ordinal)))
+            .ShouldBeFalse();
         await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.Select(lockRow => lockRow.GuildId).ToListAsync(Token)).ShouldBe([new GuildId(this.A.Id)]);
+        (await settingsContext.ChannelLocks.Select(lockRow => lockRow.GuildId).ToListAsync(Token)).ShouldBe([
+            new GuildId(A.Id)
+        ]);
     }
 }

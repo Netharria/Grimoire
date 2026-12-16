@@ -20,12 +20,12 @@ public readonly record struct XpTimeoutPeriod
 
     public TimeSpan Value { get; }
 
+    internal long TotalSeconds => (long)Value.TotalSeconds;
+
     /// <summary>
     ///     Wraps a stored timeout, in whole seconds, without checking today's limits.
     /// </summary>
     internal static XpTimeoutPeriod FromDatabase(long seconds) => new(TimeSpan.FromSeconds(seconds));
-
-    internal long TotalSeconds => (long)Value.TotalSeconds;
 
     /// <summary>A new timeout in minutes, which must be within today's limits.</summary>
     public static Validation<Error, XpTimeoutPeriod> Create(int minutes)

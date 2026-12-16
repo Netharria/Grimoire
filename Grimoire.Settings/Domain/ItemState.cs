@@ -19,18 +19,6 @@ public abstract record ItemState
     /// <summary>In force: recorded, and either applied (Active) or waiting to be (Pending).</summary>
     public bool InForce => this is Pending or Active;
 
-    public Fin<ItemState> Activate(DateTimeOffset at)
-        => this is Pending ? new Active(at) : Refused("activated");
-
-    public Fin<ItemState> Expire(DateTimeOffset at)
-        => this.InForce ? new Expired(at) : Refused("expired");
-
-    public Fin<ItemState> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => this.InForce ? new Removed(at, by, reason) : Refused("removed");
-
-    private Fin<ItemState> Refused(string transition)
-        => new Invalid($"An item that is {this.Name} can't be {transition}.");
-
     /// <summary>The stored name, as in the <c>State</c> column.</summary>
     public string Name => this switch
     {
@@ -40,6 +28,18 @@ public abstract record ItemState
         Removed => nameof(Removed),
         _ => throw new InvariantViolationException()
     };
+
+    public Fin<ItemState> Activate(DateTimeOffset at)
+        => this is Pending ? new Active(at) : Refused("activated");
+
+    public Fin<ItemState> Expire(DateTimeOffset at)
+        => InForce ? new Expired(at) : Refused("expired");
+
+    public Fin<ItemState> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
+        => InForce ? new Removed(at, by, reason) : Refused("removed");
+
+    private Fin<ItemState> Refused(string transition)
+        => new Invalid($"An item that is {Name} can't be {transition}.");
 
     /// <summary>
     ///     A time as Postgres stores it, truncated to the microsecond, so the value the code holds equals the stored

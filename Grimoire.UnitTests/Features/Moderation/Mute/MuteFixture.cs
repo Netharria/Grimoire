@@ -17,7 +17,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-using Mute = Grimoire.Settings.Domain.Mute;
+using Mute = Settings.Domain.Mute;
 
 /// <summary>The mute tests' guild: ModerationFixture's, with the mute role at 40 and Moderation on.</summary>
 internal static class MuteFixture
@@ -59,7 +59,8 @@ internal static class MuteFixture
 
     public static Mute AMute(ItemState state, DateTimeOffset end, RoleId? role = null, int attempts = 0,
         SinId? sin = null) =>
-        new(Guild, Target, sin ?? SinNumber, role ?? MuteRole, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At, end, state)
+        new(Guild, Target, sin ?? SinNumber, role ?? MuteRole,
+            new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At, end, state)
         {
             Retry = new OutboxRetry(attempts, None, None)
         };

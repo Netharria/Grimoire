@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.ComponentModel;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using DSharpPlus;
 using DSharpPlus.Commands;
 using DSharpPlus.EventArgs;
@@ -29,7 +29,8 @@ internal sealed class BoundaryProbeCommands(CommandRunner runner)
     [Command("probe_public")]
     [Description("Test probe for the command boundary.")]
     public Task PublicAsync(CommandContext ctx, [Parameter("mode")] [Description("The outcome.")] string mode,
-        [Parameter("count")] [Description("A number, for the option tags.")] long count = 1)
+        [Parameter("count")] [Description("A number, for the option tags.")]
+        long count = 1)
         => runner.Run(ctx, _ => Validate(mode), Act);
 
     [Command("probe_private")]
@@ -42,7 +43,8 @@ internal sealed class BoundaryProbeCommands(CommandRunner runner)
     [Description("Test probe for a command that DMs when run as text.")]
     [PrivateReply(DirectMessageOnText = true)]
     public Task DirectMessageAsync(CommandContext ctx,
-        [Parameter("mode")] [Description("The outcome.")] string mode)
+        [Parameter("mode")] [Description("The outcome.")]
+        string mode)
         => runner.Run(ctx, _ => Validate(mode), Act);
 
     private static Validation<Error, string> Validate(string mode) =>
@@ -66,7 +68,8 @@ internal sealed class BoundaryProbeEventHandler(EventRunner runner) : IEventHand
 
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs eventArgs)
         => eventArgs.Message.Content == Trigger
-            ? runner.Run(nameof(BoundaryProbeEventHandler), Optional(eventArgs.Guild).Map(guild => new GuildId(guild.Id)),
+            ? runner.Run(nameof(BoundaryProbeEventHandler),
+                Optional(eventArgs.Guild).Map(guild => new GuildId(guild.Id)),
                 () => Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("probe event bug")))
             : Task.CompletedTask;
 }
@@ -82,7 +85,7 @@ internal sealed class BoundaryProbeWorkerControl
     public Fin<Unit> Attempt()
     {
         Interlocked.Increment(ref this._attempts);
-        return this.Failing ? Fin.Fail<Unit>(new NotFound("probe item gone")) : unit;
+        return Failing ? Fin.Fail<Unit>(new NotFound("probe item gone")) : unit;
     }
 }
 
@@ -91,7 +94,7 @@ internal sealed class BoundaryProbeWorker(GrimoireEnv env, BoundaryProbeWorkerCo
     : EffectBackgroundService(env, TimeSpan.FromHours(1))
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
-        this.Items.Item("probe item", Eff<GrimoireRuntime, Unit>.Lift(control.Attempt));
+        Items.Item("probe item", Eff<GrimoireRuntime, Unit>.Lift(control.Attempt));
 }
 
 /// <summary>Records every alert, in place of the real sender.</summary>

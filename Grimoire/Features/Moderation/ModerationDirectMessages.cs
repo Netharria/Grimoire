@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -59,10 +60,11 @@ public static class ModerationDirectMessages<RT>
             ? Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Bot())
             : member.IsNone
                 ? Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.NotInServer())
-                : Boundary<RT>.Attempt(Discord<RT>.SendDirectMessage(target.Id, new DiscordMessageBuilder().AddEmbed(embed)))
+                : Boundary<RT>
+                    .Attempt(Discord<RT>.SendDirectMessage(target.Id, new DiscordMessageBuilder().AddEmbed(embed)))
                     .Bind(sent => sent.Match(
-                        Succ: _ => Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Sent()),
-                        Fail: error => NotSent(action, guild, error)));
+                        _ => Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Sent()),
+                        error => NotSent(action, guild, error)));
 
     private static Eff<RT, DirectMessageOutcome> NotSent(string action, GuildId guild, Error error) =>
         Boundary<RT>.ShuttingDown.Bind(shuttingDown => Outcome.Classify(error, shuttingDown) switch

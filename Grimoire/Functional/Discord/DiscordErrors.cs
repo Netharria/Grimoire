@@ -98,9 +98,9 @@ public sealed class DiscordCallException : Exception
     internal DiscordCallException(string message, bool isTransient, Exception inner, int? status = null,
         int? code = null) : base(message, inner)
     {
-        this.IsTransient = isTransient;
-        this.Status = status;
-        this.Code = code;
+        IsTransient = isTransient;
+        Status = status;
+        Code = code;
     }
 
     /// <summary>A 5xx or no answer at all: worth retrying for a read or an idempotent call.</summary>
@@ -206,7 +206,7 @@ internal static class DiscordErrors
             (HttpStatusCode.BadRequest or HttpStatusCode.MethodNotAllowed, _) => new Invalid(
                 failure.Message.Length > 0 ? $"Discord refused that: {failure.Message}." : "Discord refused that."),
             (HttpStatusCode.RequestEntityTooLarge, _) => new Invalid("The upload is too large for Discord."),
-            ( >= HttpStatusCode.InternalServerError, _) =>
+            (>= HttpStatusCode.InternalServerError, _) =>
                 Outage(operation, $"{(int)status} {failure.Message}".TrimEnd(), true, exception, failure),
             _ => Defect(operation, $"failed with {(int)status} (code {failure.Code})", exception, failure)
         };
@@ -220,7 +220,9 @@ internal static class DiscordErrors
     {
         var permission = operation.BotPermission.IsSome
             ? operation.BotPermission
-            : failure.Code is MissingAccess ? Some("View Channel") : Option<string>.None;
+            : failure.Code is MissingAccess
+                ? Some("View Channel")
+                : Option<string>.None;
         var needs = permission.Match(
             name => $" I need **{name}**" + (operation.AboutRoleOrder ? ", and my role must be above theirs." : "."),
             () => string.Empty);

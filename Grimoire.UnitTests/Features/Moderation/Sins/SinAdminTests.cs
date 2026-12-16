@@ -10,9 +10,9 @@ using Grimoire.Features.Moderation.Sins;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using Grimoire.Settings.Domain.Documents;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Sins.SinFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -52,7 +52,8 @@ public sealed class SinAdminTests
     public void ATooLongReason_GetsTheReasonsOwnMessage()
     {
         PardonRequest.Validate(Slash("Pardon"), new PardonInput(Call(), SinNumber, new string('a', 1001)))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Reason must be 1–1000 non-whitespace characters.");
+            .ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Reason must be 1–1000 non-whitespace characters.");
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found()).Returns("Sins.Pardon", new SinSql.PardonRow(true, true));
 
-        var reply = await this.Pardon().ShouldSucceed();
+        var reply = await Pardon().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([FindCall, "db Sins.Pardon"]);
         reply.Embed.Author!.Name.ShouldBe("Pardoned");
@@ -78,10 +79,12 @@ public sealed class SinAdminTests
         (log.Guild, log.Type, log.At).ShouldBe((Guild, GuildLogType.Moderation, At));
         log.Message.Embeds.ShouldHaveSingleItem().Author!.Name.ShouldBe("Pardoned");
         var parameters = this._env.Database.Calls[1].Parameters!;
-        (Value(parameters, "Moderator"), Value(parameters, "Reason"), Value(parameters, "At"), Value(parameters, "Guild"))
-            .ShouldBe(((object)new ModeratorId(Moderator.Value), "they apologised", At, Guild));
+        (Value(parameters, "Moderator"), Value(parameters, "Reason"), Value(parameters, "At"),
+                Value(parameters, "Guild"))
+            .ShouldBe((new ModeratorId(Moderator.Value), "they apologised", At, Guild));
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions
-            && count.Tags.Find(TelemetryNames.ModerationAction) == Some((object)"pardon"));
+                                                          && count.Tags.Find(TelemetryNames.ModerationAction) ==
+                                                          Some((object)"pardon"));
     }
 
     /// <summary>A re-pardon says so; the log is headed "Pardon reason changed" with both reasons.</summary>
@@ -91,7 +94,7 @@ public sealed class SinAdminTests
         this._env.Database.Returns("Sins.Find", Found(pardonedAt: At.AddDays(-1), pardonReason: "first"))
             .Returns("Sins.Pardon", new SinSql.PardonRow(true, false));
 
-        var reply = await this.Pardon("second").ShouldSucceed();
+        var reply = await Pardon("second").ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Pardon reason updated");
         (Field(reply.Embed, "Previous reason"), Field(reply.Embed, "Reason")).ShouldBe(("first", "second"));
@@ -106,7 +109,7 @@ public sealed class SinAdminTests
         this._env.Database.Returns("Sins.Find", Found(pardonedAt: At.AddDays(-1)))
             .Returns("Sins.Pardon", new SinSql.PardonRow(true, false));
 
-        Field((await this.Pardon().ShouldSucceed()).Embed, "Previous reason").ShouldBe("No reason given");
+        Field((await Pardon().ShouldSucceed()).Embed, "Previous reason").ShouldBe("No reason given");
     }
 
     [Fact]
@@ -114,7 +117,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns<SinSql.FoundRow>("Sins.Find");
 
-        (await this.Pardon()).ShouldFail().ShouldBeOfType<NotFound>().Message
+        (await Pardon()).ShouldFail().ShouldBeOfType<NotFound>().Message
             .ShouldBe("Could not find a sin with that ID.");
 
         this._env.Journal.Entries.ShouldBe([FindCall]);
@@ -126,7 +129,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found()).Returns("Sins.Pardon", new SinSql.PardonRow(false, false));
 
-        (await this.Pardon()).ShouldFail().ShouldBeOfType<NotFound>();
+        (await Pardon()).ShouldFail().ShouldBeOfType<NotFound>();
     }
 
     [Fact]
@@ -135,7 +138,7 @@ public sealed class SinAdminTests
         this._env.Database.Returns("Sins.Find", Found())
             .Fails("Sins.Pardon", new Unavailable("The database could not be reached."));
 
-        (await this.Pardon()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Pardon()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.Count(entry => entry == "db Sins.Pardon").ShouldBe(1);
     }
@@ -145,7 +148,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found(reason: "rude")).Returns("Sins.AddReason", true);
 
-        var reply = await this.UpdateReason().ShouldSucceed();
+        var reply = await UpdateReason().ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Reason updated");
         (Field(reply.Embed, "Previous reason"), Field(reply.Embed, "Reason")).ShouldBe(("rude", "spamming links"));
@@ -159,7 +162,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns<SinSql.FoundRow>("Sins.Find");
 
-        (await this.UpdateReason()).ShouldFail().ShouldBeOfType<NotFound>();
+        (await UpdateReason()).ShouldFail().ShouldBeOfType<NotFound>();
     }
 
     [Fact]
@@ -167,7 +170,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found()).Returns("Sins.AddReason", false);
 
-        (await this.UpdateReason()).ShouldFail().ShouldBeOfType<NotFound>();
+        (await UpdateReason()).ShouldFail().ShouldBeOfType<NotFound>();
     }
 
     [Fact]
@@ -175,7 +178,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found()).Affects("Sins.Forget", 1);
 
-        var reply = await this.Forget().ShouldSucceed();
+        var reply = await Forget().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([FindCall, "db Sins.Forget"]);
         reply.Embed.Author!.Name.ShouldBe("Sin forgotten");
@@ -191,7 +194,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found(published: true)).Affects("Sins.Forget", 1);
 
-        (await this.Forget().ShouldSucceed()).Embed.Description
+        (await Forget().ShouldSucceed()).Embed.Description
             .ShouldBe("Its post in the public ban log stays; delete it there if needed.");
     }
 
@@ -201,7 +204,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found(SinType.Mute, muteInForce: true));
 
-        (await this.Forget()).ShouldFail().ShouldBeOfType<Invalid>().Message
+        (await Forget()).ShouldFail().ShouldBeOfType<Invalid>().Message
             .ShouldBe("This sin's mute is still in force. Use `/Unmute` first, then forget it.");
 
         this._env.Journal.Entries.ShouldBe([FindCall]);
@@ -212,7 +215,7 @@ public sealed class SinAdminTests
     {
         this._env.Database.Returns("Sins.Find", Found()).Affects("Sins.Forget", 0);
 
-        (await this.Forget()).ShouldFail().ShouldBeOfType<NotFound>();
+        (await Forget()).ShouldFail().ShouldBeOfType<NotFound>();
     }
 
     [Fact]
@@ -240,5 +243,4 @@ public sealed class SinAdminTests
         this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.PardonFirst)
             .ShouldBe(Some((object)tag));
     }
-
 }

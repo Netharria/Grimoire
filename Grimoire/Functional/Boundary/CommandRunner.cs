@@ -32,7 +32,7 @@ public sealed partial class CommandRunner(
     public Task Run<TIn>(CommandContext ctx,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)), input, act);
+        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)), input, act);
 
     /// <summary>
     ///     A command whose privacy depends on data. <paramref name="privacy" /> is read before validation, so a
@@ -42,7 +42,7 @@ public sealed partial class CommandRunner(
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => this.Execute(ctx, privacy, input, act);
+        => Execute(ctx, privacy, input, act);
 
     /// <summary>
     ///     A moderator or admin command: after the module gate, the server and the bot are read through DSharpPlus's
@@ -52,21 +52,21 @@ public sealed partial class CommandRunner(
     public Task Run<TIn>(CommandContext ctx,
         Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
+        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
             invocation => ModeratorCallRead<CommandRuntime>.Of(invocation,
                 Optional(ctx.Member).Map(MemberSnapshot.From)),
             input, act);
 
     /// <summary>A command with nothing to validate.</summary>
     public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act)
-        => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
+        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
             invocation => Success<Error, Invocation>(invocation), act);
 
     private Task Execute<TIn>(CommandContext ctx,
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => this.Execute(ctx, privacy, _ => Eff<CommandRuntime, Unit>.Pure(unit), (invocation, _) => input(invocation),
+        => Execute(ctx, privacy, _ => Eff<CommandRuntime, Unit>.Pure(unit), (invocation, _) => input(invocation),
             act);
 
     private async Task Execute<TRead, TIn>(CommandContext ctx,
@@ -88,8 +88,8 @@ public sealed partial class CommandRunner(
         var result = await effect.RunAsync(new CommandRuntime(env, new LiveCommandIO(ctx)), envIO);
 
         var (outcome, finishedLogged) = result.Match(
-            Succ: done => (done, true),
-            Fail: error =>
+            done => (done, true),
+            error =>
             {
                 LogBoundaryFailed(logger, Boundary<CommandRuntime>.ExceptionOf(error).OrNull(), invocation.Command,
                     error.Message);

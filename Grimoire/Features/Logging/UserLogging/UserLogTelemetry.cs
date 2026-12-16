@@ -33,8 +33,8 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     {
         var value = hit ? "hit" : "miss";
         return from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.UserCache, value)))
-               from __ in Telemetry<RT>.Count(Counter.UserProfileCache, Tags.Of((TelemetryNames.UserCache, value)))
-               select unit;
+            from __ in Telemetry<RT>.Count(Counter.UserProfileCache, Tags.Of((TelemetryNames.UserCache, value)))
+            select unit;
     }
 
     public static Eff<RT, Unit> Synced(int members, UserLogSql.RecordedCounts written) =>
