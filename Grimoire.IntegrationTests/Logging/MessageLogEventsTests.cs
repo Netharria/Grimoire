@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Attachments;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Utilities;
@@ -73,15 +74,17 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>An edit that only changes letter case isn't logged.</summary>
+    /// <summary>An edit that only changes letter case is an edit.</summary>
     [Fact]
-    public async Task Edit_ThatOnlyChangesCase_IsIgnored()
+    public async Task Edit_ThatOnlyChangesCase_IsLogged()
     {
         var messageId = await this.SendLoggedAsync("Hello There");
 
         this._bot.EditMessage(messageId, this.Guild.User1, this.Channel, "hello there");
 
-        (await this._bot.SentAfterSettlingAsync(this.IsLog("Message edited"))).ShouldBeFalse();
+        var embed = await this.WaitForLogAsync($"Message edited in #{this.Channel.Name}");
+        Field(embed, "Before").ShouldBe("Hello There");
+        Field(embed, "After").ShouldBe("hello there");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -156,7 +159,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task Delete_WithAnImageTooLargeToUpload_ListsIt_AndStillLogs()
     {
-        this._bot.Cdn.ClaimSize("huge.png", DiscordImageEmbedService.MaxFileSize + 1);
+        this._bot.Cdn.ClaimSize("huge.png", LiveAttachmentIO.MaxFileSize + 1);
         var messageId = await this.SendLoggedWithAttachmentsAsync("look", "small.png", "huge.png");
 
         this._bot.DeleteMessage(messageId, this.Channel);
@@ -235,13 +238,13 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>
-    ///     The edit log is gated before it looks up the author's avatar. The author has left, so the lookup can't be
-    ///     answered from the member cache and shows as a REST request.
+    ///     The edit log shows the stored avatar, so it never looks up the author, on or off. The author has left, so a
+    ///     lookup couldn't be answered from the member cache and would show as a REST request.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Edit_WithTheEditLogOff_LooksUpNoAvatar(bool editLogOn)
+    public async Task Edit_LooksUpNoAvatar(bool editLogOn)
     {
         var messageId = await this.SendLoggedAsync("before");
         this._bot.MemberLeaves(this.Guild.User1);
@@ -260,7 +263,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
             await this.WaitForLogAsync($"Message edited in #{this.Channel.Name}");
         else
             (await this._bot.SentAfterSettlingAsync(this.IsLog("Message edited"))).ShouldBeFalse();
-        (this._bot.Rest.Requests.Count(request => request.Path == memberLookup) > lookupsBefore).ShouldBe(editLogOn);
+        this._bot.Rest.Requests.Count(request => request.Path == memberLookup).ShouldBe(lookupsBefore);
     }
 
     private async Task<ulong> SendLoggedWithAttachmentsAsync(string content, params string[] fileNames)
@@ -360,7 +363,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.DeleteMessage(messageId, this.Channel);
 
         var embed = await this.WaitForLogAsync($"Message deleted in #{this.Channel.Name}");
-        Field(embed, "Deleted By").ShouldBe(this.Guild.Moderator.MemberMention);
+        Field(embed, "Deleted By").ShouldBe(this.Guild.Moderator.Mention);
         (await this.HistoryOfAsync<MessageDeletedByModeratorEntry>(messageId)).ShouldHaveSingleItem()
             .ModeratorId.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
     }
@@ -403,9 +406,10 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.BulkDeleteMessages(this.Channel, ids);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
-                                                                      && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete");
+                                                                      && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk message delete");
         post.Json!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldBe($"**Message Count:** 3\n**Channel:** {this.Channel.Mention}\nFull message dump attached.");
+            .ShouldBe($"**Messages deleted:** 3 · **Saved in the log:** 3\n**Channel:** {this.Channel.Mention}\n"
+                      + "The saved messages are in the attached file.");
         var dump = post.Files.ShouldHaveSingleItem().Value;
         foreach (var (id, content) in ids.Zip(["one", "two", "three"]))
             dump.ShouldContain($"message `{id}`\n\n```\n{content}\n```\n");
@@ -422,7 +426,7 @@ public sealed class MessageLogEventsTests(GrimoireCoreFactory database) : IAsync
         this._bot.BulkDeleteMessages(this.Channel, [.. ids.Reverse()]);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
-                                                                      && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete");
+                                                                      && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk message delete");
         var dump = post.Files.ShouldHaveSingleItem().Value;
         dump.ShouldContain($"**user1** (`{this.Guild.User1.Id}`) · message `{ids[0]}`\n");
         dump.IndexOf("```\none\n", StringComparison.Ordinal).ShouldBeLessThan(dump.IndexOf("```\ntwo\n", StringComparison.Ordinal));

@@ -161,6 +161,31 @@ public sealed record BanSnapshot(UserId User, Option<string> Reason);
 /// <param name="Responsible">None when Discord doesn't say who did it.</param>
 public sealed record AuditLogSnapshot(UserId Target, Option<UserId> Responsible, Option<string> Reason);
 
+/// <summary>An audit log entry's id. Never stored.</summary>
+public readonly record struct AuditEntryId(ulong Value);
+
+/// <summary>Which delete entries to read: one member's messages, or a bulk delete.</summary>
+public enum DeleteAuditKind
+{
+    Message,
+    Bulk
+}
+
+/// <summary>
+///     A message delete or bulk delete entry. Discord merges a moderator's deletes of one author's messages in one
+///     channel into one entry and raises its <paramref name="Count" />. <paramref name="Author" /> is None for a bulk
+///     delete.
+/// </summary>
+public sealed record DeleteAuditEntry(
+    AuditEntryId Id,
+    DeleteAuditKind Kind,
+    ChannelId Channel,
+    Option<UserId> Author,
+    Option<UserId> Responsible,
+    int Count,
+    DateTimeOffset At,
+    Option<string> Reason);
+
 /// <summary>The audit log entries the ban events look up.</summary>
 public enum AuditLogAction
 {

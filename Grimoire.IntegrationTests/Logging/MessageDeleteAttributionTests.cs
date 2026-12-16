@@ -51,12 +51,12 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         var options = this.ModeratorDeletes(count: 1);
 
         this._bot.DeleteMessage(first, this.Channel);
-        (await this.WaitForDeleteLogAsync("first")).ShouldContain(("Deleted By", this.Guild.Moderator.MemberMention));
+        (await this.WaitForDeleteLogAsync("first")).ShouldContain(("Deleted By", this.Guild.Moderator.Mention));
 
         options["count"] = "2";
         this._bot.DeleteMessage(second, this.Channel);
 
-        (await this.WaitForDeleteLogAsync("second")).ShouldContain(("Deleted By", this.Guild.Moderator.MemberMention));
+        (await this.WaitForDeleteLogAsync("second")).ShouldContain(("Deleted By", this.Guild.Moderator.Mention));
         foreach (var messageId in new[] { first, second })
             (await this.HistoryOfAsync<MessageDeletedByModeratorEntry>(messageId)).ShouldHaveSingleItem()
                 .ModeratorId.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
@@ -72,7 +72,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         var bySelf = await this.SendLoggedAsync("removed by me");
         this.ModeratorDeletes(count: 1);
         this._bot.DeleteMessage(byModerator, this.Channel);
-        (await this.WaitForDeleteLogAsync("removed by mod")).ShouldContain(("Deleted By", this.Guild.Moderator.MemberMention));
+        (await this.WaitForDeleteLogAsync("removed by mod")).ShouldContain(("Deleted By", this.Guild.Moderator.Mention));
 
         this._bot.DeleteMessage(bySelf, this.Channel);
 
@@ -86,7 +86,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     ///     own delete of a saved message a moment later, which finds the entry with a count the bot hasn't seen, isn't
     ///     credited to the moderator.
     /// </summary>
-    [Fact(Skip = "Fails: a mod's delete of an unsaved message never moves the cached audit count, so the author's later self-delete is credited to the mod. KI-64")]
+    [Fact]
     public async Task ASelfDelete_AfterAModeratorDeletedAnUnsavedMessage_IsNotAttributed()
     {
         var unsaved = this._bot.NextSnowflake();

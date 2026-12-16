@@ -1543,53 +1543,99 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - A unique or reference constraint failure on saving a reaction means either the same reaction arrived twice at once,
   or the message was purged in between; it is logged, not raised.
 
-#### `MessageLogEmbedExtensions` (`Grimoire/Features/Logging/MessageLogging/MessageLogEmbedExtensions.cs`)
+#### `SaveMessage` (`Grimoire/Features/Logging/MessageLogging/SaveMessage.cs`)
 
-- `AddMessageAuthorFields` works from the stored ids because the message is often no longer cached, and a mention
-  needs no lookup.
-- `ProxyAuthor` comes from the stored `ProxiedMessageLink` (LOG-3). Its ids are required and non-blank there, so there
-  is no "Private" case (Q37).
-
-#### `AddMessageEvent` (`Grimoire/Features/Logging/MessageLogging/AddMessageEvent.cs`)
-
-- Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `message_log` bridge step (spec 3.9)
-  until 3.10 ports it. The pipeline runs it before the thread lock's or the spam filter's delete, so the delete log
-  finds the row (spec 3.9, OQ-1).
-
-- The bot's own posts are not saved. They are mostly logs: saving them would log their purge as a delete, and that log
-  would be purged and logged in turn, forever.
+- The `message_log` step of the `MessageCreated` pipeline (spec 3.9). It runs before the thread lock's or the spam
+  filter's delete, so the delete log finds the row (spec 3.9, OQ-1).
+- Only members who aren't bots, and webhooks, are saved (`MessageGates.MessageLog`, OQ-13). The bot's own posts are
+  mostly logs: saving them would log their purge as a delete, and that log would be purged and logged in turn,
+  forever. Other bots' posts are mostly embeds the log doesn't keep. Webhooks are kept because a PluralKit proxy is
+  one, and at creation it can't be told from another integration's.
+- The message, its `Created` row and its attachments are one statement (a CTE), so there's no transaction to hold and
+  a replay after a resume conflicts on the message and writes nothing (`replayed` on the span). A row's foreign keys
+  hold inside one statement because Postgres checks them at its end.
 - An attachment's stored URL is the full signed URL: the delete log downloads the file from it and re-uploads it.
-- A `UniqueConstraintException` on save is a message already saved, as when the gateway replays events after a resume.
-  Nothing is lost.
-- Any other save failure is rethrown, so the event handler raises the alert a lost message deserves.
+- Text over 4,000 characters (the column's limit) fails only this step, as `Invalid`.
 
-#### `BulkMessageDeletedEvent` (`Grimoire/Features/Logging/MessageLogging/BulkMessageDeletedEvent.cs`)
+#### `MessageLogSql` (`Grimoire/Features/Logging/MessageLogging/MessageLogSql.cs`)
 
-- The null-guild check is suppressed for ReSharper because DSharpPlus hasn't finished its nullable annotations.
-- The message dump is built only when someone will see the log (LOG-2).
-- The dump names authors from username history, so it needs no lookups.
+- The three reads return one row per message with everything the logs show: the proxy link and its original's
+  author, the shown author's newest avatar in the guild and newest username, the attachments, and the history. The
+  history is four parallel arrays in time order, not `jsonb`, so the typed ids and content need no JSON converters;
+  `StoredRow` zips them back. Npgsql reports an array column as `System.Array`, which Dapper's constructor match
+  requires, so the row declares them as `Array`.
+- The avatar is the stored one (Q39, OQ-1): the logs need no member lookup, so a member who left is still shown. It
+  is only as fresh as the User Log keeps it, until 3.11's TD-8.
+- Every write that needs the message selects it `FOR KEY SHARE` in a CTE, so a purge running at the same time either
+  waits or has already removed it, and the write reports 0 rows instead of failing on the foreign key. Nothing
+  catches a constraint exception.
+- An edit's row is keyed by Discord's `edited_timestamp`, not the bot's clock, so a replayed edit hits the key and
+  writes nothing, and nothing is posted twice.
 
-#### `UpdateMessageEvent` (`Grimoire/Features/Logging/MessageLogging/UpdateMessageEvent.cs`)
+#### `LogEdit` (`Grimoire/Features/Logging/MessageLogging/LogEdit.cs`)
 
-- A `ReferenceConstraintException` when saving the edit history is ignored.
-- The edit history is kept either way, but the log looks up the author's avatar, so it is built only when someone will
-  see it (LOG-2, defect 17). The log can be two messages, so the handler asks the log gate itself.
-- As in the delete log, the avatar is optional, and a proxied message shows the member behind it.
-- Discord caps a message's embeds at 6,000 characters together, so a long edit sends Before and After as separate
-  messages. The embed copy is taken before either field is added, so each carries only one of them.
+- The shell drops an update without `edited_timestamp`: Discord sends one for a link preview, a pin or a flag, and the
+  field is null until the message is first edited (HOT-7, OQ-7). A cached "before" with the same text is dropped there
+  too, before any span or query.
+- An edit to no text is logged (KI-69), and "After" says *(no text)* in italics outside a code block, so it can't be
+  read as a message that says that.
+- The compare is ordinal, so a case-only edit is logged (Q17b, OQ-10).
+- Discord caps a message's embeds at 6,000 characters together, so a long edit is two posts, Before and After. The
+  embed copy is taken before either field is added, so each carries only one of them.
+- The edit is recorded before the post, so a failed post never loses it. The build happens only when the edit log is
+  on (LOG-2).
 
-#### `DeleteMessageEvent` (`Grimoire/Features/Logging/MessageLogging/DeleteMessageEvent.cs`)
+#### `LogDelete` (`Grimoire/Features/Logging/MessageLogging/LogDelete.cs`)
 
-- Everything in the handler needs the stored row, a proxy link included because of its foreign key, so it is looked up
-  before any outside call. A message that was never logged, or was purged, costs nothing more.
-- The author check on the cached message isn't enough: rows saved before the bot stopped saving its own posts are too
-  old to be cached, so the stored author is checked too.
-- A message the bot deleted itself, and announced first through `BotDeletions` (Q15, spec 3.5 section 2.6), needs no
-  PluralKit call and no audit-log read; the bot is recorded as the deleter.
-- PluralKit deletes each original it proxies. That isn't a member's delete, so it's linked or skipped, not logged
-  (spec 1.5, section 2.2). A failed lookup comes back as `NotProxied`, and the delete is logged as usual.
-- The delete history is kept either way, but building the log means an avatar lookup and downloading every image, so
-  it's built only when someone will see it (LOG-2).
+- Everything needs the stored row, so it is read before any outside call. A message never saved, or purged, costs
+  nothing more, except an audit read to use up its unit (KI-64, see `DeleteAttribution`).
+- A replayed delete finds the message `Deleted` already (DD-3) and does nothing.
+- The stored author is checked as well as the cached one: rows saved before the bot stopped saving its own posts are
+  too old to be cached.
+- The bot's own deletes, announced through `BotDeletions` (Q15), skip PluralKit and the audit log.
+- PluralKit is asked only about a message that could be an original: not a stored proxy (it has a link) and not one
+  the cache knew as a bot's or a webhook's (HOT-8, OQ-8). PluralKit's own deletes of originals are linked, not
+  logged (spec 1.5).
+- The delete is recorded before the post. Building the post downloads every image, so it's built only when the
+  delete log is on (LOG-2).
+- The reply link uses `discord.com`, Discord's current domain; the old log used `discordapp.com`, which redirects.
+
+#### `DeleteAttribution` (`Grimoire/Features/Logging/MessageLogging/DeleteAttribution.cs`)
+
+- Discord merges a moderator's deletes of one author's messages in one channel into one audit entry and raises its
+  count, so an entry is a pool of units. Each delete claims one unit, atomically, so two deletes handled at the same
+  time never both take the last one (defect 13), and an author's own delete after a moderator's isn't credited to
+  them.
+- The claims are in memory (an `Atom`), like `BotDeletions`. A restart forgets them; an entry is only used for ten
+  minutes, so at worst a delete just after a restart is credited to a moderator who deleted another of that author's
+  messages a moment before.
+- A delete of a message the log never saved still uses up its unit (KI-64): by its author when the cache knew them,
+  otherwise only from the channel's one entry with a unit left (`OnlyOneLeft`, OQ-4). With two, it can't know which,
+  so it takes none.
+- A bulk delete is one act: the newest bulk entry for the channel from the last minute with the same count is claimed
+  whole. Members can't bulk delete in Discord's app, so that entry names a bot; for `/Purge` its reason names the
+  moderator, and the log shows it (OQ-6).
+- It never fails the log, only at shutdown. A refused read (no View Audit Log) is the guild issue; any other failure
+  is an Information line and a counter, not an alert: during a Discord outage every delete would alert (OQ-3).
+- `LiveDiscordIO.RecentDeletes` drops repeated entry ids: DSharpPlus pages until it has the limit (DSP-14).
+
+#### `LogBulkDelete` (`Grimoire/Features/Logging/MessageLogging/LogBulkDelete.cs`)
+
+- "Messages deleted" counts every id Discord sent, and "Saved in the log" says how many the dump holds (KI-70).
+  Nothing is posted when none were saved (OQ-5); `/Purge` already posts its own line.
+- The file name is UTC without commas or colons, which some systems refuse in file names.
+
+#### `MessageLogEmbeds`, `BulkDump` (`Grimoire/Features/Logging/MessageLogging/MessageLogEmbeds.cs`)
+
+- The author fields work from the stored ids, because the message is usually no longer cached and a mention needs no
+  lookup. `ProxyAuthor` comes from the stored link (LOG-3); its ids are required there, so there's no "Private" case
+  (Q37).
+- The dump names authors from username history, so it needs no lookups, and a proxy by the member behind it (KI-104).
+- An edited message's earlier versions go in a `<details>` section (owner, 2026-12-15), each in a code block, so a
+  version holding `</details>` or a fence can't close the section. The blank lines around the summary are what lets
+  the code blocks render inside it.
+- Over Discord's 10 MiB upload limit the whole post would be refused, so earlier versions are left out, longest
+  histories first, and the heading says so (OQ-12). Every message's last text stays.
 
 #### `LogSettingsCommands` (`Grimoire/Features/Logging/Settings/LogSettingsCommands.Message.*.cs`)
 
@@ -1901,9 +1947,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   under `/v2/` and not beside it.
 - `DeletedMessageLookup` is spec 1.5, section 2.2. The lookup is optional: whatever goes wrong, the delete is still
   logged (I-3). A refusal or a bug won't fix itself, so someone is told; the daily warning report collects repeats.
-- `PluralkitService` is the bridge for `DeleteMessageEvent`, which stays on EF until section 3.10 (spec 1.5, section
-  3.9). Section 3.10 calls `DeletedMessageLookup` from the ported handler and deletes it. Only cancellation gets
-  through `DeletedMessageLookup`, at shutdown; the delete is then handled as an ordinary one.
+- `LogDelete` calls `DeletedMessageLookup` (spec 3.10). Only cancellation gets through it, at shutdown.
 - `PluralKitMessage` holds only the fields the bot reads, on purpose: each extra required or typed field is one more
   way for a change to PluralKit's API to make the lookup fail. `Classify` is LOG-4, Q37: ids are parsed once, at the
   edge, and an unreadable or mismatched answer is `Unavailable` so the delete is logged as usual rather than linked
@@ -1943,17 +1987,23 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `DiscordImageEmbedService` (`Grimoire/Utilities/DiscordImageEmbedService.cs`)
 
+- A bridge for the unported avatar log, over `IAttachmentIO` and `AttachmentEmbeds`, so there's one implementation
+  of the layout until 3.11 removes it.
+
+#### `Attachments`, `AttachmentEmbeds` (`Grimoire/Features/Shared/Attachments/Attachments.cs`)
+
 - Discord caps a message at 10 embeds and 6,000 characters across them, so only the first embed carries the log's
-  text, fields and lists.
+  text, fields and lists. Embeds that share a URL show as one gallery, up to four images each.
 - A file over the unboosted upload limit is refused by Discord, losing the whole log, so such files are not attached.
 - Files are added with `AddFileOptions.ResetStream` so the stream is reset after sending and a retry of the post
   uploads the image again.
 - Images are downloaded whole into memory at once, while the signed URL is fresh, so they can be uploaded again on a
-  retry.
+  retry. The download stops one buffer past the limit, so a body sent without a length can't fill memory.
 - Rows saved before full URLs were stored hold only the file name, which can't be downloaded.
-- The download stops one buffer past the limit, so a body sent without a length can't fill memory.
 - `AttachmentRef.Parse` takes the name from the URL's path so the signed query string Discord adds to attachment URLs
-  is left out.
+  is left out. A failed download is logged by host and file name, never the URL, whose query is a signature.
+- Images aren't stored in the database (owner, 2026-12-15): most deletes come well within the URLs' day, and only 2 of
+  39 recent deletes with attachments came later.
 
 #### `DiscordRetryPolicy` (`Grimoire/Utilities/DiscordRetryPolicy.cs`)
 

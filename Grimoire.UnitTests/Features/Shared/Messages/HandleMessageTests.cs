@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared.Messages;
@@ -26,7 +27,7 @@ namespace Grimoire.UnitTests.Features.Shared.Messages;
 /// <summary>The message pipeline against the fake runtime, with recording bridges.</summary>
 public sealed class HandleMessageTests
 {
-    private const string Log = "bridge message_log";
+    private const string Log = "db " + MessageLogSql.SaveName;
     private const string Commands = "bridge custom_commands";
     private const string Xp = "bridge xp";
     private const string Expect = "deletions Expect";
@@ -47,13 +48,15 @@ public sealed class HandleMessageTests
         this._env.Settings.Has(Guild, _everythingOn);
         this._env.Discord.Has(Member(Target, 5));
         this._env.SpamTracker.Says(new SpamVerdict.Clean());
+        this._env.Database.Returns(MessageLogSql.SaveName, 1);
     }
 
     private static MessageContext Message(ChannelId? channel = null, Poster? poster = null,
         MessageKind kind = MessageKind.Regular) =>
         new(Guild, GuildName, channel ?? TextId, (channel ?? TextId) == ThreadId,
             new Dictionary<ChannelId, ChannelId?> { [ThreadId] = TextId, [TextId] = CategoryId, [CategoryId] = null },
-            _message, kind, poster ?? PosterOf(Target), new MessageFacts(_message, At, 4, 0, 0, false, 0, 0));
+            _message, kind, poster ?? PosterOf(Target), new MessageFacts(_message, At, 4, 0, 0, false, 0, 0),
+            new MessageCopy(Target, At, "text", None, []));
 
     private Eff<GrimoireRuntime, Unit> Bridge(string name, Error? error = null) =>
         Eff<GrimoireRuntime, Unit>.Lift(() =>
@@ -62,8 +65,8 @@ public sealed class HandleMessageTests
             return error is null ? Fin.Succ(unit) : Fin.Fail<Unit>(error);
         });
 
-    private BridgeSteps<GrimoireRuntime> Bridges(Error? log = null, Error? commands = null, Error? xp = null) =>
-        new(this.Bridge(Log, log), this.Bridge(Commands, commands), this.Bridge(Xp, xp));
+    private BridgeSteps<GrimoireRuntime> Bridges(Error? commands = null, Error? xp = null) =>
+        new(this.Bridge(Commands, commands), this.Bridge(Xp, xp));
 
     private async Task<Seq<StepFailure>> Run(MessageContext? message = null, BridgeSteps<GrimoireRuntime>? bridges = null) =>
         (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(message ?? Message(), bridges ?? this.Bridges())))
@@ -166,16 +169,19 @@ public sealed class HandleMessageTests
     {
         await this.Run(Message(poster: new Poster.Webhook()));
 
-        this.Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal)).ShouldBe([Log]);
+        this.Entries.ShouldContain(Log);
+        this.Entries.ShouldNotContain(Commands);
+        this.Entries.ShouldNotContain(Xp);
         this.Entries.ShouldNotContain(Score);
     }
 
     [Fact]
-    public async Task ABot_IsLogged_AndNeitherScoredNorRewarded()
+    public async Task ABot_IsNotSaved_NorScoredNorRewarded()
     {
         await this.Run(Message(poster: PosterOf(Target, bot: true)));
 
-        this.Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal)).ShouldBe([Log]);
+        this.Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal)).ShouldBeEmpty();
+        this.Entries.ShouldNotContain(Log);
         this.Entries.ShouldNotContain(Score);
     }
 
@@ -222,7 +228,9 @@ public sealed class HandleMessageTests
     {
         this.LockTheThread();
 
-        var failures = await this.Run(Message(ThreadId), this.Bridges(log: new Unavailable("down")));
+        this._env.Database.Fails(MessageLogSql.SaveName, new Unavailable("down"));
+
+        var failures = await this.Run(Message(ThreadId));
 
         failures.ShouldHaveSingleItem().Step.ShouldBe(HandleMessage<GrimoireRuntime>.MessageLogStep);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
@@ -279,12 +287,13 @@ public sealed class MessageRulesTests
 
     private static MessageContext Message(Poster poster, MessageKind kind = MessageKind.Regular, bool inThread = false) =>
         new(Guild, GuildName, TextId, inThread, new Dictionary<ChannelId, ChannelId?>(), new MessageId(1), kind,
-            poster, new MessageFacts(new MessageId(1), At, 1, 0, 0, false, 0, 0));
+            poster, new MessageFacts(new MessageId(1), At, 1, 0, 0, false, 0, 0),
+            new MessageCopy(Target, At, "a", None, []));
 
     public static TheoryData<string, bool, bool, bool, bool, bool> Gates => new()
     {
         { "member", true, true, true, true, true },
-        { "bot", true, false, true, false, false },
+        { "bot", true, false, false, false, false },
         { "webhook", true, false, true, false, false },
         { "member system message", true, false, false, false, false }
     };

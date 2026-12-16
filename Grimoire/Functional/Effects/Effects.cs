@@ -231,6 +231,10 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Retried(Operation.Discord("Discord.FindAuditLogEntry", guild),
             discord => discord.FindAuditLogEntry(guild, action, target));
 
+    /// <summary>The newest ten delete entries of the kind. A retried read.</summary>
+    public static Eff<RT, Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
+        Retried(Operation.Discord("Discord.RecentDeletes", guild), discord => discord.RecentDeletes(guild, kind));
+
     private static Eff<RT, A> Retried<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
         from discord in Trait
         from telemetry in TelemetryTrait

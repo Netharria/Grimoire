@@ -8,6 +8,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Enums;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -110,7 +111,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this.LinksAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>Editing a proxy shows the member behind it, as the delete log does, not the webhook.</summary>
+    /// <summary>Editing a proxy shows the stored avatar of the member behind it, as the delete log does, not the webhook.</summary>
     [Fact]
     public async Task EditingAProxy_ShowsTheOriginalAuthorsAvatar()
     {
@@ -120,6 +121,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         var (original, proxy) = await this.ProxyAsync("hello");
         this._bot.DeleteMessage(original, this.Channel);
         await GrimoireTestBot.EventuallyAsync(this.LinksAsync, links => links.Count > 0);
+        await this._bot.SetModuleAsync(Module.UserLog, true);
         this._bot.UpdateProfile(this.Guild.User1, avatarHash: hash);
         await this._bot.SettleAsync();
 

@@ -175,6 +175,9 @@ public interface IDiscordIO
     /// </summary>
     IO<Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action, UserId target);
 
+    /// <summary>The newest ten delete entries of <paramref name="kind" />, newest first.</summary>
+    IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind);
+
     /// <summary>The schedule <c>Discord&lt;RT&gt;</c> retries on. Live: <c>DiscordRetry.Reads</c>. Fake: no delay.</summary>
     Schedule ReadRetry { get; }
 }

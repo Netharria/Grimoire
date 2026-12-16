@@ -28,5 +28,15 @@ processors:
                 error_mode: ignore
                 span:
                   - 'attributes["grimoire.handler"] == "MessageCreated" and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.message.fate"] == "kept"'
+      - name: drop-quiet-edits
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: unrecorded-successful-edit
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - 'attributes["grimoire.handler"] == "MessageUpdated" and attributes["grimoire.outcome"] == "Success" and (attributes["grimoire.message.logged"] == "unchanged" or attributes["grimoire.message.logged"] == "unsaved")'
       - name: keep-everything-else
         type: always_sample

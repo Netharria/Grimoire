@@ -45,6 +45,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>> _auditLog =
         Atom(HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>());
 
+    private readonly Atom<HashMap<(GuildId, DeleteAuditKind), Seq<DeleteAuditEntry>>> _deletes =
+        Atom(HashMap<(GuildId, DeleteAuditKind), Seq<DeleteAuditEntry>>());
+
     private readonly Atom<Seq<FakeModerationAction>> _actions = Atom(Seq<FakeModerationAction>());
 
     private readonly Atom<HashMap<GuildId, GuildSnapshot>> _guilds = Atom(HashMap<GuildId, GuildSnapshot>());
@@ -371,6 +374,19 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         this.Call("Discord.FindAuditLogEntry",
             () => Some(this._auditLog.Value.Find((guild, action)).Filter(entry => entry.Target == target)),
             "That entry");
+
+    public IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
+        this.Call("Discord.RecentDeletes",
+            () => Some(this._deletes.Value.Find((guild, kind)).IfNone(Seq<DeleteAuditEntry>())), "That entry");
+
+    /// <summary>Adds a delete entry to the guild's audit log, newest first.</summary>
+    public FakeDiscord HasDeleteEntry(GuildId guild, DeleteAuditEntry entry)
+    {
+        this._deletes.Swap(log => log.AddOrUpdate((guild, entry.Kind),
+            toSeq(log.Find((guild, entry.Kind)).IfNone(Seq<DeleteAuditEntry>()).Add(entry)
+                .OrderByDescending(found => found.At))));
+        return this;
+    }
 
     /// <summary>The bans, unbans and kicks the code asked for, in order.</summary>
     public Seq<FakeModerationAction> Actions => this._actions.Value;

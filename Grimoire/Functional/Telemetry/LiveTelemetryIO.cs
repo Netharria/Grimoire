@@ -121,6 +121,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _guildIssuesRechecked;
     private readonly Counter<long> _settingsScanExistence;
     private readonly Counter<long> _stepFailures;
+    private readonly Counter<long> _attributionFailures;
     private readonly Histogram<double> _workerTickDuration;
     private readonly Counter<long> _workerItems;
 
@@ -181,6 +182,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A channel or role the settings scan looked up, by Discord's answer");
         this._stepFailures = this.Meter.CreateCounter<long>(TelemetryNames.StepFailures, "{step}",
             "A step of an event handler that failed, tagged with the handler, the step and the case");
+        this._attributionFailures = this.Meter.CreateCounter<long>(TelemetryNames.AttributionFailures, "{read}",
+            "An audit-log read for a deleted message that failed, tagged with the case");
     }
 
     public Meter Meter { get; }
@@ -239,6 +242,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.GuildIssuesRechecked => this._guildIssuesRechecked,
             Counter.SettingsScanExistence => this._settingsScanExistence,
             Counter.StepFailures => this._stepFailures,
+            Counter.AttributionFailures => this._attributionFailures,
             _ => null
         };
         instrument?.Add(1, pairs);

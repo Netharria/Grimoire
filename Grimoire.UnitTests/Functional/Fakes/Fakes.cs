@@ -314,6 +314,8 @@ public sealed class TestEnv
         this.ThreadLocks = new FakeThreadLocks(this.Journal);
         this.BotDeletions = new FakeBotDeletions(this.Journal, this.Clock);
         this.SpamTracker = new FakeSpamTracker(this.Journal);
+        this.DeleteClaims = new FakeDeleteClaims(this.Journal);
+        this.Attachments = new FakeAttachments(this.Journal);
     }
 
     public Journal Journal { get; } = new();
@@ -331,10 +333,12 @@ public sealed class TestEnv
     public FakeThreadLocks ThreadLocks { get; }
     public FakeBotDeletions BotDeletions { get; }
     public FakeSpamTracker SpamTracker { get; }
+    public FakeDeleteClaims DeleteClaims { get; }
+    public FakeAttachments Attachments { get; }
 
     public GrimoireEnv Env => new(this.Clock, this.Log, this.Alerts, this.GuildLog, this.Telemetry, this.Database,
         this.Discord, this.GuildIssues, this.PluralKit, this.Settings, this.BanHandoff, this.ThreadLocks,
-        this.BotDeletions, this.SpamTracker);
+        this.BotDeletions, this.SpamTracker, this.DeleteClaims, this.Attachments);
     public GrimoireRuntime Runtime => new(this.Env);
     public CommandRuntime CommandRuntime => new(this.Env, this.Command);
 

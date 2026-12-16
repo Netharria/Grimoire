@@ -216,3 +216,15 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   as they are. No KI: no test fails.
 - **To report:** `RequireGuild` could test `GuildId` instead of `Guild`; the text form of `RequirePermissions` could
   fetch the bot with `GetMemberAsync`, or refuse with its own message when `CurrentMember` is `null`.
+
+### DSP-14 `GetAuditLogsAsync` with a limit asks again after a short page · suspected, read in the source
+
+- **Read in the source (6d4bff4d):** `DiscordGuild.GetAuditLogsAsync(limit, …)` stops on a short page only when
+  `limit` is null. With a limit, it requests again with `before` set to the last entry until it has `limit` entries
+  or a page comes back empty. A guild with fewer entries of that type than the limit costs two requests for every
+  read: the second answers nothing.
+- **Seen in the harness:** the fake REST ignored `before`, so a limit of 10 read the same entry ten times. The fake now
+  honours `before`, and `LiveDiscordIO.RecentDeletes` drops repeated ids, which a real page can't produce.
+- **Grimoire:** the delete log reads at most ten entries per delete (spec 3.10), so a small server pays the second
+  request on every attributed delete. It counts against the audit-log rate limit, not against correctness.
+- **To report:** stop when a page is shorter than requested, whatever the limit.

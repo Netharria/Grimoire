@@ -69,4 +69,8 @@ public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
 
     public static Eff<RT, Unit> Expect(MessageId message, BotDeletionReason reason) =>
         Trait.Bind(handoff => handoff.Expect(message, reason).As());
+
+    /// <summary>Why the bot deleted the message, removed; None when the bot didn't say it would.</summary>
+    public static Eff<RT, Option<BotDeletionReason>> Take(MessageId message) =>
+        Trait.Bind(handoff => handoff.Take(message).As());
 }

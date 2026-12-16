@@ -30,7 +30,6 @@ namespace Grimoire.Features.Shared.Messages;
 [JetBrains.Annotations.UsedImplicitly]
 internal sealed class MessageEvents(
     EventRunner runner,
-    AddMessageEvent messageLog,
     TextCustomCommandProcessor customCommands,
     GainUserXp xp) : IEventHandler<MessageCreatedEventArgs>
 {
@@ -38,7 +37,6 @@ internal sealed class MessageEvents(
         MessageContext.From(args, sender.CurrentUser.Id).Match(
             Some: message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
                 () => HandleMessage<GrimoireRuntime>.Run(message, new BridgeSteps<GrimoireRuntime>(
-                    Bridge(() => messageLog.HandleAsync(sender, args)),
                     Bridge(() => customCommands.HandleAsync(sender, args)),
                     Bridge(() => xp.HandleAsync(sender, args))))),
             None: () => Task.CompletedTask);
@@ -94,7 +92,8 @@ public sealed record MessageContext(
     MessageId Message,
     MessageKind Kind,
     Poster Poster,
-    MessageFacts Facts)
+    MessageFacts Facts,
+    MessageCopy Copy)
 {
     /// <summary>
     ///     None for a DM, the bot's own message, and an author that's neither a member nor a webhook: no step acts on
@@ -134,9 +133,26 @@ public sealed record MessageContext(
                 content.Count(character => character == '\n'),
                 args.Message.Attachments.Count > 0,
                 args.Message.Embeds.Count,
-                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count));
+                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count),
+            new MessageCopy(
+                args.Author.GetUserId(),
+                args.Message.Timestamp,
+                content,
+                Optional(args.Message.ReferencedMessage).Map(reply => reply.GetMessageId()),
+                toSeq(args.Message.Attachments
+                    .Where(attachment => !string.IsNullOrWhiteSpace(attachment.Url))
+                    .Select(attachment => (new AttachmentId(attachment.Id), AttachmentUrl.Create(attachment.Url!))))));
     }
 }
+
+/// <summary>The message as the log saves it, copied with the rest of the context. The text is checked when saved.</summary>
+/// <param name="Author">Who posted it: a webhook's own id for a PluralKit proxy.</param>
+public sealed record MessageCopy(
+    UserId Author,
+    DateTimeOffset CreatedAt,
+    string Content,
+    Option<MessageId> ReplyTo,
+    Seq<(AttachmentId Id, AttachmentUrl Url)> Attachments);
 
 /// <summary>Which messages each step looks at. Pure.</summary>
 public static class MessageGates
@@ -150,10 +166,13 @@ public static class MessageGates
     public static bool SpamFilter(MessageContext message, ModuleStates modules) =>
         modules.AntiSpam && FromAPerson(message);
 
-    /// <summary>Regular messages and replies from anyone, PluralKit's proxies included.</summary>
+    /// <summary>
+    ///     Regular messages and replies from members who aren't bots, and from webhooks, PluralKit's proxies among them.
+    /// </summary>
     [Pure]
     public static bool MessageLog(MessageContext message, ModuleStates modules) =>
-        modules.MessageLog && message.Kind is MessageKind.Regular;
+        modules.MessageLog && message.Kind is MessageKind.Regular
+                           && message.Poster is Poster.Webhook or Poster.Member { Snapshot.User.IsBot: false };
 
     [Pure]
     public static bool CustomCommands(MessageContext message, ModuleStates modules) =>
@@ -204,7 +223,7 @@ public abstract record MessageFate
 }
 
 /// <summary>The steps not ported yet, each a whole handler body the shell closes over.</summary>
-public sealed record BridgeSteps<RT>(Eff<RT, Unit> MessageLog, Eff<RT, Unit> CustomCommands, Eff<RT, Unit> Xp);
+public sealed record BridgeSteps<RT>(Eff<RT, Unit> CustomCommands, Eff<RT, Unit> Xp);
 
 public static class HandleMessage<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
@@ -231,7 +250,7 @@ public static class HandleMessage<RT>
         BridgeSteps<RT> bridges) =>
         from threadLock in Boundary<RT>.Attempt(ThreadLock(message, modules))
         from spam in Boundary<RT>.Attempt(Spam(message, modules, threadLock))
-        from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules), bridges.MessageLog))
+        from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules), SaveMessage<RT>.Run(message)))
         from fate in Eff<RT, MessageFate>.Pure(MessageFate.Of(threadLock, spam))
         from acted in Act(message, modules, fate, bridges)
         from _ in MessageTelemetry<RT>.Handled(fate, message.Poster)

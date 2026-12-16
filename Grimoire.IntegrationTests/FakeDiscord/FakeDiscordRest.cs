@@ -65,6 +65,8 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     public const int KickAuditAction = 20;
     public const int BanAuditAction = 22;
     public const int MessageDeleteAuditAction = 72;
+
+    public const int MessageBulkDeleteAuditAction = 73;
     public const int UnbanAuditAction = 23;
 
     /// <summary>
@@ -672,10 +674,12 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
             return Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         var limit = int.TryParse(request.QueryValue("limit"), out var parsed) ? parsed : 50;
         var actionType = int.TryParse(request.QueryValue("action_type"), out var action) ? action : (int?)null;
+        var before = ulong.TryParse(request.QueryValue("before"), out var id) ? id : (ulong?)null;
         lock (this._lock)
         {
             var entries = this._auditLog
                 .Where(entry => actionType is null || entry["action_type"]!.GetValue<int>() == actionType)
+                .Where(entry => before is null || ulong.Parse(entry["id"]!.GetValue<string>()) < before)
                 .Reverse()
                 .Take(limit)
                 .Select(entry => (JsonNode)entry.DeepClone());

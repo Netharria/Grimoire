@@ -114,7 +114,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>An edit that removes all the text of a post with an image is still an edit.</summary>
-    [Fact(Skip = "Fails: an edit with empty content returns before the stored text is compared, so it isn't recorded or logged. KI-69")]
+    [Fact]
     public async Task AnEditThatRemovesAllTheText_IsLogged()
     {
         var messageId = this._bot.SendMessage(this.Guild.User1, this.Channel, "caption", "cat.png");
@@ -124,7 +124,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         var embed = await this.WaitForLogAsync($"Message edited in #{this.Channel.Name}");
         Field(embed, "Before").ShouldBe("caption");
-        Field(embed, "After").ShouldBe("`blank`");
+        Field(embed, "After").ShouldBe("*(no text)*");
         (await this.HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldHaveSingleItem();
     }
 
@@ -169,7 +169,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         var embed = await this.WaitForLogAsync($"Message deleted in #{this.Channel.Name}", ("**Content**", "answer"));
         embed["description"]!.GetValue<string>()
-            .ShouldBe($"**[Reply To](https://discordapp.com/channels/{this.Guild.Id}/{this.Channel.Id}/{original})**");
+            .ShouldBe($"**[Reply To](https://discord.com/channels/{this.Guild.Id}/{this.Channel.Id}/{original})**");
         (await this.HistoryOfAsync<MessageDeletedEntry>(reply)).ShouldHaveSingleItem();
     }
 
@@ -202,7 +202,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>The count is every message purged, not only those the log saved.</summary>
-    [Fact(Skip = "Fails: \"Message Count\" counts only the saved messages, so a purge of 5 with 2 saved reports 2. KI-70")]
+    [Fact]
     public async Task BulkDelete_CountsEveryMessagePurged()
     {
         ulong[] ids =
@@ -214,7 +214,51 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.BulkDeleteMessages(this.Channel, ids);
 
         var post = await this.WaitForBulkLogAsync();
-        post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith("**Message Count:** 5\n");
+        post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith("**Messages deleted:** 5 · **Saved in the log:** 2\n");
+    }
+
+    /// <summary>A replayed delete finds the message deleted already, so it's recorded and logged once.</summary>
+    [Fact]
+    public async Task Delete_Replayed_IsLoggedOnce()
+    {
+        var messageId = await this.SendLoggedAsync("once");
+
+        this._bot.DeleteMessage(messageId, this.Channel);
+        await this.WaitForLogAsync($"Message deleted in #{this.Channel.Name}");
+        this._bot.DeleteMessage(messageId, this.Channel);
+
+        await this._bot.SettleAsync();
+        this._bot.Rest.Requests.Count(this.IsLog("Message deleted")).ShouldBe(1);
+        (await this.HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
+    }
+
+    /// <summary>A purge is named by the bot's bulk delete audit entry, whose reason names the moderator.</summary>
+    [Fact]
+    public async Task BulkDelete_ByPurge_NamesTheModerator()
+    {
+        ulong[] ids = [await this.SendLoggedAsync("one"), await this.SendLoggedAsync("two")];
+        this._bot.Rest.AddAuditLogEntry(FakeDiscordRest.MessageBulkDeleteAuditAction, this.Guild.Bot, this.Channel.Id,
+            $"{this.Guild.Moderator.Username} purged these messages.", new JsonObject { ["count"] = "2" });
+
+        this._bot.BulkDeleteMessages(this.Channel, ids);
+
+        (await this.WaitForBulkLogAsync()).Json!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldContain($"**Deleted by:** {this.Guild.Bot.Mention} — {this.Guild.Moderator.Username} purged these messages.\n");
+    }
+
+    /// <summary>Another bot's message isn't saved, so its delete reads nothing and logs nothing.</summary>
+    [Fact]
+    public async Task AnotherBotsMessage_IsNotSaved_AndItsDeleteIsNotLogged()
+    {
+        var messageId = this._bot.NextSnowflake();
+        this._bot.Gateway.Dispatch("MESSAGE_CREATE", this.MessageJson(messageId, this.Guild.OtherBot, "beep"));
+        await this._bot.SettleAsync();
+
+        this._bot.DeleteMessage(messageId, this.Channel);
+
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Message deleted"))).ShouldBeFalse();
+        (await this.HistoryOfAsync<MessageCreatedEntry>(messageId)).ShouldBeEmpty();
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
     /// <summary>A purge of messages the log never saved posts nothing.</summary>
@@ -445,11 +489,11 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
     private Task<RecordedRequest> WaitForBulkLogAsync()
         => this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
-                                                         && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete");
+                                                         && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk message delete");
 
     private Func<RecordedRequest, bool> IsBulkLog
         => request => request.Method == HttpMethod.Post
-            && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete";
+            && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk message delete";
 
     private async Task<List<T>> HistoryOfAsync<T>(ulong messageId) where T : MessageHistoryEntry
     {

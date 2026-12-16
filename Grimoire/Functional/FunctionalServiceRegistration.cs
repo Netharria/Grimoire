@@ -17,6 +17,8 @@ using Grimoire.Functional.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
+using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Shared.Attachments;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
@@ -58,6 +60,8 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IBotDeletionIO>(provider =>
                     new LiveBotDeletionIO(provider.GetRequiredService<TimeProvider>()))
                 .AddSingleton<ISpamTrackerIO, LiveSpamTrackerIO>()
+                .AddSingleton<IDeleteClaimIO, LiveDeleteClaimIO>()
+                .AddSingleton<IAttachmentIO, LiveAttachmentIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -72,7 +76,9 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IBanHandoffIO>(),
                     provider.GetRequiredService<IThreadLockIO>(),
                     provider.GetRequiredService<IBotDeletionIO>(),
-                    provider.GetRequiredService<ISpamTrackerIO>()))
+                    provider.GetRequiredService<ISpamTrackerIO>(),
+                    provider.GetRequiredService<IDeleteClaimIO>(),
+                    provider.GetRequiredService<IAttachmentIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

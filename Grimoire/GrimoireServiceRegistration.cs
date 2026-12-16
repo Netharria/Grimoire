@@ -57,8 +57,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Serilog;
 using ZiggyCreatures.Caching.Fusion;
-using AddMessageEvent = Grimoire.Features.Logging.MessageLogging.AddMessageEvent;
-using DeleteMessageEvent = Grimoire.Features.Logging.MessageLogging.DeleteMessageEvent;
 
 namespace Grimoire;
 
@@ -98,8 +96,6 @@ internal static class GrimoireServiceRegistration
                 .AddSettingsServices()
                 .AddMigrations()
                 .AddScoped<IDiscordImageEmbedService, DiscordImageEmbedService>()
-                .AddScoped<IDiscordAuditLogParserService, DiscordAuditLogParserService>()
-                .AddSingleton<IPluralkitService, PluralkitService>()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<AlertChannels>()
                 .AddSingleton<WarningBuffer>()
@@ -109,7 +105,6 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<AlertService>()
                 .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
                 .AddSingleton<IInviteService, InviteService>()
-                .AddTransient<AddMessageEvent>()
                 .AddTransient<TextCustomCommandProcessor>()
                 .AddTransient<GainUserXp>()
                 .AddTelemetry(configuration)
@@ -118,9 +113,9 @@ internal static class GrimoireServiceRegistration
                 .ConfigureEventHandlers(eventHandlerBuilder =>
                     eventHandlerBuilder
                         .AddEventHandlers<MessageEvents>()
-                        .AddEventHandlers<DeleteMessageEvent>()
-                        .AddEventHandlers<BulkMessageDeletedEvent>()
-                        .AddEventHandlers<UpdateMessageEvent>()
+                        .AddEventHandlers<MessageDeleteEvents>()
+                        .AddEventHandlers<BulkDeleteEvents>()
+                        .AddEventHandlers<MessageEditEvents>()
                         .AddEventHandlers<ReactionEvents>()
                         .AddEventHandlers<GuildMemberAddedEvent>()
                         .AddEventHandlers<GuildMemberRemovedEvent>()

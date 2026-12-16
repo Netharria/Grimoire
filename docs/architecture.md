@@ -53,6 +53,8 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 | `IBanHandoffIO` | `BanHandoff<RT>` | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it | 3.3 |
 | `IThreadLockIO` | `ThreadLocks<RT>` | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer | 3.5 |
 | `IBotDeletionIO` | `BotDeletions<RT>` | In memory: a message the bot is about to delete and why, so the delete log records the bot as the deleter without PluralKit or the audit log (Q15) | 3.5 |
+| `IDeleteClaimIO` | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message | 3.10 |
+| `IAttachmentIO` | `Attachments<RT>` | Downloads a stored message's images, all at once, for a log that uploads them again; never fails | 3.10 |
 
 Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and workers. **`CommandRuntime`** adds
 `ICommandIO`, so only a command can reply: an event handler that tries doesn't compile. Each runtime implements
@@ -64,7 +66,9 @@ it can have. Both are built from one `GrimoireEnv`; `CommandRuntime` is built pe
 can't reference `Grimoire` (spec 3.1). Its live implementation, `LiveSettingsIO`, is in `Grimoire/Functional/Settings`.
 `IBanHandoffIO` and `LiveBanHandoffIO` live with the feature that owns them, in `Features/Moderation/Ban/BanHandoff.cs`
 (spec 3.3), as `IThreadLockIO` does in `Features/Moderation/Lock/ThreadLockIndex.cs` and `IBotDeletionIO` in
-`Features/Shared/BotDeletions.cs` (spec 3.5).
+`Features/Shared/BotDeletions.cs` (spec 3.5). `IDeleteClaimIO` lives in
+`Features/Logging/MessageLogging/DeleteAttribution.cs` and `IAttachmentIO` in `Features/Shared/Attachments/Attachments.cs`
+(spec 3.10).
 
 Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect), `Require`, which turns an
 absent `Option` into an error case, and `OrNone`, the reverse for a lookup: its `NotFound` becomes `None`, and every
@@ -220,8 +224,10 @@ the lock or the spam filter removes earns no XP and runs no custom command, and 
 Each step's gate is a pure function in `MessageGates`; each step is attempted on its own, and
 `EventRunner.RunSteps` reports a failed one under `MessageCreated.<step>` (its own alert, a `step.failed` span event)
 while the others go on. A feature adds a step and its gate there, never its own `IEventHandler<MessageCreatedEventArgs>`.
-Until 3.10, 3.14 and 3.17 port them, the message log, XP and custom commands run as `BridgeSteps`: their old handler
-bodies, lifted into `Eff`.
+The message log's step is `SaveMessage<RT>` (spec 3.10): it saves a member's message (not a bot's) or a webhook's.
+Until 3.14 and 3.17 port them, XP and custom commands run as `BridgeSteps`: their old handler bodies, lifted into
+`Eff`. The edit, delete and bulk delete logs are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
+`BulkDeleteEvents`), since those events aren't `MessageCreated`.
 
 ### 4.3 Workers
 
@@ -316,7 +322,14 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   (DD-1): `Active`, `Lapsed(at)` or `Pardoned(by, at, reason)`, from the sin, its pardon, the guild's
   `AutoPardonWindow` (`ModerationConfig.AutoPardon`) and the time; never from SQL and never stored. A pardon wins
   over a lapse. `SinCounts` only counts; the caller picks the sins.
-- **A write that must find its parent row** (`SinSql.Pardon`, `AddReason`, `PublishSql.Remember`) selects it in a
+- **The message log** (spec 3.10): `MessageLogSql.Save` writes a message, its `Created` history row and its
+  attachments in one statement (a CTE), so a replay conflicts and writes nothing. The reads return a message with its
+  proxy link, the shown author's stored avatar and username, and its whole history as parallel arrays.
+  **Whether a message is live or deleted, and its text, come only from `MessageState.Of`** over its history rows
+  (DD-3): the first delete is final, and the newest `Created` or `Edited` row is the text. An edit's row is keyed by
+  Discord's edit time, so a replayed edit writes nothing.
+- **A write that must find its parent row** (`SinSql.Pardon`, `AddReason`, `PublishSql.Remember`, and the message
+  log's `RecordEdit`, `RecordDelete`, `RecordDeletes` and `LinkProxy`) selects it in a
   CTE `FOR KEY SHARE` and inserts from that CTE. A concurrent delete then either waits for the write or has already
   removed the row, which the statement reports (`Found`) instead of failing on the foreign key.
 - **`ServerDisplayNameHistory`** (TD-9; was `NicknameHistory`) holds a member's name on a server over time. Until 3.11
@@ -346,7 +359,7 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   write stores what it read, so a direct SQL edit is picked up (KI-103). The module gate reads only `Modules`; ported
   events and workers read a module's documents with `Settings<RT>.WhenEnabled<T>`, which never loads a disabled
   module's document (C13). The thread lock set (until 3.5) uses the same cache. The unnamed `HybridCache` is left to
-  the spam tracker and the audit log parser until 3.7 and 3.10.
+  the spam tracker and the audit log parser until 3.7 and 3.10, which removed both users.
 - **What settings point at** (spec 3.8c): every setting that names a channel or role is declared once, in
   `Features/Shared/SettingsCleanup/SettingReferences.cs`: `SettingReferences.Of` lists them as `SettingReference`s,
   and `Cleanup.WithoutChannel`/`WithoutRole` take a deleted id off each document. A new setting that names a channel
@@ -436,7 +449,10 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   New messages, follow-ups, DMs, log posts and initial interaction responses are never retried, because a 502 may
   come after Discord already did it. Nor are the moderation actions (ban, unban, kick), though Discord treats them as
   idempotent: a retry after a lost answer misleads the moderator, since a repeated unban gets a 404, "not banned"
-  (spec 3.3). The ban events' lookups (`GetBan`, `FindAuditLogEntry`) are reads and are retried. A delete that finds the message gone counts as done. `Discord<RT>` makes the
+  (spec 3.3). The ban events' lookups (`GetBan`, `FindAuditLogEntry`) and the delete log's `RecentDeletes` (the newest
+  ten message or bulk delete entries, spec 3.10) are reads and are retried. Who deleted a message comes only from
+  `DeleteAttribution<RT>`, which claims one unit of an entry's count per delete, so two deletes never take the same
+  one (defect 13, KI-64). A delete that finds the message gone counts as done. `Discord<RT>` makes the
   choice per call. Unported code uses `DiscordRetryPolicy.RetryDiscordRead` for reads and edits only.
 - **Adding an operation:** a method on `IDiscordIO` taking ids; in `LiveDiscordIO`, a `DiscordOperation` (name,
   action, target, guild, channel, the permission it needs) and the call through `Call`/`Attempt`, with no

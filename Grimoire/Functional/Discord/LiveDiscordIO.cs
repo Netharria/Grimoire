@@ -335,6 +335,30 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 Optional(value.UserResponsible).Map(user => new UserId(user.Id)),
                 Optional(value.Reason).Filter(text => text.Length > 0)));
 
+    public IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
+        from found in this.Guild(guild)
+        from entries in Call(new DiscordOperation("Discord.RecentDeletes", "read the audit log", "that entry", guild,
+                BotPermission: "View Audit Log"),
+            async token => await found.GetAuditLogsAsync(10, actionType: kind switch
+                {
+                    DeleteAuditKind.Bulk => DiscordAuditLogActionType.MessageBulkDelete,
+                    _ => DiscordAuditLogActionType.MessageDelete
+                })
+                .OfType<DiscordAuditLogMessageEntry>()
+                .ToListAsync(token))
+        select toSeq(entries.DistinctBy(entry => entry.Id)).Map(entry => DeleteEntry(entry, kind));
+
+    /// <summary>A bulk entry's target is its channel, which DSharpPlus reads as a user with the channel's id.</summary>
+    private static DeleteAuditEntry DeleteEntry(DiscordAuditLogMessageEntry entry, DeleteAuditKind kind) =>
+        new(new AuditEntryId(entry.Id),
+            kind,
+            kind is DeleteAuditKind.Bulk ? new ChannelId(entry.Target.Id) : new ChannelId(entry.Channel.Id),
+            kind is DeleteAuditKind.Bulk ? None : Some(new UserId(entry.Target.Id)),
+            Optional(entry.UserResponsible).Map(user => new UserId(user.Id)),
+            entry.MessageCount ?? 1,
+            entry.CreationTimestamp,
+            Optional(entry.Reason).Filter(text => text.Length > 0));
+
     /// <summary>The reason as DSharpPlus takes it: null for None, which sends no audit-log reason header.</summary>
     private static string Reason(Option<string> reason) => reason.Match(text => text, () => null!);
 

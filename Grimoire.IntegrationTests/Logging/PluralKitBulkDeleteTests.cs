@@ -42,7 +42,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>Purged proxies are listed under the member who wrote them, not the webhook.</summary>
-    [Fact(Skip = "Fails: the bulk delete dump names proxies by the webhook id (\"Unknown User\"), because it doesn't read ProxiedMessageLink. KI-104")]
+    [Fact]
     public async Task BulkDeletingProxies_NamesTheMemberBehindThem()
     {
         var proxies = new List<ulong>();
@@ -52,11 +52,11 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         this._bot.BulkDeleteMessages(this.Channel, [.. proxies]);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
-                                                                      && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk Message Delete");
-        post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith("**Message Count:** 3\n");
+                                                                      && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk message delete");
+        post.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldStartWith("**Messages deleted:** 3 · **Saved in the log:** 3\n");
         var dump = post.Files.ShouldHaveSingleItem().Value;
         foreach (var proxy in proxies)
-            dump.ShouldContain($"({this.Guild.User1.Id})\nId: {proxy}\n");
+            dump.ShouldContain($"**user1** (`{this.Guild.User1.Id}`) via PluralKit (system `abcde`, member `fghij`) · message `{proxy}`\n");
         dump.ShouldNotContain(this._webhook.Id.ToString());
     }
 

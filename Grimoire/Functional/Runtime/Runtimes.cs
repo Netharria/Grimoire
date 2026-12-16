@@ -5,10 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Attachments;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Settings.Services;
 using LanguageExt;
@@ -34,7 +36,9 @@ public sealed record GrimoireEnv(
     IBanHandoffIO BanHandoff,
     IThreadLockIO ThreadLocks,
     IBotDeletionIO BotDeletions,
-    ISpamTrackerIO SpamTracker);
+    ISpamTrackerIO SpamTracker,
+    IDeleteClaimIO DeleteClaims,
+    IAttachmentIO Attachments);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -54,7 +58,9 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IBanHandoffIO>,
     Has<Eff<GrimoireRuntime>, IThreadLockIO>,
     Has<Eff<GrimoireRuntime>, IBotDeletionIO>,
-    Has<Eff<GrimoireRuntime>, ISpamTrackerIO>
+    Has<Eff<GrimoireRuntime>, ISpamTrackerIO>,
+    Has<Eff<GrimoireRuntime>, IDeleteClaimIO>,
+    Has<Eff<GrimoireRuntime>, IAttachmentIO>
 {
     static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
     static K<Eff<GrimoireRuntime>, ILogIO> Has<Eff<GrimoireRuntime>, ILogIO>.Ask => Get(rt => rt.Env.Log);
@@ -92,6 +98,12 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, ISpamTrackerIO> Has<Eff<GrimoireRuntime>, ISpamTrackerIO>.Ask =>
         Get(rt => rt.Env.SpamTracker);
 
+    static K<Eff<GrimoireRuntime>, IDeleteClaimIO> Has<Eff<GrimoireRuntime>, IDeleteClaimIO>.Ask =>
+        Get(rt => rt.Env.DeleteClaims);
+
+    static K<Eff<GrimoireRuntime>, IAttachmentIO> Has<Eff<GrimoireRuntime>, IAttachmentIO>.Ask =>
+        Get(rt => rt.Env.Attachments);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -115,6 +127,8 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IThreadLockIO>,
     Has<Eff<CommandRuntime>, IBotDeletionIO>,
     Has<Eff<CommandRuntime>, ISpamTrackerIO>,
+    Has<Eff<CommandRuntime>, IDeleteClaimIO>,
+    Has<Eff<CommandRuntime>, IAttachmentIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
@@ -146,6 +160,12 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, ISpamTrackerIO> Has<Eff<CommandRuntime>, ISpamTrackerIO>.Ask =>
         Get(rt => rt.Env.SpamTracker);
+
+    static K<Eff<CommandRuntime>, IDeleteClaimIO> Has<Eff<CommandRuntime>, IDeleteClaimIO>.Ask =>
+        Get(rt => rt.Env.DeleteClaims);
+
+    static K<Eff<CommandRuntime>, IAttachmentIO> Has<Eff<CommandRuntime>, IAttachmentIO>.Ask =>
+        Get(rt => rt.Env.Attachments);
     static K<Eff<CommandRuntime>, ICommandIO> Has<Eff<CommandRuntime>, ICommandIO>.Ask => Get(rt => rt.Command);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);

@@ -34,7 +34,8 @@ Do the standard preflight from `00-environment.md` first. Also:
   MessageLog module and `/Log User ...` needs the UserLog module, View included.
 - Set, Override and ViewOverrides reply publicly. Both Views reply ephemerally. Errors are ephemeral.
 - With MessageLog on, every Default or Reply message in the guild is saved, whether or not a log channel is set,
-  unless an override says Never. The bot's own posts are never saved. Edits, deletes and reactions only act on saved
+  unless an override says Never. Bots' posts, the bot's own included, are never saved; webhooks' (PluralKit's
+  proxies) are. Edits, deletes and reactions only act on saved
   messages.
 - A log with no channel set is dropped quietly. History rows are still written.
 - Deleted-message, bulk-delete and edit log posts are queued for purge and deleted from Discord after 30 days.
@@ -143,12 +144,13 @@ Automated in `Grimoire.IntegrationTests/Logging/UserLogTests.cs` (`View_OnAFresh
 
 ---
 
-## E. Saving messages (`AddMessageEvent`)
+## E. Saving messages (`SaveMessage`, the `message_log` step)
 
 Saves each Default or Reply message in the guild when `ShouldLogMessage` says yes (module on and no Never override up
 the tree). It stores the author, channel, the message it replies to, the content as a created entry, and each
-attachment's full signed URL. The bot's own posts, DMs and system messages (pins, joins, boosts) are skipped. A
-duplicate after a gateway replay is ignored; any other save failure is raised as an error.
+attachment's full signed URL, in one statement. Bots' posts (the bot's own and other bots'), DMs and system messages
+(pins, joins, boosts) are skipped; webhooks' posts are saved. A duplicate after a gateway replay writes nothing; any
+other save failure is raised as `MessageCreated.message_log`.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
@@ -156,43 +158,49 @@ duplicate after a gateway replay is ignored; any other save failure is raised as
 | LOG-61 | none | `user1` posts with two attachments | none | Two `Attachments` rows with full CDN URLs **[auto]** `MessageEventEdgeTests.EachAttachment_IsSavedWithItsFullUrl` |
 | LOG-62 | none | `user1` replies to a message | none | `Messages.ReferencedMessageId` set **[auto]** `MessageEventEdgeTests.AReply_IsSavedWithTheMessageItRepliesTo` |
 | LOG-63 | none | The bot posts (any log or reply); pin a message (system message) | none **[auto]** (bot) | No row for either |
+| LOG-63b | none | Another bot (`helperbot`) posts, then deletes it | Nothing logged, and no audit-log read **[auto]** `MessageEventEdgeTests.AnotherBotsMessage_IsNotSaved_AndItsDeleteIsNotLogged` | No row |
 | LOG-64 | MessageLog disabled | `user1` posts | none **[auto]** | No row |
 | LOG-65 | The DB refuses the insert (for example a column too short, test only) | Post | none | Error logged with the original content and raised to `#alerts` **[auto]** |
 
 Automated in `MessageLogEventsTests` (`TheBotsOwnMessages_AreNotSaved`, `AMessageThatCannotBeSaved_IsRaisedAsAnError`,
 `WithTheMessageLogOff_EditsAndDeletesAreIgnored`).
 
-## F. Edits (`UpdateMessageEvent`)
+## F. Edits (`LogEdit`)
 
-Acts on saved messages only. An edit is logged when the new text differs from the newest stored text, ignoring case.
+Acts on saved messages only. An update with no edit time (a link preview, a pin) is ignored. An edit is logged when
+the new text differs from the newest stored text, case included; a replayed edit is logged once.
 The log is an embed with the author "Message edited in #channel", the description "**[Jump Url](...)**", fields Channel,
 Message Id, Author (or Original Author, System Id and Member Id for a PluralKit proxy), Before and After, and the
-author's avatar. When Before and After together reach 5000 characters they go in two separate posts.
+author's stored avatar (the newest the User Log recorded; none when it has none). An edit to no text shows After as
+*(no text)*. When Before and After together reach 5000 characters they go in two separate posts.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
 | LOG-70 | Edit log `#messagelog`; `user1` posted "before" | Edit to "after" | `#messagelog` edit embed with Before "before", After "after" **[auto]** (KI-38 fixed) | `MessageHistory` edited entry "after"; `OldLogMessages` row for the post |
 | LOG-71 | As LOG-70 | Edit again to "third" | Before "after", After "third" | Second edited entry **[auto]** `MessageEventEdgeTests.ASecondEdit_ShowsTheFirstEditAsBefore` |
-| LOG-72 | As LOG-70 | Edit "after" to "AFTER" | Nothing logged **[auto]** | No row |
+| LOG-72 | As LOG-70 | Edit "after" to "AFTER" | Logged, Before "after", After "AFTER" (Q17b) **[auto]** `MessageLogEventsTests.Edit_ThatOnlyChangesCase_IsLogged` | Edited entry |
 | LOG-73 | A message posted before the bot started (not saved) | Edit it | Nothing logged **[auto]** | No row |
 | LOG-74 | none | The bot edits its own message | Nothing logged **[auto]** | No row |
 | LOG-75 | `user1` posted about 3000 characters | Edit to another 3000 characters | Two posts: one with Before, one with After **[auto]** | One edited entry |
-| LOG-76 | A post with an image and text | Edit to remove all the text | **Expected:** logged with After "`blank`". **Actual:** ignored, because an edit with empty content returns early (see Code observations) | No row **[auto]** `MessageEventEdgeTests.AnEditThatRemovesAllTheText_IsLogged` (skipped, KI-69) |
+| LOG-76 | A post with an image and text | Edit to remove all the text | Logged, After *(no text)* (KI-69 fixed) **[auto]** `MessageEventEdgeTests.AnEditThatRemovesAllTheText_IsLogged` | Edited entry |
 | LOG-77 | A link post | Wait for Discord to add the link preview (an update with the same text) | Nothing logged | No row **[auto]** `MessageEventEdgeTests.ALinkPreviewBeingAdded_IsNotLogged` |
 | LOG-78 | Edit log off | Edit a saved message | Nothing posted | Edited entry still written **[auto]** `MessageEventEdgeTests.WithTheEditLogOff_TheEditIsRecorded_ButNotPosted` |
 | LOG-79 | Edit log `#private` (set in SQL, or permissions removed after Set) | Edit | Nothing in `#private`; `#modlog` setup report "I can't post the edit log in #private." **[auto]** | Edited entry written |
 | LOG-80 | Edit log set to a channel that was then deleted | Edit | `#modlog` report "The edit log is set to a channel that no longer exists (#...), so those logs are lost." **[auto]** | Edited entry written |
-| LOG-81 | `pk` proxies a message, then edits the proxy | Edit | Embed shows Original Author, System Id, Member Id, and the original account's avatar **[auto]** | Edited entry |
+| LOG-81 | User Log on; `pk` proxies a message, then edits the proxy | Edit | Embed shows Original Author, System Id, Member Id, and the original account's stored avatar **[auto]** | Edited entry |
 
 Automated in `MessageLogEventsTests` (`Edit_*`, `Edits_TheLogDoesNotTrack_AreIgnored`, `ALogChannelTheBotCannotPostIn_IsReportedToTheGuild`,
 `ADeletedLogChannel_IsReportedToTheGuild`) and `PluralKitTests.EditingAProxy_ShowsTheOriginalAuthorsAvatar`.
 
-## G. Deletes (`DeleteMessageEvent`)
+## G. Deletes (`LogDelete`)
 
-Acts on saved messages only, and skips the bot's own (cached or stored). It asks PluralKit first: if the deleted
+Acts on saved messages only, skips the bot's own (cached or stored), and a replayed delete is logged once. It asks
+PluralKit first, unless the message is a known proxy or the cache knew it as a bot's or a webhook's: if the deleted
 message is an original that PluralKit replaced with a proxy, it only links the two and logs nothing. Otherwise it reads
-the audit log for a message delete in the same channel against the same author in the last 10 minutes, whose count
-went up since it last looked. A match records a deleted-by-moderator entry and adds a "Deleted By" field. The log has
+the audit log's message deletes in the same channel against the same author in the last 10 minutes, and claims one
+unit of the newest entry's count that has one left; each unit is claimed once. A match records a deleted-by-moderator
+entry and adds a "Deleted By" field. A delete of an unsaved message uses up its unit too, so the author's own later
+delete isn't credited to the moderator. The log has
 the author "Message deleted in #channel", fields Channel, Message Id, Author, Deleted By, "**Content**", a
 "**[Reply To](...)**" description for a reply, and re-uploads image attachments. With the delete log off, the entry is
 written but nothing is downloaded. A message the thread lock or the spam filter deletes is always saved first (the
@@ -205,14 +213,14 @@ SPAM-36).
 | LOG-86 | none | `user1` posts; `mod` deletes it | Embed shows "Deleted By" @mod **[auto]** (KI-39 fixed) | Deleted-by-moderator entry with mod's id **[auto]** (KI-51 fixed) |
 | LOG-87 | As LOG-86 | `mod` deletes two of `user1`'s messages in the same channel, one after the other | Both attributed to `mod` (the audit entry's count goes 1, then 2) | Two deleted-by-moderator entries **[auto]** `MessageDeleteAttributionTests.TwoDeletesByAModerator_AreBothAttributed` |
 | LOG-88 | `mod` deleted one of `user1`'s messages in `#general` | Within 10 minutes `user1` deletes their own message there | Not attributed (the count didn't go up) | Plain deleted entry **[auto]** `MessageDeleteAttributionTests.ASelfDelete_AfterAModeratorsDelete_IsNotAttributed` |
-| LOG-89 | In `#general`, `user1` has one message posted before the bot started (unsaved) and one saved message | `mod` deletes the unsaved one; within 10 minutes `user1` deletes the saved one | **Expected:** the self-delete is not attributed. **Actual:** it shows "Deleted By" @mod, because the mod's delete of an unsaved message never moved the cached count (see Code observations) | Deleted-by-moderator entry with mod's id **[auto]** `MessageDeleteAttributionTests.ASelfDelete_AfterAModeratorDeletedAnUnsavedMessage_IsNotAttributed` (skipped, KI-64) |
+| LOG-89 | In `#general`, `user1` has one message posted before the bot started (unsaved) and one saved message | `mod` deletes the unsaved one; within 10 minutes `user1` deletes the saved one | The self-delete is not attributed (KI-64 fixed) | Plain deleted entry **[auto]** `MessageDeleteAttributionTests.ASelfDelete_AfterAModeratorDeletedAnUnsavedMessage_IsNotAttributed` |
 | LOG-90 | `user1` replies to a message, then deletes the reply | Delete | Description "**[Reply To](...)**" linking the original | Deleted entry **[auto]** `MessageEventEdgeTests.ADeletedReply_LinksTheMessageItRepliedTo` |
 | LOG-91 | `user1` posts two images and a `.txt`, then deletes it | Delete | Log post carries the images; other files are listed **[auto]** | Deleted entry |
 | LOG-91b | As LOG-91, and Discord answers the log post with a 5xx | Delete | One POST to `#modlog`: the log is lost, not retried, so it can't be posted twice (Q25, spec 1.4). The publisher goes straight on to the next log **[auto]** `MessageLogEventsTests.Delete_WithAnImage_WhosePostFails_IsNotPostedTwice` | Deleted entry; a Warning "A guild log post was lost, not retried" |
 | LOG-92 | An image over the upload limit | Delete | The image is listed, and the log still posts **[auto]** | Deleted entry |
 | LOG-93 | A long message with four images | Delete | One post **[auto]** | Deleted entry |
 | LOG-94 | Delete log off | Delete a saved message | Nothing posted; no CDN downloads **[auto]** | Deleted entry written |
-| LOG-94b | Edit log off, Message Log on | `user1` edits a saved message | Nothing posted, and no member or user lookup for the author's avatar (LOG-2, defect 17) **[auto]** `MessageLogEventsTests.Edit_WithTheEditLogOff_LooksUpNoAvatar` | Edited entry written |
+| LOG-94b | Edit log on or off | `user1` edits a saved message | No member or user lookup for the author's avatar, which is stored (Q39) **[auto]** `MessageLogEventsTests.Edit_LooksUpNoAvatar` | Edited entry written |
 | LOG-95 | Bot lacks View Audit Log | `mod` deletes `user1`'s message | Logged without Deleted By; `#modlog` report "I cannot read the audit log, so I cannot tell who deleted messages or banned members outside my commands." | Plain deleted entry **[auto]** `MessageDeleteAttributionTests.WithoutViewAuditLog_TheDeleteIsLoggedUnattributed_AndReported` |
 | LOG-96 | A message posted before the bot started | Delete it | Nothing logged; PluralKit is not asked **[auto]** | No row |
 | LOG-97 | none | Delete one of the bot's log posts by hand | Nothing logged **[auto]** | No row |
@@ -220,25 +228,29 @@ SPAM-36).
 | LOG-99 | `pk` sends a message PluralKit proxies | Watch `#messagelog` | The original's delete is not logged; deleting the proxy later logs Original Author, System Id, Member Id. If `pk`'s PluralKit member was deleted, PluralKit sends no ids: the original's delete is still not logged, and nothing is linked (Q37) **[auto]** | `ProxiedMessageLink` row |
 | LOG-100 | Delete log `#private` | Delete | `#modlog` "I can't post the delete log in #private.", and the issue is recorded in `GuildIssues` | Deleted entry **[auto]** `MessageEventEdgeTests.ADeleteLogTheBotCannotPostIn_IsReported` |
 | LOG-101 | MessageLog disabled | Delete a saved message | Nothing **[auto]** | No row |
+| LOG-102 | none | The gateway sends the same delete twice (a replay after a resume) | One post **[auto]** `MessageEventEdgeTests.Delete_Replayed_IsLoggedOnce` | One deleted entry |
 
 Automated in `MessageLogEventsTests` (`Delete_*`, `DeletedByModeratorEntry_KeepsItsModerator`, `AfterALogPostTimesOut_LaterLogsAreStillPosted`)
 and `PluralKitTests` (`TheOriginalBeingReplacedByAProxy_IsLinked_NotLogged`, `DeletingTheProxy_*`, `APluralKitFailure_StillLogsTheDelete`,
 `ABurstOfDeletes_IsAllLogged`). Phase 10 added LOG-87 to 90 and 95 in `MessageDeleteAttributionTests` and
 `MessageEventEdgeTests`.
 
-## H. Bulk deletes (`BulkMessageDeletedEvent`)
+## H. Bulk deletes (`LogBulkDelete`)
 
 Looks up the saved messages among those deleted, writes a deleted entry for each, and posts an embed titled "Bulk
-Message Delete" with "**Message Count:** n", "**Channel:** #channel" and "Full message dump attached.", plus a Markdown
-file named after the current time in RFC 1123 form, ending `.md`, which Discord renders. It opens "# Bulk message
-delete" and the count; each message, in order, is "**<newest username>** (`id`) · message `id`", then its text in a
-code block, exactly as written (a message containing backticks gets a longer fence), then, if any, "Attachments:" as
-a list of links. Names are escaped, so a username can't change the formatting. There is no moderator attribution.
+message delete" with "**Messages deleted:** n · **Saved in the log:** m", "**Channel:** #channel", a "**Deleted by:**"
+line when the audit log names who (for `/Purge`, the bot and its reason "mod purged these messages."), and "The saved
+messages are in the attached file.", plus a Markdown file `bulk-delete-yyyyMMdd-HHmmss.md` (UTC). It opens "# Bulk
+message delete" and the count; each message, in order, is "**<newest username>** (`id`) · message `id`" (a proxy:
+"**<member's username>** (`id`) via PluralKit (system `…`, member `…`)"), then its text in a code block, exactly as
+written (a message containing backticks gets a longer fence), then, if any, "Attachments:" as a list of links, then,
+if it was edited, a collapsed "Edited n times: earlier versions" section with each earlier text, oldest first. Names
+are escaped, so a username can't change the formatting.
 
 | ID | Precondition | Action | Expected Discord result | Expected DB / log |
 |----|--------------|--------|-------------------------|-------------------|
-| LOG-110 | Bulk delete log `#messagelog`; `user1` and `user2` posted 5 messages | `mod` runs `/Purge All count:5` | Embed "Bulk Message Delete", Message Count 5, the channel; dump in order with each author's username **[auto]** | 5 deleted entries; `OldLogMessages` row |
-| LOG-111 | 3 of the 5 were posted before the bot started | Purge 5 | **Expected:** count 5. **Actual:** "Message Count: 3": only saved messages are counted and dumped (see Code observations) | 3 deleted entries **[auto]** `MessageEventEdgeTests.BulkDelete_CountsEveryMessagePurged` (skipped, KI-70) |
+| LOG-110 | Bulk delete log `#messagelog`; `user1` and `user2` posted 5 messages | `mod` runs `/Purge All count:5` | Embed "Bulk message delete", Messages deleted 5, Saved in the log 5, the channel, Deleted by @Grimoire with the purge reason; dump in order with each author's username **[auto]** `MessageEventEdgeTests.BulkDelete_ByPurge_NamesTheModerator` | 5 deleted entries; `OldLogMessages` row |
+| LOG-111 | 3 of the 5 were posted before the bot started | Purge 5 | "Messages deleted: 5 · Saved in the log: 2" (KI-70 fixed) | 2 deleted entries **[auto]** `MessageEventEdgeTests.BulkDelete_CountsEveryMessagePurged` |
 | LOG-112 | None of the purged messages were saved | Purge | Nothing posted | No rows **[auto]** `MessageEventEdgeTests.BulkDelete_OfOnlyUnsavedMessages_PostsNothing` |
 | LOG-113 | A purged message had an attachment | Purge | Dump has an "Attachments:" line with the URL | Deleted entries **[auto]** `MessageEventEdgeTests.BulkDelete_DumpListsTheAttachments` |
 | LOG-114 | Bulk delete log off | Purge | Nothing posted | Deleted entries written **[auto]** `MessageEventEdgeTests.WithTheBulkDeleteLogOff_TheDeletesAreRecorded_ButNotPosted` |
@@ -388,9 +400,9 @@ Automated in `Grimoire.IntegrationTests/Logging/LogCleanupTests.cs`. Phase 10 ad
    the last 2 seconds so every guild's update event can log the change. Each guild then adds its own
    `UsernameHistory` row for the same change. If a guild's event arrives more than 2 seconds after the first, that
    guild sees the new name as current and logs nothing. LOG-166.
-7. **An edit that removes all text isn't logged** (new, low). `UpdateMessageEvent.cs:28` returns on empty content, so
+7. **Fixed 2026-12-15 (spec 3.10, KI-69).** **An edit that removes all text isn't logged** (new, low). `UpdateMessageEvent.cs:28` returns on empty content, so
    cutting a post down to its attachments leaves no edit entry or log. LOG-76.
-8. **Bulk delete counts only saved messages** (new, low). `BulkMessageDeletedEvent.cs:79` reports `messages.Length`,
+8. **Fixed 2026-12-15 (spec 3.10, KI-70).** **Bulk delete counts only saved messages** (new, low). `BulkMessageDeletedEvent.cs:79` reports `messages.Length`,
    the saved ones, as "Message Count", so a purge of partly unsaved messages under-reports. No moderator is named
    either. The dump's file name (`:90`, RFC 1123 time) has commas and colons; check how Discord shows it. LOG-111.
 9. **ViewOverrides with nothing to show is a blank embed** (new, low). `LogSettingsCommands.Message.ViewOverrides.cs:33`

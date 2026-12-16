@@ -232,7 +232,12 @@ public enum Counter
     SettingsScanExistence,
 
     /// <summary><c>grimoire.event.step.failures</c>: a step of an event handler that failed, by its case.</summary>
-    StepFailures
+    StepFailures,
+
+    /// <summary>
+    ///     <c>grimoire.message_log.attribution.failures</c>: a delete's audit-log read that failed, by its case.
+    /// </summary>
+    AttributionFailures
 }
 
 /// <summary>
@@ -308,6 +313,11 @@ public static class TelemetryNames
     public const string Step = "grimoire.step";
     public const string MessageFate = "grimoire.message.fate";
     public const string MessagePoster = "grimoire.message.poster";
+    public const string MessageLogged = "grimoire.message.logged";
+    public const string MessageDeleter = "grimoire.message.deleter";
+    public const string MessageAttribution = "grimoire.message.attribution";
+    public const string BulkCount = "grimoire.message.bulk.count";
+    public const string BulkSaved = "grimoire.message.bulk.saved";
     public const string DiagnosticsSetup = "grimoire.diagnostics.setup";
     public const string DiagnosticsMuteChannels = "grimoire.diagnostics.mute_channels";
     public const string DiagnosticsLockChannels = "grimoire.diagnostics.lock_channels";
@@ -391,6 +401,7 @@ public static class TelemetryNames
     public const string GuildIssuesRechecked = "grimoire.guild_issues.rechecked";
     public const string SettingsScanExistence = "grimoire.settings.scan.existence";
     public const string StepFailures = "grimoire.event.step.failures";
+    public const string AttributionFailures = "grimoire.message_log.attribution.failures";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

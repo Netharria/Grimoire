@@ -106,7 +106,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   Ids are sent as `bigint`; enums are passed as `ToString()`, except `Sins."SinType"`, an `integer`. A write that
   returns a row (`INSERT … RETURNING`) runs through `Db<RT>.WriteReturning`, never `QuerySingle`. A sin is recorded
   as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2), and read as a `SinRecord` through `SinSql.Find`/`ForUser`;
-  where it stands (active, lapsed, pardoned) comes only from `SinStanding.Of` (DD-1, spec 3.6), never from SQL. A
+  where it stands (active, lapsed, pardoned) comes only from `SinStanding.Of` (DD-1, spec 3.6), never from SQL; whether
+  a logged message is live or deleted, and its text, come only from `MessageState.Of` over its history (DD-3, spec
+  3.10). A
   write that must find its parent row selects it `FOR KEY SHARE` in a CTE and reports whether it was found. An outbox item's retries (mutes since spec 3.4: `Attempts`,
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
@@ -144,7 +146,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
   converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
   is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
-  so the delete log records the bot as the deleter (Q15); the thread lock and the spam filter do. A query step is a call whose type is already fixed: never a
+  so the delete log records the bot as the deleter (Q15); the thread lock and the spam filter do. Any other deleter
+  comes only from `DeleteAttribution<RT>`, which reads the audit log through `Discord<RT>.RecentDeletes` and claims
+  one unit of an entry's count per delete (spec 3.10). Other bots' messages aren't saved; webhooks' are. A query step is a call whose type is already fixed: never a
   conditional, a switch expression, or a lambda-taking `Lift` or `Fold` (`from _ in cond ? a : b`,
   `from x in y switch { … }`, `from n in xs.Fold(…)`). Rider reports those as an ambiguous `SelectMany` (`Eff` vs
   `K<Eff>`), though they compile. Guard with `Effect.When(cond, effect)` or `Effect.Unless`, or move the expression
