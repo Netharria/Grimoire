@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.LogCleanup;
+using Grimoire.Features.Logging.Retention;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Logging;
@@ -145,8 +145,7 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
             await seed.SaveChangesAsync(cancellationToken);
         }
 
-        await using (var cleanup = database.CreateDbContext())
-            await CleanupLogsBackgroundTask.DeleteOldMessagesAsync(cleanup, cancellationToken);
+        await this._bot.RunEffectTickAsync<LogRetention>();
 
         await using var dbContext = database.CreateDbContext();
         (await dbContext.Reactions.Select(reaction => reaction.MessageId).ToListAsync(cancellationToken))

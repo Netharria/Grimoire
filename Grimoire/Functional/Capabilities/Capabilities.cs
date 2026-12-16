@@ -235,6 +235,9 @@ public interface ITelemetryIO
     IO<Unit> Tag(Tags tags);
 
     IO<Unit> Count(Counter counter, Tags tags);
+
+    /// <summary>Adds <paramref name="amount" /> to the counter at once, such as the rows one statement deleted.</summary>
+    IO<Unit> Add(Counter counter, long amount, Tags tags);
 }
 
 /// <summary>How a command's replies go out. Decided once per run, before validation.</summary>

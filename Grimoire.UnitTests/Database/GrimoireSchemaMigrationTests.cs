@@ -21,6 +21,9 @@ public sealed class GrimoireSchemaMigrationTests
     private static readonly string[] _createdAfterMain =
         ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory", "GuildIssues"];
 
+    /// <summary>Main's tables that are converted, then dropped by a later migration: no longer in the model.</summary>
+    private static readonly string[] _droppedLater = ["OldLogMessages"];
+
     private static readonly Type[] _snowflakes =
     [
         typeof(MessageId), typeof(UserId), typeof(ModeratorId), typeof(GuildId), typeof(ChannelId), typeof(RoleId),
@@ -43,6 +46,7 @@ public sealed class GrimoireSchemaMigrationTests
             .Order();
 
         var converted = GrimoireSchema.BigintColumns
+            .Where(entry => !_droppedLater.Contains(entry.Table))
             .SelectMany(entry => entry.Columns.Select(column => $"{entry.Table}.{column}"))
             .Order();
 

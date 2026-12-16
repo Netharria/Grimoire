@@ -67,6 +67,13 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
             return unit;
         });
 
+    public IO<Unit> Add(Counter counter, long amount, Tags tags) =>
+        IO.lift(() =>
+        {
+            metrics.Add(counter, amount, tags);
+            return unit;
+        });
+
     /// <summary>The trace id of the current span, or 10 random hex characters outside any span.</summary>
     internal static string CurrentErrorId() =>
         Activity.Current is { TraceId: var traceId } && traceId != default
@@ -122,6 +129,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _spamCaught;
     private readonly Counter<long> _stepFailures;
     private readonly Counter<long> _threadLockEnforced;
+    private readonly Counter<long> _retentionRows;
     private readonly Counter<long> _userProfileCache;
     private readonly Counter<long> _workerItems;
     private readonly Histogram<double> _workerTickDuration;
@@ -187,6 +195,8 @@ public sealed class GrimoireMetrics : IDisposable
             "An audit-log read for a deleted message that failed, tagged with the case");
         this._userProfileCache = Meter.CreateCounter<long>(TelemetryNames.UserProfileCache, "{lookup}",
             "A member update's lookup in the last-known profile cache, tagged hit or miss");
+        this._retentionRows = Meter.CreateCounter<long>(TelemetryNames.RetentionRows, "{row}",
+            "Rows the retention worker deleted, tagged with the table");
     }
 
     public Meter Meter { get; }
@@ -222,7 +232,9 @@ public sealed class GrimoireMetrics : IDisposable
         }
     }
 
-    internal void Count(Counter counter, Tags tags)
+    internal void Count(Counter counter, Tags tags) => Add(counter, 1, tags);
+
+    internal void Add(Counter counter, long amount, Tags tags)
     {
         var pairs = LiveTelemetryIO.ToPairs(tags).ToArray();
         var instrument = counter switch
@@ -247,9 +259,10 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.StepFailures => this._stepFailures,
             Counter.AttributionFailures => this._attributionFailures,
             Counter.UserProfileCache => this._userProfileCache,
+            Counter.RetentionRows => this._retentionRows,
             _ => null
         };
-        instrument?.Add(1, pairs);
+        instrument?.Add(amount, pairs);
     }
 
     /// <summary>Every command, ported or not, from where DSharpPlus reports it finished.</summary>

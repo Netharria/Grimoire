@@ -329,6 +329,10 @@ public static class Telemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 
     public static Eff<RT, Unit> Count(Counter counter, Tags tags) =>
         Trait.Bind(telemetry => telemetry.Count(counter, tags));
+
+    /// <summary>Adds <paramref name="amount" /> to the counter at once.</summary>
+    public static Eff<RT, Unit> Add(Counter counter, long amount, Tags tags) =>
+        Trait.Bind(telemetry => telemetry.Add(counter, amount, tags));
 }
 
 public static class Command<RT>

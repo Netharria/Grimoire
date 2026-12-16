@@ -149,6 +149,8 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
 
 #### LOG-6 Cleanup: classify each delete, and stop swallowing outages  `pipe` `state` · **med**
 
+> **Dropped (owner, 2026-12-16, spec 3.13):** the bot no longer deletes its log posts.
+
 - **Where:** `LogCleanup/CleanupLogsBackgroundTask.cs:68-85` (`DeleteMessageAsync`), `:87-117`
   (`UpdateOldGrimoireLogEntries`) and `:160-164` (`DeleteMessageResult`). It runs every minute.
 - **Now:** each old post costs a `GetMessageOrDefaultAsync` and then a `DeleteAsync`. Every outcome, including a 5xx, a
@@ -174,6 +176,8 @@ log building in one place, `GuildLog`, rather than in each handler, which also c
   `APostInADeletedChannel_CountsAsAFailedTry` (see Questions).
 
 #### LOG-7 Cleanup: bound each tick and record as it goes  `perf` `state` · **low**
+
+> **Done for the saved-message purge (spec 3.13):** 5,000 a tick and a named retention read from the runtime clock. The log-post half was dropped with LOG-6.
 
 - **Where:** `CleanupLogsBackgroundTask.RunTask` (`:29-66`). The retention dates are at `:33` (`DateTime.UtcNow - 30d`)
   and `:122` (`DateTimeOffset.UtcNow - 31d`).

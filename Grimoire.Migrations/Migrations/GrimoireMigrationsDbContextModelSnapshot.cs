@@ -336,36 +336,6 @@ namespace Grimoire.Settings.Migrations
                     b.UseTphMappingStrategy();
                 });
 
-            modelBuilder.Entity("Grimoire.Domain.OldLogMessage", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("ChannelId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp with time zone")
-                        .HasDefaultValueSql("now()");
-
-                    b.Property<long>("GuildId")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("TimesTried")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
-
-                    b.HasKey("Id")
-                        .HasName("PK_OldLogMessages");
-
-                    b.HasIndex("CreatedAt")
-                        .HasDatabaseName("IX_OldLogMessages_CreatedAt");
-
-                    b.ToTable("OldLogMessages");
-                });
-
             modelBuilder.Entity("Grimoire.Domain.Pardon", b =>
                 {
                     b.Property<long>("SinId")

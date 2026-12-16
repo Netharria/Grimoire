@@ -2,9 +2,9 @@
 
 Scope: `/Log Message` (Set, View, Override, ViewOverrides), `/Log User` (Set, View); the message add, edit, delete and
 bulk-delete events; reaction tracking on logged messages; the avatar, nickname, username, join and leave events; and
-`CleanupLogsBackgroundTask`.
+the retention worker `LogRetention`.
 
-Source: `Grimoire/Features/Logging/` (`MessageLogging/`, `Settings/`, `UserLogging/`), `Grimoire/Features/LogCleanup/`,
+Source: `Grimoire/Features/Logging/` (`MessageLogging/`, `Settings/`, `UserLogging/`), `Grimoire/Features/Logging/Retention/`,
 `Grimoire/Utilities/DiscordAuditLogParserService.cs`, `Grimoire/Features/Shared/Commands/ChannelSettingCommand.cs`,
 `Grimoire/Features/Shared/Channels/GuildLog/GuildLogPublisher.cs`,
 `Grimoire.Settings/Services/SettingsModule.{LogChannels,MessageLog.ChannelOverrides}.cs`.
@@ -22,8 +22,7 @@ Do the standard preflight from `00-environment.md` first. Also:
 - `#private` is a channel the bot can't send in. Make a second channel `#noembed` where the bot can send but has no
   Embed Links or Attach Files.
 - Tables (EF defaults; adjust to your schema). `GrimoireDbContext`: `Messages`, `MessageHistory` (created, edited,
-  deleted and deleted-by-moderator entries), `Attachments`, `Reactions`, `OldLogMessages` (log posts waiting to be
-  purged), `Avatars`, `ServerDisplayNameHistory` (was `NicknameHistory`, spec 2.3), `UsernameHistory`.
+  deleted and deleted-by-moderator entries), `Attachments`, `Reactions`, `Avatars`, `ServerDisplayNameHistory` (was `NicknameHistory`, spec 2.3), `UsernameHistory`.
   `SettingsDbContext`: the log channel settings and the
   `MessageLogOverrides` document in `Settings."GuildSettings"` (spec 2.5): one versioned document per guild, holding
   each overridden channel once. "Row" for an override below means the channel's entry in the latest version; Inherit
@@ -179,7 +178,7 @@ text)*. When Before and After together reach 5000 characters they go in two sepa
 
 | ID     | Precondition                                                       | Action                                                                  | Expected Discord result                                                                                              | Expected DB / log                                                                                              |
 |--------|--------------------------------------------------------------------|-------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
-| LOG-70 | Edit log `#messagelog`; `user1` posted "before"                    | Edit to "after"                                                         | `#messagelog` edit embed with Before "before", After "after" **[auto]** (KI-38 fixed)                                | `MessageHistory` edited entry "after"; `OldLogMessages` row for the post                                       |
+| LOG-70 | Edit log `#messagelog`; `user1` posted "before"                    | Edit to "after"                                                         | `#messagelog` edit embed with Before "before", After "after" **[auto]** (KI-38 fixed)                                | `MessageHistory` edited entry "after"                                                               |
 | LOG-71 | As LOG-70                                                          | Edit again to "third"                                                   | Before "after", After "third"                                                                                        | Second edited entry **[auto]** `MessageEventEdgeTests.ASecondEdit_ShowsTheFirstEditAsBefore`                   |
 | LOG-72 | As LOG-70                                                          | Edit "after" to "AFTER"                                                 | Logged, Before "after", After "AFTER" (Q17b) **[auto]** `MessageLogEventsTests.Edit_ThatOnlyChangesCase_IsLogged`    | Edited entry                                                                                                   |
 | LOG-73 | A message posted before the bot started (not saved)                | Edit it                                                                 | Nothing logged **[auto]**                                                                                            | No row                                                                                                         |
@@ -213,7 +212,7 @@ SPAM-36).
 
 | ID      | Precondition                                                                                         | Action                                                                           | Expected Discord result                                                                                                                                                                                                                                     | Expected DB / log                                                                                                                 |
 |---------|------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| LOG-85  | Delete log `#messagelog`                                                                             | `user1` posts "secret" and deletes it                                            | `#messagelog` embed with Author @user1, Content "secret", no Deleted By **[auto]**                                                                                                                                                                          | `MessageHistory` deleted entry; `OldLogMessages` row                                                                              |
+| LOG-85  | Delete log `#messagelog`                                                                             | `user1` posts "secret" and deletes it                                            | `#messagelog` embed with Author @user1, Content "secret", no Deleted By **[auto]**                                                                                                                                                                          | `MessageHistory` deleted entry                                                                                                |
 | LOG-86  | none                                                                                                 | `user1` posts; `mod` deletes it                                                  | Embed shows "Deleted By" @mod **[auto]** (KI-39 fixed)                                                                                                                                                                                                      | Deleted-by-moderator entry with mod's id **[auto]** (KI-51 fixed)                                                                 |
 | LOG-87  | As LOG-86                                                                                            | `mod` deletes two of `user1`'s messages in the same channel, one after the other | Both attributed to `mod` (the audit entry's count goes 1, then 2)                                                                                                                                                                                           | Two deleted-by-moderator entries **[auto]** `MessageDeleteAttributionTests.TwoDeletesByAModerator_AreBothAttributed`              |
 | LOG-88  | `mod` deleted one of `user1`'s messages in `#general`                                                | Within 10 minutes `user1` deletes their own message there                        | Not attributed (the count didn't go up)                                                                                                                                                                                                                     | Plain deleted entry **[auto]** `MessageDeleteAttributionTests.ASelfDelete_AfterAModeratorsDelete_IsNotAttributed`                 |
@@ -255,7 +254,7 @@ are escaped, so a username can't change the formatting.
 
 | ID      | Precondition                                                         | Action                          | Expected Discord result                                                                                                                                                                                                                         | Expected DB / log                                                                                                     |
 |---------|----------------------------------------------------------------------|---------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
-| LOG-110 | Bulk delete log `#messagelog`; `user1` and `user2` posted 5 messages | `mod` runs `/Purge All count:5` | Embed "Bulk message delete", Messages deleted 5, Saved in the log 5, the channel, Deleted by @Grimoire with the purge reason; dump in order with each author's username **[auto]** `MessageEventEdgeTests.BulkDelete_ByPurge_NamesTheModerator` | 5 deleted entries; `OldLogMessages` row                                                                               |
+| LOG-110 | Bulk delete log `#messagelog`; `user1` and `user2` posted 5 messages | `mod` runs `/Purge All count:5` | Embed "Bulk message delete", Messages deleted 5, Saved in the log 5, the channel, Deleted by @Grimoire with the purge reason; dump in order with each author's username **[auto]** `MessageEventEdgeTests.BulkDelete_ByPurge_NamesTheModerator` | 5 deleted entries                                                                                                 |
 | LOG-111 | 3 of the 5 were posted before the bot started                        | Purge 5                         | "Messages deleted: 5 · Saved in the log: 2" (KI-70 fixed)                                                                                                                                                                                       | 2 deleted entries **[auto]** `MessageEventEdgeTests.BulkDelete_CountsEveryMessagePurged`                              |
 | LOG-112 | None of the purged messages were saved                               | Purge                           | Nothing posted                                                                                                                                                                                                                                  | No rows **[auto]** `MessageEventEdgeTests.BulkDelete_OfOnlyUnsavedMessages_PostsNothing`                              |
 | LOG-113 | A purged message had an attachment                                   | Purge                           | Dump has an "Attachments:" line with the URL                                                                                                                                                                                                    | Deleted entries **[auto]** `MessageEventEdgeTests.BulkDelete_DumpListsTheAttachments`                                 |
@@ -358,35 +357,27 @@ Automated in `UserLogTests` (`NicknameChange_*`, `FirstNickname_*`, `UsernameCha
 
 ---
 
-## L. `CleanupLogsBackgroundTask`
+## L. `LogRetention`
 
 Ticks every minute. Each tick:
 
-1. Deletes from Discord the log posts in `OldLogMessages` older than 30 days. A post that is deleted is forgotten. A
-   post that can't be deleted (already gone, channel deleted, Discord error) has its try count raised, and is forgotten
-   after the third try.
-2. Deletes saved `Messages` created 31 or more days ago, with their history, attachments and reactions.
-3. Once on the first tick and then once a day, trims `Avatars`, `ServerDisplayNameHistory` and `UsernameHistory` to the
-   newest
-   three per member (usernames per user).
+1. Deletes saved `Messages` created 31 or more days ago, at most 5,000 a tick, oldest first, with their history,
+   attachments, reactions and proxy links.
+2. Once on the first tick and then once a day, trims `Avatars`, `ServerDisplayNameHistory` and `UsernameHistory` to the
+   newest three per member (usernames per user).
 
-The module setting doesn't matter. To test by hand, backdate rows in SQL (`OldLogMessages.CreatedAt`,
-`Messages.CreatedTimestamp`) and wait a minute.
+The bot's log posts are never deleted by the bot (spec 3.13): they stay until someone deletes them. The module setting
+doesn't matter. To test by hand, backdate rows in SQL (`Messages.CreatedTimestamp`) and wait a minute.
 
 | ID      | Precondition                                    | Action                                   | Expected Discord result                                               | Expected DB / log                                                                                                                                                     |
 |---------|-------------------------------------------------|------------------------------------------|-----------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| LOG-180 | Two delete-log posts; backdate one to 31 days   | Wait one tick                            | The old post is gone from `#messagelog`; the new one stays **[auto]** | Old `OldLogMessages` row deleted                                                                                                                                      |
-| LOG-181 | Backdated row whose post was deleted by hand    | Wait three ticks                         | none                                                                  | `TimesTried` 1, 2, then the row is deleted **[auto]**                                                                                                                 |
-| LOG-182 | Backdated row in a channel that was deleted     | Wait a tick                              | none                                                                  | Counted as a failed try **[auto]**                                                                                                                                    |
-| LOG-183 | Two backdated posts; the bot can't delete one   | Wait a tick                              | The other is still deleted **[auto]**                                 | One row gone, one retried                                                                                                                                             |
 | LOG-184 | Saved messages 32 and 30 days old               | Wait a tick                              | none                                                                  | Only the 30-day message remains **[auto]**                                                                                                                            |
 | LOG-185 | `user1` has 5 nicknames, 5 usernames, 5 avatars | Restart the bot, wait a tick             | none                                                                  | 3 of each remain, the newest **[auto]**                                                                                                                               |
 | LOG-186 | LOG-185 done; add 2 more nicknames              | Wait a tick (not a day)                  | none                                                                  | Still 5 rows until the next daily trim **[auto]**                                                                                                                     |
-| LOG-187 | A join log and a mod-log entry                  | Backdate nothing; check `OldLogMessages` | none                                                                  | No rows for join, leave, user or mod logs: only delete, bulk delete and edit logs are queued **[auto]** `MessageEventEdgeTests.OnlyMessageLogPosts_AreQueuedForPurge` |
-| LOG-188 | A purge of the bot's log post                   | Watch `#messagelog`                      | The purge doesn't cause a new delete log                              | none **[auto]** `MessageEventEdgeTests.PurgingTheBotsLogPost_LogsNothing`                                                                                             |
+| LOG-188 | A delete of the bot's log post                  | Watch `#messagelog`                      | The delete doesn't cause a new delete log                             | none **[auto]** `MessageEventEdgeTests.DeletingTheBotsLogPost_LogsNothing`                                                                                            |
 
-Automated in `Grimoire.IntegrationTests/Logging/LogCleanupTests.cs`. Phase 10 added LOG-187 and 188 in
-`MessageEventEdgeTests`.
+Automated in `Grimoire.IntegrationTests/Logging/LogRetentionTests.cs`; LOG-188 in `MessageEventEdgeTests`. LOG-180 to
+183 and LOG-187 were about deleting log posts and were removed with it (spec 3.13, 2026-12-16).
 
 ---
 

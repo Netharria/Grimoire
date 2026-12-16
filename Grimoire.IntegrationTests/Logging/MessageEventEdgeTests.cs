@@ -386,33 +386,9 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         rows.ShouldAllBe(reaction => reaction.RemovedAt != null);
     }
 
-    /// <summary>Only message-log posts are queued for purge; join and leave logs are kept.</summary>
+    /// <summary>The bot's own log posts aren't saved: deleting them logs nothing.</summary>
     [Fact]
-    public async Task OnlyMessageLogPosts_AreQueuedForPurge()
-    {
-        await this._bot.SetModuleAsync(Module.UserLog, true);
-        foreach (var logType in new[] { GuildLogType.UserJoined, GuildLogType.UserLeft })
-            await PointLogAtAsync(logType, Guild.ModLog.Id);
-        this._bot.MemberLeaves(Guild.User1);
-        await WaitForLogAsync("User Left");
-        this._bot.MemberJoins(Guild.User1);
-        await WaitForLogAsync("User Joined");
-        var messageId = await SendLoggedAsync("before");
-        this._bot.EditMessage(messageId, Guild.User1, Channel, "after");
-        await WaitForLogAsync($"Message edited in #{Channel.Name}");
-
-        await GrimoireTestBot.EventuallyAsync(QueuedForPurgeAsync, rows => rows.Count > 0);
-        await this._bot.SettleAsync();
-        var queued = await QueuedForPurgeAsync();
-
-        var editPost = this._bot.Rest.PostsIn(Guild.ModLog).Single(post =>
-            post["embeds"]?[0]?["author"]?["name"]?.GetValue<string>() == $"Message edited in #{Channel.Name}");
-        queued.ShouldBe([ulong.Parse(editPost["id"]!.GetValue<string>())]);
-    }
-
-    /// <summary>The bot's own log posts aren't saved: purging them logs nothing.</summary>
-    [Fact]
-    public async Task PurgingTheBotsLogPost_LogsNothing()
+    public async Task DeletingTheBotsLogPost_LogsNothing()
     {
         var messageId = await SendLoggedAsync("gone");
         this._bot.DeleteMessage(messageId, Channel);
@@ -520,16 +496,6 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         await using var dbContext = database.CreateDbContext();
         return await dbContext.MessageHistory.OfType<T>().Where(entry => entry.MessageId == new MessageId(messageId))
             .ToListAsync(TestContext.Current.CancellationToken);
-    }
-
-    private async Task<List<ulong>> QueuedForPurgeAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.OldLogMessages.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken))
-            .Select(row => row.Id.Value)
-        ];
     }
 
     private Task<List<Reaction>> WaitForReactionsAsync(ulong messageId, Func<List<Reaction>, bool> isDone)

@@ -28,8 +28,7 @@ public sealed partial class GuildLogPublisher(
     GrimoireEnv env,
     GuildIssueReporter issueReporter,
     ILogger<GuildLogPublisher> logger,
-    SettingsModule settingsModule,
-    IDbContextFactory<GrimoireDbContext> dbContextFactory)
+    SettingsModule settingsModule)
     : BackgroundService
 {
     /// <summary>The module or the channel was turned off while the post waited.</summary>
@@ -92,9 +91,6 @@ public sealed partial class GuildLogPublisher(
 
         switch (posted)
         {
-            case Fin<MessageId>.Succ(var id) when ShouldPurgeMessageAfterInterval(message.Type):
-                await ScheduleMessagePurge(id, logChannel, message.Guild, cancellationToken);
-                break;
             case Fin<MessageId>.Succ:
                 break;
             case Fin<MessageId>.Fail(NotFound):
@@ -166,20 +162,4 @@ public sealed partial class GuildLogPublisher(
     [LoggerMessage(LogLevel.Information,
         "A guild log post was stopped by shutdown. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
     private static partial void LogShutdown(ILogger logger, GuildId guildId, GuildLogType guildLogType, string reason);
-
-    /// <summary>Message log posts are deleted after a while; the rest are kept.</summary>
-    private static bool ShouldPurgeMessageAfterInterval(GuildLogType guildLogType)
-        => guildLogType is GuildLogType.BulkMessageDeleted or GuildLogType.MessageEdited or GuildLogType.MessageDeleted;
-
-    private async Task ScheduleMessagePurge(MessageId messageId, ChannelId channelId, GuildId guildId,
-        CancellationToken cancellationToken = default)
-    {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var logMessage = new OldLogMessage
-        {
-            ChannelId = channelId, GuildId = guildId, Id = messageId, CreatedAt = DateTimeOffset.UtcNow
-        };
-        await dbContext.OldLogMessages.AddAsync(logMessage, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
 }

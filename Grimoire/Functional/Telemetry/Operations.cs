@@ -241,7 +241,10 @@ public enum Counter
     AttributionFailures,
 
     /// <summary><c>grimoire.user_log.cache</c>: a member update's lookup in the last-known cache, by hit or miss.</summary>
-    UserProfileCache
+    UserProfileCache,
+
+    /// <summary><c>grimoire.retention.rows</c>: rows the retention worker deleted, by table.</summary>
+    RetentionRows
 }
 
 /// <summary>
@@ -325,6 +328,7 @@ public static class TelemetryNames
     public const string BulkSaved = "grimoire.message.bulk.saved";
     public const string UserChanges = "grimoire.user.changes";
     public const string UserCache = "grimoire.user.cache";
+    public const string RetentionTable = "grimoire.retention.table";
     public const string UserSilent = "grimoire.user.silent";
     public const string SyncMembers = "grimoire.user.sync.members";
     public const string SyncUsernames = "grimoire.user.sync.usernames";
@@ -416,6 +420,7 @@ public static class TelemetryNames
     public const string StepFailures = "grimoire.event.step.failures";
     public const string AttributionFailures = "grimoire.message_log.attribution.failures";
     public const string UserProfileCache = "grimoire.user_log.cache";
+    public const string RetentionRows = "grimoire.retention.rows";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

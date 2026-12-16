@@ -19,8 +19,8 @@ using Grimoire.Features.Leveling.Events;
 using Grimoire.Features.Leveling.Rewards;
 using Grimoire.Features.Leveling.Settings;
 using Grimoire.Features.Leveling.UserCommands;
-using Grimoire.Features.LogCleanup;
 using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Logging.Retention;
 using Grimoire.Features.Logging.Settings;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation;
@@ -204,7 +204,7 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<WarningFlushService>()
                 .AddHostedService<DailyWarningReportService>()
                 .AddHostedService<DiscordStartService>()
-                .AddHostedService<CleanupLogsBackgroundTask>()
+                .AddHostedService<LogRetention>()
                 .AddSingleton<OutboxBacklog>()
                 .AddHostedService<MuteProcessor>()
                 .AddHostedService<LockProcessor>()

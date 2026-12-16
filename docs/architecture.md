@@ -252,6 +252,10 @@ logged, alerted (except `Forbidden`) and backed off, and the next item still run
 without using up the item's backoff (Q38). Three failed ticks in a row are Urgent, unless the cause is `NotFound`. A
 summary line is logged every five minutes. All the state is one immutable `WorkerState` in an `Atom` (C6).
 
+The workers: `MuteProcessor` and `LockProcessor` (outbox items, section 4.4), `SettingsScanService` (spec 3.8d),
+`StrandedItemsService` (spec 3.8d) and `LogRetention` (spec 3.13), which deletes saved messages after 31 days, at
+most 5,000 a tick, and trims profile history to the newest three once a day. The bot doesn't delete its own log posts.
+
 ### 4.4 Outbox items (spec 3.4)
 
 Mutes and channel locks (spec 3.5) are outbox items: a row whose state moves one way (`Pending` → `Active` →

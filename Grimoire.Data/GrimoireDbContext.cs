@@ -38,8 +38,6 @@ public sealed class GrimoireDbContext(DbContextOptions<GrimoireDbContext> option
 
     public DbSet<ServerDisplayNameHistory> ServerDisplayNameHistory { get; init; }
 
-    public DbSet<OldLogMessage> OldLogMessages { get; init; }
-
     public DbSet<Pardon> Pardons { get; init; }
 
     public DbSet<PardonReasonHistory> PardonReasonHistory { get; init; }

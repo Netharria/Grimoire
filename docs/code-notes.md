@@ -1554,11 +1554,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ### Leveling
 
-#### `CleanupLogsBackgroundTask` (`Grimoire/Features/LogCleanup/CleanupLogsBackgroundTask.cs`)
-
-- The history trim runs once a day rather than every minute because it scans every member's avatars, nicknames and
-  usernames, and little changes between ticks.
-
 #### `GainUserXp` (`Grimoire/Features/Leveling/Events/GainUserXp.cs`)
 
 - Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `xp` bridge step (spec 3.9) until
@@ -1748,6 +1743,22 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `InviteService`: when an invite reaches its max uses, an `InviteDelete` event may have removed it first. It's gone
   either way, so the delete's result is ignored.
 
+#### `LogRetention` (`Grimoire/Features/Logging/Retention/`)
+
+- The bot doesn't delete its old log posts (owner, 2026-12-16, spec 3.13): users didn't notice them going, so the
+  tracking table `OldLogMessages` was dropped (migration `DropOldLogMessages`).
+- The history trim runs on the first tick and then once a day rather than every minute because it scans every member's
+  avatars, nicknames and usernames, and little changes between ticks (L-10). The last trim's time is in memory, so a
+  restart trims again; it's set only when the trim succeeded.
+- The purge runs before the trim, each its own item: a failed purge doesn't stop the trim, but a database outage fails
+  the tick at the purge.
+- The purge deletes at most 5,000 messages a tick, oldest first (LOG-7): about 6,600 come due a day (spec 2.1), so a
+  backlog after downtime is cleared over a few ticks instead of in one long statement.
+- 31 days was one more than the log posts' 30 for L-2; since spec 3.10 doesn't save the bot's messages, nothing ties
+  the two any more, and the period was kept as it was (spec 3.13, OQ-1).
+- The trim never deletes a member's newest row, which is what `UserLogSql.Record` compares against, so it doesn't race
+  the user log.
+
 ### Shared: user info, attributes, alerts, gateway
 
 #### `ShowUserInfo` and friends (`Grimoire/Features/Shared/UserInfo/`)
@@ -1852,7 +1863,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   throttle stops this looping when the channel the bot can't post in is the mod log itself.
 - `Report` doesn't wait: the report is posted through this same queue, and if the queue were full, waiting for room
   would wait on this loop, the only reader.
-- Message log posts are purged after a while because they quote message content.
 
 ### Shared: command handler, bot deletions, guild issues, settings commands, PluralKit
 
@@ -3897,7 +3907,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   `GrimoireTestBot.LockThreadAsync` records
   through `/Lock`'s production record (spec 3.5).
 - `GrimoireTestBot.SendMessage` mints message ids from the current time because the bot dates a message by its
-  snowflake, and the log cleanup purges messages by that date.
+  snowflake, and the retention worker purges messages by that date.
 - `GrimoireTestBot.SendSystemMessage` covers spec 3.7, Q14b: system messages
   carry the member as author.
 - `GrimoireTestBot.SendMessageMentioning` fills the `mentions` array because DSharpPlus reads user mentions from that
@@ -4225,13 +4235,11 @@ The logging tests carry the case ids of the backlog's logging test plan, `docs/t
 the cross-cutting plan (XC-xx, GEN-xx, ALRT-xx). Review decisions L-1 to L-11, I-1 to I-16, R-1 and SH-2 come from the
 branch review (`docs/review/review-decisions.md`).
 
-#### `LogCleanupTests` (`Grimoire.IntegrationTests/Logging/LogCleanupTests.cs`)
+#### `LogRetentionTests` (`Grimoire.IntegrationTests/Logging/LogRetentionTests.cs`)
 
-- Backlog A-24.
-- Cases: `OldLogPosts_AreDeletedFromDiscord_NewOnesAreKept` LOG-180;
-  `APostThatCannotBeDeleted_IsRetried_ThenForgottenOnTheThirdTry` LOG-181; `APostInADeletedChannel_CountsAsAFailedTry`
-  LOG-182; `ADiscordError_OnOnePost_DoesNotStopTheOthers` LOG-183; `SavedMessages_OlderThan31Days_AreDeleted` LOG-184;
-  `UserHistory_IsTrimmedOnceADay` LOG-186 (L-10); `UserHistory_IsTrimmedToTheNewestThree` LOG-185.
+- Backlog A-24; the log-post cases (LOG-180 to 183) were removed with the feature (spec 3.13).
+- Cases: `SavedMessages_OlderThan31Days_AreDeleted` LOG-184; `UserHistory_IsTrimmedOnceADay` LOG-186 (L-10);
+  `UserHistory_IsTrimmedToTheNewestThree` LOG-185. The statements' edges are in `Database/Dapper/RetentionSqlTests`.
 - L-10: the history trim scans every member's history, which is why it runs on the first tick and then once a day, not
   every minute.
 - In `UserHistory_IsTrimmedToTheNewestThree`, the startup sync's rows are the newest, so two of the five seeded rows

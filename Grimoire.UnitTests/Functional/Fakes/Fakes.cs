@@ -152,6 +152,9 @@ public sealed record RecordedSpan(
 public sealed class FakeTelemetry : ITelemetryIO
 {
     public const string Id = "abc123def0";
+    private readonly Atom<Seq<(Counter Counter, long Amount, Tags Tags)>> _added =
+        Atom(Seq<(Counter, long, Tags)>());
+
     private readonly Atom<Seq<(Counter Counter, Tags Tags)>> _counts = Atom(Seq<(Counter, Tags)>());
 
     private readonly AsyncLocal<OpenSpan?> _current = new();
@@ -161,6 +164,9 @@ public sealed class FakeTelemetry : ITelemetryIO
     public Seq<RecordedSpan> Spans => this._spans.Value;
 
     public Seq<(Counter Counter, Tags Tags)> Counts => this._counts.Value;
+
+    /// <summary>The amounts added with <see cref="Add" />, in order.</summary>
+    public Seq<(Counter Counter, long Amount, Tags Tags)> Added => this._added.Value;
 
     /// <summary>The name of the span open in this flow, if any.</summary>
     public Option<string> Current => Optional(this._current.Value?.Name);
@@ -198,6 +204,13 @@ public sealed class FakeTelemetry : ITelemetryIO
         IO.lift(() =>
         {
             this._counts.Swap(counts => counts.Add((counter, tags)));
+            return unit;
+        });
+
+    public IO<Unit> Add(Counter counter, long amount, Tags tags) =>
+        IO.lift(() =>
+        {
+            this._added.Swap(added => added.Add((counter, amount, tags)));
             return unit;
         });
 
