@@ -167,7 +167,9 @@ commands follow as they're ported:
   the audit log when there is none, and posts the mod log; the command's reply isn't logged.
 
 1. **Privacy** (TD-11): `[PrivateReply]` on the method, `[PrivateReply(DirectMessageOnText = true)]`, or a privacy
-   function passed to the runner when it depends on data.
+   function passed to the runner when it depends on data. `/Level` and `/Leaderboard` pass
+   `UserCommandPrivacy<RT>.Of` (spec 3.15): public for a moderator or in the server's user-command channel, otherwise
+   private.
 2. **Delivery**: slash public, slash ephemeral, or for text: public, DM, or a 🔒 reaction and nothing else (C11).
 3. **Gate** (spec 3.1): `[ModuleGate(Module.X)]` on the method or its class. The runner reads
    `Settings<RT>.IsEnabled` inside the root span. Off: refused as `Forbidden` ("This module is disabled in this
@@ -368,9 +370,16 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   removed the row, which the statement reports (`Found`) instead of failing on the foreign key.
 - **`ServerDisplayNameHistory`** (TD-9; was `NicknameHistory`) holds a member's name on a server over time. Until 3.11
   it records nicknames, and `null` means the nickname was cleared.
-- **`leaderboard_view`** is a materialized view refreshed every 15 minutes (Q12). It ranks members with more than 0 XP
-  (Q12b), breaks ties by `UserId` (defect 23, enforced by a unique `(GuildId, Rank)` index), and carries each member's
-  latest server display name and username (TD-9) for 3.15 to render.
+- **`leaderboard_view`** is a materialized view refreshed every 15 minutes (Q12, the `LeaderboardRefresh` worker). It
+  ranks members with more than 0 XP per guild (Q12b), breaks ties by `UserId` (defect 23, enforced by a unique
+  `(GuildId, Rank)` index), and holds only `GuildId`, `UserId`, `TotalXp`, `Rank` and `RefreshedAt`, the time of the
+  refresh, which the leaderboard shows (spec 3.15). The leaderboard
+  reads each shown member's newest display name and username live from the history tables (`LeaderboardSql.Page`) and
+  names them only through `LeaderboardName.Of`; `UsernameBackfill` records a username once for ranked users who have
+  none.
+- **A moderator changes a member's XP** only through `XpSql.Award` and `XpSql.Reclaim` (spec 3.15). A reclaim runs
+  under `XpSql.ReclaimLock`, a transaction advisory lock per member in its own two-key space, and takes at most what
+  the member has.
 
 **The Settings schema** (specs 2.2 and 2.5). Its ids are `bigint` (P-9). It has four tables: `GuildSettings`,
 `Mutes`, `ChannelLocks` and `ThreadLocks`.

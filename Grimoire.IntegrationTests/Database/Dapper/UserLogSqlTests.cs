@@ -36,8 +36,9 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
 
     public async ValueTask DisposeAsync()
     {
-        await this._env.DisposeAsync();
         await factory.ResetDatabase();
+        await Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
+        await this._env.DisposeAsync();
     }
 
     private static MemberProfile Profile(string username = "user1", string displayName = "user1",
@@ -184,4 +185,47 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
         rows.Find(row => row.User == new UserId(41)).Map(row => row.ToStored().Username)
             .ShouldBe(Some(Option<Username>.None));
     }
+
+    private Task<int> RecordUsername(string name, DateTimeOffset at) =>
+        this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
+            from _ in session.Execute(UserLogSql.Lock(_user))
+            from rows in session.Execute(UserLogSql.RecordUsername(_user, Username.Create(name), at))
+            select rows), Token).ShouldSucceed();
+
+    private Task<Seq<UserId>> Unnamed(ulong after = 0, int batch = 100) =>
+        this._env.Run(Db<DatabaseRuntime>.Query<UserId>(UserLogSql.Unnamed(new UserId(after), batch)), Token)
+            .ShouldSucceed();
+
+    private async Task Ranked(params ulong[] users)
+    {
+        foreach (var user in users)
+            await Raw("""
+                      INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp") VALUES (@Guild, @User, @At, 'Earned', 10)
+                      """, new { Guild = (long)_guild.Value, User = (long)user, At = _at });
+        await Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
+    }
+
+    [Fact]
+    public async Task RecordUsername_WritesTheFirstRow_ThenNothingForTheSameName_AndARowForANewOne()
+    {
+        (await RecordUsername("alice", _at)).ShouldBe(1);
+        (await RecordUsername("alice", _at.AddMinutes(1))).ShouldBe(0);
+        (await RecordUsername("alicia", _at.AddMinutes(2))).ShouldBe(1);
+
+        (await Count("UsernameHistory")).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Unnamed_ReturnsRankedUsersWithNoUsername_AfterTheCursor_InIdOrder()
+    {
+        await Ranked(43, 41, 42, 40);
+        await RecordUsername("named", _at);
+
+        (await Unnamed()).ShouldBe([new UserId(41), new UserId(42), new UserId(43)]);
+        (await Unnamed(41)).ShouldBe([new UserId(42), new UserId(43)]);
+        (await Unnamed(batch: 1)).ShouldBe([new UserId(41)]);
+    }
+
+    [Fact]
+    public async Task Unnamed_LeavesOutUsersWhoAreNotRanked() => (await Unnamed()).ShouldBeEmpty();
 }

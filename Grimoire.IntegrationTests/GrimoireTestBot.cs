@@ -17,6 +17,8 @@ using DSharpPlus.Entities;
 using DSharpPlus.Net;
 using DSharpPlus.Net.Gateway;
 using Grimoire.Features.Leveling;
+using Grimoire.Features.Leveling.Leaderboard;
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Logging.Retention;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
@@ -70,7 +72,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         typeof(LogRetention),
         typeof(LockProcessor),
         typeof(MuteProcessor),
-        typeof(LeaderboardRefreshBackgroundTask),
+        typeof(LeaderboardRefresh),
+        typeof(UsernameBackfill),
         typeof(SettingsScanService),
         typeof(StrandedItemsService)
     ];

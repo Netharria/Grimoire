@@ -120,19 +120,28 @@ public static class GrantRewards<RT>
 
     /// <param name="guildName">The server's name, for the reward DM.</param>
     public static Eff<RT, Unit> Run(MemberSnapshot member, string guildName, Level level, DateTimeOffset at) =>
-        from rewards in Settings<RT>.Read<LevelRewards>(member.Guild)
-        from _ in Give(member, guildName, RewardPlan.Due(rewards, level, member.Roles), at)
+        from given in Give(member, guildName, level, at)
+        from _ in FirstFailure(given)
         select unit;
 
+    /// <summary>
+    ///     As <see cref="Run" />, but returns what came of each due reward instead of failing on the first failure.
+    /// </summary>
+    public static Eff<RT, Seq<RewardGiven>> Give(MemberSnapshot member, string guildName, Level level,
+        DateTimeOffset at) =>
+        from rewards in Settings<RT>.Read<LevelRewards>(member.Guild)
+        from given in Give(member, guildName, RewardPlan.Due(rewards, level, member.Roles), at)
+        select given;
+
     /// <summary>Nothing due makes no Discord call.</summary>
-    private static Eff<RT, Unit> Give(MemberSnapshot member, string guildName, Seq<RewardEntry> due,
+    private static Eff<RT, Seq<RewardGiven>> Give(MemberSnapshot member, string guildName, Seq<RewardEntry> due,
         DateTimeOffset at) =>
         due.IsEmpty
-            ? Effect.Done<RT>()
+            ? Eff<RT, Seq<RewardGiven>>.Pure([])
             : from layout in Discord<RT>.GetLayout(member.Guild)
               from given in Each(member, layout, RewardPlan.Of(due, layout))
               from _ in Report(member, guildName, layout, given, at)
-              select unit;
+              select given;
 
     private static Eff<RT, Seq<RewardGiven>> Each(MemberSnapshot member, GuildLayout layout, Seq<RewardStep> steps) =>
         steps.Traverse(step => Give(member, layout, step)).As();
@@ -144,14 +153,13 @@ public static class GrantRewards<RT>
             : Eff<RT, RewardGiven>.Pure(RewardGiven.Untried(step)
                 .IfNone(() => throw new UnreachableException("A grant is always tried.")));
 
-    /// <summary>The issue, the DMs, the post and the counts; then the first failure, if any, fails the step.</summary>
+    /// <summary>The issue, the DMs, the post and the counts.</summary>
     private static Eff<RT, Unit> Report(MemberSnapshot member, string guildName, GuildLayout layout,
         Seq<RewardGiven> given, DateTimeOffset at) =>
         from _ in Refusals(member.Guild, given)
         from dms in DirectMessages(member, guildName, layout.IconUrl, given)
         from __ in Posted(member, given, at)
         from ___ in LevelingTelemetry<RT>.Rewarded(given.Map(result => result.Result) + dms)
-        from ____ in FirstFailure(given)
         select unit;
 
     private static Eff<RT, Unit> Refusals(GuildId guild, Seq<RewardGiven> given) =>

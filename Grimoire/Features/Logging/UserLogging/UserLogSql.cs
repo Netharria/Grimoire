@@ -23,6 +23,8 @@ public static class UserLogSql
     public const string LockName = "UserLog.Lock";
     public const string RecordName = "UserLog.Record";
     public const string RecordManyName = "UserLog.RecordMany";
+    public const string UnnamedName = "UserLog.Unnamed";
+    public const string RecordUsernameName = "UserLog.RecordUsername";
 
     private const string LatestColumns = """
                                          (SELECT h."Username" FROM "UsernameHistory" h
@@ -102,6 +104,34 @@ public static class UserLogSql
             WriteAvatar = fields.Exists(field => field == ProfileField.Avatar),
             At = GuildIssueSql.ToMicroseconds(at)
         });
+
+    /// <summary>
+    ///     Up to <paramref name="batch" /> users ranked on a leaderboard with no stored username and an id above
+    ///     <paramref name="after" />, in id order.
+    /// </summary>
+    public static Sql Unnamed(UserId after, int batch) =>
+        Sql.Read(UnnamedName, """
+                              SELECT DISTINCT v."UserId"
+                              FROM leaderboard_view v
+                              WHERE v."UserId" > @After
+                                AND NOT EXISTS (SELECT 1 FROM "UsernameHistory" u WHERE u."UserId" = v."UserId")
+                              ORDER BY v."UserId"
+                              LIMIT @Batch
+                              """, new { After = after, Batch = batch });
+
+    /// <summary>
+    ///     Records the user's username unless it's their newest already. Returns how many rows it wrote. Run it after
+    ///     <see cref="Lock" />, in the same transaction.
+    /// </summary>
+    public static Sql RecordUsername(UserId user, Username username, DateTimeOffset at) =>
+        Sql.Write(RecordUsernameName, """
+                                      INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp")
+                                      SELECT @User, @Username, @At
+                                      WHERE @Username::text IS DISTINCT FROM (SELECT h."Username" FROM "UsernameHistory" h
+                                                                             WHERE h."UserId" = @User
+                                                                             ORDER BY h."Timestamp" DESC LIMIT 1)
+                                      ON CONFLICT DO NOTHING
+                                      """, new { User = user, Username = username.Value, At = GuildIssueSql.ToMicroseconds(at) });
 
     /// <summary>
     ///     Records many members of one guild at once, each value only if it differs from the newest. Returns how many

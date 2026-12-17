@@ -7,9 +7,10 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Features.Leveling;
+using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
-using LeaderboardOption = Grimoire.Features.Leveling.UserCommands.GetLeaderboard.LeaderboardOption;
+using LeaderboardOption = Grimoire.Features.Leveling.Leaderboard.LeaderboardOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -144,12 +145,13 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
 
         var reply = await LeaderboardAsync(LeaderboardOption.Top);
 
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("LeaderBoard");
+        reply.Embed!["title"]!.GetValue<string>().ShouldBe("Leaderboard");
         reply.Description.ShouldBe(string.Join('\n',
-            $"**1** {Guild.Moderator.Mention} **XP:** 30",
-            $"**2** {Guild.Admin.Mention} **XP:** 20",
-            $"**3** {Guild.User1.Mention} **XP:** 15"));
-        reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 3");
+            $"**1** {Guild.Moderator.Username} **XP:** 30",
+            $"**2** {Guild.Admin.Username} **XP:** 20",
+            $"**3** {Guild.User1.Username} **XP:** 15"));
+        reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 3 · Ranks updated");
+        reply.Embed!["timestamp"].ShouldNotBeNull();
     }
 
     /// <summary>The user view shows five places above the member and nine below.</summary>
@@ -164,7 +166,7 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
 
         lines.Length.ShouldBe(15);
         lines[0].ShouldStartWith("**6** ");
-        lines[5].ShouldBe($"**11** {Guild.User1.Mention} **XP:** 905");
+        lines[5].ShouldBe($"**11** {Guild.User1.Username} **XP:** 905");
         lines[^1].ShouldStartWith("**20** ");
     }
 
@@ -180,7 +182,7 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
 
         lines.Length.ShouldBe(15);
         lines[0].ShouldStartWith("**7** ");
-        lines[^1].ShouldBe($"**21** {Guild.User1.Mention} **XP:** 1");
+        lines[^1].ShouldBe($"**21** {Guild.User1.Username} **XP:** 1");
     }
 
     [Fact]
@@ -199,12 +201,12 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         await SeedXpAsync((Guild.User1, 10));
         await SeedXpAsync(false, (Guild.Moderator, 50));
 
-        (await LeaderboardAsync(LeaderboardOption.Top)).Description.ShouldBe($"**1** {Guild.User1.Mention} **XP:** 10");
+        (await LeaderboardAsync(LeaderboardOption.Top)).Description.ShouldBe($"**1** {Guild.User1.Username} **XP:** 10");
 
-        await this._bot.RunBackgroundTickAsync<LeaderboardRefreshBackgroundTask>();
+        await this._bot.RunEffectTickAsync<LeaderboardRefresh>();
 
         (await LeaderboardAsync(LeaderboardOption.Top)).Description!.Split('\n')[0]
-            .ShouldBe($"**1** {Guild.Moderator.Mention} **XP:** 50");
+            .ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 50");
     }
 
     private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null)

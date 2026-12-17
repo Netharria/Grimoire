@@ -18,7 +18,8 @@ using Grimoire.Features.Leveling.Awards;
 using Grimoire.Features.Leveling.Compaction;
 using Grimoire.Features.Leveling.Rewards;
 using Grimoire.Features.Leveling.Settings;
-using Grimoire.Features.Leveling.UserCommands;
+using Grimoire.Features.Leveling.Leaderboard;
+using Grimoire.Features.Leveling.MemberLevel;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.Retention;
 using Grimoire.Features.Logging.Settings;
@@ -146,13 +147,13 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<UserInfoCommand>();
                     extension.AddCommands<DiagnosticsCommands>();
 
-                    extension.AddCommands<AwardUserXp>();
-                    extension.AddCommands<ReclaimUserXp>();
+                    extension.AddCommands<AwardXpCommand>();
+                    extension.AddCommands<ReclaimXpCommand>();
                     extension.AddCommands<RewardCommands>();
                     extension.AddCommands<IgnoreCommandGroup>();
                     extension.AddCommands<LevelSettingsCommandGroup>();
-                    extension.AddCommands<GetLevel>();
-                    extension.AddCommands<GetLeaderboard>();
+                    extension.AddCommands<LevelCommand>();
+                    extension.AddCommands<LeaderboardCommand>();
 
                     extension.AddCommands<LogSettingsCommands>();
 
@@ -210,7 +211,8 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<LockProcessor>()
                 .AddHostedService<SettingsScanService>()
                 .AddHostedService<StrandedItemsService>()
-                .AddHostedService<LeaderboardRefreshBackgroundTask>()
+                .AddHostedService<LeaderboardRefresh>()
+                .AddHostedService<UsernameBackfill>()
                 .AddHttpClient("Default")
                 .AddStandardResilienceHandler();
             services.AddHttpClient();

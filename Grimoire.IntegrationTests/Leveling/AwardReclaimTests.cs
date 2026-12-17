@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
-using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
+using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -43,38 +43,20 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>
-    ///     An award posts no level-up and grants no reward; the reward comes with the member's next
-    ///     earned message. From 10 XP, 100 more is level 5, and the next message's 5 XP stays on level 5.
+    ///     An award that reaches a level posts the level-up and grants the reward at once. From 10 XP, 100 more
+    ///     is level 5, past the level-3 reward.
     /// </summary>
     [Fact]
-    public async Task Award_GrantsTheRewardOnlyOnTheNextEarnedMessage()
+    public async Task Award_ThatReachesALevel_PostsTheLevelUp_AndGrantsTheReward_AtOnce()
     {
         await AwardFromTenToLevelFiveAsync();
-        (await this._bot.SentAfterSettlingAsync(IsLog("has leveled"))).ShouldBeFalse();
-        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "now reward me");
-
+        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
+                                                       == $"{Guild.User1.Mention} has leveled to level 5.");
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                        ==
                                                        $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
-    }
-
-    /// <summary>
-    ///     The next earned message after an award posts the level-up to the level the award reached.
-    /// </summary>
-    [Fact(Skip =
-        "Fails: a level reached through /Award is never announced; the next message stays on that level. KI-109")]
-    public async Task Award_LevelUpIsAnnouncedOnTheNextEarnedMessage()
-    {
-        await AwardFromTenToLevelFiveAsync();
-
-        this._bot.SendMessage(Guild.User1, Guild.General, "now level me");
-
-        (await this._bot.Rest.ReceivesRequestWithinAsync(IsLog($"{Guild.User1.Mention} has leveled to level 5."),
-                TimeSpan.FromSeconds(5)))
-            .ShouldBeTrue();
     }
 
     private async Task AwardFromTenToLevelFiveAsync()
@@ -84,7 +66,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         await SeedXpAsync(Guild.User1, 10);
 
         (await AwardAsync(Guild.User1, 100)).Description
-            .ShouldBe($"{Guild.User1.MemberMention} has been awarded 100 xp.");
+            .ShouldBe($"{Guild.User1.Mention} has been awarded 100 xp.\nNow level 5.");
         Field(await LevelEmbedAsync(), "Level").ShouldBe("5");
     }
 
@@ -93,9 +75,9 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task Award_TheMaximumTwice_AddsUp_AndLevelStillAnswers()
     {
         (await AwardAsync(Guild.User1, int.MaxValue)).Description
-            .ShouldBe($"{Guild.User1.MemberMention} has been awarded {int.MaxValue} xp.");
+            .ShouldStartWith($"{Guild.User1.Mention} has been awarded {int.MaxValue} xp.");
         (await AwardAsync(Guild.User1, int.MaxValue)).Description
-            .ShouldBe($"{Guild.User1.MemberMention} has been awarded {int.MaxValue} xp.");
+            .ShouldStartWith($"{Guild.User1.Mention} has been awarded {int.MaxValue} xp.");
 
         (await XpOfAsync(Guild.User1)).ShouldBe(4_294_967_294L);
         var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed.ShouldNotBeNull();
@@ -108,7 +90,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task Award_HasNoRankCheck()
     {
         foreach (var member in new[] { Guild.Moderator, Guild.Admin, Guild.Higher })
-            (await AwardAsync(member, 7)).Description.ShouldBe($"{member.MemberMention} has been awarded 7 xp.");
+            (await AwardAsync(member, 7)).Description.ShouldStartWith($"{member.Mention} has been awarded 7 xp.");
 
         await using var dbContext = database.CreateDbContext();
         (await dbContext.XpHistory.OfType<AwardedXp>().ToListAsync(Token)).Select(xp => xp.UserId.Value)
@@ -138,7 +120,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
             TestContext.Current.CancellationToken)).ShouldBeSaved();
 
         (await AwardAsync(Guild.User1, 30)).Description
-            .ShouldBe($"{Guild.User1.MemberMention} has been awarded 30 xp.");
+            .ShouldStartWith($"{Guild.User1.Mention} has been awarded 30 xp.");
         (await XpOfAsync(Guild.User1)).ShouldBe(30);
     }
 

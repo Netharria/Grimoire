@@ -99,10 +99,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `Parse` accepts the forms the owner chose on 2026-11-21.
 - `ToString` wording ("1 Minute", "5 Minutes") is spec 3.4, UX 3.
 
-#### `LeaderboardView` (`Grimoire.Domain/LeaderboardView.cs`)
-
-- `DisplayName` and `Username` come from TD-9. They are rendered from section 3.15 on.
-
 #### `Pardon` and `PardonReasonHistory` (`Grimoire.Domain/Pardon.cs`)
 
 - One pardon per sin, and a second `/Pardon` adds a reason without changing who pardoned or when (Q8, Q8b). The latest
@@ -1634,13 +1630,45 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - The channel and mentionable options are separate because Discord's mentionable options only offer users and roles.
 
-#### `GetLeaderboard` (`Grimoire/Features/Leveling/UserCommands/GetLeaderboard.cs`)
+#### `UserCommandPrivacy` (`Grimoire/Features/Leveling/UserCommandPrivacy.cs`)
 
-- The option defaults to Top so that a bare `!leaderboard` works as a text command (KI-85).
+- `/Level` and `/Leaderboard` are the first ported user commands whose privacy depends on data: a moderator's reply
+  is public without reading the settings, so an outage never makes it private.
 
-#### `GetLevel` (`Grimoire/Features/Leveling/UserCommands/GetLevel.cs`)
+#### `ShowLeaderboard`, `LeaderboardSql` (`Grimoire/Features/Leveling/Leaderboard/`)
 
-- A failed rewards lookup only loses the next reward line: the level is what the member asked for.
+- The option defaults to Top so that a bare `!leaderboard` works as a text command (KI-85). Text's word is read by
+  `LeaderboardLeadConverter` and never fails: an unreadable word is refused by validation with the forms, as
+  `/Lock`'s converters do.
+- `LeaderboardSql.Page` joins the names live from `ServerDisplayNameHistory` and `UsernameHistory` for the fifteen
+  rows shown (spec 3.15, OQ-1 (e)): the view holds only ranks and their refresh time, so a name change shows at once rather than at the next
+  refresh, and the refresh stays the cost of the ranks alone. Fifteen LATERAL lookups on indexed columns.
+- `TotalXp` is `numeric` in the view (a `sum` of `bigint`), so `Page` casts it to `bigint` for Dapper.
+- `RefreshedAt` is `now()` evaluated by the refresh, the same in every row, so the time shown always belongs to the
+  ranks shown, whoever ran the refresh. The next refresh isn't shown (owner, 2026-12-17): the worker's timer restarts
+  with a random offset at every start, and a failed refresh never comes, so it would be a guess.
+- A deleted account's username is `deleted_user_…`; `LeaderboardName.Of` shows "Deleted User" rather than that
+  placeholder.
+
+#### `ShowLevel`, `NextReward` (`Grimoire/Features/Leveling/MemberLevel/`)
+
+- The folder isn't `Level/`: a `Level` namespace would hide the `Level` type.
+- A failed rewards lookup only loses the next reward line ("Unavailable"): the level is what the member asked for.
+- The next reward is the lowest one above the level whose role is in the guild layout (KI-79), so `/Level` makes no
+  role lookup.
+
+#### `AwardXp`, `ReclaimXp` (`Grimoire/Features/Leveling/Awards/`)
+
+- `/Award` announces a level it reaches and grants the rewards due itself (KI-109, spec 3.14 OQ-2), through
+  `GrantRewards.Give`, which reports each reward and never fails on one: once the XP is written nothing fails the
+  command, and a reward that couldn't be given is named in the reply.
+- `XpSql.Award`'s insert is `ON CONFLICT DO NOTHING` on the ledger's key (member, guild, time): a collision with an
+  earn at the same microsecond is refused with "run it again", never a constraint exception.
+- `XpSql.Reclaim` runs under `ReclaimLock`, a transaction advisory lock keyed by class 3150 and a hash of the guild and
+  member. That's the two-key form of `pg_advisory_xact_lock`, a separate key space from `UserLogSql.Lock`'s one-key
+  form. Earns don't take it: a reclaim can at worst miss an earn that commits during it, which the member keeps.
+- Text `/Reclaim` takes `all` or a number in the option's place (owner, 2026-12-17), read by `ReclaimLeadConverter`;
+  slash registration is unchanged.
 
 ### Logging
 
@@ -1768,6 +1796,16 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `pg_advisory_xact_lock` keyed by the user id as a `bigint`, so two guilds' events for one username change write one
   row. Nothing else takes advisory locks keyed by a user id. The sync's `RecordMany` takes no lock: an update in the
   seconds of a startup sync can, rarely, write the same value twice, which only repeats a history row.
+- `UsernameBackfill` (spec 3.15, OQ-1) asks Discord once for each ranked user with no username row: 3,601 of 10,177
+  ranked members had none when measured (2026-12-17), most of them people who left before `main` recorded names. It's
+  a worker, not a script, so the bot's token stays in the bot, and it fills a later gap by itself. Each start it pages
+  by user id after a cursor, so an id Discord doesn't know (404) is skipped rather than read again in a loop; such ids
+  are asked again at the next start. Lookups run one at a time and DSharpPlus's rate limiter holds the pace.
+  One page of 50 per tick, a tick a minute, with the cursor kept between ticks: a tick's root span has to end well
+  within the collector's 30 s tail-sampling wait, or Tempo shows the trace as "root span not yet received" (seen
+  2026-12-17 when the whole run was one tick). Ticks after the last page attempt no item, so the sampler drops them. A write
+  goes through `RecordUsername` under the same per-user lock as `Record`, writing only when the name differs from the
+  newest row, so it can run beside the startup sync.
 - Avatars compare by `AvatarKey`, the image's hash (a user's or a server's) or the default avatar's number, never by
   URL: `main` stored `?size=128` URLs and this code stores DSharpPlus's `?size=1024` ones, for the same image (KI-118).
   A URL with no key (not Discord's CDN) is replaced quietly. The stored URLs aren't rewritten (OQ-5).

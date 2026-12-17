@@ -127,11 +127,13 @@ Automated in `Grimoire.IntegrationTests/Leveling/GainXpTests.cs`.
 
 ## C. `/Level [user]`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Leveling)`. Everyone can use it. The reply is ephemeral unless the invoker
-has Manage Messages or runs it in the user command channel (`/GeneralSettings UserCommands`). The embed: title
+Gates: `RequireGuild`, `ModuleGate(Leveling)` (spec 3.15). Everyone can use it. The reply is ephemeral (🔒 on text)
+unless the invoker has Manage Messages or runs it in the user command channel (`/GeneralSettings UserCommands`). The embed: title
 "Level and EXP for <display name>", fields XP, Level, Progress (`xp into level/xp for the level`) and Next Reward (
-"@role\n at level N", "None", or "Unavailable" when the rewards can't be read). Color and avatar come from the member,
-or from the user if they left.
+"@role\n at level N", "None", or "Unavailable" when the rewards can't be read). The next reward is the lowest one above
+the member's level whose role is in the server, with no role lookup (KI-79). Colour and avatar come from the member
+(Blurple when their colour is the default), or from the user, in Blurple, if they left. The footer is the server's name
+and icon.
 
 | ID     | Precondition                                                                                   | Action                                                   | Expected Discord result                                                                                                     | Expected DB / log                                                                                                            |
 |--------|------------------------------------------------------------------------------------------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
@@ -142,21 +144,27 @@ or from the user if they left.
 | LVL-54 | No user command channel                                                                        | `user1` runs `/Level` in `#general`; `mod` does the same | `user1`'s reply is ephemeral; `mod`'s is public                                                                             | **[auto]** `Level_IsEphemeral_UnlessAModeratorOrInTheUserCommandChannel`                                                     |
 | LVL-55 | User command channel `#general`                                                                | `user1` runs `/Level` there                              | Public                                                                                                                      | **[auto]** as LVL-54                                                                                                         |
 | LVL-56 | A user who left, with XP                                                                       | `/Level user:<them>`                                     | Their XP; username, user avatar, banner color or blurple                                                                    | none. **[auto]** `LevelAndLeaderboardGapTests.Level_ForAUserWhoLeft_ShowsTheirXp_WithTheirUserProfile`                       |
-| LVL-57 | The nearest reward's role was deleted, a later reward exists, and no XP gain has cleaned it up | `/Level`                                                 | **Expected:** the later reward. **Actual:** "None" until the next XP gain removes the old reward (new, Code observations 7) | none. **[auto]** `LevelAndLeaderboardGapTests.Level_WhenTheNearestRewardsRoleWasDeleted_ShowsTheNextReward` (skipped, KI-79) |
-| LVL-58 | Discord REST failing for role lookups                                                          | `/Level` with a next reward                              | The command fails and is reported, not "None"                                                                               | **[auto]** `RewardCommandsTests.Level_DuringADiscordOutage_FailsInsteadOfShowingTheRewardAsMissing`                          |
+| LVL-57 | The nearest reward's role was deleted, a later reward exists, and no XP gain has cleaned it up | `/Level` | The later reward (KI-79, fixed by 3.15) | none. **[auto]** `LevelAndLeaderboardGapTests.Level_WhenTheNearestRewardsRoleWasDeleted_ShowsTheNextReward` |
+| LVL-58 | Discord REST failing for role lookups | `/Level` with a reward whose role isn't in the server | The level; Next Reward "None": `/Level` looks up no role | **[auto]** `RewardCommandsTests.Level_LooksUpNoRole_AndSkipsARewardWhoseRoleIsGone` |
 | LVL-59 | Leveling disabled                                                                              | `/Level`                                                 | "This module is disabled in this server."                                                                                   | **[auto]** `LevelingCommands_NeedTheModule("level")`                                                                         |
 
 Automated in `Grimoire.IntegrationTests/Leveling/LevelAndLeaderboardTests.cs`.
 
-## D. `/Leaderboard option [user]` and `LeaderboardRefreshBackgroundTask`
+## D. `/Leaderboard option [user]`, `LeaderboardRefresh` and `UsernameBackfill`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Leveling)`; ephemeral rules as `/Level`. Options: Top (the 15 highest),
-Me, User (needs `user`). Me and User show 15 rows from five above the member, shifted up near the bottom. Rows read
-"**rank** @user **XP:** n", title "LeaderBoard", footer "Total Users N". The view ranks every user with any
+Gates: `RequireGuild`, `ModuleGate(Leveling)` (spec 3.15); ephemeral rules as `/Level`. Options: Top (the 15
+highest), Me, User (needs `user`). Text: `!leaderboard`, `!leaderboard me`, `!leaderboard @user` (a mention or an id).
+Me and User show 15 rows from five above the member, shifted up near the bottom. Rows read "**rank** name **XP:** n",
+where the name is "Display Name (username)", one name when they're equal or only one is recorded, "Deleted User" for a
+deleted account, or the mention when no name is recorded; names are read live from the history tables. Title
+"Leaderboard", footer "Total Users N · Ranks updated" followed by the time of the refresh the ranks come from (just
+"Total Users 0" with no ranks). The view ranks every user with any
 `XpHistory` row in the guild and a total above 0 (Q12b), including members who left and ignored members. A member
 reclaimed to 0 leaves the board. Ties rank by user id, so the order is the same on every refresh (defect 23, spec 2.3).
-The refresh task runs
-`REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view` every 15 minutes.
+The `LeaderboardRefresh` worker runs
+`REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view` every 15 minutes. `UsernameBackfill` asks Discord, once per
+start, for the username of each ranked user with none recorded, and records it: a page of 50 users each minute, each
+page its own short trace.
 
 | ID     | Precondition                                        | Action                                                                                    | Expected Discord result                                                                                                                                                           | Expected DB / log                                                                                                                     |
 |--------|-----------------------------------------------------|-------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
@@ -165,19 +173,27 @@ The refresh task runs
 | LVL-62 | `user1` ranked 10th of 30                           | `user1` runs `option:Me`                                                                  | Ranks 5 to 19                                                                                                                                                                     | **[auto]** `Leaderboard_User_ShowsTheMembersNeighbourhood`                                                                            |
 | LVL-63 | `user2` ranked 29th of 30                           | `option:User user:user2`                                                                  | Ranks 16 to 30                                                                                                                                                                    | **[auto]** `Leaderboard_User_NearTheBottom_StillShowsFifteen`                                                                         |
 | LVL-64 | `user1` has no XP                                   | `option:Me`                                                                               | Yellow "User not found on the leaderboard"                                                                                                                                        | **[auto]** `Leaderboard_Me_WithNoXp_SaysNotFound`                                                                                     |
-| LVL-65 | none                                                | `option:User` with no user                                                                | Yellow "You must specify a user when selecting the 'User' option." It is public even where the reply would be ephemeral, since it is sent before the defer (Code observations 10) | **[auto]** `Leaderboard_UserOptionWithoutAUser_IsRejected`                                                                            |
+| LVL-65 | none | `option:User` with no user | Yellow ephemeral "You must specify a user when selecting the 'User' option." (KI-81, fixed by 3.15) | **[auto]** `Leaderboard_UserOptionWithoutAUser_IsRejected` |
 | LVL-66 | none                                                | `option:Top user:user2`                                                                   | The top list; `user` is ignored                                                                                                                                                   | none. **[auto]** `LevelAndLeaderboardGapTests.Leaderboard_Top_WithAUser_IgnoresTheUser`                                               |
-| LVL-67 | No XP rows in the guild                             | Top                                                                                       | Empty "LeaderBoard" embed, "Total Users 0"                                                                                                                                        | **[auto]** `GetTopLeaderboardAsync_NoUsers_ReturnsEmptyTextAndZeroCount`                                                              |
+| LVL-67 | No XP rows in the guild | Top | Empty "Leaderboard" embed, "Total Users 0" | **[auto]** `LeaderboardSqlTests` |
 | LVL-68 | XP in Test-A and Test-B                             | Top in Test-A                                                                             | Test-A users only                                                                                                                                                                 | **[auto]** `GetTopLeaderboardAsync_OnlyCountsUsersInRequestedGuild`, `GetUserCenteredLeaderboardAsync_OtherGuildUser_ReturnsNotFound` |
 | LVL-69 | View refreshed; `user2` then earns or is awarded XP | Top straight away                                                                         | Old totals; `user2` missing if new                                                                                                                                                | **[auto]** `Leaderboard_PicksUpNewXp_AfterTheRefreshTask`                                                                             |
 | LVL-70 | LVL-69 done                                         | Wait for the refresh tick (up to 15 min after startup, then every 15 min), or run the SQL | New totals                                                                                                                                                                        | Debug log of the task run. **[auto]** as LVL-69                                                                                       |
 | LVL-71 | `user1` reclaimed to 0; view refreshed              | Top                                                                                       | `user1` not listed: members at 0 XP or less stay off the board (Q12b, spec 2.3)                                                                                                   | none. **[auto]** `LevelAndLeaderboardGapTests.Leaderboard_LeavesOutAMemberReclaimedToZero`                                            |
-| LVL-72 | Bot restarted                                       | Check when the first refresh runs                                                         | About 15 min after startup; the random start delay doesn't move it (Code observations 8)                                                                                          | Startup log "Starting Background task LeaderboardRefreshBackgroundTask with delay ..."                                                |
+| LVL-72 | Bot restarted | Check when the first refresh runs | Within 15 min of startup: the worker's first tick waits a random delay of up to one interval | Startup log "Starting Background task LeaderboardRefresh with delay ..." |
 | LVL-73 | DB down during a tick                               | Stop the DB container through a tick                                                      | Nothing in Discord                                                                                                                                                                | Error log; `#alerts` warning "LeaderboardRefreshBackgroundTask failed 1 time(s) in a row"; urgent after 3                             |
 | LVL-74 | Leveling disabled                                   | `/Leaderboard option:Top`                                                                 | "This module is disabled in this server."                                                                                                                                         | **[auto]** `LevelingCommands_NeedTheModule("leaderboard")`                                                                            |
+| LVL-179 | `user1` has a username and a server display name recorded | Top | `user1`'s row reads "Display (username)" | **[auto]** `LevelAndLeaderboardTests.Leaderboard_Top_RanksMembersByXp`, `LeaderboardSqlTests` |
+| LVL-180 | A member's display name changes after the refresh | Top straight away | The new name, with the old rank | **[auto]** `LeaderboardSqlTests.Page_ReadsTheNamesNow_NotAtTheRefresh` |
+| LVL-181 | none | `!leaderboard`, `!leaderboard me`, `!leaderboard @user1` from `mod` | Top; `mod`'s page; `user1`'s page | **[auto]** `LeaderboardTextAndBackfillTests` |
+| LVL-182 | none | `!leaderboard top` | Red "Use `!leaderboard`, `!leaderboard me` or `!leaderboard @user`." | **[auto]** `LeaderboardTextAndBackfillTests.Leaderboard_AsText_WithAnUnreadableWord_SaysHowToUseIt` |
+| LVL-183 | No user command channel | `user1` sends `!leaderboard` in `#general` | 🔒 on the message, nothing else | **[auto]** `LeaderboardTextAndBackfillTests.Leaderboard_AsText_ByAMember_OutsideTheUserCommandChannel_ReactsWithALock` |
+| LVL-184 | Ranked users with no username: one Discord knows, one deleted account, one unknown id | Restart; wait for the backfill (a page of 50 a minute) | Names for the first two ("Deleted User" for the second); a mention for the third | One `UsernameHistory` row each for the first two; a second run asks nothing. **[auto]** `LeaderboardTextAndBackfillTests.Backfill_NamesRankedUsers_OnceEach` |
 
-Automated in `Grimoire.IntegrationTests/Leveling/LevelAndLeaderboardTests.cs` and
-`Grimoire.IntegrationTests/Database/Features/Leveling/UserCommands/GetLeaderboardTests.cs`.
+Automated in `Grimoire.IntegrationTests/Leveling/LevelAndLeaderboardTests.cs`,
+`Grimoire.IntegrationTests/Leveling/LeaderboardTextAndBackfillTests.cs`,
+`Grimoire.IntegrationTests/Database/Dapper/LeaderboardSqlTests.cs` and
+`Grimoire.UnitTests/Features/Leveling/Leaderboard/LeaderboardTests.cs`.
 
 ## E. `/LevelSettings View | Set | LogSet | RewardLogSet`
 
@@ -281,17 +297,19 @@ Automated in `Grimoire.IntegrationTests/Leveling/IgnoreAndAwardTests.cs`.
 
 ## H. `/Award user xp` and `/Reclaim user option [amount]`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Leveling)`, Manage Messages. There is no rank check: a moderator can
+Gates: `RequireGuild`, `ModuleGate(Leveling)` (spec 3.15), Manage Messages. There is no rank check: a moderator can
 award or reclaim anyone, including themselves and members above them. `/Award` needs a member and `xp` of at least 1,
-with no maximum. It doesn't post a level-up or grant rewards; that happens on the member's next earned message.
+with no maximum. When it reaches a level it posts the level-up and says "Now level N." in the reply, and it grants the
+rewards due at the new total (KI-109); a reward it can't give is named in the reply, and the XP stays awarded.
 `/Reclaim` takes any user, including one who left. Options: "Take all their xp." or "Take a specific amount." (never
-more than they have). It doesn't remove reward roles. The Reclaimed row stores no moderator (Code observations 5).
-Both log to the mod log.
+more than they have); text: `!reclaim @user all` or `!reclaim @user 100`. It doesn't remove reward roles. The
+Reclaimed row stores the moderator in `AwarderId` (KI-77). Two reclaims at once take the XP once. Both log to the mod
+log.
 
 | ID      | Precondition                            | Action                                                         | Expected Discord result                                         | Expected DB / log                                                                                                                                                                                                                                            |
 |---------|-----------------------------------------|----------------------------------------------------------------|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | LVL-140 | none                                    | `mod` runs `/Award user:user1 xp:50`                           | "@user1 has been awarded 50 xp."                                | Awarded row, `AwarderId` = `mod`; `#modlog` "@user1 has been awarded 50 xp by @mod." **[auto]** `IgnoreAndAwardTests.Award_AddsXp_AndIsLogged`                                                                                                               |
-| LVL-141 | `user1` at 10 XP                        | Award 100                                                      | Reply; no level embed, no reward role                           | Row. Next earned message posts the level embed and grants rewards (LVL-44). **[auto]** `AwardReclaimTests.Award_GrantsTheRewardOnlyOnTheNextEarnedMessage`; the level-up is never posted: `Award_LevelUpIsAnnouncedOnTheNextEarnedMessage` (skipped, KI-109) |
+| LVL-141 | `user1` at 10 XP; reward `@L3` at level 3 | Award 100 | "@user1 has been awarded 100 xp.\nNow level 5."; level-up posted; `@L3` granted | Row. **[auto]** `AwardReclaimTests.Award_ThatReachesALevel_PostsTheLevelUp_AndGrantsTheReward_AtOnce`, `RewardGrantTests.ARewardReachedThroughAward_IsGrantedByTheAward` |
 | LVL-142 | none                                    | `xp:0` or negative                                             | Discord's client refuses it (min 1)                             | none                                                                                                                                                                                                                                                         |
 | LVL-143 | none                                    | Award `2147483647` twice                                       | Both accepted                                                   | Total 4294967294; `/Level` still answers. **[auto]** `AwardReclaimTests.Award_TheMaximumTwice_AddsUp_AndLevelStillAnswers`                                                                                                                                   |
 | LVL-144 | none                                    | `mod` awards themselves; `mod` awards `admin` and `higher`     | All accepted                                                    | Rows (no rank check, by design so far). **[auto]** `AwardReclaimTests.Award_HasNoRankCheck`                                                                                                                                                                  |
@@ -300,17 +318,21 @@ Both log to the mod log.
 | LVL-147 | `user1` has 50 XP                       | `/Reclaim user:user1 option:Take a specific amount. amount:20` | "20 xp has been taken from @user1."                             | Reclaimed row −20; total 30; `#modlog` "20 xp has been taken from @user1 by @mod." **[auto]** `Reclaim_TakesXp_NeverMoreThanTheyHave(Amount, 20, 20, 30)`                                                                                                    |
 | LVL-148 | `user1` has 50 XP                       | `amount:80`                                                    | "50 xp has been taken from @user1."                             | Total 0. **[auto]** `(Amount, 80, 50, 0)`                                                                                                                                                                                                                    |
 | LVL-149 | `user1` has 50 XP                       | `option:Take all their xp.`                                    | "50 xp has been taken from @user1."                             | Total 0. **[auto]** `(All, 0, 50, 0)`                                                                                                                                                                                                                        |
-| LVL-150 | none                                    | `option:All amount:10`                                         | All XP taken; `amount` ignored                                  | **[auto]** `ReclaimUserXpTests.AllOption_NonZeroAmount_StillSucceeds_AmountIsIgnored`                                                                                                                                                                        |
-| LVL-151 | `user1` has 50 XP                       | `option:Amount` with no amount, or 0                           | Red ephemeral "Specify an amount greater than 0"                | No row. **[auto]** `Reclaim_AnAmountOfZero_IsRejected`, `ReclaimUserXpTests.AmountOption_ZeroAmount_Fails`                                                                                                                                                   |
+| LVL-150 | none | `option:All amount:10` | All XP taken; `amount` ignored | **[auto]** `ReclaimXpTests.All_IgnoresTheAmount` |
+| LVL-151 | `user1` has 50 XP | `option:Amount` with no amount, or 0 | Red ephemeral "Specify an amount greater than 0" | No row. **[auto]** `Reclaim_AnAmountOfZero_IsRejected`, `ReclaimXpTests.NoAmount_IsRefused` |
 | LVL-152 | `user1` has no XP, or 0 after a reclaim | Reclaim All                                                    | Red ephemeral "@user1 has no xp to take."                       | No row. **[auto]** `Reclaim_FromAMemberWithNoXp_SaysSo`                                                                                                                                                                                                      |
 | LVL-153 | `user1` at level 3 with `@L2` and `@L3` | Reclaim All                                                    | Reply; roles kept                                               | `/Level` shows level 1. **[auto]** `AwardReclaimTests.ReclaimAll_KeepsTheRewardRoles_AndTheLevelDropsToOne`                                                                                                                                                  |
 | LVL-154 | A user who left, with XP                | `/Reclaim user:<them> option:All`                              | Works                                                           | Row. **[auto]** `AwardReclaimTests.Reclaim_FromAUserWhoLeft_Works`                                                                                                                                                                                           |
 | LVL-155 | none                                    | `user1` (no Manage Messages) runs either                       | "You do not have the required permissions to use this command." | none. **[auto]** `AwardAndReclaim_NeedManageMessages`                                                                                                                                                                                                        |
 | LVL-156 | Leveling disabled                       | Run either                                                     | "This module is disabled in this server."                       | none. **[auto]** `AwardReclaimTests.WithLevelingDisabled_IsRefused`                                                                                                                                                                                          |
 | LVL-157 | XP in Test-B                            | Reclaim All in Test-A                                          | Only Test-A XP counted                                          | none. **[auto]** `LevelingGuildIsolationTests.ReclaimAllInA_OnlyCountsAsXp`                                                                                                                                                                                  |
+| LVL-185 | `user1` has 50 XP | `!reclaim @user1 all`, `!reclaim @user1 20`, `!reclaim @user1 80` | "50 xp…", "20 xp…", "50 xp has been taken from @user1." | Totals 0, 30, 0. **[auto]** `LeaderboardTextAndBackfillTests.Reclaim_AsText_TakesAllOrAnAmount` |
+| LVL-186 | `user1` has 50 XP | `!reclaim @user1 some` | Red "Use `!reclaim @user all` or `!reclaim @user <amount>`." | No row. **[auto]** `LeaderboardTextAndBackfillTests.Reclaim_AsText_WithoutAllOrAnAmount_IsRefused` |
+| LVL-187 | `user1` has 50 XP | Two `/Reclaim option:All` at once | One takes 50, the other says there is no xp to take | One row. **[auto]** `XpSqlTests` (two concurrent reclaims) |
 
-Automated in `Grimoire.IntegrationTests/Leveling/IgnoreAndAwardTests.cs` and
-`Grimoire.UnitTests/Features/Leveling/Awards/ReclaimUserXpTests.cs`.
+Automated in `Grimoire.IntegrationTests/Leveling/IgnoreAndAwardTests.cs`,
+`Grimoire.IntegrationTests/Leveling/AwardReclaimTests.cs`, `Grimoire.UnitTests/Features/Leveling/Awards/AwardXpTests.cs`
+and `Grimoire.UnitTests/Features/Leveling/Awards/ReclaimXpTests.cs`.
 
 ## I. Cross-checks for this area
 
@@ -340,13 +362,13 @@ Automated in `Grimoire.IntegrationTests/Leveling/IgnoreAndAwardTests.cs` and
 4. **`/Rewards Add` doesn't check Manage Roles** (fixed by 3.14, KI-76). `RewardCommandGroup.AddReward.cs:60-71` checks the role's
    rank, not whether the bot can manage roles at all. The problem only shows as a guild issue when someone reaches the
    reward. LVL-107.
-5. **`/Reclaim` doesn't record who reclaimed** (new, low). `ReclaimedXp` (`Grimoire.Domain/XpHistory.cs`) has no
+5. **`/Reclaim` didn't record who reclaimed** (fixed by 3.15, KI-77). `ReclaimedXp` (`Grimoire.Domain/XpHistory.cs`) has no
    moderator, and `ReclaimUserXp.cs:96` has none to pass. `/Award` stores `AwarderId`. Impact: who took XP is only
    in the mod log, which may be off.
 6. **`/LevelSettings View` shows a blank log channel when it was deleted** (new, low).
    `LevelSettingsCommandGroup.GetLevelSettings.cs:44-46`: a configured channel that's gone gives a null mention, so
    the line reads "**Log-Channel:** ". A failed settings lookup shows "None", which looks like "off". LVL-82.
-7. **`/Level` Next Reward shows "None" when the nearest reward's role was deleted** (new, low). `GetLevel.cs:66-90`
+7. **`/Level` Next Reward showed "None" when the nearest reward's role was deleted** (fixed by 3.15, KI-79). `GetLevel.cs:66-90`
    picks the nearest reward, then looks up its role; a missing role gives "None" even if later rewards exist. It
    corrected itself when the next XP gain removed the orphaned reward; since 3.14 the role-delete event removes it.
    LVL-57.
@@ -358,7 +380,7 @@ Automated in `Grimoire.IntegrationTests/Leveling/IgnoreAndAwardTests.cs` and
 9. **`/Rewards` errors are public** (fixed by 3.14, KI-80). `RewardCommandGroup.AddReward.cs:73-76` (`OnFail`, also used by
    Remove) uses `ReplyAsync` on the public defer, not `SendErrorResponseAsync`, unlike the other settings commands (see
    KI-21).
-10. **`/Leaderboard option:User` without a user replies before the defer** (new, low). `GetLeaderboard.cs:40-44`
+10. **`/Leaderboard option:User` without a user replied before the defer** (fixed by 3.15, KI-81). `GetLeaderboard.cs:40-44`
     replies before the ephemeral choice at line 48, so the warning is public even outside the user command channel.
     LVL-65.
 11. **`/Ignore Remove` names its list `item`, `/Ignore Add` names it `items`** (fixed 2026-11-08, rank 26 of the

@@ -114,7 +114,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   recorded), never DSharpPlus's before values; avatars compare by `AvatarKey`, never by URL (spec 3.11). An XP entry is
   written as an `XpEntry` through `XpSql` (`Earn` repeats the cooldown in its insert); the cooldown is
   `IXpCooldownIO`, never a cache; a member's XP is the sum of their ledger rows, compacted daily by `XpCompaction`,
-  which commits a batch only when every total matches (spec 3.14). A
+  which commits a batch only when every total matches (spec 3.14). A moderator changes a member's XP only through
+  `XpSql.Award` and `XpSql.Reclaim`; the leaderboard names a member only through `LeaderboardName.Of`, from names
+  read live from the history tables (spec 3.15). A
   write that must find its parent row selects it `FOR KEY SHARE` in a CTE and reports whether it was found. An outbox item's retries (mutes since spec 3.4: `Attempts`,
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,

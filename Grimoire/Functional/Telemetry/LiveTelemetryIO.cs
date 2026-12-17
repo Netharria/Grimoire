@@ -131,6 +131,9 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _threadLockEnforced;
     private readonly Counter<long> _retentionRows;
     private readonly Counter<long> _xpCompacted;
+    private readonly Counter<long> _leaderboardNames;
+    private readonly Counter<long> _xpAdjusted;
+    private readonly Counter<long> _usernameBackfill;
     private readonly Counter<long> _xpGains;
     private readonly Counter<long> _xpRewardResults;
     private readonly Counter<long> _userProfileCache;
@@ -206,6 +209,12 @@ public sealed class GrimoireMetrics : IDisposable
             "A due level reward, tagged with what came of giving it");
         this._xpCompacted = Meter.CreateCounter<long>(TelemetryNames.XpCompacted, "{item}",
             "XP ledger rows and members the compaction folded, tagged with the kind");
+        this._leaderboardNames = Meter.CreateCounter<long>(TelemetryNames.LeaderboardNames, "{line}",
+            "A leaderboard line, tagged with which stored names it showed");
+        this._xpAdjusted = Meter.CreateCounter<long>(TelemetryNames.XpAdjusted, "{adjustment}",
+            "An award or a reclaim of XP, tagged with the kind and whether a level was reached");
+        this._usernameBackfill = Meter.CreateCounter<long>(TelemetryNames.UsernameBackfill, "{user}",
+            "A user the username backfill asked Discord for, tagged with what came of it");
     }
 
     public Meter Meter { get; }
@@ -272,6 +281,9 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.XpGains => this._xpGains,
             Counter.XpRewardResults => this._xpRewardResults,
             Counter.XpCompacted => this._xpCompacted,
+            Counter.LeaderboardNames => this._leaderboardNames,
+            Counter.XpAdjusted => this._xpAdjusted,
+            Counter.UsernameBackfill => this._usernameBackfill,
             _ => null
         };
         instrument?.Add(amount, pairs);

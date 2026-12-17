@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
@@ -63,6 +64,17 @@ public static class LevelingTelemetry
         RewardResult.DmFailed => "dm_failed",
         _ => throw new ArgumentOutOfRangeException(nameof(result), result, null)
     };
+
+    [Pure]
+    public static string Of(LeaderboardNameKind kind) => kind switch
+    {
+        LeaderboardNameKind.DisplayAndUsername => "display_and_username",
+        LeaderboardNameKind.Display => "display",
+        LeaderboardNameKind.Username => "username",
+        LeaderboardNameKind.Deleted => "deleted",
+        LeaderboardNameKind.Mention => "mention",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+    };
 }
 
 public static class LevelingTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
@@ -92,6 +104,18 @@ public static class LevelingTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
             Tags.Of((TelemetryNames.XpCompactedKind, "rows"))))
         from __ in Effect.When(members > 0, Telemetry<RT>.Add(Counter.XpCompacted, members,
             Tags.Of((TelemetryNames.XpCompactedKind, "members"))))
+        select unit;
+
+    /// <summary>Each leaderboard line counted by which stored names it showed.</summary>
+    public static Eff<RT, Unit> Named(Seq<LeaderboardNameKind> kinds) =>
+        kinds.Traverse(kind => Telemetry<RT>.Count(Counter.LeaderboardNames,
+            Tags.Of((TelemetryNames.LeaderboardName, LevelingTelemetry.Of(kind))))).As().Map(_ => unit);
+
+    /// <summary>An award or a reclaim, counted, with whether a level was reached on the root span too.</summary>
+    public static Eff<RT, Unit> Adjusted(string kind, bool levelUp) =>
+        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.XpLevelUp, levelUp)))
+        from __ in Telemetry<RT>.Count(Counter.XpAdjusted,
+            Tags.Of((TelemetryNames.XpAdjustment, kind), (TelemetryNames.XpLevelUp, levelUp)))
         select unit;
 
     /// <summary>Whether the last batch's totals matched, on the item span.</summary>

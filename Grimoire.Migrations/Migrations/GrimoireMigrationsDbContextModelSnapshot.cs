@@ -256,31 +256,6 @@ namespace Grimoire.Settings.Migrations
                     b.ToTable("CustomCommandUsages");
                 });
 
-            modelBuilder.Entity("Grimoire.Domain.LeaderboardView", b =>
-                {
-                    b.Property<string>("DisplayName")
-                        .HasColumnType("text");
-
-                    b.Property<long>("GuildId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("Rank")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("TotalXp")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Username")
-                        .HasColumnType("text");
-
-                    b.ToTable((string)null);
-
-                    b.ToView("leaderboard_view", (string)null);
-                });
-
             modelBuilder.Entity("Grimoire.Domain.Message", b =>
                 {
                     b.Property<long>("Id")

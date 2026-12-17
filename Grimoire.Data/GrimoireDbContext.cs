@@ -30,8 +30,6 @@ public sealed class GrimoireDbContext(DbContextOptions<GrimoireDbContext> option
 
     public DbSet<GuildIssueRow> GuildIssues { get; init; }
 
-    public DbSet<LeaderboardView> LeaderboardView { get; init; }
-
     public DbSet<Message> Messages { get; init; }
 
     public DbSet<MessageHistoryEntry> MessageHistory { get; init; }

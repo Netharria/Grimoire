@@ -68,7 +68,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("level", Guild.Admin));
+            this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load this server's settings. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
@@ -77,8 +77,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
 
     /// <summary>
     ///     With the module states loaded once and since expired, an outage serves the last good value, so the
-    ///     gate passes. The command then fails on the leveling settings, which were never loaded, which shows the gate
-    ///     let it through.
+    ///     gate passes. The command then fails on the XP exclusions, which were never loaded, which shows the gate let
+    ///     it through.
     /// </summary>
     [Fact]
     public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
@@ -86,9 +86,9 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await SettingsCache.ExpireAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("level", Guild.Admin));
+            this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("Could not load leveling settings. Please try again later.");
+        reply.Description.ShouldBe("Could not load the ignored items. Please try again later.");
         ShouldNotHaveCrashed();
     }
 

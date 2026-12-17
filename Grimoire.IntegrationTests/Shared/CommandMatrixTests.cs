@@ -8,7 +8,7 @@
 using Grimoire.Enums;
 using Grimoire.Features.Leveling.Awards;
 using Grimoire.Features.Leveling.Settings;
-using Grimoire.Features.Leveling.UserCommands;
+using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
 
@@ -158,9 +158,9 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "forget" => [sinId],
             "pardon" or "reason" => [sinId, SlashOption.String("reason", "x")],
             "sin_log" => [SlashOption.Enum("type", SinQueryType.All)],
-            "leaderboard" => [SlashOption.Enum("option", GetLeaderboard.LeaderboardOption.Top)],
+            "leaderboard" => [SlashOption.Enum("option", LeaderboardOption.Top)],
             "award" => [user, SlashOption.Integer("xp", 5)],
-            "reclaim" => [user, SlashOption.Enum("option", ReclaimUserXp.XpOption.All)],
+            "reclaim" => [user, SlashOption.Enum("option", XpOption.All)],
             "rewards add" =>
             [
                 SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),

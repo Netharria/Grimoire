@@ -9,8 +9,8 @@ using System.Text.Json.Nodes;
 using DSharpPlus.Entities;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
-using LeaderboardOption = Grimoire.Features.Leveling.UserCommands.GetLeaderboard.LeaderboardOption;
-using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
+using LeaderboardOption = Grimoire.Features.Leveling.Leaderboard.LeaderboardOption;
+using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -68,8 +68,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     ///     When the nearest reward's role was deleted and no XP gain has removed that reward yet, Next Reward shows the
     ///     next reward that still has a role.
     /// </summary>
-    [Fact(Skip =
-        "Fails: the nearest reward is picked before its role is looked up, so a deleted role shows \"None\". KI-79")]
+    [Fact]
     public async Task Level_WhenTheNearestRewardsRoleWasDeleted_ShowsTheNextReward()
     {
         var doomed = this._bot.Rest.CreateRole("doomed");
@@ -99,8 +98,8 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         var lines = reply.Description!.Split('\n');
         lines.Length.ShouldBe(15);
         lines[0].ShouldBe($"**1** {others[0].Mention} **XP:** 1000");
-        lines.ShouldNotContain(line => line.Contains(Guild.User1.Mention, StringComparison.Ordinal));
-        reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 21");
+        lines.ShouldNotContain(line => line.Contains(Guild.User1.Username, StringComparison.Ordinal));
+        reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 21 · Ranks updated");
     }
 
     /// <summary>A member whose XP was all reclaimed leaves the leaderboard.</summary>
@@ -115,7 +114,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
 
         var reply = await LeaderboardAsync(LeaderboardOption.Top);
 
-        reply.Description.ShouldBe($"**1** {Guild.Moderator.Mention} **XP:** 30");
+        reply.Description.ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 30");
     }
 
     private async Task<long> XpOfUser1Async()

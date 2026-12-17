@@ -9,7 +9,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
-using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
+using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -211,14 +211,14 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         var reply = await this._bot.RunSlashCommandAndWaitAsync("award", Guild.Moderator,
             SlashOption.User("user", Guild.User1), SlashOption.Integer("xp", 50));
 
-        reply.Description.ShouldBe($"{Guild.User1.MemberMention} has been awarded 50 xp.");
+        reply.Description.ShouldStartWith($"{Guild.User1.Mention} has been awarded 50 xp.");
         (await XpOfAsync(Guild.User1)).ShouldBe(50);
         await using (var dbContext = database.CreateDbContext())
             (await dbContext.XpHistory.OfType<AwardedXp>().SingleAsync(Token)).AwarderId.ShouldBe(
                 new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.User1.MemberMention} has been awarded 50 xp by {Guild.Moderator.MemberMention}.");
+                                                     $"{Guild.User1.Mention} has been awarded 50 xp by {Guild.Moderator.Mention}.");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -239,7 +239,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
                 .ShouldBe(new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{taken} xp has been taken from {Guild.User1.Mention} by {Guild.Moderator.MemberMention}.");
+                                                     $"{taken} xp has been taken from {Guild.User1.Mention} by {Guild.Moderator.Mention}.");
     }
 
     [Fact]

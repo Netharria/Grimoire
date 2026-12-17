@@ -1,0 +1,92 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
+using Grimoire.UnitTests.Functional.Fakes;
+using LanguageExt;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
+
+namespace Grimoire.UnitTests.Features.Logging.UserLogging;
+
+/// <summary>The username backfill: its decisions, and the run against the fake runtime.</summary>
+public sealed class BackfillUsernamesTests
+{
+    private readonly TestEnv _env = new();
+
+    private Seq<string> Outcomes =>
+        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.UsernameBackfill)
+            .Choose(count => count.Tags.Find(TelemetryNames.BackfillOutcome).Map(value => (string)value));
+
+    private static Seq<UserId> Ids(int first, int count) =>
+        toSeq(Enumerable.Range(first, count).Select(id => new UserId((ulong)id)));
+
+    private void Named(UserId id, string username) =>
+        this._env.Discord.Has(User(id) with { Username = Username.Create(username) });
+
+    [Theory]
+    [InlineData("someone", 1, BackfillOutcome.Recorded)]
+    [InlineData("deleted_user_5a1b", 1, BackfillOutcome.Deleted)]
+    [InlineData("someone", 0, BackfillOutcome.Unchanged)]
+    [InlineData("deleted_user_5a1b", 0, BackfillOutcome.Unchanged)]
+    public void Outcome(string username, int rows, BackfillOutcome outcome)
+        => BackfillUsernames.Outcome(Username.Create(username), rows).ShouldBe(outcome);
+
+    [Fact]
+    public void EveryOutcome_HasATag()
+        => Enum.GetValues<BackfillOutcome>().Select(BackfillUsernames.Tag)
+            .ShouldBe(["recorded", "deleted", "unchanged", "unknown"]);
+
+    [Fact]
+    public async Task EachUser_IsAsked_Recorded_AndCounted()
+    {
+        Named(new UserId(41), "known");
+        Named(new UserId(42), "deleted_user_1");
+        this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42), new UserId(43));
+        this._env.Database.Affects(UserLogSql.LockName, 1);
+        this._env.Database.Affects(UserLogSql.RecordUsernameName, 1);
+
+        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldSucceed().ShouldBe(None);
+
+        Outcomes.ShouldBe(["recorded", "deleted", "unknown"]);
+        this._env.Database.Calls.Count(call => call.Name == UserLogSql.RecordUsernameName).ShouldBe(2);
+    }
+
+    [Fact]
+    public void AFullPage_GivesItsLastUser_AndAShortPage_Ends()
+    {
+        BackfillUsernames.Next(Ids(1, 3), 3).ShouldBe(Some(new UserId(3)));
+        BackfillUsernames.Next(Ids(1, 2), 3).ShouldBe(None);
+        BackfillUsernames.Next([], 3).ShouldBe(None);
+    }
+
+    /// <summary>A page reads only users after the cursor, at most one batch, and hands back where the next begins.</summary>
+    [Fact]
+    public async Task APage_ReadsAfterTheCursor_AndReturnsTheNext()
+    {
+        this._env.Database.Returns(UserLogSql.UnnamedName, Ids(101, BackfillUsernames<GrimoireRuntime>.Batch).ToArray());
+
+        var next = await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(100))).ShouldSucceed();
+
+        next.ShouldBe(Some(new UserId(100 + (ulong)BackfillUsernames<GrimoireRuntime>.Batch)));
+        var read = this._env.Database.Calls.Single(call => call.Name == UserLogSql.UnnamedName).Parameters!;
+        read.GetType().GetProperty("After")!.GetValue(read).ShouldBe(new UserId(100));
+        read.GetType().GetProperty("Batch")!.GetValue(read).ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
+        Outcomes.Count.ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
+    }
+
+    [Fact]
+    public async Task AFailureOtherThanUnknown_FailsThePage()
+    {
+        this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42));
+        this._env.Discord.Fails("Discord.GetUser", new Unavailable("down"));
+
+        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldFail().ShouldBeOfType<Unavailable>();
+        Outcomes.ShouldBeEmpty();
+    }
+}

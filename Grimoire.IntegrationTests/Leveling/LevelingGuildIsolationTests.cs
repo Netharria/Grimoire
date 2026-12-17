@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.IntegrationTests.FakeDiscord;
-using XpOption = Grimoire.Features.Leveling.Awards.ReclaimUserXp.XpOption;
+using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
 

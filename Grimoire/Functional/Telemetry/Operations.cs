@@ -253,7 +253,16 @@ public enum Counter
     XpRewardResults,
 
     /// <summary><c>grimoire.xp.compacted</c>: ledger rows and members the compaction folded, by kind.</summary>
-    XpCompacted
+    XpCompacted,
+
+    /// <summary><c>grimoire.xp.leaderboard.names</c>: a leaderboard line, by which stored names it showed.</summary>
+    LeaderboardNames,
+
+    /// <summary><c>grimoire.xp.adjusted</c>: an award or a reclaim, by kind and whether a level was reached.</summary>
+    XpAdjusted,
+
+    /// <summary><c>grimoire.user_log.username_backfill</c>: a user the backfill asked Discord for, by what came of it.</summary>
+    UsernameBackfill
 }
 
 /// <summary>
@@ -343,6 +352,10 @@ public static class TelemetryNames
     public const string XpRewardResult = "grimoire.xp.reward.result";
     public const string XpCompactedKind = "grimoire.xp.compacted.kind";
     public const string XpCompactionCheck = "grimoire.xp.compaction.check";
+    public const string LeaderboardName = "grimoire.xp.leaderboard.name";
+    public const string XpAdjustment = "grimoire.xp.adjustment";
+    public const string XpLevelUp = "grimoire.xp.level_up";
+    public const string BackfillOutcome = "grimoire.user.backfill.outcome";
     public const string UserSilent = "grimoire.user.silent";
     public const string SyncMembers = "grimoire.user.sync.members";
     public const string SyncUsernames = "grimoire.user.sync.usernames";
@@ -438,6 +451,9 @@ public static class TelemetryNames
     public const string XpGains = "grimoire.xp.gains";
     public const string XpRewardResults = "grimoire.xp.rewards.results";
     public const string XpCompacted = "grimoire.xp.compacted";
+    public const string LeaderboardNames = "grimoire.xp.leaderboard.names";
+    public const string XpAdjusted = "grimoire.xp.adjusted";
+    public const string UsernameBackfill = "grimoire.user_log.username_backfill";
     public const string XpCooling = "grimoire.xp.cooling";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>

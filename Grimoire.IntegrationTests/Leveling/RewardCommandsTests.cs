@@ -207,20 +207,21 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     }
 
     /// <summary>
-    ///     Only "not found" means a role is gone: during an outage, /Level's lookup of the next reward's role fails the
-    ///     command, and the failure is reported.
+    ///     /Level names the next reward from the server's layout, with no role lookup: a reward role that isn't in the
+    ///     server is not the next reward, even while role requests fail.
     /// </summary>
     [Fact]
-    public async Task Level_DuringADiscordOutage_FailsInsteadOfShowingTheRewardAsMissing()
+    public async Task Level_LooksUpNoRole_AndSkipsARewardWhoseRoleIsGone()
     {
         const ulong uncachedRole = 1_100_000_000_000_000_399;
         await AddRewardDirectlyAsync(uncachedRole, 2, null);
         this._bot.Rest.On(HttpMethod.Get, @"guilds/\d+/roles(/\d+)?",
             _ => FakeDiscordRest.Error(HttpStatusCode.ServiceUnavailable, 0, "Service Unavailable"));
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1);
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed.ShouldNotBeNull();
 
-        reply.Description.ShouldNotBeNull().ShouldStartWith("Encountered exception while executing");
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Next Reward")!["value"]!
+            .GetValue<string>().ShouldBe("None");
     }
 
     /// <summary>A deleted role is listed by its id, with no lookup.</summary>

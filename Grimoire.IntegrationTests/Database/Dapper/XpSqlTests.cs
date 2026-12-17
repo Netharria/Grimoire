@@ -257,4 +257,120 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         (await Rows()).Count.ShouldBe(2);
     }
+
+    private Task<long> Total(UserId? user = null, GuildId? guild = null) =>
+        this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(XpSql.Total(guild ?? _guild, user ?? _member)), Token)
+            .ShouldSucceed();
+
+    private Task<XpSql.Awarding> Award(DateTimeOffset at, long xp, ulong moderator = 9) =>
+        this._env.Run(Db<DatabaseRuntime>.WriteReturning<XpSql.Awarding>(XpSql.Award(new XpEntry.Awarded(_guild,
+            _member, at, PositiveXpAmount.Create(xp).ShouldSucceed(), new ModeratorId(moderator)))), Token)
+            .ShouldSucceed();
+
+    private Task<long> Reclaim(DateTimeOffset at, long? amount, ModerationActor? actor = null) =>
+        this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
+            from _ in session.Execute(XpSql.ReclaimLock(_guild, _member))
+            from taken in session.QuerySingle<long>(XpSql.Reclaim(_guild, _member,
+                amount is { } limit ? Some(PositiveXpAmount.Create(limit).ShouldSucceed()) : None, at,
+                actor ?? new ModerationActor.Moderator(new ModeratorId(9))))
+            select taken), Token).ShouldSucceed();
+
+    private Task<Seq<(string Type, long Xp, long? Awarder)>> Adjustments() =>
+        this._env.Run(Db<DatabaseRuntime>.Query<(string, long, long?)>(Sql.Read("Test.Adjustments", """
+            SELECT "Type", "Xp", "AwarderId" FROM "XpHistory"
+            WHERE "GuildId" = @Guild AND "UserId" = @User AND "Type" IN ('Awarded', 'Reclaimed') ORDER BY "At"
+            """, new { Guild = (long)_guild.Value, User = (long)_member.Value })), Token).ShouldSucceed();
+
+    [Fact]
+    public async Task Total_SumsEveryType_InTheGuildOnly()
+    {
+        await Insert("Earned", _now.AddDays(-2), 10);
+        await Insert("Awarded", _now.AddDays(-1), 100, awarder: 9);
+        await Insert("Reclaimed", _now, -30, awarder: 9);
+        await Insert("Earned", _now, 1000, guild: _otherGuild);
+
+        (await Total()).ShouldBe(80);
+    }
+
+    [Fact]
+    public async Task Total_WithNoRows_IsZero() => (await Total()).ShouldBe(0);
+
+    [Fact]
+    public async Task Award_RecordsTheEntryAndTheModerator_AndReturnsTheTotalBefore()
+    {
+        await Insert("Earned", _now.AddDays(-1), 40);
+
+        (await Award(_now, 25)).ShouldBe(new XpSql.Awarding(40, true));
+
+        (await Adjustments()).ShouldBe([("Awarded", 25L, 9L)]);
+        (await Total()).ShouldBe(65);
+    }
+
+    [Fact]
+    public async Task Award_AtTheSameMomentAsAnotherEntry_WritesNothing_InsteadOfFailing()
+    {
+        await Insert("Earned", _now, 40);
+
+        (await Award(_now, 25)).ShouldBe(new XpSql.Awarding(40, false));
+        (await Total()).ShouldBe(40);
+    }
+
+    [Fact]
+    public async Task Reclaim_AnAmount_TakesIt_AndStoresTheModerator()
+    {
+        await Insert("Earned", _now.AddDays(-1), 50);
+
+        (await Reclaim(_now, 20)).ShouldBe(20);
+
+        (await Adjustments()).ShouldBe([("Reclaimed", -20L, 9L)]);
+        (await Total()).ShouldBe(30);
+    }
+
+    [Fact]
+    public async Task Reclaim_MoreThanTheyHave_TakesOnlyWhatTheyHave()
+    {
+        await Insert("Earned", _now.AddDays(-1), 50);
+
+        (await Reclaim(_now, 80)).ShouldBe(50);
+        (await Total()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Reclaim_All_TakesEverything()
+    {
+        await Insert("Earned", _now.AddDays(-2), 50);
+        await Insert("Awarded", _now.AddDays(-1), 25, awarder: 9);
+
+        (await Reclaim(_now, null)).ShouldBe(75);
+        (await Total()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Reclaim_FromNoXp_WritesNothing_AndReturnsZero()
+    {
+        (await Reclaim(_now, null)).ShouldBe(0);
+        (await Adjustments()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Reclaim_BySystem_StoresNoModerator()
+    {
+        await Insert("Earned", _now.AddDays(-1), 50);
+
+        await Reclaim(_now, 10, new ModerationActor.System());
+
+        (await Adjustments()).ShouldBe([("Reclaimed", -10L, null)]);
+    }
+
+    [Fact]
+    public async Task TwoReclaimsAtOnce_TakeTheTotalOnce()
+    {
+        await Insert("Earned", _now.AddDays(-1), 50);
+
+        var taken = await Task.WhenAll(Reclaim(_now, null), Reclaim(_now.AddSeconds(1), null));
+
+        taken.Sum().ShouldBe(50);
+        taken.ShouldContain(0);
+        (await Total()).ShouldBe(0);
+    }
 }

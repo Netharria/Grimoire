@@ -110,18 +110,23 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
                              SELECT "UserId", "DisplayName" FROM "ServerDisplayNameHistory" ORDER BY "UserId", "Timestamp"
                              """)).ShouldBe([[Alice, "Old"], [Alice, "New"], [Bob, "Nick"], [Bob, null]]));
 
-    /// <summary>The leaderboard view: no member at 0, ties by UserId, the latest names.</summary>
+    /// <summary>The leaderboard view at the end of the chain: no member at 0, ties by UserId, and only the ranks.</summary>
     [Fact]
-    public async Task TheView_LeavesOutZero_BreaksTies_AndCarriesNames()
+    public async Task TheView_LeavesOutZero_BreaksTies_AndHoldsOnlyRanks()
         => await SeedThenAsync(async () =>
-            (await RowsAsync("""
-                             SELECT "UserId", "TotalXp", "Rank", "DisplayName", "Username" FROM leaderboard_view ORDER BY "Rank"
-                             """)).ShouldBe(
+        {
+            (await RowsAsync("""SELECT "UserId", "TotalXp", "Rank" FROM leaderboard_view ORDER BY "Rank" """)).ShouldBe(
             [
-                [Alice, 14L, 1L, "New", "alice"],
-                [Bob, 14L, 2L, null, "bob"],
-                [Large, 3L, 3L, null, null]
-            ]));
+                [Alice, 14L, 1L],
+                [Bob, 14L, 2L],
+                [Large, 3L, 3L]
+            ]);
+            (await RowsAsync("""
+                             SELECT attname::text FROM pg_attribute
+                             WHERE attrelid = 'leaderboard_view'::regclass AND attnum > 0 AND NOT attisdropped
+                             ORDER BY 1
+                             """)).ShouldBe([["GuildId"], ["Rank"], ["RefreshedAt"], ["TotalXp"], ["UserId"]]);
+        });
 
     /// <summary>Every live id is bigint; the legacy tables stay, untouched; no key joins the two.</summary>
     [Fact]

@@ -82,17 +82,6 @@ public sealed record AwardedXp : XpHistoryEntry
 {
     public PositiveXpAmount Xp => PositiveXpAmount.FromDatabase(RawXp);
     public required ModeratorId AwarderId { get; init; }
-
-    public static AwardedXp Create(
-        PositiveXpAmount xp, ModeratorId awarderId, UserId userId, GuildId guildId, DateTimeOffset at)
-        => new()
-        {
-            RawXp = xp.Value,
-            AwarderId = awarderId,
-            UserId = userId,
-            GuildId = guildId,
-            At = at
-        };
 }
 
 /// <summary>XP reclaimed from the user by a moderator. Xp value is negative.</summary>
@@ -103,17 +92,6 @@ public sealed record ReclaimedXp : XpHistoryEntry
 
     /// <summary>Who took the XP, or <c>null</c> on a stored row that didn't record one.</summary>
     public ModeratorId? ModeratorId { get; init; }
-
-    public static ReclaimedXp Create(
-        NegativeXpAmount xp, ModeratorId moderatorId, UserId userId, GuildId guildId, DateTimeOffset at)
-        => new()
-        {
-            RawXp = xp.Value,
-            ModeratorId = moderatorId,
-            UserId = userId,
-            GuildId = guildId,
-            At = at
-        };
 }
 
 /// <summary>

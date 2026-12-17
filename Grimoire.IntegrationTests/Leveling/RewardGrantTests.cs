@@ -173,22 +173,14 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         EarnedLogPosts().ShouldBeEmpty();
     }
 
-    /// <summary>
-    ///     XP from <c>/Award</c> doesn't grant a reward by itself; the role comes with the member's next earned
-    ///     message.
-    /// </summary>
+    /// <summary>XP from <c>/Award</c> grants a reward it reaches at once, without waiting for an earned message.</summary>
     [Fact]
-    public async Task ARewardReachedThroughAward_IsGrantedOnTheNextEarnedMessage()
+    public async Task ARewardReachedThroughAward_IsGrantedByTheAward()
     {
         await AddRewardAsync(Guild.KickerRoleId, 2, null);
 
         await this._bot.RunSlashCommandAndWaitAsync("award", Guild.Moderator,
             SlashOption.User("user", Guild.User1), SlashOption.Integer("xp", 50));
-
-        (await this._bot.SentAfterSettlingAsync(IsRoleGrant(Guild.User1))).ShouldBeFalse();
-        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
-
-        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
 
         await WaitForEarnedLogAsync(Guild.User1, Guild.KickerRoleId);
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
