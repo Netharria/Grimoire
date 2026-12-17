@@ -1594,8 +1594,12 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Each batch reads the totals, folds, and reads them again in one `RepeatableRead` transaction (owner, 2026-12-16): at
   `ReadCommitted` an earn committed between the reads would show as a mismatch. A mismatch rolls the batch back and
   is Urgent, since it means the fold's SQL is wrong.
-- The last run's time is in memory and set only on success, like `LogRetention`'s trim: a restart compacts again, which
-  finds little to do.
+- The run's state is in memory, like `LogRetention`'s trim time: a restart compacts again, which finds little to do.
+- One batch per tick, a tick a minute (owner, 2026-12-17): the first version folded every batch in one tick, whose
+  trace could outlast the collector's 30 s tail-sampling wait on a large first run, as the username backfill's did
+  ("root span not yet received"). A run keeps the cutoff it started with until a batch folds nobody; its start time is
+  then the last run's time, so the next run starts a day after this one began. A failed batch leaves the state as it
+  was, and the next tick tries it again; a mismatch alerts each time it recurs.
 
 #### `GrantRewards`, `RewardPlan` (`Grimoire/Features/Leveling/GrantRewards.cs`)
 

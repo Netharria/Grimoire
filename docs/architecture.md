@@ -262,9 +262,11 @@ summary line is logged every five minutes. All the state is one immutable `Worke
 
 The workers: `MuteProcessor` and `LockProcessor` (outbox items, section 4.4), `SettingsScanService` (spec 3.8d),
 `StrandedItemsService` (spec 3.8d) and `LogRetention` (spec 3.13), which deletes saved messages after 31 days, at
-most 5,000 a tick, and trims profile history to the newest three once a day. `XpCompaction` (spec 3.14) checks every hour whether a
-day has passed since its last successful run (`IntervalSchedule.IsDue`, which `LogRetention` uses too), and if so folds
-each member's earned XP older than 30 days into one `EarnedCompacted` entry, 200 members per transaction. The bot doesn't delete its own log posts.
+most 5,000 a tick, and trims profile history to the newest three once a day. `XpCompaction` (spec 3.14) starts a run when a day has
+passed since its last finished run (`IntervalSchedule.IsDue`, which `LogRetention` uses too), and folds each member's
+earned XP older than 30 days into one `EarnedCompacted` entry, 200 members per transaction, one transaction a minute
+until one folds nobody. A worker's tick, which is one trace, must end well within the collector's 30 s tail-sampling
+wait, so long work goes one piece per tick with the worker's place kept between ticks (`UsernameBackfill` too). The bot doesn't delete its own log posts.
 
 ### 4.4 Outbox items (spec 3.4)
 

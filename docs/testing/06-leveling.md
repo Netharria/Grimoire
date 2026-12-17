@@ -46,8 +46,9 @@ messages), level 3 at 23, level 4 at 45, level 5 at 81. Everyone starts at level
 
 XP is stored as rows in `XpHistory` (`Type` = Earned, EarnedCompacted, Awarded, Reclaimed, Migrated); a member's XP
 is the sum of `Xp`. Once a day `XpCompaction` folds each member's Earned and EarnedCompacted rows older than 30 days
-into one EarnedCompacted row, and commits only when every member's total is unchanged (section A2). The leaderboard reads `leaderboard_view`, a materialized view that only changes when
-`LeaderboardRefreshBackgroundTask` refreshes it (every 15 minutes) or you run
+into one EarnedCompacted row, 200 members a minute, and commits only when every member's total is unchanged (section
+A2). The leaderboard reads `leaderboard_view`, a materialized view that only changes when
+`LeaderboardRefresh` refreshes it (every 15 minutes) or you run
 `REFRESH MATERIALIZED VIEW leaderboard_view;` in psql.
 
 ---

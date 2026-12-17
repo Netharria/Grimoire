@@ -54,24 +54,14 @@ public sealed class CompactionMismatchException(CompactionCheck.Mismatched check
 
 /// <summary>
 ///     Folds each member's earned entries older than the cutoff into one compacted entry, a batch of members at a
-///     time, until a batch folds nobody. Each batch is one transaction that commits only when every member's total
-///     is the same after the fold as before; a batch that differs is rolled back, raises an urgent alert and stops the
-///     run.
+///     time. Each batch is one transaction that commits only when every member's total is the same after the fold as
+///     before; a batch that differs is rolled back, raises an urgent alert and fails.
 /// </summary>
 public static class CompactXp<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ILogIO>
 {
     /// <summary>The most members one batch folds.</summary>
     public const int MemberBatch = 200;
-
-    public static Eff<RT, Unit> Run(DateTimeOffset cutoff) =>
-        from folded in Batch(cutoff)
-        from _ in Next(folded, cutoff)
-        select unit;
-
-    /// <summary>Another batch while the last one folded anyone.</summary>
-    private static Eff<RT, Unit> Next(int folded, DateTimeOffset cutoff) =>
-        folded == 0 ? Effect.Done<RT>() : Run(cutoff);
 
     /// <summary>One batch: how many members it folded, 0 when none were left.</summary>
     public static Eff<RT, int> Batch(DateTimeOffset cutoff) =>

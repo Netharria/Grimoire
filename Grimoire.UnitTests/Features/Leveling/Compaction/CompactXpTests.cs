@@ -92,22 +92,39 @@ public sealed class CompactXpTests
             .Returns(XpSql.FoldName, new XpSql.Folded(2, 9));
     }
 
-    private Task<Fin<LanguageExt.Unit>> Run() =>
-        this._env.Run(CompactXp<GrimoireRuntime>.Run(TestEnv.Start - XpCompaction.Kept));
+    private Task<Fin<int>> Batch() =>
+        this._env.Run(CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept));
+
+    private int Commits => this._env.Journal.Entries.Count(entry => entry == "commit");
 
     private Seq<string> Statements =>
         this._env.Journal.Entries.Filter(entry =>
             entry.StartsWith("db ", StringComparison.Ordinal) || entry is "begin" or "commit" or "rollback");
 
     [Fact]
-    public async Task Batches_RepeatUntilOneFoldsNobody()
+    public async Task ABatch_SaysHowManyMembersItFolded()
+    {
+        Ledger(1);
+
+        (await Batch().ShouldSucceed()).ShouldBe(2);
+        (await Batch().ShouldSucceed()).ShouldBe(0);
+    }
+
+    /// <summary>One batch a tick; the run goes on, past its day, until a batch folds nobody, then waits a day.</summary>
+    [Fact]
+    public async Task TheWorker_FoldsOneBatchATick_UntilOneFoldsNobody()
     {
         Ledger(2);
+        var worker = new XpCompaction(this._env.Env);
 
-        await Run().ShouldSucceed();
+        foreach (var _ in Enumerable.Range(0, 4))
+        {
+            await worker.RunTickAsync(CancellationToken.None);
+            this._env.Clock.Advance(TimeSpan.FromMinutes(1));
+        }
 
         this._batches.ShouldBe(3);
-        this._env.Journal.Entries.Count(entry => entry == "commit").ShouldBe(3);
+        Commits.ShouldBe(3);
         this._env.Telemetry.Added.Filter(added => added.Counter == Counter.XpCompacted)
             .Map(added => (added.Amount, (string)added.Tags.Find(TelemetryNames.XpCompactedKind).IfNone("")))
             .ShouldBe([(9L, "rows"), (2L, "members"), (9L, "rows"), (2L, "members")]);
@@ -118,7 +135,7 @@ public sealed class CompactXpTests
     {
         Ledger(1);
 
-        await Run().ShouldSucceed();
+        await Batch().ShouldSucceed();
 
         Statements.Take(6).ShouldBe([
             "begin", "db " + XpSql.CompactionCandidatesName, "db " + XpSql.TotalsName, "db " + XpSql.FoldName,
@@ -126,9 +143,9 @@ public sealed class CompactXpTests
         ]);
     }
 
-    private Task<Fin<LanguageExt.Unit>> RunInASpan() =>
+    private Task<Fin<int>> RunInASpan() =>
         this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
-            CompactXp<GrimoireRuntime>.Run(TestEnv.Start - XpCompaction.Kept)));
+            CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept)));
 
     private Option<object> CheckTag => this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpCompactionCheck);
 
@@ -178,18 +195,18 @@ public sealed class CompactXpTests
     {
         Ledger(0);
 
-        await Run().ShouldSucceed();
+        await Batch().ShouldSucceed();
 
         ModerationFixture.Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
             .ShouldBe(TestEnv.Start.AddDays(-30));
     }
 
     [Fact]
-    public async Task AMismatch_RollsBack_StopsTheRun_AlertsUrgently_AndCountsNothing()
+    public async Task AMismatch_RollsBack_FailsTheBatch_AlertsUrgently_AndCountsNothing()
     {
         Ledger(3, read => read == 2 ? 99 : 100);
 
-        var error = (await Run()).ShouldFail();
+        var error = (await Batch()).ShouldFail();
 
         error.Exception.IsSome.ShouldBeTrue();
         this._env.Journal.Entries.ShouldContain("rollback");
@@ -209,7 +226,7 @@ public sealed class CompactXpTests
         Ledger(1);
         this._env.Database.Fails(XpSql.FoldName, new Unavailable("down"));
 
-        (await Run()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Batch()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldContain("rollback");
         this._env.Alerts.Sent.ShouldBeEmpty();
@@ -242,6 +259,56 @@ public sealed class CompactXpTests
         await worker.RunTickAsync(CancellationToken.None);
 
         this._batches.ShouldBe(1);
-        this._env.Journal.Entries.Count(entry => entry == "commit").ShouldBe(1);
+        Commits.ShouldBe(1);
     }
+
+    /// <summary>A run keeps the cutoff it started with, however long its batches take.</summary>
+    [Fact]
+    public async Task ARun_KeepsItsCutoff_AcrossTicks()
+    {
+        Ledger(2);
+        var worker = new XpCompaction(this._env.Env);
+
+        await worker.RunTickAsync(CancellationToken.None);
+        this._env.Clock.Advance(TimeSpan.FromHours(2));
+        await worker.RunTickAsync(CancellationToken.None);
+
+        this._env.Database.Calls.Filter(call => call.Name == XpSql.CompactionCandidatesName)
+            .Map(call => ModerationFixture.Value(call.Parameters!, "Cutoff"))
+            .ShouldBe([TestEnv.Start.AddDays(-30), TestEnv.Start.AddDays(-30)]);
+    }
+}
+
+/// <summary>Where the compaction stands between ticks.</summary>
+public sealed class CompactionStateTests
+{
+    private static readonly DateTimeOffset _now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan _day = TimeSpan.FromDays(1);
+    private static readonly TimeSpan _kept = TimeSpan.FromDays(30);
+    private static readonly CompactionState.Running _run = new(_now.AddDays(-31), _now.AddHours(-3));
+
+    [Fact]
+    public void NeverRun_StartsARun_AtNowMinusKept()
+        => CompactionState.Initial.Current(_now, _day, _kept)
+            .ShouldBe(Some(new CompactionState.Running(_now - _kept, _now)));
+
+    [Fact]
+    public void RunWithinTheDay_StartsNothing()
+        => new CompactionState.Idle(Some(_now.AddHours(-23))).Current(_now, _day, _kept).ShouldBe(None);
+
+    [Fact]
+    public void RunADayAgo_StartsARun()
+        => new CompactionState.Idle(Some(_now - _day)).Current(_now, _day, _kept).IsSome.ShouldBeTrue();
+
+    [Fact]
+    public void ARunUnderWay_GoesOn_WithItsOwnCutoff()
+        => _run.Current(_now, _day, _kept).ShouldBe(Some(_run));
+
+    [Fact]
+    public void ABatchThatFoldedSomeone_KeepsTheRun()
+        => CompactionState.After(_run, 5).ShouldBe(_run);
+
+    [Fact]
+    public void ABatchThatFoldedNobody_EndsTheRun_AtItsStart()
+        => CompactionState.After(_run, 0).ShouldBe(new CompactionState.Idle(Some(_run.Started)));
 }
