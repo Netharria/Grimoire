@@ -35,6 +35,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await this._bot.SetModuleAsync(Module.Leveling, true);
         (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, new ModeratorId(Guild.Owner.Id),
             new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, new ModeratorId(Guild.Owner.Id),
+            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -47,11 +49,11 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await AddAsync(Guild.KickerRoleId, 3, "well done")).Description.ShouldBe(expected);
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
-        (reward.RoleId, reward.RewardLevel, reward.RewardMessage?.Value).ShouldBe((new RoleId(Guild.KickerRoleId), 3,
+        (reward.RoleId, reward.RewardLevel.Value, reward.RewardMessage?.Value).ShouldBe((new RoleId(Guild.KickerRoleId), 3,
             "well done"));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} added <@&{Guild.KickerRoleId}> as a reward at level 3.");
+                                                     $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> as a reward at level 3.");
         this._bot.Rest.Requests.ShouldNotContain(request => this._bot.IsLevelLogPost(request));
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -66,10 +68,10 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
             $"<@&{Guild.KickerRoleId}> moved from level 3 to level 7. Members who already have it keep it.");
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
-        (reward.RewardLevel, reward.RewardMessage).ShouldBe((7, null));
+        (reward.RewardLevel.Value, reward.RewardMessage).ShouldBe((7, null));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} moved the <@&{Guild.KickerRoleId}> reward from level 3 to level 7.");
+                                                     $"{Guild.Admin.Mention} moved the <@&{Guild.KickerRoleId}> reward from level 3 to level 7.");
     }
 
     /// <summary>The same level with a new message is a message change.</summary>
@@ -104,7 +106,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task Add_ARoleAboveTheBot_IsRefused()
     {
         (await AddAsync(Guild.HigherRoleId, 3, null)).Description.ShouldBe(
-            "Was not able to update the rewards for the server:\n" +
             "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does.");
 
         (await RewardsAsync()).ShouldBeEmpty();
@@ -117,7 +118,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         var level = this._bot.Rest.CreateRole("Level", 0, FakeGuild.RoleAboveTheBot - 1);
 
         (await AddAsync(level, 3, null)).Description.ShouldBe(
-            "Was not able to update the rewards for the server:\n" +
             "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does.");
 
         (await RewardsAsync()).ShouldBeEmpty();
@@ -130,7 +130,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         var booster = this._bot.Rest.CreateRole("Server Booster", managed: true);
 
         (await AddAsync(booster, 3, null)).Description.ShouldBe(
-            "Was not able to update the rewards for the server:\n" +
             "That role is managed by an integration, such as a bot or Server Booster, so it can't be given out.");
 
         (await RewardsAsync()).ShouldBeEmpty();
@@ -154,7 +153,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task Remove_DeletesTheReward_AndLogsIt()
     {
         await AddAsync(Guild.KickerRoleId, 3, null);
-        var expected = $"{Guild.Admin.MemberMention} removed <@&{Guild.KickerRoleId}> reward";
+        var expected = $"{Guild.Admin.Mention} removed <@&{Guild.KickerRoleId}> reward";
 
         (await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId))).Description
             .ShouldBe(expected);
@@ -240,7 +239,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         => (await RewardsCommandAsync("view")).Description.ShouldBe("This server does not have any rewards.");
 
     /// <summary>
-    ///     Two 3,000-character messages don't fit one embed: the list is paged, and each message is shown whole.
+    ///     Two 3,000-character messages don't fit one embed: the second is a follow-up, and each message is shown whole.
     /// </summary>
     [Fact]
     public async Task View_WithLongRewardMessages_IsPaged_WithEachMessageWhole()
@@ -248,10 +247,27 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await AddRewardDirectlyAsync(Guild.KickerRoleId, 2, new string('a', 3000));
         await AddRewardDirectlyAsync(Guild.BannerRoleId, 4, new string('b', 3000));
 
-        var reply = await RewardsCommandAsync("view");
+        var interaction = this._bot.RunSlashCommand("rewards", Guild.Admin, SlashOption.Subcommand("view"));
 
-        reply.Description.ShouldBe($"Level:2 Role:<@&{Guild.KickerRoleId}> Reward Message: {new string('a', 3000)}");
-        reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Page 1 of 2");
+        await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
+        this._bot.ResponseMessageOf(interaction).ShouldNotBeNull()["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldBe($"Level:2 Role:<@&{Guild.KickerRoleId}> Reward Message: {new string('a', 3000)}");
+        var second = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
+        second.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldBe($"Level:4 Role:<@&{Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}");
+    }
+
+    /// <summary>A text command keeps the whole message, not only its first word.</summary>
+    [Fact]
+    public async Task Add_AsText_KeepsTheWholeMessage()
+    {
+        this._bot.SendMessage(Guild.Admin, Guild.General,
+            $"!rewards add {Guild.KickerRoleId} 5 Well done, you made it");
+
+        var reward = await GrimoireTestBot.EventuallyAsync(async () => (await RewardsAsync()).SingleOrDefault(),
+            found => found is not null);
+        reward!.RewardMessage?.Value.ShouldBe("Well done, you made it");
+        reward.RewardLevel.Value.ShouldBe(5);
     }
 
     /// <summary>A role that isn't a reward can't be removed, and nothing is recorded or logged.</summary>
@@ -260,7 +276,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         var reply = await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId));
 
-        reply.Description.ShouldNotBeNull().ShouldContain($"Did not find a saved reward for <@&{Guild.KickerRoleId}>.");
+        reply.IsEphemeral.ShouldBeTrue();
+        reply.Description.ShouldBe($"Did not find a saved reward for <@&{Guild.KickerRoleId}>.");
         await using var settingsContext = database.CreateSettingsDbContext();
         (await SettingsRows.LatestDocument(settingsContext, GuildId, SettingsDocument.Rewards,
             TestContext.Current.CancellationToken)).ShouldBeNull();
@@ -268,7 +285,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
     private async Task AddRewardDirectlyAsync(ulong roleId, int level, string? message)
         => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), level,
+            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level),
                 message is null ? null : RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
 
     private Task<FakeReply> RewardsCommandAsync(string subcommand, params SlashOption[] options)

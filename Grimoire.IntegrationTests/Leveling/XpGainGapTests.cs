@@ -47,40 +47,8 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         await this._bot.SetModuleAsync(Module.Leveling, true);
         (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
             new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
-    }
-
-    /// <summary>Once the newest row's timeout has passed, the next message earns again.</summary>
-    [Fact]
-    public async Task AMessage_AfterTheTimeoutHasPassed_EarnsAgain()
-    {
-        await SeedEarnedAsync(Guild.User1, 5, DateTimeOffset.UtcNow.AddSeconds(-1));
-
-        this._bot.SendMessage(Guild.User1, Guild.General, "again");
-
-        (await WaitForEarnedAsync(Guild.User1, 2)).Count.ShouldBe(2);
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>
-    ///     With the timeout set to one minute, a row's timeout is a minute after it was earned. Messages in that
-    ///     minute earn nothing, and the first message after it earns the second row.
-    /// </summary>
-    [Fact]
-    public async Task AOneMinuteTimeout_LetsTheMemberEarnAgainAfterAMinute()
-    {
-        (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.XpTimeoutPeriod, 1,
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
-
-        this._bot.SendMessage(Guild.User1, Guild.General, "one");
-        var first = (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem();
-        first.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(1), TimeSpan.FromSeconds(15));
-        this._bot.SendMessage(Guild.User1, Guild.General, "too soon");
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
-
-        await BackdateTimeoutsAsync(Guild.User1, TimeSpan.FromMinutes(1));
-        this._bot.SendMessage(Guild.User1, Guild.General, "a minute later");
-
-        (await WaitForEarnedAsync(Guild.User1, 2)).Count.ShouldBe(2);
+        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
+            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
     }
 
     /// <summary>A reply counts like an ordinary message.</summary>
@@ -135,7 +103,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(Guild.User1, Guild.General, "big jump");
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Guild.User1.MemberMention} has leveled to level 5.");
+                                                       == $"{Guild.User1.Mention} has leveled to level 5.");
         await this._bot.SettleAsync();
         LevelUpPosts().Count().ShouldBe(1);
         (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(100);
@@ -259,23 +227,6 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     private async Task IgnoreChannelAsync(FakeChannel channel)
         => (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
             new HashSet<XpTarget> { new XpTarget.Channel(new ChannelId(channel.Id)) })).ShouldBeSaved();
-
-    private async Task SeedEarnedAsync(FakeUser user, int xp, DateTimeOffset timeOut)
-    {
-        await using var seed = database.CreateDbContext();
-        seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), new UserId(user.Id), GuildId,
-            timeOut));
-        await seed.SaveChangesAsync(Token);
-    }
-
-    /// <summary>Moves the member's timeouts back, as if <paramref name="by" /> had passed. The timeout is part of the key.</summary>
-    private async Task BackdateTimeoutsAsync(FakeUser user, TimeSpan by)
-    {
-        await using var dbContext = database.CreateDbContext();
-        await dbContext.Database.ExecuteSqlAsync(
-            $"""UPDATE "XpHistory" SET "TimeOut" = "TimeOut" - {by} WHERE "UserId" = {(decimal)user.Id} AND "GuildId" = {(decimal)Guild.Id}""",
-            Token);
-    }
 
     private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count, GuildId? guildId = null)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user, guildId), earned => earned.Count >= count);

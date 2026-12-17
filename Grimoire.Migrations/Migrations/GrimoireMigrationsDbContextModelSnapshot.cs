@@ -564,7 +564,7 @@ namespace Grimoire.Settings.Migrations
                     b.Property<long>("GuildId")
                         .HasColumnType("bigint");
 
-                    b.Property<DateTimeOffset>("TimeOut")
+                    b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("RawXp")
@@ -576,7 +576,7 @@ namespace Grimoire.Settings.Migrations
                         .HasMaxLength(21)
                         .HasColumnType("character varying(21)");
 
-                    b.HasKey("UserId", "GuildId", "TimeOut")
+                    b.HasKey("UserId", "GuildId", "At")
                         .HasName("PK_XpHistory");
 
                     b.HasIndex("UserId", "GuildId", "RawXp")
@@ -936,6 +936,13 @@ namespace Grimoire.Settings.Migrations
                         .HasColumnName("AwarderId");
 
                     b.HasDiscriminator().HasValue("Awarded");
+                });
+
+            modelBuilder.Entity("Grimoire.Domain.CompactedXp", b =>
+                {
+                    b.HasBaseType("Grimoire.Domain.XpHistoryEntry");
+
+                    b.HasDiscriminator().HasValue("EarnedCompacted");
                 });
 
             modelBuilder.Entity("Grimoire.Domain.EarnedXp", b =>

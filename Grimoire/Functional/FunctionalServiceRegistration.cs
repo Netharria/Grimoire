@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
+using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Ban;
@@ -64,6 +65,7 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IAttachmentIO, LiveAttachmentIO>()
                 .AddSingleton<IKnownProfilesIO, LiveKnownProfilesIO>()
                 .AddSingleton<IInviteIO, LiveInviteIO>()
+                .AddSingleton<IXpCooldownIO, LiveXpCooldownIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -82,7 +84,8 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IDeleteClaimIO>(),
                     provider.GetRequiredService<IAttachmentIO>(),
                     provider.GetRequiredService<IKnownProfilesIO>(),
-                    provider.GetRequiredService<IInviteIO>()))
+                    provider.GetRequiredService<IInviteIO>(),
+                    provider.GetRequiredService<IXpCooldownIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

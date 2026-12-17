@@ -81,18 +81,30 @@ public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>, IModu
 
     [JsonPropertyName("XpTimeoutSeconds")] public XpTimeoutPeriod? XpTimeout { get; init; }
 
+    /// <summary>Where level-ups are posted; none when the level-up log is off.</summary>
     public ChannelId? LogChannel { get; init; }
+
+    /// <summary>Where granted rewards are posted; none when the reward log is off.</summary>
+    public ChannelId? RewardLogChannel { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.Leveling;
     public static LevelingConfig Empty { get; } = new();
 
     ChannelId? ILogChannelDocument<LevelingConfig>.LogChannel(GuildLogType type)
-        => type is GuildLogType.Leveling ? LogChannel : throw SettingsDocumentExtensions.NotIn(type, Kind);
+        => type switch
+        {
+            GuildLogType.Leveling => LogChannel,
+            GuildLogType.LevelRewards => RewardLogChannel,
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+        };
 
     public LevelingConfig WithLogChannel(GuildLogType type, ChannelId? channel)
-        => type is GuildLogType.Leveling
-            ? this with { LogChannel = channel }
-            : throw SettingsDocumentExtensions.NotIn(type, Kind);
+        => type switch
+        {
+            GuildLogType.Leveling => this with { LogChannel = channel },
+            GuildLogType.LevelRewards => this with { RewardLogChannel = channel },
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+        };
 
     public static Module Module => Module.Leveling;
 

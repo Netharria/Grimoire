@@ -244,7 +244,16 @@ public enum Counter
     UserProfileCache,
 
     /// <summary><c>grimoire.retention.rows</c>: rows the retention worker deleted, by table.</summary>
-    RetentionRows
+    RetentionRows,
+
+    /// <summary><c>grimoire.xp.gains</c>: a message the XP step looked at, by what came of it.</summary>
+    XpGains,
+
+    /// <summary><c>grimoire.xp.rewards.results</c>: a due reward, by what came of giving it.</summary>
+    XpRewardResults,
+
+    /// <summary><c>grimoire.xp.compacted</c>: ledger rows and members the compaction folded, by kind.</summary>
+    XpCompacted
 }
 
 /// <summary>
@@ -329,6 +338,11 @@ public static class TelemetryNames
     public const string UserChanges = "grimoire.user.changes";
     public const string UserCache = "grimoire.user.cache";
     public const string RetentionTable = "grimoire.retention.table";
+    public const string XpOutcome = "grimoire.xp.outcome";
+    public const string XpRewards = "grimoire.xp.rewards";
+    public const string XpRewardResult = "grimoire.xp.reward.result";
+    public const string XpCompactedKind = "grimoire.xp.compacted.kind";
+    public const string XpCompactionCheck = "grimoire.xp.compaction.check";
     public const string UserSilent = "grimoire.user.silent";
     public const string SyncMembers = "grimoire.user.sync.members";
     public const string SyncUsernames = "grimoire.user.sync.usernames";
@@ -421,6 +435,10 @@ public static class TelemetryNames
     public const string AttributionFailures = "grimoire.message_log.attribution.failures";
     public const string UserProfileCache = "grimoire.user_log.cache";
     public const string RetentionRows = "grimoire.retention.rows";
+    public const string XpGains = "grimoire.xp.gains";
+    public const string XpRewardResults = "grimoire.xp.rewards.results";
+    public const string XpCompacted = "grimoire.xp.compacted";
+    public const string XpCooling = "grimoire.xp.cooling";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.CustomCommands;
-using Grimoire.Features.Leveling.Events;
+using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
@@ -31,15 +31,13 @@ namespace Grimoire.Features.Shared.Messages;
 [UsedImplicitly]
 internal sealed class MessageEvents(
     EventRunner runner,
-    TextCustomCommandProcessor customCommands,
-    GainUserXp xp) : IEventHandler<MessageCreatedEventArgs>
+    TextCustomCommandProcessor customCommands) : IEventHandler<MessageCreatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
         MessageContext.From(args, sender.CurrentUser.Id).Match(
             message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
                 () => HandleMessage<GrimoireRuntime>.Run(message, new BridgeSteps<GrimoireRuntime>(
-                    Bridge(() => customCommands.HandleAsync(sender, args)),
-                    Bridge(() => xp.HandleAsync(sender, args))))),
+                    Bridge(() => customCommands.HandleAsync(sender, args))))),
             () => Task.CompletedTask);
 
     private static Eff<GrimoireRuntime, Unit> Bridge(Func<Task> handle) =>
@@ -224,13 +222,13 @@ public abstract record MessageFate
 }
 
 /// <summary>The steps not ported yet, each a whole handler body the shell closes over.</summary>
-public sealed record BridgeSteps<RT>(Eff<RT, Unit> CustomCommands, Eff<RT, Unit> Xp);
+public sealed record BridgeSteps<RT>(Eff<RT, Unit> CustomCommands);
 
 public static class HandleMessage<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
     Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IBotDeletionIO>, Has<Eff<RT>, ISpamTrackerIO>,
-    Has<Eff<RT>, IThreadLockIO>
+    Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IXpCooldownIO>
 {
     public const string Handler = "MessageCreated";
     public const string ThreadLockStep = "thread_lock";
@@ -289,8 +287,14 @@ public static class HandleMessage<RT>
         BridgeSteps<RT> bridges) =>
         from commands in Step(CustomCommandsStep,
             Effect.When(MessageGates.CustomCommands(message, modules), bridges.CustomCommands))
-        from xp in Step(XpStep, Effect.When(MessageGates.Xp(message, modules), bridges.Xp))
+        from xp in Step(XpStep, Xp(message, modules))
         select commands + xp;
+
+    /// <summary>XP for a member's message the gate lets through.</summary>
+    private static Eff<RT, Unit> Xp(MessageContext message, ModuleStates modules) =>
+        MessageGates.Xp(message, modules) && message.Poster is Poster.Member member
+            ? EarnXp<RT>.Run(message, member.Snapshot)
+            : Effect.Done<RT>();
 
     private static Eff<RT, Seq<StepFailure>> Step(string name, Eff<RT, Unit> step) =>
         Boundary<RT>.Attempt(step).Map(result => Failed(name, result));

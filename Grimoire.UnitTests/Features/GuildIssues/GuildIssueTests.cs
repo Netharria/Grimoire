@@ -98,11 +98,6 @@ public sealed class GuildIssueCatalogTests
             new IssueCheck.RewardsGiveable(), IssueFix.ByHand
         },
         {
-            "RewardsForDeletedRolesRemoved",
-            GuildIssueCatalog.RewardsForDeletedRolesRemoved(_guild, [new RewardEntry(new RoleId(5), 3, null)]),
-            new IssueCheck.SetAgain([]), IssueFix.ByHand
-        },
-        {
             "SettingsRemoved",
             GuildIssueCatalog.SettingsRemoved(_guild, 9, "s", "f",
                 [new RemovedSetting.Log(GuildLogType.MessageDeleted)]),
@@ -202,7 +197,6 @@ public sealed class GuildIssueCatalogTests
         [
             GuildIssueCatalog.BotMissingPermissions(_guild, "Ban"),
             GuildIssueCatalog.RewardRolesNotGrantable(_guild, [(new RoleId(5), RewardRefusal.AtOrAboveBot)]),
-            GuildIssueCatalog.RewardsForDeletedRolesRemoved(_guild, [new RewardEntry(new RoleId(5), 3, null)]),
             GuildIssueCatalog.CannotSendInChannel(_guild, new ChannelId(7)),
             GuildIssueCatalog.CannotReadAuditLog(_guild)
         ];
@@ -236,7 +230,6 @@ public sealed class GuildIssueCatalogTests
                 ["BotMissingPermission in the server"] = "bot-missing-permission:Ban Members:guild",
                 ["BotMissingPermission with an unknown name"] = "bot-missing-permission:Something Else:7",
                 ["RewardRolesNotGrantable"] = "leveling.reward-roles-forbidden",
-                ["RewardsForDeletedRolesRemoved"] = "leveling.reward-roles-deleted:5",
                 ["SettingsRemoved"] = "settings.removed:9",
                 ["ItemsEndedWhileAway"] = "moderation.ended-while-away",
                 ["SettingsRemovedByScan"] = "settings.removed:scan",
@@ -293,7 +286,7 @@ public sealed class GuildIssueCatalogTests
         var issue = GuildIssueCatalog.LogChannelMissing(_guild, GuildLogType.Leveling, _channel);
 
         issue.Summary.ShouldBe(
-            "The level log is set to a channel that no longer exists (<#7>), so those logs are lost.");
+            "The level-up log is set to a channel that no longer exists (<#7>), so those logs are lost.");
         issue.SuggestedFix.ShouldBe("Choose another channel with `/LevelSettings LogSet`, or turn that log off.");
     }
 

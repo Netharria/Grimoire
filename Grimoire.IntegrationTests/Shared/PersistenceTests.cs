@@ -115,7 +115,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
         await StartAsync();
 
         (await AdminAsync("level_settings", SlashOption.Subcommand("view"))).Description.ShouldBe(before);
-        before.ShouldNotBeNull().ShouldContain($"**Log-Channel:** {Guild.General.Mention}");
+        before.ShouldNotBeNull().ShouldContain($"**Level-up log:** {Guild.General.Mention}");
         (await AdminAsync("rewards", SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
             .ShouldContain($"Level:4 Role:<@&{Guild.KickerRoleId}>");
     }

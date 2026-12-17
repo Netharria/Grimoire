@@ -47,12 +47,12 @@ public sealed class SettingsCleanupEmbedsTests
     [Fact]
     public void Without_a_name_there_are_no_parentheses()
         => SettingsCleanupEmbeds.Line(Channel(None), [new RemovedSetting.Log(GuildLogType.Leveling)])
-            .ShouldBe("The level log channel was deleted, so I turned off the level log.");
+            .ShouldBe("The level-up log channel was deleted, so I turned off the level-up log.");
 
     [Fact]
     public void A_thread_is_called_a_thread()
         => SettingsCleanupEmbeds.Line(Channel("help", true), [new RemovedSetting.Log(GuildLogType.Leveling)])
-            .ShouldBe("The level log thread (#help) was deleted, so I turned off the level log.");
+            .ShouldBe("The level-up log thread (#help) was deleted, so I turned off the level-up log.");
 
     [Fact]
     public void Logs_of_two_commands_and_the_user_command_channel_name_each_command()

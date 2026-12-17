@@ -15,48 +15,9 @@ public sealed record LevelingSettingEntry(
     LevelScalingBase Base,
     XpGainAmount Amount)
 {
-    /// <summary>
-    ///     The level for this much XP: one more than the number of thresholds it has reached, at most
-    ///     <see cref="int.MaxValue" />. A binary search finds it in about 70 steps for any XP.
-    /// </summary>
-    public int GetLevelFromXp(long xp)
-    {
-        long high = 1;
-        while (!IsAbove(high, xp))
-        {
-            if (high >= int.MaxValue)
-                return int.MaxValue;
-            high *= 2;
-        }
+    /// <summary>The guild's level curve.</summary>
+    public LevelCurve Curve => new(Base, Modifier);
 
-        long low = 0;
-        while (low < high)
-        {
-            var middle = low + ((high - low) / 2);
-            if (IsAbove(middle, xp))
-                high = middle;
-            else
-                low = middle + 1;
-        }
-
-        return (int)Math.Min(low + 1, int.MaxValue);
-    }
-
-    /// <summary>
-    ///     Whether the XP threshold at <paramref name="step" /> is above <paramref name="xp" />. Worked out in 128 bits:
-    ///     at the extremes the threshold doesn't fit in a long.
-    /// </summary>
-    private bool IsAbove(long step, long xp)
-        => Base.Value + ((Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step) > xp;
-
-    public long GetXpNeededForLevel(int level, int levelModifier = 0)
-    {
-        level = level - 2 + levelModifier;
-        return level switch
-        {
-            < 0 => 0,
-            0 => Base.Value,
-            _ => Base.Value + ((long)Math.Round(Base.Value * (Modifier.Value / 100.0) * level) * level)
-        };
-    }
+    /// <summary>The XP a message earns. A stored amount under 1 can't be earned and fails.</summary>
+    public Fin<PositiveXpAmount> Gain => PositiveXpAmount.Create(Amount.Value).ToFin();
 }

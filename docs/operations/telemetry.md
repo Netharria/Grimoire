@@ -73,7 +73,8 @@ volumes:
 **Tail sampling:** merge [`deploy/otel-lgtm/tail-sampling.yaml`](../../deploy/otel-lgtm/tail-sampling.yaml) into
 the image's own collector config, as its header says. It keeps every trace except a worker tick that succeeded and
 did nothing, and a message that succeeded and was kept (`grimoire.message.fate = kept`: neither a locked thread's
-delete nor spam; spec 3.9, which replaced 3.7's clean-spam-check rule), and an edit that succeeded and recorded
+delete nor spam; spec 3.9, which replaced 3.7's clean-spam-check rule) unless it levelled a member up or granted a
+reward (`grimoire.xp.outcome = level_up` or `grimoire.xp.rewards` set; spec 3.14), and an edit that succeeded and recorded
 nothing (`grimoire.message.logged` is `unchanged` or `unsaved`; spec 3.10's `drop-quiet-edits`). Deletes are all kept.
 Check the config path and the policy keys against the image's collector version.
 
@@ -132,6 +133,9 @@ command's lines have no `trace_id` (search Loki by its name instead). Slow-comma
 | Thread lock enforcement              | `sum by (grimoire_thread_lock_what, grimoire_thread_lock_author) (increase(grimoire_moderation_thread_lock_enforced_total[1d]))`: messages and reactions removed from locked threads, by `member`, `bot` or `webhook` (a PluralKit proxy, KI-112)                                                                                                                                                                      |
 | Outbox backlog                       | `grimoire_outbox_due` by `grimoire_outbox_kind` (`mute`, `channel_lock`, `thread_lock`) and `grimoire_outbox_phase` (`apply`, `lift`): the due items the last tick found. A value stuck at 50, the tick's limit, means the processor is behind                                                                                                                                                                         |
 | Bans the bot couldn't attribute      | `sum by (grimoire_ban_source) (increase(grimoire_moderation_bans_recorded_total[1d]))` (spec 3.3): `command`, `audit_log` or `unattributed`. `unattributed` bans are recorded as System, usually because a guild denied View Audit Log. A `/Ban` whose event came too late shows `grimoire.handoff.result=timed_out` on its command span; its event's trace is separate (the gateway event has no link to the command) |
+| XP gains                             | `sum by (grimoire_xp_outcome) (increase(grimoire_xp_gains_total[1d]))` (spec 3.14): `excluded`, `cooling`, `earned` and `level_up`. `grimoire_xp_cooling` is the members in the cooldown map. |
+| Rewards not given                    | `sum by (grimoire_xp_reward_result) (increase(grimoire_xp_rewards_results_total[1d]))`: `granted`, `refused` (Discord or the bot's setup said no; a guild issue says why), `missing` (the role is gone), `failed` (an outage or a bug) and `dm_failed` (closed DMs, mostly). |
+| XP compaction                        | `sum by (grimoire_xp_compacted_kind) (increase(grimoire_xp_compacted_total[1d]))`: `rows` deleted and `members` folded, committed batches only. A `mismatched` `grimoire.xp.compaction.check` on an item span comes with an Urgent `CompactionMismatch` alert. |
 
 The exact metric names depend on how Mimir translates OTLP names (dots become underscores, units and `_total` are
 added). Check them in Explore first.

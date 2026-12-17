@@ -133,12 +133,12 @@ public sealed class SettingsHistoryViewTests
         var role = new RoleId(1);
         var before = new LevelRewards
         {
-            Roles = Map((role, new Reward(5)), (new RoleId(2), new Reward(3)), (new RoleId(3), new Reward(7)))
+            Roles = Map((role, new Reward(Level.FromDatabase(5))), (new RoleId(2), new Reward(Level.FromDatabase(3))), (new RoleId(3), new Reward(Level.FromDatabase(7))))
         };
         var after = new LevelRewards
         {
-            Roles = Map((role, new Reward(10)), (new RoleId(2), new Reward(3, RewardMessage.FromDatabase("hi"))),
-                (new RoleId(4), new Reward(2, RewardMessage.FromDatabase("hello"))))
+            Roles = Map((role, new Reward(Level.FromDatabase(10))), (new RoleId(2), new Reward(Level.FromDatabase(3), RewardMessage.FromDatabase("hi"))),
+                (new RoleId(4), new Reward(Level.FromDatabase(2), RewardMessage.FromDatabase("hello"))))
         };
 
         SettingsHistoryView.Changes(before, after).ShouldBe(

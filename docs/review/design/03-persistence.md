@@ -197,6 +197,8 @@ The avoidable round trips are on reactions and member updates.
 
 #### P-16 XP totals are recomputed from an ever-growing ledger  `perf` · **low** (until measured)
 
+> **Done (spec 3.14):** `XpCompaction` folds earned rows older than 30 days into one `EarnedCompacted` row per member, daily, committing a batch only when every total matches.
+
 - **Where:** `GainUserXp.HandleEventAsync` (`GainUserXp.cs:64-66`, `SumAsync` on each gain), `GetLevel`,
   `UserInfoCommands.GetAndAddLevelInfo` (`UserInfoCommands.cs:137`), and the `leaderboard_view` refresh every
   15 minutes (`LeaderboardRefreshBackgroundTask.cs:23`).

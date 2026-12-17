@@ -171,14 +171,16 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         await this._bot.SetModuleAsync(Module.Leveling, true);
         (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
             new ChannelId(Guild.LevelLog.Id), Token)).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
+            new ChannelId(Guild.LevelLog.Id), Token)).ShouldBeSetOrUnchanged();
         (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.Amount, 15, Token)).ShouldBeSaved();
-        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), 2, null), Token))
+        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), Level.FromDatabase(2), null), Token))
             .ShouldSucceed();
 
         await ProxyAsync("level me");
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Pk.MemberMention} has earned <@&{Guild.KickerRoleId}>");
+                                                       == $"{Pk.Mention} has earned <@&{Guild.KickerRoleId}>");
         Guild.GetMember(Pk).RoleIds.ShouldContain(Guild.KickerRoleId);
         (await this._bot.AfterSettlingAsync(() => XpAsync(this._webhook))).ShouldBeEmpty();
     }

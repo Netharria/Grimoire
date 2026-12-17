@@ -32,6 +32,7 @@ public static class SettingsJson
             new JsonStringEnumConverter<SpamFilterOverrideOption>(),
             new MapConverterFactory(),
             new SetConverterFactory(),
+            new NumberConverter<Level>(value => value.Value, Level.FromDatabase),
             new NumberConverter<XpGainAmount>(value => value.Value, XpGainAmount.FromDatabase),
             new NumberConverter<LevelScalingBase>(value => value.Value, LevelScalingBase.FromDatabase),
             new NumberConverter<LevelScalingModifier>(value => value.Value, LevelScalingModifier.FromDatabase),

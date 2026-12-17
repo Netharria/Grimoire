@@ -33,7 +33,8 @@ public static class LogNames
         GuildLogType.UsernameUpdated => "username log",
         GuildLogType.NicknameUpdated => "nickname log",
         GuildLogType.AvatarUpdated => "avatar log",
-        GuildLogType.Leveling => "level log",
+        GuildLogType.Leveling => "level-up log",
+        GuildLogType.LevelRewards => "reward log",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
@@ -48,6 +49,7 @@ public static class LogNames
         GuildLogType.UserJoined or GuildLogType.UserLeft or GuildLogType.UsernameUpdated
             or GuildLogType.NicknameUpdated or GuildLogType.AvatarUpdated => "/Log User Set",
         GuildLogType.Leveling => "/LevelSettings LogSet",
+        GuildLogType.LevelRewards => "/LevelSettings RewardLogSet",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 }

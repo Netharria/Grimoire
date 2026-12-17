@@ -275,7 +275,8 @@ public sealed record GuildLayout(
     GuildId Guild,
     Seq<RoleSnapshot> Roles,
     Seq<ChannelLayout> Channels,
-    MemberSnapshot Bot)
+    MemberSnapshot Bot,
+    Option<string> IconUrl = default)
 {
     /// <summary>The @everyone role: the one whose id is the guild's.</summary>
     public RoleSnapshot Everyone =>
@@ -294,7 +295,8 @@ public sealed record GuildLayout(
             toSeq(guild.Channels.Values.Where(channel => !channel.IsThread)
                 .OrderBy(channel => channel.Position).ThenBy(channel => channel.Id)
                 .Select(ChannelLayout.From).ToArray()),
-            MemberSnapshot.From(bot));
+            MemberSnapshot.From(bot),
+            Optional(guild.IconUrl));
     }
 
     [Pure]

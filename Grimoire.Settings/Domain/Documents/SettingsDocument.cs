@@ -67,7 +67,7 @@ public static class SettingsDocumentExtensions
             => guildLogType switch
             {
                 GuildLogType.Moderation => SettingsDocument.General,
-                GuildLogType.Leveling => SettingsDocument.Leveling,
+                GuildLogType.Leveling or GuildLogType.LevelRewards => SettingsDocument.Leveling,
                 GuildLogType.MessageEdited or GuildLogType.MessageDeleted or GuildLogType.BulkMessageDeleted
                     => SettingsDocument.MessageLog,
                 GuildLogType.UserJoined or GuildLogType.UserLeft or GuildLogType.AvatarUpdated

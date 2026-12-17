@@ -155,7 +155,8 @@ Automated in `Grimoire.IntegrationTests/Moderation/SpamFilterTests.cs` and
 Gates: `RequireGuild` and Manage Guild, checked by the bot, on the whole group. Check has no module gate: it runs each
 module's checks while that module is on, and says which it skipped (spec 3.8, OQ-12). Each module that's on has a
 section in the order Moderation, General, Spam filter, Message log, User log, Leveling: misconfigured channels and roles
-(logs the bot can't post in, reward roles it can't give, settings naming deleted things), each marked *Automatic* or *By
+(logs the bot can't post in, including the level-up log and the reward log, reward roles it can't give, settings
+naming deleted things), each marked *Automatic* or *By
 hand*. "Recent problems" lists the guild's issues from the past week that still hold, and Check clears the ones
 that are fixed (spec 3.8c). The Ignore group is gated on
 Moderation (section F). Everyone sees the command. Check reads the guild through DSharpPlus, which answers from its

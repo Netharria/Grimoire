@@ -18,8 +18,8 @@ public sealed class CollectionDocumentTests
 
     private static LevelRewards Rewards()
         => LevelRewards.Empty
-            .Set(new RewardEntry(new RoleId(2), 5, RewardMessage.FromDatabase("Well done"))).Document
-            .Set(new RewardEntry(new RoleId(1), 3, null)).Document;
+            .Set(new RewardEntry(new RoleId(2), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done"))).Document
+            .Set(new RewardEntry(new RoleId(1), Level.FromDatabase(3), null)).Document;
 
     private static XpExclusions Exclusions()
         => XpExclusions.Empty.Add([
@@ -100,7 +100,7 @@ public sealed class CollectionDocumentTests
     [Fact]
     public void ASnowflakeKeyAndElement_AreStringsAndExact()
     {
-        var rewards = LevelRewards.Empty.Set(new RewardEntry(new RoleId(_largest), 1, null)).Document;
+        var rewards = LevelRewards.Empty.Set(new RewardEntry(new RoleId(_largest), Level.FromDatabase(1), null)).Document;
         var exclusions = XpExclusions.Empty.Add([new XpTarget.Member(new UserId(_largest))]).Document;
 
         SettingsJson.Serialize(rewards).ShouldBe("""{"Roles":{"9223372036854775807":{"Level":1}}}""");

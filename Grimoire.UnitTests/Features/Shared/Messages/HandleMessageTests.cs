@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
@@ -28,7 +29,7 @@ public sealed class HandleMessageTests
 {
     private const string Log = "db " + MessageLogSql.SaveName;
     private const string Commands = "bridge custom_commands";
-    private const string Xp = "bridge xp";
+    private const string Xp = "db " + XpSql.EarnName;
     private const string Expect = "deletions Expect";
     private const string Delete = "discord Discord.DeleteMessage";
     private const string Score = "spam Score";
@@ -52,6 +53,7 @@ public sealed class HandleMessageTests
         this._env.Discord.Has(Member(Target, 5));
         this._env.SpamTracker.Says(new SpamVerdict.Clean());
         this._env.Database.Returns(MessageLogSql.SaveName, 1);
+        this._env.Database.Returns(XpSql.EarnName, new XpSql.Earning(0, true));
     }
 
     private Seq<string> Entries => this._env.Journal.Entries;
@@ -70,8 +72,7 @@ public sealed class HandleMessageTests
             return error is null ? Fin.Succ(unit) : Fin.Fail<Unit>(error);
         });
 
-    private BridgeSteps<GrimoireRuntime> Bridges(Error? commands = null, Error? xp = null) =>
-        new(Bridge(Commands, commands), Bridge(Xp, xp));
+    private BridgeSteps<GrimoireRuntime> Bridges(Error? commands = null) => new(Bridge(Commands, commands));
 
     private async Task<Seq<StepFailure>> Run(MessageContext? message = null,
         BridgeSteps<GrimoireRuntime>? bridges = null) =>
@@ -243,8 +244,9 @@ public sealed class HandleMessageTests
     [Fact]
     public async Task AFailedCommand_StillRunsXp_AndBothFailuresAreKept()
     {
-        var failures = await Run(bridges: Bridges(new Unavailable("down"),
-            new Unavailable("down")));
+        this._env.Database.Fails(XpSql.EarnName, new Unavailable("down"));
+
+        var failures = await Run(bridges: Bridges(new Unavailable("down")));
 
         failures.Map(failure => failure.Step).ShouldBe(
             [HandleMessage<GrimoireRuntime>.CustomCommandsStep, HandleMessage<GrimoireRuntime>.XpStep]);

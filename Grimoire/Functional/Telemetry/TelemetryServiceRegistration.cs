@@ -7,6 +7,7 @@
 
 using System.Diagnostics.Metrics;
 using System.Reflection;
+using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared.Channels.GuildLog;
@@ -155,6 +156,9 @@ internal sealed partial class TelemetryGauges(
         metrics.Meter.CreateObservableGauge(TelemetryNames.SpamTracked,
             () => (services.GetService<ISpamTrackerIO>() as LiveSpamTrackerIO)?.Tracked ?? 0, "{member}",
             "Members the spam filter holds points for (spec 3.7)");
+        metrics.Meter.CreateObservableGauge(TelemetryNames.XpCooling,
+            () => (services.GetService<IXpCooldownIO>() as LiveXpCooldownIO)?.Cooling ?? 0, "{member}",
+            "Members in the XP cooldown map");
         metrics.Meter.CreateObservableGauge(TelemetryNames.GatewayDisconnected,
             () => services.GetService<GatewayHealth>()?.DisconnectedFor()?.TotalSeconds ?? 0, "s",
             "How long the Discord gateway has been down; 0 while connected");

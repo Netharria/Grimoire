@@ -251,6 +251,9 @@ or `Timestamp`.
 again. The `DateTimeOffset` type is correct. The name is intentional and domain-accurate; the review misread the field's
 purpose. No rename needed.
 
+**Superseded (spec 3.14, OQ-1):** the column is now `At`, when the entry was recorded, for every type; the cooldown
+is worked out as the last earned entry's `At` plus the guild's timeout.
+
 ---
 
 ### #24 — ✅ `ICollection<T>` navigation properties expose mutable state (not applicable)

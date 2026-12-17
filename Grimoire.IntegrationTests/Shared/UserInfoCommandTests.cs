@@ -249,7 +249,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
             .GetValue<string>();
 
     private async Task<int> LevelForXpAsync(long xp)
-        => (await Settings.GetLevelingSettings(GuildId)).ShouldSucceed().GetLevelFromXp(xp);
+        => (await Settings.GetLevelingSettings(GuildId)).ShouldSucceed().Curve.LevelAt(XpTotal.FromSum(xp)).Value;
 
     private async Task SeedXpAsync(GuildId guildId, params long[] amounts)
     {
@@ -263,7 +263,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
     private async Task AddRewardAsync(ulong roleId, int level)
         => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
+            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level), null))).ShouldSucceed();
 
     private async Task SeedSinsAsync(params (SinType Type, DateTimeOffset At)[] sins)
     {

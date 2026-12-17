@@ -15,19 +15,20 @@ internal sealed class XpHistoryConfiguration : IEntityTypeConfiguration<XpHistor
 {
     public void Configure(EntityTypeBuilder<XpHistoryEntry> builder)
     {
-        builder.HasKey(x => new { x.UserId, x.GuildId, x.TimeOut });
+        builder.HasKey(x => new { x.UserId, x.GuildId, x.At });
 
         builder.HasDiscriminator<string>("Type")
             .HasValue<EarnedXp>("Earned")
             .HasValue<AwardedXp>("Awarded")
             .HasValue<ReclaimedXp>("Reclaimed")
-            .HasValue<MigratedXp>("Migrated");
+            .HasValue<MigratedXp>("Migrated")
+            .HasValue<CompactedXp>("EarnedCompacted");
 
         builder.Property(x => x.RawXp)
             .HasColumnName("Xp")
             .IsRequired();
 
-        builder.Property(x => x.TimeOut).IsRequired();
+        builder.Property(x => x.At).IsRequired();
 
         builder.HasIndex(x => new { x.UserId, x.GuildId, x.RawXp })
             .HasDatabaseName("IX_XpHistory_UserId_GuildId_Xp");

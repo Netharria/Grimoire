@@ -238,7 +238,7 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
 
     private async Task AddRewardAsync(ulong roleId, int level)
         => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), level, null))).ShouldSucceed();
+            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level), null))).ShouldSucceed();
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

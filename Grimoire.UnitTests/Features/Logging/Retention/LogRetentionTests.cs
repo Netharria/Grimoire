@@ -8,26 +8,27 @@
 using Grimoire.Features.Logging.Retention;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Functional.Workers;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Logging.Retention;
 
-public sealed class HistoryTrimScheduleTests
+public sealed class IntervalScheduleTests
 {
     private static readonly DateTimeOffset _now = TestEnv.Start;
 
     [Fact]
     public void Before_any_trim_since_startup_it_is_due()
-        => HistoryTrimSchedule.IsDue(None, _now).ShouldBeTrue();
+        => IntervalSchedule.IsDue(None, _now, LogRetention.TrimEvery).ShouldBeTrue();
 
     [Fact]
     public void Less_than_a_day_after_the_last_trim_it_is_not_due()
-        => HistoryTrimSchedule.IsDue(Some(_now - TimeSpan.FromHours(23)), _now).ShouldBeFalse();
+        => IntervalSchedule.IsDue(Some(_now - TimeSpan.FromHours(23)), _now, LogRetention.TrimEvery).ShouldBeFalse();
 
     [Fact]
     public void A_day_after_the_last_trim_it_is_due()
-        => HistoryTrimSchedule.IsDue(Some(_now - TimeSpan.FromDays(1)), _now).ShouldBeTrue();
+        => IntervalSchedule.IsDue(Some(_now - TimeSpan.FromDays(1)), _now, LogRetention.TrimEvery).ShouldBeTrue();
 }
 
 public sealed class RetentionTelemetryTests

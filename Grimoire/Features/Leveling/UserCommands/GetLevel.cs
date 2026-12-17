@@ -47,9 +47,8 @@ public sealed class GetLevel(IDbContextFactory<GrimoireDbContext> dbContextFacto
             return;
         }
 
-        var currentLevel = levelingSettings.GetLevelFromXp(membersXp);
-        var currentLevelXp = levelingSettings.GetXpNeededForLevel(currentLevel);
-        var nextLevelXp = levelingSettings.GetXpNeededForLevel(currentLevel, 1);
+        var progress = levelingSettings.Curve.ToNext(XpTotal.FromSum(membersXp));
+        var currentLevel = progress.Level;
 
         var rewards = await settingsModule.GetLevelingRewardsAsync(guild.GetGuildId());
         var nextReward = rewards.OrDefaultDuringMigration(new System.Collections.Generic.HashSet<RewardEntry>())
@@ -72,7 +71,7 @@ public sealed class GetLevel(IDbContextFactory<GrimoireDbContext> dbContextFacto
             .WithTitle($"Level and EXP for {displayName}")
             .AddField("XP", $"{membersXp}", true)
             .AddField("Level", $"{currentLevel}", true)
-            .AddField("Progress", $"{membersXp - currentLevelXp}/{nextLevelXp - currentLevelXp}", true)
+            .AddField("Progress", $"{progress.Into}/{progress.Span}", true)
             .AddField("Next Reward",
                 rewards is not Fin<IReadOnlySet<RewardEntry>>.Succ ? "Unavailable"
                 : roleReward is null ? "None"

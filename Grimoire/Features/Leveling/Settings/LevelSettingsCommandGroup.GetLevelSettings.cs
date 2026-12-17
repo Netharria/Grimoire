@@ -33,13 +33,8 @@ public sealed partial class LevelSettingsCommandGroup
 
         var moduleEnabled = await this._settingsModule.IsModuleEnabled(Module.Leveling, guild.GetGuildId())
             .OrDefaultDuringMigration(false);
-        var levelChannelLog =
-            await this._settingsModule.GetLogChannelSetting(GuildLogType.Leveling, guild.GetGuildId());
-
-        var levelLogMention =
-            levelChannelLog.OrNullDuringMigration() is not { } channel
-                ? "None"
-                : (await guild.GetChannelOrDefaultAsync(channel))?.Mention ?? "Deleted Channel";
+        var levelLogMention = await LogMention(guild, GuildLogType.Leveling);
+        var rewardLogMention = await LogMention(guild, GuildLogType.LevelRewards);
         await ctx.ReplyAsync(
             title: "Current Level System Settings",
             message: $"**Module Enabled:** {moduleEnabled}\n" +
@@ -47,6 +42,13 @@ public sealed partial class LevelSettingsCommandGroup
                      $"**Base:** {response.Base}\n" +
                      $"**Modifier:** {response.Modifier}\n" +
                      $"**Reward Amount:** {response.Amount}\n" +
-                     $"**Log-Channel:** {levelLogMention}\n");
+                     $"**Level-up log:** {levelLogMention}\n" +
+                     $"**Reward log:** {rewardLogMention}\n");
     }
+
+    private async Task<string> LogMention(DiscordGuild guild, GuildLogType type) =>
+        (await this._settingsModule.GetLogChannelSetting(type, guild.GetGuildId())).OrNullDuringMigration()
+            is not { } channel
+            ? "None"
+            : (await guild.GetChannelOrDefaultAsync(channel))?.Mention ?? "Deleted Channel";
 }

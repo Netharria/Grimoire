@@ -85,6 +85,8 @@ remove about two thirds of the database traffic `MessageCreated` causes.
 
 #### HOT-1 Keep the XP cooldown in memory, and claim it atomically  `perf` `state` · **high**
 
+> **Done (spec 3.14):** `IXpCooldownIO` claims the cooldown in one `Atom`; `XpSql.Earn` repeats it in the insert, which returns the total before. The total itself isn't cached.
+
 - **Where:** `GainUserXp.HandleEventAsync` (`Grimoire/Features/Leveling/Events/GainUserXp.cs:58-66`), the compiled
   `_getUserXpInfoQuery` (`:27-31`), on every `MessageCreated` in a guild with Leveling on.
 - **Now:** every message from a member asks the database for `Max(TimeOut)`, which is one indexed query. With the

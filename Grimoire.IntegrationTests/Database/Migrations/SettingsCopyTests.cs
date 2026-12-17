@@ -121,9 +121,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         await FinishTheChainAsync();
         await using var dbContext = SettingsContext();
 
-        var leveling = await SettingsRows.LatestDocument(dbContext, new GuildId(Configured), SettingsDocument.Leveling,
+        var leveling = await dbContext.GuildSettings.SingleOrDefaultAsync(row =>
+            row.GuildId == new GuildId(Configured) && row.Document == SettingsDocument.Leveling && row.Version == 1,
             Token);
-        leveling.ShouldNotBeNull().Version.ShouldBe(1);
+        leveling.ShouldNotBeNull();
         leveling.SetBy.ShouldBe(new ModeratorId(0));
         SettingsJson.Parse<LevelingConfig>(leveling.Value).ShouldBe(new LevelingConfig
         {
@@ -137,6 +138,27 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         general.ShouldNotBeNull().Value.ShouldContain($"\"{LargeChannel}\"");
         SettingsJson.Parse<GeneralConfig>(general.Value).ModerationLogChannel
             .ShouldBe(new ChannelId(LargeChannel));
+    }
+
+    /// <summary>
+    ///     A guild with a level log gets a new Leveling version whose reward log is the same channel; the copied
+    ///     version is kept.
+    /// </summary>
+    [Fact]
+    public async Task TheRewardLog_StartsAsTheLevelLog_InANewVersion()
+    {
+        await SeedSettingsAsync();
+        await FinishTheChainAsync();
+        await using var dbContext = SettingsContext();
+
+        var latest = await SettingsRows.LatestDocument(dbContext, new GuildId(Configured), SettingsDocument.Leveling,
+            Token);
+
+        latest.ShouldNotBeNull().Version.ShouldBe(2);
+        latest.SetBy.ShouldBe(new ModeratorId(0));
+        var config = SettingsJson.Parse<LevelingConfig>(latest.Value);
+        (config.LogChannel, config.RewardLogChannel).ShouldBe((new ChannelId(12), new ChannelId(12)));
+        config.XpGainAmount.ShouldBe(XpGainAmount.FromDatabase(7));
     }
 
     /// <summary>
@@ -227,11 +249,11 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         var guild = new GuildId(Configured);
 
         (await settings.GetLevelingRewardsAsync(guild, Token)).ShouldSucceed().ShouldBe([
-            new RewardEntry(new RoleId(40), 5, RewardMessage.FromDatabase("Well done")),
-            new RewardEntry(new RoleId(41), 1, null)
+            new RewardEntry(new RoleId(40), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done")),
+            new RewardEntry(new RoleId(41), Level.FromDatabase(1), null)
         ], true);
         (await settings.GetLevelingRewardsAsync(new GuildId(3), Token)).ShouldSucceed()
-            .ShouldBe([new RewardEntry(new RoleId(LargeChannel), 10, null)]);
+            .ShouldBe([new RewardEntry(new RoleId(LargeChannel), Level.FromDatabase(10), null)]);
 
         (await settings.GetAllIgnoredItems(guild, Token)).ShouldSucceed().ShouldBe([
             new XpTarget.Channel(new ChannelId(9)), new XpTarget.Channel(new ChannelId(50)),
@@ -277,8 +299,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         rewards.ShouldNotBeNull().Version.ShouldBe(1);
         rewards.SetBy.ShouldBe(new ModeratorId(0));
         SettingsJson.Parse<LevelRewards>(rewards.Value).ShouldBe(LevelRewards.Empty
-            .Set(new RewardEntry(new RoleId(41), 3, null)).Document
-            .Set(new RewardEntry(new RoleId(40), 5, RewardMessage.FromDatabase("Well done"))).Document);
+            .Set(new RewardEntry(new RoleId(41), Level.FromDatabase(3), null)).Document
+            .Set(new RewardEntry(new RoleId(40), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done"))).Document);
         var exclusions = await SettingsRows.LatestDocument(dbContext, new GuildId(Configured),
             SettingsDocument.XpExclusions, Token);
         var written = XpExclusions.Empty.Add([

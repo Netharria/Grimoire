@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Paged replies. <c>ReplyPagedAsync</c> backs <c>/Ignore View</c>, <c>/Rewards View</c>,
+///     Paged replies. <c>ReplyPagedAsync</c> backs <c>/Ignore View</c>,
 ///     <c>/Mutes View</c> and <c>/Log Message ViewOverrides</c>: DSharpPlus Interactivity edits
 ///     the deferred response to page 1 with five buttons (<c>leftskip</c>, <c>left</c>, <c>stop</c>, <c>right</c>,
 ///     <c>rightskip</c>), and answers each click on them with a deferred update (callback type 6) and an edit of the
@@ -182,20 +182,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             everyPage.ShouldContain($"`{userId}` (left the server)");
     }
 
-    /// <summary>The second page holds the next reward, its message whole.</summary>
-    [Fact]
-    public async Task RewardsView_SecondPage_ShowsTheNextRewardWhole()
-    {
-        await AddRewardAsync(Guild.KickerRoleId, 2, new string('a', 3000));
-        await AddRewardAsync(Guild.BannerRoleId, 4, new string('b', 3000));
-
-        var (command, _) = await RunPagedAsync(Guild.Admin, "rewards", SlashOption.Subcommand("view"));
-        var second = await ClickAsync(command, Guild.Admin, "right");
-
-        Footer(second).ShouldBe("Page 2 of 2");
-        Description(second).ShouldBe($"Level:4 Role:<@&{Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}");
-    }
-
     /// <summary>A long override list is paged with buttons, every channel listed.</summary>
     [Fact]
     public async Task LogMessageViewOverrides_LongList_IsPaged()
@@ -291,10 +277,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             .ToHashSet())).ShouldBeSaved();
         return ids;
     }
-
-    private async Task AddRewardAsync(ulong roleId, int level, string message)
-        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), level, RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
 
     /// <summary>
     ///     Makes <c>GET channels/{id}</c> answer for <paramref name="count" /> text channels the fake guild doesn't

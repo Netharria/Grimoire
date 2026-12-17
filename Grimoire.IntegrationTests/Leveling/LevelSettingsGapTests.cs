@@ -48,19 +48,19 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     }
 
     /// <summary>A log channel that was deleted still shows its id or says it is gone, not a blank line.</summary>
-    [Fact(Skip = "Fails: View shows \"**Log-Channel:** \" blank when the channel was deleted. KI-78")]
+    [Fact(Skip = "Fails: View shows \"**Level-up log:** \" blank when the channel was deleted. KI-78")]
     public async Task View_WithADeletedLogChannel_ShowsItsIdOrSaysItIsGone()
     {
         (await LogSetAsync(ChannelOption.SelectChannel, Guild.Announcements)).Description
-            .ShouldBe($"Updated the level log to {Guild.Announcements.Mention}");
+            .ShouldBe($"Updated the level-up log to {Guild.Announcements.Mention}");
         this._bot.DeleteChannel(Guild.Announcements);
         await this._bot.SettleAsync();
 
         var line = (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .Split('\n').Single(text => text.StartsWith("**Log-Channel:**", StringComparison.Ordinal));
+            .Split('\n').Single(text => text.StartsWith("**Level-up log:**", StringComparison.Ordinal));
 
-        line.ShouldNotBe("**Log-Channel:** ");
-        line.ShouldNotBe("**Log-Channel:** None");
+        line.ShouldNotBe("**Level-up log:** ");
+        line.ShouldNotBe("**Level-up log:** None");
         line.ShouldContain(Guild.Announcements.Id.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -87,7 +87,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.SendMessage(Guild.User1, Guild.General, "first");
         var earned = (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem();
-        earned.TimeOut.ShouldBe(DateTimeOffset.UtcNow.AddMinutes(10), TimeSpan.FromSeconds(30));
+        earned.At.ShouldBe(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(30));
 
         this._bot.SendMessage(Guild.User1, Guild.General, "second");
         (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
@@ -118,11 +118,11 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.Announcements, "level_settings", Guild.Admin,
             SlashOption.Subcommand("log_set", SlashOption.Enum("option", ChannelOption.CurrentChannel)));
 
-        reply.Description.ShouldBe($"Updated the level log to {Guild.Announcements.Mention}");
+        reply.Description.ShouldBe($"Updated the level-up log to {Guild.Announcements.Mention}");
         (await LogChannelAsync()).ShouldBe(Guild.Announcements.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated the level log to {Guild.Announcements.Mention}.");
+                                                     $"{Guild.Admin.MemberMention} updated the level-up log to {Guild.Announcements.Mention}.");
     }
 
     /// <summary>Off clears the log and says so in the mod log.</summary>
@@ -131,11 +131,11 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     {
         await LogSetAsync(ChannelOption.SelectChannel, Guild.General);
 
-        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level log.");
+        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level-up log.");
 
         (await LogChannelAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"{Guild.Admin.MemberMention} disabled the level log.");
+                                                     == $"{Guild.Admin.MemberMention} disabled the level-up log.");
     }
 
     /// <summary>Select Channel without a channel is refused.</summary>

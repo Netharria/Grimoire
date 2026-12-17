@@ -202,6 +202,8 @@ public static class IssueChecks
 /// <summary>Why Discord refuses the bot a role. Checked in this order.</summary>
 public enum RewardRefusal
 {
+    /// <summary>The role is @everyone, which every member already has.</summary>
+    Everyone,
     NoManageRoles,
     Managed,
     AtOrAboveBot,
@@ -216,7 +218,9 @@ public static class RewardRefusals
     /// <summary>In <see cref="RewardRefusal" />'s order; <c>Unknown</c> when none holds now.</summary>
     [Pure]
     public static RewardRefusal Of(MemberSnapshot bot, RoleSnapshot role) =>
-        !bot.Permissions.HasPermission(DiscordPermission.Administrator)
+        role.Id.Value == role.Guild.Value
+            ? RewardRefusal.Everyone
+            : !bot.Permissions.HasPermission(DiscordPermission.Administrator)
         && !bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
             ? RewardRefusal.NoManageRoles
             : role.IsManaged

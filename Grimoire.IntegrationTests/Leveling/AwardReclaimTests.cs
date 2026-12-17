@@ -36,6 +36,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.SetModuleAsync(Module.Leveling, true);
         (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
             new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
+            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -55,7 +57,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
         await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                        ==
-                                                       $"{Guild.User1.MemberMention} has earned <@&{Guild.KickerRoleId}>");
+                                                       $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
     }
 
@@ -70,14 +72,14 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
         this._bot.SendMessage(Guild.User1, Guild.General, "now level me");
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(IsLog($"{Guild.User1.MemberMention} has leveled to level 5."),
+        (await this._bot.Rest.ReceivesRequestWithinAsync(IsLog($"{Guild.User1.Mention} has leveled to level 5."),
                 TimeSpan.FromSeconds(5)))
             .ShouldBeTrue();
     }
 
     private async Task AwardFromTenToLevelFiveAsync()
     {
-        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), 3, null)))
+        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), Level.FromDatabase(3), null)))
             .ShouldSucceed();
         await SeedXpAsync(Guild.User1, 10);
 

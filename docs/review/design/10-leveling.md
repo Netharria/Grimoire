@@ -135,6 +135,8 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 
 #### LVL-4 `GainUserXp`'s settings-outage block goes under F-1  `pipe` `remove` · **low**
 
+> **Done (spec 3.14):** `EarnXp<RT>` reads the settings through `Settings<RT>`; an outage fails the step under `MessageCreated.xp`, with its alert.
+
 - **Where:** `GainUserXp.HandleEventAsync` (`GainUserXp.cs:68-82`), `LogSettingsUnavailable` (`:225-226`), and the
   `IAlertSender alerts` constructor parameter (`:23`).
 - **Now:** 15 lines turn a `Result.Fail` from `GetLevelingSettings` back into a log line and a hand-built `Alert`. They
@@ -148,6 +150,8 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** F-4, S-4.
 
 #### LVL-5 `ApplyRewards`: a pure reward plan, then the I/O  `pipe` `perf` · **low**
+
+> **Done (spec 3.14):** `RewardPlan.Due` and `RewardPlan.Of` decide; `GrantRewards<RT>` does the I/O and keeps each failure as a value.
 
 - **Where:** `GainUserXp.ApplyRewards` (`GainUserXp.cs:116-180`), `RemoveRewardsForDeletedRolesAsync` (`:186-200`) and
   `SendRewardMessageAsync` (`:202-219`). These run on every XP gain, once per cooldown per active member.
@@ -179,6 +183,8 @@ After those come smaller pure-function and invalid-state cleanups in reward gran
 - **Interacts with:** X-1, X-2, KI-41, KI-75 (the `catch (UnauthorizedException)` is unchanged here).
 
 #### LVL-6 Cache rewards as a level-sorted table  `state` `perf` · **low**
+
+> **Noted (spec 3.14):** not done. The rewards document is already cached and small; the plan sorts it per gain. Left for the plan to place.
 
 - **Where:** `SettingsModule.GetLevelingRewardsAsync` (`SettingsModule.Leveling.Rewards.cs:17-39`, cached as
   `IReadOnlySet<RewardEntry>`). Its consumers: `GetLevel.cs:62-64` (`OrderBy` then `FirstOrDefault`),

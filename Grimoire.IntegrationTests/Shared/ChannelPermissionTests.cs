@@ -170,7 +170,10 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     {
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.User1, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.User1,
+            SlashOption.Subcommand("set", SlashOption.Enum("setting",
+                    Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions.Base),
+                SlashOption.Integer("value", 5)));
 
         reply.Description!.Split('\n').ShouldBe([PermissionError, ModuleDisabledError]);
         reply.IsEphemeral.ShouldBeTrue();

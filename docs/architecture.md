@@ -228,8 +228,14 @@ Each step's gate is a pure function in `MessageGates`; each step is attempted on
 while the others go on. A feature adds a step and its gate there, never its own
 `IEventHandler<MessageCreatedEventArgs>`.
 The message log's step is `SaveMessage<RT>` (spec 3.10): it saves a member's message (not a bot's) or a webhook's.
-Until 3.14 and 3.17 port them, XP and custom commands run as `BridgeSteps`: their old handler bodies, lifted into
-`Eff`. The edit, delete and bulk delete logs are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
+Until 3.17 ports it, the custom command runs as a `BridgeSteps` step: its old handler body, lifted into `Eff`.
+XP is the `xp` step, `EarnXp<RT>` (spec 3.14): it reads the XP exclusions and the leveling settings, claims the
+member's cooldown in `IXpCooldownIO` (an `Atom` of `CoolingMembers`, claimed by the pure `Cooldown.Claim` inside
+`Swap`, so of two messages from one member at once only one goes on), then writes the entry with `XpSql.Earn`, whose
+insert repeats the cooldown against the stored entries, so a restart doesn't let a member earn twice. A level crossed
+posts to the level-up log (`AnnounceLevel<RT>`); every gain then gives the member each reward due and not held
+(`GrantRewards<RT>`), so a reward role removed by hand comes back. A reward Discord refuses is a guild issue
+(`RewardRolesNotGrantable`), and one that can't be given never stops the others. The edit, delete and bulk delete logs are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
 `BulkDeleteEvents`), since those events aren't `MessageCreated`.
 
 **The user log** (spec 3.11, `Features/Logging/UserLogging`) compares a member's profile against what Grimoire
@@ -254,7 +260,9 @@ summary line is logged every five minutes. All the state is one immutable `Worke
 
 The workers: `MuteProcessor` and `LockProcessor` (outbox items, section 4.4), `SettingsScanService` (spec 3.8d),
 `StrandedItemsService` (spec 3.8d) and `LogRetention` (spec 3.13), which deletes saved messages after 31 days, at
-most 5,000 a tick, and trims profile history to the newest three once a day. The bot doesn't delete its own log posts.
+most 5,000 a tick, and trims profile history to the newest three once a day. `XpCompaction` (spec 3.14) checks every hour whether a
+day has passed since its last successful run (`IntervalSchedule.IsDue`, which `LogRetention` uses too), and if so folds
+each member's earned XP older than 30 days into one `EarnedCompacted` entry, 200 members per transaction. The bot doesn't delete its own log posts.
 
 ### 4.4 Outbox items (spec 3.4)
 
@@ -319,6 +327,13 @@ there is one connection pool.
   pages with `Query` instead, so no reader stays open across it (P-15).
 - **Never catch a constraint exception.** Write the race into the statement (`ON CONFLICT DO NOTHING`, a CTE,
   `INSERT … SELECT … WHERE EXISTS`). A violation that still happens is a defect.
+
+**The XP ledger** (spec 3.14). `XpHistory` holds one row per entry; a member's XP is the sum of their rows, and
+their level comes from it through `LevelCurve`. An entry is an `XpEntry` (`Earned`, `EarnedCompacted`, `Awarded`,
+`Reclaimed`, `Migrated`), written through `XpSql`; its time column is `At`. Compaction (`CompactXp<RT>`) runs each
+batch in one `RepeatableRead` transaction: it reads the members' totals, folds their old `Earned` and
+`EarnedCompacted` rows into one row at the newest folded row's time, reads the totals again, and commits only when
+every total matches (`CompactionCheck`). A mismatch rolls the batch back and is an Urgent `CompactionMismatch` alert.
 
 **The public schema** (spec 2.3). Every id column of a live table is `bigint` (P-9), stored through `long`
 converters by convention (`StronglyTypedIdConventions`). The legacy tables from `main` are outside the EF model and keep

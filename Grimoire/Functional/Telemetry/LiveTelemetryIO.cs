@@ -130,6 +130,9 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _stepFailures;
     private readonly Counter<long> _threadLockEnforced;
     private readonly Counter<long> _retentionRows;
+    private readonly Counter<long> _xpCompacted;
+    private readonly Counter<long> _xpGains;
+    private readonly Counter<long> _xpRewardResults;
     private readonly Counter<long> _userProfileCache;
     private readonly Counter<long> _workerItems;
     private readonly Histogram<double> _workerTickDuration;
@@ -197,6 +200,12 @@ public sealed class GrimoireMetrics : IDisposable
             "A member update's lookup in the last-known profile cache, tagged hit or miss");
         this._retentionRows = Meter.CreateCounter<long>(TelemetryNames.RetentionRows, "{row}",
             "Rows the retention worker deleted, tagged with the table");
+        this._xpGains = Meter.CreateCounter<long>(TelemetryNames.XpGains, "{message}",
+            "A message the XP step looked at, tagged with what came of it");
+        this._xpRewardResults = Meter.CreateCounter<long>(TelemetryNames.XpRewardResults, "{reward}",
+            "A due level reward, tagged with what came of giving it");
+        this._xpCompacted = Meter.CreateCounter<long>(TelemetryNames.XpCompacted, "{item}",
+            "XP ledger rows and members the compaction folded, tagged with the kind");
     }
 
     public Meter Meter { get; }
@@ -260,6 +269,9 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.AttributionFailures => this._attributionFailures,
             Counter.UserProfileCache => this._userProfileCache,
             Counter.RetentionRows => this._retentionRows,
+            Counter.XpGains => this._xpGains,
+            Counter.XpRewardResults => this._xpRewardResults,
+            Counter.XpCompacted => this._xpCompacted,
             _ => null
         };
         instrument?.Add(amount, pairs);

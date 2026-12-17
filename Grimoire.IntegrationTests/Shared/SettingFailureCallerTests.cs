@@ -124,8 +124,8 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         await using (await database.MakeSettingsTablesUnreadableAsync("GuildSettingRow"))
         {
             this._bot.SendMessage(Guild.User1, Guild.General, "hello");
-            await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
-                "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+            await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().Contains(
+                "MessageCreated.xp", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
             await this._bot.SettleAsync();
         }
 

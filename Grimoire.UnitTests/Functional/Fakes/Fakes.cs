@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
@@ -357,9 +358,12 @@ public sealed class TestEnv
     public FakeKnownProfiles KnownProfiles { get; }
     public FakeInvites Invites { get; }
 
+    /// <summary>The live cooldown map: in memory and deterministic under the fake clock.</summary>
+    public LiveXpCooldownIO XpCooldowns { get; } = new();
+
     public GrimoireEnv Env => new(Clock, Log, Alerts, GuildLog, Telemetry, Database,
         Discord, GuildIssues, PluralKit, Settings, BanHandoff, ThreadLocks,
-        BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites);
+        BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites, XpCooldowns);
 
     public GrimoireRuntime Runtime => new(Env);
     public CommandRuntime CommandRuntime => new(Env, Command);

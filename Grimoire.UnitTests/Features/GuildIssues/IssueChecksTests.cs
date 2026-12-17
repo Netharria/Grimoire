@@ -141,7 +141,7 @@ public sealed class IssueChecksTests
         var check = new IssueCheck.RewardsGiveable();
 
         ConfiguredSettings Rewards(params RoleId[] roles) =>
-            SettingSamples.With(roles.Select((role, index) => new RewardEntry(role, index + 1, null))
+            SettingSamples.With(roles.Select((role, index) => new RewardEntry(role, Level.FromDatabase(index + 1), null))
                 .Aggregate(LevelRewards.Empty, (rewards, entry) => rewards.Set(entry).Document));
 
         Status(check, Layout(Poster), Rewards(MemberRole, HighRole)).ShouldBe(IssueStatus.Holds);

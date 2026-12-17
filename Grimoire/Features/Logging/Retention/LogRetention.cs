@@ -29,13 +29,16 @@ internal sealed class LogRetention(GrimoireEnv env) : EffectBackgroundService(en
     /// <summary>How long a saved message is kept.</summary>
     public static readonly TimeSpan MessageRetention = TimeSpan.FromDays(31);
 
+    /// <summary>How often the trim runs after the first.</summary>
+    public static readonly TimeSpan TrimEvery = TimeSpan.FromDays(1);
+
     private readonly Atom<Option<DateTimeOffset>> _lastTrim = Atom(Option<DateTimeOffset>.None);
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from now in Clock<GrimoireRuntime>.UtcNow
         from _ in Items.Item("saved messages",
             PurgeSavedMessages<GrimoireRuntime>.Run(now - MessageRetention, MessageBatch))
-        from __ in Effect.When(HistoryTrimSchedule.IsDue(this._lastTrim.Value, now), TrimHistory(now))
+        from __ in Effect.When(IntervalSchedule.IsDue(this._lastTrim.Value, now, TrimEvery), TrimHistory(now))
         select unit;
 
     /// <summary>The trim as its own item; the time is kept only when it succeeds.</summary>
@@ -51,16 +54,4 @@ internal sealed class LogRetention(GrimoireEnv env) : EffectBackgroundService(en
             this._lastTrim.Swap(_ => Some(at));
             return unit;
         });
-}
-
-/// <summary>Whether the profile history trim is due.</summary>
-public static class HistoryTrimSchedule
-{
-    /// <summary>How often the trim runs after the first.</summary>
-    public static readonly TimeSpan Every = TimeSpan.FromDays(1);
-
-    /// <summary>Due when it hasn't run since startup, or last ran at least <see cref="Every" /> ago.</summary>
-    [Pure]
-    public static bool IsDue(Option<DateTimeOffset> lastTrim, DateTimeOffset now) =>
-        lastTrim.Match(last => now - last >= Every, () => true);
 }

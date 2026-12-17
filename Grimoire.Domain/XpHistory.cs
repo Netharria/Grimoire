@@ -54,7 +54,8 @@ public readonly record struct NegativeXpAmount
 [UsedImplicitly]
 public abstract record XpHistoryEntry
 {
-    public required DateTimeOffset TimeOut { get; init; }
+    /// <summary>When the entry was recorded.</summary>
+    public required DateTimeOffset At { get; init; }
     public required UserId UserId { get; init; }
     public required GuildId GuildId { get; init; }
 
@@ -71,8 +72,8 @@ public sealed record EarnedXp : XpHistoryEntry
 {
     public PositiveXpAmount Xp => PositiveXpAmount.FromDatabase(RawXp);
 
-    public static EarnedXp Create(PositiveXpAmount xp, UserId userId, GuildId guildId, DateTimeOffset timeOut)
-        => new() { RawXp = xp.Value, UserId = userId, GuildId = guildId, TimeOut = timeOut };
+    public static EarnedXp Create(PositiveXpAmount xp, UserId userId, GuildId guildId, DateTimeOffset at)
+        => new() { RawXp = xp.Value, UserId = userId, GuildId = guildId, At = at };
 }
 
 /// <summary>XP awarded to the user by a moderator.</summary>
@@ -83,14 +84,14 @@ public sealed record AwardedXp : XpHistoryEntry
     public required ModeratorId AwarderId { get; init; }
 
     public static AwardedXp Create(
-        PositiveXpAmount xp, ModeratorId awarderId, UserId userId, GuildId guildId, DateTimeOffset timeOut)
+        PositiveXpAmount xp, ModeratorId awarderId, UserId userId, GuildId guildId, DateTimeOffset at)
         => new()
         {
             RawXp = xp.Value,
             AwarderId = awarderId,
             UserId = userId,
             GuildId = guildId,
-            TimeOut = timeOut
+            At = at
         };
 }
 
@@ -104,14 +105,14 @@ public sealed record ReclaimedXp : XpHistoryEntry
     public ModeratorId? ModeratorId { get; init; }
 
     public static ReclaimedXp Create(
-        NegativeXpAmount xp, ModeratorId moderatorId, UserId userId, GuildId guildId, DateTimeOffset timeOut)
+        NegativeXpAmount xp, ModeratorId moderatorId, UserId userId, GuildId guildId, DateTimeOffset at)
         => new()
         {
             RawXp = xp.Value,
             ModeratorId = moderatorId,
             UserId = userId,
             GuildId = guildId,
-            TimeOut = timeOut
+            At = at
         };
 }
 
@@ -121,6 +122,13 @@ public sealed record ReclaimedXp : XpHistoryEntry
 /// </summary>
 [UsedImplicitly]
 public sealed record MigratedXp : XpHistoryEntry
+{
+    public PositiveXpAmount Xp => PositiveXpAmount.FromDatabase(RawXp);
+}
+
+/// <summary>A member's earned entries older than the compaction cutoff, folded into one. Written only by SQL.</summary>
+[UsedImplicitly]
+public sealed record CompactedXp : XpHistoryEntry
 {
     public PositiveXpAmount Xp => PositiveXpAmount.FromDatabase(RawXp);
 }

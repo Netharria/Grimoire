@@ -76,12 +76,11 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await WaitForEarnedAsync(Guild.User1, 1);
 
         await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
-            SlashOption.Subcommand("set", SlashOption.Enum("setting", Option.TextTime),
-                SlashOption.Integer("value", 20)));
+            SlashOption.Subcommand("set", SlashOption.Enum("setting", Option.Amount),
+                SlashOption.Integer("value", 33)));
         this._bot.SendMessage(Guild.Moderator, Guild.General, "straight after");
 
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().TimeOut
-            .ShouldBe(DateTimeOffset.UtcNow.AddMinutes(20), TimeSpan.FromSeconds(30));
+        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(33);
     }
 
     /// <summary>A reward and an ignore added by command both apply to the next XP gain.</summary>

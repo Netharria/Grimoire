@@ -147,8 +147,8 @@ public sealed class ModuleDocumentTests
             LevelRewards.Empty,
             new LevelRewards
             {
-                Roles = Map((_role, new Reward(5, RewardMessage.FromDatabase("Well done"))),
-                    (new RoleId(43), new Reward(10)))
+                Roles = Map((_role, new Reward(Level.FromDatabase(5), RewardMessage.FromDatabase("Well done"))),
+                    (new RoleId(43), new Reward(Level.FromDatabase(10))))
             }
         ],
         SettingsDocument.XpExclusions =>

@@ -116,7 +116,7 @@ public static class SettingReferences
         GuildLogType.Moderation, GuildLogType.PublicModeration,
         GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted, GuildLogType.MessageEdited,
         GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
-        GuildLogType.AvatarUpdated, GuildLogType.Leveling
+        GuildLogType.AvatarUpdated, GuildLogType.Leveling, GuildLogType.LevelRewards
     ];
 
     /// <summary>
@@ -155,7 +155,7 @@ public static class SettingReferences
     private static Seq<SettingReference> Rewards(LevelRewards rewards) =>
         toSeq(rewards.Roles.Pairs
             .OrderBy(pair => pair.Value.Level).ThenBy(pair => pair.Key.Value)
-            .Select(SettingReference (pair) => new SettingReference.Reward(pair.Key, pair.Value.Level)));
+            .Select(SettingReference (pair) => new SettingReference.Reward(pair.Key, pair.Value.Level.Value)));
 
     private static Seq<SettingReference> Entries(SettingsCollection collection, IEnumerable<ChannelId> channels) =>
         toSeq(channels.Order().Select(SettingReference (channel) =>
@@ -252,7 +252,7 @@ public static class Cleanup
         RoleId role) =>
         document.Roles.Find(role).Match(
             reward => (document.Remove([role]).Document,
-                Seq<RemovedSetting>(new RemovedSetting.Reward(reward.Level))),
+                Seq<RemovedSetting>(new RemovedSetting.Reward(reward.Level.Value))),
             () => (document, Seq<RemovedSetting>()));
 
     [Pure]

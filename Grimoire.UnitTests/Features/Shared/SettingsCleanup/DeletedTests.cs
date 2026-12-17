@@ -212,7 +212,7 @@ public sealed class RoleDeletedTests
     public async Task A_reward_and_its_exclusion_go_in_one_line()
     {
         var env = Env();
-        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, 20, null)).Document)
+        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), null)).Document)
             .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Role(Helpers)]).Document);
 
         await Run(env).ShouldSucceed();
@@ -228,7 +228,7 @@ public sealed class RoleDeletedTests
     public async Task With_leveling_off_the_reward_stays()
     {
         var env = Env(leveling: false);
-        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, 20, null)).Document);
+        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), null)).Document);
 
         await Run(env).ShouldSucceed();
 

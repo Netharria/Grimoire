@@ -15,7 +15,7 @@ using EntityFramework.Exceptions.PostgreSQL;
 using Grimoire.Features.CustomCommands;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Awards;
-using Grimoire.Features.Leveling.Events;
+using Grimoire.Features.Leveling.Compaction;
 using Grimoire.Features.Leveling.Rewards;
 using Grimoire.Features.Leveling.Settings;
 using Grimoire.Features.Leveling.UserCommands;
@@ -105,7 +105,6 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
                 .AddSingleton<IInviteService, InviteService>()
                 .AddTransient<TextCustomCommandProcessor>()
-                .AddTransient<GainUserXp>()
                 .AddTelemetry(configuration)
                 .AddEffectRuntime()
                 .AddPluralKit()
@@ -149,7 +148,7 @@ internal static class GrimoireServiceRegistration
 
                     extension.AddCommands<AwardUserXp>();
                     extension.AddCommands<ReclaimUserXp>();
-                    extension.AddCommands<RewardCommandGroup>();
+                    extension.AddCommands<RewardCommands>();
                     extension.AddCommands<IgnoreCommandGroup>();
                     extension.AddCommands<LevelSettingsCommandGroup>();
                     extension.AddCommands<GetLevel>();
@@ -205,6 +204,7 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<DailyWarningReportService>()
                 .AddHostedService<DiscordStartService>()
                 .AddHostedService<LogRetention>()
+                .AddHostedService<XpCompaction>()
                 .AddSingleton<OutboxBacklog>()
                 .AddHostedService<MuteProcessor>()
                 .AddHostedService<LockProcessor>()

@@ -76,7 +76,7 @@ public sealed partial class LevelSettingsCommandGroup
     [RequireModuleEnabled(Module.Leveling)]
     [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
     [Command("LogSet")]
-    [Description("Set the leveling log channel.")]
+    [Description("Set the channel where level-ups are posted.")]
     public async Task LogSetAsync(
         CommandContext ctx,
         [Parameter("option")]
@@ -86,8 +86,29 @@ public sealed partial class LevelSettingsCommandGroup
         DiscordChannel? channel = null)
     {
         await ctx.DeferResponseAsync();
-        await ChannelSettingCommand.SetAsync(ctx, this._guildLog, option, channel, "the level log",
+        await ChannelSettingCommand.SetAsync(ctx, this._guildLog, option, channel, "the level-up log",
             channelId => this._settingsModule.SetLogChannelSetting(GuildLogType.Leveling,
+                ctx.RequiredGuild.GetGuildId(),
+                ctx.GetModeratorId(), channelId),
+            color: GrimoireColor.DarkPurple);
+    }
+
+    [RequireGuild]
+    [RequireModuleEnabled(Module.Leveling)]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    [Command("RewardLogSet")]
+    [Description("Set the channel where earned level rewards are posted.")]
+    public async Task RewardLogSetAsync(
+        CommandContext ctx,
+        [Parameter("option")]
+        [Description("Select whether to turn log off, use the current channel, or specify a channel")]
+        ChannelOption option,
+        [Parameter("channel")] [Description("The channel to change the log to.")]
+        DiscordChannel? channel = null)
+    {
+        await ctx.DeferResponseAsync();
+        await ChannelSettingCommand.SetAsync(ctx, this._guildLog, option, channel, "the reward log",
+            channelId => this._settingsModule.SetLogChannelSetting(GuildLogType.LevelRewards,
                 ctx.RequiredGuild.GetGuildId(),
                 ctx.GetModeratorId(), channelId),
             color: GrimoireColor.DarkPurple);

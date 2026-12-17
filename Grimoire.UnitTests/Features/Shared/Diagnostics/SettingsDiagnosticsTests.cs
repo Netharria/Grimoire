@@ -567,7 +567,7 @@ public sealed class SettingsDiagnosticsWordingTests
     {
         SettingsDiagnosticsEmbeds.Line(new SettingFinding.LogChannelGone(
                 SettingsData.Log(GuildLogType.Leveling, SettingsData.Deleted)), TextStyle.Markdown)
-            .ShouldBe("The level log's channel no longer exists. *By hand:* choose another channel with "
+            .ShouldBe("The level-up log's channel no longer exists. *By hand:* choose another channel with "
                       + "`/LevelSettings LogSet`, or turn the setting off.");
         SettingsDiagnosticsEmbeds.Line(new SettingFinding.UserCommandChannelGone(
                 new SettingReference.UserCommandChannel(SettingsData.Deleted)), TextStyle.Markdown)

@@ -59,8 +59,7 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
     {
         (await AddAsync("add", SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 2),
                 SlashOption.String("message", "   ")))
-            .Description.ShouldBe("Was not able to update the rewards for the server:\n" +
-                                  "Reward message must be 1–4096 non-whitespace characters.");
+            .Description.ShouldBe("Reward message must be 1–4096 non-whitespace characters.");
 
         (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldBeEmpty();

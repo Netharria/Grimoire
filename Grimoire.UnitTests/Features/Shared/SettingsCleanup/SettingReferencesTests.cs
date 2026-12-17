@@ -40,13 +40,14 @@ internal static class SettingSamples
         ["UserLogConfig.NicknameLogChannel"] = new UserLogConfig { NicknameLogChannel = Channel },
         ["UserLogConfig.AvatarLogChannel"] = new UserLogConfig { AvatarLogChannel = Channel },
         ["LevelingConfig.LogChannel"] = new LevelingConfig { LogChannel = Channel },
+        ["LevelingConfig.RewardLogChannel"] = new LevelingConfig { RewardLogChannel = Channel },
         ["MessageLogOverrides.Channels"] =
             MessageLogOverrides.Empty.With(Channel, MessageLogOverrideOption.NeverLog),
         ["SpamFilterOverrides.Channels"] =
             SpamFilterOverrides.Empty.With(Channel, SpamFilterOverrideOption.NeverFilter),
         ["XpExclusions.Channels"] = XpExclusions.Empty.Add([new XpTarget.Channel(Channel)]).Document,
         ["XpExclusions.Roles"] = XpExclusions.Empty.Add([new XpTarget.Role(Role)]).Document,
-        ["LevelRewards.Roles"] = LevelRewards.Empty.Set(new RewardEntry(Role, 20, null)).Document,
+        ["LevelRewards.Roles"] = LevelRewards.Empty.Set(new RewardEntry(Role, Level.FromDatabase(20), null)).Document,
         ["DiagnosticsIgnoreList.Roles"] =
             DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(Role)]).Document
     };
@@ -131,8 +132,8 @@ public sealed class SettingReferencesTests
                 MessageLogOverrides.Empty.With(Other, MessageLogOverrideOption.AlwaysLog)),
             new UserLogConfig { LeaveLogChannel = Logs },
             (new LevelingConfig { LogChannel = Logs },
-                LevelRewards.Empty.Set(new RewardEntry(new RoleId(5), 30, null)).Document
-                    .Set(new RewardEntry(new RoleId(6), 10, null)).Document,
+                LevelRewards.Empty.Set(new RewardEntry(new RoleId(5), Level.FromDatabase(30), null)).Document
+                    .Set(new RewardEntry(new RoleId(6), Level.FromDatabase(10), null)).Document,
                 XpExclusions.Empty.Add([new XpTarget.Role(new RoleId(7)), new XpTarget.Channel(Other)]).Document),
             SpamFilterOverrides.Empty.With(Other, SpamFilterOverrideOption.AlwaysFilter));
 

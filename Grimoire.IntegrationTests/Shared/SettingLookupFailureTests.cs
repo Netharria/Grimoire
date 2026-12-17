@@ -68,7 +68,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("view")));
+            this._bot.RunSlashCommandAndWaitAsync("level", Guild.Admin));
 
         reply.Description.ShouldBe("Could not load this server's settings. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
@@ -77,8 +77,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
 
     /// <summary>
     ///     With the module states loaded once and since expired, an outage serves the last good value, so the
-    ///     gate passes. The command then fails on the rewards, which were never loaded, which shows the gate let it
-    ///     through.
+    ///     gate passes. The command then fails on the leveling settings, which were never loaded, which shows the gate
+    ///     let it through.
     /// </summary>
     [Fact]
     public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
@@ -86,9 +86,9 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await SettingsCache.ExpireAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("view")));
+            this._bot.RunSlashCommandAndWaitAsync("level", Guild.Admin));
 
-        reply.Description.ShouldBe("Could not load the rewards. Please try again later.");
+        reply.Description.ShouldBe("Could not load leveling settings. Please try again later.");
         ShouldNotHaveCrashed();
     }
 
@@ -103,13 +103,14 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         ShouldNotHaveCrashed();
     }
 
+    /// <summary>A rewards document that doesn't parse is a defect: the generic reply, privately.</summary>
     [Fact]
-    public async Task RewardsView_WhenTheRewardsCannotBeRead_SaysSoPrivately()
+    public async Task RewardsView_WhenTheRewardsCannotBeRead_GivesTheGenericReplyPrivately()
     {
         var reply = await WhileRewardsUnreadableAsync(() =>
             this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("Could not load the rewards. Please try again later.");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Rewards View`.");
         reply.IsEphemeral.ShouldBeTrue();
         ShouldNotHaveCrashed();
     }
@@ -141,8 +142,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await WhileRewardsUnreadableAsync(async () =>
         {
             this._bot.SendMessage(Guild.User1, Guild.General, "hello");
-            return await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().StartsWith(
-                "Settings module operation failed", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+            return await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().Contains(
+                "MessageCreated.xp", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
         });
         await this._bot.SettleAsync();
 

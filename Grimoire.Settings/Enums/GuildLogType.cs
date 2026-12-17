@@ -20,7 +20,8 @@ public enum GuildLogType
     AvatarUpdated,
     NicknameUpdated,
     UsernameUpdated,
-    PublicModeration
+    PublicModeration,
+    LevelRewards
 }
 
 public static class GuildLogTypeExtensions
@@ -31,7 +32,7 @@ public static class GuildLogTypeExtensions
             => guildLogType switch
             {
                 GuildLogType.Moderation => Module.General,
-                GuildLogType.Leveling => Module.Leveling,
+                GuildLogType.Leveling or GuildLogType.LevelRewards => Module.Leveling,
                 GuildLogType.BulkMessageDeleted => Module.MessageLog,
                 GuildLogType.MessageEdited => Module.MessageLog,
                 GuildLogType.MessageDeleted => Module.MessageLog,

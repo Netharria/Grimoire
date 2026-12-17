@@ -40,7 +40,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Current Level System Settings");
         reply.Description.ShouldNotBeNull().ShouldStartWith("**Module Enabled:** True\n**Text Time:** 3 minutes.\n");
-        reply.Description.ShouldEndWith("**Log-Channel:** None\n");
+        reply.Description.ShouldEndWith("**Level-up log:** None\n**Reward log:** None\n");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -92,16 +92,33 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task LogSet_StoresTheChannel_ViewShowsIt_AndOffClearsIt()
     {
         (await LogSetAsync(ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated the level log to {Guild.General.Mention}");
+            .ShouldBe($"Updated the level-up log to {Guild.General.Mention}");
         (await LogChannelAsync()).ShouldBe(Guild.General.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated the level log to {Guild.General.Mention}.");
+                                                     $"{Guild.Admin.MemberMention} updated the level-up log to {Guild.General.Mention}.");
         (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .ShouldEndWith($"**Log-Channel:** {Guild.General.Mention}\n");
+            .ShouldEndWith($"**Level-up log:** {Guild.General.Mention}\n**Reward log:** None\n");
 
-        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level log.");
+        (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level-up log.");
         (await LogChannelAsync()).ShouldBeNull();
+    }
+
+    /// <summary>The reward log is its own setting; the level-up log is left as it was.</summary>
+    [Fact]
+    public async Task RewardLogSet_SetsTheRewardLog_AndLogsIt()
+    {
+        (await LevelSettingsAsync("reward_log_set",
+            [SlashOption.Enum("option", ChannelOption.SelectChannel), SlashOption.Channel("channel", Guild.General)]))
+            .Description.ShouldBe($"Updated the reward log to {Guild.General.Mention}");
+        (await Settings.GetLogChannelSetting(GuildLogType.LevelRewards, GuildId)).ShouldSucceed().ToNullable()?.Value
+            .ShouldBe(Guild.General.Id);
+        (await LogChannelAsync()).ShouldBeNull();
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+                                                     ==
+                                                     $"{Guild.Admin.MemberMention} updated the reward log to {Guild.General.Mention}.");
+        (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
+            .ShouldEndWith($"**Level-up log:** None\n**Reward log:** {Guild.General.Mention}\n");
     }
 
     [Fact]

@@ -165,6 +165,8 @@ today costs two queries (log override and spam override for the thread), and a n
 
 #### SET-4 Gate `GainUserXp` on an in-memory "next eligible" time per member  `perf` `state` · **high**
 
+> **Done (spec 3.14):** as HOT-1: an in-memory claim, with the stored rows as the check after a restart.
+
 - **Where:** `GainUserXp.HandleEventAsync` (`Grimoire/Features/Leveling/Events/GainUserXp.cs:58-62`) and
   `_getUserXpInfoQuery` (`:27`).
 - **Now:** every message from a non-ignored member in a Leveling guild opens a context and runs the compiled

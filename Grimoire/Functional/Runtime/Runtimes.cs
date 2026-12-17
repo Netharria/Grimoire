@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Ban;
@@ -41,7 +42,8 @@ public sealed record GrimoireEnv(
     IDeleteClaimIO DeleteClaims,
     IAttachmentIO Attachments,
     IKnownProfilesIO KnownProfiles,
-    IInviteIO Invites);
+    IInviteIO Invites,
+    IXpCooldownIO XpCooldowns);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -65,7 +67,8 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IDeleteClaimIO>,
     Has<Eff<GrimoireRuntime>, IAttachmentIO>,
     Has<Eff<GrimoireRuntime>, IKnownProfilesIO>,
-    Has<Eff<GrimoireRuntime>, IInviteIO>
+    Has<Eff<GrimoireRuntime>, IInviteIO>,
+    Has<Eff<GrimoireRuntime>, IXpCooldownIO>
 {
     static K<Eff<GrimoireRuntime>, IAlertIO> Has<Eff<GrimoireRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
 
@@ -117,6 +120,9 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
 
     static K<Eff<GrimoireRuntime>, ITimeIO> Has<Eff<GrimoireRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
 
+    static K<Eff<GrimoireRuntime>, IXpCooldownIO> Has<Eff<GrimoireRuntime>, IXpCooldownIO>.Ask =>
+        Get(rt => rt.Env.XpCooldowns);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -144,6 +150,7 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IAttachmentIO>,
     Has<Eff<CommandRuntime>, IKnownProfilesIO>,
     Has<Eff<CommandRuntime>, IInviteIO>,
+    Has<Eff<CommandRuntime>, IXpCooldownIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, IAlertIO> Has<Eff<CommandRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
@@ -194,6 +201,9 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
         Get(rt => rt.Env.ThreadLocks);
 
     static K<Eff<CommandRuntime>, ITimeIO> Has<Eff<CommandRuntime>, ITimeIO>.Ask => Get(rt => rt.Env.Time);
+
+    static K<Eff<CommandRuntime>, IXpCooldownIO> Has<Eff<CommandRuntime>, IXpCooldownIO>.Ask =>
+        Get(rt => rt.Env.XpCooldowns);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);
 }

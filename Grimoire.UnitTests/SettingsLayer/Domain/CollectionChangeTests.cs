@@ -34,40 +34,40 @@ public sealed class CollectionChangeTests
     [Fact]
     public void ARewardForANewRole_IsAdded()
     {
-        var (rewards, change) = LevelRewards.Empty.Set(new RewardEntry(_role, 5, null));
+        var (rewards, change) = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), null));
 
         change.ShouldBeOfType<RewardChange.Added>();
-        rewards.Entries.ShouldBe([new RewardEntry(_role, 5, null)]);
+        rewards.Entries.ShouldBe([new RewardEntry(_role, Level.FromDatabase(5), null)]);
     }
 
     [Fact]
     public void ARewardAtAnotherLevel_IsMoved_AndSaysFromWhere()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, 3, null)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(3), null)).Document;
 
-        var (rewards, change) = start.Set(new RewardEntry(_role, 5, _message));
+        var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
-        change.ShouldBe(new RewardChange.Moved(3));
-        rewards.Entries.ShouldBe([new RewardEntry(_role, 5, _message)]);
+        change.ShouldBe(new RewardChange.Moved(Level.FromDatabase(3)));
+        rewards.Entries.ShouldBe([new RewardEntry(_role, Level.FromDatabase(5), _message)]);
     }
 
     [Fact]
     public void ARewardWithANewMessage_AtTheSameLevel_IsAMessageChange()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, 5, null)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), null)).Document;
 
-        var (rewards, change) = start.Set(new RewardEntry(_role, 5, _message));
+        var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
         change.ShouldBeOfType<RewardChange.MessageChanged>();
-        rewards.Roles.Find(_role).ShouldBe(Some(new Reward(5, _message)));
+        rewards.Roles.Find(_role).ShouldBe(Some(new Reward(Level.FromDatabase(5), _message)));
     }
 
     [Fact]
     public void TheRewardAlreadySet_IsUnchanged()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, 5, _message)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), _message)).Document;
 
-        var (rewards, change) = start.Set(new RewardEntry(_role, 5, _message));
+        var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
         change.ShouldBeOfType<RewardChange.Unchanged>();
         rewards.ShouldBe(start);
@@ -76,7 +76,7 @@ public sealed class CollectionChangeTests
     [Fact]
     public void RemovingRewards_ReturnsOnlyTheRolesThatHadOne()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, 5, null)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), null)).Document;
 
         var (rewards, removed) = start.Remove([_role, new RoleId(2)]);
 

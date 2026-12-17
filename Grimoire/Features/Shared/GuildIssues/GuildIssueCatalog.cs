@@ -95,6 +95,7 @@ public static class GuildIssueCatalog
 
     private static string RefusalLine(RoleId role, RewardRefusal reason) => reason switch
     {
+        RewardRefusal.Everyone => "@everyone can't be given as a reward.",
         RewardRefusal.NoManageRoles => $"{RoleExtensions.Mention(role)}: I don't have **Manage Roles**.",
         RewardRefusal.Managed =>
             $"{RoleExtensions.Mention(role)} is managed by an integration, so nobody can give it.",
@@ -104,24 +105,13 @@ public static class GuildIssueCatalog
 
     private static string RefusalFix(RoleId role, RewardRefusal reason) => reason switch
     {
+        RewardRefusal.Everyone => "Remove it with `/Rewards Remove`.",
         RewardRefusal.NoManageRoles => "Give my role **Manage Roles**.",
         RewardRefusal.Managed => $"Remove {RoleExtensions.Mention(role)} with `/Rewards Remove`.",
         RewardRefusal.AtOrAboveBot =>
             $"Drag my role above {RoleExtensions.Mention(role)} in Server Settings > Roles.",
         _ => "Run `/Diagnostics Check` to see whether it's still a problem."
     };
-
-    /// <remarks>
-    ///     The code names the roles, so each removal is shown, even a second one on the same day.
-    /// </remarks>
-    public static GuildIssue RewardsForDeletedRolesRemoved(GuildId guildId, IReadOnlyCollection<RewardEntry> rewards)
-        => new(guildId,
-            $"leveling.reward-roles-deleted:{string.Join(',', rewards.Select(reward => reward.RoleId).Order())}",
-            "These level rewards were removed because their roles were deleted:\n"
-            + string.Join('\n', rewards.OrderBy(reward => reward.RewardLevel)
-                .Select(reward => $"**Level {reward.RewardLevel}:** role `{reward.RoleId}`")),
-            "Nothing else needs fixing. To keep rewarding these levels, create new roles and add them with `/Rewards Add`.",
-            new IssueCheck.SetAgain([]), IssueFix.ByHand);
 
     /// <summary>
     ///     A deleted channel, thread or role took settings with it that must be set again. The code names what was

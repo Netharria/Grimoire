@@ -46,7 +46,7 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
 }
 
 /// <summary>A role's reward: the level it's given at, and the message sent with it.</summary>
-public sealed record Reward(int Level, RewardMessage? Message = null);
+public sealed record Reward(Level Level, RewardMessage? Message = null);
 
 /// <summary>
 ///     What <see cref="LevelRewards.Set" /> did, decided against the version it replaced.
@@ -58,7 +58,7 @@ public abstract record RewardChange
     public sealed record Added : RewardChange;
 
     /// <summary>The level changed. The message may have changed too.</summary>
-    public sealed record Moved(int FromLevel) : RewardChange;
+    public sealed record Moved(Level FromLevel) : RewardChange;
 
     /// <summary>The same level, a different message.</summary>
     public sealed record MessageChanged : RewardChange;

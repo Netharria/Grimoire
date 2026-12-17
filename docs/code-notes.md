@@ -151,6 +151,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `ReclaimedXp.ModeratorId` is optional because older rows may not have recorded one.
 - `MigratedXp` is XP carried over from Anubis, the previous bot. It has no factory because no new migrated entries will
   be created.
+- The time column is `At` (`TimeOut` until spec 3.14): it is when the entry was made, and the cooldown is worked out
+  from it. DomainReview #23 is settled by spec 3.14's OQ-1.
+- Ported code writes and reads entries as `XpEntry` (`Grimoire.Domain/XpEntry.cs`); `EarnedCompacted` is compaction's
+  sum of older earned rows, kept apart from `MigratedXp` (owner, 2026-11-19).
 
 #### `ReactionEmoji.Standard` (`Grimoire.Domain/Reaction.cs`)
 
@@ -311,10 +315,16 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `LevelingSettingEntry` (`Grimoire.Settings/Domain/LevelingSettingEntry.cs`)
 
-- `GetLevelFromXp` uses a binary search because the thresholds never go down. Counting up one level at a time would take
+- The curve itself is `LevelCurve` (spec 3.14); `Curve` builds it from the stored settings.
+
+#### `LevelCurve` (`Grimoire.Settings/Domain/LevelCurve.cs`)
+
+- `LevelAt` uses a binary search because the thresholds never go down. Counting up one level at a time would take
   billions of steps for a huge award and freeze the bot; an estimate to skip ahead could land past the answer for small
   Base and Modifier.
 - The search widens the range until it holds the first step whose threshold is above the XP, then halves it.
+- Thresholds round half to even, as the old code did, so the flattest curve (Base 1, Modifier 1) has levels 2 to 52
+  sharing a threshold of 1; `Reached` reports the highest of them.
 
 #### `RewardEntry` (`Grimoire.Settings/Domain/RewardEntry.cs`)
 
@@ -1554,35 +1564,67 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ### Leveling
 
-#### `GainUserXp` (`Grimoire/Features/Leveling/Events/GainUserXp.cs`)
+#### `EarnXp` (`Grimoire/Features/Leveling/Gain/EarnXp.cs`)
 
-- Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `xp` bridge step (spec 3.9) until
-  3.14 ports it. Its own checks repeat the pipeline's gate until then.
+- The `xp` step of the `MessageCreated` pipeline (spec 3.14). The pipeline's gate has already checked the module, the
+  author and the message kind; `EarnXp.Excludes` checks the XP exclusions, with a thread judged by its parent too.
+- If the exclusions can't be read, no XP is awarded: XP given to an excluded member can't be taken back cleanly.
+- The in-memory claim comes before the write, so a burst of messages costs one statement; `XpSql.Earn` repeats the
+  cooldown against the stored rows, which covers a restart, when the memory is empty.
+- The level is worked out from the total the insert returns, not a second read, so two gains at once can't both
+  announce the same level.
 
-- If the ignore list can't be read, no XP is awarded: XP given to an ignored member can't be taken back cleanly.
-- When the leveling settings can't be read, an alert is sent: without settings XP silently stops for the guild.
-- If the rewards can't be read, no rewards are applied; the next XP gain tries again.
-- Rewards whose role was deleted are removed here because nothing else removes them, including roles deleted while the
-  bot was offline, and a deleted role can't be picked in `/Rewards Remove`. They are reported as a guild issue so the
-  moderators see it with the server's other setup problems.
-- The removal is one settings write for all of them (spec 2.5). Only the roles this write removed are reported, so a
-  member levelling up at the same moment can't report a role twice.
+#### `Cooldown`, `LiveXpCooldownIO` (`Grimoire/Features/Leveling/Gain/XpCooldowns.cs`)
+
+- One `Atom` for every guild, claimed with `Swap`: of two messages from one member handled at once, one claims. Each entry
+  holds when that member's cooldown ends; a claim drops the ended ones, at most once per `PruneEvery`, so the map holds
+  little more than the members still cooling (Q18, HOT-1).
+- Not a cache (SET-4): an entry is a fact, "this member earned at this time", and losing it only means the database's
+  check decides.
+
+#### `XpSql` (`Grimoire/Features/Leveling/XpSql.cs`)
+
+- `Earn` puts the cooldown in the insert (`INSERT … SELECT … WHERE NOT EXISTS` an earned row after the cutoff) and
+  returns the total before it, with whether it wrote. Two processes or a restart can't earn twice in one cooldown,
+  and nothing catches a constraint exception (section 1.3).
+- `Fold` deletes a member's old `Earned` and `EarnedCompacted` rows and inserts their sum at the newest deleted row's
+  time. Reusing that time keeps the row inside the folded range, so the next fold takes it in; previous compactions
+  fold into the latest one. Awards, reclaims and migrated XP are never folded: they carry who and why.
+
+#### `CompactXp`, `XpCompaction` (`Grimoire/Features/Leveling/Compaction/`)
+
+- P-16: three members held over 50,000 rows each (spec 2.1). Thirty days of earned rows stay as they are, for the
+  activity they show.
+- Each batch reads the totals, folds, and reads them again in one `RepeatableRead` transaction (owner, 2026-12-16): at
+  `ReadCommitted` an earn committed between the reads would show as a mismatch. A mismatch rolls the batch back and
+  is Urgent, since it means the fold's SQL is wrong.
+- The last run's time is in memory and set only on success, like `LogRetention`'s trim: a restart compacts again, which
+  finds little to do.
+
+#### `GrantRewards`, `RewardPlan` (`Grimoire/Features/Leveling/GrantRewards.cs`)
+
+- Every gain grants each reward due and not held, not only at a level-up, so a role removed by hand comes back on the
+  next gain (LVL-5).
+- Nothing due makes no Discord call. With something due, the layout is read once for the bot and the roles.
 - Rewards are granted one role at a time. Replacing the whole role list fails if the member has a managed role, such as
   Server Booster, undoes changes the cache hasn't seen yet, and lets one role the bot can't grant block the rest.
+- A refused grant is a guild issue and the other rewards still go (KI-75). Rewards for a deleted role are removed by
+  the delete event and the weekly scan (spec 3.8c, 3.8d); this step only skips them.
 - In a reward message `\n` stands for a newline, because slash options can't hold one. Nothing else is unescaped: a
   backslash is often meant, as in `\o/`, or escapes Markdown.
-- No cancellation token reaches the reward DM, so a cancellation there can only be a timed-out request; every failure
-  is logged.
 - A failed reward DM is logged at Information, not Warning: closed DMs are common and expected.
+- Level-ups and rewards post to separate logs (owner, 2026-12-16): level-ups are frequent in a large server, and a
+  server may turn them off and keep the rewards.
 
-#### `RewardCommandGroup` (`Grimoire/Features/Leveling/Rewards/RewardCommandGroup.*.cs`)
+#### `/Rewards` (`Grimoire/Features/Leveling/Rewards/`)
 
 - `/Rewards Remove` decides "not found" against the version the settings write replaced (spec 2.5), so there's no
   separate check first.
-- `/Rewards Add` refuses a role at or above the bot's top role: Discord needs the bot's top role strictly above the
-  role it grants.
-- `DescribeAdd` implements spec 2.5, UX change 1. Rewards are only ever granted, so members who already have a moved
-  reward keep it, and the reply says so.
+- `/Rewards Add` refuses `@everyone`, a managed role, a role at or above the bot's top role, and any role while the
+  bot lacks Manage Roles (KI-74, 75, 76): Discord needs the bot's top role strictly above the role it grants.
+- `AddReward.Describe` implements spec 2.5, UX change 1. Rewards are only ever granted, so members who already have a
+  moved reward keep it, and the reply says so.
+- `/Rewards View` shows each role as a mention: a deleted role still shows its id.
 
 #### `LevelSettingsCommandGroup` (`Grimoire/Features/Leveling/Settings/LevelSettingsCommandGroup.GetLevelSettings.cs`)
 
@@ -1747,7 +1789,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - The bot doesn't delete its old log posts (owner, 2026-12-16, spec 3.13): users didn't notice them going, so the
   tracking table `OldLogMessages` was dropped (migration `DropOldLogMessages`).
-- The history trim runs on the first tick and then once a day rather than every minute because it scans every member's
+- The history trim runs on the first tick and then once a day (`IntervalSchedule.IsDue`) rather than every minute because it scans every member's
   avatars, nicknames and usernames, and little changes between ticks (L-10). The last trim's time is in memory, so a
   restart trims again; it's set only when the trim succeeded.
 - The purge runs before the trim, each its own item: a failed purge doesn't stop the trim, but a database outage fails
@@ -1928,7 +1970,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `LockPermissions.NameOf` (`PermissionNamed`); a name that doesn't parse is `IssueCheck.None`, by hand.
 - `LogChannelCannotPost` lists everything the log needs, not what was missing: Discord's 403 doesn't say which bit,
   and the publisher doesn't have the channel's type, so it words it for a text channel. Check names the exact bit.
-- `RewardRolesNotGrantable` takes each role's `RewardRefusal`, worked out in `GainUserXp` from the bot and the role at
+- `RewardRolesNotGrantable` takes each role's `RewardRefusal`, worked out in `GrantRewards` from the bot and the role at
   the moment of the refusal; `Unknown` means none of the reasons holds by then. The fix lines are distinct, so
   "Give my role **Manage Roles**." is said once for any number of roles.
 - `CannotEnforceThreadLock`'s `CanLock` names a thread, which the layout doesn't hold, so its recheck is `Unknown` and
@@ -1940,7 +1982,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   as the bot (a settings version needs a who, spec 2.5).
 - **A module that's off isn't cleaned** (owner, 2026-12-13, OQ-1): spec 3.1's rule that an event never reads a disabled
   module's documents holds. Once the module is on again, `/Diagnostics Check` shows what's left (Part C), and 3.8d's
-  scan removes it. `GainUserXp`'s lazy removal of rewards for deleted roles stays until 3.14 for the same case (OQ-4).
+  scan removes it.
 - Each document is read first (a cache hit as a rule) and written only when it names the deleted id, so a channel no
   setting names costs no database round trip; `Settings<RT>.Update` always reads the latest version from the database.
   The cache is write-through, so the read can't miss a setting the bot saved.
@@ -2809,6 +2851,17 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   to
   end. A proxy always having its system and member is LOG-3, Q37.
 
+#### Leveling (`Grimoire.UnitTests/Features/Leveling/**`)
+
+- Spec 3.14, section 8: `EarnXpTests`, `CooldownTests`, `RewardPlanTests`, `GrantRewardsTests`, `CompactXpTests`
+  (with `CompactionCheckTests`) and `AddRewardRequestTests` (with `RemoveAndViewRewardsTests`) run against `TestEnv`.
+  `LevelingFixture` holds the guild, the roles and the bot they share.
+- `TestEnv` uses the live `LiveXpCooldownIO`: it is a pure `Atom` with nothing to fake.
+- The tag tests (`ThePost_NamesTheMember_AndTheSpan_CountsOnlyTheGrants`, `ACommittedBatch_TagsTheCheckMatched` and
+  the rest) run the effect inside a probe span: a tag outside a span goes nowhere.
+- `CompactionCheckTests.AZeroTotalOnOneSideOnly_Mismatches`: a member present on one side only is a mismatch even when
+  their total is 0, since a fold must never add or drop a member.
+
 #### Locks and mutes, details (`Grimoire.UnitTests/Features/Moderation/...`)
 
 - `LockDetailTests.AnOldEntry_IsPrunedByTheNextExpect` keeps the bot-deletions map from growing with failed deletes.
@@ -2926,9 +2979,9 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 - `ChannelOverrideRulesTests`, `DiagnosticsIgnoresRulesTests`, `LevelingSettingsRulesTests`, `LogChannelRulesTests`,
   `ModuleStateRulesTests`, `SpamFilterOverrideRulesTests` and `XpIgnoresRulesTests` moved from the integration project
   in spec 3.1 (plan rule 3): they pin rules, not storage.
-- `LevelingSettingsRulesTests.GetLevelFromXp_IsExact_ForSmallBaseAndModifier`: X-9. A shortcut used to start past the
+- `LevelingSettingsRulesTests.LevelAt_IsExact_ForSmallBaseAndModifier`: X-9. A shortcut used to start past the
   answer for small Base and Modifier, by 24 levels at Base 1 and Modifier 1.
-- `LevelingSettingsRulesTests.GetLevelFromXp_ForAnAbsurdAmount_ReturnsAtOnce`: a huge award once froze the old Python
+- `LevelingSettingsRulesTests.LevelAt_ForAnAbsurdAmount_ReturnsAtOnce`: a huge award once froze the old Python
   bot
   on every level check.
 - `SettingsModuleBridgeTests`: spec 3.1 section 2.5; `SettingsModule` is the bridge for unported callers.
@@ -3310,6 +3363,12 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   its end, only a Removed row has a moderator, a Removed row needs its moderator, and `Lifted` is not a state.
 - A lock's transitions moved to `LockSqlTests` with spec 3.5, which runs the statements production runs.
 
+#### `XpSqlTests` (`Grimoire.IntegrationTests/Database/Dapper/XpSqlTests.cs`)
+
+- Covers spec 3.14, section 6. `AnEarnDuringTheBatch_DoesNotChangeItsTotals` commits an earn from a second connection
+  between the batch's reads: at `RepeatableRead` the batch's two totals still agree. `AFailedBatch_RollsBackTheFold`
+  is the mismatch path's rollback, with the failure forced.
+
 #### `SettingsModuleFactory`, `SettingsSqlTests` (`Grimoire.IntegrationTests/Database/SettingsLayer/`)
 
 - `SettingsModule` keeps only its remaining mute methods on EF; its documents go through the live capability.
@@ -3353,6 +3412,8 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 #### `SettingsCopyTests` (`Grimoire.IntegrationTests/Database/Migrations/SettingsCopyTests.cs`)
 
 - Covers spec 2.2, sections 2.5 and 8, and spec 2.5, section 6.3, for the collections.
+- `TheRewardLog_StartsAsTheLevelLog_InANewVersion` covers spec 3.14's `LevelRewardLog` migration; the copy's own
+  version 1 is read by number, since that migration adds a version 2.
 - The large channel id above 2^53 is there because a JavaScript reader would round it; it must be copied exactly (OQ-3).
   A reward at level 0 becoming level 1 is also OQ-3.
 - Every legacy mute becoming Active is OQ-2; the outbox's retry columns starting empty is spec 3.4. The overdue mute is
@@ -3556,7 +3617,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
       `MutesViewInB_ShowsBsOwnSetting` MOD-89; `ALockInA_LeavesBAlone` MOD-176.
     - `PaginationTests`: `IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd` LVL-130; `Buttons_WorkForTheInvokerOnly`
       SPAM-64, MOD-143; `SpamFilterView_With150Overrides_IsPaged` SPAM-64; `MutesView_EphemeralList_PagesForTheInvoker`
-      MOD-143; `RewardsView_SecondPage_ShowsTheNextRewardWhole` LVL-113;
+      MOD-143;
       `CommandsHistory_ThirtyLongVersions_ShowsEveryPage`
       CC-43 (KI-113).
     - `PersistenceTests`: `ChangingTheXpAmount_AppliesToTheNextMessage` XC-92; `AddingAReward_ShowsInTheNextLevelCheck`
@@ -4075,9 +4136,11 @@ decisions X-1 to X-12 and P-2 come from the branch review (`docs/review/review-d
   `ARewardMessageWithBackslashes_IsSentAsWritten_ExceptForLineBreaks` LVL-30 (X-4);
   `ARewardForAHigherLevel_IsNotGrantedYet` LVL-31; `ARewardRoleTheBotCannotGrant_IsReported` and
   `ARewardRoleTheBotCannotGrant_IsNotLoggedAsEarned` LVL-37;
-  `ARewardForADeletedRole_IsRemoved_TheModeratorsAreTold_AndTheOthersAreGranted` LVL-41 (X-2);
-  `ARewardForADeletedRole_IsOnlyRemovedOnce` LVL-42 (X-2); `AMemberWithAManagedRole_StillEarnsTheReward` LVL-40 (X-1);
-  `ARewardTheBotCannotGrant_DoesNotBlockTheOthers` LVL-39 (X-1); `ASecondRemovalOnTheSameDay_IsStillShown` LVL-42 (X-2).
+  `AMemberWithAManagedRole_StillEarnsTheReward` LVL-40 (X-1); `ARewardTheBotCannotGrant_DoesNotBlockTheOthers`
+  LVL-39 (X-1); `AfterARestart_TheStoredCooldownStillHolds` (spec 3.14, Q18); `WithTheLevelUpLogOff_RewardsAreStillPosted`
+  and `TheTwoLogs_PostToTheirOwnChannels` (the split logs, spec 3.14).
+- LVL-41 and LVL-42, the lazy removal of rewards for deleted roles, went with spec 3.14: the delete event and the
+  weekly scan remove them (spec 3.8c, 3.8d).
 - X-4: only `\n` becomes a line break in a reward message. `Regex.Unescape`, used before, threw on `\o/` and lost the
   DM, and it stripped Markdown escapes.
 - X-1: rewards are granted role by role. Granting the whole role list would include a managed role such as Server
@@ -4163,7 +4226,8 @@ decisions X-1 to X-12 and P-2 come from the branch review (`docs/review/review-d
   `Set_StoresTheValue_AndLogsIt` LVL-83 (TextTime, 10), LVL-84; `Set_OutOfRange_IsRejected_AndNothingChanges` LVL-85,
   LVL-86; `LogSet_StoresTheChannel_ViewShowsIt_AndOffClearsIt` LVL-81, LVL-91; `LogSet_WhereTheBotCannotSend_IsRefused`
   LVL-95; `LevelSettings_NeedManageGuild` LVL-98 (View only);
-  `LevelSettings_WithLevelingDisabled_ViewShowsIt_AndChangesAreRefused` LVL-99, XC-72.
+  `LevelSettings_WithLevelingDisabled_ViewShowsIt_AndChangesAreRefused` LVL-99, XC-72; `RewardLogSet_SetsTheRewardLog_AndLogsIt`
+  (the split logs, spec 3.14).
 
 #### `RewardCommandGapTests` (`Grimoire.IntegrationTests/Leveling/RewardCommandGapTests.cs`)
 
@@ -4184,8 +4248,8 @@ decisions X-1 to X-12 and P-2 come from the branch review (`docs/review/review-d
   `Remove_ByAMemberWithoutManageGuild_IsRefused` LVL-116; `Rewards_NeedTheModule` and `Remove_NeedsTheModule` LVL-117;
   `Level_DuringADiscordOutage_FailsInsteadOfShowingTheRewardAsMissing` LVL-58 (I-9);
   `View_ListsADeletedRoleByItsId` LVL-112 (X-10); `View_WithNoRewards_SaysSo` LVL-111 (X-10);
-  `View_WithLongRewardMessages_IsPaged_WithEachMessageWhole` LVL-113 (X-10); `Remove_OfARoleThatIsNotAReward_IsRefused`
-  LVL-115 (X-7).
+  `View_WithLongRewardMessages_IsPaged_WithEachMessageWhole` LVL-113 (X-10; a later page is a follow-up since spec 3.14); `Remove_OfARoleThatIsNotAReward_IsRefused`
+  LVL-115 (X-7); `Add_AsText_KeepsTheWholeMessage` (KI-117).
 - Review X-6: reward changes go to the mod log, not the leveling log, and say who made them.
 - X-11: Discord needs the bot's top role strictly above a role to grant it, so a role level with the bot's is refused.
   A managed role can't be granted by anyone, so it can't be a reward.
@@ -4204,20 +4268,25 @@ decisions X-1 to X-12 and P-2 come from the branch review (`docs/review/review-d
   `ARewardRoleRemovedByHand_IsGrantedAgain_OnTheNextGain`
   LVL-36; `ARewardWhileTheBotLacksManageRoles_IsReported` LVL-38;
   `ARewardReachedThroughAward_IsGrantedOnTheNextEarnedMessage` LVL-44; `AnEveryoneReward_DoesNotStopTheOtherRewards`
-  LVL-43 (skipped, KI-75); `AddingEveryoneAsAReward_IsRefused` LVL-106 (skipped, KI-75);
-  `AddingARewardWhileTheBotLacksManageRoles_Warns` LVL-107 (skipped, KI-76).
-- LVL-43: Discord's refusal to grant `@everyone` isn't Unauthorized, so it escapes the grant loop, which only catches
-  `UnauthorizedException`. The fake answers 400 code 50028; Discord's exact answer isn't documented.
+  LVL-43 (KI-75); `AddingEveryoneAsAReward_IsRefused` LVL-106 (KI-75);
+  `AddingARewardWhileTheBotLacksManageRoles_IsRefused` LVL-107 (KI-76).
+- LVL-43: the fake answers 400 code 50028 to an `@everyone` grant; Discord's exact answer isn't documented. Since spec
+  3.14 a refused grant is a value, so the other rewards still go.
 - In `ARewardRoleRemovedByHand_IsGrantedAgain_OnTheNextGain`, the amount is set to 1 so 15 to 16 XP stays on level 2:
-  the grant then comes from the retry of missing rewards, not from a level-up.
+  the grant then comes from the retry of missing rewards, not from a level-up. A manual clock moves past the cooldown,
+  which is held in memory and in the stored rows.
+
+#### `XpCompactionTests` (`Grimoire.IntegrationTests/Leveling/XpCompactionTests.cs`)
+
+- Spec 3.14, section 8: one tick of `XpCompaction` folds a member's old earned rows and leaves every member's total
+  and `/Level` as they were.
 
 #### `XpGainGapTests` (`Grimoire.IntegrationTests/Leveling/XpGainGapTests.cs`)
 
-- Backlog A-46: the `GainUserXp` cases of `06-leveling.md` section A that `GainXpTests` doesn't cover, including
-  ignored channels with threads or categories (KI-73). An ended timeout is simulated because the shortest timeout is a
-  minute.
-- Cases: `AMessage_AfterTheTimeoutHasPassed_EarnsAgain` LVL-03; `AOneMinuteTimeout_LetsTheMemberEarnAgainAfterAMinute`
-  LVL-04; `AReply_EarnsXp` LVL-06; `ASystemMessageOrASlashCommand_EarnsNothing` LVL-07;
+- Backlog A-46: the XP gain cases of `06-leveling.md` section A that `GainXpTests` doesn't cover, including
+  ignored channels with threads or categories (KI-73). LVL-03 and LVL-04, an ended cooldown, are `CooldownTests` and
+  `XpSqlTests` since spec 3.14.
+- Cases: `AReply_EarnsXp` LVL-06; `ASystemMessageOrASlashCommand_EarnsNothing` LVL-07;
   `AWebhookCopyOfAMessage_EarnsNothing_TheOriginalEarnsOnce` LVL-20 without PluralKit (A-50 covers the PluralKit
   lookup itself); `JumpingSeveralLevels_PostsOneLevelUp_ForTheNewLevel` LVL-16;
   `WithTheLevelingLogOff_ALevelUpIsPostedNowhere_ButTheXpIsSaved` LVL-17; `TwoMembers_EachEarnTheirOwnXp` LVL-18;

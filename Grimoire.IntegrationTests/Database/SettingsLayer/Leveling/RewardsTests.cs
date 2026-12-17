@@ -26,7 +26,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     private Task<Fin<Write<RewardChange>>> AddReward(RoleId roleId, int level, GuildId? guildId = null)
-        => this._sut.SetRewardAsync(guildId ?? _guildId, _modId, new RewardEntry(roleId, level, null),
+        => this._sut.SetRewardAsync(guildId ?? _guildId, _modId, new RewardEntry(roleId, Level.FromDatabase(level), null),
             TestContext.Current.CancellationToken);
 
     private Task<Fin<Write<Set<RoleId>>>> RemoveReward(RoleId roleId)
@@ -44,7 +44,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     [Fact]
     public async Task SingleReward_ReturnedCorrectly()
     {
-        (await this._sut.SetRewardAsync(_guildId, _modId, new RewardEntry(_roleId, 5, RewardMessage.FromDatabase("GG")),
+        (await this._sut.SetRewardAsync(_guildId, _modId, new RewardEntry(_roleId, Level.FromDatabase(5), RewardMessage.FromDatabase("GG")),
             TestContext.Current.CancellationToken)).ShouldBeSaved().ShouldBeOfType<RewardChange.Added>();
 
         var result = await this._sut.GetLevelingRewardsAsync(_guildId, TestContext.Current.CancellationToken)
@@ -53,7 +53,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
         result.ShouldHaveSingleItem();
         var entry = result.Single();
         entry.RoleId.ShouldBe(_roleId);
-        entry.RewardLevel.ShouldBe(5);
+        entry.RewardLevel.Value.ShouldBe(5);
         entry.RewardMessage?.Value.ShouldBe("GG");
     }
 
@@ -80,14 +80,14 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     public async Task AChangedLevel_IsMoved_AndReadBack()
     {
         await AddReward(_roleId, 5);
-        (await AddReward(_roleId, 10)).ShouldBeSaved().ShouldBe(new RewardChange.Moved(5));
+        (await AddReward(_roleId, 10)).ShouldBeSaved().ShouldBe(new RewardChange.Moved(Level.FromDatabase(5)));
 
         var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
         var result = await freshSut.GetLevelingRewardsAsync(_guildId, TestContext.Current.CancellationToken)
             .ShouldSucceed();
 
         result.ShouldHaveSingleItem();
-        result.Single().RewardLevel.ShouldBe(10);
+        result.Single().RewardLevel.Value.ShouldBe(10);
     }
 
     [Fact]

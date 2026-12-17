@@ -132,13 +132,13 @@ public static class ShowUserInfo<RT>
     private static Option<LevelSection> LevelOf(UserInfoRequest request, Option<MemberSnapshot> member,
         LevelingConfig leveling, long xp, Fin<LevelRewards> rewards, Fin<XpExclusions> exclusions)
     {
-        var level = leveling.Resolve().GetLevelFromXp(xp);
+        var level = leveling.Resolve().Curve.LevelAt(XpTotal.FromSum(xp));
         var roles = member.Map(found => found.Roles).IfNone([]).ToHashSet();
         var canGainXp = exclusions.Match(
             found => Some(!found.ExcludesMember(request.Target.Id, roles)),
             _ => Option<bool>.None);
         return rewards.Match(
-            found => Some(new LevelSection(level, canGainXp,
+            found => Some(new LevelSection(level.Value, canGainXp,
                 toSeq(found.Entries.Where(reward => reward.RewardLevel <= level).Select(reward => reward.RoleId)))),
             _ => Option<LevelSection>.None);
     }
