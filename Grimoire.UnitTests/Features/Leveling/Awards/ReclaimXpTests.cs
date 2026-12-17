@@ -109,4 +109,16 @@ public sealed class ReclaimXpTests
             .ShouldFail().ShouldBeOfType<NotFound>().Message.ShouldBe($"<@{Earner}> has no xp to take.");
         this._env.Telemetry.Counts.ShouldNotContain(count => count.Counter == Counter.XpAdjusted);
     }
+
+    [Fact]
+    public async Task AReclaim_IsCountedWithoutALevelUp()
+    {
+        Takes(10);
+
+        await this._env.Run(ReclaimXp<GrimoireRuntime>.Run(Request(Choice(XpOption.All)).ShouldSucceed()))
+            .ShouldSucceed();
+
+        this._env.Telemetry.Counts.Single(count => count.Counter == Counter.XpAdjusted)
+            .Tags.Find(TelemetryNames.XpLevelUp).ShouldBe(Some<object>(false));
+    }
 }

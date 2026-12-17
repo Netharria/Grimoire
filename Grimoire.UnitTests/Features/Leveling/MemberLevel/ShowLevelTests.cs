@@ -67,7 +67,16 @@ public sealed class ShowLevelTests
         Field(embed, "Level").ShouldBe("5");
         Field(embed, "Next Reward").ShouldBe($"<@&{Bronze}>\n at level 9");
         embed.Footer!.Text.ShouldBe(GuildName);
-        embed.Footer.IconUrl?.ToUri().ShouldBe(new Uri("https://cdn.test/icon.png"));
+    }
+
+    [Fact]
+    public void TheFooter_IsTheServersNameAndIcon()
+    {
+        var embed = ShowLevel.Embed(TheEarner.User, Some(TheEarner), new GuildSnapshot(Guild, GuildName, Owner),
+            Layout(), XpTotal.FromSum(0), LevelingConfig.Empty.Resolve().Curve, Some(LevelRewards.Empty));
+
+        embed.Footer!.Text.ShouldBe(GuildName);
+        embed.Footer.IconUrl!.Value.ToUri().ShouldBe(new Uri("https://cdn.test/icon.png"));
     }
 
     [Fact]
@@ -99,5 +108,43 @@ public sealed class ShowLevelTests
         (await this._env.Run(ShowLevel<GrimoireRuntime>.Run(
                 LevelRequest.Validate(Slash("Level"), TheEarner.User).ShouldSucceed())))
             .ShouldFail().ShouldBeOfType<Unavailable>();
+    }
+
+    [Fact]
+    public void EveryRewardAbove_WithItsRoleGone_IsNone()
+        => Next(RewardsOf(Reward(Bronze, 4), Reward(Silver, 6)), 3,
+                Roles.Filter(role => role.Id != Bronze && role.Id != Silver))
+            .ShouldBe(None);
+
+    [Fact]
+    public void OutsideAServer_IsRefused()
+        => LevelRequest.Validate(Slash("Level") with { Guild = None }, TheEarner.User)
+            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("This command only works in a server.");
+
+    [Fact]
+    public async Task AMemberWithAColour_IsShownInIt_UnderTheirDisplayName()
+    {
+        var gold = new DiscordColor(0xF1C40F);
+        this._env.Discord.Has(TheEarner with { Colour = gold, Nickname = Some("Goldie") });
+
+        var embed = await EmbedAsync(20);
+
+        embed.Color.ShouldBe(gold);
+        embed.Title.ShouldBe("Level and EXP for Goldie");
+        embed.Thumbnail!.Url!.Value.ToUri().ShouldBe(new Uri(TheEarner.AvatarUrl));
+    }
+
+    [Fact]
+    public async Task AMemberWithTheDefaultColour_IsShownInBlurple()
+        => (await EmbedAsync(20)).Color.ShouldBe(DiscordColor.Blurple);
+
+    [Fact]
+    public async Task TheFields_AreInline_WithTheProgressIntoTheLevel()
+    {
+        var embed = await EmbedAsync(20);
+
+        embed.Fields!.Select(field => (field.Name, field.Inline))
+            .ShouldBe([("XP", true), ("Level", true), ("Progress", true), ("Next Reward", true)]);
+        Field(embed, "Progress").ShouldBe("5/8");
     }
 }

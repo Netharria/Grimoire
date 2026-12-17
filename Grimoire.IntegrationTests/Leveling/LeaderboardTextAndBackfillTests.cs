@@ -140,6 +140,22 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
             .ShouldBe(asked);
     }
 
+    /// <summary>
+    ///     The slash registrations are what they were before the text forms: option names, types (4 integer, 6 user),
+    ///     whether each is required, and the choices.
+    /// </summary>
+    [Theory]
+    [InlineData("leaderboard", "option:4:False:Top=0,Me=1,User=2|user:6:False:")]
+    [InlineData("reclaim", "user:6:True:|option:4:True:Take all their xp.=0,Take a specific amount.=1|amount:4:False:")]
+    [InlineData("award", "user:6:True:|xp:4:True:")]
+    [InlineData("level", "user:6:False:")]
+    public void TheSlashOptions_AreUnchanged(string command, string expected)
+        => string.Join('|', this._bot.Rest.RegisteredCommands[command]["options"]!.AsArray().Select(option =>
+                $"{option!["name"]}:{option["type"]}:{option["required"]?.GetValue<bool>() ?? false}:"
+                + string.Join(',', option["choices"]?.AsArray()
+                    .Select(choice => $"{choice!["name"]}={choice["value"]}") ?? [])))
+            .ShouldBe(expected);
+
     private static HttpResponseMessage UserJson(FakeUser user) =>
         new(HttpStatusCode.OK)
         {

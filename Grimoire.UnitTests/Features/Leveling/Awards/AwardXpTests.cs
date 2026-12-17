@@ -145,4 +145,51 @@ public sealed class AwardXpTests
         this._env.Discord.RoleChanges.ShouldBeEmpty();
         Adjusted.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task OneRoleNotGiven_IsNamedInTheSingular_AndLogged()
+    {
+        this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
+        this._env.Discord.Fails("Discord.GrantRole", Error.New("400 Bad Request"), 1);
+        TotalBefore(0);
+
+        var reply = await Run(100).ShouldSucceed();
+
+        reply.Embed.Description!.ShouldEndWith($"I couldn't give the reward role <@&{Bronze}>.");
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Could not give reward role {RoleId} for an award: {Failure}");
+    }
+
+    [Fact]
+    public async Task UncheckableRewards_AreLogged()
+    {
+        this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
+        TotalBefore(0);
+
+        await Run(1).ShouldSucceed();
+
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Could not check the rewards of an award: {Failure}");
+    }
+
+    [Fact]
+    public async Task AFailedLevelUpPost_IsLogged()
+    {
+        this._env.GuildLog.Fails = Error.New("log down");
+        TotalBefore(0);
+
+        await Run(100).ShouldSucceed();
+
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Could not post the level-up of an award: {Failure}");
+    }
+
+    [Fact]
+    public async Task UnreadableLevelingSettings_FailBeforeTheWrite()
+    {
+        this._env.Settings.Fails<LevelingConfig>(new Unavailable("down"));
+
+        (await Run(100)).ShouldFail().ShouldBeOfType<Unavailable>();
+        this._env.Database.Calls.ShouldBeEmpty();
+    }
 }

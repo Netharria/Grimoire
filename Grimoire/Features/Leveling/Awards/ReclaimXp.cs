@@ -45,6 +45,19 @@ public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, 
     /// <summary>The choice; never the amount, which the number option tags on slash.</summary>
     public Seq<OptionTag> SpanTags => [OptionTag.Of(Unreadable ? "unreadable" : Option.ToString())];
 
+    /// <summary>
+    ///     The argument as DSharpPlus hands it over: text's word, or slash's choice as a number. A number that isn't a
+    ///     choice, or anything else, is unreadable. Pure.
+    /// </summary>
+    [Pure]
+    public static ReclaimLead FromArgument(object? argument) =>
+        argument switch
+        {
+            string word => Read(word),
+            _ when ChoiceArgument.Of<XpOption>(argument) is { } option => new ReclaimLead(option, None, false),
+            _ => new ReclaimLead(XpOption.Amount, None, true)
+        };
+
     /// <summary>Reads text's word. Pure.</summary>
     [Pure]
     public static ReclaimLead Read(string word) =>
@@ -76,14 +89,7 @@ public sealed class ReclaimLeadConverter : ITextArgumentConverter<ReclaimLead>, 
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
     public Task<Optional<ReclaimLead>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(FromValue(context.Argument switch
-        {
-            string word => ReclaimLead.Read(word),
-            IConvertible number when Convert.ToInt32(number, CultureInfo.InvariantCulture) is var value
-                                     && Enum.IsDefined((XpOption)value) =>
-                new ReclaimLead((XpOption)value, None, false),
-            _ => new ReclaimLead(XpOption.Amount, None, true)
-        }));
+        Task.FromResult(FromValue(ReclaimLead.FromArgument(context.Argument)));
 }
 
 /// <summary><c>/Reclaim</c>: needs Manage Messages; works on a user who left.</summary>

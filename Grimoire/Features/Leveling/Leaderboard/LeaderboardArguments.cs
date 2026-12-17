@@ -56,6 +56,19 @@ public static partial class LeaderboardText
                 () => new LeaderboardLead(LeaderboardOption.Top, None, true))
         };
 
+    /// <summary>
+    ///     The argument as DSharpPlus hands it over: text's word, or slash's choice as a number. A number that isn't a
+    ///     choice, or anything else, is unreadable.
+    /// </summary>
+    [Pure]
+    public static LeaderboardLead FromArgument(object? argument) =>
+        argument switch
+        {
+            string word => Read(word),
+            _ when ChoiceArgument.Of<LeaderboardOption>(argument) is { } option => new LeaderboardLead(option, None, false),
+            _ => new LeaderboardLead(LeaderboardOption.Top, None, true)
+        };
+
     /// <summary>The user's id when <paramref name="word" /> is a user mention or a bare id.</summary>
     [Pure]
     public static Option<UserId> UserShape(string word) =>
@@ -90,12 +103,5 @@ public sealed class LeaderboardLeadConverter
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
     public Task<Optional<LeaderboardLead>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(FromValue(context.Argument switch
-        {
-            string word => LeaderboardText.Read(word),
-            IConvertible number when Convert.ToInt32(number, CultureInfo.InvariantCulture) is var value
-                                     && Enum.IsDefined((LeaderboardOption)value) =>
-                new LeaderboardLead((LeaderboardOption)value, None, false),
-            _ => new LeaderboardLead(LeaderboardOption.Top, None, true)
-        }));
+        Task.FromResult(FromValue(LeaderboardText.FromArgument(context.Argument)));
 }

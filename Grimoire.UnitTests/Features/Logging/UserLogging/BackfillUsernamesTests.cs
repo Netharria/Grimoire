@@ -89,4 +89,68 @@ public sealed class BackfillUsernamesTests
         (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldFail().ShouldBeOfType<Unavailable>();
         Outcomes.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task AnUnknownUser_IsSkipped_AndThePageGoesOn()
+    {
+        Named(new UserId(42), "known");
+        this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42));
+        this._env.Database.Affects(UserLogSql.LockName, 1);
+        this._env.Database.Affects(UserLogSql.RecordUsernameName, 1);
+
+        await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))).ShouldSucceed();
+
+        Outcomes.ShouldBe(["unknown", "recorded"]);
+    }
+
+    /// <summary>A deleted account is recorded under the placeholder Discord gives it.</summary>
+    [Fact]
+    public async Task ADeletedAccount_IsRecordedAsNamed()
+    {
+        Named(new UserId(41), "deleted_user_1");
+        this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41));
+        this._env.Database.Affects(UserLogSql.LockName, 1);
+        this._env.Database.Affects(UserLogSql.RecordUsernameName, 1);
+
+        await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))).ShouldSucceed();
+
+        var record = this._env.Database.Calls.Single(call => call.Name == UserLogSql.RecordUsernameName).Parameters!;
+        record.GetType().GetProperties().Select(property => property.GetValue(record)?.ToString())
+            .ShouldContain("deleted_user_1");
+    }
+
+    /// <summary>One page a tick, from where the last stopped; after a short page the ticks read nothing.</summary>
+    [Fact]
+    public async Task TheWorker_ReadsAPageATick_UntilAShortPage()
+    {
+        var batch = BackfillUsernames<GrimoireRuntime>.Batch;
+        this._env.Database.Returns(UserLogSql.UnnamedName, sql =>
+            ((UserId)sql.Parameters!.GetType().GetProperty("After")!.GetValue(sql.Parameters)!).Value == 0
+                ? Ids(1, batch)
+                : Ids(batch + 1, 2));
+        var worker = new UsernameBackfill(this._env.Env);
+
+        foreach (var _ in Enumerable.Range(0, 3))
+            await worker.RunTickAsync(CancellationToken.None);
+
+        this._env.Database.Calls.Filter(call => call.Name == UserLogSql.UnnamedName)
+            .Map(call => (UserId)call.Parameters!.GetType().GetProperty("After")!.GetValue(call.Parameters)!)
+            .ShouldBe([new UserId(0), new UserId((ulong)batch)]);
+    }
+
+    /// <summary>A failed page is read again from the same place on the next tick.</summary>
+    [Fact]
+    public async Task AFailedPage_IsReadAgain_OnTheNextTick()
+    {
+        this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41));
+        this._env.Discord.Fails("Discord.GetUser", new Unavailable("down"), 1);
+        var worker = new UsernameBackfill(this._env.Env);
+
+        await worker.RunTickAsync(CancellationToken.None);
+        this._env.Clock.Advance(TimeSpan.FromMinutes(1));
+        await worker.RunTickAsync(CancellationToken.None);
+
+        this._env.Database.Calls.Count(call => call.Name == UserLogSql.UnnamedName).ShouldBe(2);
+        Outcomes.ShouldBe(["unknown"]);
+    }
 }

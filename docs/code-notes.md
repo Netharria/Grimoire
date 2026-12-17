@@ -1643,7 +1643,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - The option defaults to Top so that a bare `!leaderboard` works as a text command (KI-85). Text's word is read by
   `LeaderboardLeadConverter` and never fails: an unreadable word is refused by validation with the forms, as
-  `/Lock`'s converters do.
+  `/Lock`'s converters do. Both converters' logic is pure (`LeaderboardText.FromArgument`, `ReclaimLead.FromArgument`),
+  so it's unit-tested without a `ConverterContext`. A slash integer reaches a converter as a `long`
+  (`DiscordInteractionDataOption.Value`); `ChoiceArgument.Of` reads only `int` and `long`, never `Convert.ToInt32`,
+  which throws on other `IConvertible` values, and a converter must never fail.
 - `LeaderboardSql.Page` joins the names live from `ServerDisplayNameHistory` and `UsernameHistory` for the fifteen
   rows shown (spec 3.15, OQ-1 (e)): the view holds only ranks and their refresh time, so a name change shows at once rather than at the next
   refresh, and the refresh stays the cost of the ranks alone. Fifteen LATERAL lookups on indexed columns.

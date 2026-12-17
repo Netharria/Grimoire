@@ -124,6 +124,12 @@ public sealed class LeaderboardRequestTests
             .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(LeaderboardRequest.UserMissing);
 
     [Fact]
+    public void OutsideAServer_IsRefused()
+        => LeaderboardRequest.Validate(Slash("Leaderboard") with { Guild = None },
+                new LeaderboardInput(LeaderboardLead.Top, None))
+            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("This command only works in a server.");
+
+    [Fact]
     public void UnreadableText_IsRefused_WithTheForms()
         => LeaderboardRequest.Validate(Text, new LeaderboardInput(LeaderboardText.Read("top"), None))
             .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(LeaderboardRequest.Unreadable);
@@ -197,21 +203,24 @@ public sealed class ShowLeaderboardTests
     [Fact]
     public async Task TheTop_ShowsNamedLines_AndCountsEachName()
     {
-        this._env.Database.Returns(LeaderboardSql.FindName, new LeaderboardSql.Position(3, null, At));
+        this._env.Database.Returns(LeaderboardSql.FindName, new LeaderboardSql.Position(5, null, At));
         this._env.Database.Returns(LeaderboardSql.PageName,
             new LeaderboardSql.Row(1, new UserId(41), 30, "Shown", "stored"),
             new LeaderboardSql.Row(2, new UserId(42), 20, null, "only"),
-            new LeaderboardSql.Row(3, new UserId(43), 10, null, null));
+            new LeaderboardSql.Row(3, new UserId(43), 10, null, null),
+            new LeaderboardSql.Row(4, new UserId(44), 5, "Nick", null),
+            new LeaderboardSql.Row(5, new UserId(45), 1, "Old", "deleted_user_9f"));
 
         var reply = await this._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(Request(LeaderboardLead.Top)))
             .ShouldSucceed();
 
         var embed = reply.Embed;
         embed.Title.ShouldBe("Leaderboard");
-        embed.Description.ShouldBe("**1** Shown (stored) **XP:** 30\n**2** only **XP:** 20\n**3** <@43> **XP:** 10");
-        embed.Footer!.Text.ShouldBe("Total Users 3 · Ranks updated");
+        embed.Description.ShouldBe(string.Join('\n', "**1** Shown (stored) **XP:** 30", "**2** only **XP:** 20",
+            "**3** <@43> **XP:** 10", "**4** Nick **XP:** 5", "**5** Deleted User **XP:** 1"));
+        embed.Footer!.Text.ShouldBe("Total Users 5 · Ranks updated");
         embed.Timestamp.ShouldBe(At);
-        NameKinds.ShouldBe(["display_and_username", "username", "mention"]);
+        NameKinds.ShouldBe(["display_and_username", "username", "mention", "display", "deleted"]);
     }
 
     [Fact]
@@ -249,5 +258,24 @@ public sealed class ShowLeaderboardTests
 
         embed.Footer!.Text.ShouldBe("Total Users 0");
         embed.Timestamp.ShouldBeNull();
+    }
+}
+
+/// <summary>The refresh worker against the fake runtime.</summary>
+public sealed class LeaderboardRefreshTests
+{
+    [Fact]
+    public void TheRefresh_LetsReadersKeepTheOldRanksMeanwhile()
+        => LeaderboardSql.Refresh().Text.ShouldBe("REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view");
+
+    [Fact]
+    public async Task EachTick_RefreshesTheView()
+    {
+        var env = new TestEnv();
+        env.Database.Affects(LeaderboardSql.RefreshName, 0);
+
+        await new LeaderboardRefresh(env.Env).RunTickAsync(CancellationToken.None);
+
+        env.Database.Calls.Map(call => call.Name).ShouldBe([LeaderboardSql.RefreshName]);
     }
 }
