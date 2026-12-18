@@ -43,7 +43,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         command.ModeratorId.ShouldBe(new ModeratorId(Guild.Admin.Id));
         command.Roles.ShouldBeEmpty();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-                                                         $"{Guild.Admin.MemberMention} asked ",
+                                                         $"{Guild.Admin.Mention} asked ",
                                                          StringComparison.Ordinal) == true
                                                      && e["description"]!.GetValue<string>()
                                                          .EndsWith(" to learn a new command: hello",
@@ -133,7 +133,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} asked {Guild.Bot.MemberMention} to forget command `hello`.");
+                                                     $"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to forget command `hello`.");
     }
 
     /// <summary>Reverting saves the old content, and its roles, as a new current version.</summary>
@@ -182,7 +182,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (Field(embed, "Total Uses"), Field(embed, "Last 30 Days"), Field(embed, "Last Year")).ShouldBe(("4", "2", "3"));
         Field(embed, "Last Used").ShouldStartWith("<t:");
         Field(embed, "Top Users")
-            .ShouldBe($"**1.** {Guild.User1.Mention} — 3 uses\n**2.** {Guild.Moderator.Mention} — 1 uses");
+            .ShouldBe("**1.** user1 — 3 uses\n**2.** mod — 1 uses");
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         overall.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("2 commands, 4 uses");
 
         var forA = await CommandsAsync("leaderboard", SlashOption.String("name", "a"));
-        forA.Description.ShouldBe($"**1.** {Guild.User1.Mention} — 2 uses\n**2.** {Guild.Moderator.Mention} — 1 uses");
+        forA.Description.ShouldBe("**1.** user1 — 2 uses\n**2.** mod — 1 uses");
         forA.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("3 total uses");
     }
 

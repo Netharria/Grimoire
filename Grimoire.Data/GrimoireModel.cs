@@ -19,6 +19,5 @@ public static class GrimoireModel
         => modelBuilder.AddEntitySetsOf(typeof(GrimoireDbContext))
             .ApplyConfigurationsFromAssembly(typeof(GrimoireDbContext).Assembly)
             .NameTablesAfterEntitySetsOf(typeof(GrimoireDbContext))
-            .HasPostgresExtension("fuzzystrmatch")
             .FixConstraintNames(_ => true);
 }

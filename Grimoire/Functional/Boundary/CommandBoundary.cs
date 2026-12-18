@@ -220,7 +220,7 @@ public static class CommandBoundary<RT>
 
     /// <summary>Sends the reply, then posts the log. A failed reply is reported, never retried.</summary>
     private static Eff<RT, CommandOutcome> Render(Invocation invocation, Delivery delivery, Reply reply) =>
-        Boundary<RT>.Attempt(Command<RT>.Reply(delivery, reply.Embed, reply.FollowUps, reply.File)).Bind(sent =>
+        Boundary<RT>.Attempt(Send(delivery, reply)).Bind(sent =>
             sent.Match(
                 Fail: error => IsDirectMessageClosed(delivery, error)
                     ? DirectMessageClosed(invocation, error)
@@ -231,6 +231,11 @@ public static class CommandBoundary<RT>
                             .Map(_ => CommandOutcome.Success),
                         Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))),
                     () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))));
+
+    private static Eff<RT, Unit> Send(Delivery delivery, Reply reply) =>
+        reply.Body.Match(
+            body => Command<RT>.ReplyMessage(delivery, body),
+            () => Command<RT>.Reply(delivery, reply.Embed, reply.FollowUps, reply.File));
 
     private static Eff<RT, CommandOutcome> Failed(Invocation invocation, Delivery delivery, Error error) =>
         from shuttingDown in Boundary<RT>.ShuttingDown

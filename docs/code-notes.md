@@ -644,6 +644,19 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `NpgsqlDatabaseIO` (`Grimoire/Functional/Data/NpgsqlDatabaseIO.cs`)
 
+- `Transaction` begins, runs the body, commits and disposes inside one plain `async` method, with the dispose in
+  `await using`, never through language-ext's `Bracket`, `Finally` or an IO step between opening and disposing. In
+  beta-78 `Bracket` is `Use(x).Finally(Fin(x))`, and `IOFinal` skips the release twice over (checked in the source
+  and a probe, 2026-12-17): `IOFinalAsync` runs it with `Final.RunAsync(envIO)` on the same `EnvIO`, and
+  `RunAsync` returns `FromCanceled` before running anything once that token is cancelled; and `IOFinal.Invoke` clears
+  `finalShouldRun` before reading a completed task's result, so a use that fails at once (`IO.fail` first) skips it
+  too. `Uninterruptible()` on the release doesn't help: the outer `RunAsync` returns before reaching it. A skipped
+  release left the connection idle in a transaction, holding its locks, until collected: found in spec 3.17 when a
+  compaction tick cancelled at a test host's shutdown blocked Respawn (`TransactionCancellationTests`, which fail on
+  the `Bracket` form). Begin also stays out of IO: the runner stops at the next step once the token is cancelled,
+  which would lose a session just opened.
+- A commit that succeeds just before cancellation can still report the run as cancelled; the transaction is
+  committed. This was so before.
 - The live database capability is spec 1.3.
 - The transaction's release step only disposes the session: disposing an Npgsql transaction that wasn't committed
   rolls it back.
@@ -1461,8 +1474,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - `VisibleTo` implements KI-86: a member with Manage Guild sees every command because they manage them.
 - `VisibleTo` is applied to `LatestVersions` because the newest version's roles are the ones that apply.
-- The SQL form of `GetCustomCommand.IsUserAuthorized` exists so the policy in `spec-custom-command-role-policy.md` can
-  filter before paging.
+- The SQL form of the role policy (`CommandAccess.Allows` in ported code) lets the old History filter before paging,
+  until Part B of 3.17 removes these helpers.
 
 #### `DiscordEmojiExtensions` (`Grimoire/Extensions/DiscordEmojiExtensions.cs`)
 
@@ -1532,17 +1545,29 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Autocomplete numbers versions from every version, as `/Commands History` does, though Discord allows only 25
   choices, so only the newest 25 are offered.
 
-#### `GetCustomCommandOptions` (`Grimoire/Features/CustomCommands/GetCustomCommandOptions.cs`)
+#### `CommandNameChoices` (`Grimoire/Features/CustomCommands/CommandNameChoices.cs`)
 
-- Autocomplete input is cut to 24 characters: no command name is longer, and Postgres `levenshtein` refuses input over
-  255 characters.
+- Ranked in memory over the catalog the triggers already cache: prefix, then contains, then edit distance. This
+  replaced the `levenshtein` query, so `fuzzystrmatch` is dropped (Q21).
+- A failed catalog read offers nothing: autocomplete has no way to show an error.
+- A member sees only the commands whose roles let them use them; Manage Server (or Administrator) sees all, as on
+  Stats and Leaderboard (KI-86).
 
-#### `GetCustomCommand` (`Grimoire/Features/CustomCommands/GetCustomCommand.cs`)
+#### `CommandCatalog` (`Grimoire/Features/CustomCommands/CommandCatalog.cs`)
 
-- A use is counted only after the reply is out, so a failed count can't stop the reply.
-- `IsUserAuthorized` is the policy in `spec-custom-command-role-policy.md`.
-- `TruncateForDiscord` steps back one character when the cut splits a surrogate pair.
-- `RenderContent` returns null for empty content because Discord refuses an empty reply.
+- One cached read per server, in its own FusionCache (`CustomCommands`), so a `!word` that isn't a command costs no
+  query (CC-1).
+- Each server's writes are counted in the process, and a catalog loaded before the newest count is expired and read
+  again, up to three times, for the same reason as the settings cache (3211a412): a load that overlaps a write would
+  otherwise cache the old commands for an hour.
+- The old History and Revert still write through EF until Part B, and drop the catalog themselves.
+
+#### `CommandMessage` (`Grimoire/Features/CustomCommands/CommandMessage.cs`)
+
+- One renderer for both triggers (and Part B's preview), so what a moderator previews is what members get (CC-11).
+- `Truncate` steps back one character when the cut splits a surrogate pair.
+- Empty is its own case because Discord refuses an empty message.
+- Only `%Mention`'s user or role may ping; the `@everyone` role is written "@ everyone" and never pings (Q43).
 
 #### `BuiltInCommandNames` (`Grimoire/Features/CustomCommands/BuiltInCommandNames.cs`)
 
@@ -1551,24 +1576,30 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Text commands match names whatever their case, so `IsBuiltInCommandName` ignores case too.
 - Grimoire gives no command a text alias; one added later must be checked in `IsBuiltInCommandName` too.
 
-#### `TextCustomCommandProcessor` (`Grimoire/Features/CustomCommands/TextCustomCommandProcessor.cs`)
+#### `RunTextCommand` (`Grimoire/Features/CustomCommands/Use/RunTextCommand.cs`)
 
-- Not an event handler: the `MessageCreated` pipeline calls `HandleAsync` as its `custom_commands` bridge step (spec
-  3.9) until 3.17 ports it. Its own checks of the message and the module repeat the pipeline's gate until then.
-
+- The `custom_commands` step of the `MessageCreated` pipeline. Parsing and the access check are pure and the catalog
+  is cached, so a message that isn't a command costs nothing but the parse.
 - A custom command named like a bot command doesn't answer: the bot's own command runs instead, as a text command.
-  Learn refuses these names, but a command saved before that check, or before the bot command existed, must not answer
-  as well (KI-85).
-- A use counts only once the reply is out, so a refused or empty reply isn't counted, and a failed count can't stop
-  the reply.
-- Most messages are not commands and fail before the lookup, so failures aren't logged at the end of the pipeline; the
-  lookups worth knowing about are logged where they fail, in `FetchCommandAsync`.
-- The first word after the name is the `%Mention` target only if it resolved to a user or role; otherwise it's part of
-  the message.
-- `UnauthorizedException` on send is expected when the bot cannot post in the channel: it reports a guild issue to the
-  moderators instead of raising an error.
-- Without Embed Links, Discord drops the embed and refuses the then-empty message with the empty-message error, which
-  is reported as a guild issue (KI-84).
+  Learn refuses these names, but a command saved before that check, or before the bot command existed, must not
+  answer as well (KI-85).
+- A name needs a letter or digit, so `!!!` isn't a name and gets no ❓; a legacy name starting with `!` still runs as
+  `!!name`. Any whitespace ends the name, so a newline after it starts the message.
+- Unknown and not allowed both react ❓ (C11, Q44). A refused reaction is a debug line: it's only a hint.
+- The first word is `%Mention` only when it's in the message's own resolved mentions (both `<@id>` and `<@!id>`,
+  KI-114), so no lookup is made (CC-8). Otherwise the whole rest is `%Message`, as typed (Q43).
+- A use counts only once the post is out, so a refused or empty post isn't counted. A failed count fails the step
+  after the post.
+- Without Embed Links, Discord drops the embed and refuses the then-empty message with 400 (50006), which arrives as
+  `Invalid`: for an embed that's the `CannotEmbedInChannel` issue (KI-84); a 403 is `CannotSendInChannel`.
+
+#### `RunSlashCommand` (`Grimoire/Features/CustomCommands/Use/RunSlashCommand.cs`)
+
+- The reply is the command's own message (`Reply.Message`), not the runner's embed.
+- Private where a lock is in force against the invoker (spec 3.9 section 2.4): a thread lock spares Manage Messages, a
+  channel lock spares whoever can still send. The invoker's permissions in the channel come from
+  `Discord<RT>.PermissionsIn`, not the invocation, whose permissions are guild-wide.
+- Not found and not allowed are one private refusal (Q44); a failed count is logged and the reply stands.
 
 ### Leveling
 
@@ -1686,7 +1717,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `RefreshedAt` is `now()` evaluated by the refresh, the same in every row, so the time shown always belongs to the
   ranks shown, whoever ran the refresh. The next refresh isn't shown (owner, 2026-12-17): the worker's timer restarts
   with a random offset at every start, and a failed refresh never comes, so it would be a guess.
-- A deleted account's username is `deleted_user_…`; `LeaderboardName.Of` shows "Deleted User" rather than that
+- A deleted account's username is `deleted_user_…`; `MemberName.Of` shows "Deleted User" rather than that
   placeholder.
 
 #### `ShowLevel`, `NextReward` (`Grimoire/Features/Leveling/MemberLevel/`)
@@ -2028,8 +2059,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - No span per step (OQ-8): the calls' own spans show the detail, and a failed step is a span event.
 - `MessageContext.From`'s `ReSharper disable` is there because DSharpPlus hasn't finished its nullable annotations.
   The guild's name and the owner flag come from the event's guild, as 3.7's copy did.
-- `BridgeSteps` holds the three unported handlers' bodies; 3.10, 3.14 and 3.17 each replace one field, and 3.17
-  deletes it.
 
 #### `GuildIssueCatalog` (`Grimoire/Features/Shared/GuildIssues/GuildIssueCatalog.cs`)
 
@@ -3089,7 +3118,7 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   would reject.
 - `A_nickname_mention_gives_its_id` covers KI-114. `FakeUser.MemberMention` renders a member in the `<@!id>` form. When
   the regex only knew `<@id>`, `!hug <@!id>` left `%Mention` empty and kept the raw mention in `%Message`
-  (`TextCustomCommandProcessor.ResolveSnowflake`).
+  (`TextCustomCommandProcessor.ResolveSnowflake`, since replaced by `TextTrigger.Arguments`).
 
 #### `DiscordRetryPolicyTests` (`Grimoire.UnitTests/Utilities/DiscordRetryPolicyTests.cs`)
 

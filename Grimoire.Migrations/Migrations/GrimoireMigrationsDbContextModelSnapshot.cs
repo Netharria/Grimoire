@@ -20,7 +20,6 @@ namespace Grimoire.Settings.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
-            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "fuzzystrmatch");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Grimoire.Data.Rows.GuildIssueRow", b =>
@@ -183,8 +182,8 @@ namespace Grimoire.Settings.Migrations
 
                     b.Property<string>("Content")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<long?>("ModeratorId")
                         .HasColumnType("bigint");
@@ -247,13 +246,21 @@ namespace Grimoire.Settings.Migrations
                     b.Property<DateTimeOffset>("UsedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Uses")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Name", "GuildId", "UserId", "UsedAt")
                         .HasName("PK_CustomCommandUsages");
 
                     b.HasIndex("GuildId", "Name", "UsedAt")
                         .HasDatabaseName("IX_CustomCommandUsages_GuildId_Name_UsedAt");
 
-                    b.ToTable("CustomCommandUsages");
+                    b.ToTable("CustomCommandUsages", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomCommandUsages_Uses", "\"Uses\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Grimoire.Domain.Message", b =>

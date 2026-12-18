@@ -73,4 +73,8 @@ public sealed class CustomCommandNameTests
     [Fact]
     public void Create_SingleCharacter_IsValid()
         => CustomCommandName.Create("a").ShouldBeOfType<Validation<Error, CustomCommandName>.Success>();
+
+    [Fact]
+    public void Create_MixedCase_IsLowercased()
+        => CustomCommandName.Create("  HeLLo  ").ShouldSucceed().Value.ShouldBe("hello");
 }

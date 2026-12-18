@@ -106,16 +106,17 @@ public static class UserLogSql
         });
 
     /// <summary>
-    ///     Up to <paramref name="batch" /> users ranked on a leaderboard with no stored username and an id above
-    ///     <paramref name="after" />, in id order.
+    ///     Up to <paramref name="batch" /> users ranked on a leaderboard or counted using a custom command, with no
+    ///     stored username and an id above <paramref name="after" />, in id order.
     /// </summary>
     public static Sql Unnamed(UserId after, int batch) =>
         Sql.Read(UnnamedName, """
-                              SELECT DISTINCT v."UserId"
-                              FROM leaderboard_view v
-                              WHERE v."UserId" > @After
-                                AND NOT EXISTS (SELECT 1 FROM "UsernameHistory" u WHERE u."UserId" = v."UserId")
-                              ORDER BY v."UserId"
+                              SELECT k."UserId"
+                              FROM (SELECT v."UserId" FROM leaderboard_view v WHERE v."UserId" > @After
+                                    UNION
+                                    SELECT c."UserId" FROM "CustomCommandUsages" c WHERE c."UserId" > @After) k
+                              WHERE NOT EXISTS (SELECT 1 FROM "UsernameHistory" u WHERE u."UserId" = k."UserId")
+                              ORDER BY k."UserId"
                               LIMIT @Batch
                               """, new { After = after, Batch = batch });
 

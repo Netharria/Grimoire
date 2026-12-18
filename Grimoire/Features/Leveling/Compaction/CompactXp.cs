@@ -8,6 +8,7 @@
 using System.Data;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Compaction;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -16,41 +17,6 @@ using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Leveling.Compaction;
-
-/// <summary>Whether a batch's totals survived the fold. Pure.</summary>
-public abstract record CompactionCheck
-{
-    private CompactionCheck()
-    {
-    }
-
-    public sealed record Matched(int Members) : CompactionCheck;
-
-    /// <param name="Members">How many members' totals differ, or are missing from one read.</param>
-    /// <param name="Difference">The sum of after minus before over those members.</param>
-    public sealed record Mismatched(int Members, long Difference) : CompactionCheck;
-
-    /// <summary>Matched when every member has the same total in both reads, and no member is in only one.</summary>
-    [Pure]
-    public static CompactionCheck Of(HashMap<XpMember, long> before, HashMap<XpMember, long> after)
-    {
-        var differing = toSeq(before.Keys.Concat(after.Keys).Distinct())
-            .Filter(member => before.Find(member) != after.Find(member))
-            .Map(member => after.Find(member).IfNone(0) - before.Find(member).IfNone(0));
-
-        return differing.IsEmpty
-            ? new Matched(before.Count)
-            : new Mismatched(differing.Count, differing.Fold(0L, (sum, difference) => sum + difference));
-    }
-}
-
-/// <summary>A batch whose totals changed in the fold; it was rolled back.</summary>
-public sealed class CompactionMismatchException(CompactionCheck.Mismatched check)
-    : Exception($"XP compaction changed the totals of {check.Members} member(s) by {check.Difference} in all; "
-                + "the batch was rolled back.")
-{
-    public CompactionCheck.Mismatched Check { get; } = check;
-}
 
 /// <summary>
 ///     Folds each member's earned entries older than the cutoff into one compacted entry, a batch of members at a
@@ -95,7 +61,7 @@ public static class CompactXp<RT>
     private static IO<(XpSql.Folded Folded, CompactionCheck Check)> Checked(XpSql.Folded folded,
         CompactionCheck check) =>
         check is CompactionCheck.Mismatched mismatched
-            ? IO.fail<(XpSql.Folded, CompactionCheck)>(Error.New(new CompactionMismatchException(mismatched)))
+            ? IO.fail<(XpSql.Folded, CompactionCheck)>(Error.New(new CompactionMismatchException("XP", "member", mismatched)))
             : IO.pure((folded, check));
 
     [Pure]

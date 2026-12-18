@@ -133,6 +133,9 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _xpCompacted;
     private readonly Counter<long> _leaderboardNames;
     private readonly Counter<long> _xpAdjusted;
+    private readonly Counter<long> _customCommandUses;
+    private readonly Counter<long> _customCommandSaves;
+    private readonly Counter<long> _customCommandUsageCompacted;
     private readonly Counter<long> _usernameBackfill;
     private readonly Counter<long> _xpGains;
     private readonly Counter<long> _xpRewardResults;
@@ -215,6 +218,12 @@ public sealed class GrimoireMetrics : IDisposable
             "An award or a reclaim of XP, tagged with the kind and whether a level was reached");
         this._usernameBackfill = Meter.CreateCounter<long>(TelemetryNames.UsernameBackfill, "{user}",
             "A user the username backfill asked Discord for, tagged with what came of it");
+        this._customCommandUses = Meter.CreateCounter<long>(TelemetryNames.CustomCommandUses, "{use}",
+            "A custom command named in a use, tagged with the trigger and what came of it");
+        this._customCommandSaves = Meter.CreateCounter<long>(TelemetryNames.CustomCommandSaves, "{version}",
+            "A saved custom command version, tagged with how it was saved");
+        this._customCommandUsageCompacted = Meter.CreateCounter<long>(TelemetryNames.CustomCommandUsageCompacted,
+            "{item}", "Custom command usage rows and keys the compaction folded, tagged with the kind");
     }
 
     public Meter Meter { get; }
@@ -284,6 +293,9 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.LeaderboardNames => this._leaderboardNames,
             Counter.XpAdjusted => this._xpAdjusted,
             Counter.UsernameBackfill => this._usernameBackfill,
+            Counter.CustomCommandUses => this._customCommandUses,
+            Counter.CustomCommandSaves => this._customCommandSaves,
+            Counter.CustomCommandUsageCompacted => this._customCommandUsageCompacted,
             _ => null
         };
         instrument?.Add(amount, pairs);

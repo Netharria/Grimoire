@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.CustomCommands;
+using Grimoire.Features.CustomCommands.Use;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Moderation.Lock;
@@ -24,28 +25,16 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Messages;
 
-/// <summary>
-///     The one <c>MessageCreated</c> handler: it copies the message and hands the steps to the runner. The unported
-///     steps run as bridges over their old handlers.
-/// </summary>
+/// <summary>The one <c>MessageCreated</c> handler: it copies the message and hands the steps to the runner.</summary>
 [UsedImplicitly]
-internal sealed class MessageEvents(
-    EventRunner runner,
-    TextCustomCommandProcessor customCommands) : IEventHandler<MessageCreatedEventArgs>
+internal sealed class MessageEvents(EventRunner runner, CommandsExtension commands)
+    : IEventHandler<MessageCreatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
         MessageContext.From(args, sender.CurrentUser.Id).Match(
             message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
-                () => HandleMessage<GrimoireRuntime>.Run(message, new BridgeSteps<GrimoireRuntime>(
-                    Bridge(() => customCommands.HandleAsync(sender, args))))),
+                () => HandleMessage<GrimoireRuntime>.Run(message, commands.IsBuiltInCommandName)),
             () => Task.CompletedTask);
-
-    private static Eff<GrimoireRuntime, Unit> Bridge(Func<Task> handle) =>
-        Eff<GrimoireRuntime, Unit>.LiftIO(IO.liftAsync(async () =>
-        {
-            await handle();
-            return unit;
-        }));
 }
 
 /// <summary>A message's kind, as the steps' gates see it.</summary>
@@ -140,7 +129,12 @@ public sealed record MessageContext(
                 Optional(args.Message.ReferencedMessage).Map(reply => reply.GetMessageId()),
                 toSeq(args.Message.Attachments
                     .Where(attachment => !string.IsNullOrWhiteSpace(attachment.Url))
-                    .Select(attachment => (new AttachmentId(attachment.Id), AttachmentUrl.Create(attachment.Url!))))));
+                    .Select(attachment => (new AttachmentId(attachment.Id), AttachmentUrl.Create(attachment.Url!)))))
+            {
+                Mentions = new MessageMentions(
+                    toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId())),
+                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId())))
+            });
     }
 }
 
@@ -151,7 +145,17 @@ public sealed record MessageCopy(
     DateTimeOffset CreatedAt,
     string Content,
     Option<MessageId> ReplyTo,
-    Seq<(AttachmentId Id, AttachmentUrl Url)> Attachments);
+    Seq<(AttachmentId Id, AttachmentUrl Url)> Attachments)
+{
+    /// <summary>The users and roles Discord resolved as mentioned in the text.</summary>
+    public MessageMentions Mentions { get; init; } = MessageMentions.None;
+}
+
+/// <summary>The users and roles a message mentions, as Discord resolved them.</summary>
+public sealed record MessageMentions(Seq<UserId> Users, Seq<RoleId> Roles)
+{
+    public static MessageMentions None { get; } = new([], []);
+}
 
 /// <summary>Which messages each step looks at. Pure.</summary>
 public static class MessageGates
@@ -221,14 +225,11 @@ public abstract record MessageFate
     }
 }
 
-/// <summary>The steps not ported yet, each a whole handler body the shell closes over.</summary>
-public sealed record BridgeSteps<RT>(Eff<RT, Unit> CustomCommands);
-
 public static class HandleMessage<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
     Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IBotDeletionIO>, Has<Eff<RT>, ISpamTrackerIO>,
-    Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IXpCooldownIO>
+    Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IXpCooldownIO>, Has<Eff<RT>, ICommandCatalogIO>
 {
     public const string Handler = "MessageCreated";
     public const string ThreadLockStep = "thread_lock";
@@ -240,19 +241,20 @@ public static class HandleMessage<RT>
     /// <summary>
     ///     The steps in order: the lock and the spam filter decide, the log saves the message, then the lock or the
     ///     spam filter removes it, or the custom command and XP run. Each step is attempted on its own; the failed ones
-    ///     are returned for the boundary to report.
+    ///     are returned for the boundary to report. <paramref name="isBuiltIn" /> answers whether a name is one of the
+    ///     bot's own commands, which a custom command never shadows.
     /// </summary>
-    public static Eff<RT, Seq<StepFailure>> Run(MessageContext message, BridgeSteps<RT> bridges) =>
-        Settings<RT>.Read<ModuleStates>(message.Guild).Bind(modules => Steps(message, modules, bridges));
+    public static Eff<RT, Seq<StepFailure>> Run(MessageContext message, Func<string, bool> isBuiltIn) =>
+        Settings<RT>.Read<ModuleStates>(message.Guild).Bind(modules => Steps(message, modules, isBuiltIn));
 
     private static Eff<RT, Seq<StepFailure>> Steps(MessageContext message, ModuleStates modules,
-        BridgeSteps<RT> bridges) =>
+        Func<string, bool> isBuiltIn) =>
         from threadLock in Boundary<RT>.Attempt(ThreadLock(message, modules))
         from spam in Boundary<RT>.Attempt(Spam(message, modules, threadLock))
         from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules),
             SaveMessage<RT>.Run(message)))
         from fate in Eff<RT, MessageFate>.Pure(MessageFate.Of(threadLock, spam))
-        from acted in Act(message, modules, fate, bridges)
+        from acted in Act(message, modules, fate, isBuiltIn)
         from _ in MessageTelemetry<RT>.Handled(fate, message.Poster)
         select Failed(ThreadLockStep, threadLock) + Failed(SpamFilterStep, spam) + Failed(MessageLogStep, logged)
                + acted;
@@ -273,22 +275,28 @@ public static class HandleMessage<RT>
             : Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked());
 
     private static Eff<RT, Seq<StepFailure>> Act(MessageContext message, ModuleStates modules, MessageFate fate,
-        BridgeSteps<RT> bridges) =>
+        Func<string, bool> isBuiltIn) =>
         fate switch
         {
             MessageFate.ThreadLocked => Step(ThreadLockStep,
                 ThreadLockEnforcement<RT>.Remove(message.Guild, message.Channel, message.Message, message.Poster)),
             MessageFate.Spam => Step(SpamFilterStep, Effect.ForSome(SpamMessage.Of(message), CatchSpam<RT>.Catch)),
-            _ => Kept(message, modules, bridges)
+            _ => Kept(message, modules, isBuiltIn)
         };
 
     /// <summary>The custom command, then XP.</summary>
     private static Eff<RT, Seq<StepFailure>> Kept(MessageContext message, ModuleStates modules,
-        BridgeSteps<RT> bridges) =>
-        from commands in Step(CustomCommandsStep,
-            Effect.When(MessageGates.CustomCommands(message, modules), bridges.CustomCommands))
+        Func<string, bool> isBuiltIn) =>
+        from commands in Step(CustomCommandsStep, CustomCommand(message, modules, isBuiltIn))
         from xp in Step(XpStep, Xp(message, modules))
         select commands + xp;
+
+    /// <summary>The custom command a member's message names, when the gate lets it through.</summary>
+    private static Eff<RT, Unit> CustomCommand(MessageContext message, ModuleStates modules,
+        Func<string, bool> isBuiltIn) =>
+        MessageGates.CustomCommands(message, modules) && message.Poster is Poster.Member member
+            ? RunTextCommand<RT>.Run(message, member.Snapshot, isBuiltIn)
+            : Effect.Done<RT>();
 
     /// <summary>XP for a member's message the gate lets through.</summary>
     private static Eff<RT, Unit> Xp(MessageContext message, ModuleStates modules) =>

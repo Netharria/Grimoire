@@ -8,10 +8,10 @@
 using Grimoire.Features.Shared;
 using LanguageExt;
 
-namespace Grimoire.Features.Leveling.Leaderboard;
+namespace Grimoire.Features.Shared.MemberNames;
 
-/// <summary>Which stored names a leaderboard line showed: the <c>grimoire.xp.leaderboard.name</c> tag.</summary>
-public enum LeaderboardNameKind
+/// <summary>Which stored names a line showed.</summary>
+public enum MemberNameKind
 {
     DisplayAndUsername,
     Display,
@@ -21,10 +21,9 @@ public enum LeaderboardNameKind
 }
 
 /// <summary>
-///     How a ranked member is named on the leaderboard: from their stored names, or by their mention when there are
-///     none. Pure.
+///     How a member is named in a ranked list: from their stored names, or by their mention when there are none. Pure.
 /// </summary>
-public static class LeaderboardName
+public static class MemberName
 {
     public const string Deleted = "Deleted User";
 
@@ -33,24 +32,24 @@ public static class LeaderboardName
     ///     account; the mention with neither. Markdown in names is escaped.
     /// </summary>
     [Pure]
-    public static (string Text, LeaderboardNameKind Kind) Of(Option<string> displayName, Option<string> username,
+    public static (string Text, MemberNameKind Kind) Of(Option<string> displayName, Option<string> username,
         UserId user)
     {
         var display = displayName.Filter(name => !string.IsNullOrWhiteSpace(name));
         var name = username.Filter(stored => !string.IsNullOrWhiteSpace(stored));
 
         if (name.Exists(stored => Username.Create(stored).IsDeletedAccount))
-            return (Deleted, LeaderboardNameKind.Deleted);
+            return (Deleted, MemberNameKind.Deleted);
 
         return (display.Case, name.Case) switch
         {
             (string shown, string stored) when string.Equals(shown, stored, StringComparison.Ordinal) =>
-                (Formatter.Sanitize(stored), LeaderboardNameKind.DisplayAndUsername),
+                (Formatter.Sanitize(stored), MemberNameKind.DisplayAndUsername),
             (string shown, string stored) =>
-                ($"{Formatter.Sanitize(shown)} ({Formatter.Sanitize(stored)})", LeaderboardNameKind.DisplayAndUsername),
-            (string shown, _) => (Formatter.Sanitize(shown), LeaderboardNameKind.Display),
-            (_, string stored) => (Formatter.Sanitize(stored), LeaderboardNameKind.Username),
-            _ => (MentionText.Of(user), LeaderboardNameKind.Mention)
+                ($"{Formatter.Sanitize(shown)} ({Formatter.Sanitize(stored)})", MemberNameKind.DisplayAndUsername),
+            (string shown, _) => (Formatter.Sanitize(shown), MemberNameKind.Display),
+            (_, string stored) => (Formatter.Sanitize(stored), MemberNameKind.Username),
+            _ => (MentionText.Of(user), MemberNameKind.Mention)
         };
     }
 }

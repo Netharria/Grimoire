@@ -46,6 +46,34 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
+    /// <summary>In a thread locked against the member, the reply is private; outside it, public.</summary>
+    [Fact]
+    public async Task SlashCommand_InALockedThread_RepliesPrivately()
+    {
+        await LearnAsync("hello", "Hello there!");
+        await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(5));
+
+        var locked = await this._bot.RunSlashCommandAndWaitAsync(Guild.PublicThread, "command", Guild.User1,
+            SlashOption.String("command_name", "hello"));
+        var open = await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "command", Guild.User1,
+            SlashOption.String("command_name", "hello"));
+
+        locked.IsEphemeral.ShouldBeTrue();
+        locked.Message["content"]!.GetValue<string>().ShouldBe("Hello there!");
+        open.IsEphemeral.ShouldBeFalse();
+    }
+
+    /// <summary>A command the member may not use is refused privately, as an unknown one.</summary>
+    [Fact]
+    public async Task SlashCommand_Unknown_IsAPrivateRefusal()
+    {
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
+            SlashOption.String("command_name", "nothing"));
+
+        reply.IsEphemeral.ShouldBeTrue();
+        reply.Description.ShouldBe("No command named `nothing` that you can use.");
+    }
+
     [Fact]
     public async Task SlashCommand_FillsMentionAndMessage_AndLeavesEveryoneAsTyped()
     {

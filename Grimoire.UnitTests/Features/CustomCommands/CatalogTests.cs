@@ -1,0 +1,62 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using DSharpPlus.Commands.Converters;
+using Grimoire.Features.CustomCommands;
+using LanguageExt;
+using static Grimoire.UnitTests.Features.CustomCommands.CustomCommandFixture;
+
+namespace Grimoire.UnitTests.Features.CustomCommands;
+
+public sealed class CatalogTests
+{
+    [Fact]
+    public void Of_KeepsTheNewestVersionPerName()
+    {
+        var old = Plain("hi", "old");
+        var newer = Plain("hi", "new") with { CreatedAt = Created.AddDays(1) };
+
+        Catalog.Of([newer, old], 0).Find(Name("hi")).Map(command => command.Content.Value).ShouldBe(Some("new"));
+        Catalog.Of([old, newer], 0).Find(Name("hi")).Map(command => command.Content.Value).ShouldBe(Some("new"));
+    }
+
+    [Fact]
+    public void Find_AnUnknownName_IsNone() => Catalog.Empty.Find(Name("hi")).IsNone.ShouldBeTrue();
+
+    [Fact]
+    public void Rank_PrefixThenContainsThenDistance()
+    {
+        Seq<LearnedCommand> commands =
+            [Plain("zzz", "a"), Plain("hugs", "a"), Plain("bighug", "a"), Plain("hug", "a"), Plain("hum", "a")];
+
+        CommandNameChoices.Rank(commands, "hug").Map(command => command.Name.Value)
+            .ShouldBe(["hug", "hugs", "bighug", "hum", "zzz"]);
+    }
+
+    [Fact]
+    public void Rank_NoInput_IsByName_AtMostFive()
+    {
+        Seq<LearnedCommand> commands =
+            [Plain("f", "a"), Plain("e", "a"), Plain("d", "a"), Plain("c", "a"), Plain("b", "a"), Plain("a", "a")];
+
+        CommandNameChoices.Rank(commands, "").Map(command => command.Name.Value).ShouldBe(["a", "b", "c", "d", "e"]);
+    }
+
+    [Fact]
+    public void Choice_ShowsThePlaceholdersItTakes() =>
+        CommandNameChoices.Choice(Plain("hug", "%Mention says %message")).Name.ShouldBe("hug <Mention> <Message>");
+
+    [Fact]
+    public void AViewer_SeesOnlyWhatTheyMayUse_UnlessTheyManageTheServer()
+    {
+        var restricted = Plain("secret", "a", new CommandAccess([new RoleId(9UL)], []));
+
+        new CommandViewer([], false).Sees(restricted).ShouldBeFalse();
+        new CommandViewer([new RoleId(9UL)], false).Sees(restricted).ShouldBeTrue();
+        new CommandViewer([], true).Sees(restricted).ShouldBeTrue();
+    }
+}

@@ -255,6 +255,9 @@ public abstract record CommandCall
         public Option<ReplyFile> File { get; init; }
     }
 
+    /// <summary>A reply with a whole message of the command's own.</summary>
+    public sealed record RepliedMessage(Delivery Delivery, ReplyMessage Message) : CommandCall;
+
     /// <summary>A progress edit, shown or failed.</summary>
     public sealed record Progressed(DiscordEmbed Embed) : CommandCall;
 
@@ -290,6 +293,9 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
         Record(new CommandCall.Replied(delivery, embed, followUps) { File = file }, ReplyFails);
 
     /// <summary>Like the live one: records the time, then the edit, which may fail.</summary>
+    public IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
+        Record(new CommandCall.RepliedMessage(delivery, message), ReplyFails);
+
     public IO<Unit> Progress(DiscordEmbed embed, long at) =>
         IO.lift(() => this._lastProgress.Swap(_ => Some(at)))
             .Bind(_ => Record(new CommandCall.Progressed(embed), ProgressFails));
@@ -332,6 +338,7 @@ public sealed class TestEnv
         SpamTracker = new FakeSpamTracker(Journal);
         DeleteClaims = new FakeDeleteClaims(Journal);
         Attachments = new FakeAttachments(Journal);
+        CommandCatalog = new FakeCommandCatalog(Journal);
         KnownProfiles = new FakeKnownProfiles(Journal);
         Invites = new FakeInvites(Journal);
     }
@@ -357,13 +364,15 @@ public sealed class TestEnv
     public FakeAttachments Attachments { get; }
     public FakeKnownProfiles KnownProfiles { get; }
     public FakeInvites Invites { get; }
+    public FakeCommandCatalog CommandCatalog { get; }
 
     /// <summary>The live cooldown map: in memory and deterministic under the fake clock.</summary>
     public LiveXpCooldownIO XpCooldowns { get; } = new();
 
     public GrimoireEnv Env => new(Clock, Log, Alerts, GuildLog, Telemetry, Database,
         Discord, GuildIssues, PluralKit, Settings, BanHandoff, ThreadLocks,
-        BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites, XpCooldowns);
+        BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites, XpCooldowns,
+        CommandCatalog);
 
     public GrimoireRuntime Runtime => new(Env);
     public CommandRuntime CommandRuntime => new(Env, Command);

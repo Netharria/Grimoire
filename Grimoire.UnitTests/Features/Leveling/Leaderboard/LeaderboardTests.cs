@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.MemberNames;
 using DSharpPlus.Entities;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Leaderboard;
@@ -24,22 +25,22 @@ public sealed class LeaderboardNameTests
     private static readonly UserId _user = new(40);
 
     [Theory]
-    [InlineData("Shown", "stored", "Shown (stored)", LeaderboardNameKind.DisplayAndUsername)]
-    [InlineData("same", "same", "same", LeaderboardNameKind.DisplayAndUsername)]
-    [InlineData("Same", "same", "Same (same)", LeaderboardNameKind.DisplayAndUsername)]
-    [InlineData("Shown", null, "Shown", LeaderboardNameKind.Display)]
-    [InlineData(null, "stored", "stored", LeaderboardNameKind.Username)]
-    [InlineData("  ", "stored", "stored", LeaderboardNameKind.Username)]
-    [InlineData("Shown", "", "Shown", LeaderboardNameKind.Display)]
-    [InlineData(null, null, "<@40>", LeaderboardNameKind.Mention)]
-    [InlineData(" ", " ", "<@40>", LeaderboardNameKind.Mention)]
-    [InlineData("Old Name", "deleted_user_5a1b", LeaderboardName.Deleted, LeaderboardNameKind.Deleted)]
-    public void Names(string? display, string? username, string text, LeaderboardNameKind kind)
-        => LeaderboardName.Of(Optional(display), Optional(username), _user).ShouldBe((text, kind));
+    [InlineData("Shown", "stored", "Shown (stored)", MemberNameKind.DisplayAndUsername)]
+    [InlineData("same", "same", "same", MemberNameKind.DisplayAndUsername)]
+    [InlineData("Same", "same", "Same (same)", MemberNameKind.DisplayAndUsername)]
+    [InlineData("Shown", null, "Shown", MemberNameKind.Display)]
+    [InlineData(null, "stored", "stored", MemberNameKind.Username)]
+    [InlineData("  ", "stored", "stored", MemberNameKind.Username)]
+    [InlineData("Shown", "", "Shown", MemberNameKind.Display)]
+    [InlineData(null, null, "<@40>", MemberNameKind.Mention)]
+    [InlineData(" ", " ", "<@40>", MemberNameKind.Mention)]
+    [InlineData("Old Name", "deleted_user_5a1b", MemberName.Deleted, MemberNameKind.Deleted)]
+    public void Names(string? display, string? username, string text, MemberNameKind kind)
+        => MemberName.Of(Optional(display), Optional(username), _user).ShouldBe((text, kind));
 
     [Fact]
     public void MarkdownInANameShowsAsTyped()
-        => LeaderboardName.Of(Some("*bold*"), Some("under_score"), _user).Text
+        => MemberName.Of(Some("*bold*"), Some("under_score"), _user).Text
             .ShouldBe(@"\*bold\* (under\_score)");
 }
 

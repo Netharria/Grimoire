@@ -200,6 +200,11 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Once(Operation.Discord("Discord.CreateRole", guild),
             discord => discord.CreateRole(guild, name, permissions, reason));
 
+    /// <summary>Retried: reacting twice leaves one reaction.</summary>
+    public static Eff<RT, Unit> AddReaction(GuildId guild, ChannelId channel, MessageId message, string emoji) =>
+        Retried(Operation.Discord("Discord.AddReaction", guild),
+            discord => discord.AddReaction(channel, message, emoji));
+
     /// <summary>Retried: removing a reaction twice changes nothing.</summary>
     public static Eff<RT, Unit> DeleteReaction(GuildId guild, ChannelId channel, MessageId message,
         ReactionEmoji emoji, UserId user, string reason) =>
@@ -347,6 +352,9 @@ public static class Command<RT>
     public static Eff<RT, Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
         Option<ReplyFile> file) =>
         Trait.Bind(command => command.Reply(delivery, embed, followUps, file));
+
+    public static Eff<RT, Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
+        Trait.Bind(command => command.ReplyMessage(delivery, message));
 
     public static Eff<RT, Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
         Trait.Bind(command => command.Refuse(delivery, embed));

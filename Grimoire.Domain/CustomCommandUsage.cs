@@ -16,4 +16,7 @@ public sealed record CustomCommandUsage
     public required GuildId GuildId { get; init; }
     public required UserId UserId { get; init; }
     public required DateTimeOffset UsedAt { get; init; }
+
+    /// <summary>How many uses the row stands for: 1, or more for a row that folded older uses.</summary>
+    public int Uses { get; init; } = 1;
 }

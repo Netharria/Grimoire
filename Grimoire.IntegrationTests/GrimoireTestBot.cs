@@ -655,6 +655,19 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 ["guild_id"] = FakeUser.Snowflake(GuildOf(channel).Id)
             });
 
+    /// <summary>The server's members the content mentions as <c>&lt;@id&gt;</c> or <c>&lt;@!id&gt;</c>, as Discord resolves them.</summary>
+    private static IEnumerable<FakeUser> MentionedUsers(FakeGuild guild, string content) =>
+        System.Text.RegularExpressions.Regex.Matches(content, @"<@!?(\d+)>")
+            .Select(match => ulong.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
+            .Distinct()
+            .SelectMany(id => guild.Members.Where(member => member.User.Id == id).Select(member => member.User));
+
+    /// <summary>The role ids the content mentions as <c>&lt;@&amp;id&gt;</c>.</summary>
+    private static IEnumerable<ulong> MentionedRoles(string content) =>
+        System.Text.RegularExpressions.Regex.Matches(content, @"<@&(\d+)>")
+            .Select(match => ulong.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
+            .Distinct();
+
     private JsonObject MessageJson(ulong messageId, FakeUser author, FakeChannel channel, string content, bool edited)
     {
         var guild = GuildOf(channel);
@@ -674,8 +687,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             ["edited_timestamp"] = edited ? DateTimeOffset.UtcNow.ToString("O") : null,
             ["tts"] = false,
             ["mention_everyone"] = false,
-            ["mentions"] = new JsonArray(),
-            ["mention_roles"] = new JsonArray(),
+            ["mentions"] = new JsonArray([.. MentionedUsers(guild, content).Select(user => (JsonNode)user.ToJson())]),
+            ["mention_roles"] = new JsonArray([.. MentionedRoles(content).Select(id => (JsonNode)FakeUser.Snowflake(id))]),
             ["attachments"] = new JsonArray(),
             ["embeds"] = new JsonArray(),
             ["components"] = new JsonArray(),

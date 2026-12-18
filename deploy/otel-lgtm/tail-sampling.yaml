@@ -27,7 +27,7 @@ processors:
               ottl_condition:
                 error_mode: ignore
                 span:
-                  - 'attributes["grimoire.handler"] == "MessageCreated" and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.message.fate"] == "kept" and attributes["grimoire.xp.outcome"] != "level_up" and attributes["grimoire.xp.rewards"] == nil'
+                  - 'attributes["grimoire.handler"] == "MessageCreated" and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.message.fate"] == "kept" and attributes["grimoire.xp.outcome"] != "level_up" and attributes["grimoire.xp.rewards"] == nil and (attributes["grimoire.message.command"] == nil or attributes["grimoire.message.command"] == "unknown" or attributes["grimoire.message.command"] == "empty")'
       - name: drop-quiet-edits
         type: drop
         drop:

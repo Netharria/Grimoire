@@ -24,11 +24,11 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Features.Shared.Messages;
 
-/// <summary>The message pipeline against the fake runtime, with recording bridges.</summary>
+/// <summary>The message pipeline against the fake runtime.</summary>
 public sealed class HandleMessageTests
 {
     private const string Log = "db " + MessageLogSql.SaveName;
-    private const string Commands = "bridge custom_commands";
+    private const string Commands = "catalog Get";
     private const string Xp = "db " + XpSql.EarnName;
     private const string Expect = "deletions Expect";
     private const string Delete = "discord Discord.DeleteMessage";
@@ -63,20 +63,12 @@ public sealed class HandleMessageTests
         new(Guild, GuildName, channel ?? TextId, (channel ?? TextId) == ThreadId,
             new Dictionary<ChannelId, ChannelId?> { [ThreadId] = TextId, [TextId] = CategoryId, [CategoryId] = null },
             _message, kind, poster ?? PosterOf(Target), new MessageFacts(_message, At, 4, 0, 0, false, 0, 0),
-            new MessageCopy(Target, At, "text", None, []));
+            new MessageCopy(Target, At, "!hello", None, []));
 
-    private Eff<GrimoireRuntime, Unit> Bridge(string name, Error? error = null) =>
-        Eff<GrimoireRuntime, Unit>.Lift(() =>
-        {
-            this._env.Journal.Add(name);
-            return error is null ? Fin.Succ(unit) : Fin.Fail<Unit>(error);
-        });
+    private static bool NotBuiltIn(string name) => false;
 
-    private BridgeSteps<GrimoireRuntime> Bridges(Error? commands = null) => new(Bridge(Commands, commands));
-
-    private async Task<Seq<StepFailure>> Run(MessageContext? message = null,
-        BridgeSteps<GrimoireRuntime>? bridges = null) =>
-        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(message ?? Message(), bridges ?? Bridges())))
+    private async Task<Seq<StepFailure>> Run(MessageContext? message = null) =>
+        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(message ?? Message(), NotBuiltIn)))
         .ShouldSucceed();
 
     private void ShouldRunInOrder(params string[] entries)
@@ -246,7 +238,9 @@ public sealed class HandleMessageTests
     {
         this._env.Database.Fails(XpSql.EarnName, new Unavailable("down"));
 
-        var failures = await Run(bridges: Bridges(new Unavailable("down")));
+        this._env.CommandCatalog.Fails = new Unavailable("down");
+
+        var failures = await Run();
 
         failures.Map(failure => failure.Step).ShouldBe(
             [HandleMessage<GrimoireRuntime>.CustomCommandsStep, HandleMessage<GrimoireRuntime>.XpStep]);
@@ -257,7 +251,7 @@ public sealed class HandleMessageTests
     {
         this._env.Settings.Fails<ModuleStates>(new Unavailable("down"));
 
-        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(Message(), Bridges())))
+        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(Message(), NotBuiltIn)))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
         Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
@@ -275,7 +269,7 @@ public sealed class HandleMessageTests
             this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
 
         await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild),
-            HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), Bridges())));
+            HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), NotBuiltIn)));
 
         var span = this._env.Telemetry.Single("event Probe");
         span.Tagged.Find(TelemetryNames.MessageFate).ShouldBe(Some((object)fate));

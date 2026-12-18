@@ -13,6 +13,8 @@ using DSharpPlus.Interactivity.Enums;
 using DSharpPlus.Interactivity.Extensions;
 using EntityFramework.Exceptions.PostgreSQL;
 using Grimoire.Features.CustomCommands;
+using Grimoire.Features.CustomCommands.Compaction;
+using Grimoire.Features.CustomCommands.Use;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Awards;
 using Grimoire.Features.Leveling.Compaction;
@@ -106,7 +108,6 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<AlertService>()
                 .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
                 .AddSingleton<IInviteService, InviteService>()
-                .AddTransient<TextCustomCommandProcessor>()
                 .AddTelemetry(configuration)
                 .AddEffectRuntime()
                 .AddPluralKit()
@@ -176,7 +177,7 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<Warn>();
 
                     extension.AddCommands<CustomCommandSettings>();
-                    extension.AddCommands<GetCustomCommand>();
+                    extension.AddCommands<CommandCommand>();
 
                     extension.AddCheck<RequireModuleEnabledCheck>();
                     extension.AddCheck<RequireUserGuildPermissionsCheck>();
@@ -207,6 +208,7 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<DiscordStartService>()
                 .AddHostedService<LogRetention>()
                 .AddHostedService<XpCompaction>()
+                .AddHostedService<UsageCompaction>()
                 .AddSingleton<OutboxBacklog>()
                 .AddHostedService<MuteProcessor>()
                 .AddHostedService<LockProcessor>()

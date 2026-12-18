@@ -262,7 +262,16 @@ public enum Counter
     XpAdjusted,
 
     /// <summary><c>grimoire.user_log.username_backfill</c>: a user the backfill asked Discord for, by what came of it.</summary>
-    UsernameBackfill
+    UsernameBackfill,
+
+    /// <summary><c>grimoire.custom_command.used</c>: a custom command named in a use, by trigger and what came of it.</summary>
+    CustomCommandUses,
+
+    /// <summary><c>grimoire.custom_command.saved</c>: a saved version, by how it was saved.</summary>
+    CustomCommandSaves,
+
+    /// <summary><c>grimoire.custom_command.usage.compacted</c>: usage rows and keys the compaction folded, by kind.</summary>
+    CustomCommandUsageCompacted
 }
 
 /// <summary>
@@ -338,6 +347,12 @@ public static class TelemetryNames
     public const string SpamPoints = "grimoire.spam.points";
     public const string Step = "grimoire.step";
     public const string MessageFate = "grimoire.message.fate";
+    public const string MessageCommand = "grimoire.message.command";
+    public const string CustomCommandTrigger = "grimoire.custom_command.trigger";
+    public const string CustomCommandOutcome = "grimoire.custom_command.outcome";
+    public const string CustomCommandSave = "grimoire.custom_command.save";
+    public const string CustomCommandCompactedKind = "grimoire.custom_command.compacted.kind";
+    public const string CustomCommandCompactionCheck = "grimoire.custom_command.compaction.check";
     public const string MessagePoster = "grimoire.message.poster";
     public const string MessageLogged = "grimoire.message.logged";
     public const string MessageDeleter = "grimoire.message.deleter";
@@ -454,6 +469,9 @@ public static class TelemetryNames
     public const string LeaderboardNames = "grimoire.xp.leaderboard.names";
     public const string XpAdjusted = "grimoire.xp.adjusted";
     public const string UsernameBackfill = "grimoire.user_log.username_backfill";
+    public const string CustomCommandUses = "grimoire.custom_command.used";
+    public const string CustomCommandSaves = "grimoire.custom_command.saved";
+    public const string CustomCommandUsageCompacted = "grimoire.custom_command.usage.compacted";
     public const string XpCooling = "grimoire.xp.cooling";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>

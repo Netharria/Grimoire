@@ -141,6 +141,9 @@ public interface IDiscordIO
     /// <summary>Removes one user's reaction. Idempotent: an already removed reaction counts as removed.</summary>
     IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user, string reason);
 
+    /// <summary>Adds the bot's reaction of a standard emoji. Idempotent: reacting twice leaves one reaction.</summary>
+    IO<Unit> AddReaction(ChannelId channel, MessageId message, string emoji);
+
     /// <summary>
     ///     Every role and channel of the guild with their overwrites, and the bot as a member. DSharpPlus answers from
     ///     its cache, and asks Discord for what it doesn't hold. <c>NotFound</c> for a guild the bot isn't in.
@@ -269,6 +272,9 @@ public interface ICommandIO
     ///     each follow-up the same way, without the file.
     /// </summary>
     IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps, Option<ReplyFile> file);
+
+    /// <summary>As <see cref="Reply" />, with a whole message of the command's own instead of an embed.</summary>
+    IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message);
 
     /// <summary>
     ///     Replaces what the invoker sees with <paramref name="embed" /> while the command works: edits the deferred

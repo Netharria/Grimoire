@@ -65,6 +65,7 @@ public readonly record struct CustomCommandName
 
     public override string ToString() => Value;
 
+    /// <summary>Trimmed and lowercased: <c>!Hello</c> and <c>!hello</c> name the same command.</summary>
     public static Validation<Error, CustomCommandName> Create(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -74,7 +75,7 @@ public readonly record struct CustomCommandName
             return new Invalid("A command name cannot contain spaces.");
         return trimmed.Length > 24
             ? new Invalid("A command name cannot be more than 24 characters in length.")
-            : Success<Error, CustomCommandName>(new CustomCommandName(trimmed));
+            : Success<Error, CustomCommandName>(new CustomCommandName(trimmed.ToLowerInvariant()));
     }
 }
 
@@ -167,15 +168,29 @@ public readonly record struct CustomCommandContent
     /// </summary>
     internal static CustomCommandContent FromDatabase(string value) => new(value);
 
-    public static Validation<Error, CustomCommandContent> Create(string? value)
+    /// <summary>The longest text a plain message command may have: a Discord message's limit.</summary>
+    public const int PlainMaxLength = 2000;
+
+    /// <summary>The longest text an embed command may have: a modal text input's limit.</summary>
+    public const int EmbedMaxLength = 4000;
+
+    /// <summary>
+    ///     Not blank, with <c>\n</c> typed as a line break, and at most <see cref="PlainMaxLength" /> characters for a
+    ///     plain message or <see cref="EmbedMaxLength" /> for an embed.
+    /// </summary>
+    public static Validation<Error, CustomCommandContent> Create(string? value, bool embed = false)
     {
         if (string.IsNullOrWhiteSpace(value))
             return new Invalid("Command content cannot be empty.");
         var unescaped = value.Replace(@"\n", "\n");
         if (string.IsNullOrWhiteSpace(unescaped))
             return new Invalid("Command content cannot be empty.");
-        return unescaped.Length > 2000
-            ? new Invalid("Command content cannot exceed 2000 characters.")
+        var limit = embed ? EmbedMaxLength : PlainMaxLength;
+        return unescaped.Length > limit
+            ? new Invalid(embed
+                ? $"An embed command cannot exceed {EmbedMaxLength} characters."
+                : $"A plain message command cannot exceed {PlainMaxLength} characters. "
+                  + $"An embed may have up to {EmbedMaxLength}.")
             : Success<Error, CustomCommandContent>(new CustomCommandContent(unescaped));
     }
 

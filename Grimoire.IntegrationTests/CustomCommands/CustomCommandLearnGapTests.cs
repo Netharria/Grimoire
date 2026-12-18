@@ -126,15 +126,14 @@ public sealed class CustomCommandLearnGapTests(GrimoireCoreFactory database) : I
         (await VersionsAsync("path")).ShouldHaveSingleItem().Content.Value.ShouldBe(@"C:\temp\files");
     }
 
-    /// <summary>Names are case-sensitive: these are two commands.</summary>
+    /// <summary>Names ignore case: both are versions of <c>hello</c>.</summary>
     [Fact]
-    public async Task NamesDifferingOnlyInCase_AreSeparateCommands()
+    public async Task NamesDifferingOnlyInCase_AreOneCommand()
     {
-        await LearnAsync("Hello", "upper");
-        await LearnAsync("hello", "lower");
+        (await LearnAsync("Hello", "upper")).Description.ShouldBe("Added hello custom command.");
+        (await LearnAsync("hello", "lower")).Description.ShouldBe("Updated hello custom command.");
 
-        (await VersionsAsync("Hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("upper");
-        (await VersionsAsync("hello")).ShouldHaveSingleItem().Content.Value.ShouldBe("lower");
+        (await VersionsAsync("HELLO")).Select(version => version.Content.Value).Order().ShouldBe(["lower", "upper"]);
     }
 
     /// <summary>The owner and an Administrator pass the Manage Guild gate.</summary>

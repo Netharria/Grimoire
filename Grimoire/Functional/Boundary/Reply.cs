@@ -23,6 +23,17 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
     /// <summary>A text file sent with the reply, never with its follow-ups.</summary>
     public Option<ReplyFile> File { get; init; }
 
+    /// <summary>
+    ///     A message sent as it is instead of <see cref="Embed" />: its own text or embed and allowed mentions. A reply
+    ///     with a body has no follow-ups, file or log.
+    /// </summary>
+    public Option<ReplyMessage> Body { get; init; }
+
+    /// <summary>The reply is <paramref name="body" />, sent as it is.</summary>
+    [Pure]
+    public static Reply Message(ReplyMessage body) =>
+        new(body.Embed.IfNone(() => new DiscordEmbedBuilder().Build()), [], None) { Body = body };
+
     [Pure]
     public Reply WithFile(string name, string text) => this with { File = new ReplyFile(name, text) };
 
@@ -52,4 +63,16 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
     /// <summary>Posts a log that differs from the reply.</summary>
     [Pure]
     public Reply Logged(GuildLogMessage log) => this with { Log = Optional(log) };
+}
+
+/// <summary>A reply's own message: text, or one embed, and the only mentions that may ping.</summary>
+public sealed record ReplyMessage(string Content, Option<DiscordEmbed> Embed, Seq<IMention> Mentions)
+{
+    /// <summary>The message, ready to send or to edit a response with.</summary>
+    [Pure]
+    public DiscordMessageBuilder ToBuilder() =>
+        this.Embed.Match(
+                embed => new DiscordMessageBuilder().WithContent(this.Content).AddEmbed(embed),
+                () => new DiscordMessageBuilder().WithContent(this.Content))
+            .AddMentions(this.Mentions);
 }

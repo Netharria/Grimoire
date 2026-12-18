@@ -39,8 +39,18 @@ public sealed class CustomCommandContentTests
     {
         var result = CustomCommandContent.Create(new string('a', 2001));
         result.ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("Command content cannot exceed 2000 characters.");
+            .ShouldBeOfType<Invalid>().Message.ShouldBe(
+                "A plain message command cannot exceed 2000 characters. An embed may have up to 4000.");
     }
+
+    [Fact]
+    public void Create_AnEmbed_MayHave4000Characters()
+        => CustomCommandContent.Create(new string('a', 4000), true).ShouldSucceed().Value.Length.ShouldBe(4000);
+
+    [Fact]
+    public void Create_AnEmbedOver4000_IsInvalidWithCorrectMessage()
+        => CustomCommandContent.Create(new string('a', 4001), true)
+            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("An embed command cannot exceed 4000 characters.");
 
     [Fact]
     public void Create_ValidContent_NoEscapes_ValuePreservedAsIs()

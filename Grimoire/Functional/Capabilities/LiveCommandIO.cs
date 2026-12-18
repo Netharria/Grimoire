@@ -69,6 +69,15 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                     : await ctx.FollowupAsync(page);
         });
 
+    public IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
+        Call("Discord.Reply", "reply to this command", async () =>
+        {
+            if (delivery is Delivery.DirectMessage)
+                await (await DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder());
+            else
+                await FirstResponseAsync(message.ToBuilder(), delivery is Delivery.Ephemeral);
+        });
+
     /// <summary>
     ///     On a slash command already deferred, deletes the deferred response and sends the refusal as an ephemeral
     ///     follow-up.
@@ -112,7 +121,10 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     ///     The initial response if none was sent yet (not retried), otherwise an edit of it. Each attempt builds its own
     ///     message.
     /// </summary>
-    private async Task FirstResponseAsync(DiscordEmbed embed, Option<ReplyFile> file, bool ephemeral)
+    private Task FirstResponseAsync(DiscordEmbed embed, Option<ReplyFile> file, bool ephemeral) =>
+        FirstResponseAsync(Message(embed, file), ephemeral);
+
+    private async Task FirstResponseAsync(DiscordMessageBuilder message, bool ephemeral)
     {
         switch (ctx)
         {
@@ -121,15 +133,15 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
             } slash:
                 await slash.RespondAsync(
-                    new DiscordInteractionResponseBuilder(Message(embed, file)).AsEphemeral(ephemeral));
+                    new DiscordInteractionResponseBuilder(message).AsEphemeral(ephemeral));
                 break;
             case TextCommandContext { Response: null }:
-                await ctx.RespondAsync(Message(embed, file));
+                await ctx.RespondAsync(message);
                 break;
             default:
                 await DiscordRetryPolicy.RetryDiscordRead(async _ =>
                 {
-                    await ctx.EditResponseAsync(Message(embed, file));
+                    await ctx.EditResponseAsync(message);
                 });
                 break;
         }

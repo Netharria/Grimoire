@@ -74,7 +74,8 @@ volumes:
 the image's own collector config, as its header says. It keeps every trace except a worker tick that succeeded and
 did nothing, and a message that succeeded and was kept (`grimoire.message.fate = kept`: neither a locked thread's
 delete nor spam; spec 3.9, which replaced 3.7's clean-spam-check rule) unless it levelled a member up or granted a
-reward (`grimoire.xp.outcome = level_up` or `grimoire.xp.rewards` set; spec 3.14), and an edit that succeeded and recorded
+reward (`grimoire.xp.outcome = level_up` or `grimoire.xp.rewards` set; spec 3.14) or named a custom command that ran,
+wasn't allowed or was refused (`grimoire.message.command` other than `unknown` or `empty`; spec 3.17), and an edit that succeeded and recorded
 nothing (`grimoire.message.logged` is `unchanged` or `unsaved`; spec 3.10's `drop-quiet-edits`). Deletes are all kept.
 Check the config path and the policy keys against the image's collector version.
 

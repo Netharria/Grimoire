@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Compaction;
+using Grimoire.Features.Shared.Compaction;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Data;

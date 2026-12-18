@@ -239,7 +239,9 @@ Each step's gate is a pure function in `MessageGates`; each step is attempted on
 while the others go on. A feature adds a step and its gate there, never its own
 `IEventHandler<MessageCreatedEventArgs>`.
 The message log's step is `SaveMessage<RT>` (spec 3.10): it saves a member's message (not a bot's) or a webhook's.
-Until 3.17 ports it, the custom command runs as a `BridgeSteps` step: its old handler body, lifted into `Eff`.
+The custom command is the `custom_commands` step, `RunTextCommand<RT>` (spec 3.17): the parse and the access check are
+pure, the server's commands come from the cached `CommandCatalog<RT>`, and only a post and its use count reach Discord
+and the database.
 XP is the `xp` step, `EarnXp<RT>` (spec 3.14): it reads the XP exclusions and the leveling settings, claims the
 member's cooldown in `IXpCooldownIO` (an `Atom` of `CoolingMembers`, claimed by the pure `Cooldown.Claim` inside
 `Swap`, so of two messages from one member at once only one goes on), then writes the entry with `XpSql.Earn`, whose
@@ -386,7 +388,8 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   `(GuildId, Rank)` index), and holds only `GuildId`, `UserId`, `TotalXp`, `Rank` and `RefreshedAt`, the time of the
   refresh, which the leaderboard shows (spec 3.15). The leaderboard
   reads each shown member's newest display name and username live from the history tables (`LeaderboardSql.Page`) and
-  names them only through `LeaderboardName.Of`; `UsernameBackfill` records a username once for ranked users who have
+  names them only through `MemberName.Of` (`Features/Shared/MemberNames`, whose `MemberNameSql` joins the custom
+  command boards use too); `UsernameBackfill` records a username once for ranked users who have
   none.
 - **A moderator changes a member's XP** only through `XpSql.Award` and `XpSql.Reclaim` (spec 3.15). A reclaim runs
   under `XpSql.ReclaimLock`, a transaction advisory lock per member in its own two-key space, and takes at most what

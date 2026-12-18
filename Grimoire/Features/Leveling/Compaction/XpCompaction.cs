@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Compaction;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Workers;
@@ -12,39 +13,6 @@ using LanguageExt;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Leveling.Compaction;
-
-/// <summary>Where the XP compaction stands between ticks.</summary>
-public abstract record CompactionState
-{
-    private CompactionState()
-    {
-    }
-
-    public static CompactionState Initial => new Idle(None);
-
-    /// <summary>
-    ///     The run this tick works on: the one under way, or a new one when a run is due, folding entries older than
-    ///     <paramref name="kept" /> before <paramref name="now" />; None when nothing is due. Pure.
-    /// </summary>
-    [Pure]
-    public Option<Running> Current(DateTimeOffset now, TimeSpan every, TimeSpan kept) => this switch
-    {
-        Running running => running,
-        Idle idle when IntervalSchedule.IsDue(idle.LastRun, now, every) => new Running(now - kept, now),
-        _ => None
-    };
-
-    /// <summary>After one batch of <paramref name="run" />: still running while it folded anyone, else idle. Pure.</summary>
-    [Pure]
-    public static CompactionState After(Running run, int folded) =>
-        folded == 0 ? new Idle(Some(run.Started)) : run;
-
-    /// <summary>No run under way; the last finished run started at <see cref="LastRun" />.</summary>
-    public sealed record Idle(Option<DateTimeOffset> LastRun) : CompactionState;
-
-    /// <summary>A run under way since <see cref="Started" />, folding entries older than <see cref="Cutoff" />.</summary>
-    public sealed record Running(DateTimeOffset Cutoff, DateTimeOffset Started) : CompactionState;
-}
 
 /// <summary>
 ///     The XP compaction worker. Each minute it folds one batch of the run under way; when none is, it starts one if a

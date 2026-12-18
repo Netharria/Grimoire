@@ -24,7 +24,7 @@ public sealed partial class CustomCommandSettings
     [Description("View the version history of a command.")]
     public async Task History(
         CommandContext ctx,
-        [SlashAutoCompleteProvider<GetCustomCommandOptions>]
+        [SlashAutoCompleteProvider<CommandNameChoices>]
         [Parameter("name")]
         [Description("The name of the command to view history for.")]
         CustomCommandName name)

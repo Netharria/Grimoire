@@ -24,7 +24,7 @@ public sealed partial class CustomCommandSettings
     [Description("Revert a command to a previous version.")]
     public async Task Revert(
         SlashCommandContext ctx,
-        [SlashAutoCompleteProvider<GetCustomCommandOptions>]
+        [SlashAutoCompleteProvider<CommandNameChoices>]
         [Parameter("name")]
         [Description("The name of the command to revert.")]
         CustomCommandName name,

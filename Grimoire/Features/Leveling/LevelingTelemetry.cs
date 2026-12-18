@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -66,13 +67,13 @@ public static class LevelingTelemetry
     };
 
     [Pure]
-    public static string Of(LeaderboardNameKind kind) => kind switch
+    public static string Of(MemberNameKind kind) => kind switch
     {
-        LeaderboardNameKind.DisplayAndUsername => "display_and_username",
-        LeaderboardNameKind.Display => "display",
-        LeaderboardNameKind.Username => "username",
-        LeaderboardNameKind.Deleted => "deleted",
-        LeaderboardNameKind.Mention => "mention",
+        MemberNameKind.DisplayAndUsername => "display_and_username",
+        MemberNameKind.Display => "display",
+        MemberNameKind.Username => "username",
+        MemberNameKind.Deleted => "deleted",
+        MemberNameKind.Mention => "mention",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 }
@@ -107,7 +108,7 @@ public static class LevelingTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
         select unit;
 
     /// <summary>Each leaderboard line counted by which stored names it showed.</summary>
-    public static Eff<RT, Unit> Named(Seq<LeaderboardNameKind> kinds) =>
+    public static Eff<RT, Unit> Named(Seq<MemberNameKind> kinds) =>
         kinds.Traverse(kind => Telemetry<RT>.Count(Counter.LeaderboardNames,
             Tags.Of((TelemetryNames.LeaderboardName, LevelingTelemetry.Of(kind))))).As().Map(_ => unit);
 

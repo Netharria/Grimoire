@@ -191,6 +191,18 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             _ => found.CreateRoleAsync(name, permissions, reason: reason))
         select RoleSnapshot.From(guild, role);
 
+    public IO<Unit> AddReaction(ChannelId channel, MessageId message, string emoji) =>
+        from found in Channel(channel)
+        from _ in Call(Operation(found, "Discord.AddReaction", "react to that message", "that message",
+                "Add Reactions"),
+            async _ =>
+            {
+                var target = await found.GetMessageAsync(message.Value);
+                await target.CreateReactionAsync(DiscordEmoji.FromUnicode(emoji));
+                return unit;
+            })
+        select unit;
+
     /// <summary>A reaction, message or channel that's already gone counts as removed.</summary>
     public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,
         string reason) =>

@@ -26,6 +26,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>> _auditLog =
         Atom(HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>());
 
+    private readonly Atom<Seq<(ChannelId Channel, MessageId Message, string Emoji)>> _reactions =
+        Atom(Seq<(ChannelId, MessageId, string)>());
+
     private readonly Atom<HashMap<(GuildId, UserId), BanSnapshot>> _bans =
         Atom(HashMap<(GuildId, UserId), BanSnapshot>());
 
@@ -248,6 +251,19 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
                 Has(role);
             return Some(role);
         }, "That server");
+
+    /// <summary>Records the reaction; reacting twice keeps one.</summary>
+    public IO<Unit> AddReaction(ChannelId channel, MessageId message, string emoji) =>
+        Call("Discord.AddReaction", () =>
+        {
+            this._reactions.Swap(added => added.Exists(known => known == (channel, message, emoji))
+                ? added
+                : added.Add((channel, message, emoji)));
+            return Some(unit);
+        }, "That message");
+
+    /// <summary>The bot's reactions, in the order they were added.</summary>
+    public Seq<(ChannelId Channel, MessageId Message, string Emoji)> Reactions => this._reactions.Value;
 
     /// <summary>Like the live one: a reaction that's already gone counts as removed.</summary>
     public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,

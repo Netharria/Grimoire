@@ -33,50 +33,63 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>Leading spaces after the <c>!</c> are dropped.</summary>
+    /// <summary>A space after the <c>!</c> isn't a name: nothing runs and nothing reacts.</summary>
     [Fact]
-    public async Task ASpaceAfterTheBang_StillRuns()
+    public async Task ASpaceAfterTheBang_DoesNotRun()
     {
         await LearnAsync("hello", "Hello there!");
 
         this._bot.SendMessage(Guild.User1, Guild.General, "! hello");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
-        await WaitForUsesAsync(1);
+        (await PostsAfterSettlingAsync()).ShouldBeFalse();
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
+                                                            && request.Path.Contains("/reactions/"));
     }
 
-    /// <summary>Names are case-sensitive: <c>!Hello</c> doesn't run <c>hello</c>.</summary>
+    /// <summary>Names ignore case: <c>!Hello</c> runs <c>hello</c>.</summary>
     [Fact]
-    public async Task ADifferentlyCasedName_DoesNotRun()
+    public async Task ADifferentlyCasedName_Runs()
     {
         await LearnAsync("hello", "Hello there!");
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!Hello");
 
-        (await PostsAfterSettlingAsync()).ShouldBeFalse();
+        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
+        (await WaitForUsesAsync(1)).ShouldBe([(Guild.User1.Id, "hello")]);
     }
 
-    /// <summary>Only spaces split words: a newline makes the first word an invalid name.</summary>
+    /// <summary>A newline ends the name like a space; the next line is the message.</summary>
     [Fact]
-    public async Task ANewlineAfterTheName_DoesNotRun()
+    public async Task ANewlineAfterTheName_StartsTheMessage()
     {
-        await LearnAsync("hello", "Hello there!");
+        await LearnAsync("say", "said: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello\nmore text");
+        this._bot.SendMessage(Guild.User1, Guild.General, "!say\nmore text");
 
-        (await PostsAfterSettlingAsync()).ShouldBeFalse();
+        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("said: more text");
     }
 
-    /// <summary>Repeated spaces in the message collapse to one.</summary>
+    /// <summary>The message keeps its spacing as typed.</summary>
     [Fact]
-    public async Task RepeatedSpaces_InTheMessage_Collapse()
+    public async Task RepeatedSpaces_InTheMessage_AreKept()
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
         this._bot.SendMessage(Guild.User1, Guild.General, $"!hug {Guild.Moderator.Mention} a    b");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldEndWith("gets a hug: a b");
+        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldEndWith("gets a hug: a    b");
         await WaitForUsesAsync(1);
+    }
+
+    /// <summary>An unknown name gets the ❓ reaction, and nothing is posted.</summary>
+    [Fact]
+    public async Task AnUnknownName_GetsTheQuestionMark()
+    {
+        this._bot.SendMessage(Guild.User1, Guild.General, "!nothing here");
+
+        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
+                                                            && request.Path.Contains("/reactions/"));
+        (await PostsAfterSettlingAsync()).ShouldBeFalse();
     }
 
     /// <summary>A mention of a user Discord doesn't know isn't resolved, and stays in the message.</summary>

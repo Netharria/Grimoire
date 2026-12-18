@@ -40,32 +40,49 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
 
     public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
         IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-        Attempt(_begin, true, async token =>
+        IO.liftAsync(env => this.InTransaction(body, isolation, env))
+            .Bind(result => result.Match(IO.pure, IO.fail<A>));
+
+    /// <summary>
+    ///     Begins, runs the body, commits on success, and always disposes the session, which rolls back an
+    ///     uncommitted transaction, also when the run is cancelled.
+    /// </summary>
+    private async Task<Fin<A>> InTransaction<A>(Func<IDatabaseSession, IO<A>> body, IsolationLevel isolation,
+        EnvIO env)
+    {
+        Session session;
+        try
+        {
+            session = await this.Begin(isolation, env.Token);
+        }
+        catch (Exception exception)
+        {
+            return Fin.Fail<A>(DatabaseErrors.Classify(exception, _begin, true, this._server, env.Token));
+        }
+
+        await using var disposing = session;
+        return await body(session)
+            .Bind(result => Attempt(_commit, true, async token =>
             {
-                var connection = await dataSource.OpenConnectionAsync(token);
-                try
-                {
-                    return new Session(connection, await connection.BeginTransactionAsync(isolation, token),
-                        this._server);
-                }
-                catch
-                {
-                    await connection.DisposeAsync();
-                    throw;
-                }
-            })
-            .Bracket(
-                session => body(session).Bind(result =>
-                    Attempt(_commit, true, async token =>
-                    {
-                        await session.Transaction.CommitAsync(token);
-                        return result;
-                    })),
-                session => IO.liftAsync(async () =>
-                {
-                    await session.DisposeAsync();
-                    return unit;
-                }));
+                await session.Transaction.CommitAsync(token);
+                return result;
+            }))
+            .RunSafeAsync(env);
+    }
+
+    private async Task<Session> Begin(IsolationLevel isolation, CancellationToken token)
+    {
+        var connection = await dataSource.OpenConnectionAsync(token);
+        try
+        {
+            return new Session(connection, await connection.BeginTransactionAsync(isolation, token), this._server);
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
 
     public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
         WithConnection(sql, async (connection, token) =>

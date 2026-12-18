@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.MemberNames;
 using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
 using Grimoire.Functional.Boundary;
@@ -118,9 +119,9 @@ public static class ShowLeaderboard
     public const int PageSize = 15;
 
     [Pure]
-    public static (string Text, LeaderboardNameKind Kind) Line(LeaderboardSql.Row row)
+    public static (string Text, MemberNameKind Kind) Line(LeaderboardSql.Row row)
     {
-        var (name, kind) = LeaderboardName.Of(Optional(row.DisplayName), Optional(row.Username), row.User);
+        var (name, kind) = MemberName.Of(Optional(row.DisplayName), Optional(row.Username), row.User);
         return ($"**{row.Rank}** {name} **XP:** {row.Xp}", kind);
     }
 

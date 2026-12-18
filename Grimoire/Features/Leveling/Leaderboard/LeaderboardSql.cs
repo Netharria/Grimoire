@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -35,19 +36,13 @@ public static class LeaderboardSql
     ///     order, each with the member's newest display name in this guild and newest username, read now.
     /// </summary>
     public static Sql Page(GuildId guild, long first, int count) =>
-        Sql.Read(PageName, """
-                           SELECT v."Rank", v."UserId" AS "User", v."TotalXp"::bigint AS "Xp",
-                                  d."DisplayName", u."Username"
-                           FROM leaderboard_view v
-                           LEFT JOIN LATERAL (SELECT h."DisplayName" FROM "ServerDisplayNameHistory" h
-                                              WHERE h."UserId" = v."UserId" AND h."GuildId" = v."GuildId"
-                                              ORDER BY h."Timestamp" DESC LIMIT 1) d ON true
-                           LEFT JOIN LATERAL (SELECT h."Username" FROM "UsernameHistory" h
-                                              WHERE h."UserId" = v."UserId"
-                                              ORDER BY h."Timestamp" DESC LIMIT 1) u ON true
-                           WHERE v."GuildId" = @Guild AND v."Rank" >= @First AND v."Rank" < @First + @Count
-                           ORDER BY v."Rank"
-                           """, new { Guild = guild, First = first, Count = count });
+        Sql.Read(PageName, $"""
+                            SELECT v."Rank", v."UserId" AS "User", v."TotalXp"::bigint AS "Xp", {MemberNameSql.Columns}
+                            FROM leaderboard_view v
+                            {MemberNameSql.Joins("v.\"UserId\"", "v.\"GuildId\"")}
+                            WHERE v."GuildId" = @Guild AND v."Rank" >= @First AND v."Rank" < @First + @Count
+                            ORDER BY v."Rank"
+                            """, new { Guild = guild, First = first, Count = count });
 
     /// <summary>Recomputes the ranks from the ledger; readers keep the old ranks until it commits.</summary>
     public static Sql Refresh() =>

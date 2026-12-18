@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
+using Grimoire.Features.CustomCommands;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.UserLogging;
@@ -22,8 +23,10 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Settings;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Services;
+using Grimoire.Settings.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire.Functional;
 
@@ -39,12 +42,22 @@ internal static class FunctionalServiceRegistration
         ///     contexts share. <see cref="ITelemetryIO" /> takes the <c>ActivitySource</c> and
         ///     <see cref="GrimoireMetrics" /> that <c>AddTelemetry</c> registers. <see cref="IPluralKitIO" /> comes
         ///     from <c>AddPluralKit</c>, which reads its settings. <see cref="ISettingsIO" /> uses the <c>Settings</c>
-        ///     cache that <c>AddSettingsServices</c> registers.
+        ///     cache that <c>AddSettingsServices</c> registers; <see cref="ICommandCatalogIO" /> its own
+        ///     <c>CustomCommands</c> cache, registered here.
         /// </summary>
         public IServiceCollection AddEffectRuntime()
         {
             DapperTypeHandlers.Register();
             SettingsSql.RegisterDocuments();
+            services.AddFusionCache(CommandCatalogCache.Name)
+                .WithDefaultEntryOptions(options =>
+                {
+                    options.Duration = CommandCatalogCache.Duration;
+                    options.IsFailSafeEnabled = true;
+                    options.FailSafeMaxDuration = CommandCatalogCache.FailSafeMaxDuration;
+                    options.FailSafeThrottleDuration = SettingsCache.FailSafeThrottleDuration;
+                    options.FactorySoftTimeout = SettingsCache.FactorySoftTimeout;
+                });
             return services
                 .AddSingleton<ITimeIO, LiveTimeIO>()
                 .AddSingleton<ILogIO, LiveLogIO>()
@@ -66,6 +79,7 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IKnownProfilesIO, LiveKnownProfilesIO>()
                 .AddSingleton<IInviteIO, LiveInviteIO>()
                 .AddSingleton<IXpCooldownIO, LiveXpCooldownIO>()
+                .AddSingleton<ICommandCatalogIO, LiveCommandCatalogIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -85,7 +99,8 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IAttachmentIO>(),
                     provider.GetRequiredService<IKnownProfilesIO>(),
                     provider.GetRequiredService<IInviteIO>(),
-                    provider.GetRequiredService<IXpCooldownIO>()))
+                    provider.GetRequiredService<IXpCooldownIO>(),
+                    provider.GetRequiredService<ICommandCatalogIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<EventRunner>();
         }

@@ -22,5 +22,10 @@ internal sealed class CustomCommandUsageConfiguration : IEntityTypeConfiguration
             .HasMaxLength(24);
 
         builder.HasIndex(e => new { e.GuildId, e.Name, e.UsedAt });
+
+        builder.Property(e => e.Uses)
+            .HasDefaultValue(1);
+
+        builder.ToTable(table => table.HasCheckConstraint("CK_CustomCommandUsages_Uses", "\"Uses\" > 0"));
     }
 }

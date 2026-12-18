@@ -23,7 +23,7 @@ internal sealed class CustomCommandConfiguration : IEntityTypeConfiguration<Cust
             .HasMaxLength(24);
 
         builder.Property(e => e.Content)
-            .HasMaxLength(2000)
+            .HasMaxLength(CustomCommandContent.EmbedMaxLength)
             .HasConversion(
                 content => content.Value,
                 value => CustomCommandContent.FromDatabase(value))
