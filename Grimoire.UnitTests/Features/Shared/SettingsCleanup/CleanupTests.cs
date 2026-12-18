@@ -113,6 +113,24 @@ public sealed class CleanupTests
             ]);
 
     [Fact]
+    public void A_deleted_channel_loses_its_xp_rule_whichever_it_is()
+    {
+        var exclusions = XpExclusions.Empty
+            .With(new ChannelId(1), XpChannelOption.AlwaysEarn)
+            .With(new ChannelId(2), XpChannelOption.NeverEarn);
+
+        var (document, removed) = Cleanup.Without(exclusions,
+            new DeletedTargets([new ChannelId(1), new ChannelId(2), new ChannelId(3)], []),
+            Cleanup.WithoutChannel, Cleanup.WithoutRole);
+
+        document.ShouldBe(XpExclusions.Empty);
+        removed.ShouldBe([
+            new RemovedSetting.Entry(SettingsCollection.XpExclusions),
+            new RemovedSetting.Entry(SettingsCollection.XpExclusions)
+        ]);
+    }
+
+    [Fact]
     public void Without_removes_every_deleted_channel_and_role_in_one_pass()
     {
         var exclusions = XpExclusions.Empty.Add([

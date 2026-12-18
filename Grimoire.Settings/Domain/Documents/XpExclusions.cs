@@ -23,20 +23,27 @@ public abstract record XpTarget
     public sealed record Role(RoleId Id) : XpTarget;
 }
 
+/// <summary>A channel's XP rule. No rule means the channel follows its parent.</summary>
+public enum XpChannelOption
+{
+    AlwaysEarn,
+    NeverEarn
+}
+
 /// <summary>
-///     The channels, members and roles a guild leaves out of XP gain. Ignoring a channel also covers its threads, and
-///     ignoring a category every channel in it.
+///     The channel rules, members and roles a guild leaves out of XP gain. A channel's rule also covers its threads,
+///     and a category's every channel in it without a rule of its own.
 /// </summary>
 public sealed record XpExclusions : IModuleDocument<XpExclusions>
 {
-    public Set<ChannelId> Channels { get; init; }
+    public Map<ChannelId, XpChannelOption> Channels { get; init; }
     public Set<UserId> Members { get; init; }
     public Set<RoleId> Roles { get; init; }
 
-    /// <summary>Every excluded channel, member and role, as an unordered set.</summary>
+    /// <summary>Every channel with a Never earn rule, member and role, as an unordered set.</summary>
     [JsonIgnore]
     public IReadOnlySet<XpTarget> Targets
-        => Enumerable.Select(Channels, XpTarget (id) => new XpTarget.Channel(id))
+        => Enumerable.Select(NeverEarning(), XpTarget (id) => new XpTarget.Channel(id))
             .Concat(Enumerable.Select(Members, XpTarget (id) => new XpTarget.Member(id)))
             .Concat(Enumerable.Select(Roles, XpTarget (id) => new XpTarget.Role(id)))
             .ToFrozenSet();
@@ -45,10 +52,20 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     public static XpExclusions Empty { get; } = new();
     public static Module Module => Module.Leveling;
 
+    /// <summary>The channels with a Never earn rule, in id order.</summary>
+    public IEnumerable<ChannelId> NeverEarning()
+        => Channels.Pairs.Where(pair => pair.Value is XpChannelOption.NeverEarn).Select(pair => pair.Key);
+
+    public Option<XpChannelOption> For(ChannelId channel) => Channels.Find(channel);
+
+    /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
+    public XpExclusions With(ChannelId channel, Option<XpChannelOption> option)
+        => this with { Channels = ChannelOverrides.With(Channels, channel, option) };
+
     public bool Excludes(XpTarget target)
         => target switch
         {
-            XpTarget.Channel channel => Channels.Contains(channel.Id),
+            XpTarget.Channel channel => For(channel.Id) == XpChannelOption.NeverEarn,
             XpTarget.Member member => Members.Contains(member.Id),
             XpTarget.Role role => Roles.Contains(role.Id),
             _ => throw new InvariantViolationException($"Unknown XP target {target.GetType().Name}.")
@@ -67,19 +84,13 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
         IReadOnlyDictionary<ChannelId, ChannelId?> parents)
         => ExcludesChannel(channel, parents) || ExcludesMember(member, roles);
 
-    /// <summary>Whether the channel, or any channel up its parents, is left out.</summary>
+    /// <summary>
+    ///     Whether the channel is left out: the first rule from the channel up through its parents decides, and with
+    ///     none it earns. Stops as <see cref="MessageLogOverrides.ShouldLog" /> does.
+    /// </summary>
     public bool ExcludesChannel(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-    {
-        ChannelId? current = channel;
-        for (var step = 0; current is { } id && step <= parents.Count; step++)
-        {
-            if (Channels.Contains(id))
-                return true;
-            current = parents.GetValueOrDefault(id);
-        }
-
-        return false;
-    }
+        => ChannelOverrides.Nearest(Channels, channel, parents)
+            .Exists(option => option is XpChannelOption.NeverEarn);
 
     /// <summary>Leaves the targets out. Returns only the ones that weren't already left out.</summary>
     public (XpExclusions Document, IReadOnlySet<XpTarget> Added) Add(IEnumerable<XpTarget> targets)
@@ -98,10 +109,8 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     private XpExclusions With(XpTarget target, bool excluded)
         => target switch
         {
-            XpTarget.Channel channel => this with
-            {
-                Channels = excluded ? Channels.AddOrUpdate(channel.Id) : Channels.Remove(channel.Id)
-            },
+            XpTarget.Channel channel => With(channel.Id,
+                excluded ? Some(XpChannelOption.NeverEarn) : Option<XpChannelOption>.None),
             XpTarget.Member member => this with
             {
                 Members = excluded ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id)

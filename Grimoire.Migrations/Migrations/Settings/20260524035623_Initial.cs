@@ -320,7 +320,11 @@ public partial class Initial : Migration
                                      SELECT t."GuildId"::bigint, 'XpExclusions', 1, jsonb_object_agg(t.kind, t.ids),
                                          0, '0001-01-01T00:00:00Z'
                                      FROM (
-                                         SELECT i."GuildId", i.kind, jsonb_agg(i.id::bigint::text ORDER BY i.id) AS ids
+                                         SELECT i."GuildId", i.kind,
+                                             CASE i.kind
+                                                 WHEN 'Channels' THEN jsonb_object_agg(i.id::bigint::text, 'NeverEarn')
+                                                 ELSE jsonb_agg(i.id::bigint::text ORDER BY i.id)
+                                             END AS ids
                                          FROM (SELECT "GuildId", 'Channels' AS kind, "ChannelId" AS id FROM public."IgnoredChannels"
                                                UNION ALL SELECT "GuildId", 'Members', "UserId" FROM public."IgnoredMembers"
                                                UNION ALL SELECT "GuildId", 'Roles', "RoleId" FROM public."IgnoredRoles") AS i

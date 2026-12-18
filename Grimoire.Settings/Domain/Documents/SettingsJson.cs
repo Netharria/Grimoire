@@ -30,6 +30,7 @@ public static class SettingsJson
             new RewardMessageConverter(),
             new JsonStringEnumConverter<MessageLogOverrideOption>(),
             new JsonStringEnumConverter<SpamFilterOverrideOption>(),
+            new JsonStringEnumConverter<XpChannelOption>(),
             new MapConverterFactory(),
             new SetConverterFactory(),
             new NumberConverter<Level>(value => value.Value, Level.FromDatabase),

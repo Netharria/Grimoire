@@ -66,7 +66,7 @@ public sealed class SettingsHistoryViewTests
     {
         var after = new XpExclusions
         {
-            Channels = toSet(Enumerable.Range(1, 8).Select(id => new ChannelId((ulong)id)))
+            Channels = toMap(Enumerable.Range(1, 8).Select(id => (new ChannelId((ulong)id), XpChannelOption.NeverEarn)))
         };
 
         var page = Page(SettingsHistoryView.Render("XP ignore",
@@ -154,8 +154,24 @@ public sealed class SettingsHistoryViewTests
     public void Exclusions_AddedAndRemoved_ByKind()
         => SettingsHistoryView.Changes(
                 new XpExclusions { Roles = Set(new RoleId(1)) },
-                new XpExclusions { Channels = Set(new ChannelId(2)), Members = Set(new UserId(3)) })
-            .ShouldBe(["<#2> added to XP ignored", "<@&1> removed from XP ignored", "<@3> added to XP ignored"]);
+                new XpExclusions
+                {
+                    Channels = Map((new ChannelId(2), XpChannelOption.NeverEarn)), Members = Set(new UserId(3))
+                })
+            .ShouldBe(["<#2> added never earning XP", "<@&1> removed from XP ignored", "<@3> added to XP ignored"]);
+
+    [Fact]
+    public void XpChannelRules_AddedChangedAndRemoved()
+    {
+        SettingsHistoryView.Changes(
+                new XpExclusions { Channels = Map((new ChannelId(1), XpChannelOption.NeverEarn)) },
+                new XpExclusions { Channels = Map((new ChannelId(1), XpChannelOption.AlwaysEarn)) })
+            .ShouldBe(["<#1> now always earning XP"]);
+        SettingsHistoryView.Changes(
+                new XpExclusions { Channels = Map((new ChannelId(1), XpChannelOption.NeverEarn)) },
+                XpExclusions.Empty)
+            .ShouldBe(["<#1> removed"]);
+    }
 
     [Fact]
     public void Overrides_AddedChangedAndRemoved()

@@ -83,7 +83,7 @@ public sealed class CollectionDocumentTests
         SettingsJson.Serialize(Rewards())
             .ShouldBe("""{"Roles":{"1":{"Level":3},"2":{"Level":5,"Message":"Well done"}}}""");
         SettingsJson.Serialize(Exclusions())
-            .ShouldBe("""{"Channels":["10"],"Members":["20"],"Roles":["3","30"]}""");
+            .ShouldBe("""{"Channels":{"10":"NeverEarn"},"Members":["20"],"Roles":["3","30"]}""");
         SettingsJson.Serialize(Ignores()).ShouldBe("""{"Roles":["8"],"Members":["7"]}""");
         SettingsJson.Serialize(LogOverrides()).ShouldBe("""{"Channels":{"1":"AlwaysLog","2":"NeverLog"}}""");
         SettingsJson.Serialize(SpamOverrides()).ShouldBe("""{"Channels":{"1":"AlwaysFilter","2":"NeverFilter"}}""");
@@ -95,7 +95,7 @@ public sealed class CollectionDocumentTests
         => SettingsJson.Serialize(XpExclusions.Empty.Add([
                 new XpTarget.Channel(new ChannelId(10)), new XpTarget.Channel(new ChannelId(9))
             ]).Document)
-            .ShouldBe("""{"Channels":["9","10"]}""");
+            .ShouldBe("""{"Channels":{"9":"NeverEarn","10":"NeverEarn"}}""");
 
     [Fact]
     public void ASnowflakeKeyAndElement_AreStringsAndExact()

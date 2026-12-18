@@ -120,7 +120,7 @@ internal static class SettingsHistoryView
                 : "message changed");
 
     public static Seq<string> Changes(XpExclusions before, XpExclusions after) =>
-        Members("XP ignored", before.Channels, after.Channels, Channel)
+        Entries(before.Channels, after.Channels, Channel, Rule, (_, now) => $"now {Rule(now)}")
         + Members("XP ignored", before.Roles, after.Roles, Role)
         + Members("XP ignored", before.Members, after.Members, User);
 
@@ -156,6 +156,9 @@ internal static class SettingsHistoryView
             None: () => Some($"{key(pair.Key)} added {value(pair.Value)}"),
             Some: was => Equals(was, pair.Value) ? None : Some($"{key(pair.Key)} {changed(was, pair.Value)}")))
         + before.Keys.ToSeq().Filter(old => !after.ContainsKey(old)).Map(old => $"{key(old)} removed");
+
+    private static string Rule(XpChannelOption option) =>
+        option is XpChannelOption.AlwaysEarn ? "always earning XP" : "never earning XP";
 
     private static string Override(MessageLogOverrideOption option) =>
         option is MessageLogOverrideOption.AlwaysLog ? "always logged" : "never logged";

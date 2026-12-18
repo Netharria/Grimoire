@@ -154,7 +154,12 @@ public sealed class ModuleDocumentTests
         SettingsDocument.XpExclusions =>
         [
             XpExclusions.Empty,
-            new XpExclusions { Channels = Set(_channel), Members = Set(_user), Roles = Set(_role) }
+            new XpExclusions
+            {
+                Channels = Map((_channel, XpChannelOption.NeverEarn), (new ChannelId(44), XpChannelOption.AlwaysEarn)),
+                Members = Set(_user),
+                Roles = Set(_role)
+            }
         ],
         SettingsDocument.MessageLogOverrides =>
         [

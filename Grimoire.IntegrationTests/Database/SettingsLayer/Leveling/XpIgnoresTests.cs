@@ -99,7 +99,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
             .OrderBy(row => row.Version)
             .ToListAsync(TestContext.Current.CancellationToken);
         versions.Select(row => (row.Version, row.SetBy, row.Value)).ShouldBe([
-            (1, _modId, """{"Channels": ["200"]}"""),
+            (1, _modId, """{"Channels": {"200": "NeverEarn"}}"""),
             (2, new ModeratorId(5UL), "{}")
         ]);
     }

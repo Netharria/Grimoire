@@ -139,7 +139,7 @@ public static class SettingReferences
         + settings.UserLog.Map(Logs).IfNone([])
         + settings.Leveling.Map(leveling => Logs(leveling.Config)
                                             + Rewards(leveling.Rewards)
-                                            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Channels)
+                                            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Channels.Keys)
                                             + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles))
             .IfNone([]);
 
@@ -229,7 +229,10 @@ public static class Cleanup
 
     [Pure]
     public static (XpExclusions Document, Seq<RemovedSetting> Removed) WithoutChannel(XpExclusions document,
-        ChannelId channel) => Without(document, new XpTarget.Channel(channel));
+        ChannelId channel) =>
+        document.For(channel).IsSome
+            ? (document.With(channel, None), [new RemovedSetting.Entry(SettingsCollection.XpExclusions)])
+            : (document, []);
 
     [Pure]
     public static (ModerationConfig Document, Seq<RemovedSetting> Removed) WithoutRole(ModerationConfig document,

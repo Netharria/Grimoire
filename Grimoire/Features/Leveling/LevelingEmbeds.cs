@@ -171,7 +171,7 @@ public static class LevelingEmbeds
     public static Reply Ignores(XpExclusions exclusions)
     {
         var sections = Seq(
-                Section("Channels", exclusions.Channels.OrderBy(id => id.Value), id => MentionText.Of(id)),
+                Section("Channels", exclusions.NeverEarning(), id => MentionText.Of(id)),
                 Section("Roles", exclusions.Roles.OrderBy(id => id.Value), RoleExtensions.Mention),
                 Section("Users", exclusions.Members.OrderBy(id => id.Value), id => MentionText.Of(id)))
             .Filter(section => !section.IsEmpty);

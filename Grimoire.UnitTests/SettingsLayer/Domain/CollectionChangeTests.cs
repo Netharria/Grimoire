@@ -152,6 +152,43 @@ public sealed class CollectionChangeTests
     }
 
     [Fact]
+    public void AnAlwaysEarnChannel_InANeverEarnCategory_Earns_WithItsThreads_AndNothingElseInTheCategory()
+    {
+        var exclusions = XpExclusions.Empty
+            .With(_category, XpChannelOption.NeverEarn)
+            .With(_text, XpChannelOption.AlwaysEarn);
+        var sibling = new ChannelId(70);
+        var parents = new Dictionary<ChannelId, ChannelId?>(_parents) { [sibling] = _category };
+
+        exclusions.ExcludesChannel(_text, parents).ShouldBeFalse();
+        exclusions.ExcludesChannel(_thread, parents).ShouldBeFalse();
+        exclusions.ExcludesChannel(sibling, parents).ShouldBeTrue();
+        exclusions.ExcludesChannel(_category, parents).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ANeverEarnThread_InAnAlwaysEarnChannel_IsExcluded_AndTheChannelIsNot()
+    {
+        var exclusions = XpExclusions.Empty
+            .With(_category, XpChannelOption.NeverEarn)
+            .With(_text, XpChannelOption.AlwaysEarn)
+            .With(_thread, XpChannelOption.NeverEarn);
+
+        exclusions.ExcludesChannel(_thread, _parents).ShouldBeTrue();
+        exclusions.ExcludesChannel(_text, _parents).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnAlwaysEarnRule_IsNotAnExclusion()
+    {
+        var exclusions = XpExclusions.Empty.With(_channel, XpChannelOption.AlwaysEarn);
+
+        exclusions.Excludes(new XpTarget.Channel(_channel)).ShouldBeFalse();
+        exclusions.Targets.ShouldBeEmpty();
+        exclusions.NeverEarning().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void AParentLoop_EndsTheWalk()
     {
         var loop = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(60)] = new ChannelId(61),
