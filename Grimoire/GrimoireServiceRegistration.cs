@@ -114,6 +114,7 @@ internal static class GrimoireServiceRegistration
                 .ConfigureEventHandlers(eventHandlerBuilder =>
                     eventHandlerBuilder
                         .AddEventHandlers<MessageEvents>()
+                        .AddEventHandlers<CommandEditorEvents>()
                         .AddEventHandlers<MessageDeleteEvents>()
                         .AddEventHandlers<BulkDeleteEvents>()
                         .AddEventHandlers<MessageEditEvents>()

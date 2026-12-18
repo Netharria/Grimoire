@@ -16,6 +16,7 @@ namespace Grimoire.Functional.Telemetry;
 public enum OperationKind
 {
     Command,
+    Interaction,
     Event,
     WorkerTick,
     WorkerItem,
@@ -59,6 +60,7 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     public string SpanName => Kind switch
     {
         OperationKind.Command => $"command {Name}",
+        OperationKind.Interaction => $"interaction {Name}",
         OperationKind.Event => $"event {Name}",
         OperationKind.WorkerTick => $"worker {Name}",
         OperationKind.WorkerItem => "worker.item",
@@ -71,12 +73,12 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     };
 
     /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
-    public bool IsRoot => Kind is OperationKind.Command or OperationKind.Event or OperationKind.WorkerTick
-        or OperationKind.GuildLogPost;
+    public bool IsRoot => Kind is OperationKind.Command or OperationKind.Interaction or OperationKind.Event
+        or OperationKind.WorkerTick or OperationKind.GuildLogPost;
 
     public ActivityKind ActivityKind => Kind switch
     {
-        OperationKind.Command => ActivityKind.Server,
+        OperationKind.Command or OperationKind.Interaction => ActivityKind.Server,
         OperationKind.Event or OperationKind.GuildLogPost => ActivityKind.Consumer,
         OperationKind.WorkerTick or OperationKind.WorkerItem => ActivityKind.Internal,
         _ => ActivityKind.Client
@@ -102,6 +104,13 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
                 (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
                 (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds)))
             .Add(CommandOptions.Tags(invocation.Options)));
+
+    /// <summary>"interaction save": a button, menu or modal answered by its route, whose name is bounded.</summary>
+    public static Operation Interaction(string route, Option<GuildId> guild, TimeSpan queueDelay) =>
+        new(OperationKind.Interaction, route, Tags.Of(
+            (TelemetryNames.InteractionRoute, route),
+            (TelemetryNames.GuildId, GuildOf(guild)),
+            (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds))));
 
     public static Operation Event(string handler, Option<GuildId> guild) =>
         new(OperationKind.Event, handler, Tags.Of(
@@ -294,6 +303,7 @@ public static class TelemetryNames
     /// <summary>The prefix of a command option's tags: <c>grimoire.command.option.{name}</c>.</summary>
     public const string CommandOption = "grimoire.command.option";
 
+    public const string InteractionRoute = "grimoire.interaction.route";
     public const string Handler = "grimoire.handler";
     public const string Worker = "grimoire.worker";
     public const string WorkerItem = "grimoire.worker.item";
@@ -429,6 +439,7 @@ public static class TelemetryNames
     public const string StepFailedEvent = "step.failed";
 
     public const string CommandDuration = "grimoire.command.duration";
+    public const string InteractionDuration = "grimoire.interaction.duration";
     public const string EventDuration = "grimoire.event.duration";
     public const string WorkerTickDuration = "grimoire.worker.tick.duration";
     public const string CallDuration = "grimoire.call.duration";

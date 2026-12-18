@@ -231,8 +231,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     public async Task AProxiedTrigger_RunsOnlyFromTheOriginal(string original, int expectedPosts)
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-            SlashOption.String("name", "hello"), SlashOption.String("content", "Hello there!")));
+        await this._bot.LearnCommandAsync("hello", "Hello there!");
 
         this._bot.SendMessage(Pk, Channel, original);
         this._bot.SendMessage(this._webhook, Channel, "!hello");

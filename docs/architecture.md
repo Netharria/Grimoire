@@ -206,6 +206,13 @@ commands follow as they're ported:
 | Module off (`[ModuleGate]`) | ephemeral initial response, red                                 | public reply, or DM       |
 | DM-only command, DMs closed | —                                                               | 🔒 reaction               |
 
+**A command that opens something** (spec 3.17) calls `runner.Open(ctx, input, open)` instead of `Run`: the same
+privacy, gate, read and validation, then the act returns an `Opening` (a modal, or an ephemeral message with
+components) that is sent as the interaction's first response, with no defer, since Discord accepts a modal only as the
+first response. A refusal before the opening is the ephemeral initial response of the table below; a failed opening
+is logged and alerted, never retried. Slash only: `/Commands Learn` (the editor) and `/Commands History` (the version
+picker). What the opened message's buttons, menus and modal do is an interaction (section 4.5).
+
 Text custom commands aren't commands to DSharpPlus. Their handler reacts ❓ for both "not found" and "not allowed",
 so a restricted command's existence isn't revealed (Q44, section 3.17).
 
@@ -317,6 +324,32 @@ changes nothing in Discord, so it's recorded `Active` and the worker only expire
   issue lists them, `/Unmute` takes off the role such a mute gave, and `/Unlock` restores the overwrite such a lock
   saved, as for a lift that gave up.
 
+### 4.5 Interactions (spec 3.17)
+
+Buttons, menus and modal submits go through the third runner, `InteractionRunner` (`Functional/Boundary`), never
+their own `IEventHandler` logic. A feature's handler (`CommandEditorEvents`) hands the event and its route table to
+`runner.Run(args, routes)`; the runner copies the event into an `Interaction` (an `Invocation`, the parsed custom id,
+the menu's values, the modal's text fields, the member as carried) and runs `InteractionBoundary<RT>` on
+`GrimoireRuntime`, with the answer capability `IInteractionIO` for that one interaction (`LiveInteractionIO`).
+
+- **Custom ids are `feature:action:token`** (`InteractionId`, at most 100 characters). The route table is a pure
+  function from the id (and the menu's values) to an `InteractionRoute<RT>`: its name (the span's route tag, from a
+  bounded set), its module, the permission it needs, and the act `(Interaction, ModeratorCall) => Eff<RT, Answer>`. An
+  id that isn't the feature's gets no route, and the runner does nothing.
+- **The token names state the feature keeps in memory**: for custom commands, one `EditorSession` per moderator per
+  server (`ICommandDraftsIO`, an `Atom` updated with the pure `EditorSessions`; an editor's `CommandDraft` or a
+  picker's `VersionPick`), 30 minutes after its last change, by the interaction's own time. A newer session replaces
+  the older, whose token then finds nothing; a restart drops them all. A route that finds no session closes the
+  message with a sentence ("This draft expired. …"), and a modal submitted too late shows the text typed.
+- **The boundary**: the route's module gate (`Settings<RT>.IsEnabled`), then its permission against the presser's
+  permissions at that press (Administrator holds all), then the `ModeratorCall` read as for a command (section 4.1),
+  then the act, whose `Answer` is sent as the first response: `Update` redraws the message the component sits on (a
+  modal opened from a command has none, so its answer is a new ephemeral message), and `Modal` opens a modal. An
+  answer's `Log` is posted after it is sent. Nothing defers; nothing is retried.
+- **Failures** end as for a command: a refusal is an ephemeral red reply and an information line; an outage or a
+  defect an Urgent alert, then the generic "Something went wrong … quote ID" reply; a failed answer a Warning alert.
+  The root span is `interaction {route}` (section 8), and the "finished" line is written inside it.
+
 ## 5. Data access
 
 From spec 1.3. Runtime code reads and writes Postgres through Dapper; EF Core stays for migrations and the model
@@ -419,6 +452,11 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   events and workers read a module's documents with `Settings<RT>.WhenEnabled<T>`, which never loads a disabled
   module's document (C13). The thread lock set (until 3.5) uses the same cache. The unnamed `HybridCache` is left to
   the spam tracker and the audit log parser until 3.7 and 3.10, which removed both users.
+- **The custom commands cache** (spec 3.17): the named FusionCache `CustomCommands` holds each server's current
+  commands as one `Catalog` (the newest version per name), read only through `CommandCatalog<RT>`. Entries last an
+  hour, with fail-safe for a day. Every write (`CustomCommandSql.Save` from the editor or the picker, `Forget`) calls
+  `CommandCatalog<RT>.Forget`, which drops the entry and counts the server's writes; a read that finds a catalog
+  loaded before the newest write loads it again, at most three times.
 - **What settings point at** (spec 3.8c): every setting that names a channel or role is declared once, in
   `Features/Shared/SettingsCleanup/SettingReferences.cs`: `SettingReferences.Of` lists them as `SettingReference`s,
   and `Cleanup.WithoutChannel`/`WithoutRole` take a deleted id off each document. A new setting that names a channel
@@ -622,8 +660,8 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   runtime, inside a span (`MapIO`), so the span is `Activity.Current` for everything the effect awaits: retries,
   timeouts and forks included. Npgsql's and `HttpClient`'s own spans nest under it. A span can't be started by one
   `IO` and stopped by another, because `Activity.Current` is an `AsyncLocal`.
-- **Where spans open.** Root spans: `CommandBoundary.Run` (`command {name}`), `EventBoundary.Run`
-  (`event {handler}`), each worker tick (`worker {task}`, in both worker bases) and each guild log post
+- **Where spans open.** Root spans: `CommandBoundary.Run` (`command {name}`), `InteractionBoundary.Run`
+  (`interaction {route}`, tagged `grimoire.interaction.route`; spec 3.17), `EventBoundary.Run` (`event {handler}`), each worker tick (`worker {task}`, in both worker bases) and each guild log post
   (`guildlog post`, linked to the span that queued it). Children: every `Db<RT>` call (`db {Sql.Name}`,
   `db transaction`), every `Discord<RT>` call (`discord Discord.{Method}`), `PluralKit<RT>.Lookup` when it asks
   (`pluralkit PluralKit.GetMessage`), every `Settings<RT>` call (`settings {Kind}.Read`, `.Write`, `.History`, with
@@ -652,7 +690,8 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
 - **The error id** is the root's trace id (32 hex characters), in the generic reply, the log line and the alert.
   Outside any span it's 10 random hex characters, as before.
 - **Metrics** (meter `Grimoire`, seconds): `grimoire.command.duration` (recorded by `CommandHandler` for every
-  command, ported or not, from Discord's timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
+  command, ported or not, from Discord's timestamp), `grimoire.interaction.duration` (by route, from Discord's
+  timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
   `grimoire.call.duration` (by dependency, operation and outcome), and counters for retries, worker items, guild log
   posts and skips, guild issues, alerts, PluralKit's full queue, settings reads served by fail-safe
   (`grimoire.settings.stale`, by document and `error.type`) and moderation actions (`grimoire.moderation.actions`, by

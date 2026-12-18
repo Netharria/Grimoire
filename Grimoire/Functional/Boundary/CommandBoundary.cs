@@ -22,6 +22,9 @@ public static class CommandBoundary
 {
     /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
     public const long SlowCommandMs = 2000;
+
+    /// <summary>What a ported command or interaction whose module is off is refused with. No guild issue.</summary>
+    public static readonly Forbidden ModuleDisabled = new("This module is disabled in this server.");
 }
 
 /// <summary>
@@ -44,7 +47,7 @@ public static class CommandBoundary<RT>
     private const string Category = "Grimoire.Commands";
 
     /// <summary>What a ported command whose module is off is refused with. No guild issue.</summary>
-    public static readonly Forbidden ModuleDisabled = new("This module is disabled in this server.");
+    public static readonly Forbidden ModuleDisabled = CommandBoundary.ModuleDisabled;
 
     /// <summary>
     ///     The whole run inside the command's root span, so every call it makes nests under it and the
@@ -69,9 +72,34 @@ public static class CommandBoundary<RT>
         Func<Invocation, TRead, Validation<Error, TIn>> input,
         Func<TIn, Eff<RT, Reply>> act,
         Option<Module> gate = default) =>
+        Traced(invocation, privacy, gate, read, input,
+            (valid, delivery, value) => DeferAndAct(valid, delivery, value, act));
+
+    /// <summary>
+    ///     A command whose first response opens something, a modal or a message with components, instead of a reply:
+    ///     the same privacy, gate, read and validation, then <paramref name="open" /> with no defer. A modal is always
+    ///     the first response; a failure after the opening is refused as before the defer.
+    /// </summary>
+    public static Eff<RT, CommandOutcome> Open<TRead, TIn>(
+        Invocation invocation,
+        Eff<RT, Privacy> privacy,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<TIn, Eff<RT, Opening>> open,
+        Option<Module> gate = default) =>
+        Traced(invocation, privacy, gate, read, input,
+            (valid, delivery, value) => ActAndOpen(valid, delivery, value, open));
+
+    private static Eff<RT, CommandOutcome> Traced<TRead, TIn>(
+        Invocation invocation,
+        Eff<RT, Privacy> privacy,
+        Option<Module> gate,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
         Clock<RT>.UtcNow.Bind(now => Telemetry<RT>.Root(
             Operation.Command(invocation, now - invocation.CreatedAt),
-            Untraced(invocation, privacy, gate, read, input, act)
+            Untraced(invocation, privacy, gate, read, input, finish)
                 .Bind(outcome => Finished(invocation, outcome).Map(_ => outcome))));
 
     /// <summary>
@@ -110,12 +138,12 @@ public static class CommandBoundary<RT>
         Option<Module> gate,
         Func<Invocation, Eff<RT, TRead>> read,
         Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<TIn, Eff<RT, Reply>> act) =>
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
         Boundary<RT>.Attempt(privacy).Bind(privacyRead => privacyRead.Match(
             Fail: error => Failed(invocation, Delivery.Public, error),
             Succ: chosen => DeliveryRules.For(chosen, invocation.Kind).Match(
                 None: () => PrivateOnText(invocation),
-                Some: delivery => Gate(invocation, delivery, gate, read, input, act))));
+                Some: delivery => Gate(invocation, delivery, gate, read, input, finish))));
 
     /// <summary>
     ///     The module gate: before validation, so a disabled module's command says so whatever its input, and before
@@ -128,9 +156,9 @@ public static class CommandBoundary<RT>
         Option<Module> gate,
         Func<Invocation, Eff<RT, TRead>> read,
         Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<TIn, Eff<RT, Reply>> act) =>
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
         gate.Match(
-            None: () => Read(invocation, delivery, read, input, act),
+            None: () => Read(invocation, delivery, read, input, finish),
             Some: module => invocation.Guild.Match(
                 None: () => Failed(invocation, delivery,
                     Error.New(new InvariantViolationException(
@@ -139,7 +167,7 @@ public static class CommandBoundary<RT>
                     gateRead.Match(
                         Fail: error => Failed(invocation, delivery, error),
                         Succ: enabled => enabled
-                            ? Read(invocation, delivery, read, input, act)
+                            ? Read(invocation, delivery, read, input, finish)
                             : Failed(invocation, delivery, ModuleDisabled)))));
 
     private static Eff<RT, CommandOutcome> PrivateOnText(Invocation invocation) =>
@@ -158,22 +186,22 @@ public static class CommandBoundary<RT>
         Delivery delivery,
         Func<Invocation, Eff<RT, TRead>> read,
         Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<TIn, Eff<RT, Reply>> act) =>
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
         Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => read(invocation))).Bind(result => result.Match(
             Fail: error => Failed(invocation, delivery, error),
-            Succ: value => Validate(invocation, delivery, value, input, act)));
+            Succ: value => Validate(invocation, delivery, value, input, finish)));
 
     private static Eff<RT, CommandOutcome> Validate<TRead, TIn>(
         Invocation invocation,
         Delivery delivery,
         TRead read,
         Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<TIn, Eff<RT, Reply>> act) =>
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
         Boundary<RT>.Attempt(Eff<RT, Validation<Error, TIn>>.Lift(() => input(invocation, read))
                 .Bind(Effect.Validated<RT, TIn>))
             .Bind(valid => valid.Match(
                 Fail: error => Failed(invocation, delivery, error),
-                Succ: value => DeferAndAct(invocation, delivery, value, act)));
+                Succ: value => finish(invocation, delivery, value)));
 
     private static Eff<RT, CommandOutcome> DeferAndAct<TIn>(
         Invocation invocation,
@@ -185,6 +213,21 @@ public static class CommandBoundary<RT>
             Succ: _ => Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => act(value))).Bind(acted => acted.Match(
                 Fail: error => Failed(invocation, delivery, error),
                 Succ: reply => Render(invocation, delivery, reply)))));
+
+    /// <summary>
+    ///     The act, then its opening as the first response. A failure is refused as the initial response; a failed
+    ///     opening is reported, never retried.
+    /// </summary>
+    private static Eff<RT, CommandOutcome> ActAndOpen<TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        TIn value,
+        Func<TIn, Eff<RT, Opening>> open) =>
+        Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => open(value))).Bind(acted => acted.Match(
+            Fail: error => Failed(invocation, delivery, error),
+            Succ: opening => Boundary<RT>.Attempt(Command<RT>.Open(opening)).Bind(sent => sent.Match(
+                Fail: error => ReportReplyFailure(invocation, "opening", error).Map(_ => CommandOutcome.Success),
+                Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)))));
 
     /// <summary>A failed defer leaves nothing to reply to: it's logged and alerted, and the act doesn't run.</summary>
     private static Eff<RT, CommandOutcome> DeferFailed(Invocation invocation, Delivery delivery, Error error) =>

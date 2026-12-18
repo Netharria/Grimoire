@@ -57,6 +57,25 @@ public sealed partial class CommandRunner(
                 Optional(ctx.Member).Map(MemberSnapshot.From)),
             input, act);
 
+    /// <summary>
+    ///     A moderator or admin slash command whose first response opens something, a modal or an ephemeral message
+    ///     with components, instead of a reply: read and validated as <see cref="Run{TIn}(CommandContext,
+    ///     Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Reply}})" />,
+    ///     then <paramref name="open" /> runs with no defer.
+    /// </summary>
+    public Task Open<TIn>(SlashCommandContext ctx,
+        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
+        Func<TIn, Eff<CommandRuntime, Opening>> open)
+    {
+        var invocation = InvocationOf(ctx);
+        return Execute(ctx, invocation, CommandBoundary<CommandRuntime>.Open(invocation,
+            Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
+            valid => ModeratorCallRead<CommandRuntime>.Of(valid, Optional(ctx.Member).Map(MemberSnapshot.From)),
+            input,
+            open,
+            ModuleGateAttribute.Of(ctx.Command)));
+    }
+
     /// <summary>A command with nothing to validate.</summary>
     public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act)
         => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
@@ -69,20 +88,23 @@ public sealed partial class CommandRunner(
         => Execute(ctx, privacy, _ => Eff<CommandRuntime, Unit>.Pure(unit), (invocation, _) => input(invocation),
             act);
 
-    private async Task Execute<TRead, TIn>(CommandContext ctx,
+    private Task Execute<TRead, TIn>(CommandContext ctx,
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Eff<CommandRuntime, TRead>> read,
         Func<Invocation, TRead, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
     {
         var invocation = InvocationOf(ctx);
-        var effect = CommandBoundary<CommandRuntime>.Run(invocation,
+        return Execute(ctx, invocation, CommandBoundary<CommandRuntime>.Run(invocation,
             Eff<CommandRuntime, Unit>.Pure(unit).Bind(_ => privacy(invocation)),
             read,
             input,
             act,
-            ModuleGateAttribute.Of(ctx.Command));
+            ModuleGateAttribute.Of(ctx.Command)));
+    }
 
+    private async Task Execute(CommandContext ctx, Invocation invocation, Eff<CommandRuntime, CommandOutcome> effect)
+    {
         using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
         var envIO = linkedEnvIO.Env;
         var result = await effect.RunAsync(new CommandRuntime(env, new LiveCommandIO(ctx)), envIO);

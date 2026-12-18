@@ -21,6 +21,8 @@ public static class CustomCommandSql
     public const string CurrentName = "CustomCommands.Current";
     public const string SaveName = "CustomCommands.Save";
     public const string ForgetName = "CustomCommands.Forget";
+    public const string VersionName = "CustomCommands.Version";
+    public const string VersionPageName = "CustomCommands.VersionPage";
     public const string RecordUseName = "CustomCommands.RecordUse";
     public const string StatsName = "CustomCommands.Stats";
     public const string RankingName = "CustomCommands.Ranking";
@@ -49,6 +51,45 @@ public static class CustomCommandSql
                               GROUP BY c."Name", c."GuildId", c."CreatedAt"
                               ORDER BY c."Name", c."CreatedAt" DESC
                               """, new { Guild = guild, Allow = AllowType, Deny = DenyType });
+
+    /// <summary>One version of the command, the one saved at <paramref name="at" />, with its roles.</summary>
+    public static Sql Version(GuildId guild, CustomCommandName name, DateTimeOffset at) =>
+        Sql.Read(VersionName, """
+                              SELECT c."Name", c."CommandType", c."Content", c."EmbedColor", c."ModeratorId",
+                                     c."CreatedAt",
+                                     coalesce(array_agg(r."RoleId") FILTER (WHERE r."RoleType" = @Allow), '{}') AS "Allow",
+                                     coalesce(array_agg(r."RoleId") FILTER (WHERE r."RoleType" = @Deny), '{}') AS "Deny"
+                              FROM "CustomCommands" c
+                              LEFT JOIN "CustomCommandsRole" r
+                                  ON r."Name" = c."Name" AND r."GuildId" = c."GuildId" AND r."CreatedAt" = c."CreatedAt"
+                              WHERE c."GuildId" = @Guild AND c."Name" = @Name AND c."CreatedAt" = @At
+                              GROUP BY c."Name", c."GuildId", c."CreatedAt"
+                              LIMIT 1
+                              """, new { Guild = guild, Name = name, At = at, Allow = AllowType, Deny = DenyType });
+
+    /// <summary>
+    ///     Up to <paramref name="count" /> versions of the command, newest first, numbered from 1, the oldest, among
+    ///     all of them: those numbered <paramref name="upTo" /> or lower, or the newest when None. Each carries the
+    ///     command's number of versions and its author's newest stored names.
+    /// </summary>
+    public static Sql VersionPage(GuildId guild, CustomCommandName name, Option<int> upTo, int count) =>
+        Sql.Read(VersionPageName, $"""
+                                   SELECT p."CreatedAt", p."ModeratorId", p."Number", p."Total", {MemberNameSql.Columns}
+                                   FROM (SELECT v.*
+                                         FROM (SELECT "CreatedAt", "ModeratorId",
+                                                      row_number() OVER (ORDER BY "CreatedAt")::int AS "Number",
+                                                      count(*) OVER ()::int AS "Total"
+                                               FROM "CustomCommands"
+                                               WHERE "GuildId" = @Guild AND "Name" = @Name) v
+                                         WHERE @UpTo::int IS NULL OR v."Number" <= @UpTo
+                                         ORDER BY v."Number" DESC
+                                         LIMIT @Count) p
+                                   {MemberNameSql.Joins("p.\"ModeratorId\"", "@Guild")}
+                                   ORDER BY p."Number" DESC
+                                   """, new
+        {
+            Guild = guild, Name = name, UpTo = upTo.Match(value => (int?)value, () => null), Count = count
+        });
 
     /// <summary>
     ///     Adds <paramref name="command" /> as the newest version of its name, with its roles. When
@@ -250,6 +291,23 @@ public static class CustomCommandSql
                     toHashSet(Deny.Select(id => new RoleId(unchecked((ulong)id))))),
                 DatabaseColumns.Actor(ModeratorId),
                 CreatedAt);
+    }
+
+    /// <summary>A row of <see cref="VersionPage" />.</summary>
+    public sealed record VersionRow(
+        DateTimeOffset CreatedAt,
+        long? ModeratorId,
+        int Number,
+        int Total,
+        string? DisplayName,
+        string? Username)
+    {
+        /// <summary>The menu's entry: the author named by <see cref="MemberName.Of" />, none for a legacy version.</summary>
+        public VersionEntry ToEntry() =>
+            new(CreatedAt,
+                Optional(ModeratorId).Map(id => MemberName.Of(Optional(DisplayName), Optional(Username),
+                    new UserId(unchecked((ulong)id))).Text),
+                Number);
     }
 
     /// <summary>What <see cref="Save" /> returns.</summary>

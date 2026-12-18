@@ -228,3 +228,15 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 - **Grimoire:** the delete log reads at most ten entries per delete (spec 3.10), so a small server pays the second
   request on every attributed delete. It counts against the audit-log rate limit, not against correctness.
 - **To report:** stop when a page is shorter than requested, whatever the limit.
+
+### DSP-15 Answering with a modal leaves `ResponseState` unacknowledged · suspected, read in the source
+
+- **Read in the source (6d4bff4d, still so at 1998c2f3):** `DiscordInteraction.CreateResponseAsync(type,
+  DiscordModalBuilder)` checks that the interaction is unacknowledged but, unlike the overload that takes a
+  `DiscordInteractionResponseBuilder`, never sets `ResponseState`. After a modal, the interaction still reads
+  `Unacknowledged`, so a second response isn't refused locally and Discord answers it with an error, and
+  `GetFollowupMessageAsync`/`EditFollowupMessageAsync` refuse as if nothing had been sent.
+- **Grimoire:** sends nothing after a modal (`LiveCommandIO.Open`, `LiveInteractionIO.Answer`): a modal is the whole
+  answer, and the modal's submit is a new interaction. `LiveInteractionIO.Refuse` reads `ResponseState` to choose an
+  initial response or a follow-up, which only runs when no answer was sent.
+- **To report:** set `ResponseState` to `Replied` in the modal overload, as the other overload does.

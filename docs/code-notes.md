@@ -1468,14 +1468,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ## Part 4: Features: other modules, helpers and the host
 
-### Shared helpers: extensions, query helpers, structs
-
-#### `CustomCommandDatabaseQueryHelpers` (`Grimoire/DatabaseQueryHelpers/CustomCommandDatabaseQueryHelpers.cs`)
-
-- `VisibleTo` implements KI-86: a member with Manage Guild sees every command because they manage them.
-- `VisibleTo` is applied to `LatestVersions` because the newest version's roles are the ones that apply.
-- The SQL form of the role policy (`CommandAccess.Allows` in ported code) lets the old History filter before paging,
-  until Part B of 3.17 removes these helpers.
+### Shared helpers: extensions and structs
 
 #### `DiscordEmojiExtensions` (`Grimoire/Extensions/DiscordEmojiExtensions.cs`)
 
@@ -1523,9 +1516,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `CustomCommandSettings` (`Grimoire/Features/CustomCommands/CustomCommandSettings*.cs`)
 
 - Versions are rows, so saving a command never updates an existing row.
-- `/Commands History` re-escapes newlines and tabs in a version's preview so the single-line `> ` block quote stays
-  intact.
-- `/Commands Stats` reports a command with no uses as not found, as `/Commands History` does: zeros would read as a
+- `/Commands Stats` reports a command with no uses as not found, as `/Commands History` does for a name with no
+  versions: zeros would read as a
   command nobody uses. A command the member can't run is reported the same way, so its name isn't given away (KI-86).
 - The overall `/Commands Leaderboard` neither ranks nor counts commands the member can't run (KI-86). For a single
   command, one the member can't run is reported as missing so its name isn't given away (KI-86).
@@ -1535,15 +1527,38 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   it: the converter only says it failed.
 - `/Commands Learn` refuses a built-in command name because `!name` runs the bot's own command of that name as a text
   command (KI-85).
-- An embed colour only means something on an embed, so one given without `embed` is refused rather than dropped.
-- Roles on an unrestricted command are deny roles, as on `main`.
-- `/Commands Revert` parses a hand-typed version number outside `DateTimeOffset`'s range as not found rather than
-  crashing (KI-83).
+- Learn and History open a modal or a message with components, and Discord accepts a modal only as an interaction's
+  first response, so both are slash-only and run through `CommandRunner.Open`, which never defers. Text has no
+  modals.
+- `/Commands Revert` and its `version` autocomplete went with Part B: the version picker restores a version, and its
+  menu values are parsed by `CustomCommandVersion.Parse`, which reads a value outside `DateTimeOffset`'s range as not
+  found rather than crashing (KI-83).
 
-#### `GetCommandVersionOptions` (`Grimoire/Features/CustomCommands/GetCommandVersionOptions.cs`)
+#### The editor and the version picker (`Learn/`, `History/`, `CommandDraft.cs`, `CommandDrafts.cs`, `EditorView.cs`)
 
-- Autocomplete numbers versions from every version, as `/Commands History` does, though Discord allows only 25
-  choices, so only the newest 25 are offered.
+- A draft keeps the text and colour as typed, valid or not, and derives its problems from `Validate` each time, so a
+  mistake stays on screen to be fixed rather than being lost, and the shown problems can't drift from what Save
+  checks.
+- Format and colour are kept apart in the draft: switching an embed to plain and back keeps the colour, and a colour
+  on a plain message is no problem, only a note (the old Learn refused it, because the option did nothing there).
+- `\n` is no longer unescaped: the modal's paragraph input takes real line breaks, so a typed `\n` is kept, as a
+  Windows path is.
+- One session per moderator per server, editor or picker: a second `/Commands Learn` or `History` replaces the first,
+  whose token then finds nothing and closes its message. Sessions live in memory for 30 minutes after their last
+  change (`EditorSessions`, pure, over an `Atom`), timed by the interaction's own creation time rather than a clock,
+  so the rule is pure and tests fix it; a restart drops every open draft, by design.
+- Save and Restore are based on the version that was newest when the editor or picker opened (`SaveBasis.Newest`),
+  so a moderator who saves over someone else's newer save is told, and offered "Save anyway" (`SaveBasis.Anything`).
+  An unchanged draft closes with "Nothing to save." instead of writing a copy, and restoring the current version
+  closes with "That's already the current version." (the old Revert added a copy, CC-58).
+- The editor's role menus default to the command's roles, so roles the server deleted are dropped when it opens
+  (`ExistingRoles`, one `GetLayout` read, and only for a command that has roles); the picker shows a deleted role as
+  its mention, which Discord draws as "@deleted-role".
+- The version menu pages by number, not by offset: numbers count from the oldest, so a page's bounds stay put while
+  newer versions are saved. 23 versions a page leave room for the "Newer" and "Older" entries in Discord's 25.
+- Cancel is one route for both sessions: it only drops the session and closes the message.
+- A modal submitted after its draft expired answers with the text typed, in a code block: Discord gives no other way
+  back to it.
 
 #### `CommandNameChoices` (`Grimoire/Features/CustomCommands/CommandNameChoices.cs`)
 
@@ -1560,7 +1575,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Each server's writes are counted in the process, and a catalog loaded before the newest count is expired and read
   again, up to three times, for the same reason as the settings cache (3211a412): a load that overlaps a write would
   otherwise cache the old commands for an hour.
-- The old History and Revert still write through EF until Part B, and drop the catalog themselves.
+- Every write is `CustomCommandSql.Save` (the editor, the picker) or `Forget`, each followed by
+  `CommandCatalog<RT>.Forget`.
 
 #### `CommandMessage` (`Grimoire/Features/CustomCommands/CommandMessage.cs`)
 
@@ -3548,9 +3564,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 - Case map: `AlertOccurrenceStoreTests.DeleteOlderThan_removes_rows_last_seen_before_the_cutoff` is ALRT-33;
   `ForgetCommandTests.ForgetCommand_DoesNotAffectOtherCommands` is CC-33;
-  `HistoryCommandTests.History_SameNameDifferentGuild_GuildIsolated` is CC-45;
-  `LeaderboardCommandTests.Overall_OtherGuildUsages_NotIncluded` is CC-81;
-  `LearnCommandTests.LearnEmbedCommand_WithoutColor_Saved_EmbedColorIsNull` is CC-03; in `GetLeaderboardTests`, the
+  `LeaderboardCommandTests.Overall_OtherGuildUsages_NotIncluded` is CC-81; in `GetLeaderboardTests`, the
   ranking is LVL-60, the top fifteen is LVL-61, no users is LVL-67, and the other-guild tests are LVL-68.
 - These classes reset the database before each test too, because the harness classes in the same collection reset
   before they run and leave their rows behind.
@@ -3736,9 +3750,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
       `MutesViewInB_ShowsBsOwnSetting` MOD-89; `ALockInA_LeavesBAlone` MOD-176.
     - `PaginationTests`: `IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd` LVL-130; `Buttons_WorkForTheInvokerOnly`
       SPAM-64, MOD-143; `SpamFilterView_With150Overrides_IsPaged` SPAM-64; `MutesView_EphemeralList_PagesForTheInvoker`
-      MOD-143;
-      `CommandsHistory_ThirtyLongVersions_ShowsEveryPage`
-      CC-43 (KI-113).
+      MOD-143. CC-43 (KI-113, `CommandsHistory_ThirtyLongVersions_ShowsEveryPage`) went with the paged History.
     - `PersistenceTests`: `ChangingTheXpAmount_AppliesToTheNextMessage` XC-92; `AddingAReward_ShowsInTheNextLevelCheck`
       XC-93; `IgnoringAMember_AppliesToTheirNextMessage` XC-94; `ANeverOverride_AppliesToTheNextMessage` XC-95;
       `Settings_SurviveARestart` XC-110.
@@ -4118,56 +4130,53 @@ from the branch review (`docs/review/review-decisions.md`).
 #### `CustomCommandAutocompleteTests` (`Grimoire.IntegrationTests/CustomCommands/CustomCommandAutocompleteTests.cs`)
 
 - Backlog A-48, area 07 sections D and H.
-- Cases: `VersionChoices_AreNewestFirst_WithTheirNumberDateAndModerator` CC-51;
-  `ThirtyVersions_OfferTheNewest25_NumberedFromTheFullCount` CC-52 (numbered as History numbers them);
-  `NameChoices_WithNothingTyped_AreTheFirstFiveByName_WithPlaceholderHints` CC-100;
+- Cases: `NameChoices_WithNothingTyped_AreTheFirstFiveByName_WithPlaceholderHints` CC-100;
   `NameChoices_ForATypo_PutTheClosestNameFirst` CC-101 (matched by edit distance);
   `NameChoices_ForA300CharacterWord_StillAppear` CC-102; `NameChoices_LeaveOutAForgottenCommand` CC-34;
   `NameChoices_LeaveOutRestrictedCommands_TheMemberCannotRun` CC-103 (KI-86);
   `NameChoices_LeaveOutOtherGuildsCommands` CC-104.
-- The name provider cuts a long word before the query because Postgres's `levenshtein` refuses input over 255
-  characters.
+- CC-51 and CC-52 (the `version` autocomplete) went with Revert: `VersionPickerTests` (labels, pages) and
+  `CustomCommandSqlTests.VersionPage_NumbersFromTheOldest_NewestFirst_UpToAndCounted` cover the version menu.
 
-#### `CustomCommandLearnGapTests` (`Grimoire.IntegrationTests/CustomCommands/CustomCommandLearnGapTests.cs`)
+#### `CommandEditorTests` (`Grimoire.IntegrationTests/CustomCommands/CommandEditorTests.cs`)
 
-- Backlog A-48, area 07 section A, plus the deny roles decided in review C-2.
-- Cases: `AColourWithAHash_IsStoredWithoutIt` CC-04; `ARoleGivenTwice_IsSavedOnce` CC-10;
-  `RolesWithoutRestrictedUse_BecomeDenyRoles` CC-09 (review C-2); `LearningAnExistingName_SaysUpdated` CC-11 (KI-88);
-  `ANewVersionWithoutRoles_OpensTheCommand` CC-12; `BlankNameOrContent_IsRefused` CC-15 and CC-16;
-  `ABackslashPath_IsStoredAsTyped` CC-18 (review C-5); `NamesDifferingOnlyInCase_AreSeparateCommands` CC-19;
-  `TheOwnerAndAnAdministrator_CanLearn` CC-23; `WithoutAModLog_LearnStillWorks` CC-25.
-- KI-87 asks whether case-sensitive names are wanted (CC-19, CC-121).
+- Spec 3.17 Part B's smoke tests, driven through the modal, buttons and menus.
+- Cases: `Learn_ANewName_ModalThenEditorThenSave_AndTheCommandWorks` CC-01, CC-09 (a deny role from the menu);
+  `Learn_AnExistingName_OpensTheEditor_WhoseEditTextChangesIt` CC-11; `TheOwnerAndAnAdministrator_CanLearn` CC-23;
+  `WithoutAModLog_SaveStillWorks` CC-25; `AMemberWithoutManageServer_IsRefusedOnTheEditor` CC-26;
+  `History_PickAnOlderVersion_AndRestoreIt` CC-40, CC-50, CC-57; `History_EditAnOlderVersion_AndSaveIt` CC-60;
+  `History_OfAnUnknownName_SaysSo` CC-41.
+- Sections A and C of `docs/testing/07-custom-commands.md` were rewritten for the editor and the picker; the ids they
+  kept point at the unit and SQL tests that replaced `CustomCommandLearnGapTests` (removed with Learn's options) and
+  the History and Revert cases: `CommandDraftTests`, `EditorRouteTests`, `EditorSessionsTests`, `PickVersionTests`,
+  `VersionPickerTests`, `InteractionBoundaryTests` and `CustomCommandSqlTests` (`Version`, `VersionPage`). CC-43 and
+  CC-51 to CC-55 went with the paged History and Revert.
 
 #### `CustomCommandManageGapTests` (`Grimoire.IntegrationTests/CustomCommands/CustomCommandManageGapTests.cs`)
 
 - Backlog A-48, area 07 sections B to F.
 - Cases: `Forget_ARestrictedCommand_RemovesItsRoles` CC-32; `Forget_ThenTheTextTrigger_PostsNothing` CC-34;
   `Forget_ANameWithASpace_IsAParseError` CC-35 (Forget's name goes through the name converter);
-  `History_CutsLongPreviews` CC-42; `History_OfALegacyVersionWithoutAModerator_LeavesOutBy` CC-44;
-  `ManagingSubcommands_NeedManageGuild` CC-36, CC-46, CC-60; `EverySubcommand_NeedsTheModule` CC-37, CC-46, CC-60,
-  CC-69, CC-82; `Revert_ToAnOutOfRangeVersion_IsNotFound` CC-55 (KI-83); `Revert_WithAnotherCommandsVersion_IsNotFound`
-  CC-56; `Revert_ToAnEmbedVersion_RestoresTheEmbed` CC-57; `Revert_ToTheCurrentVersion_AddsACopy` CC-58;
-  `Revert_AnUnknownCommand_IsNotFound` CC-59; `Stats_OfARestrictedCommand_AreHiddenFromMembersWhoCannotRunIt` CC-68
+  `ManagingSubcommands_NeedManageGuild` CC-22, CC-36, CC-46; `EverySubcommand_NeedsTheModule` CC-24, CC-37, CC-46,
+  CC-69, CC-82; `Stats_OfARestrictedCommand_AreHiddenFromMembersWhoCannotRunIt` CC-68
   (KI-86); `Leaderboard_OfARestrictedCommand_IsHiddenFromMembersWhoCannotRunIt` KI-86;
   `Leaderboard_OfAnUnusedCommand_SaysSo` CC-79.
 
 #### `CustomCommandSettingsTests` (`Grimoire.IntegrationTests/CustomCommands/CustomCommandSettingsTests.cs`)
 
 - Backlog A-29. Usage rows are seeded directly; recording them is covered by A-30 (`CustomCommandUseTests`).
-- Cases: `Learn_SavesATextCommand_AndLogsIt` CC-01; `Learn_WithEmbedAndColor_SavesAnEmbedCommand` CC-02;
-  `Learn_Restricted_SavesItsRoles` CC-07; `Learn_RestrictedWithoutRoles_IsRejected` CC-08;
-  `Learn_AnExistingName_AddsAVersion_ThatHistoryShows` CC-11, CC-40; `History_OfAnUnknownCommand_SaysSo` CC-41;
+- Cases: `History_OfAnUnknownCommand_SaysSo` CC-41;
   `Forget_DeletesEveryVersionAndItsUsage` CC-30; `Forget_AnUnknownCommand_SaysItWasAlreadyForgotten` CC-31;
-  `Forget_IsLoggedWithTheBotsMention` CC-30; `Revert_SavesTheOldVersionAsTheNewest` CC-50;
-  `Revert_ToABadVersion_IsRejected` CC-53, CC-54; `Stats_CountsUsesByPeriod_AndListsTopUsers` CC-65;
+  `Forget_IsLoggedWithTheBotsMention` CC-30; `Stats_CountsUsesByPeriod_AndListsTopUsers` CC-65;
   `Stats_ForAnUnusedCommand_ShowsZeros` CC-66; `Leaderboard_RanksCommands_OrUsersOfOneCommand` CC-75, CC-76;
   `Leaderboard_WithNoUsage_SaysSo` CC-77; `Learn_NeedsManageGuildAndTheModule` CC-22, CC-24;
-  `Learn_WithABadNameOrColour_SaysWhatIsWrong` CC-05, CC-06, CC-13 (review C-4);
-  `Learn_RegistersTheNameLength` CC-14 (C-4); `Forget_AnUnknownCommand_LogsNothing` CC-31 (C-8);
+  `Learn_WithABadName_SaysWhatIsWrong` CC-05 (review C-4); `Learn_RegistersTheNameLength` CC-14 (C-4);
+  `Learn_RegistersOnlyTheName`; `Revert_IsNotRegistered`; `Forget_AnUnknownCommand_LogsNothing` CC-31 (C-8);
   `Stats_ForAnUnknownCommand_SaysSo` CC-67 (C-8); `Leaderboard_ForAnUnknownCommand_SaysItDoesNotExist` CC-78 (C-8);
   `Leaderboard_Footers_CountPastTheFifteenShown` CC-80 (C-8).
-- Review C-4: Learn says what is wrong with a name or colour, where it used to say only "Failed to parse name.", and
-  the name became a plain string again, so Discord's client enforces its length.
+- Review C-4: Learn says what is wrong with a name, where it used to say only "Failed to parse name.", and the name
+  became a plain string again, so Discord's client enforces its length. A bad colour is now one of the editor's
+  problems (`CommandDraftTests`).
 - Review C-8: Forget of a missing command changes nothing, so the mod log hears nothing; Stats of a never-created name
   says so, as History does, instead of showing zeros.
 
@@ -4214,7 +4223,7 @@ from the branch review (`docs/review/review-decisions.md`).
   `ARoleMention_FillsMention_AndPingsThatRole` and `EveryoneInTheMessage_IsLeftAsTyped_AndPingsNobody` CC-113 (C-3);
   `AnEmbedCommand_WithoutEmbedLinks_IsReported_NotRaised` CC-119 (KI-84); `Learn_OfABuiltInCommandName_IsRefused` and
   `ACustomCommandSavedUnderABuiltInName_DoesNotAnswer_TheBotCommandDoes` CC-126 (KI-85);
-  `StatsHistoryAndForget_RunAsTextCommands` KI-85.
+  `StatsAndForget_RunAsTextCommands` KI-85.
 - CC-119: a refused empty message after Discord drops the embed should be reported like a channel the bot can't post
   in, not raised as an error on every use.
 - CC-126: the bot's own commands run as text commands with the same `!` prefix, which is why Learn refuses a custom
@@ -4222,8 +4231,7 @@ from the branch review (`docs/review/review-decisions.md`).
 - In `ACustomCommandSavedUnderABuiltInName_DoesNotAnswer_TheBotCommandDoes`, the moderator sends `!leaderboard`: a
   member without Manage Messages gets no text reply outside the user command channel, as `/Leaderboard` would answer
   them privately. `!leaderboard` runs `/Leaderboard` with Top as its default option.
-- KI-85: Learn and Revert stay slash-only: Learn has too many options to type, and Revert's version is picked from the
-  autocomplete.
+- KI-85: Learn and History are slash-only: they open a modal or a message with components, which text can't show.
 
 ### Leveling: integration tests
 

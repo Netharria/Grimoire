@@ -27,5 +27,6 @@ public static class ShowStats<RT>
             CustomCommandSql.Stats(request.Guild, name, request.At))
         from top in Db<RT>.Query<CustomCommandSql.RankingRow>(
             CustomCommandSql.Ranking(request.Guild, name, CustomCommandEmbeds.TopUsers))
-        select Reply.Of(CustomCommandEmbeds.Stats(name, stats, top));
+        from popularity in CommandPopularity<RT>.Of(request, name)
+        select Reply.Of(CustomCommandEmbeds.Stats(name, stats, top, popularity));
 }

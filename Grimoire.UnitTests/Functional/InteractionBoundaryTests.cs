@@ -1,0 +1,155 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using DSharpPlus.Entities;
+using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Enums;
+using Grimoire.Structs;
+using Grimoire.UnitTests.Functional.Fakes;
+using LanguageExt;
+
+namespace Grimoire.UnitTests.Functional;
+
+/// <summary>The interaction boundary: gate, permission, call, act, answer, and how each failure ends.</summary>
+public sealed class InteractionBoundaryTests
+{
+    private static readonly Answer _answer =
+        new Answer.Update(new DiscordInteractionResponseBuilder().WithContent("done"));
+
+    private readonly TestEnv _env = new();
+    private readonly FakeInteractionIO _io;
+    private Option<ModeratorCall> _called;
+
+    public InteractionBoundaryTests()
+    {
+        this._io = new FakeInteractionIO(this._env.Journal);
+        CallFixture.Seed(this._env.Discord);
+        this._env.Settings.Has(CallFixture.Guild, new ModuleStates { Commands = true });
+    }
+
+    private static Interaction Pressed(DiscordPermissions permissions, bool inGuild = true) =>
+        new(CallFixture.Slash("interaction probe") with
+            {
+                Permissions = permissions,
+                Guild = inGuild ? Some(CallFixture.Guild) : None,
+                CreatedAt = TestEnv.Start
+            },
+            new InteractionId("cc", "probe", "t"), InteractionSource.Component, true, [], [],
+            Some(CallFixture.TheModerator));
+
+    private Task<Fin<CommandOutcome>> Run(Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> act,
+        DiscordPermissions? permissions = null, bool inGuild = true) =>
+        this._env.Run(InteractionBoundary<GrimoireRuntime>.Run(
+            Pressed(permissions ?? new DiscordPermissions(DiscordPermission.ManageGuild), inGuild), this._io,
+            new InteractionRoute<GrimoireRuntime>("probe", Module.Commands, DiscordPermission.ManageGuild,
+                (interaction, call) =>
+                {
+                    this._called = call;
+                    return act(interaction, call);
+                })));
+
+    private static Eff<GrimoireRuntime, Answer> Answers(Interaction _, ModeratorCall __) =>
+        Eff<GrimoireRuntime, Answer>.Pure(_answer);
+
+    [Fact]
+    public async Task AnAllowedPress_ActsWithTheModeratorCall_AndSendsTheAnswer()
+    {
+        (await Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+
+        this._called.ShouldBeSome().Acting.Invoker.User.Id.ShouldBe(CallFixture.Moderator);
+        this._io.Answers.ShouldBe([_answer]);
+        this._io.Refusals.ShouldBeEmpty();
+        this._env.Telemetry.Spans.ShouldContain(span => span.Operation.Kind == OperationKind.Interaction);
+    }
+
+    [Fact]
+    public async Task Administrator_HoldsEveryPermission()
+        => (await Run(Answers, new DiscordPermissions(DiscordPermission.Administrator))).ShouldSucceed()
+            .ShouldBe(CommandOutcome.Success);
+
+    [Fact]
+    public async Task WithoutThePermission_ItIsRefused_BeforeActing()
+    {
+        (await Run(Answers, DiscordPermissions.None)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+
+        this._called.IsNone.ShouldBeTrue();
+        this._io.Refusals.ShouldHaveSingleItem().Description
+            .ShouldBe("You need the Manage Server permission to do this.");
+        this._env.Alerts.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AModuleSwitchedOff_IsRefused()
+    {
+        this._env.Settings.Has(CallFixture.Guild, new ModuleStates());
+
+        (await Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+
+        this._called.IsNone.ShouldBeTrue();
+        this._io.Refusals.ShouldHaveSingleItem().Description.ShouldBe("This module is disabled in this server.");
+    }
+
+    [Fact]
+    public async Task OutsideAGuild_IsADefect_AlertedAndAnsweredGenerically()
+    {
+        (await Run(Answers, inGuild: false)).ShouldSucceed().ShouldBe(CommandOutcome.Defect);
+
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
+        this._io.Refusals.ShouldHaveSingleItem().Description!.ShouldStartWith("Something went wrong.");
+    }
+
+    [Fact]
+    public async Task ARefusalFromTheAct_IsSentInRed_WithoutAnAlert()
+    {
+        (await Run((_, _) => Eff<GrimoireRuntime, Answer>.Fail(new Invalid("No.")))).ShouldSucceed()
+            .ShouldBe(CommandOutcome.Invalid);
+
+        this._io.Refusals.ShouldHaveSingleItem().Description.ShouldBe("No.");
+        this._io.Answers.ShouldBeEmpty();
+        this._env.Alerts.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AnActThatThrows_IsAlerted_AndAnsweredGenerically()
+    {
+        (await Run((_, _) => throw new InvalidOperationException("boom"))).ShouldSucceed()
+            .ShouldBe(CommandOutcome.Defect);
+
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("UnhandledException");
+        this._io.Refusals.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task AFailedAnswer_IsAWarning_NotRetried()
+    {
+        this._io.AnswerFails = Error.New("gone");
+
+        (await Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+
+        this._env.Journal.Entries.Count(entry => entry == "answer").ShouldBe(1);
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("InteractionAnswerFailure");
+    }
+
+    [Fact]
+    public async Task ALoggedAnswer_IsPostedAfterItIsSent()
+    {
+        var log = new GuildLogMessage(CallFixture.Guild, GuildLogType.Moderation, CallFixture.At,
+            new DiscordMessageBuilder().WithContent("saved"));
+
+        (await Run((_, _) => Eff<GrimoireRuntime, Answer>.Pure(_answer.Logged(log)))).ShouldSucceed();
+
+        this._env.GuildLog.Sent.ShouldBe([log]);
+        var entries = this._env.Journal.Entries.ToList();
+        entries.IndexOf("answer").ShouldBeLessThan(entries.IndexOf("guild log"));
+        entries.IndexOf("answer").ShouldBeGreaterThanOrEqualTo(0);
+    }
+}

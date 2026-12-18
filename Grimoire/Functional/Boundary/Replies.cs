@@ -30,6 +30,12 @@ public static class Replies
             $"Something went wrong while running `/{command}`. It's been reported. "
             + $"If it keeps happening, quote ID `{errorId}`.");
 
+    /// <summary>The reply for an outage or a defect while answering a button, menu or modal.</summary>
+    [Pure]
+    public static DiscordEmbed GenericInteraction(string errorId) =>
+        Embed(GrimoireColor.Yellow,
+            $"Something went wrong. It's been reported. If it keeps happening, quote ID `{errorId}`.");
+
     [Pure]
     public static DiscordEmbed Embed(DiscordColor colour, string message, string title = "") =>
         new DiscordEmbedBuilder()

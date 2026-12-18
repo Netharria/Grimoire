@@ -176,8 +176,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task CommandsOff_NeitherTheTextTriggerNorTheSlashCommandAnswers()
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-            SlashOption.String("name", "hello"), SlashOption.String("content", "Hello there!")));
+        await this._bot.LearnCommandAsync("hello", "Hello there!");
         await this._bot.SetModuleAsync(Module.Commands, false);
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!hello");

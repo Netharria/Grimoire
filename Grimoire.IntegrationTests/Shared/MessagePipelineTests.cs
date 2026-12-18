@@ -30,9 +30,7 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.ConfigureMessageLogAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
-                SlashOption.String("content", "Hello there!")));
+        await this._bot.LearnCommandAsync("hello", "Hello there!");
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();

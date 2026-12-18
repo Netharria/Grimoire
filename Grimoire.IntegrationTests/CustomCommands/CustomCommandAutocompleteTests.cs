@@ -11,9 +11,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     The two autocomplete providers, driven through
-///     <c>INTERACTION_CREATE</c> type 4: <c>GetCustomCommandOptions</c> for command names, and
-///     <c>GetCommandVersionOptions</c> for <c>/Commands Revert version</c>.
+///     The command name autocomplete, <c>CommandNameChoices</c>, driven through <c>INTERACTION_CREATE</c> type 4.
 /// </summary>
 [Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -32,63 +30,6 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
-
-    /// <summary>Newest first, numbered from the full count, with the date and who made each version.</summary>
-    [Fact]
-    public async Task VersionChoices_AreNewestFirst_WithTheirNumberDateAndModerator()
-    {
-        var start = new DateTimeOffset(2026, 3, 4, 13, 5, 0, TimeSpan.Zero);
-        await SeedVersionsAsync(Guild, "hello", 3, start);
-
-        var choices = await VersionChoicesAsync("hello");
-
-        choices.Select(choice => choice.Name).ShouldBe([
-            "v3 — Mar 4, 2026 3:05 PM UTC by admin",
-            "v2 — Mar 4, 2026 2:05 PM UTC by admin",
-            "v1 — Mar 4, 2026 1:05 PM UTC by admin"
-        ]);
-        choices.Select(choice => choice.Value).ShouldBe([
-            .. new[] { 2, 1, 0 }
-                .Select(hours => start.AddHours(hours).UtcTicks.ToString(CultureInfo.InvariantCulture))
-        ]);
-        this._bot.Rest.Unhandled.ShouldBeEmpty();
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>A choice's value is what Revert takes: picking one reverts to that version.</summary>
-    [Fact]
-    public async Task AVersionChoice_RevertsToThatVersion()
-    {
-        await SeedVersionsAsync(Guild, "hello", 2, new DateTimeOffset(2026, 3, 4, 13, 5, 0, TimeSpan.Zero));
-        var oldest = (await VersionChoicesAsync("hello"))[^1];
-
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand(
-            "revert",
-            SlashOption.String("name", "hello"), SlashOption.String("version", oldest.Value)));
-
-        reply.Description.ShouldStartWith("Reverted `hello` to version from <t:");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommands.AsNoTracking().OrderByDescending(command => command.CreatedAt)
-                .FirstAsync(Token))
-            .Content.Value.ShouldBe("content 1");
-    }
-
-    /// <summary>Only 25 fit: 30 versions offer v30 down to v6, numbered as History numbers them.</summary>
-    [Fact]
-    public async Task ThirtyVersions_OfferTheNewest25_NumberedFromTheFullCount()
-    {
-        await SeedVersionsAsync(Guild, "hello", 30, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-
-        var choices = await VersionChoicesAsync("hello");
-
-        choices.Count.ShouldBe(25);
-        choices[0].Name.ShouldStartWith("v30 — ");
-        choices[^1].Name.ShouldStartWith("v6 — ");
-    }
-
-    [Fact]
-    public async Task VersionChoices_ForAnUnknownName_AreEmpty()
-        => (await VersionChoicesAsync("nope")).ShouldBeEmpty();
 
     /// <summary>With nothing typed, the first five by name, and placeholders shown in the label.</summary>
     [Fact]
@@ -183,10 +124,6 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
         (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
             SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["hello"]);
     }
-
-    private Task<IReadOnlyList<FakeChoice>> VersionChoicesAsync(string name)
-        => this._bot.RunAutocompleteAndWaitAsync("commands", Guild.Admin, "version",
-            SlashOption.Subcommand("revert", SlashOption.String("name", name), SlashOption.String("version", "")));
 
     /// <summary>Saves <paramref name="count" /> versions an hour apart, by <c>admin</c>, with content "content 1" up.</summary>
     private async Task SeedVersionsAsync(FakeGuild guild, string name, int count, DateTimeOffset first,

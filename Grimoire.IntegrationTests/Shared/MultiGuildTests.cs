@@ -137,18 +137,14 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
         await this._bot.SetModuleAsync(Module.Commands, true, B);
-        await this._bot.RunSlashCommandAndWaitAsync(A.General, "commands", A.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
-                SlashOption.String("content", "from A")));
+        await this._bot.LearnCommandAsync("hello", "from A", guild: A);
 
         this._bot.SendMessage(B.User1, B.General, "!hello");
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
                                                            && request.Path == $"channels/{B.General.Id}/messages"))
             .ShouldBeFalse();
 
-        await this._bot.RunSlashCommandAndWaitAsync(B.General, "commands", B.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
-                SlashOption.String("content", "from B")));
+        await this._bot.LearnCommandAsync("hello", "from B", guild: B);
         this._bot.SendMessage(B.User1, B.General, "!hello");
 
         (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post

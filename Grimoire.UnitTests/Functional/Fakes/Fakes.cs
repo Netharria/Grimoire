@@ -264,6 +264,9 @@ public abstract record CommandCall
     public sealed record Refused(Delivery Delivery, DiscordEmbed Embed) : CommandCall;
 
     public sealed record Reacted(string Emoji) : CommandCall;
+
+    /// <summary>A first response that opened a modal or a message with components.</summary>
+    public sealed record Opened(Opening Opening) : CommandCall;
 }
 
 public sealed class FakeCommandIO(Journal journal) : ICommandIO
@@ -305,6 +308,10 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
 
     public IO<Unit> React(string emoji) => Record(new CommandCall.Reacted(emoji), ReactFails);
 
+    public Option<Error> OpenFails { get; set; }
+
+    public IO<Unit> Open(Opening opening) => Record(new CommandCall.Opened(opening), OpenFails);
+
     /// <summary>A failed call is recorded too, so a test can see it was attempted.</summary>
     private IO<Unit> Record(CommandCall call, Option<Error> fails) =>
         IO.lift(() =>
@@ -339,6 +346,7 @@ public sealed class TestEnv
         DeleteClaims = new FakeDeleteClaims(Journal);
         Attachments = new FakeAttachments(Journal);
         CommandCatalog = new FakeCommandCatalog(Journal);
+        CommandDrafts = new FakeCommandDrafts();
         KnownProfiles = new FakeKnownProfiles(Journal);
         Invites = new FakeInvites(Journal);
     }
@@ -366,13 +374,16 @@ public sealed class TestEnv
     public FakeInvites Invites { get; }
     public FakeCommandCatalog CommandCatalog { get; }
 
+    /// <summary>The live session map, with tokens handed out in order: <c>token001</c>, <c>token002</c>, …</summary>
+    public FakeCommandDrafts CommandDrafts { get; }
+
     /// <summary>The live cooldown map: in memory and deterministic under the fake clock.</summary>
     public LiveXpCooldownIO XpCooldowns { get; } = new();
 
     public GrimoireEnv Env => new(Clock, Log, Alerts, GuildLog, Telemetry, Database,
         Discord, GuildIssues, PluralKit, Settings, BanHandoff, ThreadLocks,
         BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites, XpCooldowns,
-        CommandCatalog);
+        CommandCatalog, CommandDrafts);
 
     public GrimoireRuntime Runtime => new(Env);
     public CommandRuntime CommandRuntime => new(Env, Command);

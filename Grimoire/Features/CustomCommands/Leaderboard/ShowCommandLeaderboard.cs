@@ -24,17 +24,16 @@ public static class ShowCommandLeaderboard<RT>
         request.Name.Match(name => One(request, name), () => Overall(request));
 
     private static Eff<RT, Reply> Overall(UsageRequest request) =>
-        from catalog in CommandCatalog<RT>.Of(request.Guild)
-        from rows in Db<RT>.Query<CustomCommandSql.OverallRow>(CustomCommandSql.Overall(request.Guild))
-        from reply in Shown(CustomCommandEmbeds.Overall(rows,
-            name => catalog.Find(name).ForAll(request.Viewer.Sees)), CustomCommandEmbeds.NoneUsedYet)
+        from ranked in CommandPopularity<RT>.Ranked(request)
+        from reply in Shown(CustomCommandEmbeds.Overall(ranked), CustomCommandEmbeds.NoneUsedYet)
         select reply;
 
     private static Eff<RT, Reply> One(UsageRequest request, CustomCommandName name) =>
         from _ in VisibleCommand<RT>.Find(request, name)
         from rows in Db<RT>.Query<CustomCommandSql.RankingRow>(
             CustomCommandSql.Ranking(request.Guild, name, CustomCommandEmbeds.LeaderboardSize))
-        from reply in Shown(CustomCommandEmbeds.Ranking(name, rows), CustomCommandEmbeds.NotUsedYet(name))
+        from popularity in CommandPopularity<RT>.Of(request, name)
+        from reply in Shown(CustomCommandEmbeds.Ranking(name, rows, popularity), CustomCommandEmbeds.NotUsedYet(name))
         select reply;
 
     private static Eff<RT, Reply> Shown(Option<DiscordEmbed> embed, string none) =>

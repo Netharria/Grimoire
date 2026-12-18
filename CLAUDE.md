@@ -85,8 +85,7 @@ Seven projects in the solution:
 
 Features live in `Grimoire/Features/<Module>/`; cross-cutting ones (diagnostics, alerts, guild sync…) in `Shared/`.
 
-General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Utilities` and
-`Grimoire/DatabaseQueryHelpers`. The language-ext runtime (capabilities, runtimes, effects, boundaries, workers) is in
+General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire/Utilities`. The language-ext runtime (capabilities, runtimes, effects, boundaries, workers) is in
 `Grimoire/Functional/`, described in [`docs/architecture.md`](docs/architecture.md).
 
 ## Key Architectural Patterns
@@ -117,7 +116,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   which commits a batch only when every total matches (spec 3.14). A moderator changes a member's XP only through
   `XpSql.Award` and `XpSql.Reclaim`; a list names a member only through `MemberName.Of` (`Features/Shared/MemberNames`), from
   names read live from the history tables (spec 3.15). Custom commands are read for use only through the cached
-  `CommandCatalog<RT>`, and every write to them calls `CommandCatalog<RT>.Forget`; a use's count is `sum("Uses")`,
+  `CommandCatalog<RT>`, written only through `CustomCommandSql.Save` (from the editor's Save or the picker's
+  Restore, based on the version newest when it opened), and every write to them calls `CommandCatalog<RT>.Forget`; a use's count is `sum("Uses")`,
   never a row count (spec 3.17). A
   write that must find its parent row selects it `FOR KEY SHARE` in a CTE and reports whether it was found. An outbox item's retries (mutes since spec 3.4: `Attempts`,
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
@@ -127,7 +127,10 @@ General helpers live outside `Features/`, in `Grimoire/Extensions`, `Grimoire/Ut
   handler (`MessageEvents`, spec 3.9) whose features are ordered steps of `HandleMessage<RT>`, each with a pure gate in
   `MessageGates` and reported by name through `EventRunner.RunSteps`: a feature adds a step, never its own
   `IEventHandler<MessageCreatedEventArgs>`; workers derive from
-  `EffectBackgroundService` and run items through `Items.Item(key, work)`. A reply can carry one text file
+  `EffectBackgroundService` and run items through `Items.Item(key, work)`. A command whose first response is a modal
+  or a message with components calls `CommandRunner.Open` (no defer); that message's buttons, menus and modal submits
+  go through `InteractionRunner.Run(args, routes)`, with custom ids `feature:action:token` and a pure route table
+  (`EditorRoutes`, spec 3.17, `docs/architecture.md` section 4.5), never their own handler logic. A reply can carry one text file
   (`Reply.WithFile`), and a long command shows its progress with `Command<RT>.Progress` (milestones at once, counted
   updates at most once a second; a failed edit never fails the command; spec 3.8). New code doesn't call `TryDeferAsync` or
   the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported

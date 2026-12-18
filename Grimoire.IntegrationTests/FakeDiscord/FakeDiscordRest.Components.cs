@@ -21,8 +21,10 @@ public sealed partial class FakeDiscordRest
     private const int ChannelMessageCallback = 4;
     private const int DeferredChannelMessageCallback = 5;
     private const int UpdateMessageCallback = 7;
+    private const int ModalCallback = 9;
     private readonly Dictionary<string, ulong> _channelOfToken = [];
     private readonly Dictionary<string, JsonNode?> _deferredFlagsOfToken = [];
+    private readonly Dictionary<string, JsonObject> _modalOfToken = [];
     private readonly Dictionary<string, ulong> _originalOfToken = [];
 
     private readonly Dictionary<ulong, JsonObject> _webhookMessages = [];
@@ -57,6 +59,13 @@ public sealed partial class FakeDiscordRest
                 : null;
     }
 
+    /// <summary>The modal an interaction was answered with, or null if it was answered otherwise or not yet.</summary>
+    public JsonObject? ModalOf(string token)
+    {
+        lock (this._lock)
+            return this._modalOfToken.TryGetValue(token, out var modal) ? (JsonObject)modal.DeepClone() : null;
+    }
+
     /// <summary>A webhook message by id, such as a follow-up, as it stands now; null once deleted.</summary>
     public JsonObject? WebhookMessage(ulong messageId)
     {
@@ -75,6 +84,8 @@ public sealed partial class FakeDiscordRest
         lock (this._lock)
             if (type == DeferredChannelMessageCallback)
                 this._deferredFlagsOfToken[token] = data?["flags"]?.DeepClone();
+            else if (type == ModalCallback && data is not null)
+                this._modalOfToken[token] = (JsonObject)data.DeepClone();
             else if (type == ChannelMessageCallback)
                 this._originalOfToken[token] = StoreWebhookMessage(token, data);
             else if (type == UpdateMessageCallback && this._originalOfToken.TryGetValue(token, out var id)

@@ -99,7 +99,6 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         { "commands learn", Module.Commands },
         { "commands forget", Module.Commands },
         { "commands history", Module.Commands },
-        { "commands revert", Module.Commands },
         { "commands stats", Module.Commands },
         { "commands leaderboard", Module.Commands },
         { "command", Module.Commands },
@@ -168,18 +167,8 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             ],
             "ignore add" => [SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1))],
             "ignore remove" => [SlashOption.Subcommand("remove", SlashOption.MentionableUser("items_0", Guild.User1))],
-            "commands learn" =>
-            [
-                SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
-                    SlashOption.String("content", "hi"))
-            ],
-            "commands forget" or "commands history" or "commands stats"
+            "commands learn" or "commands forget" or "commands history" or "commands stats"
                 => [SlashOption.Subcommand(command.Split(' ')[1], SlashOption.String("name", "hello"))],
-            "commands revert" =>
-            [
-                SlashOption.Subcommand("revert", SlashOption.String("name", "hello"),
-                    SlashOption.String("version", "1"))
-            ],
             "mod_settings auto_pardon" =>
             [
                 SlashOption.Subcommand("auto_pardon",

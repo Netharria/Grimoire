@@ -293,6 +293,28 @@ public interface ICommandIO
 
     /// <summary>Reacts to the invoking text message. Used for 🔒 when a private command is run as text.</summary>
     IO<Unit> React(string emoji);
+
+    /// <summary>
+    ///     A slash command's first response, with no defer: a modal, or an ephemeral message with components. Never
+    ///     retried.
+    /// </summary>
+    IO<Unit> Open(Opening opening);
+}
+
+/// <summary>
+///     The answer capability for one button, menu or modal submit. Nothing it sends is retried: each is the
+///     interaction's first response or a follow-up.
+/// </summary>
+public interface IInteractionIO
+{
+    /// <summary>
+    ///     The first response: a modal, or the message the component sits on, redrawn. A modal submitted from a slash
+    ///     command has no message to redraw: its answer is a new ephemeral message instead.
+    /// </summary>
+    IO<Unit> Answer(Answer answer);
+
+    /// <summary>A refusal or the generic error, ephemeral: the first response if none was sent, else a follow-up.</summary>
+    IO<Unit> Refuse(DiscordEmbed embed);
 }
 
 /// <summary>

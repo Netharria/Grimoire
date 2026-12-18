@@ -73,48 +73,20 @@ public sealed class CustomCommandContentTests
         => CustomCommandContent.Create("x").ShouldBeOfType<Validation<Error, CustomCommandContent>.Success>();
 
     [Fact]
-    public void Create_BackslashN_UnescapesToNewline()
-    {
-        var content = CustomCommandContent.Create(@"line1\nline2").ShouldSucceed();
-        content.Value.ShouldBe("line1\nline2");
-    }
+    public void Create_BackslashN_IsKeptAsTyped()
+        => CustomCommandContent.Create(@"line1\nline2").ShouldSucceed().Value.ShouldBe(@"line1\nline2");
 
     [Fact]
-    public void Create_BackslashT_IsKeptAsTyped()
-    {
-        var content = CustomCommandContent.Create(@"col1\tcol2").ShouldSucceed();
-        content.Value.ShouldBe(@"col1\tcol2");
-    }
+    public void Create_ARealLineBreak_IsKept()
+        => CustomCommandContent.Create("line1\nline2").ShouldSucceed().Value.ShouldBe("line1\nline2");
 
     [Fact]
-    public void Create_MixedEscapes_OnlyNewlinesUnescaped()
-    {
-        var content = CustomCommandContent.Create(@"a\nb\tc").ShouldSucceed();
-        content.Value.ShouldBe("a\nb\\tc");
-    }
-
-    [Fact]
-    public void Create_MultipleEscapesWithText_OnlyNewlinesUnescaped()
-    {
-        var content = CustomCommandContent.Create(@"a\n\nb\tc").ShouldSucceed();
-        content.Value.ShouldBe("a\n\nb\\tc");
-    }
-
-    [Fact]
-    public void Create_OnlyNewlineEscape_IsInvalid()
-        => CustomCommandContent.Create(@"\n")
+    public void Create_OnlyLineBreaks_IsInvalid()
+        => CustomCommandContent.Create("\n\n")
             .ShouldFail()
             .ShouldBeOfType<Invalid>().Message.ShouldBe("Command content cannot be empty.");
 
     [Fact]
-    public void Create_AWindowsPath_IsKeptAsTyped_ExceptForNewlineEscapes()
-        => CustomCommandContent.Create(@"C:\temp").ShouldSucceed().Value.ShouldBe(@"C:\temp");
-
-    [Fact]
-    public void Create_LengthCheckedAfterUnescaping()
-    {
-        var input = new string('a', 1999) + @"\n";
-        var content = CustomCommandContent.Create(input).ShouldSucceed();
-        content.Value.Length.ShouldBe(2000);
-    }
+    public void Create_AWindowsPath_IsKeptAsTyped()
+        => CustomCommandContent.Create(@"C:\new\temp").ShouldSucceed().Value.ShouldBe(@"C:\new\temp");
 }

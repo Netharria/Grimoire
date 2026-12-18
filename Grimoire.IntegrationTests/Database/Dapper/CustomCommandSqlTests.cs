@@ -14,7 +14,10 @@ using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
-/// <summary><c>CustomCommandSql</c>: the catalog read, the save race, forget, uses and the usage fold.</summary>
+/// <summary>
+///     <c>CustomCommandSql</c>: the catalog read, the version picker's reads, the save race, forget, uses and the usage
+///     fold.
+/// </summary>
 [Collection(TestCollections.Database)]
 public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 {
@@ -211,6 +214,69 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
             CustomCommandSql.CompactionCandidates(cutoff, 200)), Token).ShouldSucceed()).ShouldBeEmpty();
     }
+
+    private async Task<Seq<VersionEntry>> Page(Option<int> upTo, int count, string name = "hello") =>
+        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.VersionRow>(
+            CustomCommandSql.VersionPage(_guild, Name(name), upTo, count)), Token).ShouldSucceed())
+        .Map(row => row.ToEntry());
+
+    private async Task<Option<LearnedCommand>> Version(DateTimeOffset at, string name = "hello") =>
+        (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<CustomCommandSql.CommandRow>(
+            CustomCommandSql.Version(_guild, Name(name), at)), Token).ShouldSucceed()).Map(row => row.ToCommand());
+
+    [Fact]
+    public async Task Version_IsThatVersionWhole_WithItsRoles()
+    {
+        await Save(Command("hello", "old", _at.AddDays(-1), new CommandAccess([_role], [])));
+        await Save(Command("hello", "new", _at));
+
+        var old = (await Version(_at.AddDays(-1))).ShouldBeSome();
+
+        old.Content.Value.ShouldBe("old");
+        old.Access.ShouldBe(new CommandAccess([_role], []));
+        (await Version(_at.AddDays(-2))).IsNone.ShouldBeTrue();
+        (await Version(_at, "bye")).IsNone.ShouldBeTrue();
+        await Save(Command("hello", "elsewhere", _at.AddDays(-3)), guild: _otherGuild);
+        (await Version(_at.AddDays(-3))).IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task VersionPage_NumbersFromTheOldest_NewestFirst_UpToAndCounted()
+    {
+        for (var day = 1; day <= 5; day++)
+            await Save(Command("hello", $"v{day}", _at.AddDays(day)));
+        await Save(Command("bye", "other", _at));
+        await Save(Command("hello", "elsewhere", _at), guild: _otherGuild);
+
+        var newest = await Page(None, 2);
+        newest.Map(entry => entry.Number).ShouldBe([5, 4]);
+        newest.Head.ShouldBeSome().CreatedAt.ShouldBe(_at.AddDays(5));
+
+        (await Page(Some(3), 2)).Map(entry => entry.Number).ShouldBe([3, 2]);
+        (await Page(Some(1), 23)).Map(entry => entry.Number).ShouldBe([1]);
+
+        var rows = await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.VersionRow>(
+            CustomCommandSql.VersionPage(_guild, Name("hello"), Some(3), 2)), Token).ShouldSucceed();
+        rows.Map(row => row.Total).Distinct().ShouldBe([5]);
+    }
+
+    [Fact]
+    public async Task VersionPage_NamesTheAuthor_AndNoOneForALegacyVersion()
+    {
+        await Save(Command("hello", "legacy", _at.AddDays(-1)) with { Author = new ModerationActor.System() });
+        await Save(Command("hello", "named", _at));
+        await this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed",
+            """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (7, 'mara', @At)""",
+            new { At = _at })), Token).ShouldSucceed();
+
+        var entries = await Page(None, 23);
+
+        entries.Map(entry => entry.By).ShouldBe([Some("mara"), None]);
+    }
+
+    [Fact]
+    public async Task VersionPage_OfAnUnknownName_IsEmpty()
+        => (await Page(None, 23, "nobody")).IsEmpty.ShouldBeTrue();
 
     [Fact]
     public async Task Unnamed_IncludesCommandUsersWithNoUsername()

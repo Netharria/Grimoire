@@ -164,7 +164,7 @@ public readonly record struct CustomCommandContent
     public string Value { get; }
 
     /// <summary>
-    ///     Wraps a stored value as it is: neither validated nor unescaped by <see cref="Create" />'s rules.
+    ///     Wraps a stored value as it is, without validating it.
     /// </summary>
     internal static CustomCommandContent FromDatabase(string value) => new(value);
 
@@ -175,23 +175,20 @@ public readonly record struct CustomCommandContent
     public const int EmbedMaxLength = 4000;
 
     /// <summary>
-    ///     Not blank, with <c>\n</c> typed as a line break, and at most <see cref="PlainMaxLength" /> characters for a
-    ///     plain message or <see cref="EmbedMaxLength" /> for an embed.
+    ///     Not blank, kept exactly as typed, and at most <see cref="PlainMaxLength" /> characters for a plain message
+    ///     or <see cref="EmbedMaxLength" /> for an embed.
     /// </summary>
     public static Validation<Error, CustomCommandContent> Create(string? value, bool embed = false)
     {
         if (string.IsNullOrWhiteSpace(value))
             return new Invalid("Command content cannot be empty.");
-        var unescaped = value.Replace(@"\n", "\n");
-        if (string.IsNullOrWhiteSpace(unescaped))
-            return new Invalid("Command content cannot be empty.");
         var limit = embed ? EmbedMaxLength : PlainMaxLength;
-        return unescaped.Length > limit
+        return value.Length > limit
             ? new Invalid(embed
                 ? $"An embed command cannot exceed {EmbedMaxLength} characters."
                 : $"A plain message command cannot exceed {PlainMaxLength} characters. "
                   + $"An embed may have up to {EmbedMaxLength}.")
-            : Success<Error, CustomCommandContent>(new CustomCommandContent(unescaped));
+            : Success<Error, CustomCommandContent>(new CustomCommandContent(value));
     }
 
     public override string ToString() => Value;

@@ -45,7 +45,8 @@ public sealed record GrimoireEnv(
     IKnownProfilesIO KnownProfiles,
     IInviteIO Invites,
     IXpCooldownIO XpCooldowns,
-    ICommandCatalogIO CommandCatalog);
+    ICommandCatalogIO CommandCatalog,
+    ICommandDraftsIO CommandDrafts);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -71,7 +72,8 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IKnownProfilesIO>,
     Has<Eff<GrimoireRuntime>, IInviteIO>,
     Has<Eff<GrimoireRuntime>, IXpCooldownIO>,
-    Has<Eff<GrimoireRuntime>, ICommandCatalogIO>
+    Has<Eff<GrimoireRuntime>, ICommandCatalogIO>,
+    Has<Eff<GrimoireRuntime>, ICommandDraftsIO>
 {
     static K<Eff<GrimoireRuntime>, IAlertIO> Has<Eff<GrimoireRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
 
@@ -129,6 +131,9 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, ICommandCatalogIO> Has<Eff<GrimoireRuntime>, ICommandCatalogIO>.Ask =>
         Get(rt => rt.Env.CommandCatalog);
 
+    static K<Eff<GrimoireRuntime>, ICommandDraftsIO> Has<Eff<GrimoireRuntime>, ICommandDraftsIO>.Ask =>
+        Get(rt => rt.Env.CommandDrafts);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -158,6 +163,7 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IInviteIO>,
     Has<Eff<CommandRuntime>, IXpCooldownIO>,
     Has<Eff<CommandRuntime>, ICommandCatalogIO>,
+    Has<Eff<CommandRuntime>, ICommandDraftsIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, IAlertIO> Has<Eff<CommandRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
@@ -214,6 +220,9 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, ICommandCatalogIO> Has<Eff<CommandRuntime>, ICommandCatalogIO>.Ask =>
         Get(rt => rt.Env.CommandCatalog);
+
+    static K<Eff<CommandRuntime>, ICommandDraftsIO> Has<Eff<CommandRuntime>, ICommandDraftsIO>.Ask =>
+        Get(rt => rt.Env.CommandDrafts);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);
 }

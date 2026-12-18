@@ -16,6 +16,7 @@ using DSharpPlus.Commands;
 using DSharpPlus.Entities;
 using DSharpPlus.Net;
 using DSharpPlus.Net.Gateway;
+using Grimoire.Features.CustomCommands;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.Features.Logging.UserLogging;
@@ -57,7 +58,11 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     private const int ButtonComponentType = 2;
     private const int StringSelectComponentType = 3;
+    private const int RoleSelectComponentType = 6;
+    private const int TextInputComponentType = 4;
+    private const int LabelComponentType = 18;
     private const int MessageComponentInteractionType = 3;
+    private const int ModalSubmitInteractionType = 5;
     private static readonly TimeSpan _startupTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
@@ -421,6 +426,35 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public Task EndMuteAsync(GuildId guild, UserId user, ModeratorId by)
         => RunEffectAsync(Db<GrimoireRuntime>
             .Execute(MuteSql.Remove(guild, user, by, DateTimeOffset.UtcNow)));
+
+    /// <summary>
+    ///     Saves a version of a custom command as the editor's Save does, by <paramref name="by" /> (the admin when
+    ///     null), now or at <paramref name="at" />, whatever is newest; then the catalog forgets the server, as after
+    ///     any write.
+    /// </summary>
+    public async Task LearnCommandAsync(string name, string content, bool embed = false, string? colour = null,
+        IEnumerable<ulong>? allow = null, IEnumerable<ulong>? deny = null, FakeUser? by = null,
+        FakeGuild? guild = null, DateTimeOffset? at = null)
+    {
+        var server = new GuildId((guild ?? Guild).Id);
+        var command = new LearnedCommand(
+            CustomCommandName.Create(name).ShouldSucceed(),
+            embed
+                ? new CommandFormat.Embed(Prelude.Optional(colour).Map(value => CustomCommandEmbedColor.Create(value)
+                    .ShouldSucceed()))
+                : CommandFormat.PlainText,
+            CustomCommandContent.Create(content, embed).ShouldSucceed(),
+            new CommandAccess(Prelude.toHashSet((allow ?? []).Select(id => new RoleId(id))),
+                Prelude.toHashSet((deny ?? []).Select(id => new RoleId(id)))),
+            new ModerationActor.Moderator(new ModeratorId((by ?? (guild ?? Guild).Admin).Id)),
+            Microseconds(at ?? DateTimeOffset.UtcNow));
+        (await RunEffectAsync(Db<GrimoireRuntime>.WriteReturning<CustomCommandSql.Saving>(
+            CustomCommandSql.Save(server, command, SaveBasis.Anything)))).Saved.ShouldBeTrue();
+        await RunEffectAsync(CommandCatalog<GrimoireRuntime>.Forget(server));
+    }
+
+    private static DateTimeOffset Microseconds(DateTimeOffset at) =>
+        new(at.UtcTicks - (at.UtcTicks % 10), TimeSpan.Zero);
 
     /// <summary>Runs an effect against the host's live runtime.</summary>
     public async Task<A> RunEffectAsync<A>(Eff<GrimoireRuntime, A> effect)
@@ -868,9 +902,87 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public FakeInteraction ChooseInSelect(FakeUser user, JsonObject message, string customId, params string[] values)
         => UseComponent(user, message, customId, StringSelectComponentType, values);
 
+    /// <summary>
+    ///     <paramref name="user" /> picks <paramref name="roles" /> in the role select <paramref name="customId" />; an
+    ///     empty pick clears it.
+    /// </summary>
+    public FakeInteraction ChooseRoles(FakeUser user, JsonObject message, string customId, params ulong[] roles)
+        => UseComponent(user, message, customId, RoleSelectComponentType,
+            [.. roles.Select(FakeUser.Snowflake)], roles);
+
+    /// <summary>The modal the bot opened in answer to <paramref name="interaction" />, or null if it opened none.</summary>
+    public JsonObject? ModalOf(FakeInteraction interaction) => Rest.ModalOf(interaction.Token);
+
+    /// <summary>
+    ///     <paramref name="user" /> submits <paramref name="modal" /> with <paramref name="fields" /> typed into its text
+    ///     inputs, by custom id; an input left out is empty. A modal opened from a component carries that
+    ///     <paramref name="message" />, whose redraw the answer may be; one opened from a command carries none.
+    /// </summary>
+    public FakeInteraction SubmitModal(FakeUser user, JsonObject modal, IReadOnlyDictionary<string, string> fields,
+        JsonObject? message = null)
+    {
+        var channelId = message is null
+            ? Guild.General.Id
+            : ulong.Parse(message["channel_id"]!.ToString(), CultureInfo.InvariantCulture);
+        var channel = Guild.Channels.Concat(Guild.Threads).FirstOrDefault(c => c.Id == channelId) ?? Guild.General;
+        var guild = GuildOf(channel);
+        var number = Interlocked.Increment(ref this._interactionCount);
+        var interaction = new FakeInteraction(NextSnowflake(), $"fake-interaction-token-{number}");
+        if (message is null)
+            Rest.RememberInteractionChannel(interaction.Token, channel.Id);
+        else
+            Rest.RememberComponentTarget(interaction.Token,
+                ulong.Parse(message["id"]!.ToString(), CultureInfo.InvariantCulture), channel.Id);
+        var memberJson = FakeGuild.MemberJson(guild.GetMember(user));
+        memberJson["permissions"] = guild.GuildPermissionsOf(user).ToString(CultureInfo.InvariantCulture);
+        var inputs = (modal["components"]?.AsArray() ?? [])
+            .Select(component => component?["component"])
+            .Where(component => component?["type"]?.GetValue<int>() == TextInputComponentType)
+            .Select(component => component!["custom_id"]!.GetValue<string>());
+        var payload = new JsonObject
+        {
+            ["id"] = FakeUser.Snowflake(interaction.Id),
+            ["application_id"] = FakeUser.Snowflake(guild.ApplicationId),
+            ["type"] = ModalSubmitInteractionType,
+            ["token"] = interaction.Token,
+            ["version"] = 1,
+            ["guild_id"] = FakeUser.Snowflake(guild.Id),
+            ["channel_id"] = FakeUser.Snowflake(channel.Id),
+            ["channel"] = guild.ChannelJson(channel),
+            ["member"] = memberJson,
+            ["app_permissions"] = guild.BotPermissions.ToString(CultureInfo.InvariantCulture),
+            ["locale"] = "en-US",
+            ["guild_locale"] = "en-US",
+            ["entitlements"] = new JsonArray(),
+            ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
+            ["context"] = 0,
+            ["data"] = new JsonObject
+            {
+                ["custom_id"] = modal["custom_id"]!.GetValue<string>(),
+                ["components"] = new JsonArray([
+                    .. inputs.Select(id => (JsonNode)new JsonObject
+                    {
+                        ["type"] = LabelComponentType,
+                        ["component"] = new JsonObject
+                        {
+                            ["type"] = TextInputComponentType,
+                            ["custom_id"] = id,
+                            ["value"] = fields.TryGetValue(id, out var value) ? value : string.Empty
+                        }
+                    })
+                ])
+            }
+        };
+        if (message is not null)
+            payload["message"] = message.DeepClone();
+
+        Gateway.Dispatch("INTERACTION_CREATE", payload);
+        return interaction;
+    }
+
     /// <summary>Sends <c>INTERACTION_CREATE</c> type 3, as Discord does when a member uses a component on a message.</summary>
     private FakeInteraction UseComponent(FakeUser user, JsonObject message, string customId, int componentType,
-        string[]? values)
+        string[]? values, ulong[]? roles = null)
     {
         var channelId = ulong.Parse(message["channel_id"]!.ToString(), CultureInfo.InvariantCulture);
         var channel = Guild.Channels.Concat(Guild.Threads)
@@ -888,6 +1000,14 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         var data = new JsonObject { ["custom_id"] = customId, ["component_type"] = componentType };
         if (values is not null)
             data["values"] = new JsonArray([.. values.Select(value => (JsonNode)value)]);
+        if (roles is not null)
+        {
+            var resolved = new JsonObject();
+            foreach (var roleId in roles)
+                if (guild.RoleJsonOf(roleId) is { } role)
+                    resolved[FakeUser.Snowflake(roleId)] = role;
+            data["resolved"] = new JsonObject { ["roles"] = resolved };
+        }
 
         Gateway.Dispatch("INTERACTION_CREATE",
             new JsonObject

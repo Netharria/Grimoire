@@ -61,9 +61,13 @@ public static class CommandMessage
     ///     which is written "@ everyone". Pure.
     /// </summary>
     [Pure]
-    public static BuiltMessage Build(LearnedCommand command, CommandArguments args, GuildId guild)
+    public static BuiltMessage Build(LearnedCommand command, CommandArguments args, GuildId guild) =>
+        Build(command.Content.Value, command.Format, args, guild);
+
+    /// <summary>As <see cref="Build(LearnedCommand, CommandArguments, GuildId)" />, for text not yet validated. Pure.</summary>
+    [Pure]
+    public static BuiltMessage Build(string text, CommandFormat format, CommandArguments args, GuildId guild)
     {
-        var text = command.Content.Value;
         var ping = text.Contains(MentionPlaceholder, StringComparison.OrdinalIgnoreCase)
             ? args.Mention.Filter(target => !IsEveryone(target, guild))
             : None;
@@ -72,7 +76,7 @@ public static class CommandMessage
                 StringComparison.OrdinalIgnoreCase)
             .Replace(MessagePlaceholder, args.Message, StringComparison.OrdinalIgnoreCase);
 
-        return command.Format switch
+        return format switch
         {
             CommandFormat.Embed(var colour) => Truncate(filled, MaxEmbedDescriptionLength) is var description
                                                && !string.IsNullOrWhiteSpace(description)
@@ -83,6 +87,16 @@ public static class CommandMessage
                 : new BuiltMessage.Empty()
         };
     }
+
+    /// <summary>
+    ///     The arguments a preview fills the placeholders with: the moderator for <c>%Mention</c>, and "your message
+    ///     here", in italics, for <c>%Message</c>.
+    /// </summary>
+    [Pure]
+    public static CommandArguments Sample(UserId moderator) =>
+        new(Some<MentionTarget>(new MentionTarget.User(moderator)), SampleMessage);
+
+    public const string SampleMessage = "*your message here*";
 
     /// <summary>The message as a command's reply. An empty message is an empty reply.</summary>
     [Pure]

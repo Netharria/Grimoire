@@ -91,8 +91,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task SlashCommand_AnEmbedCommand_RepliesWithAnEmbed()
     {
-        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true),
-            SlashOption.String("embed_color", "ff0000"));
+        await LearnAsync("rules", "Be nice", embed: true, colour: "ff0000");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
             SlashOption.String("command_name", "rules"));
@@ -108,8 +107,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [InlineData(false)]
     public async Task SlashCommand_Restricted_OnlyRunsForItsRoles(bool hasRole)
     {
-        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", Guild.ModeratorRoleId));
+        await LearnAsync("secret", "shh", allow: [Guild.ModeratorRoleId]);
         var invoker = hasRole ? Guild.Moderator : Guild.User1;
 
         var interaction = this._bot.RunSlashCommand("command", invoker, SlashOption.String("command_name", "secret"));
@@ -177,8 +175,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task ALegacyCommandWithABlankColour_StillRuns()
     {
-        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true),
-            SlashOption.String("embed_color", "ff0000"));
+        await LearnAsync("rules", "Be nice", embed: true, colour: "ff0000");
         await using (var dbContext = database.CreateDbContext())
         {
             var entity = dbContext.Model.FindEntityType(typeof(EmbedCustomCommand))!;
@@ -203,13 +200,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [InlineData("module off")]
     public async Task TextTriggers_ThatShouldNotRun_PostNothing(string situation)
     {
-        await LearnAsync("hello", "Hello there!", situation == "restricted"
-            ?
-            [
-                SlashOption.Boolean("restricted_use", true),
-                SlashOption.Role("permission_role_0", Guild.ModeratorRoleId)
-            ]
-            : []);
+        await LearnAsync("hello", "Hello there!", allow: situation == "restricted" ? [Guild.ModeratorRoleId] : null);
         if (situation == "module off")
             await this._bot.SetModuleAsync(Module.Commands, false);
 
@@ -283,9 +274,9 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
         (await UsesAsync()).ShouldBeEmpty();
     }
 
-    private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-            [SlashOption.String("name", name), SlashOption.String("content", content), .. options]));
+    private Task LearnAsync(string name, string content, bool embed = false, string? colour = null,
+        ulong[]? allow = null)
+        => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
 
     private async Task<JsonNode> WaitForPostAsync(FakeChannel channel)
         => (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post

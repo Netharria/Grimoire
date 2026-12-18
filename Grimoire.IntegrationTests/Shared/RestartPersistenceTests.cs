@@ -154,8 +154,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     public async Task CustomCommand_SurvivesARestart()
     {
         await this._bot.SetModuleAsync(Module.Commands, true);
-        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-            SlashOption.String("name", "hello"), SlashOption.String("content", "Hello there!")));
+        await this._bot.LearnCommandAsync("hello", "Hello there!");
 
         await RestartAsync();
         this._bot.SendMessage(Guild.User1, Guild.General, "!hello");

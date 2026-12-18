@@ -11,8 +11,9 @@ using Grimoire.IntegrationTests.FakeDiscord;
 namespace Grimoire.IntegrationTests.CustomCommands;
 
 /// <summary>
-///     <c>/Commands</c> Learn, Forget, History, Revert, Stats and Leaderboard. Each Learn saves a new version, keyed
-///     by its creation time. Usage rows are seeded directly.
+///     <c>/Commands</c> Forget, Stats and Leaderboard, and what Learn and History refuse before opening (the editor
+///     and the picker are <see cref="CommandEditorTests" />). Commands are saved as the editor's Save does, and usage
+///     rows are seeded directly.
 /// </summary>
 [Collection(TestCollections.CustomCommands)]
 public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -32,72 +33,6 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
-
-    [Fact]
-    public async Task Learn_SavesATextCommand_AndLogsIt()
-    {
-        (await LearnAsync("hello", "Hello there!")).Description.ShouldBe("Added hello custom command.");
-
-        var command = (await VersionsAsync("hello")).ShouldHaveSingleItem().ShouldBeOfType<TextCustomCommand>();
-        command.Content.Value.ShouldBe("Hello there!");
-        command.ModeratorId.ShouldBe(new ModeratorId(Guild.Admin.Id));
-        command.Roles.ShouldBeEmpty();
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-                                                         $"{Guild.Admin.Mention} asked ",
-                                                         StringComparison.Ordinal) == true
-                                                     && e["description"]!.GetValue<string>()
-                                                         .EndsWith(" to learn a new command: hello",
-                                                             StringComparison.Ordinal));
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Learn_WithEmbedAndColor_SavesAnEmbedCommand()
-    {
-        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true),
-            SlashOption.String("embed_color", "ff00aa"));
-
-        (await VersionsAsync("rules")).ShouldHaveSingleItem().ShouldBeOfType<EmbedCustomCommand>()
-            .EmbedColor!.Value.Value.ShouldBe("FF00AA");
-    }
-
-    [Fact]
-    public async Task Learn_Restricted_SavesItsRoles()
-    {
-        await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", Guild.KickerRoleId),
-            SlashOption.Role("permission_role_1", Guild.BannerRoleId));
-
-        (await VersionsAsync("secret")).ShouldHaveSingleItem().Roles.OfType<CustomCommandAllowRole>()
-            .Select(role => role.RoleId)
-            .ShouldBe([new RoleId(Guild.KickerRoleId), new RoleId(Guild.BannerRoleId)], true);
-    }
-
-    [Fact]
-    public async Task Learn_RestrictedWithoutRoles_IsRejected()
-    {
-        (await LearnAsync("secret", "shh", SlashOption.Boolean("restricted_use", true))).Description
-            .ShouldBe("A restricted command must have at least one permission role.");
-
-        (await VersionsAsync("secret")).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Learn_AnExistingName_AddsAVersion_ThatHistoryShows()
-    {
-        await LearnAsync("hello", "first");
-        await LearnAsync("hello", "second\nline");
-
-        var reply = await CommandsAsync("history", SlashOption.String("name", "hello"));
-
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Version history for hello");
-        var lines = reply.Description.ShouldNotBeNull().Split('\n');
-        lines[0].ShouldStartWith("**v2 (current)** — <t:");
-        lines[0].ShouldEndWith($" by {Guild.Admin.Mention}");
-        lines[1].ShouldBe(@"> second\nline");
-        lines[2].ShouldStartWith("**v1** — ");
-        lines[3].ShouldBe("> first");
-    }
 
     [Fact]
     public async Task History_OfAnUnknownCommand_SaysSo()
@@ -136,44 +71,14 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
                                                      $"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to forget command `hello`.");
     }
 
-    /// <summary>Reverting saves the old content, and its roles, as a new current version.</summary>
     [Fact]
-    public async Task Revert_SavesTheOldVersionAsTheNewest()
-    {
-        await LearnAsync("hello", "first", SlashOption.Boolean("restricted_use", true),
-            SlashOption.Role("permission_role_0", Guild.KickerRoleId));
-        await LearnAsync("hello", "second");
-        var first = (await VersionsAsync("hello")).MinBy(version => version.CreatedAt)!;
-
-        var reply = await CommandsAsync("revert", SlashOption.String("name", "hello"),
-            SlashOption.String("version", first.CreatedAt.UtcTicks.ToString()));
-
-        reply.Description.ShouldBe($"Reverted `hello` to version from <t:{first.CreatedAt.ToUnixTimeSeconds()}:f>.");
-        var versions = await VersionsAsync("hello");
-        versions.Count.ShouldBe(3);
-        var newest = versions.MaxBy(version => version.CreatedAt)!;
-        newest.Content.Value.ShouldBe("first");
-        newest.Roles.OfType<CustomCommandAllowRole>().ShouldHaveSingleItem().RoleId
-            .ShouldBe(new RoleId(Guild.KickerRoleId));
-    }
-
-    [Theory]
-    [InlineData("abc", "Invalid version selected. Use the autocomplete to pick a version.")]
-    [InlineData("12345", "Version not found for command `hello`.")]
-    public async Task Revert_ToABadVersion_IsRejected(string version, string error)
-    {
-        await LearnAsync("hello", "first");
-
-        (await CommandsAsync("revert", SlashOption.String("name", "hello"), SlashOption.String("version", version)))
-            .Description.ShouldBe(error);
-        (await VersionsAsync("hello")).Count.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task Stats_CountsUsesByPeriod_AndListsTopUsers()
+    public async Task Stats_CountsUsesByPeriod_ListsTopUsers_AndRanksTheCommand()
     {
         await LearnAsync("hello", "hi");
+        await LearnAsync("popular", "hey");
         await SeedUsageAsync("hello", (Guild.User1, 0), (Guild.User1, 1), (Guild.User1, 40), (Guild.Moderator, 400));
+        await SeedUsageAsync("popular", (Guild.User1, 0), (Guild.User1, 0), (Guild.User1, 0), (Guild.User1, 0),
+            (Guild.User1, 0));
 
         var embed = (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
             SlashOption.Subcommand("stats", SlashOption.String("name", "hello")))).Embed!;
@@ -183,6 +88,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         Field(embed, "Last Used").ShouldStartWith("<t:");
         Field(embed, "Top Users")
             .ShouldBe("**1.** user1 — 3 uses\n**2.** mod — 1 uses");
+        Field(embed, "Popularity").ShouldBe("#2 of 2 commands");
     }
 
     [Fact]
@@ -195,6 +101,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         Field(embed, "Total Uses").ShouldBe("0");
         Field(embed, "Last Used").ShouldBe("Never");
         Field(embed, "Top Users").ShouldBe("No usage data yet.");
+        Field(embed, "Popularity").ShouldBe("Not ranked until used");
     }
 
     [Fact]
@@ -212,7 +119,9 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
         var forA = await CommandsAsync("leaderboard", SlashOption.String("name", "a"));
         forA.Description.ShouldBe("**1.** user1 — 2 uses\n**2.** mod — 1 uses");
-        forA.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("3 total uses");
+        forA.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("3 total uses · #1 of 2 commands");
+        (await CommandsAsync("leaderboard", SlashOption.String("name", "b"))).Embed!["footer"]!["text"]!
+            .GetValue<string>().ShouldBe("1 total uses · #2 of 2 commands");
     }
 
     [Fact]
@@ -228,29 +137,23 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             await this._bot.SetModuleAsync(Module.Commands, false);
 
         (await this._bot.RunSlashCommandAndWaitAsync("commands", missing == "module" ? Guild.Admin : Guild.Moderator,
-                SlashOption.Subcommand("learn", SlashOption.String("name", "hello"),
-                    SlashOption.String("content", "hi"))))
+                SlashOption.Subcommand("learn", SlashOption.String("name", "hello"))))
             .Description.ShouldBe(missing == "module"
                 ? "This module is disabled in this server."
                 : "You do not have the required permissions to use this command.");
         (await VersionsAsync("hello")).ShouldBeEmpty();
     }
 
-    /// <summary>Learn says what's wrong with a name or colour.</summary>
-    [Theory]
-    [InlineData("two words", null, false, "A command name cannot contain spaces.")]
-    [InlineData("hello", "not-a-colour", true, "A command embed color must be a 6 character hex color code.")]
-    [InlineData("hello", "ff0000", false,
-        "An embed color only applies to an embed. Set embed to true, or leave out the color.")]
-    public async Task Learn_WithABadNameOrColour_SaysWhatIsWrong(string name, string? colour, bool embed, string error)
+    /// <summary>Learn says what's wrong with a name, before opening anything.</summary>
+    [Fact]
+    public async Task Learn_WithABadName_SaysWhatIsWrong()
     {
-        var reply = await LearnAsync(name, "hi",
-        [
-            SlashOption.Boolean("embed", embed),
-            .. colour is null ? Array.Empty<SlashOption>() : [SlashOption.String("embed_color", colour)]
-        ]);
+        var interaction = this._bot.RunSlashCommand("commands", Guild.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", "two words")));
 
-        reply.Description.ShouldBe(error);
+        (await this._bot.Rest.WaitForRequestAsync(interaction.IsCallback)).Json!["data"]!["embeds"]![0]!["description"]!
+            .GetValue<string>().ShouldBe("A command name cannot contain spaces.");
+        this._bot.ModalOf(interaction).ShouldBeNull();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.CustomCommands.AnyAsync(Token)).ShouldBeFalse();
     }
@@ -266,24 +169,19 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (name["min_length"]!.GetValue<int>(), name["max_length"]!.GetValue<int>()).ShouldBe((1, 24));
     }
 
-    /// <summary>
-    ///     The variadic <c>permission_role</c> registers ten optional role options, <c>permission_role_0</c> to
-    ///     <c>permission_role_9</c>.
-    /// </summary>
+    /// <summary>Learn takes only the name: the text, format and roles are set in the editor.</summary>
     [Fact]
-    public void Learn_RegistersTenOptionalPermissionRoles()
-    {
-        var roles = this._bot.Rest.RegisteredCommands["commands"]["options"]!.AsArray()
+    public void Learn_RegistersOnlyTheName()
+        => this._bot.Rest.RegisteredCommands["commands"]["options"]!.AsArray()
             .Single(option => option!["name"]!.GetValue<string>() == "learn")!["options"]!.AsArray()
-            .Where(option =>
-                option!["name"]!.GetValue<string>().StartsWith("permission_role", StringComparison.Ordinal))
-            .ToList();
+            .Select(option => option!["name"]!.GetValue<string>()).ShouldBe(["name"]);
 
-        roles.Select(option => option!["name"]!.GetValue<string>())
-            .ShouldBe(Enumerable.Range(0, 10).Select(index => $"permission_role_{index}"));
-        roles.ShouldAllBe(option => option!["type"]!.GetValue<int>() == 8
-                                    && (option["required"] == null || !option["required"]!.GetValue<bool>()));
-    }
+    /// <summary>Revert is gone: History's picker restores a version.</summary>
+    [Fact]
+    public void Revert_IsNotRegistered()
+        => this._bot.Rest.RegisteredCommands["commands"]["options"]!.AsArray()
+            .Select(option => option!["name"]!.GetValue<string>())
+            .ShouldBe(["learn", "forget", "history", "stats", "leaderboard"], true);
 
     /// <summary>Forgetting a command that isn't there changes nothing and posts nothing to the mod log.</summary>
     [Fact]
@@ -322,15 +220,13 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await CommandsAsync("leaderboard")).Embed!["footer"]!["text"]!.GetValue<string>()
             .ShouldBe("21 commands, 40 uses");
         (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed!["footer"]!["text"]!
-            .GetValue<string>().ShouldBe("20 total uses");
+            .GetValue<string>().ShouldBe("20 total uses · #1 of 21 commands");
     }
 
     private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options)
         => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand(subcommand, options));
 
-    private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => CommandsAsync("learn",
-            [SlashOption.String("name", name), SlashOption.String("content", content), .. options]);
+    private Task LearnAsync(string name, string content) => this._bot.LearnCommandAsync(name, content);
 
     private async Task<List<CustomCommand>> VersionsAsync(string name)
     {

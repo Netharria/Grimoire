@@ -35,7 +35,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task AnEmbedCommand_WithoutAColour_SendsNoColour()
     {
-        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true));
+        await LearnAsync("rules", "Be nice", embed: true);
 
         var reply = await CallAsync(Guild.User1, "rules");
 
@@ -182,9 +182,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         var second = this._bot.SecondGuild!;
         await this._bot.SetModuleAsync(Module.Commands, true, second);
-        await this._bot.RunSlashCommandAndWaitAsync(second.General, "commands", second.Admin, SlashOption.Subcommand(
-            "learn",
-            SlashOption.String("name", "hello"), SlashOption.String("content", "from B")));
+        await this._bot.LearnCommandAsync("hello", "from B", guild: second);
 
         var interaction =
             this._bot.RunSlashCommand("command", Guild.User1, SlashOption.String("command_name", "hello"));
@@ -206,9 +204,9 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         => this._bot.RunSlashCommandAndWaitAsync("command", invoker,
             [SlashOption.String("command_name", name), .. options]);
 
-    private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-            [SlashOption.String("name", name), SlashOption.String("content", content), .. options]));
+    private Task LearnAsync(string name, string content, bool embed = false, string? colour = null,
+        ulong[]? allow = null)
+        => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
 
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);

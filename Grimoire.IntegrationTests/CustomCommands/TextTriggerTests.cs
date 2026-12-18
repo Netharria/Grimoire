@@ -140,7 +140,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task ANameStartingWithABang_IsTriggeredWithTwo()
     {
-        (await LearnAsync("!hello", "Hi!")).Description.ShouldBe("Added !hello custom command.");
+        await LearnAsync("!hello", "Hi!");
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!!hello");
 
@@ -200,7 +200,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AnEmbedCommand_WithoutEmbedLinks_IsReported_NotRaised()
     {
-        await LearnAsync("rules", "Be nice", SlashOption.Boolean("embed", true));
+        await LearnAsync("rules", "Be nice", embed: true);
         this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
             _ => FakeDiscordRest.Error(HttpStatusCode.BadRequest, 50006, "Cannot send an empty message"));
 
@@ -224,7 +224,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("ban")]
     public async Task Learn_OfABuiltInCommandName_IsRefused(string name)
     {
-        var reply = await LearnAsync(name, "custom");
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", name)));
 
         reply.Description.ShouldBe(
             $"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it.");
@@ -261,22 +262,17 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     }
 
     /// <summary>
-    ///     The custom command settings that take only a name (Stats, History, Forget) also run as text commands. Learn
-    ///     and Revert are slash-only.
+    ///     The custom command settings that take only a name and reply (Stats, Forget) also run as text commands. Learn
+    ///     and History open an editor or a picker, and are slash-only.
     /// </summary>
     [Fact]
-    public async Task StatsHistoryAndForget_RunAsTextCommands()
+    public async Task StatsAndForget_RunAsTextCommands()
     {
         await LearnAsync("hello", "hi");
 
         this._bot.SendMessage(Guild.Admin, Guild.General, "!commands stats hello");
         (await WaitForPostAsync())["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Stats for !hello");
 
-        this._bot.SendMessage(Guild.Admin, Guild.General, "!commands history hello");
-        await this._bot.Rest.WaitForRequestAsync(request => IsGeneralPost(request)
-                                                            && request.Json?["embeds"]?[0]?.ToJsonString()
-                                                                .Contains("Version history for hello",
-                                                                    StringComparison.Ordinal) == true);
 
         this._bot.SendMessage(Guild.Admin, Guild.General, "!commands forget hello");
         await this._bot.Rest.WaitForRequestAsync(request => IsGeneralPost(request)
@@ -330,9 +326,9 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
             });
     }
 
-    private Task<FakeReply> LearnAsync(string name, string content, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-            [SlashOption.String("name", name), SlashOption.String("content", content), .. options]));
+    private Task LearnAsync(string name, string content, bool embed = false, string? colour = null,
+        ulong[]? allow = null)
+        => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
 
     private bool IsGeneralPost(RecordedRequest request)
         => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages";

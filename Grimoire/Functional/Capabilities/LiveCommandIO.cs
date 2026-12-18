@@ -117,6 +117,22 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 await text.Message.CreateReactionAsync(DiscordEmoji.FromUnicode(emoji));
         });
 
+    public IO<Unit> Open(Opening opening) =>
+        Call("Discord.Open", "answer this command", async () =>
+        {
+            if (ctx is not SlashCommandContext slash)
+                throw new InvariantViolationException($"{ctx.Command.FullName} opens only from a slash command.");
+            switch (opening)
+            {
+                case Opening.Modal(var form):
+                    await slash.Interaction.CreateResponseAsync(DiscordInteractionResponseType.Modal, form);
+                    break;
+                case Opening.Message(var content):
+                    await slash.RespondAsync(content.AsEphemeral());
+                    break;
+            }
+        });
+
     /// <summary>
     ///     The initial response if none was sent yet (not retried), otherwise an edit of it. Each attempt builds its own
     ///     message.

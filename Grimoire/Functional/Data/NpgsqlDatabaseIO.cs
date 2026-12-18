@@ -48,7 +48,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
     ///     uncommitted transaction, also when the run is cancelled.
     /// </summary>
     private async Task<Fin<A>> InTransaction<A>(Func<IDatabaseSession, IO<A>> body, IsolationLevel isolation,
-        EnvIO env)
+        EnvIO env) where A : notnull
     {
         Session session;
         try

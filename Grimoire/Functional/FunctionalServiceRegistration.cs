@@ -80,6 +80,7 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IInviteIO, LiveInviteIO>()
                 .AddSingleton<IXpCooldownIO, LiveXpCooldownIO>()
                 .AddSingleton<ICommandCatalogIO, LiveCommandCatalogIO>()
+                .AddSingleton<ICommandDraftsIO, LiveCommandDraftsIO>()
                 .AddSingleton(provider => new GrimoireEnv(
                     provider.GetRequiredService<ITimeIO>(),
                     provider.GetRequiredService<ILogIO>(),
@@ -100,8 +101,10 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IKnownProfilesIO>(),
                     provider.GetRequiredService<IInviteIO>(),
                     provider.GetRequiredService<IXpCooldownIO>(),
-                    provider.GetRequiredService<ICommandCatalogIO>()))
+                    provider.GetRequiredService<ICommandCatalogIO>(),
+                    provider.GetRequiredService<ICommandDraftsIO>()))
                 .AddSingleton<CommandRunner>()
+                .AddSingleton<InteractionRunner>()
                 .AddSingleton<EventRunner>();
         }
     }

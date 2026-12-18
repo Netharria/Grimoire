@@ -203,36 +203,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             everyPage.ShouldContain($"<#{channel}> - Never Log");
     }
 
-    /// <summary>
-    ///     Thirty long versions take several pages, and every page should stay visible, with the versions
-    ///     running from 30 down to 1, each once. The first page is the response and the rest are follow-ups.
-    /// </summary>
-    [Fact]
-    public async Task CommandsHistory_ThirtyLongVersions_ShowsEveryPage()
-    {
-        await this._bot.SetModuleAsync(Module.Commands, true);
-        for (var version = 1; version <= 30; version++)
-            await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand("learn",
-                SlashOption.String("name", "hello"),
-                SlashOption.String("content", $"version {version} " + new string('x', 150))));
-
-        var interaction = this._bot.RunSlashCommand("commands", Guild.Admin,
-            SlashOption.Subcommand("history", SlashOption.String("name", "hello")));
-        await this._bot.Rest.WaitForRequestAsync(request =>
-            (interaction.IsOriginalResponseEdit(request) || interaction.IsFollowup(request))
-            && request.Body!.Contains("**v1** — ", StringComparison.Ordinal));
-
-        var visible = new[] { this._bot.ResponseMessageOf(interaction).ShouldNotBeNull() }
-            .Concat(this._bot.Rest.Requests.Where(interaction.IsFollowup).Select(request => request.Json!))
-            .Select(Description);
-        var versions = string.Join("\n", visible).Split('\n')
-            .Where(line => line.StartsWith("**v", StringComparison.Ordinal))
-            .Select(line => int.Parse(new string([.. line[3..].TakeWhile(char.IsDigit)])))
-            .ToList();
-        versions.ShouldBe(Enumerable.Range(1, 30).Reverse());
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
     private async Task<(FakeInteraction Command, JsonObject Message)> RunPagedAsync(FakeUser invoker, string command,
         params SlashOption[] options)
     {

@@ -111,6 +111,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _diagnosticsFindings;
     private readonly Counter<long> _diagnosticsFixWrites;
     private readonly Histogram<double> _eventDuration;
+    private readonly Histogram<double> _interactionDuration;
     private readonly Counter<long> _guildIssues;
     private readonly Counter<long> _guildIssuesRechecked;
     private readonly Counter<long> _guildIssuesRecorded;
@@ -149,6 +150,8 @@ public sealed class GrimoireMetrics : IDisposable
         var buckets = new InstrumentAdvice<double> { HistogramBucketBoundaries = TelemetryNames.DurationBuckets };
         this._commandDuration = Meter.CreateHistogram(TelemetryNames.CommandDuration, "s",
             "A command, from Discord's timestamp to the end of its reply", advice: buckets);
+        this._interactionDuration = Meter.CreateHistogram(TelemetryNames.InteractionDuration, "s",
+            "A button, menu or modal answered through InteractionRunner", advice: buckets);
         this._eventDuration = Meter.CreateHistogram(TelemetryNames.EventDuration, "s",
             "An event handler run through EventRunner", advice: buckets);
         this._workerTickDuration = Meter.CreateHistogram(TelemetryNames.WorkerTickDuration, "s",
@@ -247,6 +250,10 @@ public sealed class GrimoireMetrics : IDisposable
                 break;
             case OperationKind.GuildLogPost:
                 this._guildLogPosts.Add(1, Tag(operation, TelemetryNames.GuildLogType), outcome);
+                break;
+            case OperationKind.Interaction:
+                this._interactionDuration.Record(elapsed.TotalSeconds,
+                    Tag(operation, TelemetryNames.InteractionRoute), outcome);
                 break;
             case OperationKind.Command:
                 break;

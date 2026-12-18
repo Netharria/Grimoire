@@ -361,6 +361,8 @@ public static class Command<RT>
 
     public static Eff<RT, Unit> React(string emoji) => Trait.Bind(command => command.React(emoji));
 
+    public static Eff<RT, Unit> Open(Opening opening) => Trait.Bind(command => command.Open(opening));
+
     /// <summary>
     ///     A milestone, shown at once in place of the reply. A failed edit is a debug line and a span event: the
     ///     command goes on.

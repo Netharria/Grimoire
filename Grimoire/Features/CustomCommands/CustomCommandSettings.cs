@@ -9,10 +9,10 @@ using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
 using Grimoire.Features.CustomCommands.Forget;
+using Grimoire.Features.CustomCommands.History;
 using Grimoire.Features.CustomCommands.Leaderboard;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Features.CustomCommands.Stats;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
@@ -23,49 +23,46 @@ using LanguageExt;
 namespace Grimoire.Features.CustomCommands;
 
 /// <summary>
-///     <c>/Commands</c>: the shell. Learn, Forget, Stats and Leaderboard run on the command runner; History and Revert
-///     write through EF and drop the server's catalog after a write.
+///     <c>/Commands</c>: the shell. Learn and History open the editor and the version picker, whose buttons, menus and
+///     modal <see cref="CommandEditorEvents" /> answers; Forget, Stats and Leaderboard reply.
 /// </summary>
 [Command("Commands")]
-public sealed partial class CustomCommandSettings(
-    CommandRunner runner,
-    IDbContextFactory<GrimoireDbContext> dbContextFactory,
-    GuildLog guildLog,
-    ICommandCatalogIO catalog)
+public sealed class CustomCommandSettings(CommandRunner runner)
 {
     [UsedImplicitly]
     [RequireGuild]
     [ModuleGate(Module.Commands)]
     [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
     [Command("Learn")]
-    [Description("Learn a new command or update an existing one")]
+    [Description("Write a new command, or change one, in an editor with a preview.")]
     public Task Learn(
         SlashCommandContext ctx,
         [MinMaxLength(1, 24)]
+        [SlashAutoCompleteProvider<CommandNameChoices>]
         [Parameter("name")]
-        [Description("The name that the command will be called. This is used to activate the command.")]
-        string name,
-        [MinMaxLength(maxLength: CustomCommandContent.EmbedMaxLength)]
-        [Parameter("content")]
-        [Description("The content of the command. Use %mention or %message to add a message arguments")]
-        string content,
-        [Parameter("embed")] [Description("Put the message in an embed")]
-        bool embed = false,
-        [Parameter("embed_color")]
-        [Description("Hexadecimal color of the embed, such as ff0000. Only used when embed is true.")]
-        string? embedColor = null,
-        [Parameter("restricted_use")]
-        [Description("Only the permission roles may use this command. Otherwise, the permission roles may not use it.")]
-        bool restrictedUse = false,
-        [VariadicArgument(10)]
-        [Parameter("permission_role")]
-        [Description("A role the command is limited to, or blocked for without restricted_use.")]
-        DiscordRole[]? permissionRoles = null)
-        => runner.Run(ctx,
-            (invocation, call) => LearnRequest.Validate(invocation, new LearnInput(call, name,
-                ctx.Extension.IsBuiltInCommandName(name.Trim()), content, embed, Optional(embedColor), restrictedUse,
-                toSeq(permissionRoles ?? []).Map(role => role.GetRoleId()))),
-            LearnCommand<CommandRuntime>.Run);
+        [Description("The command's name: members use it as !name or /command name.")]
+        string name)
+        => runner.Open(ctx,
+            (invocation, call) => LearnRequest.Validate(invocation,
+                new LearnInput(call, name, ctx.Extension.IsBuiltInCommandName(name.Trim()))),
+            OpenEditor<CommandRuntime>.Run);
+
+    [UsedImplicitly]
+    [RequireGuild]
+    [ModuleGate(Module.Commands)]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    [Command("History")]
+    [Description("Browse a command's versions, and restore or edit one.")]
+    public Task History(
+        SlashCommandContext ctx,
+        [SlashAutoCompleteProvider<CommandNameChoices>]
+        [Parameter("name")]
+        [Description("The name of the command to view history for.")]
+        CustomCommandName name)
+        => runner.Open(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call)
+                .Map(validated => new HistoryRequest(validated, name)),
+            OpenPicker<CommandRuntime>.Run);
 
     [UsedImplicitly]
     [RequireGuild]
@@ -115,16 +112,4 @@ public sealed partial class CustomCommandSettings(
             invocation => UsageRequest.Validate(invocation, Optional(ctx.Member).Map(MemberSnapshot.From),
                 Optional(name)),
             ShowCommandLeaderboard<CommandRuntime>.Run);
-
-    /// <summary>Saves a new version as a new row, then drops the server's catalog. Existing rows are never updated.</summary>
-    private async Task SaveCommandAsync(CustomCommand command)
-    {
-        await using (var dbContext = await dbContextFactory.CreateDbContextAsync())
-        {
-            await dbContext.AddAsync(command);
-            await dbContext.SaveChangesAsync();
-        }
-
-        await catalog.Forget(command.GuildId).RunAsync();
-    }
 }
