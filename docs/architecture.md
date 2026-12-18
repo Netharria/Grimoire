@@ -406,8 +406,10 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   times. A change that leaves the document equal stores nothing (`Write.Unchanged`, which carries no wording: each
   command words it, DD-10). A write reads the latest version from the database, never the cache.
 - **The settings cache** (spec 3.1): one named FusionCache, `Settings` (`SettingsCache`), one entry per guild and
-  document, 11 kinds, each the parsed record. Entries last an hour (Q19), so a fill that overlaps a write is stale
-  for an hour at most (SET-9). Fail-safe (SET-10) serves the last good value for up to a day when a load fails, and
+  document, 11 kinds, each the parsed record with its version (`StoredDocument<T>`). Entries last an hour (Q19).
+  `LiveSettingsIO` remembers the newest version it wrote of each entry, and a read that finds an older one in the
+  cache (a fill, or a load finished in the background, that overlapped a write: SET-9, KI-119) expires it and loads
+  again, at most three times. Fail-safe (SET-10) serves the last good value for up to a day when a load fails, and
   when a load takes over 2 s; the database is tried again every 30 s. Only a guild not loaded since startup, or for a
   day, fails during an outage. A write stores what it wrote in the cache (write-through, OQ-1), and an unchanged
   write stores what it read, so a direct SQL edit is picked up (KI-103). The module gate reads only `Modules`; ported

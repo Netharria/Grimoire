@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
@@ -23,7 +24,8 @@ namespace Grimoire.Functional.Settings;
 ///     The live settings capability: the <c>Settings</c> cache over Dapper statements. Statements run through
 ///     <see cref="DbCalls" />, with the database's error cases, read retry and spans. It tags the current span
 ///     (the <c>settings …</c> span <c>Settings&lt;RT&gt;</c> opens) with what the cache did; through the bridge there is
-///     no span and the tags are dropped.
+///     no span and the tags are dropped. The cache holds each document with its version, and a read reloads a cached
+///     version older than the newest one this process wrote.
 /// </summary>
 internal sealed partial class LiveSettingsIO(
     IDatabaseIO database,
@@ -34,11 +36,17 @@ internal sealed partial class LiveSettingsIO(
     /// <summary>How many times a write is attempted in all, re-reading and re-applying after each lost race.</summary>
     internal const int WriteAttempts = 3;
 
+    /// <summary>How many times a read reloads a cached version older than the newest one written.</summary>
+    internal const int ReadAttempts = 3;
+
     private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
+
+    /// <summary>The newest version this process wrote or kept, by cache key.</summary>
+    private readonly ConcurrentDictionary<string, int> _newest = new();
 
     public IO<T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
         IO.liftAsync(env => ReadCached<T>(guild, env.Token)).Bind(read => read.Match(
-            value => Describe<T>(value.Outcome, value.Failure).Map(_ => value.Document),
+            value => Describe<T>(value.Outcome, value.Failure).Map(_ => value.Stored.Document),
             IO.fail<T>));
 
     public IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
@@ -65,19 +73,19 @@ internal sealed partial class LiveSettingsIO(
         Func<T, Fin<(T Document, R Result)>> change, int attempt)
         where T : class, ISettingsDocument<T> =>
         Latest<T>(guild)
-            .Bind(latest => Lift(DocumentWrite.Plan(latest, change)))
-            .Bind(plan => plan switch
+            .Bind(latest => Lift(DocumentWrite.Plan(latest, change)).Bind(plan => plan switch
             {
-                WritePlan<T, R>.Keep(var current) => Store(guild, current)
+                WritePlan<T, R>.Keep(var current) => Store(guild,
+                        new StoredDocument<T>(latest.Map(stored => stored.Version).IfNone(0), current))
                     .Bind(_ => Written<R>(new Write<R>.Unchanged(), "unchanged", attempt)),
                 WritePlan<T, R>.Insert(var version, var document, var result) => Insert(guild, by, at, version,
                         document)
                     .Bind(stored => stored
-                        ? Store(guild, document)
+                        ? Store(guild, new StoredDocument<T>(version, document))
                             .Bind(_ => Written(new Write<R>.Saved(result), "saved", attempt))
                         : LostRace(guild, by, at, change, attempt)),
                 _ => throw new InvariantViolationException()
-            });
+            }));
 
     private IO<bool> Insert<T>(GuildId guild, ModeratorId by, DateTimeOffset at, int version, T document)
         where T : class, ISettingsDocument<T>
@@ -98,49 +106,71 @@ internal sealed partial class LiveSettingsIO(
         telemetry.Tag(Tags.Of((TelemetryNames.SettingsWrite, outcome), (TelemetryNames.SettingsAttempts, attempts)))
             .Map(_ => write);
 
-    /// <summary>Write-through: stores the written document in the cache.</summary>
-    private IO<Unit> Store<T>(GuildId guild, T document) where T : class, ISettingsDocument<T> =>
+    /// <summary>
+    ///     Write-through: records the version as the newest written, then stores the document in the cache.
+    /// </summary>
+    private IO<Unit> Store<T>(GuildId guild, StoredDocument<T> stored) where T : class, ISettingsDocument<T> =>
         IO.liftAsync(async env =>
         {
-            await this._cache.SetAsync(SettingsCache.Document(T.Kind, guild), document, token: env.Token);
+            var key = SettingsCache.Document(T.Kind, guild);
+            this._newest.AddOrUpdate(key, stored.Version, (_, known) => Math.Max(known, stored.Version));
+            await this._cache.SetAsync(key, stored, token: env.Token);
             return unit;
         });
 
     /// <summary>
     ///     Reads through the cache. A failed load returns its own error: a cold-cache outage stays
     ///     <c>Unavailable</c>. When the load fails or is slow and a stale value exists, FusionCache's fail-safe returns
-    ///     that value instead.
+    ///     that value instead. A cached version older than the newest one written is expired and read again, at most
+    ///     <see cref="ReadAttempts" /> times in all; the last read is returned whatever its version.
     /// </summary>
     private async Task<Fin<CachedRead<T>>> ReadCached<T>(GuildId guild, CancellationToken token)
         where T : class, ISettingsDocument<T>
     {
-        var load = new LoadState();
+        var key = SettingsCache.Document(T.Kind, guild);
         try
         {
-            var document = await this._cache.GetOrSetAsync<T>(SettingsCache.Document(T.Kind, guild),
-                async (_, factoryToken) =>
-                {
-                    load.Started();
-                    using var linkedEnvIO = LinkedEnvIO.To(factoryToken);
-                    var envIO = linkedEnvIO.Env;
-                    try
-                    {
-                        var loaded = await Latest<T>(guild).RunAsync(envIO);
-                        load.Completed();
-                        return loaded.Map(stored => stored.Document).IfNone(T.Empty);
-                    }
-                    catch (Exception ex)
-                    {
-                        load.Failed(ToError(ex, factoryToken));
-                        throw;
-                    }
-                }, token: token);
-            return new CachedRead<T>(document, load.Outcome, load.Failure);
+            var read = await ReadThrough<T>(guild, key, token);
+            for (var attempt = 1; attempt < ReadAttempts && IsBehind(key, read.Stored); attempt++)
+            {
+                await this._cache.ExpireAsync(key, token: token);
+                read = await ReadThrough<T>(guild, key, token);
+            }
+
+            return read;
         }
         catch (Exception ex)
         {
             return ToError(ex, token);
         }
+    }
+
+    private bool IsBehind<T>(string key, StoredDocument<T> stored) =>
+        this._newest.TryGetValue(key, out var newest) && stored.Version < newest;
+
+    private async Task<CachedRead<T>> ReadThrough<T>(GuildId guild, string key, CancellationToken token)
+        where T : class, ISettingsDocument<T>
+    {
+        var load = new LoadState();
+        var stored = await this._cache.GetOrSetAsync<StoredDocument<T>>(key,
+            async (_, factoryToken) =>
+            {
+                load.Started();
+                using var linkedEnvIO = LinkedEnvIO.To(factoryToken);
+                var envIO = linkedEnvIO.Env;
+                try
+                {
+                    var loaded = await Latest<T>(guild).RunAsync(envIO);
+                    load.Completed();
+                    return loaded.IfNone(() => new StoredDocument<T>(0, T.Empty));
+                }
+                catch (Exception ex)
+                {
+                    load.Failed(ToError(ex, factoryToken));
+                    throw;
+                }
+            }, token: token);
+        return new CachedRead<T>(stored, load.Outcome, load.Failure);
     }
 
     /// <summary>
@@ -182,7 +212,7 @@ internal sealed partial class LiveSettingsIO(
     private static partial void LogStale(ILogger logger, LogLevel level, SettingsDocument document,
         Exception exception);
 
-    private sealed record CachedRead<T>(T Document, CacheOutcome Outcome, Option<Error> Failure);
+    private sealed record CachedRead<T>(StoredDocument<T> Stored, CacheOutcome Outcome, Option<Error> Failure);
 
     /// <summary>
     ///     What the factory did during one read. A factory that started and didn't finish, while a value was still

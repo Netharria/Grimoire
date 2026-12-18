@@ -232,7 +232,7 @@ public sealed class LiveSettingsIOTests : IDisposable
 
         refused.ShouldFail().ShouldBeOfType<Invalid>();
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == SettingsSql.InsertNextVersionName);
-        (await this._cache.TryGetAsync<ModuleStates>(_key, token: TestContext.Current.CancellationToken)).HasValue
+        (await this._cache.TryGetAsync<StoredDocument<ModuleStates>>(_key, token: TestContext.Current.CancellationToken)).HasValue
             .ShouldBeTrue();
     }
 
@@ -317,5 +317,74 @@ public sealed class LiveSettingsIOTests : IDisposable
         var history = (await Run(Settings<GrimoireRuntime>.History<ModuleStates>(_guild, 11))).ShouldSucceed();
 
         history.ShouldBe(new SettingsHistory<ModuleStates>([], 0));
+    }
+
+    /// <summary>
+    ///     A load that read the old version before a write, and finished after it, leaves the old version in the
+    ///     cache; the read sees it is older than the write and loads again, and later reads are hits on the new one.
+    /// </summary>
+    [Fact]
+    public async Task ALoadThatFinishesAfterAWrite_DoesNotHideIt()
+    {
+        using var loading = new SemaphoreSlim(0);
+        using var release = new SemaphoreSlim(0);
+        var latest = 0;
+        this._env.Database
+            .Returns(SettingsSql.LatestDocumentName, _ =>
+            {
+                if (Interlocked.Increment(ref latest) == 1)
+                {
+                    loading.Release();
+                    release.Wait(TestContext.Current.CancellationToken);
+                }
+
+                return latest <= 2
+                    ? Seq(new Row(1, new Jsonb<ModuleStates>(ModuleStates.Empty)))
+                    : Seq(new Row(2, new Jsonb<ModuleStates>(new ModuleStates { Leveling = true })));
+            })
+            .Affects(SettingsSql.InsertNextVersionName, 1);
+        var slowRead = Task.Run(Read, TestContext.Current.CancellationToken);
+        await loading.WaitAsync(TestContext.Current.CancellationToken);
+
+        (await TurnOnLeveling()).ShouldBeSaved();
+        release.Release();
+        (await slowRead).ShouldSucceed().Leveling.ShouldBeTrue();
+
+        (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
+        (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
+        Loads.ShouldBe(3);
+    }
+
+    /// <summary>A cached version older than the one written, however it got there, is read again.</summary>
+    [Fact]
+    public async Task ACachedVersionOlderThanTheOneWritten_IsReadAgain()
+    {
+        this._env.Database
+            .Returns(SettingsSql.LatestDocumentName, new Row(4, new Jsonb<ModuleStates>(ModuleStates.Empty)))
+            .Affects(SettingsSql.InsertNextVersionName, 1);
+        await TurnOnLeveling();
+        await this._cache.SetAsync(_key, new StoredDocument<ModuleStates>(4, ModuleStates.Empty),
+            token: TestContext.Current.CancellationToken);
+        this._env.Database.Returns(SettingsSql.LatestDocumentName,
+            new Row(5, new Jsonb<ModuleStates>(new ModuleStates { Leveling = true })));
+
+        (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
+    }
+
+    /// <summary>A database that keeps answering with an older version is read at most three times in all.</summary>
+    [Fact]
+    public async Task AnOlderVersionThatKeepsComingBack_IsReadAtMostThreeTimes()
+    {
+        this._env.Database
+            .Returns(SettingsSql.LatestDocumentName, new Row(4, new Jsonb<ModuleStates>(ModuleStates.Empty)))
+            .Affects(SettingsSql.InsertNextVersionName, 1);
+        await TurnOnLeveling();
+        await this._cache.SetAsync(_key, new StoredDocument<ModuleStates>(4, ModuleStates.Empty),
+            token: TestContext.Current.CancellationToken);
+        var loadsBefore = Loads;
+
+        (await Read()).ShouldSucceed().ShouldBe(ModuleStates.Empty);
+
+        Loads.ShouldBe(loadsBefore + LiveSettingsIO.ReadAttempts - 1);
     }
 }

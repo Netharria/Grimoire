@@ -435,7 +435,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `SettingsCache` (`Grimoire.Settings/Helpers/SettingsCache.cs`)
 
 - Spec 3.1, section 3.4. Thread locks keep their own in-memory index (spec 3.5), not this cache.
-- `Duration` is Q19: a fill that overlapped a write keeps the old value for an hour at most (SET-9).
+- `Duration` is Q19. It bounded SET-9 (a fill that overlapped a write kept the old value) to an hour until KI-119's
+  version check, below, closed it.
 - `FailSafeMaxDuration` is SET-10 (OQ-4).
 - `Document` keys one entry per guild and document (C13, C14), so a disabled module's document is never cached.
 
@@ -789,6 +790,13 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   on.
 - In `LiveSettingsIO.ReadCached` the load runs inside FusionCache's factory as a task, so its error is thrown out as
   an `ErrorException` and turned back into the `Error` by `ToError`; that keeps a cold-cache outage `Unavailable`.
+- The cache holds `StoredDocument<T>` so a read can tell an old version from a new one (KI-119, SET-9).
+  FusionCache's stampede lock covers factories, not `SetAsync`, and it stores whatever a factory returns: a load that
+  read the database before a write and finished after the write's `Store`, or one cut short by the soft timeout that
+  finished later in the background, overwrote the newer entry for up to an hour. `Store` records the version in
+  `_newest` before caching it; `ReadCached` expires and reloads an entry older than that, up to `ReadAttempts` reads,
+  then returns what it has. The record is per process, which is enough with one instance; more instances would
+  each miss the others' writes (as the cache already does).
 - A load cut short by the soft timeout has no error: it was slow, and it finishes in the background. The stale
   counter's error type is kept bounded: a typed exception's error type, otherwise the outcome case (`Unavailable`,
   `Defect`).
