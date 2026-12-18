@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using System.Globalization;
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
@@ -12,7 +13,6 @@ using DSharpPlus.Commands.Converters;
 using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -200,15 +200,15 @@ public static class ReclaimXp
 {
     [Pure]
     public static string NothingToTake(ReclaimRequest request) =>
-        $"{ModerationEmbeds.Mention(request.User.Id)} has no xp to take.";
+        $"{MentionText.Of(request.User.Id)} has no xp to take.";
 
     [Pure]
     public static Reply Render(ReclaimRequest request, long taken)
     {
-        var user = ModerationEmbeds.Mention(request.User.Id);
+        var user = MentionText.Of(request.User.Id);
         return Reply.Of(GrimoireColor.DarkPurple, $"{taken} xp has been taken from {user}.")
             .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                $"{taken} xp has been taken from {user} by {ModerationEmbeds.Mention(request.Call.Acting.Moderator)}.",
+                $"{taken} xp has been taken from {user} by {MentionText.Of(request.Call.Acting.Moderator)}.",
                 GrimoireColor.Purple));
     }
 }

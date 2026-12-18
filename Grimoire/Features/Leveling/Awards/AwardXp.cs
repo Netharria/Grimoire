@@ -5,9 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -127,7 +127,7 @@ public static class AwardXp
     [Pure]
     public static Reply Render(AwardRequest request, Option<Level> reached, Option<Seq<RewardGiven>> given)
     {
-        var member = ModerationEmbeds.Mention(request.Member.User.Id);
+        var member = MentionText.Of(request.Member.User.Id);
         var lines = Seq($"{member} has been awarded {request.Xp.Value} xp.")
                     + reached.Map(level => $"Now level {level}.").ToSeq()
                     + given.Match(NotGiven, () => Seq("Their rewards couldn't be checked; they'll get any that are due "
@@ -135,7 +135,7 @@ public static class AwardXp
         return Reply.Of(GrimoireColor.DarkPurple, string.Join('\n', lines))
             .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
                 $"{member} has been awarded {request.Xp.Value} xp by "
-                + $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)}.",
+                + $"{MentionText.Of(request.Call.Acting.Moderator)}.",
                 GrimoireColor.Purple));
     }
 

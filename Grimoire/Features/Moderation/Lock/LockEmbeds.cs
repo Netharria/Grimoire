@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using Grimoire.Settings.Domain;
 using LanguageExt;
 
@@ -22,7 +23,7 @@ public static class LockEmbeds
         var embed = new DiscordEmbedBuilder()
             .WithAuthor("Lock")
             .AddField("Channel", Mention(target.Snapshot.Id), true)
-            .AddField("Moderator", ModerationEmbeds.Mention(request.Call.Acting.Moderator), true)
+            .AddField("Moderator", MentionText.Of(request.Call.Acting.Moderator), true)
             .AddField("Length", request.Duration.ToString(), true)
             .WithColor(GrimoireColor.Purple)
             .WithTimestamp(request.Call.At);
@@ -39,7 +40,7 @@ public static class LockEmbeds
         var embed = new DiscordEmbedBuilder()
             .WithAuthor("Unlock")
             .AddField("Channel", Mention(channel), true)
-            .AddField("Moderator", ModerationEmbeds.Mention(moderator), true)
+            .AddField("Moderator", MentionText.Of(moderator), true)
             .WithColor(GrimoireColor.Purple)
             .WithTimestamp(at);
         reason.IfSome(value => embed.AddField("Reason", value.Value));

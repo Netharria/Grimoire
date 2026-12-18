@@ -12,27 +12,6 @@ namespace Grimoire.Settings.Services;
 
 public sealed partial class SettingsModule
 {
-    /// <param name="parentChannelId">The channel a thread is in, so ignoring a channel also covers its threads.</param>
-    public Task<Fin<bool>> IsMessageIgnored(
-        GuildId guildId,
-        UserId userId,
-        IReadOnlySet<RoleId> userRoleIds,
-        ChannelId channelId,
-        ChannelId? parentChannelId = null,
-        CancellationToken cancellationToken = default)
-        => ReadDocument<XpExclusions, bool>(guildId,
-            exclusions => exclusions.ExcludesMessage(userId, userRoleIds, channelId, parentChannelId),
-            cancellationToken);
-
-    public Task<Fin<bool>> IsMemberIgnored(
-        GuildId guildId,
-        UserId userId,
-        IReadOnlySet<RoleId> userRoleIds,
-        CancellationToken cancellationToken = default)
-        => ReadDocument<XpExclusions, bool>(guildId,
-            exclusions => exclusions.ExcludesMember(userId, userRoleIds),
-            cancellationToken);
-
     /// <remarks>A failed read is returned as a failure, never as an empty set.</remarks>
     public Task<Fin<IReadOnlySet<XpTarget>>> GetAllIgnoredItems(
         GuildId guildId,

@@ -70,21 +70,6 @@ public sealed class SinEmbedsTests
     }
 
     [Fact]
-    public void Pages_HoldAtMost2048Characters_AndNeverSplitALine()
-    {
-        var lines = toSeq(Enumerable.Range(0, 30).Select(i => new string((char)('a' + (i % 26)), 199) + "\n"));
-
-        var pages = SinEmbeds.Pages(lines);
-
-        pages.Count.ShouldBe(3);
-        pages.ShouldAllBe(page => page.Length <= SinEmbeds.PageLength && page.Length % 200 == 0);
-        string.Concat(pages).ShouldBe(string.Concat(lines));
-    }
-
-    [Fact]
-    public void Pages_OfNothing_AreNone() => SinEmbeds.Pages([]).ShouldBeEmpty();
-
-    [Fact]
     public void TheModeratorCounts_AreInlineFields_InTodaysOrder_InPurple()
     {
         var embed = SinEmbeds.ModeratorCounts(User(Moderator), new SinCounts(1, 2, 3, 4));
@@ -93,18 +78,4 @@ public sealed class SinEmbedsTests
             .ShouldBe([("Bans", "3", true), ("Mutes", "2", true), ("Warns", "1", true), ("Kicks", "4", true)]);
         embed.Color.ShouldBe(GrimoireColor.Purple);
     }
-
-    [Fact]
-    public void Pages_FillExactly2048_BeforeStartingAnother()
-    {
-        var half = new string('a', 1023) + "\n";
-
-        SinEmbeds.Pages([half, half, "b"]).Map(page => page.Length).ShouldBe([2048, 1]);
-    }
-
-
-    /// <summary>A line longer than a page is its own page; no empty page comes before it.</summary>
-    [Fact]
-    public void ALineLongerThanAPage_IsAPageOfItsOwn() =>
-        SinEmbeds.Pages([new string('a', 3000)]).Map(page => page.Length).ShouldBe([3000]);
 }

@@ -127,7 +127,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
                 .SetProperty(mute => mute.EndedAt, mute => mute.EndTime)
                 .SetProperty(mute => mute.LastFailure, "BotRemoved"), Token);
         var newRole = this._bot.Rest.CreateRole("Muted again");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(newRole))).ShouldBeSaved();
+        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(newRole), TestContext.Current.CancellationToken)).ShouldBeSaved();
 
         this._bot.Gateway.Dispatch("GUILD_DELETE", new JsonObject { ["id"] = FakeUser.Snowflake(Guild.Id) });
         await this._bot.SettleAsync();

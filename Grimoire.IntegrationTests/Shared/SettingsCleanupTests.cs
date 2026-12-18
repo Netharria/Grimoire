@@ -40,8 +40,7 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     {
         var settings = this._bot.Services.GetRequiredService<SettingsModule>();
         await this._bot.SetModuleAsync(Module.MessageLog, true);
-        (await settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId,
-            new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.Announcements.Id))).ShouldBeSetOrUnchanged();
+        (await settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId, new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.Announcements.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
         this._bot.DeleteChannel(Guild.Announcements);
 

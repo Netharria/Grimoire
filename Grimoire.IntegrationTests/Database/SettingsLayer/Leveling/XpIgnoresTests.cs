@@ -111,10 +111,8 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
         await Ignore(new XpTarget.Member(_userId), new XpTarget.Channel(_channelId));
 
         var fresh = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await fresh.IsMemberIgnored(guildB, _userId, _noRoles, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-        (await fresh.IsMessageIgnored(guildB, new UserId(101UL), _noRoles, _channelId,
-            cancellationToken: TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeFalse();
+        (await fresh.GetAllIgnoredItems(guildB, TestContext.Current.CancellationToken))
+            .ShouldSucceed().ShouldBeEmpty();
     }
 
     [Fact]

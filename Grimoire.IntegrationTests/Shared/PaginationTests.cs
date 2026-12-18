@@ -17,13 +17,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     Paged replies. <c>ReplyPagedAsync</c> backs <c>/Ignore View</c>,
-///     <c>/Mutes View</c> and <c>/Log Message ViewOverrides</c>: DSharpPlus Interactivity edits
-///     the deferred response to page 1 with five buttons (<c>leftskip</c>, <c>left</c>, <c>stop</c>, <c>right</c>,
-///     <c>rightskip</c>), and answers each click on them with a deferred update (callback type 6) and an edit of the
-///     message. Clicks from anyone but the invoker are acknowledged and do nothing. <c>/Commands History</c>,
-///     <c>/SinLog</c> and <c>/SpamFilter View</c> page without buttons, as an edit followed by follow-ups. Neither
-///     leaderboard is paged: both show 15 rows.
+///     Paged replies. <c>ReplyPagedAsync</c> backs <c>/Mutes View</c> and <c>/Log Message ViewOverrides</c>: DSharpPlus
+///     Interactivity edits the deferred response to page 1 with five buttons (<c>leftskip</c>, <c>left</c>,
+///     <c>stop</c>, <c>right</c>, <c>rightskip</c>), and answers each click on them with a deferred update (callback
+///     type 6) and an edit of the message. Clicks from anyone but the invoker are acknowledged and do nothing.
+///     <c>/Commands History</c>, <c>/SinLog</c>, <c>/SpamFilter View</c>, <c>/Rewards View</c> and <c>/Ignore View</c>
+///     page without buttons, as an edit followed by follow-ups. Neither leaderboard is paged: both show 15 rows.
 /// </summary>
 [Collection(TestCollections.Shared)]
 public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -54,24 +53,27 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     /// <summary>The invoker moves forward, back and to either end, and every item is on some page.</summary>
     [Fact]
-    public async Task IgnoreView_TheInvokerPagesForwardBackAndToEitherEnd()
+    public async Task Overrides_TheInvokerPagesForwardBackAndToEitherEnd()
     {
-        var ignored = await IgnoreMembersAsync(500);
+        var channels = await OverrideChannelsAsync(400);
 
-        var (command, first) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        var (command, first) = await RunPagedAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
 
-        Footer(first).ShouldBe("Page 1 of 3");
+        var pages = int.Parse(Footer(first).Split(' ').Last());
+        pages.ShouldBeGreaterThanOrEqualTo(3);
+        Footer(first).ShouldBe($"Page 1 of {pages}");
         GrimoireTestBot.ComponentIds(first).ShouldBe(_paginationButtons);
-        Footer(await ClickAsync(command, Guild.Admin, "right")).ShouldBe("Page 2 of 3");
-        Footer(await ClickAsync(command, Guild.Admin, "rightskip")).ShouldBe("Page 3 of 3");
-        Footer(await ClickAsync(command, Guild.Admin, "left")).ShouldBe("Page 2 of 3");
+        Footer(await ClickAsync(command, Guild.Admin, "right")).ShouldBe($"Page 2 of {pages}");
+        Footer(await ClickAsync(command, Guild.Admin, "rightskip")).ShouldBe($"Page {pages} of {pages}");
+        Footer(await ClickAsync(command, Guild.Admin, "left")).ShouldBe($"Page {pages - 1} of {pages}");
         var backToFirst = await ClickAsync(command, Guild.Admin, "leftskip");
-        Footer(backToFirst).ShouldBe("Page 1 of 3");
+        Footer(backToFirst).ShouldBe($"Page 1 of {pages}");
         Description(backToFirst).ShouldBe(Description(first));
 
         var everyPage = await ReadEveryPageAsync(command, Guild.Admin);
-        foreach (var userId in ignored)
-            everyPage.ShouldContain($"<@{userId}>");
+        foreach (var channel in channels)
+            everyPage.ShouldContain($"<#{channel}> - Never Log");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -80,8 +82,9 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Buttons_WorkForTheInvokerOnly()
     {
-        await IgnoreMembersAsync(300);
-        var (command, first) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        await OverrideChannelsAsync(150);
+        var (command, first) = await RunPagedAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
 
         List<FakeInteraction> clicks = [];
         foreach (var stranger in new[] { Guild.User1, Guild.Moderator, Guild.Owner })
@@ -105,8 +108,9 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Stop_KeepsThePage_AndDisablesTheButtons()
     {
-        await IgnoreMembersAsync(300);
-        var (command, _) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        await OverrideChannelsAsync(150);
+        var (command, _) = await RunPagedAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
         await ClickAsync(command, Guild.Admin, "right");
 
         var stopped = await ClickAsync(command, Guild.Admin, "stop");
@@ -122,9 +126,10 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AShortList_HasNoButtons()
     {
-        await IgnoreMembersAsync(3);
+        await OverrideChannelsAsync(3);
 
-        var (_, reply) = await RunPagedAsync(Guild.Admin, "ignore", SlashOption.Subcommand("view"));
+        var (_, reply) = await RunPagedAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
 
         GrimoireTestBot.ComponentIds(reply).ShouldBeEmpty();
         reply["embeds"]![0]!["footer"].ShouldBeNull();
@@ -186,11 +191,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task LogMessageViewOverrides_LongList_IsPaged()
     {
-        await this._bot.ConfigureMessageLogAsync();
-        var channels = AnswerForExtraChannels(150);
-        foreach (var channel in channels)
-            (await Settings.SetChannelLogOverride(new ChannelId(channel), GuildId,
-                new ModeratorId(Guild.Admin.Id), MessageLogOverrideOption.NeverLog, Token)).ShouldBeSaved();
+        var channels = await OverrideChannelsAsync(150);
 
         var (command, first) = await RunPagedAsync(Guild.Admin, "log",
             SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
@@ -269,13 +270,15 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private async Task<string> ReadEveryPageAsync(FakeInteraction command, FakeUser invoker)
         => string.Join("\n", (await ReadPagesAsync(command, invoker)).Select(Description));
 
-    private async Task<IReadOnlyList<ulong>> IgnoreMembersAsync(int count)
+    /// <summary>Turns the message log on and gives <paramref name="count" /> extra channels a Never Log override.</summary>
+    private async Task<IReadOnlyList<ulong>> OverrideChannelsAsync(int count)
     {
-        var ids = Enumerable.Range(0, count).Select(i => 1_100_000_000_000_100_000 + (ulong)i).ToArray();
-        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id), ids
-            .Select(XpTarget (id) => new XpTarget.Member(new UserId(id)))
-            .ToHashSet())).ShouldBeSaved();
-        return ids;
+        await this._bot.ConfigureMessageLogAsync();
+        var channels = AnswerForExtraChannels(count);
+        foreach (var channel in channels)
+            (await Settings.SetChannelLogOverride(new ChannelId(channel), GuildId,
+                new ModeratorId(Guild.Admin.Id), MessageLogOverrideOption.NeverLog, Token)).ShouldBeSaved();
+        return channels;
     }
 
     /// <summary>

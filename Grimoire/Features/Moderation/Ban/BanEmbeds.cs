@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
+using Grimoire.Features.Moderation;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Ban;
@@ -55,10 +57,10 @@ public static class BanEmbeds
     {
         var embed = new DiscordEmbedBuilder()
             .WithAuthor("Unbanned")
-            .AddField("User", ModerationEmbeds.Mention(user), true)
+            .AddField("User", MentionText.Of(user), true)
             .AddField("Sin Id", $"**{ban.Sin}**", true);
         ModerationEmbeds.MentionOf(ban.BannedBy).IfSome(value => embed.AddField("Banned by", value, true));
-        unbannedBy.IfSome(value => embed.AddField("Unbanned by", ModerationEmbeds.Mention(value), true));
+        unbannedBy.IfSome(value => embed.AddField("Unbanned by", MentionText.Of(value), true));
         return embed.WithColor(GrimoireColor.Green).WithTimestamp(at).Build();
     }
 }

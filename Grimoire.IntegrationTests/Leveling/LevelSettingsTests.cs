@@ -5,11 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
+using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -39,24 +40,20 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         var reply = await LevelSettingsAsync("view");
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Current Level System Settings");
-        reply.Description.ShouldNotBeNull().ShouldStartWith("**Module Enabled:** True\n**Text Time:** 3 minutes.\n");
-        reply.Description.ShouldEndWith("**Level-up log:** None\n**Reward log:** None\n");
+        reply.Description.ShouldBe("**Module Enabled:** True\n**XP per message:** 5\n**XP cooldown:** 3 minutes\n"
+                                   + "**Level base:** 15\n**Level modifier:** 50\n**Level-up log:** Off\n**Reward log:** Off");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task View_ShowsTheNumbersPlainly()
-        => (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .ShouldContain("**Base:** 15\n**Modifier:** 50\n**Reward Amount:** 5\n");
-
     [Theory]
-    [InlineData(Option.TextTime, 10)]
-    [InlineData(Option.Base, 30)]
-    [InlineData(Option.Modifier, 75)]
-    [InlineData(Option.Amount, 12)]
-    public async Task Set_StoresTheValue_AndLogsIt(Option option, int value)
+    [InlineData(Option.TextTime, 10, "the XP cooldown", "10 minutes")]
+    [InlineData(Option.Base, 30, "the level base", "30")]
+    [InlineData(Option.Modifier, 75, "the level modifier", "75")]
+    [InlineData(Option.Amount, 12, "XP per message", "12")]
+    public async Task Set_StoresTheValue_AndLogsIt(Option option, int value, string subject, string said)
     {
-        (await SetAsync(option, value)).Description.ShouldBe($"Updated {option} level setting to {value}");
+        (await SetAsync(option, value)).Description
+            .ShouldBe($"{char.ToUpperInvariant(subject[0])}{subject[1..]} is now {said}.");
 
         var settings = (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken))
             .ShouldSucceed();
@@ -69,7 +66,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         }).ShouldBe(value);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated {option} level setting to {value}");
+                                                     $"{Guild.Admin.Mention} set {subject} to {said}.");
     }
 
     [Theory]
@@ -88,6 +85,17 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
             .ShouldBe((15, 50, 5, 3d));
     }
 
+    /// <summary>Text <c>!levelsettings set</c> takes the setting by name and the value.</summary>
+    [Fact]
+    public async Task TextSet_StoresTheValue()
+    {
+        var embed = await TextAsync("!levelsettings set TextTime 10");
+
+        embed["description"]!.GetValue<string>().ShouldBe("The XP cooldown is now 10 minutes.");
+        (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+            .XpTimeoutPeriod.Value.TotalMinutes.ShouldBe(10);
+    }
+
     [Fact]
     public async Task LogSet_StoresTheChannel_ViewShowsIt_AndOffClearsIt()
     {
@@ -96,9 +104,9 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await LogChannelAsync()).ShouldBe(Guild.General.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated the level-up log to {Guild.General.Mention}.");
+                                                     $"{Guild.Admin.Mention} updated the level-up log to {Guild.General.Mention}.");
         (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .ShouldEndWith($"**Level-up log:** {Guild.General.Mention}\n**Reward log:** None\n");
+            .ShouldEndWith($"**Level-up log:** {Guild.General.Mention}\n**Reward log:** Off");
 
         (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level-up log.");
         (await LogChannelAsync()).ShouldBeNull();
@@ -111,14 +119,15 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await LevelSettingsAsync("reward_log_set",
             [SlashOption.Enum("option", ChannelOption.SelectChannel), SlashOption.Channel("channel", Guild.General)]))
             .Description.ShouldBe($"Updated the reward log to {Guild.General.Mention}");
-        (await Settings.GetLogChannelSetting(GuildLogType.LevelRewards, GuildId)).ShouldSucceed().ToNullable()?.Value
+        (await Settings.GetLogChannelSetting(GuildLogType.LevelRewards, GuildId,
+            TestContext.Current.CancellationToken)).ShouldSucceed().ToNullable()?.Value
             .ShouldBe(Guild.General.Id);
         (await LogChannelAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated the reward log to {Guild.General.Mention}.");
+                                                     $"{Guild.Admin.Mention} updated the reward log to {Guild.General.Mention}.");
         (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .ShouldEndWith($"**Level-up log:** None\n**Reward log:** {Guild.General.Mention}\n");
+            .ShouldEndWith($"**Level-up log:** Off\n**Reward log:** {Guild.General.Mention}");
     }
 
     [Fact]
@@ -129,7 +138,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
 
         (await LogSetAsync(ChannelOption.SelectChannel, Guild.Private)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
+            .ShouldBe($"{Guild.Bot.Mention} doesn't have permission to send messages in that channel.");
         (await LogChannelAsync()).ShouldBeNull();
     }
 
@@ -146,7 +155,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
         (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .ShouldStartWith("**Module Enabled:** False\n**Text Time:** 3 minutes.\n");
+            .ShouldStartWith("**Module Enabled:** False\n**XP per message:** 5\n");
         (await SetAsync(Option.Base, 30)).Description.ShouldBe("This module is disabled in this server.");
         (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("This module is disabled in this server.");
     }
@@ -167,4 +176,13 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
 
     private async Task<ulong?> LogChannelAsync()
         => (await Settings.GetLogChannelSetting(GuildLogType.Leveling, GuildId)).ShouldSucceed().ToNullable()?.Value;
+
+    private async Task<JsonNode> TextAsync(string content)
+    {
+        this._bot.SendMessage(Guild.Admin, Guild.General, content);
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
+                                              && request.Json?["embeds"]?[0] is not null);
+        return post.Json!["embeds"]![0]!;
+    }
 }

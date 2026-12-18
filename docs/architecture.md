@@ -155,6 +155,15 @@ commands follow as they're ported:
   mod log gets too. Closed DMs log only a debug line; an outage a warning; a defect an error and a Warning alert.
 - **A free-text parameter that ends the command takes `[RemainingText]`**, or a text command keeps only its first
   word.
+- **A text list of mixed targets is read by the first parameter's converter.** DSharpPlus's text processor stops at
+  the first argument that fails to convert, so `/Ignore`'s `IgnoreLeadConverter` (`Leveling/Ignores/IgnoreArguments.cs`)
+  takes its word and every one after it (mentions, links and bare ids of channels, roles and members), and the
+  variadic `items` parameter is left for slash. `Lock/LockArguments.cs` reorders text the same way.
+- **A log channel is checked and set only through `LogChannelSetting<RT>`** (`Features/Shared/Commands`, spec 3.16):
+  `LogChannelRequest.Validate` reads the option (off, this channel, a picked one), and `Set<T>` checks the channel
+  (`LogChannelCheck.Of` over `PermissionsIn`: a channel that holds posts, View, Send, or Send in Threads for a thread,
+  and the log's own needs such as Embed Links) before the settings write. The output pieces several modules share live
+  beside it: `TextPages` for paged lists, and `Features/Shared/MentionText` for the mentions of typed ids.
 - **Shared moderation pieces** (spec 3.3): `ModerationChecks` (not self, an optional reason where blank means none;
   the guild is the call's), the pure `ModerationRank.Check` over the call's `ActingMembers` (run in the act step,
   after reading the mute role; its refusals are `Forbidden` without a `BotRefusal`), `BotRank.CanGive` (a role below
@@ -541,7 +550,8 @@ holds in the server or through its role's allow on the channel's category, unles
 Permissions (a Manage Roles allow) in the channel; a bot can't give itself that allow, and it can't edit a voice or
 stage channel at all without Connect there (spec 3.8b section 0). `BotNeeds.CanWrite` is that rule; `FixPlan.Of`
 trims each edit to it and the diagnostics ask for the rest as server permissions. A write replaces the overwrite
-whole, so `BotOverwrite.Merge` keeps every bit it allowed, a person's Manage Roles grant included.
+whole, so `BotOverwrite.Merge` keeps every bit it allowed, a person's Manage Roles grant included. A log channel's check
+(`LogChannelCheck.Of`, spec 3.16) reads the bot's permissions there through `PermissionsIn` too.
 `/Diagnostics Fix` writes the plan; `/Diagnostics` doesn't count the bot's own overwrite as escaping a mute. The plan
 is built from `ChannelChange`s (Moderation's from `ModerationChanges.Of`, the log and issue repairs from
 `Repairs.Of`), merged into one edit per overwrite, so Fix runs whatever modules are on.

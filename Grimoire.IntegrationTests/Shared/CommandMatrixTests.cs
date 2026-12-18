@@ -188,7 +188,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "level_settings set" =>
             [
                 SlashOption.Subcommand("set",
-                    SlashOption.Enum("setting", LevelSettingsCommandGroup.LevelSettingsOptions.Base),
+                    SlashOption.Enum("setting", LevelSettingsOptions.Base),
                     SlashOption.Integer("value", 30))
             ],
             "log message view" => [SlashOption.Group("message", SlashOption.Subcommand("view"))],

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.IntegrationTests.Database.SettingsLayer;
+using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,7 +56,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Add_SomeoneAlreadyIgnored_SaysSo_AndAddsNoRow()
     {
-        (await AddAsync(Guild.User1)).Description.ShouldBe($"<@{Guild.User1.Id}> are now ignored for xp gain.");
+        (await AddAsync(Guild.User1)).Description.ShouldBe($"<@{Guild.User1.Id}> are now ignored for XP gain.");
 
         (await AddAsync(Guild.User1)).Description.ShouldBe($"<@{Guild.User1.Id}> were already ignored.");
 
@@ -72,20 +73,36 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
             SlashOption.Subcommand("remove", SlashOption.MentionableUser("items_0", Guild.Moderator)));
 
-        reply.Description.ShouldBe($"<@{Guild.Moderator.Id}> were not ignored.");
+        reply.Description.ShouldBe($"<@{Guild.Moderator.Id}> weren't ignored.");
         (await TrackedRowsAsync(Guild.Moderator.Id)).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>With only users ignored, the Channels and Roles headings are still shown, empty.</summary>
+    /// <summary>
+    ///     Text <c>!ignore add</c> takes a channel, a role and a bare member id in one go, in any order.
+    /// </summary>
     [Fact]
-    public async Task View_WithOnlyUsers_StillShowsTheEmptyHeadings()
+    public async Task TextAdd_TakesAChannelARoleAndAnId()
+    {
+        var embed = await TextAsync(
+            $"!ignore add {Guild.LevelLog.Mention} <@&{Guild.ModeratorRoleId}> {Guild.User1.Id}");
+
+        embed["description"]!.GetValue<string>().ShouldBe(
+            $"{Guild.LevelLog.Mention} <@&{Guild.ModeratorRoleId}> <@{Guild.User1.Id}> are now ignored for XP gain.");
+        var ignored = (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken))
+            .ShouldSucceed();
+        ignored.Count.ShouldBe(3);
+    }
+
+    /// <summary>With only users ignored, only the Users heading is shown.</summary>
+    [Fact]
+    public async Task View_WithOnlyUsers_ShowsOnlyTheUsersHeading()
     {
         await AddAsync(Guild.User1);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view"));
 
-        reply.Description.ShouldBe($"**Channels**\n\n\n**Roles**\n\n\n**Users**\n<@{Guild.User1.Id}>");
+        reply.Description.ShouldBe($"**Users**\n<@{Guild.User1.Id}>");
     }
 
     /// <summary>With Leveling off, Add, Remove and View are refused.</summary>
@@ -125,5 +142,14 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         return (await SettingsRows.LatestParsed<XpExclusions>(settings, GuildId, Token)).Targets
             .Where(target => target == new XpTarget.Member(new UserId(id)))
             .ToList();
+    }
+
+    private async Task<JsonNode> TextAsync(string content)
+    {
+        this._bot.SendMessage(Guild.Admin, Guild.General, content);
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
+                                              && request.Json?["embeds"]?[0] is not null);
+        return post.Json!["embeds"]![0]!;
     }
 }

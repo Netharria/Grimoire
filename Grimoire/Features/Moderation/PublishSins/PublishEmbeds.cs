@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Sins;
+using Grimoire.Features.Moderation;
 
 namespace Grimoire.Features.Moderation.PublishSins;
 
@@ -25,7 +25,7 @@ public static class PublishEmbeds
             .WithTitle(what.ToString())
             .WithDescription($"**Date:** {Formatter.Timestamp(at, TimestampFormat.ShortDateTime)}\n"
                              + $"**User:** {found.ShownName} ({found.Sin.User})\n"
-                             + $"**Reason:** {SinEmbeds.ReasonText(reason)}")
+                             + $"**Reason:** {ModerationEmbeds.ReasonText(reason)}")
             .WithColor(GrimoireColor.Purple)
             .Build();
     }

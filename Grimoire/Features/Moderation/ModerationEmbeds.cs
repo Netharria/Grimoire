@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation;
@@ -29,7 +30,7 @@ public static class ModerationEmbeds
     {
         var embed = new DiscordEmbedBuilder()
             .WithAuthor(title)
-            .AddField("User", Mention(user), true);
+            .AddField("User", MentionText.Of(user), true);
         sin.Map(id => $"**{id}**").Match(value => Some(value), () => sinMissing)
             .IfSome(value => embed.AddField("Sin Id", value, true));
         moderator.Bind(MentionOf).IfSome(value => embed.AddField("Moderator", value, true));
@@ -66,17 +67,18 @@ public static class ModerationEmbeds
         _ => throw new UnreachableException($"Unhandled DM outcome {dm}.")
     };
 
-    [Pure]
-    public static string Mention(UserId user) => $"<@{user.Value}>";
+    public const string NoReason = "No reason given";
 
+    /// <summary>The reason as written, or <see cref="NoReason" />.</summary>
     [Pure]
-    public static string Mention(ModeratorId moderator) => $"<@{moderator.Value}>";
+    public static string ReasonText(Option<ModerationReason> reason) =>
+        reason.Match(value => value.Value, () => NoReason);
 
     /// <summary>A moderator's mention; None for the system, which has nobody to name.</summary>
     [Pure]
     public static Option<string> MentionOf(ModerationActor actor) => actor switch
     {
-        ModerationActor.Moderator moderator => Mention(moderator.Id),
+        ModerationActor.Moderator moderator => MentionText.Of(moderator.Id),
         _ => None
     };
 }

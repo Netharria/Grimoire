@@ -41,12 +41,13 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreAdd_StopsXp_AndIsLogged()
     {
-        var expected = $"<@{Guild.User1.Id}> <@&{Guild.KickerRoleId}> are now ignored for xp gain.";
+        var expected = $"<@{Guild.User1.Id}> <@&{Guild.KickerRoleId}> are now ignored for XP gain.";
 
         (await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1),
             SlashOption.MentionableRole("items_1", Guild.KickerRoleId))).Description.ShouldBe(expected);
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == expected);
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+                                                     == $"{Guild.Admin.Mention}: {expected}");
         var ignored =
             (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed();
         ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(Guild.User1.Id));
@@ -75,7 +76,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
 
         (await IgnoreAsync("remove", SlashOption.MentionableUser("items_0", Guild.User1))).Description
-            .ShouldBe($"<@{Guild.User1.Id}> are no longer ignored for xp gain.");
+            .ShouldBe($"<@{Guild.User1.Id}> are no longer ignored for XP gain.");
     }
 
     /// <summary>Adding what's already ignored changes nothing, says so, and isn't logged.</summary>
@@ -92,7 +93,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             .Targets.Count.ShouldBe(1);
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
-                                                 && request.Body?.Contains("ignored for xp gain",
+                                                 && request.Body?.Contains("ignored for XP gain",
                                                      StringComparison.Ordinal) == true)
             .ShouldBe(1);
     }
@@ -106,10 +107,10 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1),
                 SlashOption.MentionableRole("items_1", Guild.KickerRoleId))).Description
             .ShouldBe(
-                $"<@&{Guild.KickerRoleId}> are now ignored for xp gain.\n<@{Guild.User1.Id}> were already ignored.");
+                $"<@&{Guild.KickerRoleId}> are now ignored for XP gain.\n<@{Guild.User1.Id}> were already ignored.");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"<@&{Guild.KickerRoleId}> are now ignored for xp gain.");
+                                                     == $"{Guild.Admin.Mention}: <@&{Guild.KickerRoleId}> are now ignored for XP gain.");
         await using var settingsContext = database.CreateSettingsDbContext();
         (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, GuildId, TestContext.Current.CancellationToken))
             .Targets.Count.ShouldBe(2);
@@ -120,7 +121,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task IgnoreRemove_OfAnItemNotIgnored_SaysSo_AndSavesNothing()
     {
         (await IgnoreAsync("remove", SlashOption.MentionableUser("items_0", Guild.User1))).Description
-            .ShouldBe($"<@{Guild.User1.Id}> were not ignored.");
+            .ShouldBe($"<@{Guild.User1.Id}> weren't ignored.");
 
         await using var settingsContext = database.CreateSettingsDbContext();
         (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, GuildId, TestContext.Current.CancellationToken))
@@ -145,7 +146,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         var reply = await IgnoreAsync("view");
 
-        reply.Embed!["title"]!.GetValue<string>().ShouldBe("Ignored Channels Roles and Users.");
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Ignored Channels Roles and Users.");
         reply.Description.ShouldNotBeNull().ShouldContain($"**Channels**\n{Guild.General.Mention}");
         reply.Description.ShouldContain($"**Roles**\n<@&{Guild.KickerRoleId}>");
         reply.Description.ShouldContain($"**Users**\n<@{Guild.User1.Id}>");
@@ -184,20 +185,20 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task Ignore_AChannel_CanBeAddedAndRemoved()
     {
         (await IgnoreAsync("add", SlashOption.Channel("channel", Guild.General))).Description
-            .ShouldBe($"{Guild.General.Mention} are now ignored for xp gain.");
+            .ShouldBe($"{Guild.General.Mention} are now ignored for XP gain.");
         (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldHaveSingleItem()
             .ShouldBeOfType<XpTarget.Channel>();
 
         (await IgnoreAsync("remove", SlashOption.Channel("channel", Guild.General))).Description
-            .ShouldBe($"{Guild.General.Mention} are no longer ignored for xp gain.");
+            .ShouldBe($"{Guild.General.Mention} are no longer ignored for XP gain.");
         (await Settings.GetAllIgnoredItems(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldBeEmpty();
     }
 
     [Fact]
     public async Task IgnoreAdd_WithNothingSelected_SaysSo()
-        => (await IgnoreAsync("add")).Description.ShouldBe("Could not parse any ids from the submitted values.");
+        => (await IgnoreAsync("add")).Description.ShouldBe("Name at least one channel, role or member.");
 
     [Fact]
     public async Task IgnoreAdd_ByAMemberWithoutManageGuild_IsRefused()

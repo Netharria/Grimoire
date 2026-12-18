@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Data;
 using LanguageExt;
@@ -265,7 +266,7 @@ public static class SinSql
 public sealed record FoundSin(SinRecord Sin, Option<Username> Username, bool MuteInForce, bool Published)
 {
     /// <summary>The newest username, or the mention when the user has no history.</summary>
-    public string ShownName => Username.Match(name => name.Value, () => ModerationEmbeds.Mention(Sin.User));
+    public string ShownName => Username.Match(name => name.Value, () => MentionText.Of(Sin.User));
 }
 
 /// <summary>The newest ban sin of a user: its id and who banned them.</summary>

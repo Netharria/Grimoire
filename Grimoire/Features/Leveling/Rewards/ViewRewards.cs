@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Sins;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -34,6 +34,6 @@ public static class ViewRewards
     public static Reply Render(LevelRewards rewards) =>
         rewards.Roles.IsEmpty
             ? Reply.Of(GrimoireColor.DarkPurple, Empty, Title)
-            : Reply.Pages(GrimoireColor.DarkPurple, Title, SinEmbeds.Pages(LevelingEmbeds.RewardLines(rewards))
+            : Reply.Pages(GrimoireColor.DarkPurple, Title, TextPages.Of(LevelingEmbeds.RewardLines(rewards))
                 .Map(page => page.TrimEnd('\n')));
 }

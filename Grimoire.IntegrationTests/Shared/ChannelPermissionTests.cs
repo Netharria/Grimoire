@@ -164,16 +164,16 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         purge.Description.ShouldNotBe(BotPermissionError);
     }
 
-    /// <summary>With both a missing permission and the module off, the reply lists both, one per line.</summary>
+    /// <summary>
+    ///     With both a missing permission and the module off, an unported command's reply lists both, one per line.
+    /// </summary>
     [Fact]
     public async Task MissingPermissionAndModuleOff_AreBothShown()
     {
-        await this._bot.SetModuleAsync(Module.Leveling, false);
+        await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.User1,
-            SlashOption.Subcommand("set", SlashOption.Enum("setting",
-                    Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions.Base),
-                SlashOption.Integer("value", 5)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync("mutes", Guild.User1,
+            SlashOption.Subcommand("view"));
 
         reply.Description!.Split('\n').ShouldBe([PermissionError, ModuleDisabledError]);
         reply.IsEphemeral.ShouldBeTrue();

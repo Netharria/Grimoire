@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Features.Shared.Channels.GuildLog;
@@ -149,7 +150,7 @@ public static class PublishSin<RT>
         from _____ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.PublishPost, post.Tag)))
         select Reply.Of(GrimoireColor.Green, $"Successfully published {request.Noun} : {request.Sin}")
             .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)} published {request.Noun} reason of sin "
+                $"{MentionText.Of(request.Call.Acting.Moderator)} published {request.Noun} reason of sin "
                 + request.Sin, GrimoireColor.Purple));
 
     /// <summary>The sin, if it's in this guild and of the type published; otherwise <c>NotFound</c>.</summary>

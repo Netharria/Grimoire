@@ -7,7 +7,6 @@
 
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Services;
@@ -29,25 +28,8 @@ public sealed partial class SettingsModule
         LevelSettings settingToChange,
         int newValue,
         CancellationToken cancellationToken = default)
-        => ApplyLevelingSetting(settingToChange, newValue).ToFin()
-            .BindAsync(apply => UpdateDocument<LevelingConfig>(guildId, setBy, leveling => apply(leveling),
+        => LevelSettingChange.Create(settingToChange, newValue).ToFin()
+            .BindAsync(change => UpdateDocument<LevelingConfig>(guildId, setBy, leveling => change.Apply(leveling),
                 cancellationToken))
             .MapFin(write => write.Map(_ => newValue));
-
-    /// <summary>Checks the new value and gives the change to make to the document.</summary>
-    private static Validation<Error, Func<LevelingConfig, LevelingConfig>> ApplyLevelingSetting(
-        LevelSettings setting, int value)
-        => setting switch
-        {
-            LevelSettings.Amount => XpGainAmount.Create(value)
-                .Map<Func<LevelingConfig, LevelingConfig>>(x => leveling => leveling with { XpGainAmount = x }),
-            LevelSettings.Base => LevelScalingBase.Create(value)
-                .Map<Func<LevelingConfig, LevelingConfig>>(x => leveling => leveling with { LevelScalingBase = x }),
-            LevelSettings.Modifier => LevelScalingModifier.Create(value)
-                .Map<Func<LevelingConfig, LevelingConfig>>(x =>
-                    leveling => leveling with { LevelScalingModifier = x }),
-            LevelSettings.XpTimeoutPeriod => XpTimeoutPeriod.Create(value)
-                .Map<Func<LevelingConfig, LevelingConfig>>(x => leveling => leveling with { XpTimeout = x }),
-            _ => throw new InvariantViolationException()
-        };
 }

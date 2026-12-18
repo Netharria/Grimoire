@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
@@ -93,7 +93,7 @@ public static class AddReward
     public static Reply Render(AddRewardRequest request, Write<RewardChange> write)
     {
         var reply = Describe(write, RoleExtensions.Mention(request.Role.Id),
-            ModerationEmbeds.Mention(request.Call.Acting.Moderator), request.Reward.RewardLevel);
+            MentionText.Of(request.Call.Acting.Moderator), request.Reward.RewardLevel);
         return reply.Log.Match(
             log => Reply.Of(reply.Color, reply.Reply).Logged(GuildLogMessage.Text(request.Call.Guild,
                 GuildLogType.Moderation, request.Call.At, log, GrimoireColor.DarkPurple)),

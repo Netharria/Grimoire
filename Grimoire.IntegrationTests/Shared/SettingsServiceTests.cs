@@ -12,7 +12,7 @@ using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
+using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Shared;
 

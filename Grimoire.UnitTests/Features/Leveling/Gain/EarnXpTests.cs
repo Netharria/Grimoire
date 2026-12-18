@@ -67,14 +67,15 @@ public sealed class EarnXpTests
     }
 
     [Fact]
-    public async Task ACategoryExclusion_DoesNotReachAChannelsMessages()
+    public async Task ACategoryExclusion_CoversTheChannelsInIt_AndTheirThreads()
     {
         Excluding(new XpTarget.Channel(Category));
-        TotalBefore(0);
 
         await Run().ShouldSucceed();
+        await Run(channel: ThreadChannel).ShouldSucceed();
 
-        Outcomes.ShouldBe(["earned"]);
+        this._env.Database.Calls.ShouldBeEmpty();
+        Outcomes.ShouldBe(["excluded", "excluded"]);
     }
 
     [Fact]

@@ -119,12 +119,45 @@ public sealed class CollectionChangeTests
             new XpTarget.Role(_excludedRole));
         IReadOnlySet<RoleId> noRoles = new HashSet<RoleId>();
         var other = new UserId(99);
+        var none = new Dictionary<ChannelId, ChannelId?>();
+        var inThread = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(11)] = _channel, [_channel] = null };
 
-        exclusions.ExcludesMessage(other, noRoles, _channel, null).ShouldBeTrue();
-        exclusions.ExcludesMessage(other, noRoles, new ChannelId(11), _channel).ShouldBeTrue();
-        exclusions.ExcludesMessage(_member, noRoles, new ChannelId(11), null).ShouldBeTrue();
-        exclusions.ExcludesMessage(other, Roles(_excludedRole), new ChannelId(11), null).ShouldBeTrue();
-        exclusions.ExcludesMessage(other, Roles(new RoleId(31)), new ChannelId(11), new ChannelId(12)).ShouldBeFalse();
+        exclusions.ExcludesMessage(other, noRoles, _channel, none).ShouldBeTrue();
+        exclusions.ExcludesMessage(other, noRoles, new ChannelId(11), inThread).ShouldBeTrue();
+        exclusions.ExcludesMessage(_member, noRoles, new ChannelId(11), none).ShouldBeTrue();
+        exclusions.ExcludesMessage(other, Roles(_excludedRole), new ChannelId(11), none).ShouldBeTrue();
+        exclusions.ExcludesMessage(other, Roles(new RoleId(31)), new ChannelId(11),
+            new Dictionary<ChannelId, ChannelId?> { [new ChannelId(11)] = new ChannelId(12) }).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnExcludedCategory_CoversItsChannels_AndTheirThreads()
+    {
+        var exclusions = Excluding(new XpTarget.Channel(_category));
+        IReadOnlySet<RoleId> noRoles = new HashSet<RoleId>();
+
+        exclusions.ExcludesMessage(_member, noRoles, _text, _parents).ShouldBeTrue();
+        exclusions.ExcludesMessage(_member, noRoles, _thread, _parents).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AnExcludedChannel_DoesNotCoverItsCategory_OrAChannelInAnotherCategory()
+    {
+        var exclusions = Excluding(new XpTarget.Channel(_text));
+        var elsewhere = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(50)] = new ChannelId(51) };
+
+        exclusions.ExcludesChannel(_category, _parents).ShouldBeFalse();
+        exclusions.ExcludesChannel(new ChannelId(50), elsewhere).ShouldBeFalse();
+        exclusions.ExcludesChannel(_thread, _parents).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AParentLoop_EndsTheWalk()
+    {
+        var loop = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(60)] = new ChannelId(61),
+            [new ChannelId(61)] = new ChannelId(60) };
+
+        Excluding(new XpTarget.Channel(_channel)).ExcludesChannel(new ChannelId(60), loop).ShouldBeFalse();
     }
 
     [Fact]

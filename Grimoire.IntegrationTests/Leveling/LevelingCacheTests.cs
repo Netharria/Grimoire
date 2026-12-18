@@ -9,7 +9,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
+using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Leveling;
 

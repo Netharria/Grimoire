@@ -11,7 +11,7 @@ using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using Option = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
+using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -47,35 +47,36 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         await this._bot.SetModuleAsync(Module.Leveling, true);
     }
 
-    /// <summary>A log channel that was deleted still shows its id or says it is gone, not a blank line.</summary>
-    [Fact(Skip = "Fails: View shows \"**Level-up log:** \" blank when the channel was deleted. KI-78")]
-    public async Task View_WithADeletedLogChannel_ShowsItsIdOrSaysItIsGone()
+    /// <summary>
+    ///     A log channel Discord no longer has, deleted while the bot didn't see it, shows its id and says it is gone,
+    ///     not a blank line.
+    /// </summary>
+    [Fact]
+    public async Task View_WithADeletedLogChannel_ShowsItsId_AndSaysItIsGone()
     {
-        (await LogSetAsync(ChannelOption.SelectChannel, Guild.Announcements)).Description
-            .ShouldBe($"Updated the level-up log to {Guild.Announcements.Mention}");
-        this._bot.DeleteChannel(Guild.Announcements);
-        await this._bot.SettleAsync();
+        const ulong gone = 1_100_000_000_000_099_999;
+        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, new ModeratorId(Guild.Admin.Id),
+            new ChannelId(gone), Token)).ShouldBeSaved();
 
         var line = (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .Split('\n').Single(text => text.StartsWith("**Level-up log:**", StringComparison.Ordinal));
 
-        line.ShouldNotBe("**Level-up log:** ");
-        line.ShouldNotBe("**Level-up log:** None");
-        line.ShouldContain(Guild.Announcements.Id.ToString(CultureInfo.InvariantCulture));
+        line.ShouldBe($"**Level-up log:** deleted channel (`{gone.ToString(CultureInfo.InvariantCulture)}`)");
+        this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>Setting the value it already has still replies and logs again.</summary>
+    /// <summary>Setting the value it already has says so, in yellow, and posts nothing to the mod log.</summary>
     [Fact]
-    public async Task Set_TheSameValueAgain_StillRepliesAndLogs()
+    public async Task Set_TheSameValueAgain_SaysSo_AndDoesNotLog()
     {
-        var expectedLog = $"{Guild.Admin.MemberMention} updated Amount level setting to 5";
-        (await SetAsync(Option.Amount, 5)).Description.ShouldBe("Updated Amount level setting to 5");
+        var expectedLog = $"{Guild.Admin.Mention} set XP per message to 6.";
+        (await SetAsync(Option.Amount, 6)).Description.ShouldBe("XP per message is now 6.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == expectedLog);
 
-        (await SetAsync(Option.Amount, 5)).Description.ShouldBe("Updated Amount level setting to 5");
+        (await SetAsync(Option.Amount, 6)).Description.ShouldBe("XP per message is already 6.");
 
-        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(ModLogPostsWith(expectedLog)), count => count == 2);
-        ModLogPostsWith(expectedLog).ShouldBe(2);
+        await this._bot.SettleAsync();
+        ModLogPostsWith(expectedLog).ShouldBe(1);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -122,7 +123,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         (await LogChannelAsync()).ShouldBe(Guild.Announcements.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated the level-up log to {Guild.Announcements.Mention}.");
+                                                     $"{Guild.Admin.Mention} updated the level-up log to {Guild.Announcements.Mention}.");
     }
 
     /// <summary>Off clears the log and says so in the mod log.</summary>
@@ -135,7 +136,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
 
         (await LogChannelAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"{Guild.Admin.MemberMention} disabled the level-up log.");
+                                                     == $"{Guild.Admin.Mention} disabled the level-up log.");
     }
 
     /// <summary>Select Channel without a channel is refused.</summary>
@@ -157,7 +158,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
             guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission);
 
         (await LogSetAsync(ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} also needs **Embed Links** in that channel to post these logs.");
+            .ShouldBe($"{Guild.Bot.Mention} also needs **Embed Links** in that channel to post these logs.");
         (await LogChannelAsync()).ShouldBeNull();
     }
 

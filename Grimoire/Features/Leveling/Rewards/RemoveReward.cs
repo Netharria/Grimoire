@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -50,7 +50,7 @@ public static class RemoveReward
     [Pure]
     public static Reply Removed(RemoveRewardRequest request)
     {
-        var line = $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)} removed "
+        var line = $"{MentionText.Of(request.Call.Acting.Moderator)} removed "
                    + $"{RoleExtensions.Mention(request.Role)} reward";
         return Reply.Of(GrimoireColor.DarkPurple, line).Logged(GuildLogMessage.Text(request.Call.Guild,
             GuildLogType.Moderation, request.Call.At, line, GrimoireColor.DarkPurple));

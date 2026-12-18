@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
+using Grimoire.Features.Moderation;
 using Grimoire.Settings.Domain;
 using LanguageExt;
 
@@ -62,7 +64,7 @@ public static class MuteEmbeds
     public static DiscordEmbed DirectMessage(MuteRequest request) =>
         ModerationEmbeds.DirectMessage("Muted",
             $"You have been muted in **{request.Call.GuildName}** for {request.Duration} by "
-            + $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
+            + $"{MentionText.Of(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
             GrimoireColor.Red);
 
     /// <summary>What the member is sent when the mute ends.</summary>
@@ -72,32 +74,32 @@ public static class MuteEmbeds
 
     /// <summary>The mod log's line for an expiry.</summary>
     [Pure]
-    public static string ExpiredLog(UserId user) => $"Mute on {ModerationEmbeds.Mention(user)} has expired.";
+    public static string ExpiredLog(UserId user) => $"Mute on {MentionText.Of(user)} has expired.";
 
     /// <summary>A queued or waiting mute that's now in force.</summary>
     [Pure]
-    public static string NowInForceLog(UserId user) => $"Mute on {ModerationEmbeds.Mention(user)} is now in force.";
+    public static string NowInForceLog(UserId user) => $"Mute on {MentionText.Of(user)} is now in force.";
 
     /// <summary>A Pending mute that ran out before it could be applied.</summary>
     [Pure]
     public static string EndedUnappliedLog(UserId user) =>
-        $"Mute on {ModerationEmbeds.Mention(user)} ended before it could be applied.";
+        $"Mute on {MentionText.Of(user)} ended before it could be applied.";
 
     /// <summary>An expiry that gave up: the role may still be on the member.</summary>
     [Pure]
     public static string GaveUpLog(UserId user, ItemFailure failure) =>
-        $"Mute on {ModerationEmbeds.Mention(user)} ended, but I couldn't take the mute role off: "
+        $"Mute on {MentionText.Of(user)} ended, but I couldn't take the mute role off: "
         + $"{GaveUpWhy(failure)}. Remove it by hand.";
 
     /// <summary>A member who rejoined during their mute.</summary>
     [Pure]
     public static string RejoinedLog(UserId user) =>
-        $"{ModerationEmbeds.Mention(user)} rejoined while muted; the mute role is back on.";
+        $"{MentionText.Of(user)} rejoined while muted; the mute role is back on.";
 
     /// <summary>The startup check's restore.</summary>
     [Pure]
     public static string RestoredLog(UserId user) =>
-        $"{ModerationEmbeds.Mention(user)} rejoined while I was offline; the mute role is back on.";
+        $"{MentionText.Of(user)} rejoined while I was offline; the mute role is back on.";
 
     [Pure]
     private static string GaveUpWhy(ItemFailure failure) => failure switch
@@ -128,6 +130,6 @@ public static class UnmuteEmbeds
     public static DiscordEmbed DirectMessage(UnmuteRequest request) =>
         ModerationEmbeds.DirectMessage("Unmuted",
             $"You have been unmuted in **{request.Call.GuildName}** by "
-            + ModerationEmbeds.Mention(request.Call.Acting.Moderator),
+            + MentionText.Of(request.Call.Acting.Moderator),
             GrimoireColor.Green);
 }

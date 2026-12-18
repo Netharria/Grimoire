@@ -68,7 +68,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
-            this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view")));
+            this._bot.RunSlashCommandAndWaitAsync("mutes", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldBe("Could not load this server's settings. Please try again later.");
         reply.IsEphemeral.ShouldBeTrue();
@@ -77,8 +77,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
 
     /// <summary>
     ///     With the module states loaded once and since expired, an outage serves the last good value, so the
-    ///     gate passes. The command then fails on the XP exclusions, which were never loaded, which shows the gate let
-    ///     it through.
+    ///     gate passes. The command then fails on the XP exclusions, which were never loaded, with the generic reply,
+    ///     which shows the gate let it through.
     /// </summary>
     [Fact]
     public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
@@ -88,17 +88,18 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
             this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("Could not load the ignored items. Please try again later.");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Ignore View`.");
         ShouldNotHaveCrashed();
     }
 
+    /// <summary>A failed read is answered as an outage: the generic reply, privately.</summary>
     [Fact]
-    public async Task LevelSettingsView_WhenTheSettingsCannotBeRead_SaysSoPrivately()
+    public async Task LevelSettingsView_WhenTheSettingsCannotBeRead_GivesTheGenericReplyPrivately()
     {
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
             this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("Could not load the leveling settings. Please try again later.");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/LevelSettings View`.");
         reply.IsEphemeral.ShouldBeTrue();
         ShouldNotHaveCrashed();
     }

@@ -8,7 +8,7 @@
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsCommandGroup.LevelSettingsOptions;
+using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 using OverrideSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogOverrideSetting;
 
 namespace Grimoire.IntegrationTests.Shared;

@@ -91,17 +91,15 @@ public static class EarnXp<RT>
 /// <summary>The step's decisions. Pure.</summary>
 public static class EarnXp
 {
-    /// <summary>Whether the message's channel (or a thread's parent), its author or one of their roles is left out.</summary>
+    /// <summary>
+    ///     Whether the message's channel or any channel above it (a thread's channel, a category), its author or one of
+    ///     their roles is left out.
+    /// </summary>
     [Pure]
     public static bool Excludes(XpExclusions exclusions, MessageContext message, MemberSnapshot member) =>
-        exclusions.ExcludesMessage(member.User.Id, member.Roles.ToHashSet(), message.Channel, Parent(message));
+        exclusions.ExcludesMessage(member.User.Id, member.Roles, message.Channel, message.Parents);
 
     [Pure]
     public static XpOutcome Outcome(LevelCurve curve, XpTotal before, XpTotal after) =>
         curve.Reached(before, after).IsSome ? XpOutcome.LevelUp : XpOutcome.Earned;
-
-    /// <summary>The thread's parent channel; none outside a thread.</summary>
-    [Pure]
-    private static ChannelId? Parent(MessageContext message) =>
-        message.InThread && message.Parents.TryGetValue(message.Channel, out var parent) ? parent : null;
 }

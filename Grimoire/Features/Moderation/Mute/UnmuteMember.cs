@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -145,7 +146,7 @@ public static class UnmuteMember<RT>
         what switch
         {
             UnmuteCase.NotMuted => Eff<RT, Reply>.Fail(
-                new NotFound($"{ModerationEmbeds.Mention(request.Target.Id)} is not muted.")),
+                new NotFound($"{MentionText.Of(request.Target.Id)} is not muted.")),
             UnmuteCase.RoleToTakeOff(var present, var found, var inForce) =>
                 from _ in Discord<RT>.RevokeRole(request.Call.Guild, request.Target.Id, found,
                     Some($"Unmuted by {request.Call.Acting.ModeratorName}"))

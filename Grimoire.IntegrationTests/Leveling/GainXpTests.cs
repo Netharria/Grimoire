@@ -281,7 +281,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task WithTheLevelUpLogOff_RewardsAreStillPosted()
     {
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner, null)).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner, null, TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
         await SetAmountAsync(15);
         await AddRewardAsync(Guild.KickerRoleId, 2, null);
 
@@ -296,8 +296,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task TheTwoLogs_PostToTheirOwnChannels()
     {
-        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
-            new ChannelId(Guild.General.Id))).ShouldBeSetOrUnchanged();
+        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner, new ChannelId(Guild.General.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
         await SetAmountAsync(15);
         await AddRewardAsync(Guild.KickerRoleId, 2, null);
 

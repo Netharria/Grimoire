@@ -94,14 +94,14 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     }
 
     [Fact]
-    public async Task IgnoreAdd_WhenItCannotBeSaved_SaysSoPrivately_AndLogsNothing()
+    public async Task IgnoreAdd_WhenItCannotBeSaved_GivesTheGenericReplyPrivately_AndLogsNothing()
     {
         FakeReply reply;
         await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
             reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
                 SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1)));
 
-        reply.Description.ShouldBe("Could not save the ignored items.");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Ignore Add`.");
         reply.IsEphemeral.ShouldBeTrue();
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }

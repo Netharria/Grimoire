@@ -24,7 +24,8 @@ public abstract record XpTarget
 }
 
 /// <summary>
-///     The channels, members and roles a guild leaves out of XP gain. Ignoring a channel also covers its threads.
+///     The channels, members and roles a guild leaves out of XP gain. Ignoring a channel also covers its threads, and
+///     ignoring a category every channel in it.
 /// </summary>
 public sealed record XpExclusions : IModuleDocument<XpExclusions>
 {
@@ -54,14 +55,31 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
         };
 
     /// <summary>Whether a member, by themselves or one of their roles, is left out. Channels don't count.</summary>
-    public bool ExcludesMember(UserId member, IReadOnlySet<RoleId> roles)
+    public bool ExcludesMember(UserId member, IEnumerable<RoleId> roles)
         => Members.Contains(member) || roles.Any(Roles.Contains);
 
-    /// <param name="parent">The channel a thread is in, so ignoring a channel also covers its threads.</param>
-    public bool ExcludesMessage(UserId member, IReadOnlySet<RoleId> roles, ChannelId channel, ChannelId? parent)
-        => Channels.Contains(channel)
-           || (parent is { } parentId && Channels.Contains(parentId))
-           || ExcludesMember(member, roles);
+    /// <summary>
+    ///     Whether the message is left out: its channel or any channel above it (a thread's channel, a channel's
+    ///     category), its author, or one of their roles.
+    /// </summary>
+    /// <param name="parents">Each channel's parent, from the message's channel up.</param>
+    public bool ExcludesMessage(UserId member, IEnumerable<RoleId> roles, ChannelId channel,
+        IReadOnlyDictionary<ChannelId, ChannelId?> parents)
+        => ExcludesChannel(channel, parents) || ExcludesMember(member, roles);
+
+    /// <summary>Whether the channel, or any channel up its parents, is left out.</summary>
+    public bool ExcludesChannel(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
+    {
+        ChannelId? current = channel;
+        for (var step = 0; current is { } id && step <= parents.Count; step++)
+        {
+            if (Channels.Contains(id))
+                return true;
+            current = parents.GetValueOrDefault(id);
+        }
+
+        return false;
+    }
 
     /// <summary>Leaves the targets out. Returns only the ones that weren't already left out.</summary>
     public (XpExclusions Document, IReadOnlySet<XpTarget> Added) Add(IEnumerable<XpTarget> targets)

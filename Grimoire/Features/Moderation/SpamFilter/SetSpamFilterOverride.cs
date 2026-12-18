@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
@@ -141,7 +142,7 @@ public static class SetSpamFilterOverride<RT>
     /// <summary>The mod log line.</summary>
     [System.Diagnostics.Contracts.Pure]
     public static string Logged(SpamFilterOverrideRequest request) =>
-        $"{ModerationEmbeds.Mention(request.Call.Acting.Moderator)} set the spam filter override of "
+        $"{MentionText.Of(request.Call.Acting.Moderator)} set the spam filter override of "
         + $"{Mention(request)} to {request.Setting}.";
 
     [System.Diagnostics.Contracts.Pure]

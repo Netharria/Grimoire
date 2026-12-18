@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
+using Grimoire.Features.Shared;
 using LanguageExt;
 
 namespace Grimoire.Features.Leveling.Leaderboard;
@@ -50,7 +50,7 @@ public static class LeaderboardName
                 ($"{Formatter.Sanitize(shown)} ({Formatter.Sanitize(stored)})", LeaderboardNameKind.DisplayAndUsername),
             (string shown, _) => (Formatter.Sanitize(shown), LeaderboardNameKind.Display),
             (_, string stored) => (Formatter.Sanitize(stored), LeaderboardNameKind.Username),
-            _ => (ModerationEmbeds.Mention(user), LeaderboardNameKind.Mention)
+            _ => (MentionText.Of(user), LeaderboardNameKind.Mention)
         };
     }
 }

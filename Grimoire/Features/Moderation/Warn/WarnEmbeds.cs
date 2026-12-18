@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
+using Grimoire.Features.Moderation;
 namespace Grimoire.Features.Moderation.Warn;
 
 /// <summary>The warn's embeds. Pure.</summary>
@@ -32,5 +34,5 @@ public static class WarnEmbeds
     [Pure]
     public static string Notified(DirectMessageOutcome dm) => ModerationEmbeds.Notified(dm);
 
-    private static string Mention(ModeratorId moderator) => ModerationEmbeds.Mention(moderator);
+    private static string Mention(ModeratorId moderator) => MentionText.Of(moderator);
 }

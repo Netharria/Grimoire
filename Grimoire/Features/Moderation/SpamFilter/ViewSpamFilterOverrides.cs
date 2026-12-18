@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Sins;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -50,7 +50,7 @@ public static class ViewSpamFilterOverrides
     [Pure]
     public static Reply Render(Seq<(ChannelId Channel, SpamFilterOverrideOption Option)> overrides) =>
         Reply.Pages(GrimoireColor.Purple, Title,
-            overrides.IsEmpty ? ["None"] : SinEmbeds.Pages(overrides.Map(Line)));
+            overrides.IsEmpty ? ["None"] : TextPages.Of(overrides.Map(Line)));
 
     /// <summary>One override's line.</summary>
     [Pure]

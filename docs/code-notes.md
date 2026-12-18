@@ -365,6 +365,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `XpExclusions` (`Grimoire.Settings/Domain/Documents/XpExclusions.cs`)
 
 - The document is C14, spec 2.5. `XpTarget` is DD-8. A channel exclusion covering its threads is X-12.
+- `ExcludesMessage` walks the message's whole parent chain (thread, channel, category), bounded by the chain's size
+  so a loop in bad data can't spin (spec 3.16, KI-73). A forum needed nothing new: its posts are threads, whose parent
+  is the forum.
 - `Targets` uses `Enumerable.Select`, not `Set.Select`, for the same reason as `DiagnosticsIgnoreList.Targets`.
 
 #### `LevelRewards`, `RewardChange` (`Grimoire.Settings/Domain/Documents/LevelRewards.cs`)
@@ -1242,7 +1245,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `SinEmbeds` (`Grimoire/Features/Moderation/Sins/SinEmbeds.cs`)
 
 - The sin embeds are spec 3.6. /Pardon, /Reason and /Forget use one embed for the reply and the log (UX 1, UX 4).
-- `SinEmbeds.PageLength` (2048) is the pre-port page size. The moderator counts keep the pre-port order (SIN-5).
+- `TextPages.PageLength` (2048, `Features/Shared/Commands`; moved out of `SinEmbeds` once `/Rewards`, `/Ignore` and
+  the spam filter used it) is the pre-port page size. The moderator counts keep the pre-port order (SIN-5).
 - Struck-through lines for sins that no longer count are UX 2, UX 3 and UX 8. The pardon embeds are UX 1. The
   published-post note on /Forget is UX 5.
 
@@ -1626,13 +1630,33 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   moved reward keep it, and the reply says so.
 - `/Rewards View` shows each role as a mention: a deleted role still shows its id.
 
-#### `LevelSettingsCommandGroup` (`Grimoire/Features/Leveling/Settings/LevelSettingsCommandGroup.GetLevelSettings.cs`)
+#### `/LevelSettings` (`Grimoire/Features/Leveling/Settings/`)
 
-- `View` has no module check: it reports whether the module is enabled, so it has to run while the module is off.
+- `View` has no module gate: it reports whether the module is enabled, so it has to run while the module is off.
+- `LevelSettingChange` (`Grimoire.Settings/Domain`) is LVL-11's union: `Set`'s option and value become one validated
+  change, so the old `SettingsModule.SetLevelingSettings` bridge and the command share the range checks. A value
+  that's already stored is a yellow "already" with no log (spec 3.16, OQ-5); before 3.16 it replied and logged again.
+- `ViewLevelSettings` looks each log channel up through `Effect.OrNone(GetChannel)`, so a channel deleted while the
+  bot didn't see it shows as "deleted channel (`id`)" (KI-78, OQ-4). The 3.8c delete event normally clears the
+  setting first, which is why the integration test stores an unknown id instead of deleting a channel.
+- `LogSet` and `RewardLogSet` go through `LogChannelSetting<RT>` (`Features/Shared/Commands`, spec 3.16 OQ-3), the
+  setter 3.18 moves the other five log settings onto.
 
-#### `IgnoreCommandGroup` (`Grimoire/Features/Leveling/Settings/IgnoreCommandGroup.cs`)
+#### `/Ignore` (`Grimoire/Features/Leveling/Ignores/`)
 
 - The channel and mentionable options are separate because Discord's mentionable options only offer users and roles.
+- `IgnoreLeadConverter` (`IgnoreArguments.cs`) reads, in text, its own word and every word after it (OQ-2).
+  DSharpPlus's text processor stops at the first argument that fails to convert, so with a plain `DiscordChannel?
+  channel` first, `!ignore add @user` failed on the channel and never reached `items`; and
+  `DiscordSnowflakeObjectConverter` takes roles and members but not channels. Taking the whole rest in the first
+  parameter leaves `items` at its default. On slash it reads only the picked channel.
+- A bare id is tried as a channel, then a role, then taken as a member without a lookup (a member who left can still
+  be ignored). The layout (`GetLayout`) is read only when a word needs it: a bare id or a channel to check for a
+  category.
+- `@everyone` is refused: ignoring it would turn XP off for everyone, which `/Modules` already does.
+- The mod log line names the moderator ("@admin: …"); before 3.16 it didn't (LVL-120).
+- `/Ignore View` leaves empty sections out (LVL-129) and pages as follow-ups through `TextPages`, as `/Rewards View`
+  does, instead of the button paginator.
 
 #### `UserCommandPrivacy` (`Grimoire/Features/Leveling/UserCommandPrivacy.cs`)
 
@@ -2124,6 +2148,19 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - Channel, role and user mentions render as the name, or as "unknown" for one that was deleted, without a lookup.
 - `/settings` is spec 3.1. It is not gated on a module because a disabled module's history is still worth seeing.
 - `SettingsHistoryRequest.Validate` is Q2a; the call is spec 3.5b's `ModeratorCall`.
+- `LogChannelSetting<RT>` (`LogChannelSetting.cs`) is spec 3.16, OQ-3: the ported channel setter, used by
+  `/LevelSettings LogSet` and `RewardLogSet` and, from 3.18, by the other log settings in place of
+  `ChannelSettingCommand`. It checks the channel through `PermissionsIn`, never the cache. A thread needs Send
+  Messages in Threads, not Send Messages; a category, forum or media channel can't hold posts. A value that's already
+  set is a yellow "already" with no log.
+- `TextPages` packs lines into 2048-character pages, never splitting a line; it moved here from `SinEmbeds` once
+  other modules used it.
+
+#### `MentionText` (`Grimoire/Features/Shared/MentionText.cs`)
+
+- The mention strings for the typed ids, moved out of `ModerationEmbeds.Mention` once Leveling used them. Not
+  `Mentions`: DSharpPlus has a `DSharpPlus.Entities.Mentions`, and the two would be ambiguous wherever both
+  namespaces are imported.
 
 #### PluralKit (`Grimoire/Features/Shared/PluralKit/`)
 

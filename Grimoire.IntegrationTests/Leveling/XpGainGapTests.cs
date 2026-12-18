@@ -38,11 +38,11 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>Starts the bot, or restarts it on the same database, with the leveling log at <c>#modlog</c>.</summary>
-    private async Task StartAsync(bool secondGuild = false)
+    private async Task StartAsync(bool secondGuild = false, Action<FakeGuild>? configureGuild = null)
     {
         if (this._bot is not null)
             await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, secondGuild: secondGuild);
+        this._bot = await GrimoireTestBot.StartAsync(database, configureGuild, secondGuild: secondGuild);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
         (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
@@ -169,16 +169,22 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     <c>/Ignore Add</c> refuses a category, or warns that ignoring it does nothing for the channels in it.
+    ///     Ignoring a category says it covers every channel in it, and a message in one of its channels earns nothing,
+    ///     while a channel outside it still earns.
     /// </summary>
-    [Fact(Skip =
-        "Fails: /Ignore Add accepts a category as if it worked, though a category doesn't cover its channels. KI-73")]
-    public async Task IgnoringACategory_IsRefusedOrWarned()
+    [Fact]
+    public async Task AChannelInAnIgnoredCategory_EarnsNothing()
     {
+        await StartAsync(configureGuild: guild => guild.SetParent(guild.Announcements, guild.Category));
+
         var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
             SlashOption.Subcommand("add", SlashOption.Channel("channel", Guild.Category)));
 
-        reply.Description.ShouldNotBe($"{Guild.Category.Mention} are now ignored for xp gain.");
+        reply.Description.ShouldBe($"{Guild.Category.Mention} (and every channel in it) are now ignored for XP gain.");
+        this._bot.SendMessage(Guild.User1, Guild.Announcements, "inside");
+        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
+        this._bot.SendMessage(Guild.User1, Guild.General, "outside");
+        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
     }
 
     /// <summary>

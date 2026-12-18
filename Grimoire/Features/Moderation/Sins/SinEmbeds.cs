@@ -5,8 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
+using Grimoire.Features.Moderation;
 using System.Globalization;
-using System.Text;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using LanguageExt;
@@ -19,12 +21,8 @@ namespace Grimoire.Features.Moderation.Sins;
 /// </summary>
 public static class SinEmbeds
 {
-    /// <summary>A page holds at most this many characters; a line is never split.</summary>
-    public const int PageLength = 2048;
-
     public const string NoLogs = "That user does not have any logs";
     public const string NothingRecent = "Nothing inside the auto-pardon window.";
-    public const string NoReason = "No reason given";
 
     public const string PublishedPostStays =
         "Its post in the public ban log stays; delete it there if needed.";
@@ -39,7 +37,7 @@ public static class SinEmbeds
     [Pure]
     public static Reply Log(UserSnapshot target, SinLogView view) =>
         view.HasAny
-            ? Reply.Pages(GrimoireColor.Green, Title(target), Pages(Lines(view)))
+            ? Reply.Pages(GrimoireColor.Green, Title(target), TextPages.Of(Lines(view)))
             : Reply.Of(GrimoireColor.Green, NoLogs, Title(target));
 
     /// <summary>Each listed sin, then the summary of the older ones, if any.</summary>
@@ -57,13 +55,13 @@ public static class SinEmbeds
     {
         var sin = entry.Sin;
         var line = $"**{sin.Id} : {sin.Type}** : {Timestamp(sin.At)}\n"
-                   + $"\tReason: {ReasonText(sin.Reason)}\n"
+                   + $"\tReason: {ModerationEmbeds.ReasonText(sin.Reason)}\n"
                    + $"\tModerator: {ModeratorText(sin.Actor)}\n";
         return entry.Standing switch
         {
             SinStanding.Active => line,
             SinStanding.Pardoned pardoned =>
-                $"~~{line}~~**Pardoned by: {ModerationEmbeds.Mention(pardoned.By)} on {Timestamp(pardoned.At)}**\n"
+                $"~~{line}~~**Pardoned by: {MentionText.Of(pardoned.By)} on {Timestamp(pardoned.At)}**\n"
                 + pardoned.Reason.Match(reason => $"\tPardon reason: {reason.Value}\n", () => string.Empty),
             SinStanding.Lapsed lapsed => $"~~{line}~~*Lapsed on {Timestamp(lapsed.At)}*\n",
             _ => throw new UnreachableException($"Unhandled standing {entry.Standing}.")
@@ -76,28 +74,6 @@ public static class SinEmbeds
         "**Older than the auto-pardon window:** "
         + string.Join(", ", _summaryOrder.Where(type => older[type] > 0).Select(type => Count(older[type], type)))
         + ". Use `show: Full` to list them.";
-
-    /// <summary>Lines packed into pages of at most <see cref="PageLength" /> characters, never splitting a line.</summary>
-    [Pure]
-    public static Seq<string> Pages(Seq<string> lines)
-    {
-        var pages = new List<string>();
-        var page = new StringBuilder(PageLength);
-        foreach (var line in lines)
-        {
-            if (page.Length > 0 && page.Length + line.Length > PageLength)
-            {
-                pages.Add(page.ToString());
-                page.Clear();
-            }
-
-            page.Append(line);
-        }
-
-        if (page.Length > 0)
-            pages.Add(page.ToString());
-        return toSeq(pages);
-    }
 
     /// <summary>/SinLog type:Mod: the sins a moderator issued, all time: bans, mutes, warns, kicks.</summary>
     [Pure]
@@ -149,11 +125,7 @@ public static class SinEmbeds
             Some(reason), None, GrimoireColor.Green, call.At);
 
     private static DiscordEmbedBuilder WithPrevious(DiscordEmbedBuilder embed, Option<ModerationReason> previous) =>
-        embed.AddField("Previous reason", ReasonText(previous));
-
-    [Pure]
-    public static string ReasonText(Option<ModerationReason> reason) =>
-        reason.Match(value => value.Value, () => NoReason);
+        embed.AddField("Previous reason", ModerationEmbeds.ReasonText(previous));
 
     private static string ModeratorText(ModerationActor actor) =>
         ModerationEmbeds.MentionOf(actor).IfNone("System");

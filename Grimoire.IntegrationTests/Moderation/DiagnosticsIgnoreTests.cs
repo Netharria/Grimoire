@@ -161,8 +161,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         await IgnoreAsync("add",
             SlashOption.MentionableRole("items_0", roleId), SlashOption.MentionableUser("items_1", Guild.User1));
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), null))).ShouldSucceed();
+        (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id), new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), null), TestContext.Current.CancellationToken)).ShouldSucceed();
 
         this._bot.Rest.DeleteRole(roleId);
 

@@ -99,9 +99,9 @@ public sealed class CooldownTests
     {
         var live = new LiveXpCooldownIO();
 
-        (await live.Claim(_member, _now, _now + _period).RunAsync()).ShouldBeTrue();
-        (await live.Claim(_member, _now.AddMinutes(1), _now + _period).RunAsync()).ShouldBeFalse();
-        (await live.Claim(_member, _now + _period, _now + _period * 2).RunAsync()).ShouldBeTrue();
+        (await live.Claim(_member, _now, _now + _period).RunAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+        (await live.Claim(_member, _now.AddMinutes(1), _now + _period).RunAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await live.Claim(_member, _now + _period, _now + _period * 2).RunAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
         live.Cooling.ShouldBe(1);
     }
 }

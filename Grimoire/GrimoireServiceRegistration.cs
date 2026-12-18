@@ -16,6 +16,7 @@ using Grimoire.Features.CustomCommands;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Awards;
 using Grimoire.Features.Leveling.Compaction;
+using Grimoire.Features.Leveling.Ignores;
 using Grimoire.Features.Leveling.Rewards;
 using Grimoire.Features.Leveling.Settings;
 using Grimoire.Features.Leveling.Leaderboard;
@@ -150,8 +151,8 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<AwardXpCommand>();
                     extension.AddCommands<ReclaimXpCommand>();
                     extension.AddCommands<RewardCommands>();
-                    extension.AddCommands<IgnoreCommandGroup>();
-                    extension.AddCommands<LevelSettingsCommandGroup>();
+                    extension.AddCommands<IgnoreCommands>();
+                    extension.AddCommands<LevelSettingsCommands>();
                     extension.AddCommands<LevelCommand>();
                     extension.AddCommands<LeaderboardCommand>();
 

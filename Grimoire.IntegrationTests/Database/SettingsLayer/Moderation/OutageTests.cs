@@ -33,18 +33,6 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
         => (await this._down.GetAllIgnoredItems(_guildId, Token))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
-    /// <summary>A failure, not "not ignored".</summary>
-    [Fact]
-    public async Task IsMessageIgnored_Fails()
-        => (await this._down.IsMessageIgnored(_guildId, _userId, new HashSet<RoleId>(), _channelId,
-                cancellationToken: Token))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
-
-    [Fact]
-    public async Task IsMemberIgnored_Fails()
-        => (await this._down.IsMemberIgnored(_guildId, _userId, new HashSet<RoleId>(), Token))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
-
     [Fact]
     public async Task IgnoreXp_Fails()
         => (await this._down.IgnoreXpAsync(_guildId, _modId,
