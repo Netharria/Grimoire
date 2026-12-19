@@ -7,6 +7,7 @@
 
 using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Processors.TextCommands.Parsing;
+using DSharpPlus.Commands.Trees;
 using DSharpPlus.Extensions;
 using DSharpPlus.Interactivity;
 using DSharpPlus.Interactivity.Enums;
@@ -115,6 +116,10 @@ internal static class GrimoireServiceRegistration
                     eventHandlerBuilder
                         .AddEventHandlers<MessageEvents>()
                         .AddEventHandlers<CommandEditorEvents>()
+                        .AddEventHandlers<XpIgnoreEditorEvents>()
+                        .AddEventHandlers<SpamFilterEditorEvents>()
+                        .AddEventHandlers<MessageLogEditorEvents>()
+                        .AddEventHandlers<DiagnosticsIgnoreEditorEvents>()
                         .AddEventHandlers<MessageDeleteEvents>()
                         .AddEventHandlers<BulkDeleteEvents>()
                         .AddEventHandlers<MessageEditEvents>()
@@ -143,6 +148,7 @@ internal static class GrimoireServiceRegistration
                     PaginationDeletion = PaginationDeletion.DeleteMessage
                 }).AddCommandsExtension((_, extension) =>
                 {
+
                     extension.AddCommands<ModuleCommands>();
                     extension.AddCommands<SettingsCommands>();
                     extension.AddCommands<GeneralSettingsCommands>();

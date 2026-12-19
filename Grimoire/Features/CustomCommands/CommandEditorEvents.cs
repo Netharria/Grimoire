@@ -66,6 +66,8 @@ public static class EditorRoutes<RT>
                 EditorIds.Restore => Route(EditorIds.Restore, PickVersion<RT>.Restore),
                 EditorIds.RestoreAnyway => Route(EditorIds.RestoreAnyway, PickVersion<RT>.RestoreAnyway),
                 EditorIds.EditVersion => Route(EditorIds.EditVersion, PickVersion<RT>.Edit),
+                EditorIds.Open => Route(EditorIds.Open, OpenEditor<RT>.Launched),
+                EditorIds.History => Route(EditorIds.History, OpenPicker<RT>.Launched),
                 _ => None
             };
 

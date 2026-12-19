@@ -91,8 +91,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         { "reclaim", Module.Leveling },
         { "rewards add", Module.Leveling },
         { "rewards view", Module.Leveling },
-        { "ignore add", Module.Leveling },
-        { "ignore remove", Module.Leveling },
+        { "ignore edit", Module.Leveling },
         { "ignore view", Module.Leveling },
         { "rewards remove", Module.Leveling },
         { "level_settings set", Module.Leveling },
@@ -165,8 +164,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
                 SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),
                     SlashOption.Integer("level", 1))
             ],
-            "ignore add" => [SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1))],
-            "ignore remove" => [SlashOption.Subcommand("remove", SlashOption.MentionableUser("items_0", Guild.User1))],
+            "ignore edit" => [SlashOption.Subcommand("edit")],
             "commands learn" or "commands forget" or "commands history" or "commands stats"
                 => [SlashOption.Subcommand(command.Split(' ')[1], SlashOption.String("name", "hello"))],
             "mod_settings auto_pardon" =>

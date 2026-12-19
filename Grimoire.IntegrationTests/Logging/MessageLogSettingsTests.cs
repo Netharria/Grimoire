@@ -10,12 +10,11 @@ using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
-using OverrideSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogOverrideSetting;
 
 namespace Grimoire.IntegrationTests.Logging;
 
 /// <summary>
-///     <c>/Log Message</c> Set, View, Override and ViewOverrides. Overrides are checked by their effect:
+///     <c>/Log Message</c> Set, View, Channels and ViewChannels. Channel rules are checked by their effect:
 ///     whether the message log saves a message sent in that channel.
 /// </summary>
 [Collection(TestCollections.Logging)]
@@ -117,47 +116,43 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
             .ShouldContain("**Delete Log:** Deleted Channel");
     }
 
-    /// <summary>Never stops a channel being logged, ViewOverrides lists it, and Inherit puts logging back.</summary>
+    /// <summary>Never stops a channel being logged, ViewChannels lists it, and removing the rule puts logging back.</summary>
     [Fact]
-    public async Task NeverOverride_StopsLogging_AndInheritRestoresIt()
+    public async Task NeverLog_StopsLogging_AndRemovingTheRuleRestoresIt()
     {
-        (await OverrideAsync(OverrideSetting.Never, Guild.General)).Description
-            .ShouldBe($"Will now never log messages from {Guild.General.Mention} and its sub channels/threads.");
+        await RuleAsync("never", Guild.General);
         var hidden = this._bot.SendMessage(Guild.User1, Guild.General, "hidden");
         (await this._bot.AfterSettlingAsync(() => MessageSavedAsync(hidden))).ShouldBeFalse();
-        (await MessageAsync(SlashOption.Subcommand("view_overrides"))).Description.ShouldNotBeNull()
-            .ShouldContain($"{Guild.General.Mention} - Never Log");
+        (await MessageAsync(SlashOption.Subcommand("view_channels"))).Description.ShouldNotBeNull()
+            .ShouldContain($"{Guild.General.Mention} · ✖ Never log");
 
-        (await OverrideAsync(OverrideSetting.Inherit, Guild.General)).Description
-            .ShouldBe("Override was successfully removed from the channel.");
+        await RuleAsync("clear", Guild.General);
         (await WaitForMessageSavedAsync(this._bot.SendMessage(Guild.User1, Guild.General, "shown")))
             .ShouldBeTrue();
     }
 
-    /// <summary>A thread's Always override wins over its parent's Never.</summary>
+    /// <summary>A thread's Always rule wins over its parent's Never.</summary>
     [Fact]
-    public async Task AlwaysOverrideOnAThread_WinsOverItsParent()
+    public async Task AlwaysLogOnAThread_WinsOverItsParent()
     {
-        await OverrideAsync(OverrideSetting.Never, Guild.Forum);
+        await RuleAsync("never", Guild.Forum);
         var hidden = this._bot.SendMessage(Guild.User1, Guild.ForumPost, "hidden");
         (await this._bot.AfterSettlingAsync(() => MessageSavedAsync(hidden)))
             .ShouldBeFalse("the parent's Never applies to its threads");
 
-        await OverrideAsync(OverrideSetting.Always, Guild.ForumPost);
+        await RuleAsync("always", Guild.ForumPost);
 
         (await WaitForMessageSavedAsync(this._bot.SendMessage(Guild.User1, Guild.ForumPost, "shown")))
             .ShouldBeTrue();
     }
 
     [Fact]
-    public async Task Override_IsLoggedToTheModLog()
+    public async Task ARule_IsLoggedToTheModLog()
     {
-        await OverrideAsync(OverrideSetting.Never, Guild.General);
+        await RuleAsync("never", Guild.General);
 
-        var logged = await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                                  ==
-                                                                  $"Will now never log messages from {Guild.General.Mention} and its sub channels/threads.");
-        logged["author"]!["name"]!.GetValue<string>().ShouldBe("admin updated the channel overrides");
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+                                                     == $"{Guild.Admin.Mention} set ✖ Never log on {Guild.General.Mention}.");
     }
 
     /// <summary>A forum can't hold messages, and can't be a log channel.</summary>
@@ -212,9 +207,13 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
             .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
         ]));
 
-    private Task<FakeReply> OverrideAsync(OverrideSetting setting, FakeChannel channel)
-        => MessageAsync(SlashOption.Subcommand("override", SlashOption.Enum("option", setting),
-            SlashOption.Channel("channel", channel)));
+    private async Task RuleAsync(string action, params FakeChannel[] channels)
+    {
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("channels")));
+        await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "mlog", action), channels));
+    }
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
         => (await Settings.GetLogChannelSetting(logType, GuildId)).ShouldSucceed().ToNullable()?.Value;

@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.SpamFilter;
+using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
@@ -17,75 +18,12 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.SpamFilter;
 
-/// <summary><c>/SpamFilter Override</c>.</summary>
-public sealed class SetSpamFilterOverrideTests
-{
-    private static readonly ChannelSnapshot _general =
-        new(new ChannelId(20), Guild, "general", DiscordChannelType.Text, None);
-
-    private readonly TestEnv _env = new();
-
-    private static Validation<Error, SpamFilterOverrideRequest> Request(SpamFilterOverrideSetting setting,
-        ChannelSnapshot? channel = null) =>
-        SpamFilterOverrideRequest.Validate(Slash("SpamFilter Override"),
-            new SpamFilterOverrideInput(Call(), channel ?? _general, setting));
-
-    private Task<Fin<Reply>> Run(SpamFilterOverrideSetting setting) =>
-        this._env.Run(SetSpamFilterOverride<CommandRuntime>.Run(Request(setting).ShouldSucceed()));
-
-    /// <summary>A text command can name another server's channel.</summary>
-    [Fact]
-    public void AnotherServersChannel_IsRefused()
-        => Request(SpamFilterOverrideSetting.Never, _general with { Guild = new GuildId(99) })
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("That channel does not exist in this server.");
-
-    [Fact]
-    public void AnUnlistedSetting_IsRefused()
-        => Request((SpamFilterOverrideSetting)7).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("Choose Always, Inherit or Never.");
-
-    [Theory]
-    [InlineData(SpamFilterOverrideSetting.Always,
-        "Will now always filter spam messages from <#20> and its sub channels/threads.")]
-    [InlineData(SpamFilterOverrideSetting.Never,
-        "Will now never filter spam messages from <#20> and its sub channels/threads.")]
-    [InlineData(SpamFilterOverrideSetting.Inherit,
-        "<#20> and its sub channels/threads will now follow the parent channel's spam filter setting.")]
-    public async Task EachSetting_RepliesAsToday(SpamFilterOverrideSetting setting, string reply)
-    {
-        this._env.Settings.Has(Guild,
-            SpamFilterOverrides.Empty.With(new ChannelId(20), SpamFilterOverrideOption.AlwaysFilter));
-
-        (await Run(setting).ShouldSucceed()).Embed.Description.ShouldBe(reply);
-    }
-
-    [Fact]
-    public async Task ASavedChange_IsStored_AndLogged()
-    {
-        var reply = await Run(SpamFilterOverrideSetting.Never).ShouldSucceed();
-
-        this._env.Settings.Versions<SpamFilterOverrides>(Guild).Last().Document.For(new ChannelId(20))
-            .ShouldBe(Some(SpamFilterOverrideOption.NeverFilter));
-        reply.Log.ShouldBeSome().Message.Embeds.Single().Description
-            .ShouldBe($"<@{Moderator.Value}> set the spam filter override of <#20> to Never.");
-    }
-
-    /// <summary>An unchanged write replies the same, and isn't logged.</summary>
-    [Fact]
-    public async Task AnUnchangedWrite_RepliesTheSame_WithNoLog()
-    {
-        var reply = await Run(SpamFilterOverrideSetting.Inherit).ShouldSucceed();
-
-        reply.Embed.Description.ShouldBe(
-            "<#20> and its sub channels/threads will now follow the parent channel's spam filter setting.");
-        reply.Log.IsNone.ShouldBeTrue();
-    }
-}
-
-/// <summary><c>/SpamFilter View</c>.</summary>
+/// <summary><c>/SpamFilter View</c> and the channel rules' description.</summary>
 public sealed class ViewSpamFilterOverridesTests
 {
     private readonly TestEnv _env = new();
+
+    public ViewSpamFilterOverridesTests() => Seed(this._env.Discord);
 
     private static ModeratorCall TheCall => ModeratorCall.Of(Slash("SpamFilter View"), Call()).ShouldSucceed();
 
@@ -98,11 +36,11 @@ public sealed class ViewSpamFilterOverridesTests
     }
 
     [Fact]
-    public async Task NoOverrides_SaysNone()
+    public async Task NoRules_SaysNone()
         => (await View().ShouldSucceed()).Embed.Description.ShouldBe("None");
 
     [Fact]
-    public async Task EachOverride_IsListed_AndADeletedChannelLeftOut()
+    public async Task EachRule_IsListed_AndADeletedChannelMarked()
     {
         this._env.Settings.Has(Guild, SpamFilterOverrides.Empty
             .With(Channel(20), SpamFilterOverrideOption.NeverFilter)
@@ -111,16 +49,16 @@ public sealed class ViewSpamFilterOverridesTests
 
         var reply = await View().ShouldSucceed();
 
-        reply.Embed.Author!.Name.ShouldBe("Spam Filter Override Settings");
-        reply.Embed.Description.ShouldBe("<#20> - Never Filter\n<#21> - Always Filter\n");
+        reply.Embed.Author!.Name.ShouldBe(ViewSpamFilterOverrides.Title);
+        reply.Embed.Description.ShouldBe("<#20> · ✖ Never filter\n"
+                                         + "-# <#21> · ✔ Always filter *(same as the default)*\n"
+                                         + "<#22> · ✖ Never filter *(a thread, or a deleted channel)*\n");
     }
 
     [Fact]
-    public async Task AFailedLookup_FailsTheCommand()
+    public async Task AFailedLayout_FailsTheCommand()
     {
-        this._env.Settings.Has(Guild,
-            SpamFilterOverrides.Empty.With(new ChannelId(20), SpamFilterOverrideOption.NeverFilter));
-        this._env.Discord.Fails("Discord.GetChannel", new Unavailable("down"));
+        this._env.Discord.Fails("Discord.GetLayout", new Unavailable("down"));
 
         (await View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
@@ -133,9 +71,9 @@ public sealed class ViewSpamFilterOverridesTests
         (await View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
 
-    /// <summary>Many overrides are paged, the first page the reply and the rest follow-ups.</summary>
+    /// <summary>Many rules are paged, the first page the reply and the rest follow-ups.</summary>
     [Fact]
-    public async Task ManyOverrides_ArePaged()
+    public async Task ManyRules_ArePaged()
     {
         var overrides = Enumerable.Range(100, 150).Aggregate(SpamFilterOverrides.Empty,
             (document, id) => document.With(Channel((ulong)id), SpamFilterOverrideOption.NeverFilter));
@@ -144,6 +82,18 @@ public sealed class ViewSpamFilterOverridesTests
         var reply = await View().ShouldSucceed();
 
         reply.FollowUps.IsEmpty.ShouldBeFalse();
-        reply.FollowUps.ShouldAllBe(page => page.Author!.Name == "Spam Filter Override Settings");
+        reply.FollowUps.ShouldAllBe(page => page.Author!.Name == ViewSpamFilterOverrides.Title);
+    }
+
+    [Fact]
+    public void TheChannelRules_ReadAndWriteFilterOptions()
+    {
+        var set = SpamFilterChannels.Rules;
+        var document = set.With(SpamFilterOverrides.Empty, new ChannelId(20), RuleOption.Never);
+
+        document.Channels.Find(new ChannelId(20)).ShouldBe(Some(SpamFilterOverrideOption.NeverFilter));
+        set.Rules(document).Find(new ChannelId(20)).ShouldBe(Some(RuleOption.Never));
+        (set.Module, set.Permission).ShouldBe((Grimoire.Settings.Enums.Module.AntiSpam,
+            DiscordPermission.ManageChannels));
     }
 }

@@ -7,6 +7,7 @@
 
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 
@@ -28,8 +29,7 @@ public partial class LogSettingsCommands
 
     [Command("Message")]
     [Description("View or change the Message Log Module Settings.")]
-    [RequireModuleEnabled(Module.MessageLog)]
-    public partial class Message(SettingsModule settingsModule, GuildLog guildLog)
+    public partial class Message(SettingsModule settingsModule, GuildLog guildLog, CommandRunner runner)
     {
         private readonly GuildLog _guildLog = guildLog;
         private readonly SettingsModule _settingsModule = settingsModule;

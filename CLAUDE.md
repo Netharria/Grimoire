@@ -130,7 +130,11 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   `EffectBackgroundService` and run items through `Items.Item(key, work)`. A command whose first response is a modal
   or a message with components calls `CommandRunner.Open` (no defer); that message's buttons, menus and modal submits
   go through `InteractionRunner.Run(args, routes)`, with custom ids `feature:action:token` and a pure route table
-  (`EditorRoutes`, spec 3.17, `docs/architecture.md` section 4.5), never their own handler logic. A reply can carry one text file
+  (`EditorRoutes`, spec 3.17, `docs/architecture.md` section 4.5), never their own handler logic; as a text command it
+  takes a launcher (`EditorLauncher.Of`), a public message whose button opens the editor privately. A channel setting
+  with a hierarchy is a map of Always/Never rules (nearest rule wins) edited through the channel rules editor
+  (`ChannelRuleSet<TDoc>`), and a list of members and roles through the list editor (`ListEditorSet<TDoc>`), both in
+  `Features/Shared`, never a command with a long argument list (spec 3.17c). A reply can carry one text file
   (`Reply.WithFile`), and a long command shows its progress with `Command<RT>.Progress` (milestones at once, counted
   updates at most once a second; a failed edit never fails the command; spec 3.8). New code doesn't call `TryDeferAsync` or
   the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported

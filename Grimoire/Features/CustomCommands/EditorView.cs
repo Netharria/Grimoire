@@ -268,6 +268,8 @@ public static class EditorIds
     public const string Restore = "restore";
     public const string RestoreAnyway = "restore_anyway";
     public const string EditVersion = "edit_version";
+    public const string Open = "open";
+    public const string History = "history";
 
     /// <summary>The format menu's values.</summary>
     public const string Plain = "plain";

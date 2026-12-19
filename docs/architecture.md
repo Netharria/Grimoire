@@ -343,9 +343,21 @@ the menu's values, the modal's text fields, the member as carried) and runs `Int
   message with a sentence ("This draft expired. …"), and a modal submitted too late shows the text typed.
 - **The boundary**: the route's module gate (`Settings<RT>.IsEnabled`), then its permission against the presser's
   permissions at that press (Administrator holds all), then the `ModeratorCall` read as for a command (section 4.1),
-  then the act, whose `Answer` is sent as the first response: `Update` redraws the message the component sits on (a
-  modal opened from a command has none, so its answer is a new ephemeral message), and `Modal` opens a modal. An
+  then the act, whose `Answer` is sent as the first response: `Update` redraws the message the component sits on
+  when that message is ephemeral (a modal opened from a command, or a button on a public message, has none to redraw,
+  so its answer is a new ephemeral message), `Private` sends a new ephemeral message, and `Modal` opens a modal. An
   answer's `Log` is posted after it is sent. Nothing defers; nothing is retried.
+- **Shared editors** (spec 3.17c). A channel setting with a hierarchy (XP channels, the spam filter's and the message
+  log's channels) is a map of channel rules, Always or Never, where the nearest rule up thread → channel → category
+  wins; it is edited through the channel rules editor (`Features/Shared/ChannelRules`), described by a
+  `ChannelRuleSet<TDoc>` (custom id prefix, wording, module, permission, and how to read and change the document). A
+  list of members and roles (the XP ignore list, the diagnostics ignore list) goes through the list editor
+  (`Features/Shared/ListEditor`), described by a `ListEditorSet<TDoc>`. Both show the whole setting as text, paged,
+  and use select menus (25 at most) only to pick changes; each pick writes straight away through `Settings<RT>.Update`
+  and is logged when it changed something. They keep no session: the token is the page.
+- **Text launchers.** A text command that opens an editor (`CommandRunner.Open` with a launcher) posts a public
+  message with one button (`EditorLauncher.Of`); the button's route opens the editor privately for whoever pressed
+  it, after the same module and permission checks. The launcher is never edited.
 - **Failures** end as for a command: a refusal is an ephemeral red reply and an information line; an outage or a
   defect an Urgent alert, then the generic "Something went wrong … quote ID" reply; a failed answer a Warning alert.
   The root span is `interaction {route}` (section 8), and the "finished" line is written inside it.

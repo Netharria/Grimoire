@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Diagnostics;
+using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -167,26 +168,6 @@ public sealed class CheckDiagnosticsTests
     }
 }
 
-public sealed class IgnoreRequestTests
-{
-    private static IgnoreInput Input(params DiagnosticsTarget[] targets) => new(Call(), toSeq(targets), 0);
-
-    [Fact]
-    public void No_targets_is_invalid_with_each_commands_wording()
-    {
-        IgnoreRequest.Validate(Slash("Diagnostics Ignore Add"), Input(), DiagnosticsEmbeds.NothingToIgnore)
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(DiagnosticsEmbeds.NothingToIgnore);
-        IgnoreRequest.Validate(Slash("Diagnostics Ignore Remove"), Input(), DiagnosticsEmbeds.NothingToStopIgnoring)
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(DiagnosticsEmbeds.NothingToStopIgnoring);
-    }
-
-    [Fact]
-    public void Outside_a_guild_and_without_targets_both_errors_are_collected()
-        => IgnoreRequest.Validate(Slash("Diagnostics Ignore Add") with { Guild = None }, Input(),
-                DiagnosticsEmbeds.NothingToIgnore)
-            .ShouldFail().AsIterable().Count().ShouldBe(2);
-}
-
 public sealed class IgnoreListCommandsTests
 {
     private static readonly DiagnosticsTarget Role = new DiagnosticsTarget.Role(DiagnosticsGuild.Helpers);
@@ -194,58 +175,23 @@ public sealed class IgnoreListCommandsTests
 
     private readonly TestEnv _env = DiagnosticsGuild.Env();
 
-    private static IgnoreRequest Request(int skipped, params DiagnosticsTarget[] targets) =>
-        IgnoreRequest.Validate(Slash("Diagnostics Ignore Add"), new IgnoreInput(Call(), toSeq(targets), skipped),
-            DiagnosticsEmbeds.NothingToIgnore).ShouldSucceed();
-
     [Fact]
-    public async Task Add_names_only_what_it_added_logs_it_and_stores_it_by_the_moderator()
+    public void The_list_editor_adds_and_removes_returning_only_what_changed()
     {
-        this._env.Settings.Has(Guild, DiagnosticsIgnoreList.Empty.Add([Someone]).Document);
+        var set = DiagnosticsIgnoreEditor.List;
+        var start = DiagnosticsIgnoreList.Empty.Add([Someone]).Document;
+        Seq<ListTarget> picked = [new ListTarget.Role(DiagnosticsGuild.Helpers), new ListTarget.Member(new UserId(77))];
 
-        var reply = await this._env.Run(IgnoreForDiagnostics<CommandRuntime>.Run(Request(1, Role, Someone)))
-            .ShouldSucceed();
+        var (added, newlyAdded) = set.Add(start, picked);
+        var (removed, gone) = set.Remove(added, [new ListTarget.Role(DiagnosticsGuild.Helpers)]);
 
-        reply.Embed.Description.ShouldBe("<@&401> is now ignored by the diagnostics.\n"
-                                         + "Skipped 1 item(s) that are not roles or members.");
-        reply.Log.ShouldBeSome().Message.Embeds.Single().Description
-            .ShouldBe($"<@{Moderator.Value}>: <@&401> is now ignored by the diagnostics.\n"
-                      + "Skipped 1 item(s) that are not roles or members.");
-        this._env.Settings.Versions<DiagnosticsIgnoreList>(Guild).Last().Provenance
-            .ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(new ModeratorId(Moderator.Value));
+        newlyAdded.ShouldBe([new ListTarget.Role(DiagnosticsGuild.Helpers)]);
+        set.Items(added).ShouldBe(picked);
+        gone.ShouldBe([new ListTarget.Role(DiagnosticsGuild.Helpers)]);
+        removed.ShouldBe(start);
+        (set.Module, set.Permission).ShouldBe((Module.Moderation, DiscordPermission.ManageGuild));
     }
 
-    [Fact]
-    public async Task Add_of_what_is_already_ignored_is_a_yellow_reply_without_a_log()
-    {
-        this._env.Settings.Has(Guild, DiagnosticsIgnoreList.Empty.Add([Role]).Document);
-
-        var reply = await this._env.Run(IgnoreForDiagnostics<CommandRuntime>.Run(Request(0, Role))).ShouldSucceed();
-
-        reply.Embed.Description.ShouldBe(DiagnosticsEmbeds.AlreadyIgnored);
-        reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
-        reply.Log.IsNone.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task Remove_takes_off_what_was_ignored_and_says_when_nothing_was()
-    {
-        this._env.Settings.Has(Guild, DiagnosticsIgnoreList.Empty.Add([Role]).Document);
-
-        (await this._env.Run(StopIgnoringForDiagnostics<CommandRuntime>.Run(Request(0, Role, Someone))).ShouldSucceed())
-            .Embed.Description.ShouldBe("<@&401> is no longer ignored by the diagnostics.");
-        (await this._env.Run(StopIgnoringForDiagnostics<CommandRuntime>.Run(Request(0, Role))).ShouldSucceed())
-            .Embed.Description.ShouldBe(DiagnosticsEmbeds.NotIgnored);
-    }
-
-    [Fact]
-    public async Task An_outage_fails_the_command()
-    {
-        this._env.Settings.Fails<DiagnosticsIgnoreList>(FakeDiscord.Outage());
-
-        (await this._env.Run(IgnoreForDiagnostics<CommandRuntime>.Run(Request(0, Role))).ShouldFail())
-            .ShouldBeOfType<Unavailable>();
-    }
 
     [Fact]
     public async Task View_leaves_out_deleted_roles_and_keeps_members()

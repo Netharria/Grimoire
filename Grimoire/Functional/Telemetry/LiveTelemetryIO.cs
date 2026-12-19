@@ -136,6 +136,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _xpAdjusted;
     private readonly Counter<long> _customCommandUses;
     private readonly Counter<long> _customCommandSaves;
+    private readonly Counter<long> _settingsRuleChanges;
     private readonly Counter<long> _customCommandUsageCompacted;
     private readonly Counter<long> _usernameBackfill;
     private readonly Counter<long> _xpGains;
@@ -227,6 +228,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A saved custom command version, tagged with how it was saved");
         this._customCommandUsageCompacted = Meter.CreateCounter<long>(TelemetryNames.CustomCommandUsageCompacted,
             "{item}", "Custom command usage rows and keys the compaction folded, tagged with the kind");
+        this._settingsRuleChanges = Meter.CreateCounter<long>(TelemetryNames.SettingsRuleChanges, "{change}",
+            "A settings editor's menu choice that changed something, tagged with the editor and the action");
     }
 
     public Meter Meter { get; }
@@ -303,6 +306,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.CustomCommandUses => this._customCommandUses,
             Counter.CustomCommandSaves => this._customCommandSaves,
             Counter.CustomCommandUsageCompacted => this._customCommandUsageCompacted,
+            Counter.SettingsRuleChanges => this._settingsRuleChanges,
             _ => null
         };
         instrument?.Add(amount, pairs);

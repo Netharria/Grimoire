@@ -195,18 +195,6 @@ public sealed class DiagnosticsEmbedsTests
         => DiagnosticsEmbeds.Summary(Of(Section(1, 0, new string('x', 5000)))).Description!.Length.ShouldBe(4000);
 
     [Fact]
-    public void The_ignore_replies_are_singular_or_plural_and_count_what_was_skipped()
-    {
-        DiagnosticsEmbeds.Changed([new DiagnosticsTarget.Role(new RoleId(20))], true, 0)
-            .ShouldBe("<@&20> is now ignored by the diagnostics.");
-        DiagnosticsEmbeds.Changed(
-                [new DiagnosticsTarget.Role(new RoleId(20)), new DiagnosticsTarget.Member(new UserId(30))],
-                false, 1)
-            .ShouldBe("<@&20> <@30> are no longer ignored by the diagnostics.\nSkipped 1 item(s) that are not roles or "
-                      + "members.");
-    }
-
-    [Fact]
     public void An_empty_list_shows_none_for_both()
     {
         var embed = DiagnosticsEmbeds.View([], []).Embed;

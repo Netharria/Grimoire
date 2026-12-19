@@ -13,7 +13,6 @@ using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
-using OverrideSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogOverrideSetting;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -101,41 +100,16 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         => (await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)).Description
             .ShouldBe($"Updated Delete Message Log to {Guild.General.Mention}");
 
-    /// <summary>With no channel option, the override applies to the channel the command ran in.</summary>
+    /// <summary>A Never log rule only stops new messages being saved; edits and deletes of saved ones still log.</summary>
     [Fact]
-    public async Task Override_WithoutAChannel_AppliesToTheCurrentChannel()
-    {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.Announcements, "log", Guild.Admin,
-            SlashOption.Group("message",
-                SlashOption.Subcommand("override", SlashOption.Enum("option", OverrideSetting.Never))));
-
-        reply.Description.ShouldBe(
-            $"Will now never log messages from {Guild.Announcements.Mention} and its sub channels/threads.");
-        var row = (await OverrideRowsAsync()).ShouldHaveSingleItem();
-        row.ChannelId.ShouldBe(new ChannelId(Guild.Announcements.Id));
-        row.ChannelOption.ShouldBe(MessageLogOverrideOption.NeverLog);
-    }
-
-    /// <summary>Inherit on a channel with no override still says it was removed, and stores nothing.</summary>
-    [Fact]
-    public async Task Override_InheritWithNoOverride_RepliesRemoved_AndStoresNothing()
-    {
-        (await OverrideAsync(OverrideSetting.Inherit, Guild.General)).Description
-            .ShouldBe("Override was successfully removed from the channel.");
-
-        (await OverrideRowsAsync()).ShouldBeEmpty();
-    }
-
-    /// <summary>An override only stops new messages being saved; edits and deletes of saved ones still log.</summary>
-    [Fact]
-    public async Task Override_Never_StillLogsEditsAndDeletesOfMessagesSavedBefore()
+    public async Task NeverLog_StillLogsEditsAndDeletesOfMessagesSavedBefore()
     {
         foreach (var logType in new[] { GuildLogType.MessageEdited, GuildLogType.MessageDeleted })
             (await Settings.SetLogChannelSetting(logType, GuildId, new ModeratorId(Guild.Owner.Id),
                 new ChannelId(Guild.ModLog.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
         var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "before");
         await GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
-        await OverrideAsync(OverrideSetting.Never, Guild.General);
+        await RuleAsync("never", Guild.General);
 
         this._bot.EditMessage(messageId, Guild.User1, Guild.General, "after");
         await WaitForLogAsync($"Message edited in #{Guild.General.Name}");
@@ -148,20 +122,20 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .ShouldHaveSingleItem();
     }
 
-    /// <summary>Override needs the module and Manage Server, like the rest of the group.</summary>
+    /// <summary>Channels and ViewChannels need the module and Manage Server, like the rest of the group.</summary>
     [Theory]
-    [InlineData("permission")]
-    [InlineData("module")]
-    public async Task Override_NeedsManageGuildAndTheModule(string missing)
+    [InlineData("channels", "permission")]
+    [InlineData("channels", "module")]
+    [InlineData("view_channels", "permission")]
+    [InlineData("view_channels", "module")]
+    public async Task TheChannelRules_NeedManageGuildAndTheModule(string subcommand, string missing)
     {
         if (missing == "module")
             await this._bot.SetModuleAsync(Module.MessageLog, false);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("log",
             missing == "module" ? Guild.Admin : Guild.Moderator,
-            SlashOption.Group("message", SlashOption.Subcommand("override",
-                SlashOption.Enum("option", OverrideSetting.Never),
-                SlashOption.Channel("channel", Guild.General))));
+            SlashOption.Group("message", SlashOption.Subcommand(subcommand)));
 
         reply.Description.ShouldBe(missing == "module"
             ? "This module is disabled in this server."
@@ -169,43 +143,40 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         (await OverrideRowsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>Never and Always overrides are listed publicly; an Inherit one is left out.</summary>
+    /// <summary>ViewChannels lists each rule publicly, a thread among the unlisted ones.</summary>
     [Fact]
-    public async Task ViewOverrides_ListsNeverAndAlways_ButNotInherit()
+    public async Task ViewChannels_ListsTheRules()
     {
-        await OverrideAsync(OverrideSetting.Never, Guild.Announcements);
-        await OverrideAsync(OverrideSetting.Always, Guild.PublicThread);
-        await OverrideAsync(OverrideSetting.Never, Guild.General);
-        await OverrideAsync(OverrideSetting.Inherit, Guild.General);
+        await RuleAsync("never", Guild.Announcements, Guild.General);
+        await RuleAsync("always", Guild.PublicThread);
+        await RuleAsync("clear", Guild.General);
 
-        var reply = await MessageAsync(SlashOption.Subcommand("view_overrides"));
+        var reply = await MessageAsync(SlashOption.Subcommand("view_channels"));
 
         reply.IsEphemeral.ShouldBeFalse();
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Channel Override Settings");
-        reply.Description.ShouldNotBeNull().Split('\n').ShouldBe(
-            [$"{Guild.Announcements.Mention} - Never Log", $"{Guild.PublicThread.Mention} - Always Log"],
-            true);
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Message log channel rules");
+        reply.Description.ShouldNotBeNull().Split('\n', StringSplitOptions.RemoveEmptyEntries).ShouldBe(
+        [
+            $"{Guild.Announcements.Mention} · ✖ Never log",
+            $"{Guild.PublicThread.Mention} · ✔ Always log *(a thread, or a deleted channel)*"
+        ]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>With no overrides, the embed says so, not a blank body.</summary>
-    [Fact(Skip = "Fails: with no overrides the embed has a heading and an empty body. KI-71")]
-    public async Task ViewOverrides_WithNoOverrides_SaysSo()
-        => (await MessageAsync(SlashOption.Subcommand("view_overrides"))).Description
-            .ShouldNotBeNullOrWhiteSpace();
-
-    /// <summary>
-    ///     An override on a channel deleted while the message log was off is left out of the list, and its row stays.
-    /// </summary>
+    /// <summary>With no rules, the view says None, not a blank body.</summary>
     [Fact]
-    public async Task ViewOverrides_LeavesOutDeletedChannels_ButKeepsTheirRows()
+    public async Task ViewChannels_WithNoRules_SaysNone()
+        => (await MessageAsync(SlashOption.Subcommand("view_channels"))).Description.ShouldBe("None");
+
+    /// <summary>A rule on a channel deleted while the message log was off is marked in the list, and its row stays.</summary>
+    [Fact]
+    public async Task ViewChannels_MarksDeletedChannels_AndKeepsTheirRows()
     {
-        await OverrideAsync(OverrideSetting.Never, Guild.Announcements);
-        await OverrideAsync(OverrideSetting.Never, Guild.General);
+        await RuleAsync("never", Guild.Announcements, Guild.General);
         await this._bot.DeleteChannelWhileOffAsync(Guild.Announcements, Module.MessageLog);
 
-        (await MessageAsync(SlashOption.Subcommand("view_overrides"))).Description
-            .ShouldBe($"{Guild.General.Mention} - Never Log");
+        (await MessageAsync(SlashOption.Subcommand("view_channels"))).Description.ShouldNotBeNull()
+            .ShouldContain($"{Guild.Announcements.Mention} · ✖ Never log *(a thread, or a deleted channel)*");
 
         (await OverrideRowsAsync()).Select(row => row.ChannelId)
             .ShouldContain(new ChannelId(Guild.Announcements.Id));
@@ -237,9 +208,13 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
         ]));
 
-    private Task<FakeReply> OverrideAsync(OverrideSetting setting, FakeChannel channel)
-        => MessageAsync(SlashOption.Subcommand("override", SlashOption.Enum("option", setting),
-            SlashOption.Channel("channel", channel)));
+    private async Task RuleAsync(string action, params FakeChannel[] channels)
+    {
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("channels")));
+        await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "mlog", action), channels));
+    }
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
         => (await Settings.GetLogChannelSetting(logType, GuildId)).ShouldSucceed().ToNullable()?.Value;

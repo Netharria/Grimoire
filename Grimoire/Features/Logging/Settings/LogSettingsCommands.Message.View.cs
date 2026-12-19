@@ -17,6 +17,7 @@ public partial class LogSettingsCommands
     public partial class Message
     {
         [Command("View")]
+        [RequireModuleEnabled(Module.MessageLog)]
         [Description("View the current settings for the Message Log Module.")]
         public async Task ViewAsync(CommandContext ctx)
         {

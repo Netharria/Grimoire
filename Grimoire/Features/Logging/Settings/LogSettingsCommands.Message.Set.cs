@@ -30,6 +30,7 @@ public partial class LogSettingsCommands
         }
 
         [Command("Set")]
+        [RequireModuleEnabled(Module.MessageLog)]
         [Description("Set a Message Log setting.")]
         public async Task SetAsync(
             CommandContext ctx,

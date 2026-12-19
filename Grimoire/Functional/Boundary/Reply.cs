@@ -68,11 +68,19 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
 /// <summary>A reply's own message: text, or one embed, and the only mentions that may ping.</summary>
 public sealed record ReplyMessage(string Content, Option<DiscordEmbed> Embed, Seq<IMention> Mentions)
 {
+    /// <summary>Buttons under the message, in one row; none when empty.</summary>
+    public Seq<DiscordButtonComponent> Buttons { get; init; }
+
     /// <summary>The message, ready to send or to edit a response with.</summary>
     [Pure]
-    public DiscordMessageBuilder ToBuilder() =>
-        this.Embed.Match(
+    public DiscordMessageBuilder ToBuilder()
+    {
+        var builder = this.Embed.Match(
                 embed => new DiscordMessageBuilder().WithContent(this.Content).AddEmbed(embed),
                 () => new DiscordMessageBuilder().WithContent(this.Content))
             .AddMentions(this.Mentions);
+        return this.Buttons.IsEmpty
+            ? builder
+            : builder.AddActionRowComponent(new DiscordActionRowComponent(this.Buttons));
+    }
 }

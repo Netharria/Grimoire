@@ -36,7 +36,7 @@ public sealed class CustomCommandSettings(CommandRunner runner)
     [Command("Learn")]
     [Description("Write a new command, or change one, in an editor with a preview.")]
     public Task Learn(
-        SlashCommandContext ctx,
+        CommandContext ctx,
         [MinMaxLength(1, 24)]
         [SlashAutoCompleteProvider<CommandNameChoices>]
         [Parameter("name")]
@@ -45,7 +45,8 @@ public sealed class CustomCommandSettings(CommandRunner runner)
         => runner.Open(ctx,
             (invocation, call) => LearnRequest.Validate(invocation,
                 new LearnInput(call, name, ctx.Extension.IsBuiltInCommandName(name.Trim()))),
-            OpenEditor<CommandRuntime>.Run);
+            OpenEditor<CommandRuntime>.Run,
+            OpenEditor<CommandRuntime>.Launcher);
 
     [UsedImplicitly]
     [RequireGuild]
@@ -54,7 +55,7 @@ public sealed class CustomCommandSettings(CommandRunner runner)
     [Command("History")]
     [Description("Browse a command's versions, and restore or edit one.")]
     public Task History(
-        SlashCommandContext ctx,
+        CommandContext ctx,
         [SlashAutoCompleteProvider<CommandNameChoices>]
         [Parameter("name")]
         [Description("The name of the command to view history for.")]
@@ -62,7 +63,8 @@ public sealed class CustomCommandSettings(CommandRunner runner)
         => runner.Open(ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call)
                 .Map(validated => new HistoryRequest(validated, name)),
-            OpenPicker<CommandRuntime>.Run);
+            OpenPicker<CommandRuntime>.Run,
+            OpenPicker<CommandRuntime>.Launcher);
 
     [UsedImplicitly]
     [RequireGuild]

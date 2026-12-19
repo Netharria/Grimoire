@@ -59,6 +59,9 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     private const int ButtonComponentType = 2;
     private const int StringSelectComponentType = 3;
     private const int RoleSelectComponentType = 6;
+    private const int MentionableSelectComponentType = 7;
+    private const int ChannelSelectComponentType = 8;
+    private const int TextDisplayComponentType = 10;
     private const int TextInputComponentType = 4;
     private const int LabelComponentType = 18;
     private const int MessageComponentInteractionType = 3;
@@ -909,6 +912,42 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public FakeInteraction ChooseRoles(FakeUser user, JsonObject message, string customId, params ulong[] roles)
         => UseComponent(user, message, customId, RoleSelectComponentType,
             [.. roles.Select(FakeUser.Snowflake)], roles);
+
+    /// <summary><paramref name="user" /> picks <paramref name="channels" /> in the channel select <paramref name="customId" />.</summary>
+    public FakeInteraction ChooseChannels(FakeUser user, JsonObject message, string customId,
+        params FakeChannel[] channels)
+        => UseComponent(user, message, customId, ChannelSelectComponentType,
+            [.. channels.Select(channel => FakeUser.Snowflake(channel.Id))]);
+
+    /// <summary>
+    ///     <paramref name="user" /> picks <paramref name="users" /> and <paramref name="roles" /> in the mentionable
+    ///     select <paramref name="customId" />; the roles are resolved as roles.
+    /// </summary>
+    public FakeInteraction ChooseMentionables(FakeUser user, JsonObject message, string customId,
+        FakeUser[] users, params ulong[] roles)
+        => UseComponent(user, message, customId, MentionableSelectComponentType,
+            [.. roles.Select(FakeUser.Snowflake), .. users.Select(picked => FakeUser.Snowflake(picked.Id))], roles);
+
+    /// <summary>Runs a slash command that opens an editor as <paramref name="user" />, and returns the editor.</summary>
+    public Task<JsonObject> OpenEditorAsync(FakeUser user, string commandName, params SlashOption[] options)
+        => AnswerOfAsync(RunSlashCommand(commandName, user, options));
+
+    /// <summary>The message that <paramref name="interaction" />'s answer left: a new one, or the one it redrew.</summary>
+    public async Task<JsonObject> AnswerOfAsync(FakeInteraction interaction)
+    {
+        await Rest.WaitForRequestAsync(interaction.IsCallback);
+        return ResponseMessageOf(interaction).ShouldNotBeNull();
+    }
+
+    /// <summary>The custom id on <paramref name="message" /> whose action is <paramref name="action" />.</summary>
+    public static string ComponentIdOf(JsonNode message, string prefix, string action)
+        => ComponentIds(message).Single(id => id.StartsWith($"{prefix}:{action}:", StringComparison.Ordinal));
+
+    /// <summary>The text of every text display on a components message, one per line.</summary>
+    public static string TextOf(JsonNode message)
+        => string.Join('\n', (message["components"]?.AsArray() ?? [])
+            .Where(component => component?["type"]?.GetValue<int>() == TextDisplayComponentType)
+            .Select(component => component!["content"]!.GetValue<string>()));
 
     /// <summary>The modal the bot opened in answer to <paramref name="interaction" />, or null if it opened none.</summary>
     public JsonObject? ModalOf(FakeInteraction interaction) => Rest.ModalOf(interaction.Token);

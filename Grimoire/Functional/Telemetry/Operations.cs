@@ -280,7 +280,10 @@ public enum Counter
     CustomCommandSaves,
 
     /// <summary><c>grimoire.custom_command.usage.compacted</c>: usage rows and keys the compaction folded, by kind.</summary>
-    CustomCommandUsageCompacted
+    CustomCommandUsageCompacted,
+
+    /// <summary><c>grimoire.settings.rule_changes</c>: an editor's menu choice that changed a setting, by editor and action.</summary>
+    SettingsRuleChanges
 }
 
 /// <summary>
@@ -363,6 +366,9 @@ public static class TelemetryNames
     public const string CustomCommandSave = "grimoire.custom_command.save";
     public const string CustomCommandCompactedKind = "grimoire.custom_command.compacted.kind";
     public const string CustomCommandCompactionCheck = "grimoire.custom_command.compaction.check";
+    public const string SettingsEditor = "grimoire.settings.editor";
+    public const string InteractionPicked = "grimoire.interaction.picked";
+    public const string SettingsEditorAction = "grimoire.settings.editor.action";
     public const string MessagePoster = "grimoire.message.poster";
     public const string MessageLogged = "grimoire.message.logged";
     public const string MessageDeleter = "grimoire.message.deleter";
@@ -483,6 +489,7 @@ public static class TelemetryNames
     public const string CustomCommandUses = "grimoire.custom_command.used";
     public const string CustomCommandSaves = "grimoire.custom_command.saved";
     public const string CustomCommandUsageCompacted = "grimoire.custom_command.usage.compacted";
+    public const string SettingsRuleChanges = "grimoire.settings.rule_changes";
     public const string XpCooling = "grimoire.xp.cooling";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>

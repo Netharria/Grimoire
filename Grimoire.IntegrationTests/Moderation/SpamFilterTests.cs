@@ -225,61 +225,14 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
             request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
-    /// <summary>Always and Never are stored and confirmed, and View lists them.</summary>
-    [Fact]
-    public async Task Override_StoresTheSetting_AndViewListsIt()
-    {
-        (await OverrideAsync(SpamFilterOverrideSetting.Never, Guild.General)).Description
-            .ShouldBe(
-                $"Will now never filter spam messages from {Guild.General.Mention} and its sub channels/threads.");
-        (await OverrideAsync(SpamFilterOverrideSetting.Always, Guild.Forum)).Description
-            .ShouldBe($"Will now always filter spam messages from {Guild.Forum.Mention} and its sub channels/threads.");
-
-        var view = await this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Admin,
-            SlashOption.Subcommand("view"));
-
-        view.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
-        view.Description.ShouldNotBeNull().ShouldContain($"{Guild.General.Mention} - Never Filter");
-        view.Description.ShouldContain($"{Guild.Forum.Mention} - Always Filter");
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>Inherit clears an override, and says so.</summary>
-    [Fact]
-    public async Task Override_Inherit_ClearsTheOverrideAndSaysSo()
-    {
-        await OverrideAsync(SpamFilterOverrideSetting.Never, Guild.General);
-
-        (await OverrideAsync(SpamFilterOverrideSetting.Inherit, Guild.General)).Description
-            .ShouldNotBeNull().ShouldContain(Guild.General.Mention);
-        this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>A thread can be overridden too. The filter honours it, and the reply promises it.</summary>
-    [Fact]
-    public async Task Override_OfAThread_IsAccepted()
-        => (await OverrideAsync(SpamFilterOverrideSetting.Never, Guild.PublicThread)).Description
-            .ShouldBe(
-                $"Will now never filter spam messages from {Guild.PublicThread.Mention} and its sub channels/threads.");
-
-    /// <summary>Override and View both need Manage Channels.</summary>
+    /// <summary>Channels and View both need Manage Channels.</summary>
     [Theory]
-    [InlineData("override")]
+    [InlineData("channels")]
     [InlineData("view")]
     public async Task SpamFilter_NeedsManageChannels(string subcommand)
-    {
-        var options = subcommand == "view"
-            ? SlashOption.Subcommand("view")
-            : SlashOption.Subcommand("override", SlashOption.Enum("option", SpamFilterOverrideSetting.Never));
-
-        (await this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Moderator, options)).Description
+        => (await this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Moderator,
+                SlashOption.Subcommand(subcommand))).Description
             .ShouldBe("You do not have the required permissions to use this command.");
-    }
-
-    private Task<FakeReply> OverrideAsync(SpamFilterOverrideSetting setting, FakeChannel channel)
-        => this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Admin,
-            SlashOption.Subcommand("override", SlashOption.Enum("option", setting),
-                SlashOption.Channel("channel", channel)));
 
     /// <summary>Six identical messages in a row, well over the threshold.</summary>
     private async Task SpamAsync(FakeUser user, FakeChannel channel)

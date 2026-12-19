@@ -139,6 +139,7 @@ command's lines have no `trace_id` (search Loki by its name instead). Slow-comma
 | XP gains                             | `sum by (grimoire_xp_outcome) (increase(grimoire_xp_gains_total[1d]))` (spec 3.14): `excluded`, `cooling`, `earned` and `level_up`. `grimoire_xp_cooling` is the members in the cooldown map. |
 | Rewards not given                    | `sum by (grimoire_xp_reward_result) (increase(grimoire_xp_rewards_results_total[1d]))`: `granted`, `refused` (Discord or the bot's setup said no; a guild issue says why), `missing` (the role is gone), `failed` (an outage or a bug) and `dm_failed` (closed DMs, mostly). |
 | XP compaction                        | `sum by (grimoire_xp_compacted_kind) (increase(grimoire_xp_compacted_total[1d]))`: `rows` deleted and `members` folded, committed batches only. A `mismatched` `grimoire.xp.compaction.check` on an item span comes with an Urgent `CompactionMismatch` alert. |
+| Settings editor changes              | `sum by (grimoire_settings_editor, grimoire_settings_editor_action) (increase(grimoire_settings_rule_changes_total[1d]))` (spec 3.17c): picks in the channel rules and list editors that wrote something, by editor (`xp_channels`, `xp_members`, `spam_channels`, `log_channels`, `diagnostics_ignores`) and action (`never`, `always`, `clear`, `add`, `remove`). The interaction span carries `grimoire.interaction.picked`, how many were picked. |
 
 The exact metric names depend on how Mimir translates OTLP names (dots become underscores, units and `_total` are
 added). Check them in Explore first.

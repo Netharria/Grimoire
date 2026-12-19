@@ -8,7 +8,6 @@
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Commands;
 using System.Globalization;
-using Grimoire.Features.Leveling.Ignores;
 using Grimoire.Features.Leveling.Settings;
 using Grimoire.Functional.Boundary;
 using Grimoire.Features.Shared.Channels.GuildLog;
@@ -121,57 +120,18 @@ public static class LevelingEmbeds
     private static string Capitalized(string text) =>
         text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
-    public const string IgnoresTitle = "Ignored Channels Roles and Users.";
-    public const string NoIgnores = "This server does not have any ignored channels, roles or users.";
+    public const string IgnoresTitle = "XP channel rules, ignored roles and users";
+    public const string NoIgnores = "This server has no XP channel rules, and ignores no roles or users.";
 
     /// <summary>
-    ///     <c>/Ignore Add</c> and <c>Remove</c>'s reply. Saved: green, the changed targets, then on a second line those
-    ///     already so; posted to the mod log with who changed them. Unchanged: yellow, every target already so.
+    ///     <c>/Ignore View</c>: a section each for the channel rules (<paramref name="channelRules" />, as the editor's
+    ///     tree shows them), roles and users, by id, leaving out empty ones.
     /// </summary>
     [Pure]
-    public static Reply IgnoresChanged(ModeratorCall call, IgnoreDirection direction, Seq<XpTarget> targets,
-        Write<IReadOnlySet<XpTarget>> write, Option<GuildLayout> layout)
-    {
-        var (done, already) = direction is IgnoreDirection.Ignore
-            ? ("are now ignored for XP gain.", "were already ignored.")
-            : ("are no longer ignored for XP gain.", "weren't ignored.");
-        return write.Match(
-            changed =>
-            {
-                var message = $"{IgnoreList(targets.Filter(changed.Contains), layout)} {done}";
-                var rest = targets.Filter(target => !changed.Contains(target));
-                return Reply.Of(GrimoireColor.Green,
-                        rest.IsEmpty ? message : $"{message}\n{IgnoreList(rest, layout)} {already}")
-                    .Logged(GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-                        $"{MentionText.Of(call.Acting.Moderator)}: {message}", GrimoireColor.DarkPurple));
-            },
-            () => Reply.Of(GrimoireColor.Yellow, $"{IgnoreList(targets, layout)} {already}"));
-    }
-
-    /// <summary>The targets' mentions; a category says it covers every channel in it.</summary>
-    [Pure]
-    public static string IgnoreList(Seq<XpTarget> targets, Option<GuildLayout> layout) =>
-        string.Join(' ', targets.Map(target => target switch
-        {
-            XpTarget.Channel channel => IsCategory(channel.Id, layout)
-                ? $"{MentionText.Of(channel.Id)} (and every channel in it)"
-                : MentionText.Of(channel.Id),
-            XpTarget.Role role => RoleExtensions.Mention(role.Id),
-            XpTarget.Member member => MentionText.Of(member.Id),
-            _ => throw new InvariantViolationException($"Unknown XP target {target}.")
-        }));
-
-    [Pure]
-    private static bool IsCategory(ChannelId channel, Option<GuildLayout> layout) =>
-        layout.Bind(found => found.Channel(channel))
-            .Exists(found => found.Channel.Type is DiscordChannelType.Category);
-
-    /// <summary><c>/Ignore View</c>: a section each for channels, roles and users, by id, leaving out empty ones.</summary>
-    [Pure]
-    public static Reply Ignores(XpExclusions exclusions)
+    public static Reply Ignores(XpExclusions exclusions, Seq<string> channelRules)
     {
         var sections = Seq(
-                Section("Channels", exclusions.NeverEarning(), id => MentionText.Of(id)),
+                Section("Channels", channelRules, line => line),
                 Section("Roles", exclusions.Roles.OrderBy(id => id.Value), RoleExtensions.Mention),
                 Section("Users", exclusions.Members.OrderBy(id => id.Value), id => MentionText.Of(id)))
             .Filter(section => !section.IsEmpty);

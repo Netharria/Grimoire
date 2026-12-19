@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
-using OverrideSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogOverrideSetting;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -75,21 +74,26 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.SendMessage(Guild.User1, Guild.General, "first");
         (await WaitForXpAsync(Guild.User1)).ShouldBe(5);
 
-        await AdminAsync("ignore",
-            SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.Moderator)));
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "ignore", SlashOption.Subcommand("edit"));
+        editor = await this._bot.AnswerOfAsync(this._bot.ClickButton(Guild.Admin, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")));
+        await this._bot.AnswerOfAsync(this._bot.ChooseMentionables(Guild.Admin, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"), [Guild.Moderator]));
         this._bot.SendMessage(Guild.Moderator, Guild.General, "ignored");
 
         (await this._bot.AfterSettlingAsync(() => XpAsync(Guild.Moderator))).ShouldBe(0);
     }
 
     [Fact]
-    public async Task ANeverOverride_AppliesToTheNextMessage()
+    public async Task ANeverLogRule_AppliesToTheNextMessage()
     {
         await this._bot.ConfigureMessageLogAsync();
         (await WaitForSavedAsync(this._bot.SendMessage(Guild.User1, Guild.General, "logged"))).ShouldBeTrue();
 
-        await AdminAsync("log", SlashOption.Group("message", SlashOption.Subcommand("override",
-            SlashOption.Enum("option", OverrideSetting.Never), SlashOption.Channel("channel", Guild.General))));
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "log",
+            SlashOption.Group("message", SlashOption.Subcommand("channels")));
+        await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "mlog", "never"), Guild.General));
 
         var hidden = this._bot.SendMessage(Guild.User1, Guild.General, "hidden");
         (await this._bot.AfterSettlingAsync(() => SavedAsync(hidden))).ShouldBeFalse();

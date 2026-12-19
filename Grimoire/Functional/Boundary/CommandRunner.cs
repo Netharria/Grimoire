@@ -76,6 +76,20 @@ public sealed partial class CommandRunner(
             ModuleGateAttribute.Of(ctx.Command)));
     }
 
+    /// <summary>
+    ///     A moderator or admin command that opens something: as a slash command, <paramref name="open" /> as
+    ///     <see cref="Open{TIn}(SlashCommandContext, Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Opening}})" />;
+    ///     as text, which can't open a modal or a private message, <paramref name="launcher" />'s public reply, whose
+    ///     button opens it.
+    /// </summary>
+    public Task Open<TIn>(CommandContext ctx,
+        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
+        Func<TIn, Eff<CommandRuntime, Opening>> open,
+        Func<TIn, Reply> launcher)
+        => ctx is SlashCommandContext slash
+            ? Open(slash, input, open)
+            : Run(ctx, input, value => Eff<CommandRuntime, Reply>.Pure(launcher(value)));
+
     /// <summary>A command with nothing to validate.</summary>
     public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act)
         => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),

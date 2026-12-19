@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -27,6 +28,14 @@ public sealed record LearnRequest
 
     public ModeratorCall Call { get; }
     public CustomCommandName Name { get; }
+
+    /// <summary>
+    ///     A launcher's press: the name was checked when the launcher was posted, and is read back from its button.
+    ///     Pure.
+    /// </summary>
+    [Pure]
+    public static Validation<Error, LearnRequest> Of(ModeratorCall call, string name) =>
+        CustomCommandName.Create(name).Map(valid => new LearnRequest(call, valid));
 
     /// <summary>A valid name that isn't one of Grimoire's own commands. Pure.</summary>
     [Pure]
@@ -53,6 +62,19 @@ public static class OpenEditor<RT>
         let draft = CommandDraft.New(token, request.Call, request.Name, current, roles)
         from _ in CommandDrafts<RT>.Put(new EditorSession.Editing(draft), request.Call.At)
         select Opening(draft);
+
+    /// <summary>A launcher's press: the same opening, for whoever pressed it.</summary>
+    public static Eff<RT, Answer> Launched(Interaction interaction, ModeratorCall call) =>
+        from request in Effect.Validated<RT, LearnRequest>(LearnRequest.Of(call, interaction.Id.Token))
+        from opening in Run(request)
+        select Answer.Of(opening);
+
+    /// <summary>The public reply of text <c>!commands learn name</c>: its button opens the editor.</summary>
+    [Pure]
+    public static Reply Launcher(LearnRequest request) =>
+        EditorLauncher.Of($"!{request.Name}",
+            $"{MentionText.Of(request.Call.Acting.Moderator)} asked to edit it.",
+            new InteractionId(EditorIds.Feature, EditorIds.Open, request.Name.Value), "✏️ Open the editor");
 
     private static Opening Opening(CommandDraft draft) =>
         draft.Current.IsSome

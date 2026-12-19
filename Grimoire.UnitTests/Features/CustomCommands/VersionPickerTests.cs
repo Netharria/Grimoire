@@ -77,10 +77,13 @@ public sealed class VersionPickerTests
     [Theory]
     [InlineData("cc:save")]
     [InlineData("cc::abc")]
-    [InlineData("cc:save:abc:more")]
     [InlineData("")]
     public void ACustomIdOfAnotherShape_IsNotOurs(string id)
         => InteractionId.Parse(id).IsNone.ShouldBeTrue();
+
+    [Fact]
+    public void AToken_KeepsAnyFurtherSeparators()
+        => InteractionId.Parse("cc:open:a:b").ShouldBe(Some(new InteractionId("cc", "open", "a:b")));
 
     [Fact]
     public void TheRoutes_AnswerOnlyOurFeature()

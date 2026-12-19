@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -32,6 +33,19 @@ public static class OpenPicker<RT>
         let pick = VersionPick.New(token, request.Call, version, page)
         from _ in CommandDrafts<RT>.Put(new EditorSession.Browsing(pick), request.Call.At)
         select (Opening)new Opening.Message(VersionPicker.Of(pick));
+
+    /// <summary>A launcher's press: the same picker, for whoever pressed it.</summary>
+    public static Eff<RT, Answer> Launched(Interaction interaction, ModeratorCall call) =>
+        from name in Effect.Validated<RT, CustomCommandName>(CustomCommandName.Create(interaction.Id.Token))
+        from opening in Run(new HistoryRequest(call, name))
+        select Answer.Of(opening);
+
+    /// <summary>The public reply of text <c>!commands history name</c>: its button opens the version picker.</summary>
+    [Pure]
+    public static Reply Launcher(HistoryRequest request) =>
+        EditorLauncher.Of($"!{request.Name}'s versions",
+            $"{MentionText.Of(request.Call.Acting.Moderator)} asked to browse them.",
+            new InteractionId(EditorIds.Feature, EditorIds.History, request.Name.Value), "🕘 Browse versions");
 }
 
 /// <summary>The version picker's reads.</summary>

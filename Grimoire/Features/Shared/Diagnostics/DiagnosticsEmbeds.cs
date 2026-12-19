@@ -30,13 +30,6 @@ public static class DiagnosticsEmbeds
     public const string Reading = "Step 1 of 3: reading this server's settings, channels and roles…";
     public const string Planning = "Step 3 of 3: working out what /Diagnostics Fix can do…";
 
-    public const string NothingToIgnore =
-        "Only roles and members can be ignored. Administrator roles are always left out and @everyone cannot be.";
-
-    public const string NothingToStopIgnoring = "Only roles and members can be on the ignore list.";
-    public const string AlreadyIgnored = "Those roles and members are already ignored.";
-    public const string NotIgnored = "None of those roles or members are ignored.";
-
     private const int MaxFieldLength = 1024;
     private const int MaxFieldsPerPage = 25;
 
@@ -182,27 +175,6 @@ public static class DiagnosticsEmbeds
     [Pure]
     public static string Heading(string title) => $"### {title}\n\n";
 
-    /// <summary>The reply to Add or Remove that changed the list: the changed targets, and how many were skipped.</summary>
-    [Pure]
-    public static string Changed(Seq<DiagnosticsTarget> changed, bool ignored, int skipped) =>
-        $"{string.Join(' ', changed.Map(Mention))} {(changed.Count == 1 ? "is" : "are")} "
-        + $"{(ignored ? "now" : "no longer")} ignored by the diagnostics."
-        + (skipped > 0 ? $"\nSkipped {skipped} item(s) that are not roles or members." : string.Empty);
-
-    /// <summary>The green reply to Add or Remove naming the changed targets, posted to the mod log with who changed them.</summary>
-    [Pure]
-    public static Reply Saved(IgnoreRequest request, Seq<DiagnosticsTarget> changed, bool ignored)
-    {
-        var text = Changed(changed, ignored, request.Skipped);
-        return Reply.Of(GrimoireColor.Green, text).Logged(Logged(request.Call, text));
-    }
-
-    /// <summary>The mod log line for a change to the list: who changed it, and the reply.</summary>
-    [Pure]
-    public static GuildLogMessage Logged(ModeratorCall call, string changed) =>
-        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-            $"<@{call.Acting.Moderator.Value}>: {changed}", GrimoireColor.DarkPurple);
-
     /// <summary>
     ///     The ignore list as embed fields: Roles, then Members, each split between mentions into "(continued)"
     ///     fields, and the fields split into as many pages as they need.
@@ -276,14 +248,6 @@ public static class DiagnosticsEmbeds
 
     [Pure]
     private static string Bullets(Seq<string> lines) => string.Concat(lines.Map(line => $"- {line}\n"));
-
-    [Pure]
-    private static string Mention(DiagnosticsTarget target) => target switch
-    {
-        DiagnosticsTarget.Role(var role) => $"<@&{role.Value}>",
-        DiagnosticsTarget.Member(var member) => $"<@{member.Value}>",
-        _ => throw new UnreachableException($"Unhandled diagnostics target {target}.")
-    };
 
     [Pure]
     private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>

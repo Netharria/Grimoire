@@ -10,7 +10,6 @@ using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 using MessageLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
-using MessageOverride = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogOverrideSetting;
 using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
 using UserLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.User.UserLogSetting;
 
@@ -38,8 +37,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         { "mod_settings auto_pardon", SettingSaveFailed },
         { "mod_settings public_ban_log", SettingSaveFailed },
         { "log message set", SettingSaveFailed },
-        { "log user set", SettingSaveFailed },
-        { "log message override", "Could not set channel log override." }
+        { "log user set", SettingSaveFailed }
     };
 
     public async ValueTask InitializeAsync()
@@ -67,11 +65,10 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     }
 
     /// <summary>
-    ///     A ported settings command (<c>/SpamFilter Override</c>, <c>/LevelSettings Set</c> and <c>LogSet</c>) treats
+    ///     A ported settings command (<c>/LevelSettings Set</c> and <c>LogSet</c>) treats
     ///     a write it can't make as an outage: the generic reply (and an alert), and no log.
     /// </summary>
     [Theory]
-    [InlineData("spam_filter override")]
     [InlineData("level_settings set")]
     [InlineData("level_settings log_set")]
     public async Task APortedSetting_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog(string command)
@@ -79,6 +76,28 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, 0));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/");
+        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
+    }
+
+    /// <summary>
+    ///     A channel rules editor treats a write it can't make as an outage too: the generic reply, privately, and no
+    ///     log.
+    /// </summary>
+    [Fact]
+    public async Task AnEditorPick_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog()
+    {
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "spam_filter", SlashOption.Subcommand("channels"));
+
+        var answer = await WhileSettingsCannotBeSavedAsync(async () =>
+        {
+            var pick = this._bot.ChooseChannels(Guild.Admin, editor,
+                GrimoireTestBot.ComponentIdOf(editor, "spam", "never"), Guild.General);
+            return (await this._bot.Rest.WaitForRequestAsync(pick.IsCallback)).Json!;
+        });
+
+        answer["data"]!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldStartWith("Something went wrong while running `/");
+        ((int)answer["data"]!["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -126,10 +145,6 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
                 ChannelSetting("set", "value", general, SlashOption.Enum("setting", MessageLogSetting.DeleteLog)))),
             "log user set" => Run("log", SlashOption.Group("user",
                 ChannelSetting("set", "value", general, SlashOption.Enum("setting", UserLogSetting.JoinLog)))),
-            "log message override" => Run("log", SlashOption.Group("message", SlashOption.Subcommand("override",
-                SlashOption.Enum("option", MessageOverride.Never), SlashOption.Channel("channel", general)))),
-            "spam_filter override" => Run("spam_filter", SlashOption.Subcommand("override",
-                SlashOption.Enum("option", SpamFilterOverrideSetting.Never), SlashOption.Channel("channel", general))),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command, null)
         };
     }
