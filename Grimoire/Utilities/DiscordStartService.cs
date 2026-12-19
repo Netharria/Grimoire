@@ -22,6 +22,8 @@ internal sealed class DiscordStartService(
     {
         await ApplyDatabaseMigrations(cancellationToken);
         await discordClient.ConnectAsync();
+        // Clears all guild-specific commands for that single server
+        // await discordClient.BulkOverwriteGuildApplicationCommandsAsync(639594402410659887, []);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)

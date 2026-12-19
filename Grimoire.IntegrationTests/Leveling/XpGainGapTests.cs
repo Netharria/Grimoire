@@ -169,7 +169,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     }
 
     /// <summary>
-    ///     Ignoring a category says it covers every channel in it, and a message in one of its channels earns nothing,
+    ///     A Never earn rule on a category covers every channel in it: a message in one of its channels earns nothing,
     ///     while a channel outside it still earns.
     /// </summary>
     [Fact]
@@ -177,10 +177,8 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         await StartAsync(configureGuild: guild => guild.SetParent(guild.Announcements, guild.Category));
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
-            SlashOption.Subcommand("add", SlashOption.Channel("channel", Guild.Category)));
+        await this._bot.XpChannelRuleAsync(Guild.Admin, "never", Guild.Category);
 
-        reply.Description.ShouldBe($"{Guild.Category.Mention} (and every channel in it) are now ignored for XP gain.");
         this._bot.SendMessage(Guild.User1, Guild.Announcements, "inside");
         (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
         this._bot.SendMessage(Guild.User1, Guild.General, "outside");

@@ -96,7 +96,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         });
 
         answer["data"]!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldStartWith("Something went wrong while running `/");
+            .ShouldStartWith("Something went wrong. It's been reported.");
         ((int)answer["data"]!["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }

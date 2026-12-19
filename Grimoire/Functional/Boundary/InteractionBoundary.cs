@@ -169,10 +169,12 @@ public static class InteractionBoundary<RT>
                 route.Name, outcome, elapsedMs, GuildOf(interaction))
             select unit).Map(_ => unit);
 
-    private static string PermissionName(DiscordPermission permission) => permission switch
+    /// <summary>A permission's name as Discord's settings show it: "Manage Server", "Manage Channels".</summary>
+    [Pure]
+    public static string PermissionName(DiscordPermission permission) => permission switch
     {
         DiscordPermission.ManageGuild => "Manage Server",
-        _ => permission.ToString()
+        _ => System.Text.RegularExpressions.Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " ")
     };
 
     private static ulong? GuildOf(Interaction interaction) =>

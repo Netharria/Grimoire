@@ -38,59 +38,53 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>One item gets the singular reply, one row and a mod log line.</summary>
+    /// <summary>One pick is stored as one row, written by the presser, and logged.</summary>
     [Fact]
-    public async Task Add_OfOneItem_SaysIs_AndStoresOneRow()
+    public async Task Add_OfOneItem_StoresOneRow_AndLogs()
     {
-        var reply = await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
+        var editor = await AddAsync([Guild.User1]);
 
-        var expected = $"{Guild.User1.Mention} is now ignored by the diagnostics.";
-        reply.Description.ShouldBe(expected);
-        reply.IsEphemeral.ShouldBeFalse();
+        GrimoireTestBot.TextOf(editor).ShouldContain($"Added {Guild.User1.Mention}.");
+        ((int)editor["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         (await StoredAsync()).Single().ShouldBeOfType<DiagnosticsTarget.Member>();
         (await LastChangedByAsync()).ShouldBe(new ModeratorId(Guild.Admin.Id));
-        await this._bot.WaitForModLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>() == $"<@{Guild.Admin.Id}>: {expected}");
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} added {Guild.User1.Mention} to the diagnostics ignore list.");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>@everyone is skipped, the rest is added, and the reply says how many were skipped.</summary>
+    /// <summary>@everyone is dropped, and the rest is added.</summary>
     [Fact]
-    public async Task Add_WithEveryoneAmongOthers_SkipsIt_AndSaysSo()
+    public async Task Add_WithEveryoneAmongOthers_SkipsIt()
     {
-        var reply = await IgnoreAsync("add",
-            SlashOption.MentionableRole("items_0", Guild.Id),
-            SlashOption.MentionableRole("items_1", Guild.ModeratorRoleId));
+        var editor = await AddAsync([], Guild.Id, Guild.ModeratorRoleId);
 
-        reply.Description.ShouldBe($"<@&{Guild.ModeratorRoleId}> is now ignored by the diagnostics.\n"
-                                   + "Skipped 1 item(s) that are not roles or members.");
+        GrimoireTestBot.TextOf(editor).ShouldContain($"Added <@&{Guild.ModeratorRoleId}>.");
         (await StoredAsync()).Single().ShouldBeOfType<DiagnosticsTarget.Role>().Id
             .ShouldBe(new RoleId(Guild.ModeratorRoleId));
     }
 
-    /// <summary>Only what isn't ignored yet is added and named.</summary>
+    /// <summary>Only what isn't ignored yet is added, and the rest is named as already there.</summary>
     [Fact]
-    public async Task Add_WithOneAlreadyIgnored_AddsAndNamesOnlyTheNewOne()
+    public async Task Add_WithOneAlreadyIgnored_AddsOnlyTheNewOne()
     {
-        await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
+        await AddAsync([Guild.User1]);
 
-        var reply = await IgnoreAsync("add",
-            SlashOption.MentionableUser("items_0", Guild.User1), SlashOption.MentionableUser("items_1", Guild.Higher));
+        var editor = await AddAsync([Guild.User1, Guild.Higher]);
 
-        reply.Description.ShouldBe($"{Guild.Higher.Mention} is now ignored by the diagnostics.");
+        GrimoireTestBot.TextOf(editor).ShouldContain(
+            $"Added {Guild.Higher.Mention}.\n{Guild.User1.Mention} was already on the list.");
         (await StoredAsync()).OfType<DiagnosticsTarget.Member>().Select(member => member.Id.Value)
             .ShouldBe([Guild.User1.Id, Guild.Higher.Id], true);
     }
 
-    /// <summary>The same member twice in one call is added once.</summary>
+    /// <summary>The same member twice in one pick is added once.</summary>
     [Fact]
     public async Task Add_OfTheSameMemberTwice_AddsItOnce()
     {
-        var reply = await IgnoreAsync("add",
-            SlashOption.MentionableUser("items_0", Guild.User1), SlashOption.MentionableUser("items_1", Guild.User1));
+        await AddAsync([Guild.User1, Guild.User1]);
 
-        reply.Description.ShouldBe($"{Guild.User1.Mention} is now ignored by the diagnostics.");
         (await StoredAsync()).Count.ShouldBe(1);
     }
 
@@ -98,21 +92,19 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     [Fact]
     public async Task Add_OfAnAdministratorRole_IsAccepted()
     {
-        var reply = await IgnoreAsync("add", SlashOption.MentionableRole("items_0", Guild.AdminRoleId));
+        await AddAsync([], Guild.AdminRoleId);
 
-        reply.Description.ShouldBe($"<@&{Guild.AdminRoleId}> is now ignored by the diagnostics.");
         (await StoredAsync()).Single().ShouldBeOfType<DiagnosticsTarget.Role>().Id
             .ShouldBe(new RoleId(Guild.AdminRoleId));
     }
 
-    /// <summary>Removing only @everyone is a private warning, with no mod log.</summary>
+    /// <summary>Removing only @everyone says it can't be on the list, and posts no mod log.</summary>
     [Fact]
     public async Task Remove_OfOnlyEveryone_Warns()
     {
-        var reply = await IgnoreAsync("remove", SlashOption.MentionableRole("items_0", Guild.Id));
+        var editor = await this._bot.DiagnosticsIgnoreAsync(Guild.Admin, "remove", [], Guild.Id);
 
-        reply.Description.ShouldBe("Only roles and members can be on the ignore list.");
-        reply.IsEphemeral.ShouldBeTrue();
+        GrimoireTestBot.TextOf(editor).ShouldContain("@everyone can't be on the list.");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -126,26 +118,38 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         Fields(view).ShouldBe(new Dictionary<string, string> { ["Roles"] = "None", ["Members"] = "None" });
     }
 
-    /// <summary>Every Ignore subcommand needs Manage Guild and the Moderation module.</summary>
+    /// <summary>Edit and View need Manage Guild and the Moderation module.</summary>
     [Theory]
-    [InlineData("add", "permission")]
-    [InlineData("remove", "permission")]
+    [InlineData("edit", "permission")]
     [InlineData("view", "permission")]
-    [InlineData("add", "module")]
-    [InlineData("remove", "module")]
+    [InlineData("edit", "module")]
     [InlineData("view", "module")]
     public async Task Ignore_NeedsManageGuildAndTheModule(string subcommand, string missing)
     {
         if (missing == "module")
             await this._bot.SetModuleAsync(Module.Moderation, false);
-        SlashOption[] items = subcommand == "view" ? [] : [SlashOption.MentionableUser("items_0", Guild.User1)];
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("diagnostics",
             missing == "module" ? Guild.Admin : Guild.Moderator,
-            SlashOption.Group("ignore", SlashOption.Subcommand(subcommand, items)));
+            SlashOption.Group("ignore", SlashOption.Subcommand(subcommand)));
 
         reply.Description.ShouldBe(missing == "module" ? ModuleDisabledError : PermissionError);
         reply.IsEphemeral.ShouldBeTrue();
+        (await StoredAsync()).ShouldBeEmpty();
+    }
+
+    /// <summary>A member without Manage Server is refused on someone's editor, privately, and nothing is stored.</summary>
+    [Fact]
+    public async Task APressWithoutManageGuild_IsRefused()
+    {
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "diagnostics",
+            SlashOption.Group("ignore", SlashOption.Subcommand("edit")));
+
+        var press = this._bot.ChooseMentionables(Guild.Moderator, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "diag", "add"), [Guild.User1]);
+
+        (await this._bot.Rest.WaitForRequestAsync(press.IsCallback)).Json!["data"]!["embeds"]![0]!["description"]!
+            .GetValue<string>().ShouldBe("You need the Manage Server permission to do this.");
         (await StoredAsync()).ShouldBeEmpty();
     }
 
@@ -158,8 +162,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     {
         var roleId = this._bot.Rest.CreateRole("Temporary");
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Guild.HasRole(roleId)), found => found);
-        await IgnoreAsync("add",
-            SlashOption.MentionableRole("items_0", roleId), SlashOption.MentionableUser("items_1", Guild.User1));
+        await AddAsync([Guild.User1], roleId);
         await this._bot.SetModuleAsync(Module.Leveling, true);
         (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id), new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), null), TestContext.Current.CancellationToken)).ShouldSucceed();
 
@@ -184,7 +187,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     {
         var roleId = this._bot.Rest.CreateRole("Temporary");
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Guild.HasRole(roleId)), found => found);
-        await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
+        await AddAsync([Guild.User1]);
 
         this._bot.Rest.DeleteRole(roleId);
 
@@ -195,16 +198,21 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await StoredAsync()).ShouldHaveSingleItem();
     }
 
-    /// <summary>When the list can't be saved, Add gives the generic reply privately and logs nothing.</summary>
+    /// <summary>When the list can't be saved, a pick gives the generic reply privately and logs nothing.</summary>
     [Fact]
     public async Task Add_WhenTheListCannotBeSaved_GivesTheGenericReplyPrivately()
     {
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "diagnostics",
+            SlashOption.Group("ignore", SlashOption.Subcommand("edit")));
         await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
         {
-            var reply = await IgnoreAsync("add", SlashOption.MentionableUser("items_0", Guild.User1));
+            var pick = this._bot.ChooseMentionables(Guild.Admin, editor,
+                GrimoireTestBot.ComponentIdOf(editor, "diag", "add"), [Guild.User1]);
+            var answer = (await this._bot.Rest.WaitForRequestAsync(pick.IsCallback)).Json!;
 
-            reply.Description.ShouldStartWith("Something went wrong while running `/Diagnostics Ignore Add`.");
-            reply.IsEphemeral.ShouldBeTrue();
+            answer["data"]!["embeds"]![0]!["description"]!.GetValue<string>()
+                .ShouldStartWith("Something went wrong. It's been reported.");
+            ((int)answer["data"]!["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         }
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
@@ -220,7 +228,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         await this._bot.ConfigureModerationAsync();
         var second = this._bot.SecondGuild!;
         await this._bot.ConfigureModerationAsync(second);
-        await IgnoreAsync("add", SlashOption.MentionableRole("items_0", Guild.ModeratorRoleId));
+        await AddAsync([], Guild.ModeratorRoleId);
 
         var view = await this._bot.RunSlashCommandAndWaitAsync(second.General, "diagnostics", Guild.Admin,
             SlashOption.Group("ignore", SlashOption.Subcommand("view")));
@@ -229,9 +237,12 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         Fields(await IgnoreAsync("view"))["Roles"].ShouldBe($"<@&{Guild.ModeratorRoleId}>");
     }
 
-    private Task<FakeReply> IgnoreAsync(string subcommand, params SlashOption[] items)
+    private Task<FakeReply> IgnoreAsync(string subcommand)
         => this._bot.RunSlashCommandAndWaitAsync("diagnostics", Guild.Admin,
-            SlashOption.Group("ignore", SlashOption.Subcommand(subcommand, items)));
+            SlashOption.Group("ignore", SlashOption.Subcommand(subcommand)));
+
+    private Task<System.Text.Json.Nodes.JsonObject> AddAsync(FakeUser[] users, params ulong[] roles)
+        => this._bot.DiagnosticsIgnoreAsync(Guild.Admin, "add", users, roles);
 
     /// <summary>The ignore list in the stored document, read past the cache.</summary>
     private async Task<IReadOnlySet<DiagnosticsTarget>> StoredAsync()

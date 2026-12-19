@@ -53,12 +53,11 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     /// <summary>The invoker moves forward, back and to either end, and every item is on some page.</summary>
     [Fact]
-    public async Task Overrides_TheInvokerPagesForwardBackAndToEitherEnd()
+    public async Task TheInvokerPagesForwardBackAndToEitherEnd()
     {
-        var channels = await OverrideChannelsAsync(400);
+        var muted = await SeedMutesAsync(400);
 
-        var (command, first) = await RunPagedAsync(Guild.Admin, "log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
+        var (command, first) = await RunPagedAsync(Guild.Admin, "mutes", SlashOption.Subcommand("view"));
 
         var pages = int.Parse(Footer(first).Split(' ').Last());
         pages.ShouldBeGreaterThanOrEqualTo(3);
@@ -72,8 +71,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         Description(backToFirst).ShouldBe(Description(first));
 
         var everyPage = await ReadEveryPageAsync(command, Guild.Admin);
-        foreach (var channel in channels)
-            everyPage.ShouldContain($"<#{channel}> - Never Log");
+        foreach (var userId in muted)
+            everyPage.ShouldContain($"`{userId}` (left the server)");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -82,9 +81,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Buttons_WorkForTheInvokerOnly()
     {
-        await OverrideChannelsAsync(150);
-        var (command, first) = await RunPagedAsync(Guild.Admin, "log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
+        await SeedMutesAsync(200);
+        var (command, first) = await RunPagedAsync(Guild.Admin, "mutes", SlashOption.Subcommand("view"));
 
         List<FakeInteraction> clicks = [];
         foreach (var stranger in new[] { Guild.User1, Guild.Moderator, Guild.Owner })
@@ -99,8 +97,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
                 request => clicks.Any(click => click.IsOriginalResponseEdit(request)), _openPaginatorWindow))
             .ShouldBeFalse("a stranger's click should not turn the page");
 
-        Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 1 of 2");
-        Footer(await ClickAsync(command, Guild.Admin, "right")).ShouldBe("Page 2 of 2");
+        Footer(this._bot.ResponseMessageOf(command)!).ShouldStartWith("Page 1 of ");
+        Footer(await ClickAsync(command, Guild.Admin, "right")).ShouldStartWith("Page 2 of ");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -108,18 +106,20 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Stop_KeepsThePage_AndDisablesTheButtons()
     {
-        await OverrideChannelsAsync(150);
-        var (command, _) = await RunPagedAsync(Guild.Admin, "log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
+        await SeedMutesAsync(200);
+        var (command, _) = await RunPagedAsync(Guild.Admin, "mutes", SlashOption.Subcommand("view"));
         await ClickAsync(command, Guild.Admin, "right");
 
-        var stopped = await ClickAsync(command, Guild.Admin, "stop");
+        this._bot.ClickButton(Guild.Admin, this._bot.ResponseMessageOf(command).ShouldNotBeNull(), "stop");
+        var stopped = await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(this._bot.ResponseMessageOf(command).ShouldNotBeNull()),
+            message => Buttons(message).All(button => button["disabled"]?.GetValue<bool>() == true));
 
-        Footer(stopped).ShouldBe("Page 2 of 2");
+        Footer(stopped).ShouldStartWith("Page 2 of ");
         Buttons(stopped).ShouldAllBe(button => button["disabled"]!.GetValue<bool>());
         var late = this._bot.ClickButton(Guild.Admin, stopped, "left");
         (await this._bot.SentAfterSettlingAsync(late.IsOriginalResponseEdit)).ShouldBeFalse();
-        Footer(this._bot.ResponseMessageOf(command)!).ShouldBe("Page 2 of 2");
+        Footer(this._bot.ResponseMessageOf(command)!).ShouldStartWith("Page 2 of ");
     }
 
     /// <summary>A list that fits one embed is a plain reply, with no footer and no buttons.</summary>
@@ -129,15 +129,15 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         await OverrideChannelsAsync(3);
 
         var (_, reply) = await RunPagedAsync(Guild.Admin, "log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
+            SlashOption.Group("message", SlashOption.Subcommand("view_channels")));
 
         GrimoireTestBot.ComponentIds(reply).ShouldBeEmpty();
         reply["embeds"]![0]!["footer"].ShouldBeNull();
     }
 
-    /// <summary>Overrides on 150 channels are paged, and every channel is on some page.</summary>
+    /// <summary>Rules on 150 channels are paged, and every channel is on some page.</summary>
     [Fact]
-    public async Task SpamFilterView_With150Overrides_IsPaged()
+    public async Task SpamFilterView_With150Rules_IsPaged()
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var channels = AnswerForExtraChannels(150);
@@ -145,19 +145,13 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             (await Settings.SetSpamFilterOverrideAsync(new ChannelId(channel), GuildId,
                 new ModeratorId(Guild.Admin.Id), SpamFilterOverrideOption.NeverFilter, Token)).ShouldBeSaved();
 
-        var interaction = this._bot.RunSlashCommand("spam_filter", Guild.Admin, SlashOption.Subcommand("view"));
-        var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
-        await this._bot.SettleAsync();
+        var pages = await FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
 
-        var pages = this._bot.Rest.Requests.Where(request =>
-            request.Path.Contains(interaction.Token, StringComparison.Ordinal)
-            && request.Json?["embeds"] is not null).ToList();
-        followUp.Json!["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Spam Filter Override Settings");
+        pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Spam filter channel rules");
         pages.Count.ShouldBeGreaterThan(1);
-        var everyPage = string.Join("\n",
-            pages.Select(page => page.Json!["embeds"]![0]!["description"]!.GetValue<string>()));
+        var everyPage = string.Join("\n", pages.Select(page => page["description"]!.GetValue<string>()));
         foreach (var channel in channels)
-            everyPage.ShouldContain($"<#{channel}> - Never Filter");
+            everyPage.ShouldContain($"<#{channel}> · ✖ Never filter *(a thread, or a deleted channel)*");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -165,16 +159,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task MutesView_EphemeralList_PagesForTheInvoker()
     {
-        var muted = Enumerable.Range(0, 200).Select(i => 1_100_000_000_000_010_000 + (ulong)i).ToArray();
-        await using (var settingsContext = database.CreateSettingsDbContext())
-        {
-            var now = DateTimeOffset.UtcNow;
-            foreach (var userId in muted)
-                settingsContext.Mutes.Add(SettingsRows.Mute(new UserId(userId), GuildId,
-                    new ModeratorId(Guild.Moderator.Id),
-                    new SinId((long)(userId % 1_000_000)), now.AddMinutes(-10), now.AddMinutes(10)));
-            await settingsContext.SaveChangesAsync(Token);
-        }
+        var muted = await SeedMutesAsync(200);
 
         var (command, first) = await RunPagedAsync(Guild.Admin, "mutes", SlashOption.Subcommand("view"));
 
@@ -187,20 +172,51 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
             everyPage.ShouldContain($"`{userId}` (left the server)");
     }
 
-    /// <summary>A long override list is paged with buttons, every channel listed.</summary>
+    /// <summary>A long list of channel rules is sent as several embeds, every channel listed.</summary>
     [Fact]
-    public async Task LogMessageViewOverrides_LongList_IsPaged()
+    public async Task LogMessageViewChannels_LongList_IsPaged()
     {
         var channels = await OverrideChannelsAsync(150);
 
-        var (command, first) = await RunPagedAsync(Guild.Admin, "log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_overrides")));
+        var pages = await FollowUpPagesAsync("log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_channels")));
 
-        first["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Channel Override Settings");
-        Footer(first).ShouldBe("Page 1 of 2");
-        var everyPage = await ReadEveryPageAsync(command, Guild.Admin);
+        pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Message log channel rules");
+        pages.Count.ShouldBeGreaterThan(1);
+        var everyPage = string.Join("\n", pages.Select(page => page["description"]!.GetValue<string>()));
         foreach (var channel in channels)
-            everyPage.ShouldContain($"<#{channel}> - Never Log");
+            everyPage.ShouldContain($"<#{channel}> · ✖ Never log *(a thread, or a deleted channel)*");
+    }
+
+    /// <summary>
+    ///     Runs a ported view and returns the first embed of each message it sent: the reply, then its follow-ups.
+    /// </summary>
+    private async Task<IReadOnlyList<JsonNode>> FollowUpPagesAsync(string command, params SlashOption[] options)
+    {
+        var interaction = this._bot.RunSlashCommand(command, Guild.Admin, options);
+        await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
+        await this._bot.SettleAsync();
+        return
+        [
+            .. this._bot.Rest.Requests
+                .Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal)
+                                  && request.Json?["embeds"]?[0] is not null)
+                .Select(request => request.Json!["embeds"]![0]!)
+        ];
+    }
+
+    /// <summary>Gives <paramref name="count" /> members who left the server a mute in force, and returns their ids.</summary>
+    private async Task<IReadOnlyList<ulong>> SeedMutesAsync(int count)
+    {
+        var muted = Enumerable.Range(0, count).Select(i => 1_100_000_000_000_010_000 + (ulong)i).ToArray();
+        await using var settingsContext = database.CreateSettingsDbContext();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var userId in muted)
+            settingsContext.Mutes.Add(SettingsRows.Mute(new UserId(userId), GuildId,
+                new ModeratorId(Guild.Moderator.Id),
+                new SinId((long)(userId % 1_000_000)), now.AddMinutes(-10), now.AddMinutes(10)));
+        await settingsContext.SaveChangesAsync(Token);
+        return muted;
     }
 
     private async Task<(FakeInteraction Command, JsonObject Message)> RunPagedAsync(FakeUser invoker, string command,
@@ -208,7 +224,26 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var interaction = this._bot.RunSlashCommand(command, invoker, options);
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
-        return (interaction, this._bot.ResponseMessageOf(interaction).ShouldNotBeNull());
+        var message = this._bot.ResponseMessageOf(interaction).ShouldNotBeNull();
+        if (GrimoireTestBot.ComponentIds(message).Contains("right"))
+            await UntilThePaginatorListensAsync(message, invoker);
+        return (interaction, message);
+    }
+
+    /// <summary>
+    ///     Waits until the paginator on <paramref name="message" /> acknowledges a stranger's click, which turns no page.
+    /// </summary>
+    private async Task UntilThePaginatorListensAsync(JsonObject message, FakeUser invoker)
+    {
+        var stranger = invoker == Guild.User1 ? Guild.Higher : Guild.User1;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var probe = this._bot.ClickButton(stranger, message, "right");
+            if (await this._bot.Rest.ReceivesRequestWithinAsync(probe.IsCallback, TimeSpan.FromMilliseconds(200)))
+                return;
+        }
+
+        throw new TimeoutException("The paginator never answered a click.");
     }
 
     /// <summary>Clicks a button on the command's reply, waits for the page to change, and returns the message.</summary>
@@ -240,7 +275,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private async Task<string> ReadEveryPageAsync(FakeInteraction command, FakeUser invoker)
         => string.Join("\n", (await ReadPagesAsync(command, invoker)).Select(Description));
 
-    /// <summary>Turns the message log on and gives <paramref name="count" /> extra channels a Never Log override.</summary>
+    /// <summary>Turns the message log on and gives <paramref name="count" /> extra channels a Never log rule.</summary>
     private async Task<IReadOnlyList<ulong>> OverrideChannelsAsync(int count)
     {
         await this._bot.ConfigureMessageLogAsync();

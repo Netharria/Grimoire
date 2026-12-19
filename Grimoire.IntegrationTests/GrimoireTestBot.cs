@@ -932,6 +932,44 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public Task<JsonObject> OpenEditorAsync(FakeUser user, string commandName, params SlashOption[] options)
         => AnswerOfAsync(RunSlashCommand(commandName, user, options));
 
+    /// <summary>Runs a slash command that opens an editor in <paramref name="channel" />, and returns the editor.</summary>
+    public Task<JsonObject> OpenEditorAsync(FakeChannel channel, FakeUser user, string commandName,
+        params SlashOption[] options)
+        => AnswerOfAsync(RunSlashCommand(channel, commandName, user, options));
+
+    /// <summary>
+    ///     <paramref name="admin" /> adds <paramref name="users" /> and <paramref name="roles" /> to the XP ignore list
+    ///     through <c>/Ignore Edit</c>'s members tab, run in <paramref name="channel" /> (General by default).
+    /// </summary>
+    public async Task<JsonObject> IgnoreForXpAsync(FakeUser admin, FakeUser[] users, ulong[]? roles = null,
+        FakeChannel? channel = null)
+    {
+        var editor = await OpenEditorAsync(channel ?? Guild.General, admin, "ignore", SlashOption.Subcommand("edit"));
+        editor = await AnswerOfAsync(ClickButton(admin, editor, ComponentIdOf(editor, "xpm", "page")));
+        return await AnswerOfAsync(ChooseMentionables(admin, editor, ComponentIdOf(editor, "xpm", "add"), users,
+            roles ?? []));
+    }
+
+    /// <summary><paramref name="admin" /> sets an XP channel rule (never, always or clear) through <c>/Ignore Edit</c>.</summary>
+    public async Task<JsonObject> XpChannelRuleAsync(FakeUser admin, string action, params FakeChannel[] channels)
+    {
+        var editor = await OpenEditorAsync(admin, "ignore", SlashOption.Subcommand("edit"));
+        return await AnswerOfAsync(ChooseChannels(admin, editor, ComponentIdOf(editor, "xpch", action), channels));
+    }
+
+    /// <summary>
+    ///     <paramref name="admin" /> adds or removes (<paramref name="action" />) members and roles on the diagnostics
+    ///     ignore list through <c>/Diagnostics Ignore Edit</c>.
+    /// </summary>
+    public async Task<JsonObject> DiagnosticsIgnoreAsync(FakeUser admin, string action, FakeUser[] users,
+        params ulong[] roles)
+    {
+        var editor = await OpenEditorAsync(admin, "diagnostics",
+            SlashOption.Group("ignore", SlashOption.Subcommand("edit")));
+        return await AnswerOfAsync(ChooseMentionables(admin, editor, ComponentIdOf(editor, "diag", action), users,
+            roles));
+    }
+
     /// <summary>The message that <paramref name="interaction" />'s answer left: a new one, or the one it redrew.</summary>
     public async Task<JsonObject> AnswerOfAsync(FakeInteraction interaction)
     {

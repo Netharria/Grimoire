@@ -96,13 +96,20 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task IgnoreAdd_WhenItCannotBeSaved_GivesTheGenericReplyPrivately_AndLogsNothing()
     {
-        FakeReply reply;
+        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "ignore", SlashOption.Subcommand("edit"));
+        editor = await this._bot.AnswerOfAsync(this._bot.ClickButton(Guild.Admin, editor,
+            GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")));
+        System.Text.Json.Nodes.JsonNode answer;
         await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
-            reply = await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
-                SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1)));
+        {
+            var pick = this._bot.ChooseMentionables(Guild.Admin, editor,
+                GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"), [Guild.User1]);
+            answer = (await this._bot.Rest.WaitForRequestAsync(pick.IsCallback)).Json!;
+        }
 
-        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Ignore Add`.");
-        reply.IsEphemeral.ShouldBeTrue();
+        answer["data"]!["embeds"]![0]!["description"]!.GetValue<string>()
+            .ShouldStartWith("Something went wrong. It's been reported.");
+        ((int)answer["data"]!["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 

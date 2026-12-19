@@ -52,8 +52,7 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task AMemberIgnoredInA_StillEarnsInB()
     {
-        await this._bot.RunSlashCommandAndWaitAsync(A.General, "ignore", A.Admin,
-            SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", A.User1)));
+        await this._bot.IgnoreForXpAsync(A.Admin, [A.User1], channel: A.General);
 
         this._bot.SendMessage(A.User1, B.General, "hello from B");
 

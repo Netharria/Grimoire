@@ -152,4 +152,12 @@ public sealed class InteractionBoundaryTests
         entries.IndexOf("answer").ShouldBeLessThan(entries.IndexOf("guild log"));
         entries.IndexOf("answer").ShouldBeGreaterThanOrEqualTo(0);
     }
+
+    [Theory]
+    [InlineData(DiscordPermission.ManageGuild, "Manage Server")]
+    [InlineData(DiscordPermission.ManageChannels, "Manage Channels")]
+    [InlineData(DiscordPermission.Administrator, "Administrator")]
+    public void ARefusal_NamesThePermissionAsDiscordDoes(DiscordPermission permission, string name)
+        => InteractionBoundary<GrimoireRuntime>.MissingPermission(permission).Message
+            .ShouldBe($"You need the {name} permission to do this.");
 }

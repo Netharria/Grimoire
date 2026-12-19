@@ -93,8 +93,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin,
             SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),
                 SlashOption.Integer("level", 1)));
-        await this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin,
-            SlashOption.Subcommand("add", SlashOption.MentionableUser("items_0", Guild.User1)));
+        await this._bot.IgnoreForXpAsync(Guild.Admin, [Guild.User1]);
         this._bot.SendMessage(Guild.User1, Guild.General, "ignored now");
         this._bot.SendMessage(Guild.Admin, Guild.General, "rewarded now");
 

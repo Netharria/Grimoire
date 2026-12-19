@@ -53,15 +53,14 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
             == $"{Guild.Admin.Mention} set ✖ Never filter on {Guild.Category.Mention}.");
         editor = await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor, GrimoireTestBot.ComponentIdOf(editor, "spam", "always"), Guild.General));
 
-        (await RulesAsync()).ShouldBe(new Dictionary<ChannelId, SpamFilterOverrideOption>
-        {
-            [new ChannelId(Guild.Category.Id)] = SpamFilterOverrideOption.NeverFilter,
-            [new ChannelId(Guild.General.Id)] = SpamFilterOverrideOption.AlwaysFilter
-        });
+        var rules = await RulesAsync();
+        rules.Count.ShouldBe(2);
+        rules[new ChannelId(Guild.Category.Id)].ShouldBe(SpamFilterOverrideOption.NeverFilter);
+        rules[new ChannelId(Guild.General.Id)].ShouldBe(SpamFilterOverrideOption.AlwaysFilter);
         var text = GrimoireTestBot.TextOf(editor);
         text.ShouldContain($"📁 {Guild.Category.Mention} · ✖ Never filter");
         text.ShouldContain($"└ {Guild.General.Mention} · ✔ Always filter");
-        text.ShouldContain($"└ and 1 more channels follow {Guild.Category.Mention}");
+        text.ShouldContain($"└ and 1 more channel follows {Guild.Category.Mention}");
         text.ShouldContain($"✔ Always filter set on {Guild.General.Mention}.");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }

@@ -117,8 +117,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         await StartMutedGuildAsync(secondGuild: true);
         var second = this._bot.SecondGuild!;
         await this._bot.ConfigureModerationAsync(second);
-        await this._bot.RunSlashCommandAndWaitAsync("diagnostics", Guild.Admin, SlashOption.Group("ignore",
-            SlashOption.Subcommand("add", SlashOption.MentionableRole("items_0", Guild.ModeratorRoleId))));
+        await this._bot.DiagnosticsIgnoreAsync(Guild.Admin, "add", [], Guild.ModeratorRoleId);
 
         var (_, first) = await CheckAsync(Guild.Admin);
         var (_, other) = await CheckAsync(Guild.Admin, second.General);
