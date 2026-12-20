@@ -42,9 +42,14 @@ public sealed class LogChannelSettingTests
 
     private Task<Fin<Reply>> Run(ChannelOption option, ChannelSnapshot? picked = null,
         LogChannelKind? log = null) =>
+        Run(new ChannelPick(option, None), picked, log);
+
+    private Task<Fin<Reply>> Run(ChannelPick pick, ChannelSnapshot? picked = null, LogChannelKind? log = null) =>
         this._env.Run(LogChannelSetting<GrimoireRuntime>.Set<LevelingConfig>(LogChannelRequest.Validate(
-            Slash("LevelSettings LogSet"), new LogChannelInput(Call(), option, Optional(picked)),
+            Slash("LevelSettings LogSet"), new LogChannelInput(Call(), pick, Optional(picked)),
             log ?? LevelLogs.LevelUp).ShouldSucceed()));
+
+    private static ChannelPick Named(ChannelId id) => new(ChannelOption.SelectChannel, Some(id));
 
     private ChannelId? Stored =>
         this._env.Settings.Versions<LevelingConfig>(Guild).Last.Map(version => version.Document.LogChannel)
@@ -55,13 +60,13 @@ public sealed class LogChannelSettingTests
 
     [Fact]
     public void SelectChannel_WithoutAChannel_IsRefused()
-        => LogChannelChoice.Of(ChannelOption.SelectChannel, None, _here).ShouldFail().Message
-            .ShouldBe(LogChannelChoice.NoChannel);
+        => ChannelChoice.Of(ChannelOption.SelectChannel, None, _here).ShouldFail().Message
+            .ShouldBe(ChannelChoice.NoChannel);
 
     [Fact]
     public void CurrentChannel_IsTheChannelItRanIn()
-        => LogChannelChoice.Of(ChannelOption.CurrentChannel, None, _here).ShouldSucceed()
-            .ShouldBe(new LogChannelChoice.ById(_here));
+        => ChannelChoice.Of(ChannelOption.CurrentChannel, None, _here).ShouldSucceed()
+            .ShouldBe(new ChannelChoice.ById(_here));
 
     [Theory]
     [InlineData(DiscordChannelType.Category)]
@@ -174,5 +179,35 @@ public sealed class LogChannelSettingTests
 
         reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> disabled the level-up log."));
+    }
+
+    [Fact]
+    public async Task AChannelNamedInText_IsLookedUp_AndStored()
+    {
+        await Run(Named(_levels)).ShouldSucceed();
+
+        Stored.ShouldBe(_levels);
+    }
+
+    [Fact]
+    public async Task AChannelNamedInText_ThatIsNotInTheServer_IsNotFound()
+    {
+        var elsewhere = new ChannelId(71);
+        this._env.Discord.Has(new ChannelSnapshot(elsewhere, new GuildId(11), "elsewhere", DiscordChannelType.Text,
+            None));
+
+        (await Run(Named(elsewhere))).ShouldFail().Message.ShouldBe(ChannelChoice.NotFound);
+        (await Run(Named(new ChannelId(72)))).ShouldFail().Message.ShouldBe(ChannelChoice.NotFound);
+        this._env.Settings.Versions<LevelingConfig>(Guild).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AChannelNamedInText_ThatHoldsNoMessages_IsRefused()
+    {
+        var category = new ChannelId(73);
+        this._env.Discord.Has(Channel(category, DiscordChannelType.Category));
+
+        (await Run(Named(category))).ShouldFail().Message
+            .ShouldBe($"<#{category}> can't hold messages. Pick a text channel.");
     }
 }

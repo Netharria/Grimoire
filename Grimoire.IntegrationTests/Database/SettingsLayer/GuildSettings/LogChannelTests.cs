@@ -21,7 +21,7 @@ public sealed class LogChannelTests(SettingsTestsFactory factory) : IAsyncLifeti
     [Fact]
     public async Task ModuleEnabled_ChannelSet_GetEffectiveReturnsChannel()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
         await this._sut.SetLogChannelSetting(GuildLogType.Leveling, _guildId, _modId, _channelId,
             TestContext.Current.CancellationToken);
 
@@ -35,7 +35,7 @@ public sealed class LogChannelTests(SettingsTestsFactory factory) : IAsyncLifeti
     [Fact]
     public async Task ModuleEnabled_NoChannel_GetEffectiveReturnsNull()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
 
         var result =
             await this._sut.GetLogChannelSetting(GuildLogType.Leveling, _guildId,

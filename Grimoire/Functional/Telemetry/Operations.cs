@@ -418,6 +418,7 @@ public static class TelemetryNames
     public const string DiagnosticsFixKind = "grimoire.diagnostics.fix.kind";
     public const string DiagnosticsFixOutcome = "grimoire.diagnostics.fix.outcome";
     public const string MutesCreateSaved = "grimoire.mutes.create.saved";
+    public const string MutesViewListed = "grimoire.mutes.view.listed";
     public const string ProgressStep = "grimoire.progress.step";
     public const string ProgressShown = "grimoire.progress.shown";
     public const string SettingsCleanupRemoved = "grimoire.settings.cleanup.removed";

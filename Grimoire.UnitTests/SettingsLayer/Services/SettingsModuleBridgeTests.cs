@@ -73,8 +73,8 @@ public sealed class SettingsModuleBridgeTests
     [Fact]
     public async Task AWrite_IsByTheModerator_AndUnchangedCarriesNoWording()
     {
-        (await this._module.SetModuleState(Module.Leveling, _guild, _moderator, true, Token)).ShouldBeSaved();
-        (await this._module.SetModuleState(Module.Leveling, _guild, _moderator, true, Token)).ShouldBeUnchanged();
+        (await this._module.SetModuleState(ToggleableModule.Leveling, _guild, _moderator, true, Token)).ShouldBeSaved();
+        (await this._module.SetModuleState(ToggleableModule.Leveling, _guild, _moderator, true, Token)).ShouldBeUnchanged();
 
         this._settings.Versions<ModuleStates>(_guild).ShouldHaveSingleItem().Provenance
             .ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(_moderator);

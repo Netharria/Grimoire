@@ -97,7 +97,7 @@ Automated in `CommandEditorTests.cs` (harness) and the unit tests `CommandDraftT
 
 ## B. `/Commands Forget name`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Commands)`, Manage Guild, checked by the bot. `name` uses the name
+Gates: `RequireGuild`, `[ModuleGate(Commands)]`, Manage Guild, checked by the bot. `name` uses the name
 converter,
 so a name that fails validation is a parse error, not a reply from the command. It deletes every version, their roles
 (by cascade) and all usage rows. It replies and logs only when something was removed.
@@ -147,7 +147,7 @@ autocomplete and parsing) went with Revert.
 
 ## E. `/Commands Stats name`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Commands)`. No permission gate: any member can run it. The embed's author
+Gates: `RequireGuild`, `[ModuleGate(Commands)]`. No permission gate: any member can run it. The embed's author
 is "Stats for !{name}" with inline fields Total Uses, Last 30 Days, Last Year, Last Used (`<t:...:R>` or "Never") and
 Popularity (its place on the command leaderboard, "#2 of 12 commands", or "Not ranked until used"), and a Top Users
 field with the top 3: "**1.** @user — N uses", or "No usage data yet." The rank counts only the commands the member
@@ -166,7 +166,7 @@ Automated in `CustomCommandSettingsTests.cs` and
 
 ## F. `/Commands Leaderboard [name]`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Commands)`. No permission gate. Without a name it ranks commands ("Command
+Gates: `RequireGuild`, `[ModuleGate(Commands)]`. No permission gate. Without a name it ranks commands ("Command
 Leaderboard", rows "**1.** `!a` — 3 uses", footer "{commands} commands, {uses} uses"). With a name it ranks
 users ("Leaderboard for !{name}", footer "{uses} total uses · #{rank} of {count} commands", the command's place on the
 command leaderboard). Both show 15 rows; the footers count everything.
@@ -187,7 +187,7 @@ Automated in `CustomCommandSettingsTests.cs` and
 
 ## G. `/Command command_name [mention] [message]`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Commands)`. Anyone can run it. `command_name` uses the name converter and
+Gates: `RequireGuild`, `[ModuleGate(Commands)]`. Anyone can run it. `command_name` uses the name converter and
 the
 autocomplete below. `mention` takes a user or role. The bot defers publicly, then edits the response with the content.
 For an unknown name, a member outside the role list, or content that renders empty, it deletes the response and says

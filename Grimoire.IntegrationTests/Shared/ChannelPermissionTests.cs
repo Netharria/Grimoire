@@ -165,17 +165,17 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     }
 
     /// <summary>
-    ///     With both a missing permission and the module off, an unported command's reply lists both, one per line.
+    ///     With both a missing permission and the module off, the reply is the permission alone.
     /// </summary>
     [Fact]
-    public async Task MissingPermissionAndModuleOff_AreBothShown()
+    public async Task MissingPermissionAndModuleOff_ShowsThePermission()
     {
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("mutes", Guild.User1,
             SlashOption.Subcommand("view"));
 
-        reply.Description!.Split('\n').ShouldBe([PermissionError, ModuleDisabledError]);
+        reply.Description.ShouldBe(PermissionError);
         reply.IsEphemeral.ShouldBeTrue();
     }
 

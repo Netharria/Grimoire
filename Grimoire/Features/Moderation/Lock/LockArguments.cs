@@ -8,6 +8,7 @@
 using System.Globalization;
 using DSharpPlus.Commands.Converters;
 using DSharpPlus.Commands.Processors.TextCommands;
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;

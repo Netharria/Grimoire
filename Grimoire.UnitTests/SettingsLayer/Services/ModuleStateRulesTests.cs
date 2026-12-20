@@ -13,7 +13,6 @@ namespace Grimoire.UnitTests.SettingsLayer.Services;
 public sealed class ModuleStateRulesTests : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);
-    private static readonly ModeratorId _modId = new(999UL);
     private readonly SettingsModule _sut = BridgeModules.Create();
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
@@ -21,23 +20,6 @@ public sealed class ModuleStateRulesTests : IAsyncLifetime
 
     [Fact]
     public async Task GeneralModule_AlwaysEnabled()
-    {
-        (await this._sut.IsModuleEnabled(Module.General, _guildId, TestContext.Current.CancellationToken))
+        => (await this._sut.IsModuleEnabled(Module.General, _guildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeTrue();
-
-        var result = await this._sut.SetModuleState(Module.General, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldFail().ShouldBeOfType<Invalid>();
-    }
-
-    [Fact]
-    public async Task GeneralModule_SetState_HasCorrectErrorCode()
-    {
-        var result = await this._sut.SetModuleState(Module.General, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
-
-        var invalid = result.ShouldFail().ShouldBeOfType<Invalid>();
-        invalid.Message.ShouldBe("Cannot disable the general module.");
-    }
 }

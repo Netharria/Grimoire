@@ -10,7 +10,9 @@ using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using UserLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.User.UserLogSetting;
+using UserLogSetting = Grimoire.Features.Logging.Settings.UserLogSetting;
+
+using Grimoire.Features.Logging.Settings;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -58,7 +60,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe(
-            "**Join Log:** None\n**Leave Log:** None\n**Username Log:** None\n**Nickname Log:** None\n**Avatar Log:** None\n");
+            "**Module Enabled:** True\n**Join log:** Off\n**Leave log:** Off\n**Username log:** Off\n**Nickname log:** Off\n"
+            + "**Avatar log:** Off");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -71,26 +74,23 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Set_StoresTheChannel_AndOffClearsIt(UserLogSetting setting, GuildLogType logType)
     {
         (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated {setting} to {Guild.General.Mention}");
+            .ShouldBe($"Updated {UserLogs.Of(setting).Name} to {Guild.General.Mention}");
         (await LogChannelAsync(logType)).ShouldBe(Guild.General.Id);
 
-        (await SetAsync(setting, ChannelOption.Off)).Description.ShouldBe($"Disabled {setting}.");
+        (await SetAsync(setting, ChannelOption.Off)).Description.ShouldBe($"Disabled {UserLogs.Of(setting).Name}.");
         (await LogChannelAsync(logType)).ShouldBeNull();
     }
 
-    [Theory]
-    [InlineData("permission")]
-    [InlineData("module")]
-    public async Task LogUser_NeedsManageGuildAndTheModule(string missing)
+    [Fact]
+    public async Task LogUserView_NeedsManageGuild_ButNotTheModule()
     {
-        if (missing == "module")
-            await this._bot.SetModuleAsync(Module.UserLog, false);
+        await this._bot.SetModuleAsync(Module.UserLog, false);
 
-        (await this._bot.RunSlashCommandAndWaitAsync("log", missing == "module" ? Guild.Admin : Guild.Moderator,
+        (await this._bot.RunSlashCommandAndWaitAsync("log", Guild.Moderator,
                 SlashOption.Group("user", SlashOption.Subcommand("view"))))
-            .Description.ShouldBe(missing == "module"
-                ? "This module is disabled in this server."
-                : "You do not have the required permissions to use this command.");
+            .Description.ShouldBe("You do not have the required permissions to use this command.");
+        (await UserAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
+            .ShouldStartWith("**Module Enabled:** False\n");
     }
 
     [Fact]

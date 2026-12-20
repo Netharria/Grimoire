@@ -459,7 +459,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - The gate is spec 3.1, section 2.4. `CommandRunner` enforces it rather than DSharpPlus so that a failed settings
   lookup takes the boundary's outage path.
-- Unported commands use `[RequireModuleEnabled]` instead; a port swaps one for the other.
+- It is the only module gate: spec 3.18 removed `[RequireModuleEnabled]` and its check with the last commands that used
+  them.
 
 #### `Replies` (`Grimoire/Functional/Boundary/Replies.cs`)
 
@@ -1310,12 +1311,19 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ### Moderation: mute role admin and diagnostics
 
-#### `MuteAdminCommands` (`Grimoire/Features/Moderation/Mute/Commands/MuteAdminCommands.cs`)
+#### `MuteAdminCommands` (`Grimoire/Features/Moderation/Mute/MuteAdminCommands.cs`)
 
-- Only the class shell is left: Set and View are unported (3.18), so each carries `[RequireModuleEnabled]`, and
-  Create is ported (`CreateMuteRole.cs`) with `[ModuleGate]`, as a command never has both (spec 3.8b, OQ-3).
+- Spec 3.18 ported Set and View and flattened `Mute/Commands/` into `Mute/`; the class carries `[ModuleGate]` for all
+  three subcommands. `[RequirePermissions(ManageRoles)]` stays on the class: Create makes a role and Set names one the
+  bot must be able to give.
+- `MuteRoleCheck` (`SetMuteRole.cs`) is KI-13's checks in the request: @everyone, a managed role, and a role at or
+  above the bot (`BotRank.CanGive`). A saved role points at `/Diagnostics Fix` rather than running it, since Set no
+  longer sets channel overwrites (spec 3.18, UX).
+- `ViewMutes` reads `MuteSql.InForceIn` with the member names joined, then `FindMember` per mute for "here or left";
+  the list pages through `TextPages` and follow-ups, replacing the Interactivity buttons (spec 3.18, UX). Pending mutes
+  are queued or waiting for a rejoin (spec 3.4, UX 7).
 
-#### `CreateMuteRole` (`Grimoire/Features/Moderation/Mute/Commands/CreateMuteRole.cs`)
+#### `CreateMuteRole` (`Grimoire/Features/Moderation/Mute/CreateMuteRole.cs`)
 
 - The role is created with no permissions and Fix runs at once with `layout.WithRole(role)`: Discord's answer is the
   role, so nothing waits for the gateway (spec 3.8b, OQ-4). The old two-second wait is gone.
@@ -1448,10 +1456,14 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   guarantee each state's fields, so a missing one is an invariant violation, not an input error. A stored reason was
   checked when written, so a failure reading it can't happen; it reads as no reason.
 - `OutboxBacklog` (`Grimoire/Features/Moderation/OutboxBacklog.cs`) is spec 3.4, section 7 (and spec 3.5 for locks).
-- `MuteAdminCommands.Describe` (`Grimoire/Features/Moderation/Mute/Commands/MuteAdminCommands.View.cs`): showing
-  Pending mutes as waiting or queued is spec 3.4, UX 7.
-- `/ModSettings View` (`Grimoire/Features/Moderation/SinAdmin/Commands/ModSettings.View.cs`) has no module check
-  because it reports whether the module is enabled, so it has to run while the module is off.
+- `/ModSettings View` (`Grimoire/Features/Moderation/ModSettings/ViewModSettings.cs`) has no module gate because it
+  reports whether the module is enabled, so it has to run while the module is off. The folder is `ModSettings`, not
+  `Settings`: a `Moderation.Settings` namespace hides `Grimoire.Settings` from every file under `Moderation`.
+- `AutoPardonChange` (`SetAutoPardon.cs`): 0 resets to the default (spec 3.18, OQ-4); the day count is checked as a
+  `long` before it becomes a `TimeSpan`, so a huge amount is "too long", never an overflow. `AutoPardonWindow.Create`
+  caps the window at 100 years.
+- `MuteRoleLookup` (`Grimoire/Features/Moderation/MuteRoleLookup.cs`) is shared by `/ModSettings View` and
+  `/Mutes View`: the layout is read only when a role is set.
 - `ModerationTelemetry`, `MuteTelemetry`, `LockTelemetry` and `SpamTelemetry` are section 7 of specs 3.2, 3.4, 3.5 and
   3.7. `ModerationTelemetry.Acted` without a DM (dm tag `none`) is spec 3.3. `ModerationTelemetry`'s DM switch keeps a
   `_ =>` arm because C# 15 can't prove it complete without `closed` (spec 4.1 Part B); `BanEmbeds` does the same.
@@ -1945,12 +1957,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - The check needs no special case for the owner or Administrator: DSharpPlus's `Permissions` already counts them as
   having every permission.
 
-#### `RequireModuleEnabledAttribute` (`Grimoire/Features/Shared/Attributes/RequireModuleEnabledAttribute.cs`)
-
-- It is the module gate for commands that haven't been ported yet. Ported commands use `[ModuleGate]`, which the runner
-  enforces (spec 3.1, section 2.4). Phase 5 deletes it.
-- `Unreadable` is KI-105: a failed lookup isn't "disabled".
-
 #### `InviteEvents` (`Grimoire/Features/Shared/Events/InviteEvents.cs`)
 
 - A used-up invite stays tracked when Discord deletes it, so the join it caused can still be matched to it.
@@ -2189,11 +2195,21 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### Settings commands (`Grimoire/Features/Shared/Commands/`)
 
-- `/General UserCommandChannel` needs no bot permissions in the channel: replies there are interaction responses, so
-  the bot needn't be able to send in it.
-- `ChannelSettingCommand`: turning the moderation log off isn't logged because the entry would go to the log just
-  turned off. A channel the bot can't post in is refused up front; a wrong choice would otherwise only show up as a
+- `/GeneralSettings UserCommands` (`Features/Shared/GeneralSettings/SetUserCommandChannel.cs`) needs no bot
+  permissions in the channel: replies there are interaction responses, so the bot needn't be able to send in it. It
+  still refuses a category, forum or media channel (spec 3.18).
+- Turning the moderation log off isn't logged: `GuildLogs.Post` reads the setting after the write, so the entry has
+  nowhere to go. A channel the bot can't post in is refused up front; a wrong choice would otherwise only show up as a
   setup problem once the first log fails.
+- `ChannelPick` (`ChannelPick.cs`) is spec 3.18, OQ-2: one parameter that slash fills from the three choices and text
+  fills from `off`, `here`, an option name, or a channel mention, link or id. The slash registration is unchanged
+  (an integer with the same names and values). A setting name in text is the enum member's name (`deletelog`), not a
+  shorter word: DSharpPlus registers its own `EnumConverter<T>` for every enum parameter, so a converter of ours
+  can't take over an enum's text form.
+- `ChannelLine` (`ChannelLine.cs`) is what every settings view shows for a channel: the mention, "deleted channel"
+  with the id when Discord no longer has it, or Off. A lookup failure fails the view rather than guessing.
+- `/Modules` (`Features/Shared/Modules/`) toggles a `ToggleableModule`, which has no General: the old runtime refusal
+  is now a type (spec 3.18).
 - `SettingsHistoryView` is spec 3.1, section 3.8. It holds the wording, so it lives in the feature, not the settings
   domain (DD-10). Its describers are one per document; field names follow the commands that set them (spec 3.1, UX 2).
 - When describing a version, the next row is the one before it; past the oldest stored version, the guild had the
@@ -2202,8 +2218,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `/settings` is spec 3.1. It is not gated on a module because a disabled module's history is still worth seeing.
 - `SettingsHistoryRequest.Validate` is Q2a; the call is spec 3.5b's `ModeratorCall`.
 - `LogChannelSetting<RT>` (`LogChannelSetting.cs`) is spec 3.16, OQ-3: the ported channel setter, used by
-  `/LevelSettings LogSet` and `RewardLogSet` and, from 3.18, by the other log settings in place of
-  `ChannelSettingCommand`. It checks the channel through `PermissionsIn`, never the cache. A thread needs Send
+  `/LevelSettings LogSet` and `RewardLogSet` and, from 3.18, by `/Log`, `/GeneralSettings ModLogChannel` and
+  `/ModSettings PublicBanLog`. `LogChannelKind.For` derives Attach Files from `LogChannelRules.SendsFiles`. It checks the channel through `PermissionsIn`, never the cache. A thread needs Send
   Messages in Threads, not Send Messages; a category, forum or media channel can't hold posts. A value that's already
   set is a yellow "already" with no log.
 - `TextPages` packs lines into 2048-character pages, never splitting a line; it moved here from `SinEmbeds` once
@@ -2891,7 +2907,6 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   LVL-150.
 - `RewardAddReplyTests`: spec 2.5, UX change 1.
 - `PluralKitMessageTests`: spec 1.5 section 3.2, LOG-4, Q37. `PluralKitOptionsTests`: spec 1.5 section 3.8, KI-101.
-- `RequireModuleEnabledCheckTests`: KI-105. `[RequireModuleEnabled]` is the gate of unported commands.
 - `SettingsHistoryCommandTests.AnUnknownChoice_OutsideAGuild_GetsBothMessages`: Q2a, spec 3.5b.
 - `SettingsHistoryViewTests`: spec 3.1 section 3.8.
 - `UserInfoTests` covers spec 3.6 section 2.6. `FailedRewards_LeaveOutOnlyTheLevelFields`: I-5.

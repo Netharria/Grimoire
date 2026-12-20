@@ -9,7 +9,9 @@ using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using UserLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.User.UserLogSetting;
+using UserLogSetting = Grimoire.Features.Logging.Settings.UserLogSetting;
+
+using Grimoire.Features.Logging.Settings;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -57,7 +59,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
             SlashOption.Group("user", SlashOption.Subcommand("set", SlashOption.Enum("setting", UserLogSetting.JoinLog),
                 SlashOption.Enum("option", ChannelOption.CurrentChannel))));
 
-        reply.Description.ShouldBe($"Updated JoinLog to {Guild.Announcements.Mention}");
+        reply.Description.ShouldBe($"Updated the join log to {Guild.Announcements.Mention}");
         (await LogChannelAsync(GuildLogType.UserJoined)).ShouldBe(Guild.Announcements.Id);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -81,7 +83,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         await RestartWithoutAttachFilesAsync();
 
         (await SetAsync(UserLogSetting.UsernameLog, ChannelOption.SelectChannel, Guild.Private)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
+            .ShouldBe($"{Guild.Bot.Mention} doesn't have permission to send messages in that channel.");
         (await LogChannelAsync(GuildLogType.UsernameUpdated)).ShouldBeNull();
     }
 
@@ -92,9 +94,9 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         await RestartWithoutAttachFilesAsync();
 
         (await SetAsync(UserLogSetting.AvatarLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} also needs **Attach Files** in that channel to post these logs.");
+            .ShouldBe($"{Guild.Bot.Mention} also needs **Attach Files** in that channel to post these logs.");
         (await SetAsync(UserLogSetting.NicknameLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated NicknameLog to {Guild.General.Mention}");
+            .ShouldBe($"Updated the nickname log to {Guild.General.Mention}");
 
         (await LogChannelAsync(GuildLogType.AvatarUpdated)).ShouldBeNull();
         (await LogChannelAsync(GuildLogType.NicknameUpdated)).ShouldBe(Guild.General.Id);
@@ -109,7 +111,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         (await LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
     }
 
-    /// <summary>View shows Deleted Channel for a log channel deleted while the module was off.</summary>
+    /// <summary>View shows a log channel deleted while the module was off as a deleted channel, with its id.</summary>
     [Fact]
     public async Task View_WithADeletedChannel_SaysSo()
     {
@@ -117,10 +119,11 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.DeleteChannelWhileOffAsync(Guild.Announcements, Module.UserLog);
 
         (await UserAsync(SlashOption.Subcommand("view"))).Description.ShouldBe(
-            "**Join Log:** Deleted Channel\n**Leave Log:** None\n**Username Log:** None\n**Nickname Log:** None\n**Avatar Log:** None\n");
+            $"**Module Enabled:** True\n**Join log:** deleted channel (`{Guild.Announcements.Id}`)\n**Leave log:** Off\n"
+            + "**Username log:** Off\n**Nickname log:** Off\n**Avatar log:** Off");
     }
 
-    /// <summary>Set is gated like View.</summary>
+    /// <summary>Set needs Manage Server and the module.</summary>
     [Theory]
     [InlineData("permission")]
     [InlineData("module")]
@@ -141,10 +144,10 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>
-    [Fact(Skip = "Fails: the reply says \"Updated JoinLog to ...\", the code name. KI-66")]
+    [Fact]
     public async Task Set_Reply_UsesTheSettingsDisplayName()
         => (await SetAsync(UserLogSetting.JoinLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated Joined Server Log to {Guild.General.Mention}");
+            .ShouldBe($"Updated the join log to {Guild.General.Mention}");
 
     private Task<FakeReply> UserAsync(SlashOption subcommand)
         => this._bot.RunSlashCommandAndWaitAsync("log", Guild.Admin, SlashOption.Group("user", subcommand));

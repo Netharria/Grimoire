@@ -36,13 +36,6 @@ public sealed class ModuleGateRulesTests
         => Scopes(method).Any(scope => scope.IsDefined(typeof(TAttribute)));
 
     [Fact]
-    public void NoCommand_HasBothGates()
-        => CommandMethods
-            .Where(method => Has<ModuleGateAttribute>(method) && Has<RequireModuleEnabledAttribute>(method))
-            .Select(method => $"{method.DeclaringType?.Name}.{method.Name}")
-            .ShouldBeEmpty();
-
-    [Fact]
     public void EveryGatedCommand_IsGuildOnly()
         => CommandMethods
             .Where(Has<ModuleGateAttribute>)

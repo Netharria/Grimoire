@@ -14,8 +14,7 @@ namespace Grimoire.Functional.Boundary;
 /// <summary>
 ///     The command belongs to a module, and runs only while that module is on. Enforced by
 ///     <see cref="CommandRunner" /> before validation, not by DSharpPlus: a failed lookup takes the boundary's outage
-///     path. On a class, it covers every command in it. A command never has both this and
-///     <c>[RequireModuleEnabled]</c>.
+///     path. On a class, it covers every command in it.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, Inherited = false)]
 public sealed class ModuleGateAttribute(Module module) : Attribute

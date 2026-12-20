@@ -19,14 +19,14 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
 
     public async ValueTask InitializeAsync()
-        => await this._sut.SetModuleState(Module.MessageLog, _guildId, _modId, true);
+        => await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, true);
 
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     [Fact]
     public async Task ModuleDisabled_ShouldLogMessage_ReturnsFalse()
     {
-        await this._sut.SetModuleState(Module.MessageLog, _guildId, _modId, false,
+        await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, false,
             TestContext.Current.CancellationToken);
 
         var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
@@ -121,7 +121,7 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     public async Task ShouldLogMessage_SameChannelDifferentGuild_DoesNotAffectResult()
     {
         var guildB = new GuildId(2UL);
-        await this._sut.SetModuleState(Module.MessageLog, guildB, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.MessageLog, guildB, _modId, true, TestContext.Current.CancellationToken);
         await this._sut.SetChannelLogOverride(_channelId, guildB, _modId, MessageLogOverrideOption.NeverLog,
             TestContext.Current.CancellationToken);
 

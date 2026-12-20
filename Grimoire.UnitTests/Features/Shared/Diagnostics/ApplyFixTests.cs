@@ -7,7 +7,6 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Moderation.Mute.Commands;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -19,6 +18,8 @@ using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
+
+using Grimoire.Features.Moderation.Mute;
 
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 

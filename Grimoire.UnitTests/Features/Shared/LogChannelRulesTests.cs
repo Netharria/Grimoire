@@ -10,6 +10,7 @@ using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Discord;
+using Grimoire.Structs;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
@@ -47,9 +48,8 @@ public sealed class LogChannelRulesTests
             LogChannelRules.Needs(type, DiscordChannelType.Text)
                 .Filter(permission => permission is not DiscordPermission.ViewChannel)
                 .ToArray()
-                .ShouldBe(LogChannelRules.SendsFiles(type)
-                    ? ChannelSettingCommand.LogWithFilesPermissions
-                    : ChannelSettingCommand.LogPermissions, type.ToString());
+                .ShouldBe([DiscordPermission.SendMessages, .. LogChannelKind.For(type, "a log", GrimoireColor.Purple).Needs],
+                    type.ToString());
     }
 
     [Theory]

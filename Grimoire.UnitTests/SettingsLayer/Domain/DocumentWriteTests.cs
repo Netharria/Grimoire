@@ -14,7 +14,7 @@ namespace Grimoire.UnitTests.SettingsLayer.Domain;
 public sealed class DocumentWriteTests
 {
     private static Fin<(ModuleStates, string)> TurnOn(ModuleStates modules) =>
-        modules.With(Module.Leveling, true).Map(updated => (updated, "turned on"));
+        Fin.Succ((modules.With(ToggleableModule.Leveling, true), "turned on"));
 
     [Fact]
     public void WithNothingStored_TheChangeAppliesToEmpty_AsVersionOne()
@@ -60,7 +60,6 @@ public sealed class DocumentWriteTests
 
     [Fact]
     public void ARefusedChange_FailsThePlan_WithItsError()
-        => DocumentWrite.Plan<ModuleStates, Unit>(None, modules => modules.With(Module.General, false)
-                .Map(updated => (updated, unit)))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Cannot disable the general module.");
+        => DocumentWrite.Plan<ModuleStates, Unit>(None, _ => Fin.Fail<(ModuleStates, Unit)>(new Invalid("refused")))
+            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("refused");
 }

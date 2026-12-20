@@ -21,7 +21,7 @@ public sealed class ChannelOverrideRulesTests : IAsyncLifetime
     private readonly SettingsModule _sut = BridgeModules.Create();
 
     public async ValueTask InitializeAsync()
-        => await this._sut.SetModuleState(Module.MessageLog, _guildId, _modId, true);
+        => await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, true);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 

@@ -5,7 +5,7 @@ Ignore Add/Remove/View, Fix), and `/Mutes Create`, which runs Fix. Area 02 (MOD-
 writes; this doc covers what Fix reports.
 
 Source: `Grimoire/Features/Moderation/SpamFilter/`, `Grimoire/Features/Moderation/Diagnostics/`,
-`Grimoire/Features/Moderation/Mute/Commands/MuteAdminCommands*.cs`,
+`Grimoire/Features/Moderation/Mute/` (`MuteAdminCommands.cs`, `SetMuteRole.cs`, `ViewMutes.cs`, `CreateMuteRole.cs`),
 `Grimoire.Settings/Services/SettingsModule.Moderation.{SpamFilterOverrides,DiagnosticsIgnores,Mutes}.cs`,
 `Grimoire/Structs/PermissionValues.cs`.
 

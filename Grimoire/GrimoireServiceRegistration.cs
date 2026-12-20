@@ -9,9 +9,6 @@ using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Processors.TextCommands.Parsing;
 using DSharpPlus.Commands.Trees;
 using DSharpPlus.Extensions;
-using DSharpPlus.Interactivity;
-using DSharpPlus.Interactivity.Enums;
-using DSharpPlus.Interactivity.Extensions;
 using EntityFramework.Exceptions.PostgreSQL;
 using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Compaction;
@@ -33,9 +30,8 @@ using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Kick;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.Features.Moderation.Mute.Commands;
 using Grimoire.Features.Moderation.PublishSins;
-using Grimoire.Features.Moderation.SinAdmin.Commands;
+using Grimoire.Features.Moderation.ModSettings;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Moderation.Warn;
@@ -46,8 +42,10 @@ using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.Events;
 using Grimoire.Features.Shared.Gateway;
+using Grimoire.Features.Shared.GeneralSettings;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Messages;
+using Grimoire.Features.Shared.Modules;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional;
@@ -140,13 +138,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<InviteEvents>()
                         .AddEventHandlers<UpdateAllGuilds>()
                 )
-                .AddInteractivityExtension(new InteractivityConfiguration
-                {
-                    ResponseBehavior = InteractionResponseBehavior.Ack,
-                    ResponseMessage = "That's not a valid button",
-                    Timeout = TimeSpan.FromMinutes(2),
-                    PaginationDeletion = PaginationDeletion.DeleteMessage
-                }).AddCommandsExtension((_, extension) =>
+                .AddCommandsExtension((_, extension) =>
                 {
 
                     extension.AddCommands<ModuleCommands>();
@@ -176,7 +168,7 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<Kick>();
                     extension.AddCommands<PublishCommands>();
                     extension.AddCommands<ForgetSin>();
-                    extension.AddCommands<ModSettings>();
+                    extension.AddCommands<ModSettingsCommands>();
                     extension.AddCommands<PardonSin>();
                     extension.AddCommands<SinLog>();
                     extension.AddCommands<UpdateSinReason>();
@@ -186,7 +178,6 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<CustomCommandSettings>();
                     extension.AddCommands<CommandCommand>();
 
-                    extension.AddCheck<RequireModuleEnabledCheck>();
                     extension.AddCheck<RequireUserGuildPermissionsCheck>();
                     extension.CommandErrored += (sender, eventArgs)
                         => CommandHandler.HandleEventAsync(sender.Client, eventArgs);

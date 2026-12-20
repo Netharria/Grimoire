@@ -82,13 +82,13 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
         (await RunEffect(Settings<GrimoireRuntime>.IsEnabled(GuildId, Module.UserLog))).ShouldSucceed()
             .ShouldBeFalse();
 
-        await bridge.SetModuleState(Module.UserLog, GuildId, new ModeratorId(1), true,
+        await bridge.SetModuleState(ToggleableModule.UserLog, GuildId, new ModeratorId(1), true,
             TestContext.Current.CancellationToken);
         (await RunEffect(Settings<GrimoireRuntime>.IsEnabled(GuildId, Module.UserLog))).ShouldSucceed()
             .ShouldBeTrue();
 
         await RunEffect(Settings<GrimoireRuntime>.Update<ModuleStates>(GuildId, new ModeratorId(1),
-            modules => modules.With(Module.UserLog, false)));
+            modules => Fin.Succ(modules.With(ToggleableModule.UserLog, false))));
         (await bridge.IsModuleEnabled(Module.UserLog, GuildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeFalse();
     }

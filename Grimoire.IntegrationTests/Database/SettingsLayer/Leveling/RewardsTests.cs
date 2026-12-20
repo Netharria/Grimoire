@@ -21,7 +21,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
 
     public async ValueTask InitializeAsync()
-        => await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true);
+        => await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true);
 
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
@@ -135,7 +135,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     {
         var guildB = new GuildId(2UL);
         var roleB = new RoleId(301UL);
-        await this._sut.SetModuleState(Module.Leveling, guildB, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, guildB, _modId, true, TestContext.Current.CancellationToken);
 
         await AddReward(_roleId, 5);
         await AddReward(roleB, 10, guildB);

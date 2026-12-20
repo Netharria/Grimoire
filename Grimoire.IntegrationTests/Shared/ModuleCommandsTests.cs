@@ -9,7 +9,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
-using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
+using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -36,17 +36,15 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>Six modules are listed and General, which is always on, is not.</summary>
+    /// <summary>Six modules are listed, privately, and General, which is always on, is not.</summary>
     [Fact]
     public async Task View_ListsEachToggleableModuleWithItsState()
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
 
-        reply.IsEphemeral.ShouldBeFalse();
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Current states of modules.");
-        reply.Description.ShouldBe(
-            "**Leveling Enabled:** False\n**User Log Enabled:** False\n**Message Log Enabled:** False\n" +
-            "**Moderation Enabled:** True\n**Commands Enabled:** False\n**Anti Spam Enabled:** False\n");
+        reply.IsEphemeral.ShouldBeTrue();
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Modules");
+        reply.Description.ShouldBe(ModuleWording.View(ModuleArgument.Moderation));
         this._bot.Logs.Errors.ShouldBeEmpty();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
     }
@@ -61,27 +59,26 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         var module = Enum.Parse<ModuleArgument>(moduleName);
         await this._bot.SetModuleAsync(Enum.Parse<Module>(moduleName), false);
-        (await SetAsync(module, true)).Description.ShouldBe($"Enabled {module}");
+        (await SetAsync(module, true)).Description.ShouldBe(ModuleWording.Turned(module, true));
         (await StoredStateAsync(module)).ShouldBe((true, Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == $"{Guild.Admin.MemberMention} Enabled {module}");
+            embed["description"]?.GetValue<string>() == ModuleWording.Logged(Guild.Admin, module, true));
 
-        (await SetAsync(module, false)).Description.ShouldBe($"Disabled {module}");
+        (await SetAsync(module, false)).Description.ShouldBe(ModuleWording.Turned(module, false));
         (await StoredStateAsync(module)).ShouldBe((false, Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == $"{Guild.Admin.MemberMention} Disabled {module}");
+            embed["description"]?.GetValue<string>() == ModuleWording.Logged(Guild.Admin, module, false));
     }
 
-    /// <summary>Setting the current state again is not an error, and is logged again.</summary>
+    /// <summary>Setting the current state again says it's already so, and isn't logged again.</summary>
     [Fact]
-    public async Task Set_ToTheCurrentState_RepliesAndLogsAgain()
+    public async Task Set_ToTheCurrentState_SaysSo_AndDoesNotLogAgain()
     {
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
+        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
+        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is already on.");
 
-        var logged = await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(this._bot.Rest.Requests.Count(this._bot.IsModLogPost)), count => count >= 2);
-        logged.ShouldBe(2);
+        await this._bot.SettleAsync();
+        this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(1);
         (await StoredStateAsync(ModuleArgument.Leveling)).Enabled.ShouldBeTrue();
     }
 
@@ -95,15 +92,8 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
 
-        var label = module switch
-        {
-            ModuleArgument.UserLog => "User Log",
-            ModuleArgument.MessageLog => "Message Log",
-            ModuleArgument.AntiSpam => "Anti Spam",
-            _ => module.ToString()
-        };
         reply.Description.ShouldNotBeNull()
-            .ShouldContain($"**{label} Enabled:** {module != ModuleArgument.Moderation}");
+            .ShouldContain(ModuleWording.Line(module, module != ModuleArgument.Moderation));
     }
 
     /// <summary>With no mod-log channel set, Set still works and nothing is posted or logged as an error.</summary>
@@ -115,7 +105,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
                     null, TestContext.Current.CancellationToken))
             .ShouldBeSaved();
 
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
+        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();

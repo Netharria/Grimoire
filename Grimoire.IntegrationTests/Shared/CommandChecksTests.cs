@@ -35,7 +35,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
     private static void ShouldBeModulesView(FakeReply reply)
     {
         var title = reply.Embed?["author"]?["name"]?.GetValue<string>();
-        title.ShouldBe("Current states of modules.", reply.Message.ToJsonString());
+        title.ShouldBe("Modules", reply.Message.ToJsonString());
     }
 
     private Task<FakeReply> ViewModulesAs(FakeUser user)
@@ -95,8 +95,10 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
             "moderation" => ("ban", [SlashOption.User("user", Guild.User1)]),
             "leveling" => ("level", Array.Empty<SlashOption>()),
             "commands" => ("commands", [SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))]),
-            "message log" => ("log", [SlashOption.Group("message", SlashOption.Subcommand("view"))]),
-            "user log" => ("log", [SlashOption.Group("user", SlashOption.Subcommand("view"))]),
+            "message log" => ("log", [SlashOption.Group("message",
+                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.MessageLogSetting.DeleteLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))]),
+            "user log" => ("log", [SlashOption.Group("user",
+                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.UserLogSetting.JoinLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))]),
             _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
         };
 
@@ -134,8 +136,8 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
 
         ShouldBeModulesView(await ViewModulesAs(Guild.Admin));
         (await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("set",
-                SlashOption.Enum("module", ModuleCommands.ModuleArguments.Moderation),
+                SlashOption.Enum("module", Grimoire.Features.Shared.Modules.ModuleChoice.Moderation),
                 SlashOption.Boolean("enable", true))))
-            .Description.ShouldBe("Enabled Moderation");
+            .Description.ShouldBe("Moderation is now on.");
     }
 }

@@ -38,8 +38,9 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         var reply = await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"));
 
         reply.IsEphemeral.ShouldBeTrue();
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Current moderation System Settings");
-        reply.Description.ShouldBe("**Module Enabled:** True\n**Auto Pardon Duration:** 30 years\n**Ban Log:** None\n");
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Moderation settings");
+        reply.Description.ShouldBe(
+            "**Module Enabled:** True\n**Auto pardon after:** 30 years\n**Public ban log:** Off\n**Mute role:** Off");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -54,7 +55,8 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
 
         (await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"))).Description
             .ShouldBe(
-                $"**Module Enabled:** True\n**Auto Pardon Duration:** 2 months\n**Ban Log:** {Guild.General.Mention}\n");
+                $"**Module Enabled:** True\n**Auto pardon after:** 2 months\n**Public ban log:** {Guild.General.Mention}\n"
+                + "**Mute role:** Off");
     }
 
     /// <summary>Each unit converts to days, and the change is logged.</summary>
@@ -64,20 +66,25 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData(Duration.Years, 2, 730)]
     public async Task AutoPardon_StoresTheDuration_AndLogsIt(Duration unit, int amount, int days)
     {
-        (await AutoPardonAsync(unit, amount)).Description.ShouldBe($"Will now auto pardon sins after {amount} {unit}");
+        var length = $"{amount} {unit.ToString().ToLowerInvariant()}";
+        (await AutoPardonAsync(unit, amount)).Description
+            .ShouldBe($"Sins are now pardoned automatically after {length}.");
 
         (await Settings.GetAutoPardonDuration(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldBe(TimeSpan.FromDays(days));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Admin.MemberMention} updated auto pardon to {amount} {unit}");
+                                                         $"{Guild.Admin.Mention} set auto pardon to {length}.");
     }
 
-    /// <summary>Zero falls back to the 30-year default.</summary>
+    /// <summary>Zero resets to the 30-year default.</summary>
     [Fact]
     public async Task AutoPardon_OfZero_FallsBackToTheDefault()
     {
-        await AutoPardonAsync(Duration.Days, 0);
+        await AutoPardonAsync(Duration.Days, 5);
+
+        (await AutoPardonAsync(Duration.Days, 0)).Description
+            .ShouldBe("Auto pardon is back to its default, 30 years.");
 
         (await Settings.GetAutoPardonDuration(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldBe(TimeSpan.FromDays(10950));
@@ -88,7 +95,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         var reply = await AutoPardonAsync(Duration.Years, 1_000_000);
 
-        reply.Description.ShouldNotBeNull().ShouldNotContain("error");
+        reply.Description.ShouldBe("Auto pardon can't be longer than 100 years.");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -96,18 +103,18 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task PublicBanLog_SetAndOff_StoreAndLogTheChange()
     {
         var set = await PublicBanLogAsync(ChannelOption.SelectChannel, Guild.General);
-        set.IsEphemeral.ShouldBeTrue();
+        set.IsEphemeral.ShouldBeFalse();
         set.Description.ShouldBe($"Updated the public ban log to {Guild.General.Mention}");
         (await BanLogSettingAsync()).ShouldBe(Guild.General.Id);
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Admin.MemberMention} updated the public ban log to {Guild.General.Mention}.");
+                                                         $"{Guild.Admin.Mention} updated the public ban log to {Guild.General.Mention}.");
 
         (await PublicBanLogAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the public ban log.");
         (await BanLogSettingAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Admin.MemberMention} disabled the public ban log.");
+                                                         $"{Guild.Admin.Mention} disabled the public ban log.");
     }
 
     [Fact]
@@ -119,7 +126,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.ConfigureModerationAsync();
 
         (await PublicBanLogAsync(ChannelOption.SelectChannel, Guild.Private)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
+            .ShouldBe($"{Guild.Bot.Mention} doesn't have permission to send messages in that channel.");
         (await BanLogSettingAsync()).ShouldBeNull();
     }
 
@@ -156,7 +163,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
         (await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"))).Description
-            .ShouldBe("**Module Enabled:** False\n**Auto Pardon Duration:** 30 years\n**Ban Log:** None\n");
+            .ShouldBe("**Module Enabled:** False\n**Auto pardon after:** 30 years\n**Public ban log:** Off\n**Mute role:** Off");
         (await AutoPardonAsync(Duration.Days, 5)).Description.ShouldBe("This module is disabled in this server.");
         (await ModSettingsAsync(Guild.Admin,
                 SlashOption.Subcommand("public_ban_log", SlashOption.Enum("option", ChannelOption.CurrentChannel))))

@@ -20,14 +20,13 @@ using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
-namespace Grimoire.Features.Moderation.Mute.Commands;
+namespace Grimoire.Features.Moderation.Mute;
 
 public partial class MuteAdminCommands
 {
     [UsedImplicitly]
     [Command("Create")]
     [Description("Creates a mute role and denies it in every channel.")]
-    [ModuleGate(Module.Moderation)]
     [PrivateReply]
     public Task CreateMuteRoleAsync(CommandContext ctx)
         => runner.Run(ctx,

@@ -12,8 +12,8 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
-using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
-using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
+using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
+using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -76,7 +76,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
                 SlashOption.Subcommand("set", SlashOption.Role("role", roleB))))
             .Description
             .ShouldBe(
-                $"Will now use role <@&{roleB}> for muting users. Run `/Diagnostics Fix` so it's denied in every channel.");
+                $"Will now use <@&{roleB}> for muting members. Run `/Diagnostics Fix` so it's denied in every channel.");
         await MuteAsync(Guild.User1);
         await this._bot.Rest.WaitForRequestAsync(IsRoleGrant(Guild.User1, roleB));
         await this._bot.RunSlashCommandAndWaitAsync("unmute", Guild.Admin, SlashOption.User("user", Guild.User1));

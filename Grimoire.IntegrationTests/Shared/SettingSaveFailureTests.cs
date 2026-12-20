@@ -9,36 +9,22 @@ using Grimoire.Enums;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
-using MessageLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
-using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
-using UserLogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.User.UserLogSetting;
+using MessageLogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
+using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
+using UserLogSetting = Grimoire.Features.Logging.Settings.UserLogSetting;
 
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     A setting command whose save fails must say so, privately, and not announce the change in the mod log.
+///     A setting command whose save fails gives the generic reply and doesn't announce the change in the mod log.
 ///     The settings tables are made to refuse every insert, while reads, including the mod log lookup, still work.
 /// </summary>
 [Collection(TestCollections.SharedSettings)]
 public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string SettingSaveFailed = "Was not able to save the setting to the database.";
-
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-
-    public static TheoryData<string, string> Commands => new()
-    {
-        { "modules set", SettingSaveFailed },
-        { "general_settings mod_log_channel", SettingSaveFailed },
-        { "general_settings user_commands", SettingSaveFailed },
-        { "mutes set", SettingSaveFailed },
-        { "mod_settings auto_pardon", SettingSaveFailed },
-        { "mod_settings public_ban_log", SettingSaveFailed },
-        { "log message set", SettingSaveFailed },
-        { "log user set", SettingSaveFailed }
-    };
 
     public async ValueTask InitializeAsync()
     {
@@ -51,29 +37,25 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    [Theory]
-    [MemberData(nameof(Commands))]
-    public async Task ASettingThatCannotBeSaved_IsReportedPrivately_AndNotLogged(string command, string error)
-    {
-        var muteRoleId = this._bot.Rest.CreateRole("Muted");
-
-        var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, muteRoleId));
-
-        reply.Description.ShouldBe(error);
-        reply.IsEphemeral.ShouldBeTrue();
-        (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
-    }
-
     /// <summary>
-    ///     A ported settings command (<c>/LevelSettings Set</c> and <c>LogSet</c>) treats
-    ///     a write it can't make as an outage: the generic reply (and an alert), and no log.
+    ///     A settings command treats a write it can't make as an outage: the generic reply (and an alert), and no log.
     /// </summary>
     [Theory]
     [InlineData("level_settings set")]
     [InlineData("level_settings log_set")]
-    public async Task APortedSetting_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog(string command)
+    [InlineData("modules set")]
+    [InlineData("general_settings mod_log_channel")]
+    [InlineData("general_settings user_commands")]
+    [InlineData("mutes set")]
+    [InlineData("mod_settings auto_pardon")]
+    [InlineData("mod_settings public_ban_log")]
+    [InlineData("log message set")]
+    [InlineData("log user set")]
+    public async Task ASetting_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog(string command)
     {
-        var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, 0));
+        var muteRoleId = this._bot.Rest.CreateRole("Muted");
+
+        var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, muteRoleId));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();

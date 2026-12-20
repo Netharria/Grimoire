@@ -11,7 +11,7 @@ using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
-using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
+using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -64,8 +64,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         this._bot = await GrimoireTestBot.StartAsync(database);
 
         (await ModulesViewAsync()).Description.ShouldBe(before);
-        before.ShouldBe("**Leveling Enabled:** True\n**User Log Enabled:** False\n**Message Log Enabled:** False\n" +
-                        "**Moderation Enabled:** False\n**Commands Enabled:** True\n**Anti Spam Enabled:** False\n");
+        before.ShouldBe(ModuleWording.View(ModuleArgument.Leveling, ModuleArgument.Commands));
     }
 
     /// <summary>A thread lock is read from the database after a restart, so a new post is still deleted.</summary>

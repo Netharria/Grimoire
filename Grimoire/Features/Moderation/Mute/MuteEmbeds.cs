@@ -8,6 +8,9 @@
 using Grimoire.Features.Shared;
 using Grimoire.Features.Moderation;
 using Grimoire.Settings.Domain;
+using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Functional.Boundary;
+using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
@@ -34,6 +37,23 @@ public sealed record MuteNotice(
 /// <summary>The mute's embeds. Pure.</summary>
 public static class MuteEmbeds
 {
+    /// <summary>
+    ///     <c>/Mutes Set</c>'s reply: green and logged with who set it when it changed, pointing at
+    ///     <c>/Diagnostics Fix</c>; yellow, saying it's already so, when it didn't.
+    /// </summary>
+    [Pure]
+    public static Reply RoleSet(SetMuteRoleRequest request, bool changed)
+    {
+        var role = RoleExtensions.Mention(request.Role.Id);
+        return changed
+            ? Reply.Of(GrimoireColor.Green,
+                    $"Will now use {role} for muting members. Run `/Diagnostics Fix` so it's denied in every channel.")
+                .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
+                    $"{MentionText.Of(request.Call.Acting.Moderator)} set the mute role to {role}.",
+                    GrimoireColor.Purple))
+            : Reply.Of(GrimoireColor.Yellow, $"{role} is already the mute role.");
+    }
+
     /// <inheritdoc cref="Muted(MuteNotice, DirectMessageOutcome, MuteApplication, Option{ChannelId})" />
     [Pure]
     public static DiscordEmbed Muted(MuteRequest request, SinId sin, DirectMessageOutcome dm,

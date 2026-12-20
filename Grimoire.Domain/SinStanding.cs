@@ -20,10 +20,22 @@ public readonly record struct AutoPardonWindow
     /// <summary>30 years: in practice, sins never lapse unless a guild sets a window.</summary>
     public static AutoPardonWindow Default { get; } = new(TimeSpan.FromDays(10_950));
 
+    /// <summary>The longest window a server may set, in days: 100 years.</summary>
+    public const int MaxDays = 36_500;
+
+    public const string TooLong = "Auto pardon can't be longer than 100 years.";
+
+    /// <summary>A window of at least a day and at most <see cref="MaxDays" />; <c>Invalid</c> otherwise.</summary>
+    [Pure]
+    public static Validation<Error, AutoPardonWindow> Create(TimeSpan length) =>
+        length < TimeSpan.FromDays(1) ? new Invalid("Auto pardon must be at least a day.")
+        : length > TimeSpan.FromDays(MaxDays) ? new Invalid(TooLong)
+        : new AutoPardonWindow(length);
+
     public TimeSpan Length { get; }
 
     /// <summary>
-    ///     From the stored setting. <c>/ModSettings AutoPardon</c> refuses more than 100 years. Unset, zero and negative
+    ///     From the stored setting. <see cref="Create" /> refuses more than 100 years. Unset, zero and negative
     ///     settings all mean <see cref="Default" />.
     /// </summary>
     [Pure]

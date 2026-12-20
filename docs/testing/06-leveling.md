@@ -237,7 +237,7 @@ Automated in `Grimoire.IntegrationTests/Leveling/LevelSettingsTests.cs`.
 
 ## F. `/Rewards Add | Remove | View`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Leveling)`, Manage Guild for all three (KI-45, fixed). Add refuses a
+Gates: `RequireGuild`, `[ModuleGate(Leveling)]`, Manage Guild for all three (KI-45, fixed). Add refuses a
 managed role and a role at or above the bot's top role. It also refuses `@everyone`, and any role while the bot lacks Manage Roles. `level` is
 1 or more (Q41b, spec 2.5); `message` is up to 4096 characters, trimmed, and may not be blank. Adding a role that is
 already a reward moves or updates it, and the reply says which (spec 2.5, UX change 1). Each change is a new version of

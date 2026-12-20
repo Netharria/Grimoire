@@ -179,8 +179,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         var reply = await this._bot.RunSlashCommandAndWaitAsync(B.General, "mutes", B.Admin,
             SlashOption.Subcommand("view"));
 
-        reply.Embed!["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Mute Role")!["value"]!
-            .GetValue<string>().ShouldBe("None");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("**Mute role:** Off\n");
     }
 
     /// <summary>Locking A's #general leaves B's #general alone.</summary>

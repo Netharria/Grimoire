@@ -1,0 +1,47 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
+using LanguageExt;
+using LanguageExt.Traits;
+
+namespace Grimoire.Features.Shared.Commands;
+
+/// <summary>How a settings View shows a channel setting: off, the channel, or a channel Discord no longer has.</summary>
+public abstract record ChannelLine
+{
+    private ChannelLine()
+    {
+    }
+
+    /// <summary>"Off", the mention, or "deleted channel (`id`)".</summary>
+    [Pure]
+    public static string Text(ChannelLine line) => line switch
+    {
+        Found found => MentionText.Of(found.Channel),
+        Deleted deleted => $"deleted channel (`{deleted.Channel.Value}`)",
+        _ => "Off"
+    };
+
+    public sealed record Off : ChannelLine;
+
+    public sealed record Found(ChannelId Channel) : ChannelLine;
+
+    public sealed record Deleted(ChannelId Channel) : ChannelLine;
+}
+
+public static class ChannelLine<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>Off without a lookup; otherwise the channel, cache first, with NotFound as deleted.</summary>
+    public static Eff<RT, ChannelLine> Of(ChannelId? channel) =>
+        channel is { } id
+            ? Effect.OrNone(Discord<RT>.GetChannel(id)).Map(found => found.Match<ChannelLine>(
+                _ => new ChannelLine.Found(id),
+                () => new ChannelLine.Deleted(id)))
+            : Eff<RT, ChannelLine>.Pure(new ChannelLine.Off());
+}

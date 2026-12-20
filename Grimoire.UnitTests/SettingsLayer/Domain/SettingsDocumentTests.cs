@@ -99,25 +99,26 @@ public sealed class SettingsDocumentTests
     [Fact]
     public void ModuleStates_TurnsEachModuleOnAndOff()
     {
-        foreach (var module in Enum.GetValues<Module>().Where(module => module != Module.General))
+        foreach (var module in Enum.GetValues<ToggleableModule>())
         {
-            var on = ModuleStates.Empty.With(module, true).ShouldSucceed();
+            var on = ModuleStates.Empty.With(module, true);
 
-            ModuleStates.Empty.IsEnabled(module).ShouldBeFalse();
-            on.IsEnabled(module).ShouldBeTrue();
-            Enum.GetValues<Module>().Where(other => other != module && other != Module.General)
+            ModuleStates.Empty.IsEnabled(module.Module).ShouldBeFalse();
+            on.IsEnabled(module.Module).ShouldBeTrue();
+            Enum.GetValues<Module>().Where(other => other != module.Module && other != Module.General)
                 .ShouldAllBe(other => !on.IsEnabled(other));
-            on.With(module, false).ShouldSucceed().ShouldBe(ModuleStates.Empty);
+            on.With(module, false).ShouldBe(ModuleStates.Empty);
         }
     }
 
     [Fact]
-    public void ModuleStates_GeneralIsAlwaysOn_AndCannotBeTurnedOff()
-    {
-        ModuleStates.Empty.IsEnabled(Module.General).ShouldBeTrue();
-        ModuleStates.Empty.With(Module.General, false).ShouldFail().ShouldBeOfType<Invalid>()
-            .Message.ShouldBe("Cannot disable the general module.");
-    }
+    public void ModuleStates_GeneralIsAlwaysOn()
+        => ModuleStates.Empty.IsEnabled(Module.General).ShouldBeTrue();
+
+    [Fact]
+    public void EveryModuleButGeneral_CanBeToggled()
+        => Enum.GetValues<ToggleableModule>().Select(module => module.Module)
+            .ShouldBe(Enum.GetValues<Module>().Where(module => module != Module.General), ignoreOrder: true);
 
     [Fact]
     public void EachLogType_IsReadAndWrittenInItsDocument()

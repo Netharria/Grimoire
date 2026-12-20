@@ -42,8 +42,8 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         var reply = await ViewAsync();
 
         reply.IsEphemeral.ShouldBeTrue();
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("General Settings");
-        reply.Description.ShouldBe("**Moderation Log:** None\n**User Command Channel:** None");
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("General settings");
+        reply.Description.ShouldBe("**Moderation log:** Off\n**User command channel:** Off");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -57,19 +57,19 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             TestContext.Current.CancellationToken);
 
         (await ViewAsync()).Description.ShouldBe(
-            $"**Moderation Log:** {Guild.ModLog.Mention}\n**User Command Channel:** {Guild.General.Mention}");
+            $"**Moderation log:** {Guild.ModLog.Mention}\n**User command channel:** {Guild.General.Mention}");
     }
 
-    /// <summary>A channel deleted after being set still shows as its mention, without an error.</summary>
+    /// <summary>A channel deleted after being set shows as a deleted channel with its id, without an error.</summary>
     [Fact]
-    public async Task View_WithADeletedChannel_ShowsItsMentionWithoutFailing()
+    public async Task View_WithADeletedChannel_ShowsItAsDeleted()
     {
         const ulong deletedChannelId = 1_100_000_000_000_000_299;
         await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, OwnerId, new ChannelId(deletedChannelId),
             TestContext.Current.CancellationToken);
 
         (await ViewAsync()).Description.ShouldBe(
-            $"**Moderation Log:** <#{deletedChannelId}>\n**User Command Channel:** None");
+            $"**Moderation log:** deleted channel (`{deletedChannelId}`)\n**User command channel:** Off");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -84,7 +84,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         (await ModLogSettingAsync()).ShouldBe(Guild.ModLog.Id);
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Admin.MemberMention} updated the moderation log to {Guild.ModLog.Mention}.");
+                                                         $"{Guild.Admin.Mention} updated the moderation log to {Guild.ModLog.Mention}.");
     }
 
     /// <summary>Current Channel uses the channel the command ran in, a thread included.</summary>
@@ -114,7 +114,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         var announcement = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages");
         announcement.Json!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldBe($"{Guild.Admin.MemberMention} updated the moderation log to {Guild.General.Mention}.");
+            .ShouldBe($"{Guild.Admin.Mention} updated the moderation log to {Guild.General.Mention}.");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -145,7 +145,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         var reply = await ModLogChannelAsync(ChannelOption.SelectChannel, Guild.Private);
 
         reply.Description.ShouldBe(
-            $"{Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
+            $"{Guild.Bot.Mention} doesn't have permission to send messages in that channel.");
         (await ModLogSettingAsync()).ShouldBeNull();
     }
 
@@ -193,12 +193,12 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
 
         var reply = await UserCommandsAsync(ChannelOption.SelectChannel, Guild.General);
 
-        reply.Description.ShouldBe($"Updated the User Command Channel to {Guild.General.Mention}");
+        reply.Description.ShouldBe($"Updated the user command channel to {Guild.General.Mention}");
         (await Settings.GetUserCommandChannel(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldBe(new ChannelId(Guild.General.Id));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Admin.MemberMention} updated the User Command Channel to {Guild.General.Mention}.");
+                                                         $"{Guild.Admin.Mention} updated the user command channel to {Guild.General.Mention}.");
     }
 
     [Fact]
@@ -218,13 +218,13 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         await Settings.SetUserCommandChannelSetting(GuildId, OwnerId, new ChannelId(Guild.General.Id),
             TestContext.Current.CancellationToken);
 
-        (await UserCommandsAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the User Command Channel.");
+        (await UserCommandsAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the user command channel.");
 
         (await Settings.GetUserCommandChannel(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone
             .ShouldBeTrue();
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Admin.MemberMention} disabled the User Command Channel.");
+                                                         $"{Guild.Admin.Mention} disabled the user command channel.");
     }
 
     /// <summary>
@@ -238,7 +238,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
 
         (await UserCommandsAsync(ChannelOption.SelectChannel, Guild.Private)).Description
-            .ShouldBe($"Updated the User Command Channel to {Guild.Private.Mention}");
+            .ShouldBe($"Updated the user command channel to {Guild.Private.Mention}");
         (await Settings.GetUserCommandChannel(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
             .ShouldBe(new ChannelId(Guild.Private.Id));
     }
@@ -247,7 +247,7 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
     public async Task UserCommands_WithNoModLog_WorksQuietly()
     {
         (await UserCommandsAsync(ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated the User Command Channel to {Guild.General.Mention}");
+            .ShouldBe($"Updated the user command channel to {Guild.General.Mention}");
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();

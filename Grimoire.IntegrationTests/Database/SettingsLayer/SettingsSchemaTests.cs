@@ -58,8 +58,8 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     public async Task EachWrite_IsANewVersion_WithWhoAndWhen()
     {
         var settings = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await settings.SetModuleState(Module.Leveling, _guildId, _modId, true, Token)).ShouldBeSaved();
-        (await settings.SetModuleState(Module.Leveling, _guildId, new ModeratorId(5), false, Token)).ShouldBeSaved();
+        (await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, Token)).ShouldBeSaved();
+        (await settings.SetModuleState(ToggleableModule.Leveling, _guildId, new ModeratorId(5), false, Token)).ShouldBeSaved();
 
         await using var db = factory.CreateDbContext();
         var rows = await db.GuildSettings.OrderBy(row => row.Version).ToListAsync(Token);
@@ -73,9 +73,9 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     {
         var settings = SettingsModuleFactory.Create(factory.ConnectionString);
         await settings.SetLevelingSettings(_guildId, _modId, LevelSettings.Amount, 10, Token);
-        await settings.SetModuleState(Module.Leveling, _guildId, _modId, true, Token);
-        await settings.SetModuleState(Module.Leveling, _guildId, _modId, false, Token);
-        await settings.SetModuleState(Module.Leveling, _guildId, _modId, true, Token);
+        await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, Token);
+        await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false, Token);
+        await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, Token);
 
         (await settings.GetLevelingSettings(_guildId, Token)).ShouldSucceed().Amount.Value.ShouldBe(10);
         await using var db = factory.CreateDbContext();

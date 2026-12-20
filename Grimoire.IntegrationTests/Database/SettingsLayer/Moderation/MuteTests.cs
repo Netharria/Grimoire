@@ -76,7 +76,7 @@ public sealed class MuteTests(SettingsTestsFactory factory) : IAsyncLifetime
     [Fact]
     public async Task SetMuteRole_GetConfiguredReturnsRole()
     {
-        await this._sut.SetModuleState(Module.Moderation, _guildId, _modId, true,
+        await this._sut.SetModuleState(ToggleableModule.Moderation, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
         await this._sut.SetMuteRole(_guildId, _modId, _roleId, TestContext.Current.CancellationToken);
 
@@ -88,7 +88,7 @@ public sealed class MuteTests(SettingsTestsFactory factory) : IAsyncLifetime
     [Fact]
     public async Task DisableMuteRole_GetConfiguredReturnsNone()
     {
-        await this._sut.SetModuleState(Module.Moderation, _guildId, _modId, true,
+        await this._sut.SetModuleState(ToggleableModule.Moderation, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
         await this._sut.SetMuteRole(_guildId, _modId, _roleId, TestContext.Current.CancellationToken);
         await this._sut.DisableMuteRole(_guildId, _modId, TestContext.Current.CancellationToken);

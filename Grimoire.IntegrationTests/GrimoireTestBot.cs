@@ -337,7 +337,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         var guildId = new GuildId(guild.Id);
         var moderatorId = new ModeratorId(guild.Owner.Id);
 
-        (await settings.SetModuleState(Module.Moderation, guildId, moderatorId, true)).ShouldBeSetOrUnchanged();
+        (await settings.SetModuleState(ToggleableModule.Moderation, guildId, moderatorId, true)).ShouldBeSetOrUnchanged();
         (await settings.SetLogChannelSetting(GuildLogType.Moderation, guildId, moderatorId,
             new ChannelId(guild.ModLog.Id))).ShouldBeSetOrUnchanged();
     }
@@ -606,12 +606,12 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 new ChannelId(thread.Id))));
 
     public async Task SetModuleAsync(Module module, bool enabled, FakeGuild? guild = null)
-        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(module,
-            new GuildId((guild ?? Guild).Id), new ModeratorId(Guild.Owner.Id), enabled)).ShouldBeSetOrUnchanged();
+        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(
+            Enum.Parse<ToggleableModule>(module.ToString()), new GuildId((guild ?? Guild).Id), new ModeratorId(Guild.Owner.Id), enabled)).ShouldBeSetOrUnchanged();
 
     /// <summary>Turns on the message log, which logs every channel unless an override says otherwise.</summary>
     public async Task ConfigureMessageLogAsync()
-        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(Module.MessageLog,
+        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(ToggleableModule.MessageLog,
             new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), true)).ShouldBeSetOrUnchanged();
 
     /// <summary>

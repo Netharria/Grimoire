@@ -39,16 +39,16 @@ public sealed record ModuleStates : ISettingsDocument<ModuleStates>
             _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
         };
 
-    public Fin<ModuleStates> With(Module module, bool enabled)
+    /// <summary>The flags with <paramref name="module" /> turned on or off.</summary>
+    public ModuleStates With(ToggleableModule module, bool enabled)
         => module switch
         {
-            Module.General => new Invalid("Cannot disable the general module."),
-            Module.Leveling => this with { Leveling = enabled },
-            Module.UserLog => this with { UserLog = enabled },
-            Module.Moderation => this with { Moderation = enabled },
-            Module.MessageLog => this with { MessageLog = enabled },
-            Module.Commands => this with { Commands = enabled },
-            Module.AntiSpam => this with { AntiSpam = enabled },
+            ToggleableModule.Leveling => this with { Leveling = enabled },
+            ToggleableModule.UserLog => this with { UserLog = enabled },
+            ToggleableModule.Moderation => this with { Moderation = enabled },
+            ToggleableModule.MessageLog => this with { MessageLog = enabled },
+            ToggleableModule.Commands => this with { Commands = enabled },
+            ToggleableModule.AntiSpam => this with { AntiSpam = enabled },
             _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
         };
 }

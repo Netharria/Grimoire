@@ -4,7 +4,7 @@ Scope: `/SinLog`, `/Pardon`, `/Forget`, `/Reason`, `/ModSettings` (View, PublicB
 (Ban, Unban, Kick). This covers viewing, pardoning and editing the sin records that area 02's Ban, Kick, Warn and
 Mute create.
 
-Source: `Grimoire/Features/Moderation/SinAdmin/`, `Grimoire/Features/Moderation/PublishSins/`,
+Source: `Grimoire/Features/Moderation/ModSettings/`, `Grimoire/Features/Moderation/Sins/`, `Grimoire/Features/Moderation/PublishSins/`,
 `Grimoire.Settings/Services/SettingsModule.Moderation.AutoPardon.cs`.
 
 This doc was written from the source while automating it (backlog A-14 to A-17). Each section lists the automated
@@ -76,9 +76,10 @@ Automated in `Grimoire.IntegrationTests/Moderation/SinAdminTests.cs`.
 
 ## C. `/ModSettings`
 
-Gates: `RequireGuild`, `RequireModuleEnabled(Moderation)`, and Manage Guild, checked by the bot. View and PublicBanLog
-reply ephemerally. AutoPardon durations are Days, Months (30 days) or Years (365 days). Zero means "use the default",
-which is 10950 days (30 years).
+Gates: `RequireGuild` and Manage Guild, checked by the bot; AutoPardon and PublicBanLog have
+`[ModuleGate(Moderation)]`, View has none and shows whether the module is on (spec 3.18). View replies ephemerally.
+AutoPardon durations are Days, Months (30 days) or Years (365 days), from a day to 100 years. Zero resets to the
+default, 10950 days (30 years): "Auto pardon is back to its default, 30 years."
 
 | ID     | Precondition                            | Action                                                             | Expected Discord result                                                                                             | Expected DB / log                                                   |
 |--------|-----------------------------------------|--------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|

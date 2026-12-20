@@ -12,7 +12,9 @@ using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
+using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
+
+using Grimoire.Features.Logging.Settings;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -39,19 +41,19 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    /// <summary>Setting the channel it already has counts as saved, and the mod log gets the line again.</summary>
+    /// <summary>Setting the channel it already has says so, and the mod log doesn't get the line again.</summary>
     [Fact]
-    public async Task Set_ToTheSameChannelAgain_RepliesAndLogsAgain()
+    public async Task Set_ToTheSameChannelAgain_SaysSo_AndDoesNotLogAgain()
     {
-        var logLine = $"{Guild.Admin.MemberMention} updated DeleteLog to {Guild.General.Mention}.";
+        var logLine = $"{Guild.Admin.Mention} updated the delete log to {Guild.General.Mention}.";
         await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == logLine);
 
         (await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated DeleteLog to {Guild.General.Mention}");
+            .ShouldBe($"The delete log is already {Guild.General.Mention}.");
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(ModLogPostsWith(logLine)), count => count == 2))
-            .ShouldBe(2);
+        await this._bot.SettleAsync();
+        ModLogPostsWith(logLine).ShouldBe(1);
         (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBe(Guild.General.Id);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -64,7 +66,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.ModLog);
 
         (await SetAsync(LogSetting.DeleteLog, ChannelOption.Off, Guild.General)).Description
-            .ShouldBe("Disabled DeleteLog.");
+            .ShouldBe("Disabled the delete log.");
 
         (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
@@ -86,19 +88,19 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         await this._bot.SetModuleAsync(Module.MessageLog, true, second);
         await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General);
         (await MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
-            .ShouldContain($"**Delete Log:** {Guild.General.Mention}");
+            .ShouldContain($"**Delete log:** {Guild.General.Mention}");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(second.General, "log", second.Admin,
             SlashOption.Group("message", SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("**Delete Log:** None\n**Bulk Delete Log:** None\n**Edit Log:** None\n");
+        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off");
     }
 
     /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>
-    [Fact(Skip = "Fails: the reply says \"Updated DeleteLog to ...\", the code name. KI-66")]
+    [Fact]
     public async Task Set_Reply_UsesTheSettingsDisplayName()
         => (await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated Delete Message Log to {Guild.General.Mention}");
+            .ShouldBe($"Updated the delete log to {Guild.General.Mention}");
 
     /// <summary>A Never log rule only stops new messages being saved; edits and deletes of saved ones still log.</summary>
     [Fact]
@@ -182,12 +184,9 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .ShouldContain(new ChannelId(Guild.Announcements.Id));
     }
 
-    /// <summary>
-    ///     Both Log Views are refused with their module off, unlike <c>/ModSettings View</c> and
-    ///     <c>/LevelSettings View</c>.
-    /// </summary>
+    /// <summary>Both Log Views run with their module off and say so, as <c>/ModSettings View</c> does.</summary>
     [Fact]
-    public async Task LogViews_WithTheirModulesOff_AreBothRefused()
+    public async Task LogViews_WithTheirModulesOff_ShowTheModuleOff()
     {
         await this._bot.SetModuleAsync(Module.MessageLog, false);
         await this._bot.SetModuleAsync(Module.UserLog, false);
@@ -195,7 +194,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         foreach (var group in new[] { "message", "user" })
             (await this._bot.RunSlashCommandAndWaitAsync("log", Guild.Admin,
                     SlashOption.Group(group, SlashOption.Subcommand("view"))))
-                .Description.ShouldBe("This module is disabled in this server.", group);
+                .Description.ShouldNotBeNull().ShouldStartWith("**Module Enabled:** False\n", customMessage: group);
     }
 
     private Task<FakeReply> MessageAsync(SlashOption subcommand)

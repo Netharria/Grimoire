@@ -15,16 +15,14 @@ public sealed partial class SettingsModule
 {
     /// <summary>Turns a module on or off. Only the Modules document changes, so the module's settings stay.</summary>
     public Task<Fin<Write<bool>>> SetModuleState(
-        Module moduleType,
+        ToggleableModule moduleType,
         GuildId guildId,
         ModeratorId moderatorId,
         bool enableModule,
         CancellationToken cancellationToken = default)
-        => moduleType == Module.General
-            ? Task.FromResult(Fin.Fail<Write<bool>>(new Invalid("Cannot disable the general module.")))
-            : UpdateDocument<ModuleStates>(guildId, moderatorId,
-                    modules => modules.With(moduleType, enableModule), cancellationToken)
-                .MapFin(write => write.Map(_ => enableModule));
+        => UpdateDocument<ModuleStates>(guildId, moderatorId,
+                modules => Fin.Succ(modules.With(moduleType, enableModule)), cancellationToken)
+            .MapFin(write => write.Map(_ => enableModule));
 
     public Task<Fin<bool>> IsModuleEnabled(
         Module moduleType,

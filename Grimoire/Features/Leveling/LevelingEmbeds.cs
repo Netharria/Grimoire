@@ -63,15 +63,15 @@ public static class LevelingEmbeds
 
     /// <summary><c>/LevelSettings View</c>: whether the module is on, each setting by what it does, and both logs.</summary>
     [Pure]
-    public static Reply Settings(bool enabled, LevelingSettingEntry settings, LogLine levelUp, LogLine rewards) =>
+    public static Reply Settings(bool enabled, LevelingSettingEntry settings, ChannelLine levelUp, ChannelLine rewards) =>
         Reply.Of(GrimoireColor.DarkPurple,
             $"**Module Enabled:** {enabled}\n"
             + $"**XP per message:** {settings.Amount}\n"
             + $"**XP cooldown:** {Minutes(settings.XpTimeoutPeriod)}\n"
             + $"**Level base:** {settings.Base}\n"
             + $"**Level modifier:** {settings.Modifier}\n"
-            + $"**Level-up log:** {LogText(levelUp)}\n"
-            + $"**Reward log:** {LogText(rewards)}",
+            + $"**Level-up log:** {ChannelLine.Text(levelUp)}\n"
+            + $"**Reward log:** {ChannelLine.Text(rewards)}",
             SettingsTitle);
 
     /// <summary>
@@ -107,14 +107,6 @@ public static class LevelingEmbeds
         var minutes = period.Value.TotalMinutes;
         return $"{minutes.ToString("0.##", CultureInfo.InvariantCulture)} minute{(minutes == 1 ? "" : "s")}";
     }
-
-    [Pure]
-    private static string LogText(LogLine line) => line switch
-    {
-        LogLine.Found found => MentionText.Of(found.Channel),
-        LogLine.Deleted deleted => $"deleted channel (`{deleted.Channel.Value}`)",
-        _ => "Off"
-    };
 
     [Pure]
     private static string Capitalized(string text) =>

@@ -11,7 +11,7 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
-using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
+using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -90,9 +90,9 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         await StartAsync();
 
         settings.ShouldBe(
-            $"**Moderation Log:** {Guild.ModLog.Mention}\n**User Command Channel:** {Guild.General.Mention}");
+            $"**Moderation log:** {Guild.ModLog.Mention}\n**User command channel:** {Guild.General.Mention}");
         (await AdminAsync("general_settings", SlashOption.Subcommand("view"))).Description.ShouldBe(settings);
-        modules.ShouldContain("**Leveling Enabled:** True");
+        modules.ShouldContain("**Leveling:** On");
         (await ModulesViewAsync()).ShouldBe(modules);
     }
 
@@ -104,7 +104,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     public async Task AModuleStateEditedInTheDatabase_IsStaleUntilARestart()
     {
         await SetModuleAsync(ModuleArgument.Leveling, true);
-        (await ModulesViewAsync()).ShouldContain("**Leveling Enabled:** True");
+        (await ModulesViewAsync()).ShouldContain("**Leveling:** On");
 
         await using (var dbContext = database.CreateSettingsDbContext())
         {
@@ -113,13 +113,13 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
             await SettingsRows.AddNextVersion(dbContext, guildId, modules with { Leveling = false }, Token);
         }
 
-        (await ModulesViewAsync()).ShouldContain("**Leveling Enabled:** True",
+        (await ModulesViewAsync()).ShouldContain("**Leveling:** On",
             customMessage: "the cached value is still read");
 
         await this._bot.DisposeAsync();
         await StartAsync();
 
-        (await ModulesViewAsync()).ShouldContain("**Leveling Enabled:** False");
+        (await ModulesViewAsync()).ShouldContain("**Leveling:** Off");
     }
 
     /// <summary>After the bot leaves a guild and is added back, /Modules View works and shows the old state.</summary>
@@ -134,7 +134,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Gateway.Dispatch("GUILD_CREATE", Guild.GuildCreatePayload());
         await this._bot.SettleAsync();
 
-        (await ModulesViewAsync()).ShouldContain("**Leveling Enabled:** True");
+        (await ModulesViewAsync()).ShouldContain("**Leveling:** On");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -148,14 +148,14 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         var enable = this._bot.RunSlashCommand("modules", Guild.Admin, SetOptions(ModuleArgument.Leveling, true));
         var disable = this._bot.RunSlashCommand("modules", Guild.Owner, SetOptions(ModuleArgument.Leveling, false));
 
-        (await FakeReply.WaitForAsync(this._bot.Rest, enable)).Description.ShouldBe("Enabled Leveling");
+        (await FakeReply.WaitForAsync(this._bot.Rest, enable)).Description.ShouldBe("Leveling is now on.");
         (await FakeReply.WaitForAsync(this._bot.Rest, disable)).Description
-            .ShouldBeOneOf("Disabled Leveling", "The setting was already set to that value.");
+            .ShouldBeOneOf("Leveling is now off.", "Leveling is already off.");
 
         await using var dbContext = database.CreateSettingsDbContext();
         var enabled = (await SettingsRows.LatestParsed<ModuleStates>(dbContext, new GuildId(Guild.Id), Token))
             .Leveling;
-        (await ModulesViewAsync()).ShouldContain($"**Leveling Enabled:** {enabled}");
+        (await ModulesViewAsync()).ShouldContain($"**Leveling:** {(enabled ? "On" : "Off")}");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -164,7 +164,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
 
     private async Task SetModuleAsync(ModuleArgument module, bool enable)
         => (await AdminAsync("modules", SetOptions(module, enable))).Description
-            .ShouldBe($"{(enable ? "Enabled" : "Disabled")} {module}");
+            .ShouldBe(ModuleWording.Turned(module, enable));
 
     private async Task<string> ModulesViewAsync()
         => (await AdminAsync("modules", SlashOption.Subcommand("view"))).Description.ShouldNotBeNull();

@@ -76,7 +76,8 @@ internal sealed class LevelSettingsCommands(CommandRunner runner)
     public Task LogSetAsync(CommandContext ctx,
         [Parameter("option")]
         [Description("Select whether to turn log off, use the current channel, or specify a channel")]
-        ChannelOption option,
+        [SlashChoiceProvider<ChannelPickChoices>]
+        ChannelPick option,
         [Parameter("channel")] [Description("The channel to change the log to.")]
         DiscordChannel? channel = null)
         => SetLogAsync(ctx, option, channel, LevelLogs.LevelUp);
@@ -89,12 +90,13 @@ internal sealed class LevelSettingsCommands(CommandRunner runner)
     public Task RewardLogSetAsync(CommandContext ctx,
         [Parameter("option")]
         [Description("Select whether to turn log off, use the current channel, or specify a channel")]
-        ChannelOption option,
+        [SlashChoiceProvider<ChannelPickChoices>]
+        ChannelPick option,
         [Parameter("channel")] [Description("The channel to change the log to.")]
         DiscordChannel? channel = null)
         => SetLogAsync(ctx, option, channel, LevelLogs.Rewards);
 
-    private Task SetLogAsync(CommandContext ctx, ChannelOption option, DiscordChannel? channel, LogChannelKind log)
+    private Task SetLogAsync(CommandContext ctx, ChannelPick option, DiscordChannel? channel, LogChannelKind log)
         => runner.Run(ctx,
             (invocation, call) => LogChannelRequest.Validate(invocation,
                 new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)), log),

@@ -73,7 +73,7 @@ public sealed class LiveSettingsIOTests : IDisposable
 
     private Task<Fin<Write<bool>>> TurnOnLeveling() =>
         Run(Settings<GrimoireRuntime>.Update<ModuleStates, bool>(_guild, _moderator,
-            modules => modules.With(Module.Leveling, true).Map(updated => (updated, true))));
+            modules => Fin.Succ((modules.With(ToggleableModule.Leveling, true), true))));
 
     private static Error Outage() => new Unavailable("down");
 
@@ -228,7 +228,7 @@ public sealed class LiveSettingsIOTests : IDisposable
         await Read();
 
         var refused = await Run(Settings<GrimoireRuntime>.Update<ModuleStates>(_guild, _moderator,
-            modules => modules.With(Module.General, false)));
+            _ => Fin.Fail<ModuleStates>(new Invalid("refused"))));
 
         refused.ShouldFail().ShouldBeOfType<Invalid>();
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == SettingsSql.InsertNextVersionName);

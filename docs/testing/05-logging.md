@@ -5,7 +5,7 @@ bulk-delete events; reaction tracking on logged messages; the avatar, nickname, 
 the retention worker `LogRetention`.
 
 Source: `Grimoire/Features/Logging/` (`MessageLogging/`, `Settings/`, `UserLogging/`), `Grimoire/Features/Logging/Retention/`,
-`Grimoire/Utilities/DiscordAuditLogParserService.cs`, `Grimoire/Features/Shared/Commands/ChannelSettingCommand.cs`,
+`Grimoire/Utilities/DiscordAuditLogParserService.cs`, `Grimoire/Features/Shared/Commands/LogChannelSetting.cs`,
 `Grimoire/Features/Shared/Channels/GuildLog/GuildLogPublisher.cs`,
 `Grimoire.Settings/Services/SettingsModule.{LogChannels,MessageLog.ChannelOverrides}.cs`.
 PluralKit handling in the delete and edit logs is listed here only briefly; area 09 covers it.
@@ -45,11 +45,12 @@ Do the standard preflight from `00-environment.md` first. Also:
 
 ## A. `/Log Message Set setting option [value]`
 
-Gates: `RequireGuild`, Manage Server, `RequireModuleEnabled(MessageLog)`. `setting` is "Delete Message Log", "Bulk
-Delete Message Log" or "Edit Message Log". `option` is Off, Current Channel or Select Channel. The bot must be able to
-send messages and embed links in the chosen channel. The delete and bulk delete logs also need Attach Files. A
-category, forum or media channel is refused. The reply and mod log name the setting by its code name (`DeleteLog`,
-`BulkDeleteLog`, `EditLog`), not its display name.
+Gates: `RequireGuild`, Manage Server, `[ModuleGate(MessageLog)]` (spec 3.18). `setting` is "Delete Message Log", "Bulk
+Delete Message Log" or "Edit Message Log". `option` is Off, Current Channel or Select Channel; as text, one word:
+`off`, `here`, or a channel mention, link or id (`!log message set deletelog #logs`). The bot must be able to send
+messages and embed links in the chosen channel. The delete and bulk delete logs also need Attach Files. A category,
+forum or media channel is refused. The reply and mod log name the log ("Updated the delete log to #logs"; KI-66,
+fixed in 3.18); the value it already has is a yellow "already", not logged.
 
 | ID     | Precondition                    | Action                                                                                             | Expected Discord result                                                                                                                                                                                                                                                      | Expected DB / log                                                                                                                                                                           |
 |--------|---------------------------------|----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -120,10 +121,11 @@ guild isolation); the tree walk itself is unit-tested in
 
 ## D. `/Log User Set setting option [value]` and `/Log User View`
 
-Gates: `RequireGuild`, Manage Server, `RequireModuleEnabled(UserLog)`. `setting` is "Joined Server Log", "Left Server
+Gates: `RequireGuild`, Manage Server; Set has `[ModuleGate(UserLog)]`, View has no gate and shows "**Module
+Enabled:**" (KI-65, spec 3.18). `setting` is "Joined Server Log", "Left Server
 Log", "Username Change Log", "Nickname Change Log" or "Avatar Change Log". The avatar log needs Attach Files; the others
-need Send Messages and Embed Links. The reply names the setting by its code name (`JoinLog`, `LeaveLog`, `UsernameLog`,
-`NicknameLog`, `AvatarLog`). View is ephemeral, titled "Current Logging System Settings" (the same title as the
+need Send Messages and Embed Links. The reply names the log ("the join log", "the avatar log"; KI-66, fixed in
+3.18). View is ephemeral, titled "Current Logging System Settings" (the same title as the
 message log View), with "**Join Log:**", "**Leave Log:**", "**Username Log:**", "**Nickname Log:**" and
 "**Avatar Log:**" lines.
 
@@ -389,11 +391,11 @@ Automated in `Grimoire.IntegrationTests/Logging/LogRetentionTests.cs`; LOG-188 i
    moved by deletes that reach the parser. So if `mod` deletes such a message by `user1`, and `user1` deletes a saved
    message of their own in the same channel within 10 minutes, the second delete shows "Deleted By" @mod and is saved
    as a deleted-by-moderator entry. Confirm with LOG-89.
-2. **Log Views still need their module** (new, low, maybe intended). `LogSettingsCommands.cs:30` and `:37` put
+2. **Fixed 2026-12-19 (KI-65, spec 3.18). Log Views still need their module** (was new, low). `LogSettingsCommands.cs:30` and `:37` put
    `RequireModuleEnabled` on the whole group, so `/Log Message View` and `/Log User View` say "This module is disabled
    in this server." Commit a624c69 let `/ModSettings View` and `/LevelSettings View` run with their module off.
    Confirm with LOG-19, LOG-50 (and GEN-13, GEN-14).
-3. **Set replies use code names** (new, low). `LogSettingsCommands.Message.Set.cs:52` and `User.Set.cs:58` pass
+3. **Fixed 2026-12-19 (KI-66, spec 3.18). Set replies use code names** (was new, low). `LogSettingsCommands.Message.Set.cs:52` and `User.Set.cs:58` pass
    `logSetting.ToString()`, so the reply and mod log read "Updated DeleteLog to ..." and "Disabled JoinLog." rather
    than "Delete Message Log". The tests pin the current text. LOG-01, LOG-40.
 4. **Fixed in 3.11 (KI-67). "Vanity Invite" when the invite is simply unknown** (new, low).

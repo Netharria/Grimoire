@@ -22,7 +22,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task EnableModule_WritesCustomValueTrueRow()
     {
-        var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true,
+        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
 
         result.ShouldSucceed();
@@ -33,7 +33,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task DisableModule_WritesDisabledRow()
     {
-        var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, false,
+        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false,
             TestContext.Current.CancellationToken);
 
         result.ShouldSucceed();
@@ -56,9 +56,9 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task RedundantEnable_ReturnsUnchanged_NoNewRow()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
 
-        var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true,
+        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
 
         result.ShouldBeUnchanged();
@@ -73,9 +73,9 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task RedundantDisable_ReturnsUnchanged_NoNewRow()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, false, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false, TestContext.Current.CancellationToken);
 
-        var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, false,
+        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false,
             TestContext.Current.CancellationToken);
 
         result.ShouldBeUnchanged();
@@ -90,13 +90,13 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task GetAllModuleState_ReflectsAllSixModules()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(Module.UserLog, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(Module.MessageLog, _guildId, _modId, true,
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.UserLog, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(Module.Moderation, _guildId, _modId, false,
+        await this._sut.SetModuleState(ToggleableModule.Moderation, _guildId, _modId, false,
             TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(Module.Commands, _guildId, _modId, false, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Commands, _guildId, _modId, false, TestContext.Current.CancellationToken);
 
         var state = await this._sut.GetAllModuleState(_guildId, TestContext.Current.CancellationToken).ShouldSucceed();
 
@@ -113,8 +113,8 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     {
         var guildB = new GuildId(2UL);
 
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(Module.Leveling, guildB, _modId, false, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, guildB, _modId, false, TestContext.Current.CancellationToken);
 
         (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeTrue();
@@ -148,7 +148,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
             SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, false,
+        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false,
             TestContext.Current.CancellationToken);
 
         result.ShouldBeUnchanged();
@@ -157,9 +157,9 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task RedundantEnable_NotModified_HasCorrectErrorCode()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
 
-        var result = await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true,
+        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true,
             TestContext.Current.CancellationToken);
 
         result.ShouldBeUnchanged();
@@ -168,11 +168,11 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task CacheCleared_AfterModuleStateChange()
     {
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
         (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeTrue();
 
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, false, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false, TestContext.Current.CancellationToken);
 
         (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeFalse();
@@ -202,7 +202,7 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
         (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeTrue();
 
-        await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
 
         (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
             .ShouldSucceed().ShouldBeTrue();

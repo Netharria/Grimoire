@@ -121,4 +121,20 @@ public sealed class SinStandingTests
         SinCounts.Of([(SinType.Ban, 3), (SinType.Mute, 7)]).ShouldBe(new SinCounts(0, 7, 3, 0));
         SinCounts.Of(Array.Empty<(SinType, int)>()).IsEmpty.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(36_500)]
+    public void AWindow_FromADayToAHundredYears_IsCreated(int days)
+        => AutoPardonWindow.Create(TimeSpan.FromDays(days)).ShouldSucceed().Length.ShouldBe(TimeSpan.FromDays(days));
+
+    [Fact]
+    public void AWindow_UnderADay_IsRefused()
+        => AutoPardonWindow.Create(TimeSpan.FromHours(23)).ShouldFail().Message
+            .ShouldBe("Auto pardon must be at least a day.");
+
+    [Fact]
+    public void AWindow_OverAHundredYears_IsRefused()
+        => AutoPardonWindow.Create(TimeSpan.FromDays(36_501)).ShouldFail().Message
+            .ShouldBe(AutoPardonWindow.TooLong);
 }

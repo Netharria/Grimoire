@@ -9,7 +9,9 @@ using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
-using LogSetting = Grimoire.Features.Logging.Settings.LogSettingsCommands.Message.MessageLogSetting;
+using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
+
+using Grimoire.Features.Logging.Settings;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -42,26 +44,26 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         var reply = await MessageAsync(SlashOption.Subcommand("view"));
 
         reply.IsEphemeral.ShouldBeTrue();
-        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Current Logging System Settings");
-        reply.Description.ShouldBe("**Delete Log:** None\n**Bulk Delete Log:** None\n**Edit Log:** None\n");
+        reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Message log settings");
+        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>Each log can be pointed at a channel, which is stored, logged and shown by View.</summary>
     [Theory]
-    [InlineData(LogSetting.DeleteLog, GuildLogType.MessageDeleted, "Delete Log")]
-    [InlineData(LogSetting.BulkDeleteLog, GuildLogType.BulkMessageDeleted, "Bulk Delete Log")]
-    [InlineData(LogSetting.EditLog, GuildLogType.MessageEdited, "Edit Log")]
+    [InlineData(LogSetting.DeleteLog, GuildLogType.MessageDeleted, "Delete log")]
+    [InlineData(LogSetting.BulkDeleteLog, GuildLogType.BulkMessageDeleted, "Bulk delete log")]
+    [InlineData(LogSetting.EditLog, GuildLogType.MessageEdited, "Edit log")]
     public async Task Set_StoresTheChannel_LogsIt_AndViewShowsIt(LogSetting setting, GuildLogType logType, string label)
     {
         (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated {setting} to {Guild.General.Mention}");
+            .ShouldBe($"Updated {MessageLogs.Of(setting).Name} to {Guild.General.Mention}");
 
         (await LogChannelAsync(logType)).ShouldBe(Guild.General.Id);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
-                                                     $"{Guild.Admin.MemberMention} updated {setting} to {Guild.General.Mention}.");
+                                                     $"{Guild.Admin.Mention} updated {MessageLogs.Of(setting).Name} to {Guild.General.Mention}.");
         (await MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
             .ShouldContain($"**{label}:** {Guild.General.Mention}");
     }
@@ -72,7 +74,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, Guild.General);
 
         (await SetAsync(LogSetting.EditLog, ChannelOption.Off, Guild.General)).Description
-            .ShouldBe("Disabled EditLog.");
+            .ShouldBe("Disabled the edit log.");
 
         (await LogChannelAsync(GuildLogType.MessageEdited)).ShouldBeNull();
     }
@@ -97,7 +99,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await this._bot.ConfigureMessageLogAsync();
 
         (await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.Private)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} doesn't have permission to send messages in that channel.");
+            .ShouldBe($"{Guild.Bot.Mention} doesn't have permission to send messages in that channel.");
         (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
 
@@ -113,7 +115,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await this._bot.DeleteChannelWhileOffAsync(Guild.Announcements, Module.MessageLog);
 
         (await MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
-            .ShouldContain("**Delete Log:** Deleted Channel");
+            .ShouldContain($"**Delete log:** deleted channel (`{Guild.Announcements.Id}`)");
     }
 
     /// <summary>Never stops a channel being logged, ViewChannels lists it, and removing the rule puts logging back.</summary>
@@ -174,23 +176,24 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await this._bot.ConfigureMessageLogAsync();
 
         (await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"{Guild.Bot.MemberMention} also needs **Attach Files** in that channel to post these logs.");
+            .ShouldBe($"{Guild.Bot.Mention} also needs **Attach Files** in that channel to post these logs.");
         (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
         (await SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated EditLog to {Guild.General.Mention}");
+            .ShouldBe($"Updated the edit log to {Guild.General.Mention}");
     }
 
     [Theory]
     [InlineData("permission")]
     [InlineData("module")]
-    public async Task LogMessage_NeedsManageGuildAndTheModule(string missing)
+    public async Task LogMessageSet_NeedsManageGuildAndTheModule(string missing)
     {
         if (missing == "module")
             await this._bot.SetModuleAsync(Module.MessageLog, false);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("log",
             missing == "module" ? Guild.Admin : Guild.Moderator,
-            SlashOption.Group("message", SlashOption.Subcommand("view")));
+            SlashOption.Group("message", SlashOption.Subcommand("set",
+                SlashOption.Enum("setting", LogSetting.DeleteLog), SlashOption.Enum("option", ChannelOption.Off))));
 
         reply.Description.ShouldBe(missing == "module"
             ? "This module is disabled in this server."

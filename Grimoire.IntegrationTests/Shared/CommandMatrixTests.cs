@@ -101,8 +101,8 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         { "commands stats", Module.Commands },
         { "commands leaderboard", Module.Commands },
         { "command", Module.Commands },
-        { "log message view", Module.MessageLog },
-        { "log user view", Module.UserLog }
+        { "log message set", Module.MessageLog },
+        { "log user set", Module.UserLog }
     };
 
     public async ValueTask InitializeAsync()
@@ -178,8 +178,10 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
                     SlashOption.Enum("setting", LevelSettingsOptions.Base),
                     SlashOption.Integer("value", 30))
             ],
-            "log message view" => [SlashOption.Group("message", SlashOption.Subcommand("view"))],
-            "log user view" => [SlashOption.Group("user", SlashOption.Subcommand("view"))],
+            "log message set" => [SlashOption.Group("message",
+                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.MessageLogSetting.DeleteLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))],
+            "log user set" => [SlashOption.Group("user",
+                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.UserLogSetting.JoinLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))],
             _ when command.Contains(' ') => [SlashOption.Subcommand(command.Split(' ')[1])],
             _ => []
         };

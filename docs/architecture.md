@@ -182,9 +182,8 @@ commands follow as they're ported:
 2. **Delivery**: slash public, slash ephemeral, or for text: public, DM, or a 🔒 reaction and nothing else (C11).
 3. **Gate** (spec 3.1): `[ModuleGate(Module.X)]` on the method or its class. The runner reads
    `Settings<RT>.IsEnabled` inside the root span. Off: refused as `Forbidden` ("This module is disabled in this
-   server."), red, before the defer. A failed lookup: the outage path below. Unported commands still use
-   `[RequireModuleEnabled]`, DSharpPlus's check, which says "Could not load this server's settings" for a failed
-   lookup (KI-105); a command never has both, and `[ModuleGate]` needs `[RequireGuild]` (unit tests check both).
+   server."), red, before the defer. A failed lookup: the outage path below. It is the only module gate (spec 3.18
+   removed `[RequireModuleEnabled]`), and it needs `[RequireGuild]` (a unit test checks).
 4. **Read** (spec 3.5d): a moderator command's `ModeratorCallInput`, through `Discord<RT>`, inside the root span.
    Other commands read nothing. A failure takes the paths below, before the defer.
 5. **Validate**: pure, over the invocation and what was read. A failure is refused at once, with no defer.

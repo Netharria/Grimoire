@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
+using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Settings.Domain;
@@ -36,6 +37,7 @@ public static class MuteSql
     public const string ExpireStrandedName = "Mutes.ExpireStranded";
     public const string LatestUnliftedName = "Mutes.LatestUnlifted";
     public const string BotRemovedSinceName = "Mutes.BotRemovedSince";
+    public const string InForceInName = "Mutes.InForceIn";
 
     private const string Columns = """
                                    "SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State", "ActivatedAt",
@@ -71,6 +73,19 @@ public static class MuteSql
                                FROM "Settings"."Mutes"
                                WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
                                """, new { Guild = guild, User = user });
+
+    /// <summary>
+    ///     <c>/Mutes View</c>'s list: the guild's mutes in force whose end is still ahead, by end, each with the member's
+    ///     newest display name in the guild and newest username.
+    /// </summary>
+    public static Sql InForceIn(GuildId guild, DateTimeOffset now) =>
+        Sql.Read(InForceInName, $"""
+                                 SELECT m."UserId" AS "User", m."EndTime" AS "EndsAt", m."State", {MemberNameSql.Columns}
+                                 FROM "Settings"."Mutes" m
+                                 {MemberNameSql.Joins("m.\"UserId\"", "m.\"GuildId\"")}
+                                 WHERE m."GuildId" = @Guild AND m."State" IN ('Pending', 'Active') AND m."EndTime" > @Now
+                                 ORDER BY m."EndTime", m."UserId"
+                                 """, new { Guild = guild, Now = now });
 
     /// <summary>The startup check's mutes: Active, with the end still ahead.</summary>
     public static Sql ActiveInGuilds(Seq<GuildId> guilds, DateTimeOffset now) =>
@@ -254,6 +269,9 @@ public static class MuteSql
     }
 
     /// <summary>A row as Dapper reads it: ids as the stored <c>bigint</c>, states and failures as their names.</summary>
+    /// <summary>One row of <see cref="InForceIn" />.</summary>
+    public sealed record Listed(UserId User, DateTimeOffset EndsAt, string State, string? DisplayName, string? Username);
+
     public sealed record MuteRecord(
         long SinId,
         long GuildId,

@@ -27,7 +27,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
     private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
 
     public async ValueTask InitializeAsync()
-        => await this._sut.SetModuleState(Module.Leveling, _guildId, _modId, true);
+        => await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true);
 
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 

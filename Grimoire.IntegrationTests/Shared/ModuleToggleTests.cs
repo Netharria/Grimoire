@@ -11,7 +11,7 @@ using Grimoire.Features.Moderation.Mute;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
-using ModuleArgument = Grimoire.Features.Shared.Commands.ModuleCommands.ModuleArguments;
+using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -198,10 +198,10 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, Owner,
             new ChannelId(Guild.ModLog.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
 
-        (await SetModuleByCommandAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Enabled Leveling");
+        (await SetModuleByCommandAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == $"{Guild.Admin.MemberMention} Enabled Leveling");
+            embed["description"]?.GetValue<string>() == $"{Guild.Admin.Mention} turned leveling on.");
     }
 
     /// <summary>A guild that was just added has no module rows, and every module reads as off.</summary>
@@ -210,9 +210,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
 
-        reply.Description.ShouldBe(
-            "**Leveling Enabled:** False\n**User Log Enabled:** False\n**Message Log Enabled:** False\n" +
-            "**Moderation Enabled:** False\n**Commands Enabled:** False\n**Anti Spam Enabled:** False\n");
+        reply.Description.ShouldBe(ModuleWording.View());
         await using var settingsContext = database.CreateSettingsDbContext();
         (await settingsContext.GuildSettings.AnyAsync(setting => setting.GuildId == GuildId, Token)).ShouldBeFalse();
     }

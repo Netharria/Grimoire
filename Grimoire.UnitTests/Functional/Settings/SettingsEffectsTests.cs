@@ -10,6 +10,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
+using LanguageExt;
 
 namespace Grimoire.UnitTests.Functional.Settings;
 
@@ -95,7 +96,7 @@ public sealed class SettingsEffectsTests
         var call = ModeratorCall.Of(CallFixture.Slash("settings"), CallFixture.Call()).ShouldSucceed();
 
         (await this._env.Run(Settings<GrimoireRuntime>.Update<ModuleStates, bool>(call,
-                modules => modules.With(Module.Leveling, true).Map(updated => (updated, true)))))
+                modules => Fin.Succ((modules.With(ToggleableModule.Leveling, true), true)))))
             .ShouldBeSaved().ShouldBeTrue();
 
         this._env.Settings.Versions<ModuleStates>(CallFixture.Guild).ShouldHaveSingleItem().Provenance

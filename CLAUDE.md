@@ -91,7 +91,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
 ## Key Architectural Patterns
 
 - **DSharpPlus.Commands**: commands are plain classes with `[Command]` methods, gated by check attributes such as
-  `[RequireGuild]` and `[RequireModuleEnabled]`. Most commands work both as slash commands and as `!` text commands.
+  `[RequireGuild]` and `[RequireUserGuildPermissions]`. Most commands work both as slash commands and as `!` text commands.
   Event handlers implement `IEventHandler<TEventArgs>`. Grimoire is on a DSharpPlus 5 nightly (`5.0.0-nightly-02614`).
 - **EF Core with PostgreSQL**: two runtime DbContexts, `GrimoireDbContext` for main data and `SettingsDbContext` for
   guild settings, and one migrations-only `GrimoireMigrationsDbContext` that migrates both schemas as one chain (spec
@@ -139,7 +139,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   updates at most once a second; a failed edit never fails the command; spec 3.8). New code doesn't call `TryDeferAsync` or
   the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported
   command is gated on its module with `[ModuleGate(Module.X)]` (method or class), which the runner enforces before
-  validation; a port swaps `[RequireModuleEnabled]` for it, and a command never has both (spec 3.1). `/Warn`
+  validation (spec 3.1; `[RequireModuleEnabled]` is gone since spec 3.18). `/Warn`
   (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command, laid out by spec 3.5c: one file per
   action, top to bottom trigger (shell, handler or worker), bare input, request with `Validate`, action `Run<RT>`; SQL,
   embeds and telemetry one file per kind per feature; helpers in the feature folder, the module's top level or

@@ -1,9 +1,10 @@
 # 01 - General Settings, Modules, UserInfo, Purge
 
 Scope: `/GeneralSettings` (View, ModLogChannel, UserCommands), `/Modules` (View, Set), `/UserInfo`,
-`/Purge` (All, User), and the `RequireModuleEnabled` / `RequireUserGuildPermissions` context checks.
+`/Purge` (All, User), the `[ModuleGate]` module gate and the `RequireUserGuildPermissions` context check.
 
-Source: `Grimoire/Features/Shared/Commands/`, `Grimoire/Features/Shared/Attributes/`,
+Source: `Grimoire/Features/Shared/GeneralSettings/`, `Grimoire/Features/Shared/Modules/`,
+`Grimoire/Features/Shared/Commands/`, `Grimoire/Features/Shared/Attributes/`, `Grimoire/Functional/Boundary/`,
 `Grimoire/Extensions/DiscordChannelExtensions.cs` (`PurgeMessagesAsync`).
 
 Do the standard preflight from `00-environment.md` first. Accounts: `owner`, `admin`, `mod`
@@ -48,7 +49,7 @@ Moderation, MessageLog, Commands, AntiSpam (`General` is always on and is not to
 | GEN-07 | Bot DM                                    | Run `/GeneralSettings View` in a DM with the bot                                                    | Not available / "only be used in a server" (`RequireGuild`)                       | none               |
 | GEN-08 | `mod`                                     | `mod` runs `/UserInfo user:user1`                                                                   | Allowed: UserInfo needs ManageMessages. Older note: **confirm this is intended.** | none               |
 
-### A2. RequireModuleEnabled (sampled across modules)
+### A2. Module gate (sampled across modules)
 
 Use one command per gated module. Disable the module with `/Modules Set`, run, re-enable, run.
 
@@ -57,8 +58,8 @@ Use one command per gated module. Disable the module with `/Modules Set`, run, r
 | GEN-10 | Moderation disabled                                                                                                                           | `admin` runs `/Ban` (any valid target)                                                                                                                                                                                                    | Error "This module is disabled in this server."; nobody banned                                                                                                                                                                                                       | no Sins row                                      |
 | GEN-11 | Leveling disabled                                                                                                                             | `user1` runs `/Level` **[auto]** `CommandChecksTests.CommandInADisabledModule_GetsTheModuleDisabledError("leveling")`, `CommandMatrixTests.EachModuleGatedCommand_RefusesWithItsModuleOff`                                                | Same disabled message                                                                                                                                                                                                                                                | none                                             |
 | GEN-12 | Commands disabled                                                                                                                             | `admin` runs `/Commands Stats` **[auto]** `CommandChecksTests.CommandInADisabledModule_GetsTheModuleDisabledError("commands")`, `CommandMatrixTests.EachModuleGatedCommand_RefusesWithItsModuleOff`                                       | Same disabled message                                                                                                                                                                                                                                                | none                                             |
-| GEN-13 | MessageLog disabled                                                                                                                           | `admin` runs `/Log Message View` **[auto]** `CommandChecksTests.CommandInADisabledModule_GetsTheModuleDisabledError("message log")`, `CommandMatrixTests.EachModuleGatedCommand_RefusesWithItsModuleOff` (pins the gate KI-65 asks about) | Same disabled message                                                                                                                                                                                                                                                | none                                             |
-| GEN-14 | UserLog disabled                                                                                                                              | `admin` runs `/Log User View`                                                                                                                                                                                                             | Same disabled message                                                                                                                                                                                                                                                | none                                             |
+| GEN-13 | MessageLog disabled                                                                                                                           | `admin` runs `/Log Message Set` (spec 3.18: `/Log Message View` runs with the module off and shows "**Module Enabled:** False", KI-65) | Same disabled message                                                                                                                                                                                                                                                | none                                             |
+| GEN-14 | UserLog disabled                                                                                                                              | `admin` runs `/Log User Set` (the View runs, as GEN-13)                                                                                                                                                                                    | Same disabled message                                                                                                                                                                                                                                                | none                                             |
 | GEN-15 | Module re-enabled after GEN-10..14                                                                                                            | Re-run each command                                                                                                                                                                                                                       | Commands work again immediately (no bot restart)                                                                                                                                                                                                                     | Settings DB shows enabled                        |
 | GEN-16 | Test-B: Moderation enabled, Test-A: disabled                                                                                                  | Run `/Ban` in Test-B                                                                                                                                                                                                                      | Works in B, blocked in A (per-guild isolation)                                                                                                                                                                                                                       | Only Test-A row differs                          |
 | GEN-17 | Any module disabled                                                                                                                           | Run `/GeneralSettings View`, `/Modules View`, `/Modules Set`, `/UserInfo`, `/Purge All`, `/ModSettings View`, `/LevelSettings View`, `/Settings History`                                                                                  | Still work (these are not module gated)                                                                                                                                                                                                                              | none                                             |
@@ -261,8 +262,8 @@ matching cases to confirm the fix.
 2. **`/GeneralSettings ModLogChannel option:Off`** reply read "disabled the moderation log to ". **Fixed** (KI-22).
 3. **`/GeneralSettings UserCommands` lacks the bot Send Messages permission check** that `ModLogChannel` has.
    Closed: replies are interaction responses, so the check wouldn't prevent a real failure (GEN-53).
-4. **`SelectChannel` without a channel** used to throw `ArgumentNullException`. **Fixed**: `GetChannelOption` now
-   returns `Validation<DiscordChannel?>` and all six callers reply with an ephemeral error (GEN-37, GEN-54; also
+4. **`SelectChannel` without a channel** used to throw `ArgumentNullException`. **Fixed**: `ChannelChoice.Of` (spec 3.16,
+   3.18) refuses it before anything is read, and every channel setter replies with an ephemeral error (GEN-37, GEN-54; also
    spot check `/Log Message Set`, `/Log User Set`, `/LevelSettings LogSet`, `/ModSettings PublicBanLog`).
 5. **AntiSpam toggle**: `SpamEvents` now checks `Module.AntiSpam` (**fixed**, GEN-90). The module is off by default,
    so a server has to turn it on to get spam filtering.
@@ -310,9 +311,8 @@ Integration tests in `Grimoire.IntegrationTests/Shared/` now cover these cases. 
 
 - `RequireUserGuildPermissionsCheck`: owner bypass, Administrator bypass, exact permission, missing permission,
   null guild, null member (GEN-01..07). Pure logic, NSubstitute-friendly.
-- `RequireModuleEnabledCheck`: enabled, disabled, and null guild (GEN-10..16), using a real settings DB.
-- `ModuleCommands.MapToModule` mapping for every `ModuleArguments` value (including AntiSpam).
-- `GetChannelOption`: Off / Current / Select / Select-with-null returns `Invalid` (GEN-37).
+- Done in spec 3.18: `ModuleTests` (every `ModuleChoice` maps to a `ToggleableModule`), `LogChannelSettingTests`
+  and `ChannelPickTests` (Off / Current / Select / Select-with-null, and the text word, GEN-37).
 - `PurgeMessagesAsync`: chunking of 1, 2, 100, 101 messages (trailing 1-message chunk must not hit bulk delete); count
   larger than available; filter; 14-day cut-off (GEN-131..138, 150..158) with a substituted channel.
 - `UserInfoCommands` field builders for the Earned Rewards inversion and empty-history cases (GEN-105, 106, 113).

@@ -44,8 +44,9 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
+    /// <summary>A failed read is answered as an outage: the generic reply, privately.</summary>
     [Fact]
-    public async Task ModulesView_WhenTheModulesCannotBeRead_SaysSoPrivately()
+    public async Task ModulesView_WhenTheModulesCannotBeRead_GivesTheGenericReplyPrivately()
     {
         await SettingsCache.RemoveAsync(
             Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules, GuildId),
@@ -53,24 +54,24 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
             this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("Could not load the module states. Please try again later.");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Modules View`.");
         reply.IsEphemeral.ShouldBeTrue();
         ShouldNotHaveCrashed();
     }
 
     /// <summary>
-    ///     An unported command's gate, with the module states never loaded and the table unreadable, says the
-    ///     settings couldn't be loaded.
+    ///     A gated command, with the module states never loaded and the table unreadable, gives the generic reply,
+    ///     not "this module is disabled".
     /// </summary>
     [Fact]
-    public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_SaysSo_NotThatTheModuleIsOff()
+    public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_GivesTheGenericReply_NotThatTheModuleIsOff()
     {
         await SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
             this._bot.RunSlashCommandAndWaitAsync("mutes", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("Could not load this server's settings. Please try again later.");
+        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Mutes View`.");
         reply.IsEphemeral.ShouldBeTrue();
         ShouldNotHaveCrashed();
     }
