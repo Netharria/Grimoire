@@ -73,9 +73,9 @@ public static class FlushWarnings<RT>
             error => Warnings<RT>.Restore(batch).Bind(_ => Eff<RT, Unit>.Fail(error)))
         select unit;
 
-    private static IO<int> AddAll(IDatabaseSession session, Seq<PendingWarning> batch) =>
-        batch.Fold(IO.pure(0), (written, warning) =>
-            written.Bind(count => session.Execute(AlertSql.Add(warning)).Map(added => count + added)));
+    private static IO<Unit> AddAll(IDatabaseSession session, Seq<PendingWarning> batch) =>
+        batch.Fold(IO.pure(unit), (written, warning) =>
+            written.Bind(_ => session.Execute(AlertSql.Add(warning)).Map(_ => unit)));
 }
 
 /// <summary>

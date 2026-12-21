@@ -210,4 +210,26 @@ public sealed class ReportWarningsTests
 
         this._env.Discord.Sent.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task Warnings_are_pruned_after_30_days_and_guild_issues_after_7()
+    {
+        this._env.Database.Returns<AlertSql.Row>(AlertSql.OpenName);
+
+        await Run();
+
+        Cutoff(AlertSql.PruneName).ShouldBe(TestEnv.Start - AlertSql.Kept);
+        Cutoff(GuildIssueSql.PruneName).ShouldBe(TestEnv.Start - GuildIssueSql.Kept);
+    }
+
+    private DateTimeOffset Cutoff(string name)
+    {
+        var parameters = this._env.Database.Calls.Single(sql => sql.Name == name).Parameters!;
+        return (DateTimeOffset)parameters.GetType().GetProperty("Cutoff")!.GetValue(parameters)!;
+    }
+
+    [Fact]
+    public void A_stored_type_this_version_does_not_know_says_which()
+        => Should.Throw<InvariantViolationException>(() => (Row(7, 1) with { AlertType = "Removed" }).ToOccurrence())
+            .Message.ShouldBe("Stored warning 7 has an unknown type Removed.");
 }

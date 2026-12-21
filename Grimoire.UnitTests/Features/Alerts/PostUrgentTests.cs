@@ -48,6 +48,48 @@ public sealed class UrgentCooldownTests
     [Fact]
     public void Different_problems_are_not_held_by_each_other()
         => UrgentCooldown.Empty.Posted(_key, _now).Decide(_other, _now).ShouldBe(new UrgentDecision.Post(0));
+
+    [Fact]
+    public void At_a_thousand_problems_a_post_drops_the_idle_ones()
+    {
+        var entries = toHashMap(Enumerable.Range(0, UrgentCooldown.PruneThreshold - 2).Select(i =>
+            (AlertTestHelpers.Urgent(discriminator: $"idle {i}").Key, new CooldownEntry(_now.AddHours(-1), 0))));
+        var cooldown = new UrgentCooldown(entries
+            .Add(AlertTestHelpers.Urgent(discriminator: "edge").Key, new CooldownEntry(_now - UrgentCooldown.Window, 0))
+            .Add(AlertTestHelpers.Urgent(discriminator: "recent").Key, new CooldownEntry(_now.AddMinutes(-1), 2)));
+
+        var posted = cooldown.Posted(_key, _now);
+
+        posted.Entries.Keys.ShouldBe([AlertTestHelpers.Urgent(discriminator: "recent").Key, _key], true);
+    }
+
+    [Fact]
+    public void Below_a_thousand_problems_nothing_is_dropped()
+    {
+        var entries = toHashMap(Enumerable.Range(0, UrgentCooldown.PruneThreshold - 1).Select(i =>
+            (AlertTestHelpers.Urgent(discriminator: $"idle {i}").Key, new CooldownEntry(_now.AddHours(-1), 0))));
+
+        new UrgentCooldown(entries).Posted(_key, _now).Entries.Count.ShouldBe(UrgentCooldown.PruneThreshold);
+    }
+
+    [Theory]
+    [InlineData(UrgentOutcome.Posted, "posted")]
+    [InlineData(UrgentOutcome.Held, "held")]
+    [InlineData(UrgentOutcome.NoChannel, "no_channel")]
+    [InlineData(UrgentOutcome.NotFound, "not_found")]
+    [InlineData(UrgentOutcome.Refused, "refused")]
+    [InlineData(UrgentOutcome.Failed, "failed")]
+    public void Each_post_outcome_has_its_label(UrgentOutcome outcome, string label)
+        => AlertTelemetry.Label(outcome).ShouldBe(label);
+
+    [Theory]
+    [InlineData(ReportOutcome.NotDue, "not_due")]
+    [InlineData(ReportOutcome.DoneBeforeRestart, "done_before_restart")]
+    [InlineData(ReportOutcome.NoChannel, "no_channel")]
+    [InlineData(ReportOutcome.Empty, "empty")]
+    [InlineData(ReportOutcome.Posted, "posted")]
+    public void Each_report_outcome_has_its_label(ReportOutcome outcome, string label)
+        => AlertTelemetry.Label(outcome).ShouldBe(label);
 }
 
 public sealed class PostUrgentTests
@@ -130,5 +172,7 @@ public sealed class PostUrgentTests
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.GuildIssues.Reported.ShouldBeEmpty();
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Urgent alert {AlertType} could not be posted to {Channel}: {Reason}");
     }
 }

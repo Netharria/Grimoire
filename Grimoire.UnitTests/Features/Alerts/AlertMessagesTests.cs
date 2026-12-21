@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Text;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Utilities;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Alerts;
@@ -117,6 +118,69 @@ public sealed class UrgentMessageTests
         (text.Split("```").Length % 2).ShouldBe(1);
     }
 
+    [Fact]
+    public void An_unthrown_exception_is_its_message_alone()
+        => Text(Urgent(exception: new InvalidOperationException("outer")))
+            .ShouldEndWith("\nit broke\n" + MarkdownText.Fence("outer\n\n").TrimEnd('\n'));
+
+    [Fact]
+    public void Each_of_our_frames_is_its_quoted_file_and_line()
+    {
+        var text = Text(Urgent(exception: Thrown(() => int.Parse("x", CultureInfo.InvariantCulture))));
+
+        text.Split('\n').ShouldContain(line =>
+            System.Text.RegularExpressions.Regex.IsMatch(line, "^\"/[^ ]*AlertMessagesTests\\.cs\" line \\d+$"));
+    }
+
+    [Fact]
+    public void A_long_message_with_a_trace_link_fits_and_keeps_the_link()
+    {
+        var text = Text(Urgent(new string('x', 5000)) with { TraceId = new string('a', 32) },
+            traceUrl: "https://t/{traceId}");
+
+        text.Length.ShouldBe(AlertMessages.MessageLimit);
+        text.ShouldEndWith($"…\n[View trace](<https://t/{new string('a', 32)}>)");
+    }
+
+    [Fact]
+    public void Every_length_of_exception_fits_with_its_block_closed()
+    {
+        foreach (var length in Enumerable.Range(1890, 120))
+        {
+            var text = Text(Urgent(exception: new InvalidOperationException(new string('x', length))));
+
+            text.Length.ShouldBeLessThanOrEqualTo(AlertMessages.MessageLimit);
+            text.ShouldEndWith("\n```");
+        }
+    }
+
+    [Fact]
+    public void Every_length_of_message_with_an_exception_fits()
+    {
+        foreach (var length in Enumerable.Range(1940, 70))
+            Text(Urgent(new string('m', length), new InvalidOperationException("boom"))).Length
+                .ShouldBeLessThanOrEqualTo(AlertMessages.MessageLimit);
+    }
+
+    [Fact]
+    public void A_message_that_leaves_room_for_only_an_ellipsis_shows_the_block_as_one()
+        => Text(Urgent(new string('m', 1958), new InvalidOperationException("boom")))
+            .ShouldEndWith("m\n```\n…\n```", Case.Sensitive);
+
+    [Fact]
+    public void A_message_that_leaves_no_room_drops_the_exception_block()
+        => Text(Urgent(new string('m', 1960), new InvalidOperationException("boom"))).ShouldNotContain("```");
+
+    [Fact]
+    public void The_longest_exception_that_fits_is_not_cut()
+    {
+        var uncut = Enumerable.Range(1, 2000)
+            .Select(length => Text(Urgent(exception: new InvalidOperationException(new string('x', length)))))
+            .Last(text => !text.Contains('…', StringComparison.Ordinal));
+
+        uncut.Length.ShouldBe(AlertMessages.MessageLimit);
+    }
+
     private static Exception Thrown(Action action)
     {
         try
@@ -217,5 +281,75 @@ public sealed class WarningReportTests
 
         using var reader = new StreamReader(file.Stream, Encoding.UTF8);
         reader.ReadToEnd().ShouldStartWith("# Daily warning report");
+    }
+
+    [Fact]
+    public void A_report_that_fits_has_no_more_line()
+        => AlertMessages.ReportEmbed([Occurrence(2), Occurrence(1, discriminator: "other")], _date).Embed.Description!
+            .ShouldNotContain("more, in the attached file");
+
+    [Fact]
+    public void An_entry_shows_when_it_was_last_seen_and_one_guild()
+        => AlertMessages.ReportEmbed([Occurrence(1, guilds: [1])], _date).Embed.Description!
+            .ShouldContain($"\nLast <t:{_seen.ToUnixTimeSeconds()}:R> · 1 guild\n> the sample");
+
+    [Fact]
+    public void An_entry_without_a_discriminator_is_its_type_alone_and_shows_its_exception_type()
+    {
+        var occurrence = Occurrence(1, AlertType.SlowCommand, null) with
+        {
+            ExceptionType = ExceptionTypeName.Of(new InvalidOperationException())
+        };
+
+        AlertMessages.ReportEmbed([occurrence], _date).Embed.Description!
+            .ShouldStartWith("**1×** SlowCommand (`System.InvalidOperationException`)\nLast <t:");
+    }
+
+    [Fact]
+    public void Fifteen_long_entries_stop_before_the_description_limit()
+    {
+        var longOnes = toSeq(Enumerable.Range(1, 15).Select(i =>
+            Occurrence(i, discriminator: new string('d', 98) + $"{i:D2}", sample: new string('s', 400)) with
+            {
+                ExceptionType = ExceptionTypeName.FromDatabase(new string('e', ExceptionTypeName.MaxLength))
+            }));
+
+        var (embed, shown) = AlertMessages.ReportEmbed(longOnes, _date);
+
+        shown.ShouldBeLessThan(15);
+        embed.Description!.Length.ShouldBeLessThanOrEqualTo(4096);
+        embed.Description.ShouldEndWith($"…and {15 - shown} more, in the attached file.");
+    }
+
+    [Fact]
+    public void The_file_lists_each_warnings_times()
+    {
+        var report = AlertMessages.FullReport([Occurrence(1)], _date);
+
+        report.ShouldContain("- First seen: 2026-12-20 08:00:00Z\n- Last seen: 2026-12-20 08:00:00Z\n");
+    }
+
+    [Fact]
+    public void A_samples_line_breaks_become_spaces()
+        => AlertMessages.ReportEmbed([Occurrence(1, sample: "line one\nline two")], _date).Embed.Description!
+            .ShouldContain("> line one line two", Case.Sensitive);
+
+    [Fact]
+    public void The_files_guilds_are_separated_by_commas()
+        => AlertMessages.FullReport([Occurrence(1, guilds: [4, 5])], _date).ShouldContain("- Guilds: 4, 5\n");
+
+    [Fact]
+    public void Long_entries_of_every_size_stay_within_the_description_limit()
+    {
+        foreach (var length in Enumerable.Range(20, 81))
+        {
+            var entries = toSeq(Enumerable.Range(1, 15).Select(i =>
+                Occurrence(i, discriminator: new string('d', length) + $"{i:D2}", sample: new string('s', 400)) with
+                {
+                    ExceptionType = ExceptionTypeName.FromDatabase(new string('e', ExceptionTypeName.MaxLength))
+                }));
+
+            AlertMessages.ReportEmbed(entries, _date).Embed.Description!.Length.ShouldBeLessThanOrEqualTo(4096);
+        }
     }
 }

@@ -79,6 +79,48 @@ public sealed class GatewayHealthTests
     [InlineData(360, "6 min")]
     public void Lengths_are_in_minutes_and_seconds(int seconds, string text)
         => GatewayMessages.Length(TimeSpan.FromSeconds(seconds)).ShouldBe(text);
+
+    [Fact]
+    public void Watching_starts_unseen_with_nothing_to_report()
+        => GatewayState.Watching(_t).ShouldBe(new GatewayState(_t, false, None, false));
+
+    [Fact]
+    public void Exactly_a_minute_without_a_frame_is_a_gap()
+        => Connected().Frame(_t + GatewayState.GapAfter).Unreported
+            .ShouldBe(Some(new GatewayGap(_t, _t + GatewayState.GapAfter)));
+
+    [Fact]
+    public void A_gap_is_a_resume_until_a_session_starts()
+        => Connected().Frame(_t.AddSeconds(100)).NewSession.ShouldBeFalse();
+
+    [Fact]
+    public void A_second_gap_after_a_reported_one_is_reported_too()
+    {
+        var (reported, _) = Connected().Frame(_t.AddSeconds(100)).Assess(_t.AddSeconds(110));
+
+        reported.Frame(_t.AddSeconds(200)).Assess(_t.AddSeconds(210)).Verdict.ShouldBe(
+            new GatewayVerdict.Recovered(new GatewayGap(_t.AddSeconds(100), _t.AddSeconds(200)),
+                Reconnection.Resumed));
+    }
+
+    [Fact]
+    public void The_gauge_reads_exactly_a_minute()
+        => Connected().SilentFor(_t + GatewayState.GapAfter).ShouldBe(GatewayState.GapAfter);
+
+    [Fact]
+    public async Task The_live_capability_takes_frames_and_sessions()
+    {
+        var clock = new ManualTimeProvider(_t);
+        var health = new LiveGatewayHealthIO(clock);
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+
+        await health.Frame(_t).RunAsync(linked.Env);
+        await health.Frame(_t.AddSeconds(100)).RunAsync(linked.Env);
+        await health.SessionCreated().RunAsync(linked.Env);
+
+        (await health.Assess(_t.AddSeconds(110)).RunAsync(linked.Env)).ShouldBe(
+            new GatewayVerdict.Recovered(new GatewayGap(_t, _t.AddSeconds(100)), Reconnection.NewSession));
+    }
 }
 
 public sealed class WatchGatewayTests
@@ -143,5 +185,47 @@ public sealed class WatchGatewayTests
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Type.ShouldBe(AlertType.GatewaySessionRecreated);
         alert.Message.ShouldContain("silent for 6 min 10 s, then a new session started; events in the gap were missed");
+    }
+
+    [Fact]
+    public async Task A_session_is_logged_with_its_guilds()
+    {
+        (await this._env.Run(WatchGateway<GrimoireRuntime>.SessionCreated(2))).ShouldSucceed();
+
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Gateway session created for {GuildCount} guilds");
+    }
+
+    [Fact]
+    public async Task A_resumed_gap_is_logged_as_information()
+    {
+        this._env.GatewayHealth.Saw(TestEnv.Start);
+        this._env.GatewayHealth.Saw(TestEnv.Start.AddSeconds(100));
+        this._env.Clock.Advance(TimeSpan.FromSeconds(115));
+
+        await Tick();
+
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Gateway was silent for {GapSeconds}s, then the session resumed"
+            && entry.Level == Microsoft.Extensions.Logging.LogLevel.Information);
+    }
+
+    [Fact]
+    public async Task A_new_session_gap_is_logged_as_a_warning_and_counted_as_one()
+    {
+        this._env.GatewayHealth.Saw(TestEnv.Start);
+        this._env.GatewayHealth.Saw(TestEnv.Start.AddSeconds(370));
+        (await this._env.Run(WatchGateway<GrimoireRuntime>.SessionCreated(2))).ShouldSucceed();
+        this._env.Clock.Advance(TimeSpan.FromSeconds(390));
+
+        await Tick();
+
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template.StartsWith("Gateway was silent for {GapSeconds}s, then a new session started",
+                StringComparison.Ordinal)
+            && entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+        this._env.Telemetry.Counts.ShouldBe([
+            (Counter.GatewayGaps, Tags.Of((TelemetryNames.GatewayReconnection, "new_session")))
+        ]);
     }
 }

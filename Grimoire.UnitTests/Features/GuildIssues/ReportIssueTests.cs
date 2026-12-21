@@ -61,6 +61,30 @@ public sealed class IssueThrottleTests
         shown.Claim(new GuildId(2), "code", _now).Claim.ShouldBe(new IssueClaim.Post(0));
         shown.Claim(_guild, "other", _now).Claim.ShouldBe(new IssueClaim.Post(0));
     }
+
+    [Fact]
+    public void At_a_thousand_issues_a_post_drops_the_ones_shown_over_a_day_ago()
+    {
+        var entries = toHashMap(Enumerable.Range(0, IssueThrottle.PruneThreshold - 3).Select(i =>
+            ((_guild, $"old {i}"), new IssueShown(Some(_now.AddDays(-2)), 0, false))));
+        var throttle = new IssueThrottle(entries
+            .Add((_guild, "edge"), new IssueShown(Some(_now - IssueThrottle.Window), 0, false))
+            .Add((_guild, "recent"), new IssueShown(Some(_now.AddHours(-1)), 0, false))
+            .Add((_guild, "posting"), new IssueShown(None, 0, true)));
+
+        var shown = throttle.Shown(_guild, "code", _now);
+
+        shown.Entries.Keys.Map(key => key.Code).ShouldBe(["recent", "posting", "code"], true);
+    }
+
+    [Fact]
+    public void Below_a_thousand_issues_nothing_is_dropped()
+    {
+        var entries = toHashMap(Enumerable.Range(0, IssueThrottle.PruneThreshold - 1).Select(i =>
+            ((_guild, $"old {i}"), new IssueShown(Some(_now.AddDays(-2)), 0, false))));
+
+        new IssueThrottle(entries).Shown(_guild, "code", _now).Entries.Count.ShouldBe(IssueThrottle.PruneThreshold);
+    }
 }
 
 public sealed class ReportIssueTests
@@ -210,4 +234,51 @@ public sealed class ReportIssueTests
     [InlineData("audit-log.forbidden", "audit-log.forbidden")]
     public void The_code_tag_drops_the_suffix(string code, string tag)
         => IssueTelemetry.Code(code).ShouldBe(tag);
+
+    [Fact]
+    public void Each_issue_post_has_its_label()
+    {
+        IssueTelemetry.Label(IssuePost.Posted).ShouldBe("posted");
+        IssueTelemetry.Label(IssuePost.Held).ShouldBe("held");
+        IssueTelemetry.Label(IssuePost.NoLog).ShouldBe("no_log");
+        IssueTelemetry.Label(IssuePost.NotFound).ShouldBe("not_found");
+        IssueTelemetry.Label(IssuePost.Refused).ShouldBe("refused");
+        IssueTelemetry.Label(IssuePost.Failed).ShouldBe("failed");
+    }
+
+    [Fact]
+    public async Task A_report_is_logged_and_its_record_counted()
+    {
+        await Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
+
+        this._env.Log.Entries.ShouldContain(entry => entry.Template == "Guild {GuildId} has a setup problem: {Code}");
+        this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuesRecorded,
+            Tags.Of((TelemetryNames.GuildIssueOutcome, "recorded"))));
+    }
+
+    [Fact]
+    public async Task A_failed_record_and_a_failed_post_are_logged()
+    {
+        this._env.Database.Fails(GuildIssueSql.RecordName, Error.New("database down"));
+        this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"));
+
+        await Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
+
+        this._env.Log.Entries.Map(entry => entry.Template).ShouldContain(
+            "Could not record setup problem {Code} for guild {GuildId}; posting it anyway: {Reason}");
+        this._env.Log.Entries.Map(entry => entry.Template).ShouldContain(
+            "Could not post setup problem {Code} for guild {GuildId} to its moderation log: {Reason}");
+    }
+
+    [Theory]
+    [InlineData("Give my role View Channel.", "give my role View Channel.")]
+    [InlineData("VIEW Channel first.", "VIEW Channel first.")]
+    [InlineData("G", "G")]
+    [InlineData("already lower.", "already lower.")]
+    public void The_diagnostics_fix_line_lowercases_only_a_capitalised_word(string fix, string shown)
+        => GuildIssueEmbeds.FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild) with
+            {
+                Fix = IssueFix.DiagnosticsFix, SuggestedFix = fix
+            })
+            .ShouldEndWith("or do it by hand: " + shown, Case.Sensitive);
 }

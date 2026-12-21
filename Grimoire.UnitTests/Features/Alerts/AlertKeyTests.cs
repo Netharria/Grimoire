@@ -63,6 +63,62 @@ public sealed class AlertKeyTests
 
     private static Exception Throw(string message)
         => AlertTestHelpers.Thrown(() => new InvalidOperationException(message));
+
+    [Fact]
+    public void The_same_exception_from_another_method_is_another_key()
+        => Key(AlertType.UnhandledException, null, ParsedHere())
+            .ShouldNotBe(Key(AlertType.UnhandledException, null, ParsedThere()));
+
+    [Fact]
+    public void The_same_method_on_another_line_is_the_same_key()
+        => Key(AlertType.UnhandledException, null, ThrownAt(true))
+            .ShouldBe(Key(AlertType.UnhandledException, null, ThrownAt(false)));
+
+    private static Exception ParsedHere()
+    {
+        try
+        {
+            _ = int.Parse("here", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+
+        throw new InvalidOperationException("The parse did not throw.");
+    }
+
+    private static Exception ParsedThere()
+    {
+        try
+        {
+            _ = int.Parse("there", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+
+        throw new InvalidOperationException("The parse did not throw.");
+    }
+
+    private static Exception ThrownAt(bool first)
+    {
+        try
+        {
+            if (first)
+                throw new InvalidOperationException("first");
+            throw new InvalidOperationException("second");
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    [Fact]
+    public void A_short_exception_type_name_is_kept_whole()
+        => ExceptionTypeName.FromDatabase("System.Exception").Value.ShouldBe("System.Exception");
 }
 
 public sealed class OccurrenceCountTests
@@ -76,6 +132,15 @@ public sealed class OccurrenceCountTests
     [Fact]
     public void One_and_more_are_counts()
         => AlertTestHelpers.Count(4).Value.ShouldBe(4);
+
+    [Fact]
+    public void Below_one_says_why()
+        => OccurrenceCount.From(0).ShouldFail().Message.ShouldBe("A warning happens at least once, not 0 times.");
+
+    [Fact]
+    public void A_stored_count_below_one_is_a_defect()
+        => Should.Throw<InvariantViolationException>(() => OccurrenceCount.FromDatabase(0))
+            .Message.ShouldBe("A stored warning has a count of 0.");
 
     [Fact]
     public void Counts_add()

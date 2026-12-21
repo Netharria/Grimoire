@@ -79,6 +79,7 @@ internal static class AlertTestHelpers
             ("stored guilds first, then new ones", Pending(1, t0, t0, 3, 1), Pending(1, t1, t1, 2, 1),
                 Pending(2, t0, t1, 3, 1, 2)),
             ("no guilds", Pending(1, t0, t0), Pending(1, t1, t1, 4), Pending(2, t0, t1, 4)),
+            ("stored times widen", Pending(1, t0, t2, 1), Pending(1, t1, t1, 1), Pending(2, t0, t2, 1)),
             ("guilds stop at 20", Pending(1, t0, t0, many), Pending(1, t1, t1, more),
                 Pending(2, t0, t1, [.. Enumerable.Range(1, 20).Select(id => (ulong)id)]))
         ];
