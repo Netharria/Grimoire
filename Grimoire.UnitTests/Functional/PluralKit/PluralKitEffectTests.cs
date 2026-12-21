@@ -148,7 +148,7 @@ public sealed class PluralKitEffectTests
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Warning);
-        alert.Type.ShouldBe("PluralKitLookupFailed");
+        alert.Type.ShouldBe(AlertType.PluralKitLookupFailed);
         alert.Message.ShouldContain("401");
     }
 

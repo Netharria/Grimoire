@@ -14,6 +14,9 @@ using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Gateway;
+using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Attachments;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -24,7 +27,9 @@ using Grimoire.Functional.Settings;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Services;
 using Grimoire.Settings.Helpers;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using ZiggyCreatures.Caching.Fusion;
 
@@ -61,7 +66,15 @@ internal static class FunctionalServiceRegistration
             return services
                 .AddSingleton<ITimeIO, LiveTimeIO>()
                 .AddSingleton<ILogIO, LiveLogIO>()
-                .AddSingleton<IAlertIO, LiveAlertIO>()
+                .AddSingleton(provider => AlertSettings.FromConfiguration(
+                    provider.GetRequiredService<IConfiguration>(),
+                    provider.GetRequiredService<ILogger<AlertSettings>>()))
+                .AddSingleton<LiveAlertIO>()
+                .AddSingleton<IAlertIO>(provider => provider.GetRequiredService<LiveAlertIO>())
+                .AddSingleton<IWarningsIO>(provider => provider.GetRequiredService<LiveAlertIO>())
+                .AddSingleton<IIssueThrottleIO, LiveIssueThrottleIO>()
+                .AddSingleton<LiveGatewayHealthIO>()
+                .AddSingleton<IGatewayHealthIO>(provider => provider.GetRequiredService<LiveGatewayHealthIO>())
                 .AddSingleton<IGuildLogIO, LiveGuildLogIO>()
                 .AddSingleton<ITelemetryIO, LiveTelemetryIO>()
                 .AddSingleton<IDatabaseIO, NpgsqlDatabaseIO>()
@@ -102,7 +115,10 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IInviteTrackerIO>(),
                     provider.GetRequiredService<IXpCooldownIO>(),
                     provider.GetRequiredService<ICommandCatalogIO>(),
-                    provider.GetRequiredService<ICommandDraftsIO>()))
+                    provider.GetRequiredService<ICommandDraftsIO>(),
+                    provider.GetRequiredService<IWarningsIO>(),
+                    provider.GetRequiredService<IIssueThrottleIO>(),
+                    provider.GetRequiredService<IGatewayHealthIO>()))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<InteractionRunner>()
                 .AddSingleton<EventRunner>();

@@ -9,6 +9,7 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -82,6 +83,46 @@ public sealed class FakeAlerts(Journal journal) : IAlertIO
         this._sent.Swap(sent => sent.Add(alert));
         return unit;
     });
+}
+
+/// <summary>The warning batch: what a test puts in is drained; what's restored is kept, in the journal too.</summary>
+public sealed class FakeWarnings(Journal journal) : IWarningsIO
+{
+    private readonly Atom<Seq<PendingWarning>> _pending = Atom(Seq<PendingWarning>());
+    private readonly Atom<Seq<PendingWarning>> _restored = Atom(Seq<PendingWarning>());
+
+    public Seq<PendingWarning> Pending => this._pending.Value;
+    public Seq<PendingWarning> Restored => this._restored.Value;
+
+    public IO<Seq<PendingWarning>> Drain =>
+        IO.lift(() =>
+        {
+            journal.Add("warnings drain");
+            var drained = Seq<PendingWarning>();
+            this._pending.Swap(pending =>
+            {
+                drained = pending;
+                return [];
+            });
+            return drained;
+        });
+
+    public void Has(params PendingWarning[] warnings) => this._pending.Swap(pending => pending + toSeq(warnings));
+
+    public IO<Unit> Restore(Seq<PendingWarning> failed) =>
+        IO.lift(() =>
+        {
+            journal.Add("warnings restore");
+            this._restored.Swap(restored => restored + failed);
+            this._pending.Swap(pending => failed + pending);
+            return unit;
+        });
+}
+
+/// <summary>A <see cref="TimeProvider" /> that reads the fake clock, for live capabilities that take one.</summary>
+public sealed class ClockTimeProvider(FakeClock clock) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => clock.Now;
 }
 
 public sealed class FakeGuildLog(Journal journal) : IGuildLogIO
@@ -349,6 +390,8 @@ public sealed class TestEnv
         CommandDrafts = new FakeCommandDrafts();
         KnownProfiles = new FakeKnownProfiles(Journal);
         Invites = new FakeInvites(Journal);
+        Warnings = new FakeWarnings(Journal);
+        GatewayHealth = new LiveGatewayHealthIO(new ClockTimeProvider(Clock));
     }
 
     public FakeClock Clock { get; } = new(Start);
@@ -372,6 +415,13 @@ public sealed class TestEnv
     public FakeAttachments Attachments { get; }
     public FakeKnownProfiles KnownProfiles { get; }
     public FakeInvites Invites { get; }
+    public FakeWarnings Warnings { get; }
+
+    /// <summary>The live throttle: in memory and deterministic.</summary>
+    public LiveIssueThrottleIO IssueThrottle { get; } = new();
+
+    /// <summary>The live gateway state, watched from <see cref="Start" /> on the fake clock.</summary>
+    public LiveGatewayHealthIO GatewayHealth { get; }
     public FakeCommandCatalog CommandCatalog { get; }
 
     /// <summary>The live session map, with tokens handed out in order: <c>token001</c>, <c>token002</c>, …</summary>
@@ -383,7 +433,7 @@ public sealed class TestEnv
     public GrimoireEnv Env => new(Clock, Log, Alerts, GuildLog, Telemetry, Database,
         Discord, GuildIssues, PluralKit, Settings, BanHandoff, ThreadLocks,
         BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites, XpCooldowns,
-        CommandCatalog, CommandDrafts);
+        CommandCatalog, CommandDrafts, Warnings, IssueThrottle, GatewayHealth);
 
     public GrimoireRuntime Runtime => new(Env);
     public CommandRuntime CommandRuntime => new(Env, Command);

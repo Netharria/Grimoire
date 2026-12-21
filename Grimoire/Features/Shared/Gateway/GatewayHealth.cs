@@ -5,35 +5,138 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
+
 namespace Grimoire.Features.Shared.Gateway;
 
-/// <summary>Tracks how long the Discord gateway connection has been down. Thread-safe.</summary>
-public sealed class GatewayHealth(TimeProvider timeProvider)
+/// <summary>How the gateway came back after a gap.</summary>
+public enum Reconnection
 {
-    private readonly Lock _lock = new();
-    private DateTimeOffset? _disconnectedSince;
+    Resumed,
+    NewSession
+}
 
-    /// <summary>Records the disconnect time. If already disconnected, keeps the earliest time.</summary>
-    public void MarkDisconnected()
+/// <summary>A time without frames from the gateway.</summary>
+public sealed record GatewayGap(DateTimeOffset From, DateTimeOffset To)
+{
+    public TimeSpan Length => To - From;
+}
+
+/// <summary>What the watchdog makes of the gateway now.</summary>
+public abstract record GatewayVerdict
+{
+    private GatewayVerdict()
     {
-        lock (this._lock)
-            this._disconnectedSince ??= timeProvider.GetUtcNow();
     }
 
-    /// <returns>How long the gateway was down, or <c>null</c> if it wasn't known to be down.</returns>
-    public TimeSpan? MarkConnected()
-    {
-        lock (this._lock)
+    public sealed record Healthy : GatewayVerdict;
+
+    public sealed record Silent(DateTimeOffset Since, TimeSpan For) : GatewayVerdict;
+
+    public sealed record Recovered(GatewayGap Gap, Reconnection How) : GatewayVerdict;
+}
+
+/// <summary>
+///     The gateway's signs of life: a live connection sends a frame, a heartbeat's acknowledgement at least, every 45
+///     seconds or less. A minute without one is a gap; two minutes is down. Immutable.
+/// </summary>
+/// <param name="LastSign">The last frame, or when watching started.</param>
+/// <param name="Seen">Whether any frame came yet; the first one never ends a gap.</param>
+/// <param name="Unreported">The last gap, until the watchdog reports it.</param>
+/// <param name="NewSession">A new session started after the unreported gap.</param>
+public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<GatewayGap> Unreported, bool NewSession)
+{
+    public static readonly TimeSpan GapAfter = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan DownAfter = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan ReportGapAfter = TimeSpan.FromSeconds(10);
+
+    [Pure]
+    public static GatewayState Watching(DateTimeOffset now) => new(now, false, None, false);
+
+    /// <summary>A frame arrived. After a minute or more of silence, it ends a gap.</summary>
+    [Pure]
+    public GatewayState Frame(DateTimeOffset now) =>
+        Seen && now - LastSign >= GapAfter
+            ? new GatewayState(now, true, new GatewayGap(LastSign, now), false)
+            : this with { LastSign = now, Seen = true };
+
+    /// <summary>A new session started: the unreported gap, if any, ended in a new session.</summary>
+    [Pure]
+    public GatewayState SessionCreated() => Unreported.IsSome ? this with { NewSession = true } : this;
+
+    /// <summary>
+    ///     A gap that ended at least 10 seconds ago is recovered, once; otherwise two minutes without a frame is
+    ///     silent; otherwise healthy.
+    /// </summary>
+    [Pure]
+    public (GatewayState State, GatewayVerdict Verdict) Assess(DateTimeOffset now) =>
+        Unreported.Filter(gap => now - gap.To >= ReportGapAfter).Match(
+            gap => (this with { Unreported = None, NewSession = false },
+                (GatewayVerdict)new GatewayVerdict.Recovered(gap,
+                    NewSession ? Reconnection.NewSession : Reconnection.Resumed)),
+            () => now - LastSign >= DownAfter
+                ? (this, new GatewayVerdict.Silent(LastSign, now - LastSign))
+                : (this, (GatewayVerdict)new GatewayVerdict.Healthy()));
+
+    /// <summary>The silence, once it's a gap; zero before.</summary>
+    [Pure]
+    public TimeSpan SilentFor(DateTimeOffset now) => now - LastSign >= GapAfter ? now - LastSign : TimeSpan.Zero;
+}
+
+/// <summary>The gateway's health, fed by the timed transport and the session events.</summary>
+public interface IGatewayHealthIO
+{
+    IO<Unit> Frame(DateTimeOffset now);
+    IO<Unit> SessionCreated();
+    IO<GatewayVerdict> Assess(DateTimeOffset now);
+}
+
+/// <summary>The gateway's state in an <see cref="Atom{A}" />, watched from when it's built.</summary>
+public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHealthIO
+{
+    private readonly Atom<GatewayState> _state = Atom(GatewayState.Watching(timeProvider.GetUtcNow()));
+
+    public IO<Unit> Frame(DateTimeOffset now) =>
+        IO.lift(() =>
         {
-            var downtime = DisconnectedFor();
-            this._disconnectedSince = null;
-            return downtime;
-        }
-    }
+            Saw(now);
+            return unit;
+        });
 
-    public TimeSpan? DisconnectedFor()
-    {
-        lock (this._lock)
-            return this._disconnectedSince is { } since ? timeProvider.GetUtcNow() - since : null;
-    }
+    public IO<Unit> SessionCreated() =>
+        IO.lift(() =>
+        {
+            this._state.Swap(state => state.SessionCreated());
+            return unit;
+        });
+
+    public IO<GatewayVerdict> Assess(DateTimeOffset now) =>
+        IO.lift(() =>
+        {
+            GatewayVerdict verdict = new GatewayVerdict.Healthy();
+            this._state.Swap(state =>
+            {
+                (var next, verdict) = state.Assess(now);
+                return next;
+            });
+            return verdict;
+        });
+
+    /// <summary>A frame arrived now: one swap, called by the transport for every frame.</summary>
+    internal void Saw(DateTimeOffset now) => this._state.Swap(state => state.Frame(now));
+
+    /// <summary>The silence past a minute, for the <c>grimoire.gateway.disconnected</c> gauge.</summary>
+    internal TimeSpan SilentFor() => this._state.Value.SilentFor(timeProvider.GetUtcNow());
+}
+
+/// <summary>The gateway's health, as effects.</summary>
+public static class GatewayHealth<RT> where RT : Has<Eff<RT>, IGatewayHealthIO>
+{
+    private static Eff<RT, IGatewayHealthIO> Trait => Has<Eff<RT>, RT, IGatewayHealthIO>.ask.As();
+
+    public static Eff<RT, Unit> SessionCreated => Trait.Bind(health => health.SessionCreated());
+
+    public static Eff<RT, GatewayVerdict> Assess(DateTimeOffset now) => Trait.Bind(health => health.Assess(now));
 }

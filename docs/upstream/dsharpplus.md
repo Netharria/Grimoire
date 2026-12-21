@@ -56,8 +56,9 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   dispatched. The resume loop consumes the RESUMED payload without forwarding it, so `SessionResumedEventArgs` doesn't
   fire after a resume.
 - **Where:** `GatewayClient`.
-- **Grimoire:** KI-48. The gateway watchdog can't detect an outage. Two harness tests are skipped. Section 3.20 decides
-  another health signal.
+- **Grimoire:** since spec 3.20, reads the gateway's health from the transport instead: `TimedTransport` decorates
+  `ITransportService` and stamps every frame, so a minute of silence is a gap and two minutes an urgent alert. The
+  handlers for the three events are gone. KI-48 is fixed on Grimoire's side; the events are still worth reporting.
 - **To do:** re-check on nightly-02614, then report.
 
 ### DSP-3 A timeout on a route's first request leaves the route stuck · suspected, not reproduced

@@ -216,7 +216,7 @@ public sealed class CompactXpTests
         this._env.Telemetry.Added.ShouldNotContain(added => added.Counter == Counter.XpCompacted);
         var alert = this._env.Alerts.Sent.Single();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
-        alert.Type.ShouldBe("CompactionMismatch");
+        alert.Type.ShouldBe(AlertType.CompactionMismatch);
         alert.Message.ShouldBe(
             "XP compaction changed the totals of 1 member(s) by -1 in all; the batch was rolled back.");
     }

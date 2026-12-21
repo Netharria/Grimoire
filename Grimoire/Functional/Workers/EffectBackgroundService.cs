@@ -50,6 +50,13 @@ public abstract class EffectBackgroundService : BackgroundService
     /// <summary>One run of the work, built fresh each tick. Run each item through <see cref="Items" />.</summary>
     protected abstract Eff<GrimoireRuntime, Unit> Tick();
 
+    /// <summary>Runs an effect outside the schedule, unsupervised: the caller handles its result.</summary>
+    protected async Task<Fin<A>> RunAsync<A>(Eff<GrimoireRuntime, A> effect, CancellationToken cancellationToken)
+    {
+        using var linkedEnvIO = LinkedEnvIO.To(cancellationToken);
+        return await effect.RunAsync(new GrimoireRuntime(this._env), linkedEnvIO.Env);
+    }
+
     /// <summary>Runs one supervised tick now, as the schedule would. The integration tests drive workers this way.</summary>
     internal async Task RunTickAsync(CancellationToken cancellationToken)
     {
@@ -118,11 +125,11 @@ public abstract class EffectBackgroundService : BackgroundService
         from __ in Alerts<GrimoireRuntime>.Send(new Alert
         {
             Severity = WorkerState.SeverityFor(state.ConsecutiveFailures, outcome),
-            Type = "BackgroundTaskFailure",
+            Type = AlertType.BackgroundTaskFailure,
             Discriminator = TaskName,
             Message = $"{TaskName} failed {state.ConsecutiveFailures} time(s) in a row [Id `{errorId}`]: "
                       + error.Messages,
-            Exception = Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
+            Exception = Boundary<GrimoireRuntime>.ExceptionOf(error),
             TraceId = errorId
         })
         select unit;
@@ -215,10 +222,10 @@ public sealed class Items
             Alerts<GrimoireRuntime>.Send(new Alert
             {
                 Severity = AlertSeverity.Warning,
-                Type = "BackgroundTaskItemFailure",
+                Type = AlertType.BackgroundTaskItemFailure,
                 Discriminator = this._taskName,
                 Message = $"{this._taskName} could not process {key} [Id `{errorId}`]: {error.Messages}",
-                Exception = Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
+                Exception = Boundary<GrimoireRuntime>.ExceptionOf(error),
                 TraceId = errorId
             }))
         from ____ in BotRefusals<GrimoireRuntime>.Report(error, this._category)

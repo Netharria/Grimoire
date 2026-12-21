@@ -81,11 +81,11 @@ public static class ModerationDirectMessages<RT>
                 from __ in Alerts<RT>.Send(new Alert
                 {
                     Severity = AlertSeverity.Warning,
-                    Type = "ModerationDirectMessageFailure",
+                    Type = AlertType.ModerationDirectMessageFailure,
                     Discriminator = action,
                     Message = $"Could not DM the {action} details: {error.Message}",
-                    Exception = Boundary<RT>.ExceptionOf(error).OrNull(),
-                    GuildId = guild
+                    Exception = Boundary<RT>.ExceptionOf(error),
+                    Guild = guild
                 })
                 select (DirectMessageOutcome)new DirectMessageOutcome.Failed(),
             var outcome =>

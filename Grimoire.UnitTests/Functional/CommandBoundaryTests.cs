@@ -238,10 +238,10 @@ public sealed class CommandBoundaryTests
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Discriminator.ShouldBe("Probe");
-        alert.GuildId.ShouldBe(_guild);
+        alert.Guild.ShouldBe(Some(_guild));
         alert.Message.ShouldBe(
             $"Probe could not reach a dependency [Id `{FakeTelemetry.Id}`]: Settings database down.");
-        alert.Exception.ShouldBeOfType<TimeoutException>();
+        alert.Exception.ShouldBeSome().ShouldBeOfType<TimeoutException>();
         this._env.Command.Calls[1].ShouldBeOfType<Refused>().Embed.Description
             .ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
         this._env.Log.Entries.ShouldContain(entry =>
@@ -266,10 +266,10 @@ public sealed class CommandBoundaryTests
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("UnhandledException");
+        alert.Type.ShouldBe(AlertType.UnhandledException);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Message.ShouldBe($"Encountered exception while executing Probe [Id `{FakeTelemetry.Id}`]");
-        alert.Exception.ShouldBeOfType<InvalidOperationException>();
+        alert.Exception.ShouldBeSome().ShouldBeOfType<InvalidOperationException>();
         this._env.Command.Calls[^1].ShouldBeOfType<Refused>();
     }
 
@@ -280,7 +280,7 @@ public sealed class CommandBoundaryTests
             _ => throw new InvariantViolationException("needs [RequireGuild]"));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("UnhandledException");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.UnhandledException);
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public sealed class CommandBoundaryTests
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
         this._acted.ShouldBeFalse();
         this._env.Command.Calls.ShouldBe([new Deferred(Delivery.Public)]);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("CommandReplyFailure");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.CommandReplyFailure);
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class CommandBoundaryTests
         this._acted.ShouldBeTrue();
         this._env.GuildLog.Sent.ShouldBeEmpty();
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("CommandReplyFailure");
+        alert.Type.ShouldBe(AlertType.CommandReplyFailure);
         alert.Severity.ShouldBe(AlertSeverity.Warning);
     }
 
@@ -351,7 +351,7 @@ public sealed class CommandBoundaryTests
         (await Run(Slash, Privacy.Public, Valid)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Command.Calls.ShouldNotContain(new Reacted("🔒"));
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("CommandReplyFailure");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.CommandReplyFailure);
     }
 
     [Fact]
@@ -362,7 +362,7 @@ public sealed class CommandBoundaryTests
         (await Run(Slash, Privacy.Public, Valid)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Command.Calls[^1].ShouldBeOfType<Replied>();
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("CommandReplyFailure");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.CommandReplyFailure);
     }
 
     [Fact]
@@ -383,7 +383,7 @@ public sealed class CommandBoundaryTests
 
         await Run(Slash, Privacy.Public, Valid, Fails(new Unavailable("down")));
 
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("Unavailable");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.Unavailable);
     }
 
     [Theory]
@@ -426,7 +426,7 @@ public sealed class CommandBoundaryTests
         var outcome = await Run(Slash, Privacy.Public, Valid, Fails(Errors.TimedOut));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("Unavailable");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.Unavailable);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public sealed class CommandBoundaryTests
         await Run(slow, Privacy.Public, Valid);
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("SlowCommand");
+        alert.Type.ShouldBe(AlertType.SlowCommand);
         alert.Severity.ShouldBe(AlertSeverity.Warning);
         alert.TraceId.ShouldBe(FakeTelemetry.Id);
         alert.Message.ShouldBe($"Probe took 3000ms [Id `{FakeTelemetry.Id}`]");

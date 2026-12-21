@@ -99,13 +99,7 @@ internal static class GrimoireServiceRegistration
                 .AddSettingsServices()
                 .AddMigrations()
                 .AddSingleton(TimeProvider.System)
-                .AddSingleton<AlertChannels>()
-                .AddSingleton<WarningBuffer>()
-                .AddSingleton<GatewayHealth>()
                 .AddSingleton<GuildDownload>()
-                .AddSingleton<GuildIssueReporter>()
-                .AddSingleton<AlertService>()
-                .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
                 .AddTelemetry(configuration)
                 .AddEffectRuntime()
                 .AddPluralKit()
@@ -132,7 +126,7 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<RoleDeletedHandler>()
                         .AddEventHandlers<GuildDownloadHandler>()
                         .AddEventHandlers<StrandedItemsRejoinHandler>()
-                        .AddEventHandlers<GatewayEvents>()
+                        .AddEventHandlers<SessionEvents>()
                         .AddEventHandlers<InviteEvents>()
                         .AddEventHandlers<GuildStatusEvents>()
                 )
@@ -197,11 +191,10 @@ internal static class GrimoireServiceRegistration
                 }, new CommandsConfiguration { UseDefaultCommandErrorHandler = false })
                 .AddSingleton<GuildLog>()
                 .AddHostedService<GuildLogPublisher>()
-                .AddHostedService(provider => provider.GetRequiredService<AlertService>())
-                .AddHostedService<GatewayWatchdogService>()
-                .AddHostedService<WarningFlushService>()
-                .AddHostedService<DailyWarningReportService>()
+                .AddHostedService<UrgentAlertPoster>()
                 .AddHostedService<DiscordStartService>()
+                .AddHostedService<WarningReports>()
+                .AddHostedService<GatewayWatchdog>()
                 .AddHostedService<LogRetention>()
                 .AddHostedService<XpCompaction>()
                 .AddHostedService<UsageCompaction>()
@@ -217,6 +210,7 @@ internal static class GrimoireServiceRegistration
             services.AddHttpClient();
 
             services.Replace(ServiceDescriptor.Singleton<IClientErrorHandler, CommandHandler>());
+            services.AddTimedTransport();
 
             services.AddFusionCache()
                 .AsHybridCache();

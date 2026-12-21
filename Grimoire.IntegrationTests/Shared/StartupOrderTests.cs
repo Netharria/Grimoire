@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Gateway;
 using Grimoire.Utilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,8 +24,7 @@ namespace Grimoire.IntegrationTests.Shared;
 public sealed class StartupOrderTests
 {
     /// <summary>Services that query the database should start after migrations are applied.</summary>
-    [Fact(Skip =
-        "Fails: WarningFlushService and DailyWarningReportService are registered before DiscordStartService, so they start before migrations finish. KI-106")]
+    [Fact]
     public void TheWarningServices_StartAfterMigrations()
     {
         var order = HostedServiceOrder(out var startsConcurrently);
@@ -32,8 +32,8 @@ public sealed class StartupOrderTests
         startsConcurrently.ShouldBeFalse();
         var migrations = order.IndexOf(typeof(DiscordStartService));
         migrations.ShouldBeGreaterThanOrEqualTo(0);
-        order.IndexOf(typeof(WarningFlushService)).ShouldBeGreaterThan(migrations);
-        order.IndexOf(typeof(DailyWarningReportService)).ShouldBeGreaterThan(migrations);
+        order.IndexOf(typeof(WarningReports)).ShouldBeGreaterThan(migrations);
+        order.IndexOf(typeof(GatewayWatchdog)).ShouldBeGreaterThan(migrations);
     }
 
     private static List<Type?> HostedServiceOrder(out bool startsConcurrently)

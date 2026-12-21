@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -16,9 +17,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     <c>GuildIssueReporter</c> and its once-a-day throttle, <c>GatewayWatchdogService</c>, and <c>GatewayEvents</c>
-///     through the fake transport. Urgent alerts go to <c>#general</c>; a manual clock replaces the
-///     system one.
+///     Guild issue reports and their once-a-day throttle, and the gateway watchdog over the frames the timed transport
+///     sees from the fake gateway. Urgent alerts go to <c>#general</c>; a manual clock replaces the system one.
 /// </summary>
 [Collection(TestCollections.Shared)]
 public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncLifetime
@@ -27,8 +27,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildIssueReporter Reporter => this._bot.Services.GetRequiredService<GuildIssueReporter>();
-    private GatewayHealth Health => this._bot.Services.GetRequiredService<GatewayHealth>();
+    private LiveGuildIssueIO Reporter => (LiveGuildIssueIO)this._bot.Services.GetRequiredService<IGuildIssueIO>();
 
     public async ValueTask InitializeAsync()
     {
@@ -52,22 +51,22 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     {
         var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
 
-        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
-        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
-        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue);
+        await Reporter.ReportAsync(issue);
+        await Reporter.ReportAsync(issue);
 
         var first = await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
         first["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
-        first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n{GuildIssueReporter.FixLine(issue)}");
+        first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n{GuildIssueEmbeds.FixLine(issue)}");
         (await ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
-        await Reporter.ReportAsync(issue, TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(issue);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith(
-            "\nThis happened 2 more time(s) since it was last shown.", StringComparison.Ordinal) == true);
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
+            "\nThis happened 2 more times since it was last shown.", StringComparison.Ordinal) == true);
+        await this._bot.RunEffectTickAsync<WarningReports>();
         await using var dbContext = database.CreateDbContext();
         (await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken)).Count.ShouldBe(4);
         var recorded = await dbContext.GuildIssues.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
@@ -82,9 +81,8 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     {
         var guildId = new GuildId(Guild.Id);
 
-        await Reporter.ReportAsync(GuildIssueCatalog.CannotReadAuditLog(guildId),
-            TestContext.Current.CancellationToken);
-        await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId), TestContext.Current.CancellationToken);
+        await Reporter.ReportAsync(GuildIssueCatalog.CannotReadAuditLog(guildId));
+        await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId));
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()?.StartsWith("I cannot read the audit log", StringComparison.Ordinal) ==
@@ -107,54 +105,49 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>A resume after known downtime is recorded as a warning.</summary>
-    [Fact(Skip =
-        "Fails: DSharpPlus 5.0.0-nightly-02611's resume loop consumes the RESUMED payload without forwarding " +
-        "it, so SessionResumed never fires after a resume. KI-48")]
-    public async Task AResumeAfterDowntime_IsRecordedAsAWarning()
+    /// <summary>A minute or more without a frame, then a resume, is recorded as a warning.</summary>
+    [Fact]
+    public async Task AResumeAfterAGap_IsRecordedAsAWarning()
     {
-        Health.MarkDisconnected();
-        this._clock.Advance(TimeSpan.FromSeconds(40));
+        this._clock.Advance(TimeSpan.FromSeconds(70));
 
         this._bot.Gateway.RequestReconnect();
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Health.DisconnectedFor()),
-            downtime => downtime is null)).ShouldBeNull();
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
+        await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(this._bot.Gateway.SentByBot.Count(sent => sent["op"]?.GetValue<int>() == 6)),
+            resumes => resumes > 0);
+        await this._bot.SettleAsync();
+        this._clock.Advance(GatewayState.ReportGapAfter);
+        await this._bot.RunEffectTickAsync<GatewayWatchdog>();
+        await this._bot.RunEffectTickAsync<WarningReports>();
         await using var dbContext = database.CreateDbContext();
         var occurrence = await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken);
-        occurrence.AlertType.ShouldStartWith("GatewayResumed");
-        occurrence.SampleMessage.ShouldBe("Gateway session resumed after 40s.");
+        occurrence.AlertType.ShouldBe(nameof(AlertType.GatewayResumed));
+        occurrence.SampleMessage.ShouldStartWith("The Discord gateway was silent for 1 min 10 s, then the session resumed");
     }
 
-    /// <summary>The watchdog posts an urgent alert once the gateway has been down for two minutes, and not before.</summary>
+    /// <summary>
+    ///     A connection Discord drops, with no reconnect, is noticed by its silence: the watchdog posts an urgent alert
+    ///     once nothing has arrived for two minutes. The first minute is checked through the silence the gauge reads.
+    /// </summary>
     [Fact]
-    public async Task TheWatchdog_AlertsAfterTwoMinutesDown()
-    {
-        Health.MarkDisconnected();
-        this._clock.Advance(TimeSpan.FromMinutes(1));
-        await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
-        (await this._bot.SentAfterSettlingAsync(IsUrgentPost)).ShouldBeFalse();
-
-        this._clock.Advance(TimeSpan.FromMinutes(2));
-        await this._bot.RunBackgroundTickAsync<GatewayWatchdogService>();
-
-        (await this._bot.Rest.WaitForRequestAsync(IsUrgentPost)).Json!["content"]!.GetValue<string>()
-            .ShouldBe("**[URGENT]** GatewayDisconnected\nDiscord gateway has been disconnected for 3 minutes.");
-    }
-
-    /// <summary>When Discord drops the connection, the bot should know it's down so the watchdog can alert.</summary>
-    [Fact(Skip = "Fails: DSharpPlus 5.0.0-nightly-02611 never dispatches SocketClosed or Zombied, so GatewayEvents " +
-                 "never marks the gateway down and the watchdog can't alert. KI-48")]
-    public async Task ADroppedConnection_IsNoticed()
+    public async Task ADroppedConnection_IsAnUrgentAlertAfterTwoMinutesSilent()
     {
         this._bot.Gateway.HoldReconnects = true;
-
         this._bot.Gateway.CloseFromServer(4000);
+        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Gateway.Connects),
+            connects => connects > 1);
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Health.DisconnectedFor()),
-                downtime => downtime is not null))
-            .ShouldNotBeNull();
+        this._clock.Advance(TimeSpan.FromMinutes(1));
+        this._bot.Services.GetRequiredService<LiveGatewayHealthIO>().SilentFor()
+            .ShouldBeInRange(TimeSpan.FromMinutes(1), GatewayState.DownAfter - TimeSpan.FromTicks(1));
+
+        this._clock.Advance(TimeSpan.FromMinutes(2));
+        await this._bot.RunEffectTickAsync<GatewayWatchdog>();
+
+        (await this._bot.Rest.WaitForRequestAsync(IsUrgentPost)).Json!["content"]!.GetValue<string>()
+            .ShouldBe("**[URGENT]** GatewayDisconnected\nNo data from the Discord gateway for 3 minutes. Events in this " +
+                      "time are being missed.");
     }
 
     private bool IsUrgentPost(RecordedRequest request)

@@ -106,14 +106,14 @@ public static class EventBoundary<RT>
             Severity = severity,
             Type = outcome switch
             {
-                CommandOutcome.Defect => "UnhandledException",
-                CommandOutcome.Unavailable => "Unavailable",
-                _ => "EventHandlerFailure"
+                CommandOutcome.Defect => AlertType.UnhandledException,
+                CommandOutcome.Unavailable => AlertType.Unavailable,
+                _ => AlertType.EventHandlerFailure
             },
             Discriminator = handler,
             Message = $"{handler} failed ({outcome}) [Id `{errorId}`]: {error.Messages}",
-            Exception = Boundary<RT>.ExceptionOf(error).OrNull(),
-            GuildId = guild.ToNullable(),
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = guild,
             TraceId = errorId
         })
         select unit;

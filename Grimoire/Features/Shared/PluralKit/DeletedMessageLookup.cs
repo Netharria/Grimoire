@@ -61,9 +61,9 @@ public static class DeletedMessageLookup<RT>
                 Alerts<RT>.Send(new Alert
                 {
                     Severity = AlertSeverity.Warning,
-                    Type = "PluralKitLookupFailed",
+                    Type = AlertType.PluralKitLookupFailed,
                     Message = $"PluralKit lookups are failing: {ReasonOf(error, exception)}",
-                    Exception = exception.OrNull()
+                    Exception = exception
                 }))
             select (ProxyLookup)new ProxyLookup.NotProxied();
     }

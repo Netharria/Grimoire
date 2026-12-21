@@ -8,6 +8,7 @@
 using System.Threading.Channels;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
+using LanguageExt;
 using Channel = System.Threading.Channels.Channel;
 
 namespace Grimoire.Features.Shared.Channels.GuildLog;
@@ -17,10 +18,10 @@ namespace Grimoire.Features.Shared.Channels.GuildLog;
 ///     to its log channel. Register this as a singleton and the publisher as a hosted service.
 /// </summary>
 /// <remarks>
-///     <see cref="IsLoggedAsync" /> says whether anyone will see a log, and the gated overload builds one only then.
-///     <c>GuildLogs&lt;RT&gt;.Post</c> reaches both.
+///     <see cref="IsLogged" /> says whether anyone will see a log; <c>GuildLogs&lt;RT&gt;.Post</c> builds one only
+///     then.
 /// </remarks>
-public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timeProvider)
+public sealed class GuildLog(ISettingsIO settings, TimeProvider timeProvider)
 {
     private const int QueueCapacity = 1024;
 
@@ -68,25 +69,14 @@ public sealed class GuildLog(SettingsModule settingsModule, TimeProvider timePro
         => EnqueueAsync(message.ToMessage(timeProvider.GetUtcNow()), cancellationToken);
 
     /// <summary>
-    ///     Builds and queues the log only when someone will see it. <paramref name="build" /> runs on the caller, never
-    ///     in the publisher.
-    /// </summary>
-    public async ValueTask SendLogMessageAsync(GuildId guildId, GuildLogType type,
-        Func<ValueTask<GuildLogMessageBase>> build, CancellationToken cancellationToken = default)
-    {
-        if (await IsLoggedAsync(guildId, type, cancellationToken))
-            await SendLogMessageAsync(await build(), cancellationToken);
-    }
-
-    /// <summary>
     ///     Whether a log of this type would be posted: its module is on and it has a channel. Both are cache hits. A
     ///     failed settings lookup counts as no.
     /// </summary>
-    public async Task<bool> IsLoggedAsync(GuildId guildId, GuildLogType type,
-        CancellationToken cancellationToken = default)
-        => (await settingsModule.IsModuleEnabled(type.GetLogTypeModule(), guildId, cancellationToken))
-           .Match(enabled => enabled, _ => false)
-           && await settingsModule.IsLogChannelSet(type, guildId, cancellationToken);
+    public IO<bool> IsLogged(GuildId guildId, GuildLogType type) =>
+        LogChannelLookup.Of(settings, guildId, type)
+            .Map(channel => channel.IsSome)
+            .Catch(error => !error.Is(Errors.Cancelled), _ => IO.pure(false))
+            .As();
 
     /// <summary>
     ///     Rejects further messages. The publisher calls this when the host stops. Messages still queued at that

@@ -122,13 +122,13 @@ public static class InteractionBoundary<RT>
         from __ in Alerts<RT>.Send(new Alert
         {
             Severity = AlertSeverity.Urgent,
-            Type = outcome is CommandOutcome.Unavailable ? "Unavailable" : "UnhandledException",
+            Type = outcome is CommandOutcome.Unavailable ? AlertType.Unavailable : AlertType.UnhandledException,
             Discriminator = $"interaction {route.Name}",
             Message = outcome is CommandOutcome.Unavailable
                 ? $"Interaction {route.Name} could not reach a dependency [Id `{errorId}`]: {error.Message}"
                 : $"Encountered exception while answering interaction {route.Name} [Id `{errorId}`]",
-            Exception = Boundary<RT>.ExceptionOf(error).OrNull(),
-            GuildId = interaction.Invocation.Guild.ToNullable(),
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = interaction.Invocation.Guild,
             TraceId = errorId
         })
         from ___ in Refuse(io, route, Replies.GenericInteraction(errorId))
@@ -146,11 +146,11 @@ public static class InteractionBoundary<RT>
         from __ in Alerts<RT>.Send(new Alert
         {
             Severity = AlertSeverity.Warning,
-            Type = "InteractionAnswerFailure",
+            Type = AlertType.InteractionAnswerFailure,
             Discriminator = $"interaction {route.Name}",
             Message = $"Interaction {route.Name}: the {step} failed: {error.Message}",
-            Exception = Boundary<RT>.ExceptionOf(error).OrNull(),
-            GuildId = interaction.Invocation.Guild.ToNullable()
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = interaction.Invocation.Guild
         })
         from ___ in BotRefusals<RT>.Report(error, Category)
         select unit;

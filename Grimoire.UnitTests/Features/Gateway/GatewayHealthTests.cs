@@ -5,44 +5,143 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Gateway;
+using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
+using Grimoire.UnitTests.Functional.Fakes;
 
 namespace Grimoire.UnitTests.Features.Gateway;
 
 public sealed class GatewayHealthTests
 {
-    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private static readonly DateTimeOffset _t = new(2026, 12, 21, 9, 0, 0, TimeSpan.Zero);
+
+    private static GatewayState Connected() => GatewayState.Watching(_t).Frame(_t);
 
     [Fact]
-    public void A_gateway_that_was_never_disconnected_reports_no_downtime()
+    public void Frames_under_a_minute_apart_are_healthy()
     {
-        var health = new GatewayHealth(this._time);
+        var state = Connected().Frame(_t.AddSeconds(45)).Frame(_t.AddSeconds(90));
 
-        health.DisconnectedFor().ShouldBeNull();
-        health.MarkConnected().ShouldBeNull();
+        state.Assess(_t.AddSeconds(100)).Verdict.ShouldBe(new GatewayVerdict.Healthy());
+        state.Unreported.IsNone.ShouldBeTrue();
     }
 
     [Fact]
-    public void Downtime_is_measured_from_the_first_disconnect()
+    public void A_gap_is_reported_once_ten_seconds_after_it_ended()
     {
-        var health = new GatewayHealth(this._time);
-        health.MarkDisconnected();
-        this._time.Advance(TimeSpan.FromSeconds(30));
-        health.MarkDisconnected();
-        this._time.Advance(TimeSpan.FromSeconds(30));
+        var state = Connected().Frame(_t.AddSeconds(100));
 
-        health.DisconnectedFor().ShouldBe(TimeSpan.FromSeconds(60));
+        state.Assess(_t.AddSeconds(105)).Verdict.ShouldBe(new GatewayVerdict.Healthy());
+        var (reported, verdict) = state.Assess(_t.AddSeconds(110));
+        verdict.ShouldBe(new GatewayVerdict.Recovered(new GatewayGap(_t, _t.AddSeconds(100)), Reconnection.Resumed));
+        reported.Assess(_t.AddSeconds(120)).Verdict.ShouldBe(new GatewayVerdict.Healthy());
     }
 
     [Fact]
-    public void Reconnecting_returns_the_downtime_and_clears_it()
+    public void A_new_session_after_the_gap_makes_it_a_new_session()
     {
-        var health = new GatewayHealth(this._time);
-        health.MarkDisconnected();
-        this._time.Advance(TimeSpan.FromMinutes(3));
+        var state = Connected().Frame(_t.AddSeconds(100)).SessionCreated();
 
-        health.MarkConnected().ShouldBe(TimeSpan.FromMinutes(3));
-        health.DisconnectedFor().ShouldBeNull();
-        health.MarkConnected().ShouldBeNull();
+        state.Assess(_t.AddSeconds(110)).Verdict.ShouldBe(
+            new GatewayVerdict.Recovered(new GatewayGap(_t, _t.AddSeconds(100)), Reconnection.NewSession));
+    }
+
+    [Fact]
+    public void A_session_without_a_gap_changes_nothing()
+        => Connected().SessionCreated().ShouldBe(Connected());
+
+    [Fact]
+    public void Two_minutes_without_a_frame_is_silent()
+        => Connected().Assess(_t.AddMinutes(2)).Verdict
+            .ShouldBe(new GatewayVerdict.Silent(_t, TimeSpan.FromMinutes(2)));
+
+    [Fact]
+    public void Before_the_first_frame_silence_counts_from_watching()
+        => GatewayState.Watching(_t).Assess(_t.AddMinutes(3)).Verdict
+            .ShouldBe(new GatewayVerdict.Silent(_t, TimeSpan.FromMinutes(3)));
+
+    [Fact]
+    public void The_first_frame_never_ends_a_gap()
+        => GatewayState.Watching(_t).Frame(_t.AddMinutes(30)).Unreported.IsNone.ShouldBeTrue();
+
+    [Fact]
+    public void The_gauge_reads_the_silence_once_its_a_minute()
+    {
+        Connected().SilentFor(_t.AddSeconds(59)).ShouldBe(TimeSpan.Zero);
+        Connected().SilentFor(_t.AddSeconds(75)).ShouldBe(TimeSpan.FromSeconds(75));
+    }
+
+    [Theory]
+    [InlineData(45, "45 s")]
+    [InlineData(100, "1 min 40 s")]
+    [InlineData(360, "6 min")]
+    public void Lengths_are_in_minutes_and_seconds(int seconds, string text)
+        => GatewayMessages.Length(TimeSpan.FromSeconds(seconds)).ShouldBe(text);
+}
+
+public sealed class WatchGatewayTests
+{
+    private readonly TestEnv _env = new();
+
+    private async Task Tick() => (await this._env.Run(WatchGateway<GrimoireRuntime>.Tick)).ShouldSucceed();
+
+    [Fact]
+    public async Task A_healthy_gateway_raises_nothing()
+    {
+        this._env.GatewayHealth.Saw(TestEnv.Start);
+        this._env.Clock.Advance(TimeSpan.FromSeconds(30));
+
+        await Tick();
+
+        this._env.Alerts.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_minutes_of_silence_raises_the_urgent_alert()
+    {
+        this._env.GatewayHealth.Saw(TestEnv.Start);
+        this._env.Clock.Advance(TimeSpan.FromMinutes(3));
+
+        await Tick();
+
+        var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
+        alert.Severity.ShouldBe(AlertSeverity.Urgent);
+        alert.Type.ShouldBe(AlertType.GatewayDisconnected);
+        alert.Message.ShouldBe("No data from the Discord gateway for 3 minutes. Events in this time are being missed.");
+    }
+
+    [Fact]
+    public async Task A_resumed_gap_is_a_warning_and_counted()
+    {
+        this._env.GatewayHealth.Saw(TestEnv.Start);
+        this._env.GatewayHealth.Saw(TestEnv.Start.AddSeconds(100));
+        this._env.Clock.Advance(TimeSpan.FromSeconds(115));
+
+        await Tick();
+
+        var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
+        alert.Type.ShouldBe(AlertType.GatewayResumed);
+        alert.Message.ShouldBe("The Discord gateway was silent for 1 min 40 s, then the session resumed; Discord "
+                               + "replays missed events on a resume.");
+        this._env.Telemetry.Counts.ShouldBe([
+            (Counter.GatewayGaps, Tags.Of((TelemetryNames.GatewayReconnection, "resumed")))
+        ]);
+    }
+
+    [Fact]
+    public async Task A_gap_ending_in_a_new_session_is_a_warning_that_events_were_missed()
+    {
+        this._env.GatewayHealth.Saw(TestEnv.Start);
+        this._env.GatewayHealth.Saw(TestEnv.Start.AddSeconds(370));
+        (await this._env.Run(WatchGateway<GrimoireRuntime>.SessionCreated(2))).ShouldSucceed();
+        this._env.Clock.Advance(TimeSpan.FromSeconds(390));
+
+        await Tick();
+
+        var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
+        alert.Type.ShouldBe(AlertType.GatewaySessionRecreated);
+        alert.Message.ShouldContain("silent for 6 min 10 s, then a new session started; events in the gap were missed");
     }
 }

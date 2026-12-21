@@ -40,16 +40,23 @@ public static class GuildIssueCatalog
 
     public static GuildIssue BotMissingPermissions(GuildId guildId, string command)
     {
+        var (summary, fix) = MissingPermissionText(command);
+        return new GuildIssue(guildId, $"bot-missing-permissions:{command}", summary, fix, new IssueCheck.None(),
+            IssueFix.ByHand);
+    }
+
+    /// <summary>What Discord refused a command, and the fix: the reply's text, in a server or not.</summary>
+    [Pure]
+    public static (string Summary, string Fix) MissingPermissionText(string command)
+    {
         var permission = _permissionForCommand.TryGetValue(command.Split(' ')[0], out var required)
             ? $"Make sure my role has the **{required}** permission. "
             : "Make sure my role has the permissions this command needs. ";
 
-        return new GuildIssue(guildId, $"bot-missing-permissions:{command}",
-            $"Discord refused `{command}`: I do not have permission to do that.",
+        return ($"Discord refused `{command}`: I do not have permission to do that.",
             permission
             + "If it is about a specific member or role, move my role above theirs in Server Settings > Roles. "
-            + "Channel permission overwrites for my role can also block it.",
-            new IssueCheck.None(), IssueFix.ByHand);
+            + "Channel permission overwrites for my role can also block it.");
     }
 
     /// <summary>

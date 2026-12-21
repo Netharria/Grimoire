@@ -160,8 +160,8 @@ internal sealed partial class TelemetryGauges(
             () => (services.GetService<IXpCooldownIO>() as LiveXpCooldownIO)?.Cooling ?? 0, "{member}",
             "Members in the XP cooldown map");
         metrics.Meter.CreateObservableGauge(TelemetryNames.GatewayDisconnected,
-            () => services.GetService<GatewayHealth>()?.DisconnectedFor()?.TotalSeconds ?? 0, "s",
-            "How long the Discord gateway has been down; 0 while connected");
+            () => services.GetService<LiveGatewayHealthIO>()?.SilentFor().TotalSeconds ?? 0, "s",
+            "How long the Discord gateway has sent nothing, once it's a minute or more; 0 before");
 
         if (TelemetryServiceRegistration.Endpoint(configuration).IsNone)
             LogExportOff(logger, TelemetryServiceRegistration.EndpointVariable);

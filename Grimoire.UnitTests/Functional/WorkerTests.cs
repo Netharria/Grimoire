@@ -143,7 +143,7 @@ public sealed class EffectBackgroundServiceTests
         await worker.RunTickAsync(CancellationToken.None);
         worker.Processed.ShouldBe(["bad", "good"]);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("BackgroundTaskItemFailure");
+        alert.Type.ShouldBe(AlertType.BackgroundTaskItemFailure);
         alert.Severity.ShouldBe(AlertSeverity.Warning);
 
         await worker.RunTickAsync(CancellationToken.None);
@@ -202,7 +202,7 @@ public sealed class EffectBackgroundServiceTests
 
         worker.Processed.ShouldBe(["bad", "good"]);
         worker.State.Backoff.ShouldAttempt("bad", this._env.Clock.Now).ShouldBeFalse();
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Exception.ShouldBeOfType<InvalidOperationException>();
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Exception.ShouldBeSome().ShouldBeOfType<InvalidOperationException>();
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public sealed class EffectBackgroundServiceTests
         worker.State.Backoff.Entries.IsEmpty.ShouldBeTrue();
         worker.State.ConsecutiveFailures.ShouldBe(1);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("BackgroundTaskFailure");
+        alert.Type.ShouldBe(AlertType.BackgroundTaskFailure);
         alert.Severity.ShouldBe(AlertSeverity.Warning);
     }
 
@@ -311,7 +311,7 @@ public sealed class EffectBackgroundServiceTests
         var tick = this._env.Telemetry.Single("worker ProbeWorker");
         tick.Outcome.ShouldBe("Unavailable");
         tick.End.IsError.ShouldBeTrue();
-        this._env.Alerts.Sent.ShouldContain(alert => alert.Type == "BackgroundTaskFailure"
+        this._env.Alerts.Sent.ShouldContain(alert => alert.Type == AlertType.BackgroundTaskFailure
                                                      && alert.Message.Contains(FakeTelemetry.Id));
     }
 

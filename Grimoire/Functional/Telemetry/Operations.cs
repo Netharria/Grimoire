@@ -21,6 +21,8 @@ public enum OperationKind
     WorkerTick,
     WorkerItem,
     GuildLogPost,
+    AlertPost,
+    GuildIssue,
     Database,
     Discord,
     PluralKit,
@@ -65,6 +67,8 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
         OperationKind.WorkerTick => $"worker {Name}",
         OperationKind.WorkerItem => "worker.item",
         OperationKind.GuildLogPost => "guildlog post",
+        OperationKind.AlertPost => "alert post",
+        OperationKind.GuildIssue => "guild issue",
         OperationKind.Database => $"db {Name}",
         OperationKind.Discord => $"discord {Name}",
         OperationKind.PluralKit => $"pluralkit {Name}",
@@ -74,12 +78,14 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
     public bool IsRoot => Kind is OperationKind.Command or OperationKind.Interaction or OperationKind.Event
-        or OperationKind.WorkerTick or OperationKind.GuildLogPost;
+        or OperationKind.WorkerTick or OperationKind.GuildLogPost or OperationKind.AlertPost
+        or OperationKind.GuildIssue;
 
     public ActivityKind ActivityKind => Kind switch
     {
         OperationKind.Command or OperationKind.Interaction => ActivityKind.Server,
-        OperationKind.Event or OperationKind.GuildLogPost => ActivityKind.Consumer,
+        OperationKind.Event or OperationKind.GuildLogPost or OperationKind.AlertPost or OperationKind.GuildIssue
+            => ActivityKind.Consumer,
         OperationKind.WorkerTick or OperationKind.WorkerItem => ActivityKind.Internal,
         _ => ActivityKind.Client
     };
@@ -130,6 +136,16 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
         new(OperationKind.GuildLogPost, "post", Tags.Of(
             (TelemetryNames.GuildId, guild.Value.ToString()),
             (TelemetryNames.GuildLogType, logType)));
+
+    /// <summary>"alert post": one urgent alert taken from the queue, tagged with its type.</summary>
+    public static Operation AlertPost(string alertType) =>
+        new(OperationKind.AlertPost, "post", Tags.Of((TelemetryNames.AlertType, alertType)));
+
+    /// <summary>"guild issue": one guild issue reported, tagged with its bounded code.</summary>
+    public static Operation GuildIssue(GuildId guild, string code) =>
+        new(OperationKind.GuildIssue, "report", Tags.Of(
+            (TelemetryNames.GuildId, guild.Value.ToString()),
+            (TelemetryNames.IssueCode, code)));
 
     public static Operation Database(Sql sql) =>
         new(OperationKind.Database, sql.Name, Tags.Of(
@@ -283,7 +299,16 @@ public enum Counter
     CustomCommandUsageCompacted,
 
     /// <summary><c>grimoire.settings.rule_changes</c>: an editor's menu choice that changed a setting, by editor and action.</summary>
-    SettingsRuleChanges
+    SettingsRuleChanges,
+
+    /// <summary><c>grimoire.alerts.posts</c>: an urgent alert the poster finished, by what came of it.</summary>
+    AlertPosts,
+
+    /// <summary><c>grimoire.guild_issues.posts</c>: a guild issue report, by what came of its mod log post.</summary>
+    GuildIssuePosts,
+
+    /// <summary><c>grimoire.gateway.gaps</c>: a gap in the gateway's frames that ended, by how it reconnected.</summary>
+    GatewayGaps
 }
 
 /// <summary>
@@ -331,6 +356,11 @@ public static class TelemetryNames
     public const string AlertSeverity = "grimoire.alert.severity";
     public const string AlertType = "grimoire.alert.type";
     public const string AlertDropped = "grimoire.alert.dropped";
+    public const string AlertPost = "grimoire.alert.post";
+    public const string AlertFlushed = "grimoire.alert.flushed";
+    public const string AlertReport = "grimoire.alert.report";
+    public const string IssuePost = "grimoire.issue.post";
+    public const string GatewayReconnection = "grimoire.gateway.reconnection";
     public const string SettingsDocument = "grimoire.settings.document";
     public const string SettingsCache = "grimoire.settings.cache";
     public const string SettingsWrite = "grimoire.settings.write";
@@ -497,6 +527,9 @@ public static class TelemetryNames
     public const string CustomCommandUsageCompacted = "grimoire.custom_command.usage.compacted";
     public const string SettingsRuleChanges = "grimoire.settings.rule_changes";
     public const string XpCooling = "grimoire.xp.cooling";
+    public const string AlertPosts = "grimoire.alerts.posts";
+    public const string GuildIssuePosts = "grimoire.guild_issues.posts";
+    public const string GatewayGaps = "grimoire.gateway.gaps";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

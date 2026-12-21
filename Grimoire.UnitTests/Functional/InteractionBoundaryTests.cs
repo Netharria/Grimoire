@@ -124,7 +124,7 @@ public sealed class InteractionBoundaryTests
         (await Run((_, _) => throw new InvalidOperationException("boom"))).ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("UnhandledException");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.UnhandledException);
         this._io.Refusals.ShouldHaveSingleItem();
     }
 
@@ -136,7 +136,7 @@ public sealed class InteractionBoundaryTests
         (await Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Journal.Entries.Count(entry => entry == "answer").ShouldBe(1);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("InteractionAnswerFailure");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.InteractionAnswerFailure);
     }
 
     [Fact]

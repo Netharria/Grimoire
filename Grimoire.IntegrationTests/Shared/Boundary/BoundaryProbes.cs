@@ -11,6 +11,7 @@ using DSharpPlus;
 using DSharpPlus.Commands;
 using DSharpPlus.EventArgs;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Workers;
@@ -98,11 +99,15 @@ internal sealed class BoundaryProbeWorker(GrimoireEnv env, BoundaryProbeWorkerCo
 }
 
 /// <summary>Records every alert, in place of the real sender.</summary>
-internal sealed class RecordingAlerts : IAlertSender
+internal sealed class RecordingAlerts : IAlertIO
 {
     private readonly ConcurrentQueue<Alert> _sent = new();
 
     public IReadOnlyList<Alert> Sent => [.. this._sent];
 
-    public void Send(Alert alert) => this._sent.Enqueue(alert);
+    public IO<Unit> Send(Alert alert) => IO.lift(() =>
+    {
+        this._sent.Enqueue(alert);
+        return unit;
+    });
 }

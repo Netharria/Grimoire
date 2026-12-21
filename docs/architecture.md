@@ -41,13 +41,16 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 |------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|----------|
 | `ITimeIO`        | `Clock<RT>`             | Wall-clock time and monotonic timestamps                                                                                                           | 1.2      |
 | `ILogIO`         | `Log<RT>`               | Structured log lines (message templates, so Serilog keeps the properties)                                                                          | 1.2      |
-| `IAlertIO`       | `Alerts<RT>`            | Alerts, through `IAlertSender`                                                                                                                     | 1.2      |
+| `IAlertIO`       | `Alerts<RT>`            | Alerts: urgent ones queued for `UrgentAlertPoster`, warnings merged into the in-memory batch at once                                                 | 1.2, 3.20 |
 | `IGuildLogIO`    | `GuildLogs<RT>`         | Guild log posts, through the `GuildLog` queue and its gate (1.4)                                                                                   | 1.2      |
 | `ITelemetryIO`   | `Telemetry<RT>`         | Spans, span events and counters; the error id quoted in the generic reply is the trace id                                                          | 1.2, 1.6 |
 | `ICommandIO`     | `Command<RT>`           | Defer, reply, refuse and react, for one invocation                                                                                                 | 1.2      |
 | `IDatabaseIO`    | `Db<RT>`                | Dapper over Npgsql                                                                                                                                 | 1.3      |
 | `IDiscordIO`     | `Discord<RT>`           | Discord lookups and actions: ids in, snapshots out, the error cases on failure                                                                     | 1.4      |
-| `IGuildIssueIO`  | `GuildIssues<RT>`       | Setup problems shown to a guild's moderators, through `GuildIssueReporter`                                                                         | 1.4      |
+| `IGuildIssueIO`  | `GuildIssues<RT>`       | Setup problems: recorded, counted and posted to the guild's mod log once a day by `ReportIssue<RT>`, detached                                        | 1.4, 3.20 |
+| `IWarningsIO`    | `Warnings<RT>`          | In memory: the batched warnings, drained by `FlushWarnings<RT>` and put back when the write fails                                                    | 3.20     |
+| `IIssueThrottleIO` | `IssueThrottles<RT>`    | In memory (an `Atom`): when each guild was last shown each issue, and the repeats since; claimed before a post, released when it fails               | 3.20     |
+| `IGatewayHealthIO` | `GatewayHealth<RT>`     | In memory: when the gateway last sent a frame (stamped by `TimedTransport`), the gap not yet reported, and whether a new session started             | 3.20     |
 | `IPluralKitIO`   | `PluralKit<RT>`         | PluralKit's message lookup, rate limited, with the error cases on failure                                                                          | 1.5      |
 | `ISettingsIO`    | `Settings<RT>`          | Guild settings documents, cached: read, write (a pure change), history                                                                             | 3.1      |
 | `IBanHandoffIO`  | `BanHandoff<RT>`        | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it                              | 3.3      |
@@ -218,8 +221,8 @@ so a restricted command's existence isn't revealed (Q44, section 3.17).
 The runner records each run's outcome, and `CommandHandler`'s "Command … finished with {Outcome}" line reports it.
 
 A `Forbidden` that carries a `BotRefusal` (Discord refused the bot a permission, section 6) also becomes a guild
-issue for the moderators, in all three boundaries: one report per distinct issue, throttled to once a day by
-`GuildIssueReporter`. A refusal by our own rules, or a member's closed DMs, carries none.
+issue for the moderators, in all three boundaries: one report per distinct issue, posted at most once a day by
+`ReportIssue<RT>`. A refusal by our own rules, or a member's closed DMs, carries none.
 
 ### 4.2 Events
 
@@ -282,7 +285,11 @@ The workers: `MuteProcessor` and `LockProcessor` (outbox items, section 4.4), `S
 most 5,000 a tick, and trims profile history to the newest three once a day. `XpCompaction` (spec 3.14) starts a run when a day has
 passed since its last finished run (`IntervalSchedule.IsDue`, which `LogRetention` uses too), and folds each member's
 earned XP older than 30 days into one `EarnedCompacted` entry, 200 members per transaction, one transaction a minute
-until one folds nobody. A worker's tick, which is one trace, must end well within the collector's 30 s tail-sampling
+until one folds nobody. `WarningReports` (spec 3.20) writes the batched warnings every 30 s, then posts the day's report
+once its time has come, and writes the batch once more when the bot stops; `GatewayWatchdog` (spec 3.20) assesses the
+gateway's silence every 30 s. All the database workers are registered after `DiscordStartService`, so they start
+after migrations. Urgent alerts are posted by `UrgentAlertPoster`, a plain `BackgroundService` reading the alert
+queue, which never alerts about its own failures. A worker's tick, which is one trace, must end well within the collector's 30 s tail-sampling
 wait, so long work goes one piece per tick with the worker's place kept between ticks (`UsernameBackfill` too). The bot doesn't delete its own log posts.
 
 ### 4.4 Outbox items (spec 3.4)
@@ -481,8 +488,9 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   same `Cleanup<RT>.Many` the delete handlers use, and writes only after `Discord<RT>.ConfirmJoined` says, past the
   cache, that the bot is in the server. A document that names a channel or role is declared in `SettingReferences`,
   `Cleanup` and `Cleanup<RT>.Many`.
-- **Guild issues are kept per guild** (spec 3.8c, Part B): `GuildIssueReporter` records each issue in `GuildIssues`
-  (one row per guild and code, kept seven days, pruned by the daily warning report) before posting it, with an
+- **Guild issues are kept per guild** (spec 3.8c, Part B): `ReportIssue<RT>` (spec 3.20) records each issue in `GuildIssues`
+  (one row per guild and code, kept seven days, pruned by the daily warning report) before posting it to the mod log
+itself, at most once a day per guild and issue, taking the throttle only when the post went out, with an
   `IssueCheck` saying how to tell later whether it still holds and an `IssueFix` saying whether `/Diagnostics Fix` can
   likely fix it. `IssueChecks.StillHolds` rechecks one from the layout and the documents; `RecordedIssues<RT>` reads
   and clears them for Check and Fix. What a log channel needs is `LogChannelRules`.
@@ -632,6 +640,12 @@ single reader (Q26b). The publisher checks the setting again, posts once through
 deleted channel or a refused post as a guild issue. Unported code's `GuildLogMessageBase` classes are converted when
 queued, stamped with the time then.
 
+**The gateway's health** (spec 3.20) comes from the transport, not from DSharpPlus's events, which nightly-02614
+never raises for a disconnect or a resume (DSP-2). `TimedTransport` decorates DSharpPlus's `ITransportService`
+(`AddTimedTransport`, registered last) and stamps every frame it reads into `IGatewayHealthIO`. Heartbeat acks come at
+least every ~41 s, so a minute without a frame is a gap (reported as a warning once it ends, "resumed" or "new
+session" by whether `SessionCreated` followed) and two minutes is an urgent `GatewayDisconnected`.
+
 Problems found in DSharpPlus itself go in [`upstream/dsharpplus.md`](upstream/dsharpplus.md), for the owner to report
 or fix. Grimoire contains them at this edge and never reaches into DSharpPlus's internals.
 
@@ -686,8 +700,9 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   timeouts and forks included. Npgsql's and `HttpClient`'s own spans nest under it. A span can't be started by one
   `IO` and stopped by another, because `Activity.Current` is an `AsyncLocal`.
 - **Where spans open.** Root spans: `CommandBoundary.Run` (`command {name}`), `InteractionBoundary.Run`
-  (`interaction {route}`, tagged `grimoire.interaction.route`; spec 3.17), `EventBoundary.Run` (`event {handler}`), each worker tick (`worker {task}`, in both worker bases) and each guild log post
-  (`guildlog post`, linked to the span that queued it). Children: every `Db<RT>` call (`db {Sql.Name}`,
+  (`interaction {route}`, tagged `grimoire.interaction.route`; spec 3.17), `EventBoundary.Run` (`event {handler}`), each worker tick (`worker {task}`), each guild log post
+  (`guildlog post`, linked to the span that queued it), each urgent alert post (`alert post`) and each guild issue
+  report (`guild issue`, linked to the span that raised it; spec 3.20). Children: every `Db<RT>` call (`db {Sql.Name}`,
   `db transaction`), every `Discord<RT>` call (`discord Discord.{Method}`), `PluralKit<RT>.Lookup` when it asks
   (`pluralkit PluralKit.GetMessage`), every `Settings<RT>` call (`settings {Kind}.Read`, `.Write`, `.History`, with
   `grimoire.settings.cache` = `hit`, `miss` or `stale` on a read, and the write's outcome and attempts; a lost write
@@ -718,11 +733,12 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   command, ported or not, from Discord's timestamp), `grimoire.interaction.duration` (by route, from Discord's
   timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
   `grimoire.call.duration` (by dependency, operation and outcome), and counters for retries, worker items, guild log
-  posts and skips, guild issues, alerts, PluralKit's full queue, settings reads served by fail-safe
+  posts and skips, guild issues and their posts (`grimoire.guild_issues.posts`), alerts and urgent posts
+  (`grimoire.alerts.posts`), gateway gaps (`grimoire.gateway.gaps`, by `grimoire.gateway.reconnection`), PluralKit's full queue, settings reads served by fail-safe
   (`grimoire.settings.stale`, by document and `error.type`) and moderation actions (`grimoire.moderation.actions`, by
   `grimoire.moderation.action` and `grimoire.moderation.dm`, spec 3.2, which also tags the command's root span with the
   DM's outcome); gauges for the guild log queue, the PluralKit
-  queue and the gateway. Built in: `System.Runtime`, `Npgsql` (pool named `grimoire`), `System.Net.Http`,
+  queue and the gateway's silence (seconds since its last frame, once that's a minute). Built in: `System.Runtime`, `Npgsql` (pool named `grimoire`), `System.Net.Http`,
   FusionCache.
 - **Logs** carry the trace and span ids of the span current when they're written (Serilog reads
   `Activity.Current`), on the console and over OTLP. A ported command's "finished" and "Slow command" lines (with the

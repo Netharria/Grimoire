@@ -124,10 +124,10 @@ public static class CommandBoundary<RT>
         from __ in Alerts<RT>.Send(new Alert
         {
             Severity = AlertSeverity.Warning,
-            Type = "SlowCommand",
+            Type = AlertType.SlowCommand,
             Discriminator = invocation.Command,
             Message = $"{invocation.Command} took {elapsedMs}ms [Id `{errorId}`]",
-            GuildId = invocation.Guild.ToNullable(),
+            Guild = invocation.Guild,
             TraceId = errorId
         })
         select unit;
@@ -322,13 +322,13 @@ public static class CommandBoundary<RT>
         from __ in Alerts<RT>.Send(new Alert
         {
             Severity = AlertSeverity.Urgent,
-            Type = outcome is CommandOutcome.Unavailable ? "Unavailable" : "UnhandledException",
+            Type = outcome is CommandOutcome.Unavailable ? AlertType.Unavailable : AlertType.UnhandledException,
             Discriminator = invocation.Command,
             Message = outcome is CommandOutcome.Unavailable
                 ? $"{invocation.Command} could not reach a dependency [Id `{errorId}`]: {error.Message}"
                 : $"Encountered exception while executing {invocation.Command} [Id `{errorId}`]",
-            Exception = Boundary<RT>.ExceptionOf(error).OrNull(),
-            GuildId = invocation.Guild.ToNullable(),
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = invocation.Guild,
             TraceId = errorId
         })
         from ___ in SendRefusal(invocation, delivery, Replies.Generic(invocation.Command, errorId))
@@ -340,11 +340,11 @@ public static class CommandBoundary<RT>
         from __ in Alerts<RT>.Send(new Alert
         {
             Severity = AlertSeverity.Warning,
-            Type = "CommandReplyFailure",
+            Type = AlertType.CommandReplyFailure,
             Discriminator = invocation.Command,
             Message = $"{invocation.Command}: the {step} failed: {error.Message}",
-            Exception = Boundary<RT>.ExceptionOf(error).OrNull(),
-            GuildId = invocation.Guild.ToNullable()
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = invocation.Guild
         })
         from ___ in BotRefusals<RT>.Report(error, Category)
         select unit;

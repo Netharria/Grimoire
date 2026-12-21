@@ -24,9 +24,12 @@ internal sealed class AlertOccurrenceConfiguration : IEntityTypeConfiguration<Al
             .IsUnique()
             .HasFilter("\"ReportedAt\" IS NULL");
         builder.HasIndex(e => e.LastSeen);
+        builder.HasIndex(e => e.ReportedAt)
+            .HasFilter("\"ReportedAt\" IS NOT NULL");
 
         builder.Property(e => e.AlertKey).HasMaxLength(64).IsRequired();
         builder.Property(e => e.AlertType).HasMaxLength(100).IsRequired();
+        builder.Property(e => e.Discriminator).HasMaxLength(100);
         builder.Property(e => e.ExceptionType).HasMaxLength(300);
         builder.Property(e => e.SampleMessage).HasMaxLength(1000).IsRequired();
 

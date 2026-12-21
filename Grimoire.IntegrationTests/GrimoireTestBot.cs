@@ -74,9 +74,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     /// </summary>
     private static readonly Type[] _scheduledServices =
     [
-        typeof(GatewayWatchdogService),
-        typeof(WarningFlushService),
-        typeof(DailyWarningReportService),
+        typeof(GatewayWatchdog),
+        typeof(WarningReports),
         typeof(LogRetention),
         typeof(LockProcessor),
         typeof(MuteProcessor),
@@ -194,6 +193,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         configureHost?.Invoke(builder);
 
         builder.Services.Replace(ServiceDescriptor.Singleton<ITransportService>(gateway));
+        builder.Services.AddTimedTransport();
         builder.Services.AddHttpClient("DSharpPlus.Rest.HttpClient")
             .ConfigurePrimaryHttpMessageHandler(() => rest);
         var cdn = new FakeCdn();
@@ -368,19 +368,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public Task<FakeReply> RunSlashCommandAndWaitAsync(FakeChannel channel, string commandName, FakeUser invoker,
         params SlashOption[] options)
         => FakeReply.WaitForAsync(Rest, RunSlashCommand(channel, commandName, invoker, options));
-
-    /// <summary>
-    ///     Runs one tick of a timer-driven background service now, the way its loop does: in a new scope, through its
-    ///     protected <c>RunTask</c>. The same instance is reused, so retry backoff carries over between ticks.
-    /// </summary>
-    public async Task RunBackgroundTickAsync<T>() where T : GenericBackgroundService
-    {
-        var service = BackgroundService<T>();
-        var runTask = typeof(T).GetMethod("RunTask", BindingFlags.Instance | BindingFlags.NonPublic)
-                      ?? throw new InvalidOperationException($"{typeof(T).Name} has no RunTask method.");
-        await using var scope = Services.CreateAsyncScope();
-        await (Task)runTask.Invoke(service, [scope.ServiceProvider, CancellationToken.None])!;
-    }
 
     /// <summary>
     ///     Runs one supervised tick of an <see cref="EffectBackgroundService" /> now, as its schedule would: failures

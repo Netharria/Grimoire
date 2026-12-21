@@ -19,6 +19,7 @@ public sealed record AlertOccurrence
     public long Id { get; init; }
     public required string AlertKey { get; init; }
     public required string AlertType { get; init; }
+    public string? Discriminator { get; init; }
     public string? ExceptionType { get; init; }
     public required int Count { get; init; }
     public required DateTimeOffset FirstSeen { get; init; }

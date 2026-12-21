@@ -267,14 +267,14 @@ public sealed class AlertTraceLinkTests
     private static Alert Alert(string? traceId) => new()
     {
         Severity = AlertSeverity.Urgent,
-        Type = "Unavailable",
+        Type = AlertType.Unavailable,
         Message = "probe could not reach a dependency",
-        TraceId = traceId
+        TraceId = Optional(traceId)
     };
 
     [Fact]
     public void AnUrgentAlertWithATraceId_LinksToTheTrace()
-        => AlertMessageFormatter.FormatUrgent(Alert(TraceId), 0, Template)
+        => AlertMessages.Urgent(Alert(TraceId), 0, Template)
             .ShouldEndWith($"[View trace](<https://grafana.example/explore?trace={TraceId}>)");
 
     [Theory]
@@ -283,7 +283,7 @@ public sealed class AlertTraceLinkTests
     [InlineData(TraceId, null)]
     [InlineData(TraceId, "https://grafana.example/explore")]
     public void WithoutATraceOrALink_ThereIsNoLink(string? traceId, string? template)
-        => AlertMessageFormatter.FormatUrgent(Alert(traceId), 0, template)
+        => AlertMessages.Urgent(Alert(traceId), 0, Optional(template))
             .ShouldNotContain("View trace");
 }
 

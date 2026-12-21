@@ -13,6 +13,9 @@ using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Gateway;
+using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Attachments;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Settings.Services;
@@ -46,7 +49,10 @@ public sealed record GrimoireEnv(
     IInviteTrackerIO Invites,
     IXpCooldownIO XpCooldowns,
     ICommandCatalogIO CommandCatalog,
-    ICommandDraftsIO CommandDrafts);
+    ICommandDraftsIO CommandDrafts,
+    IWarningsIO Warnings,
+    IIssueThrottleIO IssueThrottle,
+    IGatewayHealthIO GatewayHealth);
 
 /// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
@@ -73,7 +79,10 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IInviteTrackerIO>,
     Has<Eff<GrimoireRuntime>, IXpCooldownIO>,
     Has<Eff<GrimoireRuntime>, ICommandCatalogIO>,
-    Has<Eff<GrimoireRuntime>, ICommandDraftsIO>
+    Has<Eff<GrimoireRuntime>, ICommandDraftsIO>,
+    Has<Eff<GrimoireRuntime>, IWarningsIO>,
+    Has<Eff<GrimoireRuntime>, IIssueThrottleIO>,
+    Has<Eff<GrimoireRuntime>, IGatewayHealthIO>
 {
     static K<Eff<GrimoireRuntime>, IAlertIO> Has<Eff<GrimoireRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
 
@@ -134,6 +143,14 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, ICommandDraftsIO> Has<Eff<GrimoireRuntime>, ICommandDraftsIO>.Ask =>
         Get(rt => rt.Env.CommandDrafts);
 
+    static K<Eff<GrimoireRuntime>, IWarningsIO> Has<Eff<GrimoireRuntime>, IWarningsIO>.Ask => Get(rt => rt.Env.Warnings);
+
+    static K<Eff<GrimoireRuntime>, IIssueThrottleIO> Has<Eff<GrimoireRuntime>, IIssueThrottleIO>.Ask =>
+        Get(rt => rt.Env.IssueThrottle);
+
+    static K<Eff<GrimoireRuntime>, IGatewayHealthIO> Has<Eff<GrimoireRuntime>, IGatewayHealthIO>.Ask =>
+        Get(rt => rt.Env.GatewayHealth);
+
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
@@ -164,6 +181,9 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IXpCooldownIO>,
     Has<Eff<CommandRuntime>, ICommandCatalogIO>,
     Has<Eff<CommandRuntime>, ICommandDraftsIO>,
+    Has<Eff<CommandRuntime>, IWarningsIO>,
+    Has<Eff<CommandRuntime>, IIssueThrottleIO>,
+    Has<Eff<CommandRuntime>, IGatewayHealthIO>,
     Has<Eff<CommandRuntime>, ICommandIO>
 {
     static K<Eff<CommandRuntime>, IAlertIO> Has<Eff<CommandRuntime>, IAlertIO>.Ask => Get(rt => rt.Env.Alerts);
@@ -223,6 +243,14 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, ICommandDraftsIO> Has<Eff<CommandRuntime>, ICommandDraftsIO>.Ask =>
         Get(rt => rt.Env.CommandDrafts);
+
+    static K<Eff<CommandRuntime>, IWarningsIO> Has<Eff<CommandRuntime>, IWarningsIO>.Ask => Get(rt => rt.Env.Warnings);
+
+    static K<Eff<CommandRuntime>, IIssueThrottleIO> Has<Eff<CommandRuntime>, IIssueThrottleIO>.Ask =>
+        Get(rt => rt.Env.IssueThrottle);
+
+    static K<Eff<CommandRuntime>, IGatewayHealthIO> Has<Eff<CommandRuntime>, IGatewayHealthIO>.Ask =>
+        Get(rt => rt.Env.GatewayHealth);
 
     private static Eff<CommandRuntime, A> Get<A>(Func<CommandRuntime, A> select) => Eff<CommandRuntime, A>.Lift(select);
 }

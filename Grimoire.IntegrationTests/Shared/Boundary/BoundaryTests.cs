@@ -8,10 +8,13 @@
 using System.Net;
 using DSharpPlus.Extensions;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using LanguageExt;
 using Serilog.Events;
+using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Shared.Boundary;
 
@@ -35,7 +38,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
             unregisteredCommands: [typeof(BoundaryProbeCommands)],
             configureHost: builder =>
             {
-                builder.Services.Replace(ServiceDescriptor.Singleton<IAlertSender>(this._alerts));
+                builder.Services.Replace(ServiceDescriptor.Singleton<IAlertIO>(this._alerts));
                 builder.Services.AddSingleton(this._worker);
                 builder.Services.ConfigureEventHandlers(handlers =>
                     handlers.AddEventHandlers<BoundaryProbeEventHandler>());
@@ -92,9 +95,9 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("defect", "UnhandledException")]
-    [InlineData("unavailable", "Unavailable")]
-    public async Task AnOutageOrADefect_GetsTheGenericReply_AndOneUrgentAlertWithItsId(string mode, string type)
+    [InlineData("defect", AlertType.UnhandledException)]
+    [InlineData("unavailable", AlertType.Unavailable)]
+    public async Task AnOutageOrADefect_GetsTheGenericReply_AndOneUrgentAlertWithItsId(string mode, AlertType type)
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync("probe_public", Guild.User1,
             SlashOption.String("mode", mode));
@@ -106,7 +109,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         alert.Type.ShouldBe(type);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Message.ShouldContain(errorId);
-        alert.GuildId.ShouldBe(new GuildId(Guild.Id));
+        alert.Guild.ShouldBe(Some(new GuildId(Guild.Id)));
     }
 
     [Fact]
@@ -190,9 +193,9 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SendMessage(Guild.User1, Guild.General, BoundaryProbeEventHandler.Trigger);
 
         var alerts = await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._alerts.Sent),
-            sent => sent.Any(alert => alert.Discriminator == nameof(BoundaryProbeEventHandler)));
+            sent => sent.Any(alert => alert.Discriminator == Some(nameof(BoundaryProbeEventHandler))));
         var alert = alerts.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("UnhandledException");
+        alert.Type.ShouldBe(AlertType.UnhandledException);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         this._bot.Logs.Events.ShouldNotContain(logEvent =>
             logEvent.MessageTemplate.Text.StartsWith("Unhandled exception in event handler"));
@@ -206,7 +209,7 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._worker.Attempts.ShouldBe(1);
         var alert = this._alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("BackgroundTaskItemFailure");
+        alert.Type.ShouldBe(AlertType.BackgroundTaskItemFailure);
         alert.Severity.ShouldBe(AlertSeverity.Warning);
     }
 

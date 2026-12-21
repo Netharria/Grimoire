@@ -8,40 +8,45 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
+using LanguageExt;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Serilog.Events;
+using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Shared;
 
 /// <summary>
-///     The alert pipeline end to end. Urgent alerts post at once to <c>channelId</c>, here
-///     <c>#general</c>, with a five-minute cooldown per problem. Warnings are buffered, flushed to the database by
-///     <c>WarningFlushService</c>, and posted once a day by <c>DailyWarningReportService</c> to
-///     <c>warningChannelId</c>, here <c>#news</c>. A manual clock replaces the system one; the timed services run by
-///     hand.
+///     Urgent alerts end to end: posted at once to <c>channelId</c>, here <c>#general</c>, by
+///     <see cref="UrgentAlertPoster" />, with a five-minute cooldown per problem that a failed post doesn't take. A
+///     manual clock replaces the system one.
 /// </summary>
 [Collection(TestCollections.Shared)]
 public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
+    /// <summary>A channel id that no guild has, standing in for a deleted channel.</summary>
+    private const ulong DeletedChannelId = 1_100_000_000_000_000_299;
+
     private static readonly DateTimeOffset _start = new(2026, 10, 25, 10, 0, 0, TimeSpan.Zero);
 
     private readonly ManualTimeProvider _clock = new(_start);
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private IAlertSender Alerts => this._bot.Services.GetRequiredService<IAlertSender>();
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await StartAsync(true, true);
+        await StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    private async Task StartAsync(bool urgentChannel, bool warningChannel, string? reportTime = null)
+    /// <summary>Starts the bot, or disposes it and starts a new one on the same database and clock.</summary>
+    private async Task StartAsync(bool urgentChannel = true, ulong? channel = null)
     {
         if (this._bot is not null)
             await this._bot.DisposeAsync();
@@ -50,75 +55,67 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
             var guild = new FakeGuild();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["channelId"] = urgentChannel ? guild.General.Id.ToString() : null,
-                ["warningChannelId"] = warningChannel ? guild.Announcements.Id.ToString() : null,
-                ["warningReportTimeUtc"] = reportTime
+                ["channelId"] = urgentChannel ? (channel ?? guild.General.Id).ToString() : null,
+                ["warningChannelId"] = guild.Announcements.Id.ToString()
             });
             builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(this._clock));
         });
     }
 
+    private void Send(Alert alert) => this._bot.Services.GetRequiredService<IAlertIO>().Send(alert).Run();
+
     [Fact]
     public async Task AnUrgentAlert_IsPostedAtOnce()
     {
-        Alerts.Send(Urgent("disc", "it broke"));
+        Send(Urgent("disc", "it broke"));
 
         (await WaitForPostAsync(Guild.General))["content"]!.GetValue<string>()
-            .ShouldBe($"**[URGENT]** TestAlert `disc` (guild {Guild.Id})\nit broke");
+            .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nit broke");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>
-    ///     A post that times out loses that alert only; the queue keeps reading. The later alert is a warning, which
-    ///     goes to the buffer without a request.
-    /// </summary>
+    /// <summary>A post that times out loses that alert only; the queue keeps reading.</summary>
     [Fact]
-    public async Task AfterAPostTimesOut_LaterAlertsAreStillProcessed()
+    public async Task AfterAPostTimesOut_LaterAlertsAreStillPosted()
     {
         var timedOut = this._bot.Rest.TimeOutOnce(HttpMethod.Post, $"channels/{Guild.General.Id}/messages");
-        var buffer = this._bot.Services.GetRequiredService<WarningBuffer>();
 
-        Alerts.Send(Urgent("first", "times out"));
+        Send(Urgent("first", "times out"));
         await timedOut.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Alerts.Send(Warning("after the timeout"));
+        Send(Urgent("second", "after the timeout"));
 
-        List<PendingWarning> drained = [];
-        (await GrimoireTestBot.EventuallyAsync(() =>
-        {
-            drained.AddRange(buffer.Drain());
-            return Task.FromResult(drained);
-        }, warnings => warnings.Count > 0)).ShouldHaveSingleItem().Type.ShouldBe("TestWarning (after the timeout)");
+        await WaitForPostAsync(Guild.General, "after the timeout");
     }
 
     /// <summary>The same problem posts once per cooldown, and the next post says how many repeats it held back.</summary>
     [Fact]
     public async Task RepeatsOfTheSameProblem_AreHeldBack_ThenCounted()
     {
-        Alerts.Send(Urgent("disc", "first"));
+        Send(Urgent("disc", "first"));
         await WaitForPostAsync(Guild.General);
 
-        Alerts.Send(Urgent("disc", "second"));
-        Alerts.Send(Urgent("disc", "third"));
-        Alerts.Send(Urgent("marker", "processed"));
+        Send(Urgent("disc", "second"));
+        Send(Urgent("disc", "third"));
+        Send(Urgent("marker", "processed"));
         await WaitForPostAsync(Guild.General, "processed");
         this._bot.Rest.Requests.ShouldNotContain(request => IsPost(Guild.General, "second")(request)
                                                             || IsPost(Guild.General, "third")(request));
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
-        Alerts.Send(Urgent("disc", "fourth"));
+        Send(Urgent("disc", "fourth"));
 
         (await WaitForPostAsync(Guild.General, "fourth"))["content"]!.GetValue<string>()
             .ShouldStartWith(
-                $"**[URGENT]** TestAlert `disc` (guild {Guild.Id}) — repeated 2 more times since the last alert");
+                $"**[URGENT]** Unavailable `disc` (guild {Guild.Id}) — repeated 2 more times since the last alert");
     }
 
     [Fact]
     public async Task DifferentProblems_AreNotHeldBackByEachOther()
     {
-        Alerts.Send(Urgent("one", "first"));
+        Send(Urgent("one", "first"));
         await WaitForPostAsync(Guild.General, "first");
 
-        Alerts.Send(Urgent("two", "second"));
+        Send(Urgent("two", "second"));
 
         await WaitForPostAsync(Guild.General, "second");
     }
@@ -126,116 +123,113 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task WithoutAnUrgentChannel_NothingIsPosted()
     {
-        await StartAsync(false, true);
+        await StartAsync(false);
 
-        Alerts.Send(Urgent("disc", "it broke"));
+        Send(Urgent("disc", "it broke"));
 
         (await this._bot.SentAfterSettlingAsync(IsPost(null, "it broke"))).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>Warnings aren't posted. They're flushed to the database, and the daily report posts them once.</summary>
     [Fact]
-    public async Task Warnings_AreFlushed_ThenReportedOnceADay()
+    public async Task AMissingUrgentChannel_IsLogged()
     {
-        Alerts.Send(Warning("slow"));
-        Alerts.Send(Warning("slow"));
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, "slow"))).ShouldBeFalse();
+        await StartAsync(channel: DeletedChannelId);
 
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
-        var occurrence = (await OccurrencesAsync()).ShouldHaveSingleItem();
-        (occurrence.AlertType, occurrence.Count, occurrence.ReportedAt).ShouldBe(("TestWarning (slow)", 2, null));
+        Send(Urgent("disc", "it broke"));
 
-        await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
+        (await this._bot.Logs.WaitForAsync(
+                logEvent => logEvent.MessageTemplate.Text == "Urgent alert channel {Channel} not found; {AlertType} lost",
+                TimeSpan.FromSeconds(10)))
+            .Level.ShouldBe(LogEventLevel.Warning);
+        (await this._bot.SentAfterSettlingAsync(IsPost(null, "it broke"))).ShouldBeFalse();
+    }
 
-        var report = (await WaitForPostAsync(Guild.Announcements))["embeds"]![0]!;
-        report["title"]!.GetValue<string>().ShouldBe("Daily warning report");
-        report["description"]!.GetValue<string>().ShouldStartWith("**2×** TestWarning (slow)");
-        report["footer"]!["text"]!.GetValue<string>().ShouldBe("1 warning types, 2 occurrences");
-        (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBe(_start);
+    /// <summary>An urgent post Discord refuses is logged with its reason, and nothing alerts about the alert.</summary>
+    [Fact]
+    public async Task AnUrgentPostThatIsRefused_IsLogged_AndNotAlertedAbout()
+    {
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
+            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
 
-        Alerts.Send(Warning("slow"));
+        Send(Urgent("disc", "it broke"));
+
+        await this._bot.Logs.WaitForAsync(
+            logEvent => logEvent.MessageTemplate.Text.StartsWith("Urgent alert channel {Channel} refused the post",
+                StringComparison.Ordinal),
+            TimeSpan.FromSeconds(10));
         await this._bot.SettleAsync();
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
-        await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-        this._bot.Rest.Requests.Count(request => request.Path == $"channels/{Guild.Announcements.Id}/messages")
-            .ShouldBe(1, "the report is posted once a day");
+        this._bot.Rest.Requests.Count(request =>
+                request.Method == HttpMethod.Post && request.Path.StartsWith("channels/", StringComparison.Ordinal))
+            .ShouldBe(1, "only the refused post, with no alert about it");
+    }
+
+    [Fact]
+    public async Task AfterARefusedPost_TheNextRepeatIsPosted_WithTheRefusedOneCounted()
+    {
+        this._bot.Rest.FailOnce(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
+            FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
+        Send(Urgent("disc", "refused"));
+        await this._bot.Logs.WaitForAsync(
+            logEvent => logEvent.MessageTemplate.Text.StartsWith("Urgent alert channel {Channel} refused the post",
+                StringComparison.Ordinal),
+            TimeSpan.FromSeconds(10));
+
+        Send(Urgent("disc", "retried"));
+
+        (await WaitForPostAsync(Guild.General, "retried"))["content"]!.GetValue<string>()
+            .ShouldContain("repeated 1 more time since the last alert");
+    }
+
+    /// <summary>The cooldown is in memory, so after a restart the same problem posts at once with no count.</summary>
+    [Fact]
+    public async Task AfterARestart_TheCooldownStartsEmpty()
+    {
+        Send(Urgent("disc", "before"));
+        await WaitForPostAsync(Guild.General, "before");
+        Send(Urgent("disc", "held back"));
+        (await this._bot.SentAfterSettlingAsync(IsPost(Guild.General, "held back"))).ShouldBeFalse();
+
+        await StartAsync();
+        Send(Urgent("disc", "after"));
+
+        (await WaitForPostAsync(Guild.General, "after"))["content"]!.GetValue<string>()
+            .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nafter");
     }
 
     /// <summary>
-    ///     A report with more warnings than the embed can show attaches all of them as a text file, and still closes
-    ///     them.
+    ///     With the poster held on one post, the queue takes 256 urgent alerts and drops the rest, logging each drop;
+    ///     the queued ones are still tried.
     /// </summary>
     [Fact]
-    public async Task ALongReport_AttachesTheFullReportAsAFile()
+    public async Task AFullQueue_DropsAndLogsNewAlerts_AndKeepsTheQueuedOnes()
     {
-        foreach (var i in Enumerable.Range(0, WarningReportFormatter.MaxEntries + 5))
-            Alerts.Send(Warning($"kind {i:D2}"));
-        await this._bot.SettleAsync();
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
+        var posting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+        {
+            posting.TrySetResult();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
+        });
+        Send(Urgent("disc", "holds the poster"));
+        await posting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
+        foreach (var i in Enumerable.Range(0, LiveAlertIO.QueueCapacity + 10))
+            Send(Urgent($"flood {i}", "flood"));
 
-        var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                       && request.Path ==
-                                                                       $"channels/{Guild.Announcements.Id}/messages");
-        var (name, text) = post.Files.ShouldHaveSingleItem();
-        name.ShouldBe("warning-report-2026-10-25.md");
-        foreach (var i in Enumerable.Range(0, WarningReportFormatter.MaxEntries + 5))
-            text.ShouldContain($"TestWarning (kind {i:D2})");
-        (await OccurrencesAsync()).ShouldAllBe(occurrence => occurrence.ReportedAt == _start);
+        this._bot.Logs.Events.Count(logEvent =>
+                logEvent.MessageTemplate.Text == "Dropped urgent alert {AlertType}: the queue is full")
+            .ShouldBe(10);
+        release.Set();
+        await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(this._bot.Rest.Requests.Count(IsPost(Guild.General, "flood"))),
+            posts => posts == LiveAlertIO.QueueCapacity);
     }
-
-    [Fact]
-    public async Task TheReport_WaitsForItsTimeOfDay()
-    {
-        await StartAsync(true, true, "11:00");
-        Alerts.Send(Warning("slow"));
-        await this._bot.SettleAsync();
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
-
-        await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-        (await this._bot.SentAfterSettlingAsync(IsPost(Guild.Announcements, ""))).ShouldBeFalse();
-
-        this._clock.Advance(TimeSpan.FromHours(1));
-        await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-        await WaitForPostAsync(Guild.Announcements);
-    }
-
-    [Fact]
-    public async Task WithoutAWarningChannel_NoReportIsPosted_AndWarningsStayOpen()
-    {
-        await StartAsync(true, false);
-        Alerts.Send(Warning("slow"));
-        await this._bot.SettleAsync();
-        await this._bot.RunBackgroundTickAsync<WarningFlushService>();
-
-        await this._bot.RunBackgroundTickAsync<DailyWarningReportService>();
-
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, ""))).ShouldBeFalse();
-        (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
-    }
-
-    private static Alert Urgent(string discriminator, string message) => new()
-    {
-        Severity = AlertSeverity.Urgent,
-        Type = "TestAlert",
-        Discriminator = discriminator,
-        Message = message,
-        GuildId = new GuildId(new FakeGuild().Id)
-    };
-
-    private static Alert Warning(string discriminator) => new()
-    {
-        Severity = AlertSeverity.Warning,
-        Type = "TestWarning",
-        Discriminator = discriminator,
-        Message = "it was slow"
-    };
 
     /// <summary>
-    ///     A command's alert does not depend on its error reply: it goes out even when the reply throws because the
-    ///     response was deleted.
+    ///     A command's alert does not depend on its error reply: it goes out even when the reply fails because the
+    ///     response was deleted. It names the command and the guild.
     /// </summary>
     [Fact]
     public async Task ACommandThatFails_RaisesAnUrgentAlert_EvenWhenTheErrorReplyFails()
@@ -254,7 +248,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
             this._bot.RunSlashCommand("user_info", Guild.Admin, SlashOption.User("user", Guild.User1));
 
             (await WaitForPostAsync(Guild.General, "UnhandledException"))["content"]!.GetValue<string>()
-                .ShouldStartWith("**[URGENT]** UnhandledException");
+                .ShouldStartWith($"**[URGENT]** UnhandledException `UserInfo` (guild {Guild.Id})\n");
         }
         finally
         {
@@ -264,6 +258,15 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         }
     }
 
+    private static Alert Urgent(string discriminator, string message) => new()
+    {
+        Severity = AlertSeverity.Urgent,
+        Type = AlertType.Unavailable,
+        Discriminator = Some(discriminator),
+        Message = message,
+        Guild = Some(new GuildId(new FakeGuild().Id))
+    };
+
     private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null)
         => (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
                                                                 && request.Path == $"channels/{channel.Id}/messages"
@@ -271,17 +274,11 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
                                                                     request.Body?.Contains(containing,
                                                                         StringComparison.Ordinal) == true))).Json!;
 
-    /// <summary>Whether a message containing the text is posted, in the channel or, with none given, anywhere but the mod log.</summary>
-    private Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing)
+    /// <summary>Whether a message containing the text is posted, in the channel or, with none given, in any channel.</summary>
+    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing)
         => request => request.Method == HttpMethod.Post
                       && (channel is null
                           ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
                           : request.Path == $"channels/{channel.Id}/messages")
                       && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
-
-    private async Task<List<AlertOccurrence>> OccurrencesAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.AlertOccurrences.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
-    }
 }

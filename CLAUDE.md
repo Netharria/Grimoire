@@ -167,7 +167,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   `BotDeletion` union; `/Purge`'s names who ran it, and the bulk delete log takes it with `TakeAny` before the audit
   log, spec 3.18b). Any other deleter
   comes only from `DeleteAttribution<RT>`, which reads the audit log through `Discord<RT>.RecentDeletes` and claims
-  one unit of an entry's count per delete (spec 3.10). Other bots' messages aren't saved; webhooks' are. A query step is a call whose type is already fixed: never a
+  one unit of an entry's count per delete (spec 3.10). Other bots' messages aren't saved; webhooks' are. An alert is raised only through `Alerts<RT>.Send` (urgent ones queued for `UrgentAlertPoster`, warnings batched and written by `WarningReports`), a guild issue only through `GuildIssues<RT>.Report` (`ReportIssue<RT>` records it and posts it to the mod log at most once a day), and the gateway's health comes only from `IGatewayHealthIO`, fed by `TimedTransport` (spec 3.20). A query step is a call whose type is already fixed: never a
   conditional, a switch expression, or a lambda-taking `Lift` or `Fold` (`from _ in cond ? a : b`,
   `from x in y switch { … }`, `from n in xs.Fold(…)`). Rider reports those as an ambiguous `SelectMany` (`Eff` vs
   `K<Eff>`), though they compile. Guard with `Effect.When(cond, effect)` or `Effect.Unless`, or move the expression

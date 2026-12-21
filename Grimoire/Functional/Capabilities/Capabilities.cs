@@ -44,6 +44,7 @@ public interface ILogIO
     IO<Unit> Write(LogEntry entry);
 }
 
+/// <summary>Raises alerts: warnings are batched, urgent ones queued for the poster. Never fails or waits.</summary>
 public interface IAlertIO
 {
     IO<Unit> Send(Alert alert);
@@ -61,7 +62,7 @@ public interface IGuildLogIO
     IO<Unit> Enqueue(GuildLogMessage message);
 }
 
-/// <summary>Setup problems shown to the guild's moderators, once a day each (GuildIssueReporter).</summary>
+/// <summary>Setup problems shown to the guild's moderators, once a day each (<c>ReportIssue&lt;RT&gt;</c>).</summary>
 public interface IGuildIssueIO
 {
     /// <summary>Starts the report and returns without waiting for it.</summary>

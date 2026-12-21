@@ -140,6 +140,9 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _customCommandUsageCompacted;
     private readonly Counter<long> _usernameBackfill;
     private readonly Counter<long> _xpGains;
+    private readonly Counter<long> _alertPosts;
+    private readonly Counter<long> _guildIssuePosts;
+    private readonly Counter<long> _gatewayGaps;
     private readonly Counter<long> _xpRewardResults;
     private readonly Counter<long> _userProfileCache;
     private readonly Counter<long> _workerItems;
@@ -210,6 +213,12 @@ public sealed class GrimoireMetrics : IDisposable
             "A member update's lookup in the last-known profile cache, tagged hit or miss");
         this._retentionRows = Meter.CreateCounter<long>(TelemetryNames.RetentionRows, "{row}",
             "Rows the retention worker deleted, tagged with the table");
+        this._alertPosts = Meter.CreateCounter<long>(TelemetryNames.AlertPosts, "{alert}",
+            "An urgent alert the poster finished, tagged with what came of it");
+        this._guildIssuePosts = Meter.CreateCounter<long>(TelemetryNames.GuildIssuePosts, "{issue}",
+            "A guild issue reported, tagged with what came of its mod log post");
+        this._gatewayGaps = Meter.CreateCounter<long>(TelemetryNames.GatewayGaps, "{gap}",
+            "A minute or more without a frame from the Discord gateway, tagged with how it reconnected");
         this._xpGains = Meter.CreateCounter<long>(TelemetryNames.XpGains, "{message}",
             "A message the XP step looked at, tagged with what came of it");
         this._xpRewardResults = Meter.CreateCounter<long>(TelemetryNames.XpRewardResults, "{reward}",
@@ -258,7 +267,7 @@ public sealed class GrimoireMetrics : IDisposable
                 this._interactionDuration.Record(elapsed.TotalSeconds,
                     Tag(operation, TelemetryNames.InteractionRoute), outcome);
                 break;
-            case OperationKind.Command:
+            case OperationKind.Command or OperationKind.AlertPost or OperationKind.GuildIssue:
                 break;
             default:
                 this._callDuration.Record(elapsed.TotalSeconds,
@@ -307,6 +316,9 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.CustomCommandSaves => this._customCommandSaves,
             Counter.CustomCommandUsageCompacted => this._customCommandUsageCompacted,
             Counter.SettingsRuleChanges => this._settingsRuleChanges,
+            Counter.AlertPosts => this._alertPosts,
+            Counter.GuildIssuePosts => this._guildIssuePosts,
+            Counter.GatewayGaps => this._gatewayGaps,
             _ => null
         };
         instrument?.Add(amount, pairs);

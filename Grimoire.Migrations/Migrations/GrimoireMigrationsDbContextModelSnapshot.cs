@@ -81,6 +81,10 @@ namespace Grimoire.Settings.Migrations
                     b.Property<int>("Count")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Discriminator")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("ExceptionType")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -113,6 +117,10 @@ namespace Grimoire.Settings.Migrations
 
                     b.HasIndex("LastSeen")
                         .HasDatabaseName("IX_AlertOccurrences_LastSeen");
+
+                    b.HasIndex("ReportedAt")
+                        .HasDatabaseName("IX_AlertOccurrences_ReportedAt")
+                        .HasFilter("\"ReportedAt\" IS NOT NULL");
 
                     b.ToTable("AlertOccurrences");
                 });

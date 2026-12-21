@@ -5,12 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Settings.Enums;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Unit = LanguageExt.Unit;
 
@@ -36,23 +33,10 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
         });
 }
 
-/// <summary>
-///     Resolves <see cref="IAlertSender" /> on first use, not at construction.
-/// </summary>
-internal sealed class LiveAlertIO(IServiceProvider services) : IAlertIO
-{
-    public IO<Unit> Send(Alert alert) =>
-        IO.lift(() =>
-        {
-            services.GetService<IAlertSender>()?.Send(alert);
-            return unit;
-        });
-}
-
 internal sealed class LiveGuildLogIO(GuildLog guildLog) : IGuildLogIO
 {
     public IO<bool> IsLogged(GuildId guild, GuildLogType type) =>
-        IO.liftAsync(env => guildLog.IsLoggedAsync(guild, type, env.Token));
+        guildLog.IsLogged(guild, type);
 
     public IO<Unit> Enqueue(GuildLogMessage message) =>
         IO.liftAsync(async env =>
@@ -60,23 +44,4 @@ internal sealed class LiveGuildLogIO(GuildLog guildLog) : IGuildLogIO
             await guildLog.EnqueueAsync(message, env.Token);
             return unit;
         });
-}
-
-/// <summary>
-///     Starts the report and returns without waiting for it. A failed report is logged by the continuation.
-/// </summary>
-internal sealed partial class LiveGuildIssueIO(GuildIssueReporter reporter, ILogger<LiveGuildIssueIO> logger)
-    : IGuildIssueIO
-{
-    public IO<Unit> Report(GuildIssue issue) =>
-        IO.lift(() =>
-        {
-            _ = reporter.ReportAsync(issue).ContinueWith(
-                task => LogReportFailure(logger, task.Exception!, issue.GuildId, issue.Code),
-                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-            return unit;
-        });
-
-    [LoggerMessage(LogLevel.Error, "Could not report setup problem {Code} for guild {GuildId}")]
-    private static partial void LogReportFailure(ILogger logger, Exception exception, GuildId guildId, string code);
 }

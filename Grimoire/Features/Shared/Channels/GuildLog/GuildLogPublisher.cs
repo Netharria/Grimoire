@@ -7,12 +7,14 @@
 
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
 using Grimoire.Settings.Services;
 using LanguageExt;
+using LanguageExt.Traits;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -26,16 +28,9 @@ namespace Grimoire.Features.Shared.Channels.GuildLog;
 public sealed partial class GuildLogPublisher(
     GuildLog queue,
     GrimoireEnv env,
-    GuildIssueReporter issueReporter,
-    ILogger<GuildLogPublisher> logger,
-    SettingsModule settingsModule)
+    ILogger<GuildLogPublisher> logger)
     : BackgroundService
 {
-    /// <summary>The module or the channel was turned off while the post waited.</summary>
-    private const string Off = "Off";
-
-    private readonly ILogger<GuildLogPublisher> _logger = logger;
-
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
         await foreach (var (message, origin) in queue.Reader.ReadAllAsync(cancellationToken))
@@ -49,7 +44,7 @@ public sealed partial class GuildLogPublisher(
             }
             catch (Exception ex)
             {
-                LogProcessError(this._logger, ex, message.Guild, message.Type);
+                LogProcessError(logger, ex, message.Guild, message.Type);
             }
             finally
             {
@@ -68,64 +63,10 @@ public sealed partial class GuildLogPublisher(
         {
             LinkedTo = origin is { } context && context != default ? Some(context) : None
         };
-        using var envIO = EnvIO.New();
-        await env.Telemetry.Span(operation, IO.liftAsync(() => PublishAsync(message, cancellationToken)),
-                ended => ended)
-            .RunAsync(envIO);
+        using var linked = LinkedEnvIO.To(cancellationToken);
+        await Telemetry<GrimoireRuntime>.Span(operation, PublishLog<GrimoireRuntime>.Post(message), ended => ended)
+            .RunAsync(new GrimoireRuntime(env), linked.Env);
     }
-
-    /// <returns>The post's outcome, for its span: "Success", "Off", or the error's case and tags.</returns>
-    private async Task<SpanEnd> PublishAsync(GuildLogMessage message, CancellationToken cancellationToken)
-    {
-        if (!await settingsModule.IsModuleEnabled(message.Type.GetLogTypeModule(), message.Guild, cancellationToken)
-                .OrDefaultDuringMigration(false))
-            return SpanResult.Succeeded(Off);
-
-        if (await settingsModule.GetLogChannelSetting(message.Type, message.Guild, cancellationToken)
-                .OrNullDuringMigration() is not { } logChannel)
-            return SpanResult.Succeeded(Off);
-
-        using var envIO = EnvIO.New();
-        var posted = await Discord<GrimoireRuntime>.SendMessage(logChannel, message.Message)
-            .RunAsync(new GrimoireRuntime(env), envIO);
-
-        switch (posted)
-        {
-            case Fin<MessageId>.Succ:
-                break;
-            case Fin<MessageId>.Fail(NotFound):
-                Report(GuildIssueCatalog.LogChannelMissing(message.Guild, message.Type, logChannel),
-                    cancellationToken);
-                break;
-            case Fin<MessageId>.Fail(Forbidden refused):
-                LogPostRefused(this._logger, message.Guild, message.Type, refused.Message);
-                Report(GuildIssueCatalog.LogChannelCannotPost(message.Guild, message.Type, logChannel),
-                    cancellationToken);
-                break;
-            case Fin<MessageId>.Fail(var error) when cancellationToken.IsCancellationRequested:
-                LogShutdown(this._logger, message.Guild, message.Type, error.Message);
-                break;
-            case Fin<MessageId>.Fail(var error):
-                LogPostLost(this._logger, Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
-                    message.Guild, message.Type, error.Message);
-                break;
-        }
-
-        return posted.Match(
-            _ => SpanResult.Succeeded(),
-            error => SpanResult.OfError(error, cancellationToken.IsCancellationRequested));
-    }
-
-    /// <summary>
-    ///     Reports the issue without waiting for it to be queued; a failed report is logged.
-    /// </summary>
-    private void Report(GuildIssue issue, CancellationToken cancellationToken)
-        => _ = issueReporter.ReportAsync(issue, cancellationToken).ContinueWith(
-            task => LogReportFailure(this._logger, task.Exception!, issue.GuildId, issue.Code),
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-
-    [LoggerMessage(LogLevel.Error, "Could not report setup problem {Code} for guild {GuildId}")]
-    private static partial void LogReportFailure(ILogger logger, Exception exception, GuildId guildId, string code);
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -142,24 +83,51 @@ public sealed partial class GuildLogPublisher(
         Exception exception,
         GuildId guildId,
         GuildLogType guildLogType);
+}
 
-    [LoggerMessage(
-        EventId = 1002,
-        Level = LogLevel.Warning,
-        Message =
-            "A guild log post was lost, not retried (Q25). GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
-    private static partial void LogPostLost(ILogger logger, Exception? exception, GuildId guildId,
-        GuildLogType guildLogType, string reason);
+/// <summary>
+///     Posts one queued log to its channel, read when it's posted. A missing or refused channel is reported as a
+///     guild issue; any other failure loses the post, logged.
+/// </summary>
+public static class PublishLog<RT>
+    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>,
+    Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildIssueIO>
+{
+    /// <summary>The module or the channel was turned off while the post waited.</summary>
+    public const string Off = "Off";
 
-    [LoggerMessage(
-        EventId = 1003,
-        Level = LogLevel.Error,
-        Message =
-            "Failed to process guild log: Discord refused the post. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
-    private static partial void LogPostRefused(ILogger logger, GuildId guildId, GuildLogType guildLogType,
-        string reason);
+    private const string Category = "Grimoire.Features.Shared.Channels.GuildLog.GuildLogPublisher";
 
-    [LoggerMessage(LogLevel.Information,
-        "A guild log post was stopped by shutdown. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}")]
-    private static partial void LogShutdown(ILogger logger, GuildId guildId, GuildLogType guildLogType, string reason);
+    /// <returns>The post's outcome, for its span: "Success", "Off", or the error's case and tags.</returns>
+    public static Eff<RT, SpanEnd> Post(GuildLogMessage message) =>
+        from channel in LogChannels<RT>.Of(message.Guild, message.Type)
+        from ended in channel.Match(
+            logChannel => Send(message, logChannel),
+            () => Eff<RT, SpanEnd>.Pure(SpanResult.Succeeded(Off)))
+        select ended;
+
+    private static Eff<RT, SpanEnd> Send(GuildLogMessage message, ChannelId channel) =>
+        from result in Boundary<RT>.Attempt(Discord<RT>.SendMessage(channel, message.Message))
+        from shuttingDown in Boundary<RT>.ShuttingDown
+        from _ in result.Match(_ => Effect.Done<RT>(), error => Lost(message, channel, error, shuttingDown))
+        select result.Match(_ => SpanResult.Succeeded(), error => SpanResult.OfError(error, shuttingDown));
+
+    private static Eff<RT, Unit> Lost(GuildLogMessage message, ChannelId channel, Error error, bool shuttingDown) =>
+        error switch
+        {
+            NotFound => GuildIssues<RT>.Report(GuildIssueCatalog.LogChannelMissing(message.Guild, message.Type,
+                channel)),
+            Forbidden => from _ in Log<RT>.Error(Category, None,
+                    "Failed to process guild log: Discord refused the post. GuildId={GuildId}, "
+                    + "GuildLogType={GuildLogType}: {Reason}", message.Guild, message.Type, error.Message)
+                from __ in GuildIssues<RT>.Report(GuildIssueCatalog.LogChannelCannotPost(message.Guild, message.Type,
+                    channel))
+                select unit,
+            _ when shuttingDown => Log<RT>.Information(Category,
+                "A guild log post was stopped by shutdown. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}",
+                message.Guild, message.Type, error.Message),
+            _ => Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
+                "A guild log post was lost, not retried. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}",
+                message.Guild, message.Type, error.Message)
+        };
 }

@@ -16,8 +16,10 @@ using EntityFramework.Exceptions.Common;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
+using LanguageExt;
 using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Shared;
@@ -40,10 +42,10 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
     public ValueTask HandleGatewayError(Exception exception)
     {
         LogGatewayError(logger, exception);
-        services.GetRequiredService<IAlertSender>().Send(new Alert
+        Alert(services, new Alert
         {
             Severity = AlertSeverity.Warning,
-            Type = "GatewayError",
+            Type = AlertType.GatewayError,
             Message = exception.Message,
             Exception = exception
         });
@@ -64,30 +66,24 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
                 .Append('\'').Append(commandParameter.Value).Append("' ");
     }
 
+    /// <summary>Raises the alert through the alert capability. Never fails or waits.</summary>
+    private static void Alert(IServiceProvider services, Alert alert)
+        => services.GetRequiredService<IAlertIO>().Send(alert).Run();
+
     private static void SendErrorAlert(IServiceProvider services, string action, Exception exception,
-        string? errorId = null, GuildId? guildId = null)
-        => services.GetRequiredService<IAlertSender>().Send(new Alert
+        Option<string> errorId = default, Option<GuildId> guild = default)
+        => Alert(services, new Alert
         {
             Severity = exception is NullReferenceException or UniqueConstraintException or NotFoundException
                 ? AlertSeverity.Warning
                 : AlertSeverity.Urgent,
-            Type = "UnhandledException",
+            Type = AlertType.UnhandledException,
             Discriminator = action,
-            Message = string.IsNullOrWhiteSpace(errorId)
-                ? $"Encountered exception while executing {action}"
-                : $"Encountered exception while executing {action} [Id `{errorId}`]",
+            Message = errorId.Match(
+                id => $"Encountered exception while executing {action} [Id `{id}`]",
+                () => $"Encountered exception while executing {action}"),
             Exception = exception,
-            GuildId = guildId
-        });
-
-    private static void SendWarning(DiscordClient client, string type, string command, string message, GuildId? guildId)
-        => client.ServiceProvider.GetRequiredService<IAlertSender>().Send(new Alert
-        {
-            Severity = AlertSeverity.Warning,
-            Type = type,
-            Discriminator = command,
-            Message = message,
-            GuildId = guildId
+            Guild = guild
         });
 
     public static async Task HandleEventAsync(DiscordClient sender, CommandErroredEventArgs args)
@@ -96,13 +92,15 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         {
             case UnauthorizedException:
                 LogCommandOutcome(sender, args.Context, CommandOutcome.BotMissingPermissions);
-                var issue = GuildIssueCatalog.BotMissingPermissions(
-                    new GuildId(args.Context.Guild?.Id ?? 0), args.Context.Command.FullName);
-                if (args.Context.Guild is not null)
-                    await sender.ServiceProvider.GetRequiredService<GuildIssueReporter>().ReportAsync(issue);
+                if (args.Context.Guild is { } refusedIn)
+                    sender.ServiceProvider.GetRequiredService<IGuildIssueIO>()
+                        .Report(GuildIssueCatalog.BotMissingPermissions(new GuildId(refusedIn.Id),
+                            args.Context.Command.FullName))
+                        .Run();
+                var (summary, fix) = GuildIssueCatalog.MissingPermissionText(args.Context.Command.FullName);
                 await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
                     .WithColor(GrimoireColor.Yellow)
-                    .WithDescription($"{issue.Summary}\n**Suggested fix:** {issue.SuggestedFix}"));
+                    .WithDescription($"{summary}\n**Suggested fix:** {fix}"));
                 return;
             case ChecksFailedException checksFailedException:
                 LogCommandOutcome(sender, args.Context, CommandOutcome.CheckFailed);
@@ -137,7 +135,7 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
             GetElapsedMilliseconds(args.Context));
 
         SendErrorAlert(sender.ServiceProvider, args.Context.Command.FullName, args.Exception, errorHexString,
-            args.Context.Guild is { } guild ? new GuildId(guild.Id) : null);
+            Optional(args.Context.Guild).Map(guild => new GuildId(guild.Id)));
         await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
             .WithColor(GrimoireColor.Yellow)
             .WithDescription(
@@ -188,8 +186,14 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         if (durationMs > SlowCommandThresholdMs)
         {
             LogSlowCommand(sender.Logger, command, durationMs, guildId);
-            SendWarning(sender, "SlowCommand", command, $"{command} took {durationMs}ms",
-                guildId is { } id ? new GuildId(id) : null);
+            Alert(sender.ServiceProvider, new Alert
+            {
+                Severity = AlertSeverity.Warning,
+                Type = AlertType.SlowCommand,
+                Discriminator = command,
+                Message = $"{command} took {durationMs}ms",
+                Guild = Optional(guildId).Map(id => new GuildId(id))
+            });
         }
     }
 

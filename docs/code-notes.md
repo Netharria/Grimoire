@@ -549,10 +549,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - The live capabilities are the imperative shell. Each method only builds an `IO`; the work happens when the effect
   runs. A thrown exception becomes an error in the effect, so these classes have no try/catch.
 - `LiveLogIO.Write` suppresses CA2254: the template is a constant at each call site and is passed through, not built.
-- `LiveAlertIO` resolves `IAlertSender` on first use because `IAlertSender` depends on `DiscordClient`, which depends
-  on the error handler: resolving it at construction would be a dependency cycle.
-- `LiveGuildIssueIO.Report` doesn't wait for the report. The reporter posts through the guild log queue, so waiting
-  for it from inside the publisher, the queue's only reader, could wait forever.
+- `LiveAlertIO` and `LiveGuildIssueIO` live in their features (`Alerts/WarningBatch.cs`, `GuildIssues/ReportIssue.cs`),
+  as 3.19's capabilities do.
 
 #### Capability interfaces (`Grimoire/Functional/Capabilities/Capabilities.cs`)
 
@@ -562,8 +560,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `Has<Eff<RT>, ...>` constraints. Unit tests swap in recording fakes.
 - `IGuildLogIO` is spec 1.4, section 3.9. `IGuildLogIO.IsLogged` counts a failed settings lookup as no because the
   publisher would drop the log too.
-- `IGuildIssueIO.Report` doesn't wait because the report posts through the guild log queue, which mustn't wait on
-  itself.
+- `IGuildIssueIO.Report` doesn't wait: its callers (the publisher, workers, commands) never depend on the post, and
+  the post needs settings and a Discord call.
 - `IDiscordIO` is spec 1.4: it takes ids and returns snapshots so pipelines run against a fake.
 - `IDiscordIO.SendMessage` is never retried (Q25) because a 502 may come after Discord already posted the message.
 - Closed DMs carry no `BotRefusal` because they are the user's setting, not the guild's.
@@ -1999,25 +1997,39 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### Alerts (`Grimoire/Features/Shared/Alerts/`)
 
-- `Alert.TraceId` is the trace id when the alert was raised inside a span (spec 1.6).
-- `AlertMessageFormatter.TraceUrlSetting` is spec 1.6, OQ-9. A random error id, raised outside any span, isn't a
-  trace, so it gets no link.
-- `WarningFlushService` persists buffered warnings so the daily report survives restarts. On failure it drops the batch
-  and only logs: raising an alert there would feed the buffer the service is draining.
-- `AlertChannels`: `channelId` stays the urgent channel so existing deployments keep working.
-- `AlertService`'s queue drops writes when full because callers must never wait on alerting.
-- `AlertService`'s loop ends only on shutdown: a timed-out request also throws `OperationCanceledException`. A failure
-  processing an alert is only logged: an alert about alerting can loop.
-- `DailyWarningReportService`: a missing warning channel is retried next tick and the rows stay open.
-- `WarningReportFormatter`: DSharpPlus throws above Discord's embed description limit. The report stops at the first
-  entry that wouldn't fit, because a report that's too long would fail every minute: the rows it reports stay open
-  until it's sent. The full text file is attached so nothing is cut from the report.
+- Spec 3.20. `Alert.TraceId` is the trace id when the alert was raised inside a span (spec 1.6). A random error id,
+  raised outside any span, isn't a trace, so it gets no link (spec 1.6, OQ-9).
+- `AlertKey`'s hash input is the one the old `AlertService` used (`Type|Discriminator|Exception|frame`), so open rows
+  keep merging across the upgrade; `AlertKeyTests` pins three known keys.
+- `AlertSettings` keeps `channelId` as the urgent channel so existing deployments keep working, and is read once at
+  startup (OQ-6): a bad value logs a warning then, not on every alert.
+- Warnings never queue: `LiveAlertIO.Send` merges them into the in-memory `WarningBatch` at once, so a stuck urgent post
+  can't hold them up. Only urgent alerts queue, and a full queue drops (and logs) rather than wait, because callers
+  must never wait on alerting.
+- `PendingWarning.Guilds` is an ordered `Seq`, not a set: the SQL merge keeps the stored guilds first, and the batch
+  merge keeps the same order so `MergeCases` checks both.
+- `UrgentAlertPoster` owns its cooldown and never raises an alert or a guild issue about its own channel: that alert
+  would queue behind itself. A failed post leaves the cooldown untaken (OQ-5), so the next repeat tries.
+- `WarningReports` runs the flush and the report as two items of one worker, flush first, so nothing writes the rows
+  between the report's read and its mark. A failed flush puts the batch back for the next tick, ahead of what arrived
+  meanwhile (it may pass 200 kinds for a tick). `StopAsync` flushes once more after the last tick.
+- Whether today's report went out is read from the rows (`ReportedSince`, OQ-2), so a restart doesn't post twice.
+  A day without a warning channel, or with nothing open, is still done, so pruning runs once a day either way.
+- `AlertMessages.Urgent` cuts the exception text before the message, and closes the fence through `MarkdownText.Fence`,
+  so a cut post never leaves a code block open. The report embed stops at 15 entries; the full report is attached
+  so nothing is cut.
 
 #### Gateway (`Grimoire/Features/Shared/Gateway/`)
 
-- `GatewayHealth` keeps the earliest disconnect time so repeated close events don't reset the clock.
-- `GatewayEvents`: a new session after downtime means the previous one could not be resumed, so events in the gap were
-  missed, and an alert says so.
+- Spec 3.20, OQ-1. DSharpPlus nightly-02614 never raises the disconnect, zombie or resume events (DSP-2), so the
+  gateway's health comes from the transport: `TimedTransport` decorates DSharpPlus's `ITransportService` and stamps
+  every frame read. Heartbeat acks arrive at least every ~41 s, so a minute without a frame is a gap and two minutes
+  is down.
+- `AddTimedTransport` re-registers whatever `ITransportService` is registered last, so it must run after anything that
+  replaces the transport (the test harness's fake gateway calls it again).
+- `GatewayState.Seen` is false until the first frame, so connecting at startup is never reported as a gap.
+- A gap is reported ten seconds after it ends, so a `SessionCreated` that follows its first frames decides between
+  "resumed" and "new session".
 
 ### Shared: guild log
 
@@ -2073,8 +2085,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `CommandHandler` (`Grimoire/Features/Shared/CommandHandler.cs`)
 
 - Open TODO from the code: convert the handler's members to static methods if DI is not possible.
-- `IAlertSender` is resolved lazily from the service provider: it depends on `DiscordClient`, which depends on this
-  handler.
+- `IAlertIO` and `IGuildIssueIO` are resolved from the service provider at each use, not injected: the handler is
+  built while `DiscordClient` is, before the rest of the graph.
 - Known noisy exception types (`NullReferenceException`, `UniqueConstraintException`, `NotFoundException`) are still
   recorded, but only as warnings in the daily report. `NotFound` usually means a guild, channel or message was deleted.
 - On `UnauthorizedException` the guild issue is recorded for the guild and for us before the moderator is told what
@@ -2219,15 +2231,18 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   the past 30 days as one guild issue, `moderation.ended-while-away`, with mentions (ids, never names) and at most ten
   of each kind.
 
-#### `GuildIssueReporter` (`Grimoire/Features/Shared/GuildIssues/GuildIssueReporter.cs`)
+#### `ReportIssue` (`Grimoire/Features/Shared/GuildIssues/ReportIssue.cs`)
 
-- The Moderation log gets each problem only once a day so a repeating failure does not spam it.
+- The Moderation log gets each problem only once a day so a repeating failure does not spam it. The issue is posted
+  by the report itself, not through the guild log queue, so the throttle is taken only when the post went out (spec
+  3.20, OQ-4): an unset or failing mod log releases it, and the first report after the log is fixed posts.
 - Each report is recorded first (spec 3.8c, Part B) in `GuildIssues`, one row per guild and code, kept seven days.
   The issues have their own table, not `AlertOccurrences` (OQ-8): an alert row merges one alert across up to 20
   guilds and keeps one sample message, which may be another guild's.
-- The reporter runs its statement through `DbCalls.Run` over `IDatabaseIO` and `ITelemetryIO` directly, not through
-  `Db<GrimoireRuntime>`: `GrimoireEnv` holds `IGuildIssueIO`, whose live implementation holds this reporter, so taking
-  the environment would be a dependency cycle. The span and the no-retry rule are the same.
+- A deleted or refused mod log is recorded as its own issue (`log.channel-missing`, `log.cannot-post`) without a post,
+  and never again when the issue reported was that one, so the report can't loop.
+- `LiveGuildIssueIO` resolves `GrimoireEnv` lazily: `GrimoireEnv` holds `IGuildIssueIO`, so taking it at construction
+  would be a dependency cycle. The report runs detached, linked to the span that raised it.
 - `GuildIssueSql.Record` isn't retried: it counts, so a retry after a lost answer would count twice. A failed record
   is logged and counted (`grimoire.guild_issues.recorded`, `outcome` `failed`) and never stops the post or the alert.
 - `GuildIssueSql.Resolve` is a write, so `Db<RT>` doesn't retry it either (the spec called it retried). A failed
@@ -2353,17 +2368,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - It is the retry for unported code (SH-15). A call that creates something is never retried because a 502 may come
   after Discord already did it (Q25). Ported code uses `Discord<RT>`, whose retry is shorter (spec 1.4, section 3.6).
-
-#### `GenericBackgroundService` (`Grimoire/Utilities/GenericBackgroundService.cs`)
-
-- Only the service's own token means shutdown. A timed-out HttpClient request throws `TaskCanceledException` too, and
-  that is an ordinary failure.
-- An item's `UnauthorizedException` raises no alert: missing permissions are expected and are reported to the guild by
-  the work itself.
-- `TracedAsync` is spec 1.6, OQ-6: the tick is a root span, so the old workers' EF and Discord calls show up as traces
-  before Phase 3 ports them.
-- A single tick failure is a warning; repeated consecutive failures mean the task is effectively down and are urgent.
-  A `NotFoundException` from Discord means a guild or channel is gone, which is expected and never urgent.
 
 ## Part 5: Migrations, build, deployment and scripts
 
@@ -3045,7 +3049,7 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 
 #### Gateway (`Grimoire.UnitTests/Features/Gateway/GatewayHealthTests.cs`)
 
-- The second `MarkDisconnected` call checks that a repeated close event doesn't reset the clock.
+- The gap cases count from a first frame at `_t` (`Connected()`), since the first frame never ends a gap.
 
 #### Embeds and logging (`Grimoire.UnitTests/Extensions/*.cs`, `Features/Logging/*.cs`)
 
@@ -4157,7 +4161,9 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - `GuildLog.PendingCount` was added for it: the queue's own count drops when the publisher takes a post, before
   the post's span opens, and under load a settle pass could fall in that gap (1 in about 200 tries of a ban followed by
   `SettleAsync`).
-- What `SettleAsync` can't see: `AlertService`'s queue (its post counts once the REST request starts), and work
+- `SettleAsync` needs a connected gateway: while the fake gateway holds a reconnect it times out, so
+  `GatewayAndIssueTests` checks the first silent minute through `LiveGatewayHealthIO.SilentFor`.
+- What `SettleAsync` can't see: the urgent alert queue (its post counts once the REST request starts), and work
   inside a command that keeps running, such as a paginator waiting for clicks. `PaginationTests` keeps a window for
   clicks on an open paginator.
 - `GrimoireTestBot.SeedActiveMuteAsync` replaces the `SettingsModule.AddMute` bridge

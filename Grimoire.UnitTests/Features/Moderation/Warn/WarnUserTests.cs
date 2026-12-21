@@ -163,10 +163,9 @@ public sealed class WarnUserTests
         Field(reply.Embed, "Notified").ShouldBe("No: the DM couldn't be sent");
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Error);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        (alert.Type, alert.Severity, alert.Discriminator, alert.GuildId)
-            .ShouldBe(("ModerationDirectMessageFailure", AlertSeverity.Warning,
-                "warn", (GuildId?)Guild));
-        alert.Exception.ShouldBeOfType<InvalidOperationException>();
+        (alert.Type, alert.Severity, alert.Discriminator, alert.Guild)
+            .ShouldBe((AlertType.ModerationDirectMessageFailure, AlertSeverity.Warning, Some("warn"), Some(Guild)));
+        alert.Exception.ShouldBeSome().ShouldBeOfType<InvalidOperationException>();
     }
 
     [Fact]
@@ -254,7 +253,7 @@ public sealed class WarnUserTests
 
         (await RunCommand(Slash, Input(User(Target)))).ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
 
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("Unavailable");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.Unavailable);
         this._env.Command.Calls.Last().ShouldBeOfType<Refused>().Embed.Description!.ShouldContain(FakeTelemetry.Id);
         this._env.Discord.DirectMessages.ShouldBeEmpty();
     }

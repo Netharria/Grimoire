@@ -104,7 +104,7 @@ public sealed class CommandBoundaryReadTests
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
-        alert.Type.ShouldBe("Unavailable");
+        alert.Type.ShouldBe(AlertType.Unavailable);
         this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Embed.Description
             .ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
         this._env.Journal.Entries.ShouldBe(["read", "alert Unavailable", "refused"]);
@@ -140,7 +140,7 @@ public sealed class CommandBoundaryReadTests
             .Map(string (_) => throw new NullReferenceException("no member")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe("UnhandledException");
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.UnhandledException);
         this._validatedWith.ShouldBe(None);
     }
 

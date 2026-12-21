@@ -56,9 +56,9 @@ public sealed class EventBoundaryTests
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Warning);
-        alert.Type.ShouldBe("EventHandlerFailure");
+        alert.Type.ShouldBe(AlertType.EventHandlerFailure);
         alert.Discriminator.ShouldBe("ProbeHandler");
-        alert.GuildId.ShouldBe(_guild);
+        alert.Guild.ShouldBe(Some(_guild));
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
     }
 
@@ -69,8 +69,8 @@ public sealed class EventBoundaryTests
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
-        alert.Type.ShouldBe("Unavailable");
-        alert.Exception.ShouldBeOfType<TimeoutException>();
+        alert.Type.ShouldBe(AlertType.Unavailable);
+        alert.Exception.ShouldBeSome().ShouldBeOfType<TimeoutException>();
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Error);
     }
 
@@ -81,7 +81,7 @@ public sealed class EventBoundaryTests
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        alert.Type.ShouldBe("UnhandledException");
+        alert.Type.ShouldBe(AlertType.UnhandledException);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
     }
 

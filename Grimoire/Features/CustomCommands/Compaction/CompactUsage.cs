@@ -84,7 +84,7 @@ public static class CompactUsage<RT>
         from __ in Alerts<RT>.Send(new Alert
         {
             Severity = AlertSeverity.Urgent,
-            Type = "CompactionMismatch",
+            Type = AlertType.CompactionMismatch,
             Message = mismatch.Message,
             Exception = mismatch
         })
