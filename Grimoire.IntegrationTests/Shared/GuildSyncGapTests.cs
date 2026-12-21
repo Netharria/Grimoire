@@ -72,8 +72,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     The sync saves history once, after storing the invites, so rows for every member of a guild mean its
-    ///     invites are tracked too.
+    ///     Waits until every member of each guild has history, then until the bot is idle, each guild's invite listing
+    ///     included.
     /// </summary>
     private async Task WaitForHistoryAsync(params FakeGuild[] guilds)
     {
@@ -81,6 +81,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             (await GrimoireTestBot.EventuallyAsync(() => NicknameRowsAsync(guild), rows => rows >= guild.Members.Count))
                 .ShouldBeGreaterThanOrEqualTo(guild.Members.Count,
                     $"the sync should store history for guild {guild.Id}");
+        await this._bot.SettleAsync();
     }
 
     /// <summary>
@@ -161,12 +162,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>
-    ///     Discord failing one guild's invite list at startup should not stop the other guild's sync.
-    ///     It does: nothing is saved and no guild is tracked.
-    /// </summary>
-    [Fact(Skip =
-        "Fails: one failed invite list stops the whole startup sync, so no history is saved and no guild is tracked. KI-89")]
+    /// <summary>Discord failing one guild's invite list at startup doesn't stop the other guild's tracking.</summary>
+    [Fact]
     public async Task GLD07_OneGuildsInviteListFailing_DoesNotStopTheOtherGuildsSync()
     {
         var failing = new GuildId(new FakeGuild(GrimoireTestBot.SecondGuildIdOffset).Id);
@@ -209,8 +206,8 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>After the bot leaves a guild, the status should count one server.</summary>
-    [Fact(Skip = "Fails: the \"Watching N servers.\" status isn't updated when the bot leaves a guild. KI-100")]
+    /// <summary>After the bot leaves a guild, the status counts one server.</summary>
+    [Fact]
     public async Task GLD21_TheBotLeavingAGuild_UpdatesTheStatus()
     {
         await StartAsync(secondGuild: true);
@@ -219,7 +216,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
         await RemoveBotFromBAsync();
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(StatusesSaying("1 servers.")), count => count > 0,
+        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(StatusesSaying("1 server.")), count => count > 0,
             TimeSpan.FromSeconds(3))).ShouldBeGreaterThan(0);
     }
 
@@ -249,12 +246,11 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     A guild synced without Manage Server is tracked with no invites. Once the bot gets Manage
-    ///     Server, every listed invite looks new, and the join is blamed on whichever is listed first. Several unused
-    ///     invites make the wrong pick likely.
+    ///     A guild synced without Manage Server is untracked. Once the bot gets Manage Server, the first join starts
+    ///     tracking and blames no invite, and the next join is matched. Several unused invites would make a guess likely.
     /// </summary>
-    [Fact(Skip = "Fails: a guild tracked with no invites matches the join to whichever invite is listed first. KI-90")]
-    public async Task GLD23_AfterGettingManageServer_AJoin_ShowsTheInviteUsed()
+    [Fact]
+    public async Task GLD23_AfterGettingManageServer_TheFirstJoinStartsTracking_AndTheNextIsMatched()
     {
         var used = new FakeInvite("used", new FakeGuild().Admin, 1);
         await StartAsync(guild =>
@@ -272,11 +268,15 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
                 .HasPermission(DiscordPermission.ManageGuild)),
             hasIt => hasIt);
         this._bot.MemberLeaves(A.User1);
+        this._bot.MemberLeaves(A.Higher);
+        await this._bot.SettleAsync();
 
         this._bot.MemberJoinsWithInvite(A.User1, used);
+        Field(await WaitForJoinLogAsync(A, A.User1), "Invite Used").ShouldBe("Unknown Invite");
+        this._bot.MemberJoinsWithInvite(A.Higher, used);
 
-        Field(await WaitForJoinLogAsync(A, A.User1), "Invite Used")
-            .ShouldBe("https://discord.gg/used (2 uses)\n**Created By:** admin");
+        Field(await WaitForJoinLogAsync(A, A.Higher), "Invite Used")
+            .ShouldBe("https://discord.gg/used (3 uses)\n**Created By:** admin");
     }
 
     /// <summary>
@@ -322,34 +322,34 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     With View Audit Log, a revoked invite is forgotten, without a warning.
+    ///     A revoked invite is forgotten once the window for a used-up invite has passed, without reading the audit
+    ///     log.
     /// </summary>
     [Fact]
-    public async Task GLD47_ARevokedInvite_IsForgotten()
+    public async Task GLD47_ARevokedInvite_IsForgotten_WithoutAnAuditLookup()
     {
+        var clock = new ShiftedTime();
         var revoked = new FakeInvite("revoked", new FakeGuild().Admin, 0, 1);
-        await StartAsync(guild => guild.Invites.Add(revoked));
+        await StartAsync(guild => guild.Invites.Add(revoked), configureHost: clock.Register);
 
         RevokeInvite(revoked);
-
-        await this._bot.Rest.WaitForRequestAsync(request => request.Path == $"guilds/{A.Id}/audit-logs");
         await this._bot.SettleAsync();
+        clock.Shift(TimeSpan.FromMinutes(1));
         this._bot.MemberLeaves(A.User1);
         this._bot.MemberJoins(A.User1);
+
         Field(await WaitForJoinLogAsync(A, A.User1), "Invite Used").ShouldBe("Unknown Invite");
-        this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
-            "Was not able to retrieve audit log entry", StringComparison.Ordinal));
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{A.Id}/audit-logs");
     }
 
     /// <summary>
-    ///     Without View Audit Log a revoked invite is kept, as if used up. A join through another
-    ///     single-use invite should still name that one, but any of the vanished single-use invites can be blamed.
-    ///     Several revoked invites make the wrong pick likely.
+    ///     Without View Audit Log, revoked single-use invites are not blamed for a later join through another
+    ///     single-use invite. Several revoked invites would make a wrong pick likely.
     /// </summary>
-    [Fact(Skip =
-        "Fails: a single-use invite kept after an unconfirmed revoke can be blamed for a join through another. KI-98")]
-    public async Task GLD49_WithoutViewAuditLog_AJoinThroughASingleUseInvite_ShowsThatInvite()
+    [Fact]
+    public async Task GLD49_ARevokedInvite_IsNotBlamedForALaterJoin()
     {
+        var clock = new ShiftedTime();
         var used = new FakeInvite("used", new FakeGuild().Admin, 0, 1);
         var revoked = Enumerable.Range(1, 5).Select(i => new FakeInvite($"revoked{i}", new FakeGuild().Moderator, 0, 1))
             .ToArray();
@@ -359,13 +359,11 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
                                                                    | FakeGuild.EmbedLinksPermission |
                                                                    FakeGuild.ManageGuildPermission;
             guild.Invites.AddRange([.. revoked, used]);
-        });
+        }, configureHost: clock.Register);
         foreach (var invite in revoked)
             RevokeInvite(invite);
-        await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(
-                this._bot.Rest.Requests.Count(request => request.Path == $"guilds/{A.Id}/audit-logs")),
-            count => count >= revoked.Length);
+        await this._bot.SettleAsync();
+        clock.Shift(TimeSpan.FromMinutes(1));
         this._bot.MemberLeaves(A.User1);
 
         this._bot.MemberJoinsWithInvite(A.User1, used);
@@ -375,11 +373,10 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     }
 
     /// <summary>
-    ///     An expired invite should be forgotten without an audit-log lookup. Discord's <c>INVITE_DELETE</c>
-    ///     carries only the code, channel and guild, so the bot never sees an expiry.
+    ///     An expired invite is forgotten without an audit-log lookup. Discord's <c>INVITE_DELETE</c> carries only the
+    ///     code, channel and guild.
     /// </summary>
-    [Fact(Skip =
-        "Fails: INVITE_DELETE has no expiry, so an expired invite always costs an audit-log lookup and a warning, and is kept. KI-108")]
+    [Fact]
     public async Task GLD50_AnExpiredInvite_IsForgottenWithoutAnAuditLookup()
     {
         var expiring = new FakeInvite("expiring", new FakeGuild().Admin, 3);
@@ -390,8 +387,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
         (await this._bot.SentAfterSettlingAsync(request => request.Path == $"guilds/{A.Id}/audit-logs"))
             .ShouldBeFalse();
-        this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
-            "Was not able to retrieve audit log entry", StringComparison.Ordinal));
+        this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>
@@ -513,7 +509,6 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     private void RevokeInvite(FakeInvite invite)
     {
         A.Invites.Remove(invite);
-        this._bot.Rest.AddInviteDeleteAuditLogEntry(A.Admin, invite.Code);
         this._bot.Gateway.Dispatch("INVITE_DELETE", InviteDeletedJson(invite));
     }
 
@@ -638,4 +633,18 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
                 ? Task.FromResult(FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"))
                 : base.SendAsync(request, cancellationToken);
     }
+}
+
+/// <summary>The system clock, moved forward by <see cref="Shift" />, for the bot's own sense of time.</summary>
+file sealed class ShiftedTime : TimeProvider
+{
+    private long _offsetTicks;
+
+    public override DateTimeOffset GetUtcNow() =>
+        System.GetUtcNow().AddTicks(Interlocked.Read(ref this._offsetTicks));
+
+    public void Shift(TimeSpan by) => Interlocked.Add(ref this._offsetTicks, by.Ticks);
+
+    public void Register(HostApplicationBuilder builder) =>
+        builder.Services.AddSingleton<TimeProvider>(this);
 }

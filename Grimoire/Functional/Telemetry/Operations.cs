@@ -393,6 +393,8 @@ public static class TelemetryNames
     public const string SyncDisplayNames = "grimoire.user.sync.display_names";
     public const string SyncAvatars = "grimoire.user.sync.avatars";
     public const string JoinInvite = "grimoire.join.invite";
+    public const string InviteSync = "grimoire.invite.sync";
+    public const string InviteDeleted = "grimoire.invite.deleted";
     public const string DiagnosticsSetup = "grimoire.diagnostics.setup";
     public const string DiagnosticsMuteChannels = "grimoire.diagnostics.mute_channels";
     public const string DiagnosticsLockChannels = "grimoire.diagnostics.lock_channels";

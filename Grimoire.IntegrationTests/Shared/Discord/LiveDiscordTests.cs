@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Net;
+using System.Text.Json.Nodes;
 using DSharpPlus.Entities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
@@ -73,6 +74,42 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
         => (await Run(Discord<GrimoireRuntime>.GetMember(new GuildId(1_100_000_000_000_009_999),
                 new UserId(Guild.User1.Id))))
             .ShouldFail().ShouldBeOfType<NotFound>().Message.ShouldBe("The server is no longer available to me.");
+
+    [Fact]
+    public async Task AGuildsInvites_AreCopiedIntoSnapshots()
+    {
+        Guild.Invites.AddRange([new FakeInvite("once", Guild.Admin, 0, 1), new FakeInvite("open", null, 4)]);
+
+        var listing = (await Run(Discord<GrimoireRuntime>.GetInvites(GuildId))).ShouldSucceed();
+
+        listing.Invites.Map(invite => (invite.Code.Value, invite.Url.Value, invite.Inviter.Map(name => name.Value),
+                invite.Uses, invite.Limit, invite.Expiry))
+            .ShouldBe([
+                ("once", "https://discord.gg/once", Some("admin"), 0, (InviteLimit)new InviteLimit.UpTo(1),
+                    (InviteExpiry)new InviteExpiry.Never()),
+                ("open", "https://discord.gg/open", Option<string>.None, 4, new InviteLimit.Unlimited(),
+                    new InviteExpiry.Never())
+            ]);
+    }
+
+    [Fact]
+    public async Task InvitesWithoutManageServer_AreForbidden_WithoutARequest()
+    {
+        Guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission;
+        this._bot.Gateway.Dispatch("GUILD_ROLE_UPDATE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["role"] = Guild.RoleJsonOf(Guild.BotRoleId) });
+        await this._bot.SettleAsync();
+        var before = Requests(HttpMethod.Get, $"guilds/{Guild.Id}/invites");
+
+        (await Run(Discord<GrimoireRuntime>.GetInvites(GuildId))).ShouldFail().ShouldBeOfType<Forbidden>()
+            .Refusal.Map(refusal => refusal.Permission).ShouldBe(Some("Manage Server"));
+        Requests(HttpMethod.Get, $"guilds/{Guild.Id}/invites").ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task InvitesOfAGuildTheBotIsntIn_AreNotFound()
+        => (await Run(Discord<GrimoireRuntime>.GetInvites(new GuildId(1_100_000_000_000_009_999))))
+            .ShouldFail().ShouldBeOfType<NotFound>();
 
     [Fact]
     public async Task AChannel_IsCopiedIntoASnapshot()

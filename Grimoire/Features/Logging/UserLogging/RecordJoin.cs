@@ -47,7 +47,7 @@ public sealed record JoinedMember(MemberProfile Profile, DateTimeOffset Created,
 /// </summary>
 public static class RecordJoin<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
-    Has<Eff<RT>, IKnownProfilesIO>, Has<Eff<RT>, IInviteIO>
+    Has<Eff<RT>, IKnownProfilesIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IInviteTrackerIO>
 {
     public const string Handler = "GuildMemberAdded";
 

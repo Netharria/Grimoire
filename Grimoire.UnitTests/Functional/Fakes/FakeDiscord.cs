@@ -63,6 +63,10 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     private readonly Atom<HashMap<GuildId, GuildSnapshot>> _guilds = Atom(HashMap<GuildId, GuildSnapshot>());
 
+    private readonly Atom<HashMap<GuildId, InviteListing>> _invites = Atom(HashMap<GuildId, InviteListing>());
+
+    private readonly Atom<Seq<string>> _statuses = Atom(Seq<string>());
+
     private readonly Atom<HashMap<(GuildId, UserId), MemberSnapshot>> _members =
         Atom(HashMap<(GuildId, UserId), MemberSnapshot>());
 
@@ -359,6 +363,27 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
         Call("Discord.RecentDeletes",
             () => Some(this._deletes.Value.Find((guild, kind)).IfNone(Seq<DeleteAuditEntry>())), "That entry");
+
+    /// <summary>The listing set by <see cref="HasInvites" />; <c>NotFound</c> without one.</summary>
+    public IO<InviteListing> GetInvites(GuildId guild) =>
+        Call("Discord.GetInvites", () => this._invites.Value.Find(guild), "That server");
+
+    public IO<Unit> ShowStatus(string watching) =>
+        Call("Discord.ShowStatus", () =>
+        {
+            this._statuses.Swap(statuses => statuses.Add(watching));
+            return Some(unit);
+        }, "My status");
+
+    /// <summary>Every "Watching …" text shown, in order.</summary>
+    public Seq<string> Statuses => this._statuses.Value;
+
+    /// <summary>The guild's invites as <c>GetInvites</c> lists them, replacing any set before.</summary>
+    public FakeDiscord HasInvites(GuildId guild, InviteListing listing)
+    {
+        this._invites.Swap(invites => invites.AddOrUpdate(guild, listing));
+        return this;
+    }
 
     /// <summary>Every overwrite write in the channel fails with <paramref name="error" />.</summary>
     public FakeDiscord FailsIn(ChannelId channel, Error error)

@@ -45,6 +45,18 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 
     public static Eff<RT, Unit> Invite(InviteUsed invite) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.JoinInvite, invite.Tag)));
+
+    public static Eff<RT, Unit> InviteSync(InviteSyncOutcome outcome) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.InviteSync, outcome switch
+        {
+            InviteSyncOutcome.Tracked => "tracked",
+            InviteSyncOutcome.CannotSee => "cannot_see",
+            _ => "gone"
+        })));
+
+    /// <summary>Whether a tracked invite was marked gone.</summary>
+    public static Eff<RT, Unit> InviteDeleted(bool marked) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.InviteDeleted, marked ? "tracked" : "untracked")));
 }
 
 /// <summary>Tag values. Pure.</summary>

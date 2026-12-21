@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Shared.Attachments;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -201,7 +202,8 @@ public sealed class RecordJoinTests : UserLogEffectTestBase
     {
         Env.Database.Returns(UserLogSql.LatestName, Row(Stored("old")));
         Writes();
-        Env.Invites.Answer = new InviteUsed.Vanity();
+        Env.Invites.Track(Guild, new InviteListing([], true), At).Run();
+        Env.Discord.HasInvites(Guild, new InviteListing([], true));
 
         await Run(RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5)));
 
@@ -221,7 +223,8 @@ public sealed class RecordJoinTests : UserLogEffectTestBase
         await Run(RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5)));
 
         DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
-        Entries.ShouldNotContain("invites Used");
+        Entries.ShouldNotContain("discord Discord.GetInvites");
+        Entries.ShouldNotContain("invites Listed");
     }
 
     [Fact]

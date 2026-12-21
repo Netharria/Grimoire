@@ -44,6 +44,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         await GrimoireTestBot.EventuallyAsync(HistoryAsync,
             history => history.Usernames.Count >= Guild.Members.Count);
+        await this._bot.SettleAsync();
     }
 
     [Fact]
@@ -84,33 +85,6 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         Field(await WaitForJoinLogAsync(), "Invite Used").ShouldBe("Unknown (I need Manage Server to see invites)");
         this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{Guild.Id}/invites");
         this._bot.Logs.Errors.ShouldBeEmpty();
-    }
-
-    /// <summary>
-    ///     Without View Audit Log the bot can't tell who deleted an invite. It reports a setup problem to the guild, not
-    ///     an urgent alert. The invite is kept, as if used up.
-    /// </summary>
-    [Fact]
-    public async Task AnInviteDeleted_WithoutViewAuditLog_IsReportedToTheGuild_NotRaisedAsAnError()
-    {
-        await StartAsync(guild => guild.BotPermissions = FakeGuild.ViewChannelPermission |
-                                                         FakeGuild.SendMessagesPermission
-                                                         | FakeGuild.EmbedLinksPermission |
-                                                         FakeGuild.ManageGuildPermission);
-        await this._bot.ConfigureModerationAsync();
-
-        this._bot.Gateway.Dispatch("INVITE_DELETE",
-            new JsonObject
-            {
-                ["channel_id"] = FakeUser.Snowflake(Guild.General.Id),
-                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
-                ["code"] = "gone"
-            });
-
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.Contains("audit log",
-            StringComparison.OrdinalIgnoreCase) == true);
-        this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
-            "Unhandled exception in event handler", StringComparison.Ordinal));
     }
 
     /// <summary>Discord leaves out the inviter for some invites; the join log still shows the invite.</summary>

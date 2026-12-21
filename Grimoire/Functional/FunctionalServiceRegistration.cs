@@ -77,7 +77,7 @@ internal static class FunctionalServiceRegistration
                 .AddSingleton<IDeleteClaimIO, LiveDeleteClaimIO>()
                 .AddSingleton<IAttachmentIO, LiveAttachmentIO>()
                 .AddSingleton<IKnownProfilesIO, LiveKnownProfilesIO>()
-                .AddSingleton<IInviteIO, LiveInviteIO>()
+                .AddSingleton<IInviteTrackerIO, LiveInviteTrackerIO>()
                 .AddSingleton<IXpCooldownIO, LiveXpCooldownIO>()
                 .AddSingleton<ICommandCatalogIO, LiveCommandCatalogIO>()
                 .AddSingleton<ICommandDraftsIO, LiveCommandDraftsIO>()
@@ -99,7 +99,7 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<IDeleteClaimIO>(),
                     provider.GetRequiredService<IAttachmentIO>(),
                     provider.GetRequiredService<IKnownProfilesIO>(),
-                    provider.GetRequiredService<IInviteIO>(),
+                    provider.GetRequiredService<IInviteTrackerIO>(),
                     provider.GetRequiredService<IXpCooldownIO>(),
                     provider.GetRequiredService<ICommandCatalogIO>(),
                     provider.GetRequiredService<ICommandDraftsIO>()))

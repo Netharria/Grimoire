@@ -40,7 +40,6 @@ using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Diagnostics;
-using Grimoire.Features.Shared.Events;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GeneralSettings;
 using Grimoire.Features.Shared.GuildIssues;
@@ -107,7 +106,6 @@ internal static class GrimoireServiceRegistration
                 .AddSingleton<GuildIssueReporter>()
                 .AddSingleton<AlertService>()
                 .AddSingleton<IAlertSender>(provider => provider.GetRequiredService<AlertService>())
-                .AddSingleton<IInviteService, InviteService>()
                 .AddTelemetry(configuration)
                 .AddEffectRuntime()
                 .AddPluralKit()
@@ -135,9 +133,8 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<GuildDownloadHandler>()
                         .AddEventHandlers<StrandedItemsRejoinHandler>()
                         .AddEventHandlers<GatewayEvents>()
-                        .AddEventHandlers<GuildAdded>()
                         .AddEventHandlers<InviteEvents>()
-                        .AddEventHandlers<UpdateAllGuilds>()
+                        .AddEventHandlers<GuildStatusEvents>()
                 )
                 .AddCommandsExtension((_, extension) =>
                 {

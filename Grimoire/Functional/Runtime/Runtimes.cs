@@ -43,7 +43,7 @@ public sealed record GrimoireEnv(
     IDeleteClaimIO DeleteClaims,
     IAttachmentIO Attachments,
     IKnownProfilesIO KnownProfiles,
-    IInviteIO Invites,
+    IInviteTrackerIO Invites,
     IXpCooldownIO XpCooldowns,
     ICommandCatalogIO CommandCatalog,
     ICommandDraftsIO CommandDrafts);
@@ -70,7 +70,7 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     Has<Eff<GrimoireRuntime>, IDeleteClaimIO>,
     Has<Eff<GrimoireRuntime>, IAttachmentIO>,
     Has<Eff<GrimoireRuntime>, IKnownProfilesIO>,
-    Has<Eff<GrimoireRuntime>, IInviteIO>,
+    Has<Eff<GrimoireRuntime>, IInviteTrackerIO>,
     Has<Eff<GrimoireRuntime>, IXpCooldownIO>,
     Has<Eff<GrimoireRuntime>, ICommandCatalogIO>,
     Has<Eff<GrimoireRuntime>, ICommandDraftsIO>
@@ -100,7 +100,7 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     static K<Eff<GrimoireRuntime>, IGuildLogIO> Has<Eff<GrimoireRuntime>, IGuildLogIO>.Ask =>
         Get(rt => rt.Env.GuildLog);
 
-    static K<Eff<GrimoireRuntime>, IInviteIO> Has<Eff<GrimoireRuntime>, IInviteIO>.Ask =>
+    static K<Eff<GrimoireRuntime>, IInviteTrackerIO> Has<Eff<GrimoireRuntime>, IInviteTrackerIO>.Ask =>
         Get(rt => rt.Env.Invites);
 
     static K<Eff<GrimoireRuntime>, IKnownProfilesIO> Has<Eff<GrimoireRuntime>, IKnownProfilesIO>.Ask =>
@@ -160,7 +160,7 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
     Has<Eff<CommandRuntime>, IDeleteClaimIO>,
     Has<Eff<CommandRuntime>, IAttachmentIO>,
     Has<Eff<CommandRuntime>, IKnownProfilesIO>,
-    Has<Eff<CommandRuntime>, IInviteIO>,
+    Has<Eff<CommandRuntime>, IInviteTrackerIO>,
     Has<Eff<CommandRuntime>, IXpCooldownIO>,
     Has<Eff<CommandRuntime>, ICommandCatalogIO>,
     Has<Eff<CommandRuntime>, ICommandDraftsIO>,
@@ -190,7 +190,7 @@ public sealed record CommandRuntime(GrimoireEnv Env, ICommandIO Command) :
 
     static K<Eff<CommandRuntime>, IGuildLogIO> Has<Eff<CommandRuntime>, IGuildLogIO>.Ask => Get(rt => rt.Env.GuildLog);
 
-    static K<Eff<CommandRuntime>, IInviteIO> Has<Eff<CommandRuntime>, IInviteIO>.Ask =>
+    static K<Eff<CommandRuntime>, IInviteTrackerIO> Has<Eff<CommandRuntime>, IInviteTrackerIO>.Ask =>
         Get(rt => rt.Env.Invites);
 
     static K<Eff<CommandRuntime>, IKnownProfilesIO> Has<Eff<CommandRuntime>, IKnownProfilesIO>.Ask =>

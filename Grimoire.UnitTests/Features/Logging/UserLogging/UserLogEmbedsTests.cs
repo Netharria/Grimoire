@@ -122,32 +122,17 @@ public sealed class UserLogEmbedsTests
         embed.Fields!.ShouldAllBe(field => field.Value!.Length <= 1024);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void InviteUsed_ARefusedListing_CannotSee_EvenWithAVanityUrl(bool vanity) =>
-        InviteUsed.Of(Fin.Fail<Option<Invite>>(new Forbidden("no")), vanity).ShouldBeOfType<InviteUsed.CannotSee>();
-
     [Fact]
-    public void InviteUsed_NoMatch_IsVanityOnlyWithAVanityUrl()
+    public void SeveralInvites_AreListed()
     {
-        InviteUsed.Of(Fin.Succ(Option<Invite>.None), true).ShouldBeOfType<InviteUsed.Vanity>();
-        InviteUsed.Of(Fin.Succ(Option<Invite>.None), false).ShouldBeOfType<InviteUsed.Unknown>();
+        UserLogEmbeds.InviteText(new InviteUsed.Several(
+                [InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b")], 2))
+            .ShouldBe("Unknown Invite (one of https://discord.gg/a, https://discord.gg/b)");
+        UserLogEmbeds.InviteText(new InviteUsed.Several(
+                [
+                    InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b"),
+                    InviteUrl.Create("https://discord.gg/c")
+                ], 5))
+            .ShouldBe("Unknown Invite (one of https://discord.gg/a, https://discord.gg/b, https://discord.gg/c and 2 more)");
     }
-
-    [Fact]
-    public void InviteUsed_AFailedListing_IsUnknown_EvenWithAVanityUrl() =>
-        InviteUsed.Of(Fin.Fail<Option<Invite>>(new Unavailable("down")), true).ShouldBeOfType<InviteUsed.Unknown>();
-
-    [Fact]
-    public void InviteUsed_AMatch_IsThatInvite() =>
-        InviteUsed.Of(Fin.Succ(Some(new Invite
-            {
-                Code = InviteCode.Create("abc"),
-                Inviter = null,
-                Uses = 4,
-                MaxUses = 0,
-                Url = InviteUrl.Create("https://discord.gg/abc")
-            })), true)
-            .ShouldBe(new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/abc"), 4, None));
 }

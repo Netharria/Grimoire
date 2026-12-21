@@ -93,10 +93,20 @@ public static class UserLogEmbeds
     {
         InviteUsed.Invite(var url, var uses, var creator) =>
             $"{url.Value} ({uses} uses)\n**Created By:** {creator.Map(name => name.Value).IfNone("Unknown")}",
+        InviteUsed.Several(var urls, var count) => SeveralText(urls, count),
         InviteUsed.Vanity => "Vanity Invite",
         InviteUsed.CannotSee => "Unknown (I need Manage Server to see invites)",
         _ => "Unknown Invite"
     };
+
+    /// <summary>"Unknown Invite (one of a, b, c)", with "and N more" past the URLs shown.</summary>
+    private static string SeveralText(Seq<InviteUrl> urls, int count)
+    {
+        var shown = string.Join(", ", urls.Map(url => url.Value));
+        return count > urls.Count
+            ? $"Unknown Invite (one of {shown} and {count - urls.Count} more)"
+            : $"Unknown Invite (one of {shown})";
+    }
 
     private static string Mention(UserId user) => $"<@{user.Value}>";
 }

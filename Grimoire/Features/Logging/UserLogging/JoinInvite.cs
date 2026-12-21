@@ -5,16 +5,22 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Discord;
 using LanguageExt;
 using LanguageExt.Traits;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Logging.UserLogging;
 
 /// <summary>Which invite a member joined through, as far as the bot can tell.</summary>
 public abstract record InviteUsed
 {
+    /// <summary>How many invites <see cref="Several" /> names.</summary>
+    public const int SeveralShown = 3;
+
     private InviteUsed()
     {
     }
@@ -23,21 +29,34 @@ public abstract record InviteUsed
     public abstract string Tag { get; }
 
     /// <summary>
-    ///     Vanity only when the invites could be listed, none matched and the guild has a vanity URL. A refused listing
-    ///     is <see cref="CannotSee" />. Pure.
+    ///     Vanity only when the invites were compared and none matched, and the guild has a vanity URL. A refused
+    ///     listing is <see cref="CannotSee" />; an untracked guild or a failed listing is <see cref="Unknown" />. Pure.
     /// </summary>
     [Pure]
-    public static InviteUsed Of(Fin<Option<Domain.Invite>> matched, bool hasVanityUrl) =>
-        matched.Match(
-            found => found.Match<InviteUsed>(
-                invite => new Invite(invite.Url, invite.Uses, Optional(invite.Inviter)),
-                () => hasVanityUrl ? new Vanity() : new Unknown()),
+    public static InviteUsed Of(Fin<InviteMatch> matched, bool hasVanityUrl) =>
+        matched.Match<InviteUsed>(
+            match => match switch
+            {
+                InviteMatch.Found found => new Invite(found.Invite.Url, found.Uses, found.Invite.Inviter),
+                InviteMatch.Several several => new Several(
+                    several.Invites.Take(SeveralShown).Map(invite => invite.Url), several.Invites.Count),
+                InviteMatch.NoneFound when hasVanityUrl => new Vanity(),
+                _ => new Unknown()
+            },
             error => error is Forbidden ? new CannotSee() : new Unknown());
 
     /// <param name="Uses">The invite's uses, this join included.</param>
     public sealed record Invite(InviteUrl Url, int Uses, Option<Username> Creator) : InviteUsed
     {
         public override string Tag => "invite";
+    }
+
+    /// <summary>More than one invite could explain the join.</summary>
+    /// <param name="Urls">The first <see cref="SeveralShown" /> of them, in code order.</param>
+    /// <param name="Count">How many there were.</param>
+    public sealed record Several(Seq<InviteUrl> Urls, int Count) : InviteUsed
+    {
+        public override string Tag => "several";
     }
 
     public sealed record Vanity : InviteUsed
@@ -51,48 +70,38 @@ public abstract record InviteUsed
         public override string Tag => "cannot_see";
     }
 
-    /// <summary>The invites were listed and none explains the join, or the listing failed.</summary>
+    /// <summary>The guild wasn't tracked yet, no invite explains the join, or the listing failed.</summary>
     public sealed record Unknown : InviteUsed
     {
         public override string Tag => "unknown";
     }
 }
 
-/// <summary>Reads which invite a join used.</summary>
-public interface IInviteIO
+/// <summary>Which invite a join used: the guild's invites listed now, compared with the tracked ones.</summary>
+public static class Invites<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>,
+    Has<Eff<RT>, IInviteTrackerIO>
 {
-    /// <summary>Lists the guild's invites and matches the join. Never fails: a failed listing is logged and Unknown.</summary>
-    IO<InviteUsed> Used(GuildId guild);
-}
+    private const string Category = "Grimoire.UserLog";
 
-public static class Invites<RT> where RT : Has<Eff<RT>, IInviteIO>
-{
+    /// <summary>
+    ///     Never fails: a refused listing forgets the guild's invites and is CannotSee; any other failure is logged
+    ///     and Unknown, with the state untouched.
+    /// </summary>
     public static Eff<RT, InviteUsed> Used(GuildId guild) =>
-        Has<Eff<RT>, RT, IInviteIO>.ask.As().Bind(invites => invites.Used(guild).As());
-}
+        from at in Clock<RT>.UtcNow
+        from read in Boundary<RT>.Attempt(Discord<RT>.GetInvites(guild))
+        from used in Compared(guild, read, at)
+        select used;
 
-/// <summary>Reads the invite used from <see cref="IInviteService" />'s snapshot of each invite's uses.</summary>
-internal sealed partial class LiveInviteIO(IServiceProvider services, ILogger<LiveInviteIO> logger) : IInviteIO
-{
-    public IO<InviteUsed> Used(GuildId guild) =>
-        IO.liftAsync(async _ =>
-        {
-            try
-            {
-                var discordGuild = await services.GetRequiredService<DiscordClient>().GetGuildAsync(guild.Value);
-                var listed = await discordGuild.GetGuildInvitesAsync();
-                Fin<Option<Invite>> matched = listed is null
-                    ? new Forbidden("The bot needs Manage Server to list invites.")
-                    : Optional(services.GetRequiredService<IInviteService>().CalculateInviteUsed(listed));
-                return InviteUsed.Of(matched, !string.IsNullOrWhiteSpace(discordGuild.VanityUrlCode));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogListingFailed(logger, ex, guild.Value);
-                return new InviteUsed.Unknown();
-            }
-        });
-
-    [LoggerMessage(LogLevel.Warning, "Could not tell which invite a join used in guild {GuildId}")]
-    static partial void LogListingFailed(ILogger logger, Exception ex, ulong guildId);
+    private static Eff<RT, InviteUsed> Compared(GuildId guild, Fin<InviteListing> read, DateTimeOffset at) =>
+        read.Match(
+            listing => InviteTracker<RT>.Listed(guild, listing, at)
+                .Map(match => InviteUsed.Of(match, listing.HasVanityUrl)),
+            error => error is Forbidden
+                ? InviteTracker<RT>.Forget(guild).Map(_ => InviteUsed.Of(error, false))
+                : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
+                        "Could not tell which invite a join used in guild {GuildId}: {Reason}", guild.Value,
+                        error.Message)
+                    .Map(_ => InviteUsed.Of(error, false)));
 }

@@ -191,7 +191,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   methods (`GetGuildAsync`, `GetChannelAsync`, `GetMemberAsync`), which check its cache first; it reads the cache
   directly only with a reason in `docs/code-notes.md` (`JoinedGuilds`). Guild logs are
   posted through `GuildLogs<RT>.Post(guild, type, build)`, which builds only when the log is on, as one
-  `GuildLogMessage` record stamped with the event's time. A suspected DSharpPlus bug goes in
+  `GuildLogMessage` record stamped with the event's time. Which invite a join used comes only from
+  `InviteTracking.Listed` through `Invites<RT>.Used` (a `Discord<RT>.GetInvites` listing compared with the in-memory
+  `IInviteTrackerIO`); invite deletes never read the audit log (spec 3.19). A suspected DSharpPlus bug goes in
   `docs/upstream/dsharpplus.md` as a `DSP-` entry, for the owner to report or fix. See `docs/architecture.md`
   section 6.
 - **Settings (section 3.1)**: ported code reads guild settings through `Settings<RT>`: `Read<T>`, `IsEnabled`,

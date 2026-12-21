@@ -64,12 +64,13 @@ public sealed class UserLogSqlParameterTests
     [InlineData("vanity")]
     [InlineData("cannot_see")]
     [InlineData("unknown")]
+    [InlineData("several")]
     public void InviteUsed_HasABoundedTag(string tag)
     {
         Seq<InviteUsed> all =
         [
             new InviteUsed.Invite(InviteUrl.Create("u"), 1, None), new InviteUsed.Vanity(), new InviteUsed.CannotSee(),
-            new InviteUsed.Unknown()
+            new InviteUsed.Unknown(), new InviteUsed.Several([InviteUrl.Create("u")], 2)
         ];
 
         all.Map(invite => invite.Tag).ShouldContain(tag);

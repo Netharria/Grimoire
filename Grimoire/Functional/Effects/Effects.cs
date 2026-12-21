@@ -251,6 +251,14 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
         Retried(Operation.Discord("Discord.RecentDeletes", guild), discord => discord.RecentDeletes(guild, kind));
 
+    /// <summary>The guild's invites and whether it has a vanity URL. A read, so retried.</summary>
+    public static Eff<RT, InviteListing> GetInvites(GuildId guild) =>
+        Retried(Operation.Discord("Discord.GetInvites", guild), discord => discord.GetInvites(guild));
+
+    /// <summary>Retried: setting the same activity twice changes nothing.</summary>
+    public static Eff<RT, Unit> ShowStatus(string watching) =>
+        Retried(Operation.Discord("Discord.ShowStatus"), discord => discord.ShowStatus(watching));
+
     private static Eff<RT, A> Retried<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
         from discord in Trait
         from telemetry in TelemetryTrait

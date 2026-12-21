@@ -51,6 +51,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             await ConfigureUserLogAsync(second);
         await GrimoireTestBot.EventuallyAsync(NicknameRowsAsync,
             rows => rows >= Guild.Members.Count * (secondGuild ? 2 : 1));
+        await this._bot.SettleAsync();
     }
 
     private async Task ConfigureUserLogAsync(FakeGuild guild)

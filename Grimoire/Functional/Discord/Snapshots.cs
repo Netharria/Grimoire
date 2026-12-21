@@ -388,3 +388,26 @@ public sealed record SyncGroups(
             ? channel.Cons(Synced.Find(channel.Channel.Id).IfNone([]))
             : CategoryOf(channel).Match(For, () => [channel]);
 }
+
+/// <summary>One of a guild's invites as Discord listed it.</summary>
+/// <param name="Inviter">None for an invite Discord sends without one, such as an integration's.</param>
+public sealed record InviteSnapshot(
+    InviteCode Code,
+    InviteUrl Url,
+    Option<Username> Inviter,
+    int Uses,
+    InviteLimit Limit,
+    InviteExpiry Expiry)
+{
+    [Pure]
+    public static InviteSnapshot From(DiscordInvite invite) =>
+        new(InviteCode.Create(invite.Code),
+            InviteUrl.Create($"https://discord.gg/{invite.Code}"),
+            Optional(invite.Inviter).Map(user => Username.Create(user.Username)),
+            invite.Uses,
+            InviteLimit.Of(invite.MaxUses),
+            InviteExpiry.Of(invite.CreatedAt, invite.MaxAge));
+}
+
+/// <summary>A guild's invites, and whether the guild has a vanity URL.</summary>
+public sealed record InviteListing(Seq<InviteSnapshot> Invites, bool HasVanityUrl);

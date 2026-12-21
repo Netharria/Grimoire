@@ -355,6 +355,36 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 .ToListAsync(token))
         select toSeq(entries.DistinctBy(entry => entry.Id)).Map(entry => DeleteEntry(entry, kind));
 
+    /// <summary>
+    ///     The guild and the bot cache first, then the invites when the bot's server permissions include Manage Server;
+    ///     without it, <c>Forbidden</c> before any invite request.
+    /// </summary>
+    public IO<InviteListing> GetInvites(GuildId guild)
+    {
+        var operation = new DiscordOperation("Discord.GetInvites", "list this server's invites", "that server", guild,
+            BotPermission: "Manage Server");
+        return from found in Guild(guild)
+            from bot in BotMember(found, operation)
+            from _ in ManagesServer(guild, bot)
+            from invites in Call(operation, _ => found.GetInvitesAsync())
+            select new InviteListing(toSeq(invites.Select(InviteSnapshot.From).ToArray()),
+                !string.IsNullOrWhiteSpace(found.VanityUrlCode));
+    }
+
+    /// <summary>Fails <c>Forbidden</c> unless the bot's server permissions include Manage Server.</summary>
+    private static IO<Unit> ManagesServer(GuildId guild, DiscordMember bot) =>
+        bot.Permissions.HasPermission(DiscordPermission.ManageGuild)
+            ? IO.pure(unit)
+            : IO.fail<Unit>(new Forbidden("I need **Manage Server** to see this server's invites.",
+                new BotRefusal(guild, None, "Manage Server", "list this server's invites")));
+
+    public IO<Unit> ShowStatus(string watching) =>
+        Call(new DiscordOperation("Discord.ShowStatus", "set my status", "my status"), async _ =>
+        {
+            await Client.UpdateStatusAsync(new DiscordActivity(watching, DiscordActivityType.Watching));
+            return unit;
+        });
+
     /// <summary>The bot in a guild already found, through <c>GetMemberAsync</c>: cache first.</summary>
     private IO<DiscordMember> BotMember(DiscordGuild guild, DiscordOperation operation) =>
         Call(operation, async _ => await guild.GetMemberAsync(Client.CurrentUser.Id));

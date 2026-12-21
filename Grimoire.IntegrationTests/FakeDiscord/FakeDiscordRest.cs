@@ -60,7 +60,6 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
     public const int MessageBulkDeleteAuditAction = 73;
     public const int UnbanAuditAction = 23;
 
-    public const int InviteDeleteAuditAction = 42;
     private readonly List<JsonObject> _auditLog = [];
     private readonly Dictionary<ulong, string?> _banReasons = [];
     private readonly HashSet<ulong> _banned = [];
@@ -645,34 +644,6 @@ public sealed partial class FakeDiscordRest(FakeGuild guild) : HttpMessageHandle
         => Guild.BotHas(FakeGuild.ManageGuildPermission)
             ? Json(new JsonObject { ["code"] = Guild.VanityUrlCode, ["uses"] = 0 })
             : Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
-
-    /// <summary>
-    ///     An InviteDelete (42) audit entry for <paramref name="code" />, with the code in its changes as Discord
-    ///     writes it, so the bot can tell which invite was revoked.
-    /// </summary>
-    public void AddInviteDeleteAuditLogEntry(FakeUser responsible, string code)
-    {
-        lock (this._lock)
-        {
-            this._knownUsers[responsible.Id] = responsible;
-            this._auditLog.Add(new JsonObject
-            {
-                ["id"] = FakeUser.Snowflake(SnowflakeAt(DateTimeOffset.UtcNow, this._auditLog.Count)),
-                ["user_id"] = FakeUser.Snowflake(responsible.Id),
-                ["target_id"] = null,
-                ["action_type"] = InviteDeleteAuditAction,
-                ["reason"] = null,
-                ["changes"] = new JsonArray(
-                    new JsonObject { ["key"] = "code", ["old_value"] = code },
-                    new JsonObject { ["key"] = "channel_id", ["old_value"] = FakeUser.Snowflake(Guild.General.Id) },
-                    new JsonObject { ["key"] = "uses", ["old_value"] = 0 },
-                    new JsonObject { ["key"] = "max_uses", ["old_value"] = 0 },
-                    new JsonObject { ["key"] = "max_age", ["old_value"] = 0 },
-                    new JsonObject { ["key"] = "temporary", ["old_value"] = false }),
-                ["options"] = null
-            });
-        }
-    }
 
     private HttpResponseMessage AuditLogPage(RecordedRequest request)
     {

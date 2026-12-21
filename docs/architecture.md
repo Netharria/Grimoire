@@ -572,6 +572,13 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   `DiscordRestApiClientFactory.GetCurrentApplicationClient()`, the instance `DiscordClient` uses), since
   `DiscordChannel.DeleteMessagesAsync` takes entities a snapshot can't give back: the one place Grimoire calls
   DSharpPlus's REST client directly. The 14-day limit is checked before the call (`PurgeWindow`).
+- **A guild's invites** (spec 3.19): `Discord<RT>.GetInvites(guild)` returns an `InviteListing` (each invite as an
+  `InviteSnapshot`, with its `InviteLimit` and `InviteExpiry`, and whether the guild has a vanity URL), and is
+  retried. Without Manage Server in the bot's server permissions it is `Forbidden` before any request. Which invite a
+  join used comes only from `InviteTracking.Listed`, through `Invites<RT>.Used`: the listing compared with the tracked
+  state (`IInviteTrackerIO`, an `AtomHashMap` changed by pure transitions). Invite deletes never read the audit log;
+  a deleted invite is `Gone(at)` and can explain a join for 30 seconds. `ShowStatus` sets the "Watching …" activity
+  and is retried.
 - **A whole guild** (spec 3.8): `Discord<RT>.GetLayout(guild)` returns a `GuildLayout` (every role, every channel with
   its overwrites, the bot as a member) through `GetGuildAsync` and `GetMemberAsync`, cache first. Its `Groups()`
   says which channels are synced with their category.
@@ -600,7 +607,8 @@ sends the same one), `DeleteReaction`,
 and since spec 3.6 `EditMessage` (it sets the whole content), which are idempotent and change nothing the moderator sees
 on a second try. Never: anything that creates a message, and a
 ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply, `CreateRole` (spec 3.8b),
-where a retry makes a second role, and `BulkDelete` (spec 3.18b), whose deletes the moderator sees. `JoinedGuilds` reads
+where a retry makes a second role, and `BulkDelete` (spec 3.18b), whose deletes the moderator sees. `GetInvites` and
+`ShowStatus` (spec 3.19) are retried. `JoinedGuilds` reads
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
 
 **Permissions in a channel** come from `PermissionsIn(guild, channel, user)` (spec 3.5), never DSharpPlus's

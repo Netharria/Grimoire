@@ -196,6 +196,15 @@ public interface IDiscordIO
 
     /// <summary>The newest ten delete entries of <paramref name="kind" />, newest first.</summary>
     IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind);
+
+    /// <summary>
+    ///     The guild's invites and whether it has a vanity URL. <c>Forbidden</c>, with no invite request, when the bot
+    ///     lacks Manage Server; <c>NotFound</c> when the bot isn't in the guild.
+    /// </summary>
+    IO<InviteListing> GetInvites(GuildId guild);
+
+    /// <summary>Sets the bot's "Watching …" activity on every shard. Idempotent.</summary>
+    IO<Unit> ShowStatus(string watching);
 }
 
 /// <summary>

@@ -1919,10 +1919,38 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   new avatar only when it will be posted (LOG-2).
 - About 45 role mentions pass a field's 1,024 characters, so a leave's roles are split across fields.
 - `InviteUsed.CannotSee` says the bot needs Manage Server, rather than showing an unknown invite, even with a vanity
-  URL (KI-67). `LiveInviteIO` is a bridge over `IInviteService` until 3.19; it answers any failure with `Unknown`, so
-  the join is still logged.
-- `InviteService`: when an invite reaches its max uses, an `InviteDelete` event may have removed it first. It's gone
-  either way, so the delete's result is ignored.
+  URL (KI-67). `Invites<RT>.Used` answers any other failure with `Unknown`, so the join is still logged.
+
+#### Invite tracking (`InviteTracker.cs`, `TrackInvites.cs`, `JoinInvite.cs`, spec 3.19)
+
+- Each listing replaces the guild's state (LOG-8), so drift from a missed event or a join logged while the join log
+  was off heals at the next logged join, instead of only for the invite picked.
+- A guild the bot can't list is untracked, not tracked empty (KI-90): its first listing has nothing to compare with and
+  blames no invite. An invite the state doesn't hold counts only with a use, for the same reason.
+- Exactly one candidate is the match; two or more are `Several` (OQ-2). Before, the first in dictionary order was shown,
+  which the tests worked around with decoys.
+- A listing can show more uses than its own join: joins at the same moment. The extra are kept as `LeftoverJoins` for
+  the window, so the next listing that finds nothing moved reports them instead of "Unknown Invite" or a wrong
+  "Vanity Invite" (spec 3.19 amendment). Each listing still replaces the invites, so the state is in sync after it
+  whatever the leftovers say.
+- A used-up limited invite vanishes from the listing, so its count is the stored one plus this join (KI-50). That needs
+  the stored count to be one short of the limit; a stale count (the join log off, or a join before tracking) makes it
+  no candidate, and the join is "Unknown Invite" or, with a vanity URL, "Vanity Invite".
+- Deletes never read the audit log (OQ-1): Discord sends the same `INVITE_DELETE` for a revoke, an expiry and a used-up
+  invite, and the audit log could only tell the first apart, with View Audit Log, at a request per delete. A deleted
+  invite is `Gone(at)` for `InviteTracking.Window` (30 s): long enough for its join, which arrives before or after
+  the delete within a second or two, too short for a revoke to be blamed later (KI-98). Expiry comes from the listing
+  (`created_at` + `max_age`), so an expired invite is pruned without a request (KI-108).
+- A listing never moves a count back: the state keeps the larger of the listed and stored uses, as two joins at once
+  can swap in their listings out of order.
+- Tracking starts on `GuildAvailable` and `GuildCreated`, per guild (OQ-3), not after `GuildDownloadCompleted`: each
+  guild is tracked as it arrives, and a guild back from an outage is listed again. Each listing is its own root span,
+  so one guild's failure leaves only that guild untracked (KI-89). The shells copy the guild id only (KI-116).
+- The join reads invites only when the join log is on (OQ-4, LOG-2's note): with each listing replacing the state, a
+  stale state can cause `Several`, not a wrong pick.
+- The live `GetInvites` checks Manage Server in the bot's server permissions before any request (GLD-46), and its
+  `Forbidden` carries a refusal for the span; the handlers handle it, so no guild issue is reported for a server that
+  never granted Manage Server.
 
 #### `LogRetention` (`Grimoire/Features/Logging/Retention/`)
 
@@ -1960,9 +1988,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - The check needs no special case for the owner or Administrator: DSharpPlus's `Permissions` already counts them as
   having every permission.
 
-#### `InviteEvents` (`Grimoire/Features/Shared/Events/InviteEvents.cs`)
+#### `GuildStatus` (`Grimoire/Features/Shared/GuildStatus.cs`)
 
-- A used-up invite stays tracked when Discord deletes it, so the join it caused can still be matched to it.
+- The count is DSharpPlus's cache (`JoinedGuilds`): DSharpPlus removes a guild before raising `GuildDeleted`, so the
+  leave is already counted (KI-100). A guild that goes unavailable in an outage stays counted.
 
 #### `DurationType` (`Grimoire/Features/Shared/SharedDtos/DurationType.cs`)
 
@@ -3765,14 +3794,13 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
       ALRT-51.
     - `GuildSyncAndInviteTests`: `Startup_StoresEveryMembersUsernameNicknameAndAvatar` GLD-01;
       `WithoutManageServer_StartupStillSyncs_AndJoinsAreLoggedWithNoInvite` GLD-05, GLD-46 (I-2);
-      `AnInviteDeleted_WithoutViewAuditLog_IsReportedToTheGuild_NotRaisedAsAnError` GLD-48, ALRT-40 (the invite
-      trigger) (I-10); `AJoin_WithAnInviteThatHasNoInviter_ShowsItsCreatorAsUnknown` GLD-44;
+      `AJoin_WithAnInviteThatHasNoInviter_ShowsItsCreatorAsUnknown` GLD-44;
       `Restarting_DoesNotDuplicateHistory` GLD-02, XC-11; `AJoin_ShowsTheInviteThatWasUsed` GLD-40;
       `AJoin_WithASingleUseInvite_ShowsIt` and `AJoin_WithASingleUseInvite_CountsTheUse` GLD-41, LOG-141;
       `ConsecutiveJoins_AreMatchedToTheirOwnInvites` GLD-43; `ARejoin_DoesNotCauseAFalseAvatarChange` GLD-61, LOG-172;
       `ANewMember_GetsHistoryWhenTheyJoin` GLD-60.
-    - `GuildSyncGapTests`: each test's name starts with its GLD case. Known issues: GLD-04 is KI-97, GLD-07 KI-89,
-      GLD-21 KI-100, GLD-23 KI-90, GLD-49 KI-98.
+    - `GuildSyncGapTests`: each test's name starts with its GLD case. Fixed issues they cover: GLD-04 KI-97, GLD-07
+      KI-89, GLD-21 KI-100, GLD-23 KI-90, GLD-49 KI-98, GLD-50 KI-108.
     - `ModuleCommandsTests`: `View_ListsEachToggleableModuleWithItsState` GEN-70 and GEN-73;
       `Set_TogglesTheModule_RecordsWhoDidIt_AndLogsIt` GEN-80, GEN-81 and GEN-89;
       `Set_ToTheCurrentState_RepliesAndLogsAgain` GEN-82; `View_RightAfterSet_ShowsTheNewState` GEN-83 and XC-90;
@@ -3896,13 +3924,12 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 #### Guild sync and invites (`Grimoire.IntegrationTests/Shared/GuildSyncAndInviteTests.cs`, `GuildSyncGapTests.cs`)
 
-- Ready doesn't wait for the startup sync, which stores the invites and then the history. A join before then has no
-  invites to match against (KI-52), so set-up waits for the history rows.
+- Ready doesn't wait for the startup sync. Each guild's invites are listed on `GuildAvailable` and its history saved
+  after the download, separately; a join before the listing has no invites to match against (KI-52), so set-up waits
+  for the history rows and then settles, which waits for the listings too.
 - A missing invite list (no Manage Server) must not stop the startup sync or the join log (I-2).
-- A deleted invite the bot can't attribute (no View Audit Log) is a setup problem for the guild to hear about, not an
-  urgent alert for the operators (I-10).
-- `GLD47_ARevokedInvite_IsForgotten`: had a revoked invite been kept, an unused single-use invite that disappeared
-  would be blamed for the next join that matches nothing.
+- `GLD47` and `GLD49` move the bot's clock past the 30 s window with a `TimeProvider` of the test's own
+  (`ShiftedTime`): inside the window a revoked single-use invite is still a candidate, by design.
 - A join in each guild is logged only when each guild is tracked, which the multi-guild sync test relies on.
 - The username handler ignores history newer than two seconds; the rejoin tests wait so a stray log would show.
 - One test inserts a nickname row that stands in for a nickname set before the bot started: it replaces the sync's
