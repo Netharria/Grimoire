@@ -99,7 +99,10 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         Alerts.Send(Urgent("disc", "second"));
         Alerts.Send(Urgent("disc", "third"));
-        (await this._bot.SentAfterSettlingAsync(IsPost(Guild.General, "second"))).ShouldBeFalse();
+        Alerts.Send(Urgent("marker", "processed"));
+        await WaitForPostAsync(Guild.General, "processed");
+        this._bot.Rest.Requests.ShouldNotContain(request => IsPost(Guild.General, "second")(request)
+                                                            || IsPost(Guild.General, "third")(request));
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
         Alerts.Send(Urgent("disc", "fourth"));
