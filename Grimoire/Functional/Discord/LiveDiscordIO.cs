@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Clients;
 using DSharpPlus.Entities.AuditLogs;
 using Grimoire.Functional.Capabilities;
 using LanguageExt;
@@ -101,6 +102,29 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                         return unit;
                     })
                 .Bind(deleted => deleted.Match(IO.pure, AlreadyGoneIsDone))));
+
+    public IO<Seq<MessageSnapshot>> GetMessages(ChannelId channel, Option<MessageId> before, int limit) =>
+        from found in Channel(channel)
+        from page in Call(Operation(found, "Discord.GetMessages", $"read the messages in <#{channel.Value}>",
+                $"<#{channel.Value}>", "Read Message History"),
+            async token => await before.Match(
+                    message => found.GetMessagesBeforeAsync(message.Value, limit, token),
+                    () => found.GetMessagesAsync(limit, token))
+                .ToArrayAsync(token))
+        select toSeq(page.Select(MessageSnapshot.From));
+
+    /// <summary>By ids, through the bot's own REST client, the one <c>DiscordClient</c> uses.</summary>
+    public IO<Unit> BulkDelete(ChannelId channel, Seq<MessageId> messages, string reason) =>
+        from found in Channel(channel)
+        from _ in Call(Operation(found, "Discord.BulkDelete", $"delete messages in <#{channel.Value}>",
+                $"<#{channel.Value}>", "Manage Messages"),
+            async _ =>
+            {
+                await services.GetRequiredService<DiscordRestApiClientFactory>().GetCurrentApplicationClient()
+                    .DeleteMessagesAsync(channel.Value, messages.Map(message => message.Value), reason);
+                return unit;
+            })
+        select unit;
 
     public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
         from found in Guild(guild)

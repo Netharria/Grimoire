@@ -91,10 +91,11 @@ public static class MessageLogEmbeds
         _ => None
     };
 
-    private static string BotDeletionWording(BotDeletionReason reason) => reason switch
+    private static string BotDeletionWording(BotDeletion reason) => reason switch
     {
-        BotDeletionReason.ThreadLocked => "thread locked",
-        BotDeletionReason.Spam => "spam",
+        BotDeletion.ThreadLocked => "thread locked",
+        BotDeletion.Spam => "spam",
+        BotDeletion.Purged(var by) => $"purged by {UserExtensions.Mention(by)}",
         _ => "deleted by the bot"
     };
 

@@ -113,6 +113,18 @@ public interface IDiscordIO
     /// <summary>Idempotent, so it's retried. A message that's already gone counts as deleted.</summary>
     IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason);
 
+    /// <summary>
+    ///     Up to <paramref name="limit" /> (1 to 100) of the channel's messages, newest first: those before
+    ///     <paramref name="before" />, or the newest. One request.
+    /// </summary>
+    IO<Seq<MessageSnapshot>> GetMessages(ChannelId channel, Option<MessageId> before, int limit);
+
+    /// <summary>
+    ///     Deletes 2 to 100 messages of the channel in one request. Never retried. Discord refuses the whole request
+    ///     when any of them is 14 days old or more.
+    /// </summary>
+    IO<Unit> BulkDelete(ChannelId channel, Seq<MessageId> messages, string reason);
+
     /// <summary>Gives a member a role. Idempotent: giving a role they hold changes nothing, so it's retried.</summary>
     IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason);
 

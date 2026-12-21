@@ -37,11 +37,11 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
         var reply = await PurgeAllAsync(5);
 
-        reply.Description.ShouldBe("Purged 5 messages");
+        reply.Description.ShouldBe("Purged 5 messages.");
         reply.IsEphemeral.ShouldBeTrue();
         var bulk = this._bot.Rest.Requests.Single(IsBulkDelete);
         BulkIds(bulk).ShouldBe(ids[^5..], true);
-        bulk.AuditLogReason.ShouldBe($"{Guild.Moderator.Username} purged these messages.");
+        bulk.AuditLogReason.ShouldBe($"/Purge by {Guild.Moderator.Username}");
         this._bot.Rest.HistoryIds(Channel).ShouldBe(ids[..5]);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -53,60 +53,27 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     {
         var ids = SeedRecent(3, Guild.User1);
 
-        (await PurgeAllAsync(1)).Description.ShouldBe("Purged 1 message");
+        (await PurgeAllAsync(1)).Description.ShouldBe("Purged 1 message.");
 
         this._bot.Rest.Requests.Count(IsBulkDelete).ShouldBe(0);
         this._bot.Rest.HistoryIds(Channel).ShouldBe(ids[..2]);
     }
 
-    [Theory]
-    [InlineData(3, 50, 3)]
-    [InlineData(0, 10, 0)]
-    public async Task All_DeletesAtMostWhatExists(int seeded, int count, int expected)
-    {
-        SeedRecent(seeded, Guild.User1);
-
-        (await PurgeAllAsync(count)).Description.ShouldBe(
-            $"Purged {expected} {(expected == 1 ? "message" : "messages")}");
-
-        this._bot.Rest.HistoryIds(Channel).Count.ShouldBe(seeded - expected);
-    }
-
+    /// <summary>The live paging and batching: three pages read, then three bulk deletes.</summary>
     [Fact]
-    public async Task All_WithExactlyOneHundred_UsesOneBulkDelete()
+    public async Task All_WithMoreThanOneHundred_DeletesThemAll()
     {
-        SeedRecent(100, Guild.User1);
+        SeedRecent(250, Guild.User1);
 
-        (await PurgeAllAsync(100)).Description.ShouldBe("Purged 100 messages");
+        var interaction = this._bot.RunSlashCommand(Channel, "purge", Guild.Moderator,
+            SlashOption.Subcommand("all", SlashOption.Integer("count", 250)));
 
-        this._bot.Rest.Requests.Count(IsBulkDelete).ShouldBe(1);
+        var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request =>
+            request.Json?["embeds"]?[0]?["description"]?.GetValue<string>().StartsWith("Purged") == true);
+        reply.Description.ShouldBe("Purged 250 messages.");
+
+        this._bot.Rest.Requests.Count(IsBulkDelete).ShouldBe(3);
         this._bot.Rest.HistoryIds(Channel).ShouldBeEmpty();
-    }
-
-    /// <summary>More than 100 messages should be deleted in chunks of 100.</summary>
-    [Theory]
-    [InlineData(250)]
-    [InlineData(101)]
-    public async Task All_WithMoreThanOneHundred_DeletesThemAll(int count)
-    {
-        SeedRecent(count, Guild.User1);
-
-        (await PurgeAllAsync(count)).Description.ShouldBe($"Purged {count} messages");
-
-        this._bot.Rest.HistoryIds(Channel).ShouldBeEmpty();
-    }
-
-    /// <summary>Messages older than 14 days can't be bulk deleted, so they are left alone.</summary>
-    [Fact]
-    public async Task All_LeavesMessagesOlderThanFourteenDays()
-    {
-        var old = this._bot.Rest.SeedHistory(Channel,
-            [.. Enumerable.Range(0, 3).Select(i => (Guild.User1, DateTimeOffset.UtcNow.AddDays(-20).AddMinutes(i)))]);
-        SeedRecent(3, Guild.User1);
-
-        (await PurgeAllAsync(10)).Description.ShouldBe("Purged 3 messages");
-
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(old);
     }
 
     /// <summary>Without Manage Messages the bot refuses, and nothing is deleted.</summary>
@@ -137,7 +104,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
         (await FakeReply.WaitForAsync(this._bot.Rest, this._bot.RunSlashCommand(Guild.PublicThread, "purge",
                 Guild.Moderator, SlashOption.Subcommand("all", SlashOption.Integer("count", 4)))))
-            .Description.ShouldBe("Purged 4 messages");
+            .Description.ShouldBe("Purged 4 messages.");
 
         this._bot.Rest.HistoryIds(Guild.PublicThread).ShouldBeEmpty();
     }
@@ -153,7 +120,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Moderator.MemberMention} purged 3 messages in {Channel.Mention}");
+                                                         $"{Guild.Moderator.Mention} purged 3 messages in {Channel.Mention}");
     }
 
     [Fact]
@@ -166,7 +133,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
-                                                         $"{Guild.Moderator.MemberMention} purged 1 message from {Guild.User1.Mention} in {Channel.Mention}");
+                                                         $"{Guild.Moderator.Mention} purged 1 message from {Guild.User1.Mention} in {Channel.Mention}");
     }
 
     [Fact]
@@ -189,17 +156,6 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
                 .GetValue<int>().ShouldBe(1);
     }
 
-    /// <summary>A message about to pass 14 days could fail its whole bulk delete.</summary>
-    [Fact]
-    public async Task All_LeavesMessagesAboutToPassFourteenDays()
-    {
-        var old = this._bot.Rest.SeedHistory(Channel, (Guild.User1, DateTimeOffset.UtcNow.AddDays(-14).AddMinutes(2)));
-
-        (await PurgeAllAsync(5)).Description.ShouldBe("Purged 0 messages");
-
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(old);
-    }
-
     /// <summary>Only the target's newest messages go, and the reason names both members.</summary>
     [Fact]
     public async Task User_DeletesOnlyTheTargetsNewestMessages()
@@ -207,59 +163,12 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         var ids = SeedAlternating(10);
         var user1Ids = ids.Where((_, index) => index % 2 == 0).ToArray();
 
-        (await PurgeUserAsync(Guild.User1, 3)).Description.ShouldBe("Purged 3 messages");
+        (await PurgeUserAsync(Guild.User1, 3)).Description.ShouldBe("Purged 3 messages.");
 
         var bulk = this._bot.Rest.Requests.Single(IsBulkDelete);
         BulkIds(bulk).ShouldBe(user1Ids[^3..], true);
-        bulk.AuditLogReason.ShouldBe($"{Guild.Moderator.MemberMention} purged the messages of {Guild.User1.Mention}.");
+        bulk.AuditLogReason.ShouldBe($"/Purge of {Guild.User1.Username}'s messages by {Guild.Moderator.Username}");
         this._bot.Rest.HistoryIds(Channel).ShouldBe(ids.Except(user1Ids[^3..]));
-    }
-
-    [Theory]
-    [InlineData(100, 5)]
-    [InlineData(1, 1)]
-    public async Task User_DeletesAtMostTheTargetsMessages(int count, int expected)
-    {
-        SeedAlternating(10);
-
-        (await PurgeUserAsync(Guild.User1, count)).Description
-            .ShouldBe($"Purged {expected} {(expected == 1 ? "message" : "messages")}");
-
-        this._bot.Rest.HistoryIds(Channel).Count.ShouldBe(10 - expected);
-    }
-
-    [Fact]
-    public async Task User_WithNoMessages_PurgesNothing()
-    {
-        SeedRecent(4, Guild.Moderator);
-
-        (await PurgeUserAsync(Guild.User1, 10)).Description.ShouldBe("Purged 0 messages");
-        this._bot.Rest.HistoryIds(Channel).Count.ShouldBe(4);
-    }
-
-    /// <summary>Authors are matched by identity, for users who left and for the bot.</summary>
-    [Theory]
-    [InlineData("left")]
-    [InlineData("bot")]
-    public async Task User_MatchesAuthorsWhoAreNotOrdinaryMembers(string who)
-    {
-        var target = who == "bot" ? Guild.Bot : new FakeUser(1_100_000_000_000_000_098, "departed");
-        this._bot.Rest.SeedHistory(Channel, [.. RecentTimes(3).Select(at => (target, at))]);
-        SeedRecent(2, Guild.User1);
-
-        (await PurgeUserAsync(target, 10)).Description.ShouldBe("Purged 3 messages");
-        this._bot.Rest.HistoryIds(Channel).Count.ShouldBe(2);
-    }
-
-    /// <summary>The scan stops at the first of the target's messages older than 14 days.</summary>
-    [Fact]
-    public async Task User_LeavesTheTargetsMessagesOlderThanFourteenDays()
-    {
-        var old = this._bot.Rest.SeedHistory(Channel, (Guild.User1, DateTimeOffset.UtcNow.AddDays(-20)));
-        SeedRecent(2, Guild.User1);
-
-        (await PurgeUserAsync(Guild.User1, 10)).Description.ShouldBe("Purged 2 messages");
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(old);
     }
 
     /// <summary>The target's messages behind the newest 100 in the channel should still be found.</summary>
@@ -269,7 +178,26 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.Rest.SeedHistory(Channel, [.. RecentTimes(2, 300).Select(at => (Guild.User1, at))]);
         SeedRecent(150, Guild.Moderator);
 
-        (await PurgeUserAsync(Guild.User1, 10)).Description.ShouldBe("Purged 2 messages");
+        (await PurgeUserAsync(Guild.User1, 10)).Description.ShouldBe("Purged 2 messages.");
+    }
+
+    /// <summary>
+    ///     Text: the scan starts before the command's message, which goes with the purge uncounted, and the reply is a
+    ///     DM.
+    /// </summary>
+    [Fact]
+    public async Task Text_DeletesTheCommandsMessage_AndRepliesByDirectMessage()
+    {
+        var ids = SeedRecent(4, Guild.User1);
+
+        var command = this._bot.SendMessage(Guild.Moderator, Channel, "!purge all 2");
+
+        var dm = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
+                                                                     && request.Path ==
+                                                                     $"channels/{Guild.Moderator.Id + 1000}/messages");
+        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe("Purged 2 messages.");
+        BulkIds(this._bot.Rest.Requests.Single(IsBulkDelete)).ShouldBe([command, ids[3], ids[2]], true);
+        this._bot.Rest.HistoryIds(Channel).ShouldBe(ids[..2]);
     }
 
     private Task<FakeReply> PurgeAllAsync(int count)

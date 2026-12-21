@@ -280,7 +280,7 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
     public async Task TheBotsOwnDelete_SkipsPluralKitAndTheAuditLog()
     {
         Stores(Stored());
-        await Run(BotDeletions<GrimoireRuntime>.Expect(TheMessage, BotDeletionReason.Spam));
+        await Run(BotDeletions<GrimoireRuntime>.Expect(TheMessage, new BotDeletion.Spam()));
 
         await Run(LogDelete<GrimoireRuntime>.Run(Deleted(createdAt: At.AddSeconds(-5))));
 
@@ -440,6 +440,22 @@ public sealed class LogBulkDeleteTests : MessageLogEffectTestBase
             + "**Deleted by:** <@30> — ModName purged these messages.\n"
             + "The saved messages are in the attached file.");
         post.Message.Files.ShouldHaveSingleItem().FileName.ShouldBe("bulk-delete-20261120-120000.md");
+    }
+
+    /// <summary>A bulk the bot announced (a purge) names the bot and who purged, without reading the audit log.</summary>
+    [Fact]
+    public async Task AnAnnouncedBulk_NamesTheBot_WithoutTheAuditLog()
+    {
+        Env.Database.Returns(MessageLogSql.ForBulkName, Row(Stored("a", id: new MessageId(1))))
+            .Affects(MessageLogSql.RecordDeletesName, 1);
+        Env.BotDeletions.Expect([new MessageId(2), new MessageId(3)], new BotDeletion.Purged(new UserId(30))).Run();
+
+        await Run(LogBulkDelete<GrimoireRuntime>.Run(_bulk));
+
+        Entries.ShouldNotContain(ReadAudit);
+        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Description
+            .ShouldNotBeNull().ShouldContain($"**Deleted by:** <@{BotId.Value}> (purged by <@30>)\n");
+        Env.BotDeletions.Take(new MessageId(3)).Run().ShouldBe(Option<BotDeletion>.None);
     }
 
     [Fact]

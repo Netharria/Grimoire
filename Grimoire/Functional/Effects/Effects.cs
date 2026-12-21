@@ -152,6 +152,17 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, Unit> DeleteMessage(ChannelId channel, MessageId message, string reason) =>
         Retried(Operation.Discord("Discord.DeleteMessage"), discord => discord.DeleteMessage(channel, message, reason));
 
+    /// <summary>A page of the channel's messages, newest first. A read, so retried.</summary>
+    public static Eff<RT, Seq<MessageSnapshot>> GetMessages(GuildId guild, ChannelId channel,
+        Option<MessageId> before, int limit) =>
+        Retried(Operation.Discord("Discord.GetMessages", guild),
+            discord => discord.GetMessages(channel, before, limit));
+
+    /// <summary>Never retried.</summary>
+    public static Eff<RT, Unit> BulkDelete(GuildId guild, ChannelId channel, Seq<MessageId> messages,
+        string reason) =>
+        Once(Operation.Discord("Discord.BulkDelete", guild), discord => discord.BulkDelete(channel, messages, reason));
+
     /// <summary>Never retried, though Discord treats it as idempotent.</summary>
     public static Eff<RT, Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
         Once(Operation.Discord("Discord.Ban", guild), discord => discord.Ban(guild, user, reason));

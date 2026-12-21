@@ -344,7 +344,7 @@ public sealed class LockDetailTests
         await this._env.Run(ThreadLockEnforcement<GrimoireRuntime>.Remove(Guild, ThreadId, new MessageId(1),
             new Poster.Webhook())).ShouldSucceed();
 
-        this._env.BotDeletions.Take(new MessageId(1)).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
+        this._env.BotDeletions.Take(new MessageId(1)).Run().ShouldBe(Some<BotDeletion>(new BotDeletion.ThreadLocked()));
     }
 
     [Fact]
@@ -412,11 +412,11 @@ public sealed class LockDetailTests
     {
         var clock = new ManualTime(At);
         var handoff = new LiveBotDeletionIO(clock);
-        handoff.Expect(new MessageId(1), BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([new MessageId(1)], new BotDeletion.ThreadLocked()).Run();
 
         clock.Now = At + LiveBotDeletionIO.MaxAge - TimeSpan.FromTicks(1);
 
-        handoff.Take(new MessageId(1)).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
+        handoff.Take(new MessageId(1)).Run().ShouldBe(Some<BotDeletion>(new BotDeletion.ThreadLocked()));
     }
 
     /// <summary>An old entry is pruned by the next Expect: failed deletes don't grow the map.</summary>
@@ -425,9 +425,9 @@ public sealed class LockDetailTests
     {
         var clock = new ManualTime(At);
         var handoff = new LiveBotDeletionIO(clock);
-        handoff.Expect(new MessageId(1), BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([new MessageId(1)], new BotDeletion.ThreadLocked()).Run();
         clock.Now = At + LiveBotDeletionIO.MaxAge;
-        handoff.Expect(new MessageId(2), BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([new MessageId(2)], new BotDeletion.ThreadLocked()).Run();
 
         clock.Now = At;
         handoff.Take(new MessageId(1)).Run().ShouldBe(None);
@@ -438,11 +438,11 @@ public sealed class LockDetailTests
     {
         var clock = new ManualTime(At);
         var handoff = new LiveBotDeletionIO(clock);
-        handoff.Expect(new MessageId(1), BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([new MessageId(1)], new BotDeletion.ThreadLocked()).Run();
         clock.Now = At.AddSeconds(10);
-        handoff.Expect(new MessageId(2), BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([new MessageId(2)], new BotDeletion.ThreadLocked()).Run();
 
-        handoff.Take(new MessageId(1)).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
+        handoff.Take(new MessageId(1)).Run().ShouldBe(Some<BotDeletion>(new BotDeletion.ThreadLocked()));
     }
 
     /// <summary>The record returns the lock as stored: Pending, leased for 30 seconds, with the replaced lock's bits.</summary>

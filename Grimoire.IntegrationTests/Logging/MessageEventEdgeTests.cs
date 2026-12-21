@@ -245,19 +245,29 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         (await HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
     }
 
-    /// <summary>A purge is named by the bot's bulk delete audit entry, whose reason names the moderator.</summary>
+    /// <summary>
+    ///     A purge is announced by the bot, so the bulk log names the bot and the moderator without reading the audit
+    ///     log.
+    /// </summary>
     [Fact]
-    public async Task BulkDelete_ByPurge_NamesTheModerator()
+    public async Task BulkDelete_ByPurge_NamesTheBotAndTheModerator()
     {
-        ulong[] ids = [await SendLoggedAsync("one"), await SendLoggedAsync("two")];
-        this._bot.Rest.AddAuditLogEntry(FakeDiscordRest.MessageBulkDeleteAuditAction, Guild.Bot, Channel.Id,
-            $"{Guild.Moderator.Username} purged these messages.", new JsonObject { ["count"] = "2" });
+        var ids = this._bot.Rest.SeedHistory(Channel,
+            (Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-2)), (Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        foreach (var id in ids)
+        {
+            this._bot.Gateway.Dispatch("MESSAGE_CREATE", MessageJson(id, Guild.User1, $"seeded {id}"));
+            await WaitUntilSavedAsync(id);
+        }
 
+        await this._bot.RunSlashCommandAndWaitAsync("purge", Guild.Moderator,
+            SlashOption.Subcommand("all", SlashOption.Integer("count", 2)));
         this._bot.BulkDeleteMessages(Channel, ids);
 
         (await WaitForBulkLogAsync()).Json!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldContain(
-                $"**Deleted by:** {Guild.Bot.Mention} — {Guild.Moderator.Username} purged these messages.\n");
+            .ShouldContain($"**Deleted by:** {Guild.Bot.Mention} (purged by {Guild.Moderator.Mention})\n");
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
 
     /// <summary>Another bot's message isn't saved, so its delete reads nothing and logs nothing.</summary>

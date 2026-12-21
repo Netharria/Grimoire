@@ -11,33 +11,6 @@ namespace Grimoire.Extensions;
 
 public static class DiscordChannelExtensions
 {
-    /// <summary>How far back a filtered purge looks. Unfiltered purges read exactly the number they're asked to delete.</summary>
-    private const int FilteredPurgeScanLimit = 1000;
-
-    /// <summary>How far inside Discord's 14-day bulk delete limit a message must be to be purged.</summary>
-    private static readonly TimeSpan _bulkDeleteAgeMargin = TimeSpan.FromMinutes(5);
-
-    public static async Task<int> PurgeMessagesAsync(
-        this DiscordChannel channel,
-        int count,
-        string reason = "",
-        Func<DiscordMessage, bool>? filter = null)
-    {
-        var oldTimestamp = DateTimeOffset.UtcNow.AddDays(-14) + _bulkDeleteAgeMargin;
-        var messages = await channel.GetMessagesAsync(filter is null ? count : FilteredPurgeScanLimit)
-            .TakeWhile(x => x.Timestamp > oldTimestamp)
-            .Where(filter ?? (_ => true))
-            .Take(count)
-            .ToArrayAsync();
-        foreach (var messageChunk in messages.Chunk(100))
-            if (messageChunk.Length == 1)
-                await messageChunk[0].DeleteAsync(reason);
-            else
-                await channel.DeleteMessagesAsync(messageChunk, reason);
-
-        return messages.Length;
-    }
-
     public static IEnumerable<KeyValuePair<ChannelId, ChannelId?>> BuildChannelTree(
         this DiscordChannel? channel)
     {

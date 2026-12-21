@@ -45,6 +45,7 @@ using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GeneralSettings;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Messages;
+using Grimoire.Features.Shared.Purge;
 using Grimoire.Features.Shared.Modules;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Features.Shared.UserInfo;

@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Commands.Processors.TextCommands;
-
 namespace Grimoire.Extensions;
 
 public static class CommandContextExtension
@@ -26,48 +24,7 @@ public static class CommandContextExtension
             => ctx.Member ?? throw new InvariantViolationException(
                 $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild].");
 
-        /// <summary>
-        ///     Defers a reply only the invoker sees. A text command defers as usual.
-        /// </summary>
-        public ValueTask DeferPrivateAsync()
-            => ctx is SlashCommandContext slashContext
-                ? slashContext.DeferResponseAsync(true)
-                : ctx.DeferResponseAsync();
-
-        public ValueTask ReplyAsync(DiscordColor? color = null,
-            string message = "",
-            string title = "",
-            string footer = "",
-            DiscordEmbed? embed = null,
-            DateTime? timeStamp = null,
-            bool ephemeral = false)
-        {
-            embed ??= BuildReplyEmbed(color, message, title, footer, timeStamp);
-
-            return ctx switch
-            {
-                SlashCommandContext
-                    {
-                        Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
-                    } slashCommandContext
-                    => slashCommandContext.RespondAsync(embed, ephemeral),
-                TextCommandContext { Response: null }
-                    => ctx.RespondAsync(embed),
-                _ => DiscordRetryPolicy.RetryDiscordRead(async _ => { await ctx.EditResponseAsync(embed); })
-            };
-        }
-
         [Pure]
         public ChannelId GetChannelId() => new(ctx.Channel.Id);
     }
-
-    private static DiscordEmbed BuildReplyEmbed(DiscordColor? color, string message, string title = "",
-        string footer = "", DateTime? timeStamp = null)
-        => new DiscordEmbedBuilder()
-            .WithColor(color ?? GrimoireColor.Purple)
-            .WithAuthor(title)
-            .WithDescription(message)
-            .WithFooter(footer)
-            .WithTimestamp(timeStamp ?? DateTime.UtcNow)
-            .Build();
 }

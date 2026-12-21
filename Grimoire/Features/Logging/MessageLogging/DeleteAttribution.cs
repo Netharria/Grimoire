@@ -29,7 +29,7 @@ public abstract record Deleter
     public abstract string Tag { get; }
 
     /// <summary>The bot, which said why before it deleted.</summary>
-    public sealed record Bot(BotDeletionReason Reason) : Deleter
+    public sealed record Bot(BotDeletion Reason) : Deleter
     {
         public override string Tag => "bot";
     }

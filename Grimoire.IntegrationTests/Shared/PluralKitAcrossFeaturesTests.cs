@@ -290,7 +290,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         var reply = await this._bot.RunSlashCommandAndWaitAsync("purge", Guild.Moderator,
             SlashOption.Subcommand("user", SlashOption.User("user", Pk), SlashOption.Integer("count", 10)));
 
-        reply.Description.ShouldBe("Purged 3 messages");
+        reply.Description.ShouldBe("Purged 3 messages.");
         this._bot.Rest.HistoryIds(Channel).ShouldBe([ids[1], ids[3], ids[5]]);
     }
 

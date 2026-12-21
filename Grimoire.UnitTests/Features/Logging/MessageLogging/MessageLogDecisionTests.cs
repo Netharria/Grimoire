@@ -231,7 +231,7 @@ public sealed class MessageLogTagTests
     [Fact]
     public void EachDeleter_HasItsTag()
     {
-        new Deleter.Bot(BotDeletionReason.Spam).Tag.ShouldBe("bot");
+        new Deleter.Bot(new BotDeletion.Spam()).Tag.ShouldBe("bot");
         new Deleter.Moderator(Moderator, None).Tag.ShouldBe("moderator");
         new Deleter.Unknown().Tag.ShouldBe("unknown");
     }

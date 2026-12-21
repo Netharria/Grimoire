@@ -75,10 +75,12 @@ public sealed class MessageLogEmbedsTests
     {
         Fields(MessageLogEmbeds.Deleted(Stored(), _deleted, new Deleter.Moderator(Moderator, None), BotId, At))
             .ShouldContain(("Deleted By", "<@30>"));
-        Fields(MessageLogEmbeds.Deleted(Stored(), _deleted, new Deleter.Bot(BotDeletionReason.Spam), BotId, At))
+        Fields(MessageLogEmbeds.Deleted(Stored(), _deleted, new Deleter.Bot(new BotDeletion.Spam()), BotId, At))
             .ShouldContain(("Deleted By", "<@2> (spam)"));
-        Fields(MessageLogEmbeds.Deleted(Stored(), _deleted, new Deleter.Bot(BotDeletionReason.ThreadLocked), BotId,
+        Fields(MessageLogEmbeds.Deleted(Stored(), _deleted, new Deleter.Bot(new BotDeletion.ThreadLocked()), BotId,
             At)).ShouldContain(("Deleted By", "<@2> (thread locked)"));
+        Fields(MessageLogEmbeds.Deleted(Stored(), _deleted, new Deleter.Bot(new BotDeletion.Purged(Moderator)), BotId,
+            At)).ShouldContain(("Deleted By", "<@2> (purged by <@30>)"));
     }
 
     [Fact]

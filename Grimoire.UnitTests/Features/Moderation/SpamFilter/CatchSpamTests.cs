@@ -353,7 +353,7 @@ public sealed class CatchSpamTests
     {
         await Run();
 
-        this._env.BotDeletions.Take(_message).Run().ShouldBe(Some(BotDeletionReason.Spam));
+        this._env.BotDeletions.Take(_message).Run().ShouldBe(Some<BotDeletion>(new BotDeletion.Spam()));
     }
 
     /// <summary>A log that can't be queued doesn't stop the delete.</summary>

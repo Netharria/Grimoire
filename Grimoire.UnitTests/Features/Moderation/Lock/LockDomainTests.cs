@@ -658,9 +658,9 @@ public sealed class BotDeletionsTests
     public void AnExpectedDelete_IsTakenOnce()
     {
         var handoff = new LiveBotDeletionIO(new Clock(At));
-        handoff.Expect(_message, BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([_message], new BotDeletion.ThreadLocked()).Run();
 
-        handoff.Take(_message).Run().ShouldBe(Some(BotDeletionReason.ThreadLocked));
+        handoff.Take(_message).Run().ShouldBe(Some<BotDeletion>(new BotDeletion.ThreadLocked()));
         handoff.Take(_message).Run().ShouldBe(None);
     }
 
@@ -669,7 +669,7 @@ public sealed class BotDeletionsTests
     {
         var clock = new Clock(At);
         var handoff = new LiveBotDeletionIO(clock);
-        handoff.Expect(_message, BotDeletionReason.ThreadLocked).Run();
+        handoff.Expect([_message], new BotDeletion.ThreadLocked()).Run();
 
         clock.Now = At + LiveBotDeletionIO.MaxAge;
 
@@ -678,6 +678,43 @@ public sealed class BotDeletionsTests
 
     [Fact]
     public void AnUnknownMessage_IsNone() => new LiveBotDeletionIO(new Clock(At)).Take(_message).Run().ShouldBe(None);
+
+    [Fact]
+    public void ABatch_IsExpectedAtOnce_AndEachMessageTakenOnItsOwn()
+    {
+        var handoff = new LiveBotDeletionIO(new Clock(At));
+        BotDeletion purged = new BotDeletion.Purged(new UserId(30));
+        handoff.Expect([new MessageId(1), new MessageId(2)], purged).Run();
+
+        handoff.Take(new MessageId(2)).Run().ShouldBe(Some(purged));
+        handoff.Take(new MessageId(1)).Run().ShouldBe(Some(purged));
+    }
+
+    [Fact]
+    public void TakeAny_RemovesEveryMessage_AndGivesTheReason()
+    {
+        var handoff = new LiveBotDeletionIO(new Clock(At));
+        BotDeletion purged = new BotDeletion.Purged(new UserId(30));
+        handoff.Expect([new MessageId(2), new MessageId(3)], purged).Run();
+
+        handoff.TakeAny([new MessageId(1), new MessageId(2), new MessageId(3)]).Run().ShouldBe(Some(purged));
+        handoff.Take(new MessageId(3)).Run().ShouldBe(None);
+    }
+
+    [Fact]
+    public void TakeAny_OfNoneExpected_IsNone() =>
+        new LiveBotDeletionIO(new Clock(At)).TakeAny([new MessageId(1), new MessageId(2)]).Run().ShouldBe(None);
+
+    [Fact]
+    public void TakeAny_IgnoresAnEntryOverAMinuteOld()
+    {
+        var clock = new Clock(At);
+        var handoff = new LiveBotDeletionIO(clock);
+        handoff.Expect([_message], new BotDeletion.Spam()).Run();
+        clock.Now = At + LiveBotDeletionIO.MaxAge;
+
+        handoff.TakeAny([_message]).Run().ShouldBe(None);
+    }
 
     private sealed class Clock(DateTimeOffset start) : TimeProvider
     {

@@ -136,8 +136,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   (`ChannelRuleSet<TDoc>`), and a list of members and roles through the list editor (`ListEditorSet<TDoc>`), both in
   `Features/Shared`, never a command with a long argument list (spec 3.17c). A reply can carry one text file
   (`Reply.WithFile`), and a long command shows its progress with `Command<RT>.Progress` (milestones at once, counted
-  updates at most once a second; a failed edit never fails the command; spec 3.8). New code doesn't call `TryDeferAsync` or
-  the `ctx.ReplyAsync`/`SendErrorResponseAsync` helpers; those stay for unported commands until Phase 5. A ported
+  updates at most once a second; a failed edit never fails the command; spec 3.8). The old command helpers
+  (`TryDeferAsync`, `DeferPrivateAsync`, `ctx.ReplyAsync`, `SendErrorResponseAsync`) are gone since spec 3.18b. A ported
   command is gated on its module with `[ModuleGate(Module.X)]` (method or class), which the runner enforces before
   validation (spec 3.1; `[RequireModuleEnabled]` is gone since spec 3.18). `/Warn`
   (`Features/Moderation/Warn`, spec 3.2) is the template for a ported command, laid out by spec 3.5c: one file per
@@ -163,7 +163,9 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
   converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
   is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
-  so the delete log records the bot as the deleter (Q15); the thread lock and the spam filter do. Any other deleter
+  so the delete log records the bot as the deleter (Q15); the thread lock, the spam filter and `/Purge` do (a
+  `BotDeletion` union; `/Purge`'s names who ran it, and the bulk delete log takes it with `TakeAny` before the audit
+  log, spec 3.18b). Any other deleter
   comes only from `DeleteAttribution<RT>`, which reads the audit log through `Discord<RT>.RecentDeletes` and claims
   one unit of an entry's count per delete (spec 3.10). Other bots' messages aren't saved; webhooks' are. A query step is a call whose type is already fixed: never a
   conditional, a switch expression, or a lambda-taking `Lift` or `Fold` (`from _ in cond ? a : b`,
@@ -176,7 +178,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3).
   `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4), as are `SetOverwrite` (a role's or a
   member's, whole; `SetEveryoneOverwrite` is a helper over it) and `DeleteReaction` (spec 3.5, 3.8b) and `EditMessage`
-  (spec 3.6); `CreateRole` is never retried. Discord refuses a bot's overwrite that allows Manage Roles, or changes a
+  (spec 3.6); `CreateRole` is never retried, nor is `BulkDelete` (2 to 100 messages by id, through DSharpPlus's
+  `DiscordRestApiClient`; `GetMessages` reads a page of a channel and is retried; spec 3.18b). Discord refuses a bot's overwrite that allows Manage Roles, or changes a
   bit the bot doesn't hold in the server or the category, unless a person granted it Manage Permissions in the
   channel, and any edit of a voice or stage channel without Connect there (`BotNeeds.CanWrite`, spec 3.8b section 0). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
   `PermissionsFor`. A log channel is checked and set only through `LogChannelSetting<RT>`

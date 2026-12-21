@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -45,7 +46,7 @@ public sealed record BulkDeletedMessages(GuildId Guild, ChannelId Channel, Seq<M
 public static class LogBulkDelete<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IDeleteClaimIO>
+    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IDeleteClaimIO>, Has<Eff<RT>, IBotDeletionIO>
 {
     public const string Handler = "MessagesBulkDeleted";
 
@@ -66,11 +67,17 @@ public static class LogBulkDelete<RT>
     private static Eff<RT, Unit> Record(BulkDeletedMessages bulk, Seq<StoredMessage> live) =>
         from now in Clock<RT>.UtcNow
         from _ in Db<RT>.Execute(MessageLogSql.RecordDeletes(live.Map(message => message.Id), now))
-        from deleter in DeleteAttribution<RT>.ClaimBulk(bulk.Guild, bulk.Channel, bulk.Messages.Count)
+        from deleter in Attributed(bulk)
         from __ in MessageLogTelemetry<RT>.Deleter(deleter)
         from ___ in GuildLogs<RT>.Post(bulk.Guild, GuildLogType.BulkMessageDeleted,
             Eff<RT, GuildLogMessage>.Lift(() => Build(bulk, live, deleter, now)))
         select unit;
+
+    /// <summary>The bot when it said it would delete any of them; otherwise whoever the audit log names.</summary>
+    private static Eff<RT, Deleter> Attributed(BulkDeletedMessages bulk) =>
+        BotDeletions<RT>.TakeAny(bulk.Messages).Bind(reason => reason.Match(
+            why => Eff<RT, Deleter>.Pure(new Deleter.Bot(why)),
+            () => DeleteAttribution<RT>.ClaimBulk(bulk.Guild, bulk.Channel, bulk.Messages.Count)));
 
     private static GuildLogMessage Build(BulkDeletedMessages bulk, Seq<StoredMessage> live, Deleter deleter,
         DateTimeOffset at) =>

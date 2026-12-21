@@ -51,10 +51,13 @@ public sealed class FakeBotDeletions(Journal journal, FakeClock clock) : IBotDel
 {
     private readonly LiveBotDeletionIO _handoff = new(new ClockTime(clock));
 
-    public IO<Unit> Expect(MessageId message, BotDeletionReason reason) =>
-        Logged("Expect", this._handoff.Expect(message, reason));
+    public IO<Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
+        Logged("Expect", this._handoff.Expect(messages, reason));
 
-    public IO<Option<BotDeletionReason>> Take(MessageId message) => Logged("Take", this._handoff.Take(message));
+    public IO<Option<BotDeletion>> Take(MessageId message) => Logged("Take", this._handoff.Take(message));
+
+    public IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
+        Logged("TakeAny", this._handoff.TakeAny(messages));
 
     private IO<A> Logged<A>(string name, IO<A> call) =>
         IO.lift(() => journal.Add($"deletions {name}")).Bind(_ => call);

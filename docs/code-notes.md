@@ -1847,8 +1847,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   otherwise only from the channel's one entry with a unit left (`OnlyOneLeft`, OQ-4). With two, it can't know which,
   so it takes none.
 - A bulk delete is one act: the newest bulk entry for the channel from the last minute with the same count is claimed
-  whole. Members can't bulk delete in Discord's app, so that entry names a bot; for `/Purge` its reason names the
-  moderator, and the log shows it (OQ-6).
+  whole. Members can't bulk delete in Discord's app, so that entry names a bot, and the log shows its reason (OQ-6).
+  `/Purge` announces its batches instead (spec 3.18b, OQ-1), so `LogBulkDelete` takes the announcement first
+  (`BotDeletions<RT>.TakeAny`) and reads no audit log for it. Its audit entry is then left unclaimed; another bulk
+  delete of the same count in that channel within the minute could claim it, which needs a second bot bulk deleting
+  there at once.
 - It never fails the log, only at shutdown. A refused read (no View Audit Log) is the guild issue; any other failure
   is an Information line and a counter, not an alert: during a Discord outage every delete would alert (OQ-3).
 - `LiveDiscordIO.RecentDeletes` drops repeated entry ids: DSharpPlus pages until it has the limit (DSP-14).
@@ -2058,12 +2061,34 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `BotDeletions` (`Grimoire/Features/Shared/BotDeletions.cs`)
 
-- `BotDeletionReason` is Q15. `ThreadLocked` comes from spec 3.5, `Spam` from spec 3.7.
+- `BotDeletion` is Q15. `ThreadLocked` comes from spec 3.5, `Spam` from spec 3.7, `Purged(By)` from spec 3.18b (OQ-1):
+  it was an enum until `/Purge` needed to say who ran it, so the logs read "@Grimoire (purged by @mod)".
+- `Expect` takes a batch and `TakeAny` takes any of a batch for `/Purge`'s bulk deletes (spec 3.18b): one `Swap` per
+  batch, and the bulk delete log removes every id of its event at once. `Take` is `TakeAny` of one.
 - `IBotDeletionIO` is Q15, HOT-4 part 2 (spec 3.5, section 2.6). It works as `BanHandoff` hands a ban to its event.
   The deleting code announces the message before the delete, so the gateway event can't arrive first.
 - `LiveBotDeletionIO` is an `AtomHashMap` (C6).
 - `LiveBotDeletionIO.MaxAge` is a minute because a delete's gateway event comes within seconds; an entry older than
   that belongs to a delete that failed.
+
+#### `/Purge` (`Grimoire/Features/Shared/Purge/`)
+
+- Spec 3.18b. It sits in `Features/Shared/` because it belongs to no module and posts to General's moderation log; it
+  has no module gate, and `[RequirePermissions(ManageMessages)]` decides who may run it.
+- Every page is read before the first delete (lookups before writes), so an outage while reading deletes nothing. A
+  failure in the first batch fails the command; a later one stops the purge, and the reply and the mod log give what
+  went (spec 3.18b, section 2.2). A later batch's `Forbidden` is still reported as a guild issue.
+- `PurgeWindow.Margin` (5 minutes inside Discord's 14 days) keeps a message from ageing past the limit between the read
+  and the delete: Discord refuses a whole bulk delete for one old message. Older messages are left, and the reply says
+  so (OQ-4); deleting them one at a time would take minutes at the single delete's rate limit.
+- `/Purge User` reads at most 1000 messages (KI-24); `/Purge All` reads only as many as asked.
+- A batch of one goes through the single delete: Discord's bulk delete takes 2 to 100.
+- Text `!purge` scans from before its own message and deletes that message with the first batch, uncounted, and
+  replies by DM (OQ-2): a public reply to a message the purge removes would fail, and the channel is left clean.
+- `LiveDiscordIO.BulkDelete` goes by id through the bot's `DiscordRestApiClient` (OQ-3): `DiscordChannel.DeleteMessagesAsync`
+  takes entities, which snapshots can't give back. The factory's client is the one `DiscordClient` uses, so rate limits
+  are shared.
+- The audit reason is plain text ("/Purge by mod"): Discord shows mentions there as raw ids (UX 4).
 
 #### The `MessageCreated` pipeline (`Grimoire/Features/Shared/Messages/HandleMessage.cs`, `MessageTelemetry.cs`)
 
@@ -3779,14 +3804,13 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
       XC-46; `InALockedThread_TheProxyIsDeletedToo` XC-46 and KI-112; `PurgeUser_OnTheMember_LeavesTheProxies` XC-47
       and GEN-155.
     - `PurgeCommandsTests`: `All_DeletesTheNewestMessagesInOneBulkDelete` GEN-130;
-      `All_WithCountOne_UsesTheSingleDelete`
-      GEN-131; `All_DeletesAtMostWhatExists` GEN-132 to GEN-134; `All_WithExactlyOneHundred_UsesOneBulkDelete` GEN-137;
-      `All_WithMoreThanOneHundred_DeletesThemAll` GEN-135 and GEN-136; `All_LeavesMessagesOlderThanFourteenDays`
-      GEN-138; `All_WhenTheBotLacksManageMessages_IsRefused` GEN-140; `Purge_IsRegisteredForManageMessagesOnly` GEN-142
-      and GEN-156; `All_WorksInsideAThread` GEN-145; `All_IsLoggedToTheModLog` GEN-147;
-      `User_DeletesOnlyTheTargetsNewestMessages` GEN-150; `User_DeletesAtMostTheTargetsMessages` GEN-151, GEN-152 and
-      GEN-157; `User_MatchesAuthorsWhoAreNotOrdinaryMembers` GEN-153 and GEN-154;
-      `User_LeavesTheTargetsMessagesOlderThanFourteenDays` GEN-158.
+      `All_WithCountOne_UsesTheSingleDelete` GEN-131; `All_WithMoreThanOneHundred_DeletesThemAll` GEN-135;
+      `All_WhenTheBotLacksManageMessages_IsRefused` GEN-140; `Purge_IsRegisteredForManageMessagesOnly` GEN-142 and
+      GEN-156; `All_WorksInsideAThread` GEN-145; `All_IsLoggedToTheModLog` GEN-147;
+      `User_DeletesOnlyTheTargetsNewestMessages` GEN-150; `Text_DeletesTheCommandsMessage_AndRepliesByDirectMessage`
+      (spec 3.18b, OQ-2). Since spec 3.18b the counts, batching and 14-day cases are unit tests in
+      `Features/Shared/Purge/PurgeScanTests` and `PurgeMessagesTests`: GEN-132 to GEN-134, GEN-136 to GEN-138,
+      GEN-151 to GEN-154, GEN-157, GEN-158.
     - `RestartPersistenceTests`: `ModuleStates_SurviveARestart` XC-111; `ThreadLock_SurvivesARestart` XC-115;
       `Mute_SurvivesARestart_AndIsGivenBackOnRejoin` XC-116; `XpTimeout_SurvivesARestart` XC-117;
       `SpamMuteLength_CountsMutesFromBeforeARestart` XC-118; `CustomCommand_SurvivesARestart` XC-121.

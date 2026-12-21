@@ -52,7 +52,7 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 | `ISettingsIO`    | `Settings<RT>`          | Guild settings documents, cached: read, write (a pure change), history                                                                             | 3.1      |
 | `IBanHandoffIO`  | `BanHandoff<RT>`        | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it                              | 3.3      |
 | `IThreadLockIO`  | `ThreadLocks<RT>`       | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer   | 3.5      |
-| `IBotDeletionIO` | `BotDeletions<RT>`      | In memory: a message the bot is about to delete and why, so the delete log records the bot as the deleter without PluralKit or the audit log (Q15) | 3.5      |
+| `IBotDeletionIO` | `BotDeletions<RT>`      | In memory: messages the bot is about to delete and why (a `BotDeletion`: thread locked, spam, or purged by whom), so the delete and bulk delete logs record the bot as the deleter without PluralKit or the audit log (Q15) | 3.5, 3.18b |
 | `IDeleteClaimIO` | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message               | 3.10     |
 | `IAttachmentIO`  | `Attachments<RT>`       | Downloads a stored message's images, all at once, for a log that uploads them again; never fails                                                   | 3.10     |
 
@@ -566,6 +566,12 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   action, target, guild, channel, the permission it needs) and the call through `Call`/`Attempt`, with no
   try/catch; in `Discord<RT>`, retried or not; the same in `FakeDiscord`; integration tests for success, 404,
   403/50013 and 500.
+- **A channel's messages** (spec 3.18b): `Discord<RT>.GetMessages(guild, channel, before, limit)` reads one page of up
+  to 100, newest first, and is retried. `BulkDelete(guild, channel, ids, reason)` deletes 2 to 100 in one request and
+  is never retried. It goes by id through the bot's own `DiscordRestApiClient` (from DSharpPlus's
+  `DiscordRestApiClientFactory.GetCurrentApplicationClient()`, the instance `DiscordClient` uses), since
+  `DiscordChannel.DeleteMessagesAsync` takes entities a snapshot can't give back: the one place Grimoire calls
+  DSharpPlus's REST client directly. The 14-day limit is checked before the call (`PurgeWindow`).
 - **A whole guild** (spec 3.8): `Discord<RT>.GetLayout(guild)` returns a `GuildLayout` (every role, every channel with
   its overwrites, the bot as a member) through `GetGuildAsync` and `GetMemberAsync`, cache first. Its `Groups()`
   says which channels are synced with their category.
@@ -593,8 +599,8 @@ Each `Unavailable` keeps a `DiscordCallException` naming the operation and the s
 sends the same one), `DeleteReaction`,
 and since spec 3.6 `EditMessage` (it sets the whole content), which are idempotent and change nothing the moderator sees
 on a second try. Never: anything that creates a message, and a
-ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply, and `CreateRole` (spec 3.8b),
-where a retry makes a second role. `JoinedGuilds` reads
+ban, unban or kick (spec 3.3), where a retry after a lost answer gives the wrong reply, `CreateRole` (spec 3.8b),
+where a retry makes a second role, and `BulkDelete` (spec 3.18b), whose deletes the moderator sees. `JoinedGuilds` reads
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
 
 **Permissions in a channel** come from `PermissionsIn(guild, channel, user)` (spec 3.5), never DSharpPlus's

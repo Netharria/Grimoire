@@ -65,7 +65,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.Rest.PinInHistory(Guild.General, ids[2]);
 
         (await this._bot.RunSlashCommandAndWaitAsync("purge", Guild.Moderator,
-            SlashOption.Subcommand("all", SlashOption.Integer("count", 5)))).Description.ShouldBe("Purged 5 messages");
+            SlashOption.Subcommand("all", SlashOption.Integer("count", 5)))).Description.ShouldBe("Purged 5 messages.");
 
         var bulk = this._bot.Rest.Requests.Single(request => request.Method == HttpMethod.Post
                                                              && request.Path ==

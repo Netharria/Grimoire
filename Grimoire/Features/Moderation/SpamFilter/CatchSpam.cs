@@ -237,7 +237,7 @@ public static class CatchSpam<RT>
     ///     handler, after everything else is done.
     /// </summary>
     private static Eff<RT, Unit> Delete(SpamMessage message) =>
-        from _ in BotDeletions<RT>.Expect(message.Facts.Id, BotDeletionReason.Spam)
+        from _ in BotDeletions<RT>.Expect(message.Facts.Id, new BotDeletion.Spam())
         from deleted in Boundary<RT>.Attempt(Discord<RT>.DeleteMessage(message.Channel, message.Facts.Id, DeleteReason))
         from __ in Deleted(message, deleted)
         select unit;

@@ -100,7 +100,7 @@ public static class ThreadLockEnforcement<RT>
     /// <summary>Removes a message <see cref="Decide" /> judged, announced to the delete log first.</summary>
     public static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread, MessageId message, Poster poster) =>
         Removed(guild, thread, poster, "message",
-            from _ in BotDeletions<RT>.Expect(message, BotDeletionReason.ThreadLocked)
+            from _ in BotDeletions<RT>.Expect(message, new BotDeletion.ThreadLocked())
             from __ in Discord<RT>.DeleteMessage(thread, message, DeleteReason)
             select unit);
 

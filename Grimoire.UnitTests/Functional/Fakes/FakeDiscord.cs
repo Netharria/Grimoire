@@ -32,6 +32,8 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<HashMap<(GuildId, UserId), BanSnapshot>> _bans =
         Atom(HashMap<(GuildId, UserId), BanSnapshot>());
 
+    private readonly Atom<Seq<FakeBulkDelete>> _bulkDeletes = Atom(Seq<FakeBulkDelete>());
+
     private readonly Atom<HashMap<GuildId, UserId>> _bots = Atom(HashMap<GuildId, UserId>());
     private readonly Atom<HashMap<ChannelId, Error>> _channelFailures = Atom(HashMap<ChannelId, Error>());
     private readonly Atom<HashMap<ChannelId, ChannelSnapshot>> _channels = Atom(HashMap<ChannelId, ChannelSnapshot>());
@@ -54,6 +56,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         Atom(HashMap<SettingTarget, TargetExistence>());
 
     private readonly Atom<HashMap<string, (Error Error, int Remaining)>> _failures =
+        Atom(HashMap<string, (Error, int)>());
+
+    private readonly Atom<HashMap<string, (Error Error, int Successes)>> _failuresAfter =
         Atom(HashMap<string, (Error, int)>());
 
     private readonly Atom<HashMap<GuildId, GuildSnapshot>> _guilds = Atom(HashMap<GuildId, GuildSnapshot>());
@@ -91,6 +96,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public Seq<(ChannelId Channel, DiscordMessageBuilder Message)> Sent => this._sent.Value;
     public Seq<(UserId User, DiscordMessageBuilder Message)> DirectMessages => this._directMessages.Value;
     public Seq<(ChannelId Channel, MessageId Message)> Deleted => this._deleted.Value;
+
+    /// <summary>The bulk deletes the code asked for, in order.</summary>
+    public Seq<FakeBulkDelete> BulkDeletes => this._bulkDeletes.Value;
 
     /// <summary>Every edit, in order.</summary>
     public Seq<(ChannelId Channel, MessageId Message, DiscordMessageBuilder Content)> Edited => this._edited.Value;
@@ -176,6 +184,26 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             this._deleted.Swap(deleted => deleted.Add((channel, message)));
             return Some(unit);
         }, "That message");
+
+    /// <summary>The channel's messages the fake <c>Has</c>, newest (highest id) first, before the given one.</summary>
+    public IO<Seq<MessageSnapshot>> GetMessages(ChannelId channel, Option<MessageId> before, int limit) =>
+        Call("Discord.GetMessages", () => this._channels.Value.Find(channel).Map(_ => toSeq(
+            this._messages.Value.Values
+                .Where(message => message.Channel == channel
+                                  && before.ForAll(id => message.Id.Value < id.Value))
+                .OrderByDescending(message => message.Id.Value)
+                .Take(limit))), "That channel");
+
+    /// <summary>Removes the messages and records the request; refuses fewer than 2 or more than 100, as Discord.</summary>
+    public IO<Unit> BulkDelete(ChannelId channel, Seq<MessageId> messages, string reason) =>
+        Call("Discord.BulkDelete", () => this._channels.Value.Find(channel).Map(_ =>
+        {
+            if (messages.Count is < 2 or > 100)
+                throw new InvalidOperationException($"A bulk delete takes 2 to 100 messages, not {messages.Count}.");
+            this._messages.Swap(held => messages.Fold(held, (kept, message) => kept.Remove((channel, message))));
+            this._bulkDeletes.Swap(deletes => deletes.Add(new FakeBulkDelete(channel, messages, reason)));
+            return unit;
+        }), "That channel");
 
     /// <summary>Like Discord: anyone can be banned, member or not; a banned member leaves the guild.</summary>
     public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
@@ -468,6 +496,13 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         return this;
     }
 
+    /// <summary>The operation succeeds <paramref name="successes" /> times, then fails with <paramref name="error" />.</summary>
+    public FakeDiscord FailsAfter(string operation, int successes, Error error)
+    {
+        this._failuresAfter.Swap(failures => failures.AddOrUpdate(operation, (error, successes)));
+        return this;
+    }
+
     /// <summary>A 5xx or a timeout, as the live edge reports it: transient, so a read is retried.</summary>
     public static Unavailable Outage(string operation = "Discord.Fake") =>
         Unavailable.From("Discord could not be reached.",
@@ -494,6 +529,13 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     private Option<Error> TakeFailure(string operation)
     {
+        if (this._failuresAfter.Value.Find(operation).Case is (Error later, int successes))
+        {
+            if (successes == 0)
+                return later;
+            this._failuresAfter.Swap(failures => failures.SetItem(operation, (later, successes - 1)));
+        }
+
         if (this._failures.Value.Find(operation).Case is not (Error error, int remaining and > 0))
             return None;
 
@@ -501,6 +543,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         return error;
     }
 }
+
+/// <summary>A bulk delete the fake was asked for.</summary>
+public sealed record FakeBulkDelete(ChannelId Channel, Seq<MessageId> Messages, string Reason);
 
 /// <summary>A ban, unban or kick the fake was asked for.</summary>
 public sealed record FakeModerationAction(
