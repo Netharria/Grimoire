@@ -64,18 +64,6 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
         => Rows.Execute(Sql.Write("Test.AgeUsernames",
             """UPDATE "UsernameHistory" SET "Timestamp" = "Timestamp" - @Age""", new { Age = age }));
 
-    public GrimoireDbContext CreateDbContext()
-        => new(new DbContextOptionsBuilder<GrimoireDbContext>()
-            .UseNpgsql(ConnectionString)
-            .LogTo(line => TestContext.Current.TestOutputHelper?.WriteLine(line))
-            .UseExceptionProcessor()
-            .Options);
-
-    public SettingsDbContext CreateSettingsDbContext()
-        => new(new DbContextOptionsBuilder<SettingsDbContext>()
-            .UseNpgsql(ConnectionString)
-            .Options);
-
     /// <summary>
     ///     Makes <paramref name="tables" /> refuse every insert until the result is disposed. Reads still work; updates
     ///     are refused too.

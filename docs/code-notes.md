@@ -3555,7 +3555,16 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 
 #### `SettingsRows` (`Grimoire.IntegrationTests/Database/SettingsLayer/SettingsRows.cs`)
 
-- The Settings tables are spec 2.2's.
+- The Settings tables are spec 2.2's. Since spec 5.2 it holds only `Sql` values and `DatabaseTestEnv` helpers: a
+  document read or stored past the settings cache (`LatestDocument`, `LatestParsed`, `AddNextVersion` through
+  `SettingsSql.InsertNextVersion`), version counts, and `AddRawVersion`, for a stored document the parser refuses.
+  Mutes and locks are seeded with `MuteSql`/`LockSql` through `ModerationRows`.
+
+#### `SettingsTable` (`Grimoire.IntegrationTests/SettingsTable.cs`)
+
+- The failure tests make a settings table refuse inserts or reads by altering it by name, so the bot's own statements
+  fail as they would in an outage, with no fake in the way. The schema and name are spelled once here, since the EF
+  model that used to supply them is no longer referenced by the tests (spec 5.2).
 
 #### `SettingsSchemaTests` (`Grimoire.IntegrationTests/Database/SettingsLayer/SettingsSchemaTests.cs`)
 
@@ -3570,9 +3579,11 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
   between the batch's reads: at `RepeatableRead` the batch's two totals still agree. `AFailedBatch_RollsBackTheFold`
   is the mismatch path's rollback, with the failure forced.
 
-#### `SettingsModuleFactory`, `SettingsSqlTests` (`Grimoire.IntegrationTests/Database/SettingsLayer/`)
+#### `LiveSettingsFactory`, `SettingsSqlTests` (`Grimoire.IntegrationTests/Database/SettingsLayer/`)
 
-- `SettingsModule` keeps only its remaining mute methods on EF; its documents go through the live capability.
+- `LiveSettingsFactory` builds the live `ISettingsIO` over the test database, each with its own cache, so a
+  settings-layer test can read past another's cache. It replaced `SettingsModuleFactory` with spec 5.2: no test uses
+  `SettingsModule`.
 - `SettingsSqlTests` covers spec 3.1, section 6.
 
 #### Settings layer feature tests (`Grimoire.IntegrationTests/Database/SettingsLayer/`)

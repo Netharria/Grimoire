@@ -7,7 +7,11 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
+using Grimoire.IntegrationTests.CustomCommands;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Logging;
+using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +35,6 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     private FakeGuild Guild => this._bot.Guild;
     private FakeChannel Channel => this._bot.Guild.General;
     private FakeUser Pk => this._bot.Guild.User1;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -60,8 +63,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        (await Settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId, Owner,
-            new ChannelId(Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
     }
 
     /// <summary>
@@ -80,8 +82,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._bot.DeleteMessage(messageId, Channel);
 
         (await this._bot.Rest.ReceivesRequestWithinAsync(IsDeleteLog, TimeSpan.FromSeconds(5))).ShouldBeTrue();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.MessageHistory.OfType<MessageDeletedEntry>().AnyAsync(Token)).ShouldBeTrue();
+        (await database.Rows.AnyHistoryAsync(MessageHistoryKind.Deleted)).ShouldBeTrue();
         this._bot.Logs.Errors.ShouldBeEmpty();
         this._bot.Logs.Events.ShouldContain(logEvent =>
             logEvent.RenderMessage(null).Contains("pluralkitApiEndpoint is missing", StringComparison.Ordinal));
@@ -132,8 +133,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     [Fact]
     public async Task InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked()
     {
-        (await Settings.SetChannelLogOverride(new ChannelId(Channel.Id), GuildId, Owner,
-            MessageLogOverrideOption.NeverLog, Token)).ShouldBeSetOrUnchanged();
+        await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides => overrides.With(new ChannelId(Channel.Id), MessageLogOverrideOption.NeverLog));
         var original = this._bot.SendMessage(Pk, Channel, "a:hello");
         var proxy = this._bot.SendMessage(this._webhook, Channel, "hello");
         this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
@@ -141,8 +141,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._bot.DeleteMessage(original, Channel);
 
         (await this._bot.SentAfterSettlingAsync(IsDeleteLog)).ShouldBeFalse();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Messages.AnyAsync(Token)).ShouldBeFalse();
+        (await database.Rows.MessageIdsAsync(GuildId)).ShouldBeEmpty();
         this._pluralKit.Lookups.ShouldBeEmpty();
     }
 
@@ -169,13 +168,10 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     public async Task LevellingUpThroughProxies_RewardsTheMember()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id), Token)).ShouldBeSetOrUnchanged();
-        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id), Token)).ShouldBeSetOrUnchanged();
-        (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.Amount, 15, Token)).ShouldBeSaved();
-        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), Level.FromDatabase(2), null), Token))
-            .ShouldSucceed();
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
+        await this._bot.SetLevelSettingAsync(LevelSettings.Amount, 15);
+        await this._bot.AddRewardAsync(Guild.KickerRoleId, 2);
 
         await ProxyAsync("level me");
 
@@ -194,7 +190,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, Owner, new RoleId(muteRoleId), Token)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(muteRoleId);
         var proxies = new List<ulong>();
         this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+",
             _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message"));
@@ -214,8 +210,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
                                                                 StringComparison.Ordinal));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
         await this._bot.SettleAsync();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.ToListAsync(Token)).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(Pk.Id));
+        (await database.Rows.SinsAsync()).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(Pk.Id));
         this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Delete)
             .Select(request => request.Path)
             .ShouldNotContain(path => proxies.Any(proxy => path == $"channels/{Channel.Id}/messages/{proxy}"));
@@ -240,8 +235,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             await this._bot.Rest.WaitForRequestAsync(IsPostInChannel);
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(IsPostInChannel).ShouldBe(expectedPosts);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use => use.UserId.Value)
+        (await database.Rows.UsesAsync()).Select(use => use.User)
             .ShouldBe(Enumerable.Repeat(Pk.Id, expectedPosts));
     }
 
@@ -340,28 +334,21 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     {
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
+            return await database.Rows.IsSavedAsync(messageId);
         }, saved => saved)).ShouldBeTrue();
         return messageId;
     }
 
     private async Task<int> LinkCountAsync()
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.ProxiedMessages.CountAsync(Token);
+        return (await database.Rows.LinksAsync()).Count;
     }
 
-    private Task<List<EarnedXp>> WaitForXpAsync(FakeUser user, int count)
+    private Task<List<LevelingRows.StoredXp>> WaitForXpAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => XpAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<EarnedXp>> XpAsync(FakeUser user)
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>()
-            .Where(xp => xp.UserId == new UserId(user.Id))
-            .ToListAsync(Token);
-    }
+    private async Task<List<LevelingRows.StoredXp>> XpAsync(FakeUser user)
+        => [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
 
     private bool IsPostInChannel(RecordedRequest request)
         => request.Method == HttpMethod.Post && request.Path == $"channels/{Channel.Id}/messages";

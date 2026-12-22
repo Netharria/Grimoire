@@ -6,7 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Sins;
+using Grimoire.IntegrationTests.CustomCommands;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Logging;
+using Grimoire.IntegrationTests.Moderation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -22,7 +26,6 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private FakeGuild A => this._bot.Guild;
     private FakeGuild B => this._bot.SecondGuild!;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -40,9 +43,8 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var guilds = await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(A.User1.Id))
-                .Select(row => row.GuildId).ToListAsync(Token);
+            return (await database.Rows.DisplayNamesAsync(new UserId(A.User1.Id)))
+                .Map(row => new GuildId(unchecked((ulong)row.GuildId))).ToList();
         }, rows => rows.Count >= 2);
 
         guilds.ShouldBe([new GuildId(A.Id), new GuildId(B.Id)], true);
@@ -70,8 +72,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
             request.Method == HttpMethod.Put && request.Path == $"guilds/{B.Id}/bans/{B.User1.Id}");
         this._bot.Rest.Requests.ShouldNotContain(request =>
             request.Path.StartsWith($"guilds/{A.Id}/bans", StringComparison.Ordinal));
-        await using (var dbContext = database.CreateDbContext())
-            (await dbContext.Sins.Select(sin => sin.GuildId).ToListAsync(Token)).ShouldBe([new GuildId(B.Id)]);
+        (await database.Rows.SinsAsync()).Map(sin => sin.GuildId).ShouldBe([new GuildId(B.Id)]);
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post && request.Path == $"channels/{B.ModLog.Id}/messages");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse("A's mod log stays quiet");
@@ -81,8 +82,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AMuteInB_OnlyAffectsB()
     {
-        (await Settings.SetMuteRole(new GuildId(B.Id), new ModeratorId(B.Owner.Id), new RoleId(B.KickerRoleId),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(B.KickerRoleId, B);
 
         await this._bot.RunSlashCommandAndWaitAsync(B.General, "mute", B.Moderator, SlashOption.User("user", B.User1),
             SlashOption.String("duration", "1h"));
@@ -121,8 +121,8 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.SendMessage(A.User1, A.General, "hello");
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.CountAsync(Token);
+            return (await database.Rows.EntriesAsync(new GuildId(A.Id))).Count
+                   + (await database.Rows.EntriesAsync(new GuildId(B.Id))).Count;
         }, count => count == 1)).ShouldBe(1);
 
         var inB = (await this._bot.RunSlashCommandAndWaitAsync(B.General, "level", B.User1)).Embed!;
@@ -152,8 +152,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
             .Json!["content"]!.GetValue<string>().ShouldBe("from B");
         (await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.CustomCommandUsages.CountAsync(TestContext.Current.CancellationToken);
+            return (await database.Rows.UsesAsync()).Count;
         }, count => count == 1)).ShouldBe(1);
     }
 
@@ -161,8 +160,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AMuteInB_DoesNotUseAsMuteRole()
     {
-        (await Settings.SetMuteRole(new GuildId(A.Id), new ModeratorId(A.Owner.Id), new RoleId(A.KickerRoleId),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(A.KickerRoleId, A);
 
         (await this._bot.RunSlashCommandAndWaitAsync(B.General, "mute", B.Moderator, SlashOption.User("user", B.User1),
                 SlashOption.String("duration", "1h")))
@@ -173,8 +171,7 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task MutesViewInB_ShowsBsOwnSetting()
     {
-        (await Settings.SetMuteRole(new GuildId(A.Id), new ModeratorId(A.Owner.Id), new RoleId(A.KickerRoleId),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(A.KickerRoleId, A);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(B.General, "mutes", B.Admin,
             SlashOption.Subcommand("view"));
@@ -196,9 +193,6 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this._bot.SentAfterSettlingAsync(request =>
                 request.Path.StartsWith($"channels/{B.General.Id}/permissions/", StringComparison.Ordinal)))
             .ShouldBeFalse();
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.Select(lockRow => lockRow.GuildId).ToListAsync(Token)).ShouldBe([
-            new GuildId(A.Id)
-        ]);
+        (await database.Rows.AllChannelLocks()).Map(channelLock => channelLock.GuildId).ShouldBe([new GuildId(A.Id)]);
     }
 }

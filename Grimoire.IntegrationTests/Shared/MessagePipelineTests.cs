@@ -6,6 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Logging;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -73,14 +75,12 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
 
     private async Task<bool> IsSavedAsync(ulong messageId)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
+        return await database.Rows.IsSavedAsync(messageId);
     }
 
     private async Task<int> EarnedAsync()
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>()
-            .CountAsync(xp => xp.UserId == new UserId(Guild.User1.Id), Token);
+        return (await database.Rows.EntriesAsync(new GuildId(Guild.Id), new UserId(Guild.User1.Id),
+            XpEntry.Earned.Type)).Count;
     }
 }

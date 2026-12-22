@@ -238,11 +238,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         foreach (var method in new[] { HttpMethod.Patch, HttpMethod.Post })
             this._bot.Rest.On(method, @"webhooks/\d+/[^/]+(/messages/@original)?",
                 _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10015, "Unknown Webhook"));
-        await using var dbContext = database.CreateDbContext();
-        var sins = dbContext.Model.FindEntityType(typeof(Sin))!;
-        var (schema, name) = (sins.GetSchema() ?? "public", sins.GetTableName());
-        await dbContext.Database.ExecuteSqlRawAsync($"""ALTER TABLE "{schema}"."{name}" RENAME TO "SinsUnreadable" """,
-            TestContext.Current.CancellationToken);
+        await database.Rows.Execute(SharedRows.HideSins);
         try
         {
             this._bot.RunSlashCommand("user_info", Guild.Admin, SlashOption.User("user", Guild.User1));
@@ -252,9 +248,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         }
         finally
         {
-            await dbContext.Database.ExecuteSqlRawAsync(
-                $"""ALTER TABLE "{schema}"."SinsUnreadable" RENAME TO "{name}" """,
-                TestContext.Current.CancellationToken);
+            await database.Rows.Execute(SharedRows.RestoreSins);
         }
     }
 

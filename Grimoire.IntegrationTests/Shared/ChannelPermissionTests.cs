@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Moderation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -60,8 +61,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         var reply = await WarnAsync(Guild.General);
 
         reply.Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Warn", reply.Message.ToJsonString());
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken)).SinType.ShouldBe(SinType.Warn);
+        (await database.Rows.SingleSinAsync()).SinType.ShouldBe(SinType.Warn);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -145,8 +145,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
 
         reply.Description.ShouldBe(PermissionError);
         reply.IsEphemeral.ShouldBeTrue();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.CountsAsync()).Sins.ShouldBe(0);
     }
 
     /// <summary>The owner holds no role, yet Discord gives the owner every permission in every channel.</summary>
@@ -247,9 +246,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         var reply = await WarnAsync(Guild.Announcements);
 
         reply.Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Warn", reply.Message.ToJsonString());
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.SingleAsync(TestContext.Current.CancellationToken)).UserId
-            .ShouldBe(new UserId(Guild.Moderator.Id));
+        (await database.Rows.SingleSinAsync()).UserId.ShouldBe(new UserId(Guild.Moderator.Id));
     }
 
     /// <summary>
@@ -261,9 +258,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetMuteRole(new GuildId(Guild.Id),
-                new ModeratorId(Guild.Owner.Id), new RoleId(muteRoleId), TestContext.Current.CancellationToken))
-            .ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(muteRoleId);
         Guild.SetOverwrite(Guild.General.Id, Guild.User1.Id, MemberOverwrite,
             FakeGuild.ManageMessagesPermission | FakeGuild.ManageChannelsPermission, 0);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(Guild.General));
@@ -282,9 +277,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
                                                             $"guilds/{Guild.Id}/members/{Guild.User1.Id}/roles/{muteRoleId}");
         await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Sins.CountAsync(sin => sin.SinType == SinType.Mute,
-                TestContext.Current.CancellationToken);
+            return (await database.Rows.SinsAsync()).Count(sin => sin.SinType == SinType.Mute);
         }, count => count > 0);
     }
 

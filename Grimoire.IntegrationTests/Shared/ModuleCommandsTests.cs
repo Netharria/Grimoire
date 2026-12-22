@@ -7,6 +7,7 @@
 
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Logging;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
@@ -100,10 +101,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Set_WithNoModLogChannel_WorksQuietly()
     {
-        (await this._bot.Services.GetRequiredService<SettingsModule>()
-                .SetLogChannelSetting(GuildLogType.Moderation, new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-                    null, TestContext.Current.CancellationToken))
-            .ShouldBeSaved();
+        await this._bot.SetLogChannelAsync(GuildLogType.Moderation, null);
 
         (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
 
@@ -142,13 +140,9 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     /// <summary>The newest stored setting for the module: whether it is on, and who set it.</summary>
     private async Task<(bool Enabled, ulong SetBy)> StoredStateAsync(ModuleArgument module)
     {
-        await using var dbContext = database.CreateSettingsDbContext();
-        var latest = await SettingsRows.LatestDocument(dbContext, new GuildId(Guild.Id), SettingsDocument.Modules,
-            TestContext.Current.CancellationToken);
-        return latest is null
-            ? (false, 0)
-            : (SettingsJson.Parse<ModuleStates>(latest.Value).IsEnabled(Enum.Parse<Module>(module.ToString())),
-                latest.SetBy.Value);
+        return (await SettingsRows.LatestDocument(database.Rows, new GuildId(Guild.Id), SettingsDocument.Modules))
+            .Match(latest => (latest.Parse<ModuleStates>().IsEnabled(Enum.Parse<Module>(module.ToString())),
+                latest.SetBy.Value), () => (false, 0UL));
     }
 
     private Task<bool> WaitForMessageSavedAsync(ulong messageId)
@@ -156,7 +150,6 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
     private async Task<bool> MessageSavedAsync(ulong messageId)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
+        return await database.Rows.IsSavedAsync(messageId);
     }
 }

@@ -368,6 +368,13 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             MuteRole = role is { } id ? new RoleId(id) : null
         }, guild);
 
+    /// <summary>Sets the user command channel.</summary>
+    public Task SetUserCommandChannelAsync(FakeChannel channel)
+        => UpdateSettingAsync<GeneralConfig>(general => general with { UserCommandChannel = new ChannelId(channel.Id) });
+
+    /// <summary>The user command channel, if one is set.</summary>
+    public async Task<ChannelId?> UserCommandChannelAsync() => (await ReadSettingAsync<GeneralConfig>()).UserCommandChannel;
+
     /// <summary>The server's mute role, if one is set.</summary>
     public async Task<RoleId?> MuteRoleAsync() => (await ReadSettingAsync<ModerationConfig>()).MuteRole;
 

@@ -98,6 +98,24 @@ internal static class LoggingRows
         => rows.Execute(UserLogSql.Record(Profile(guild, user, username, displayName, avatar),
             [ProfileField.Username, ProfileField.DisplayName, ProfileField.Avatar], at));
 
+    /// <summary>Records the user's username with the production statement, if it differs from the newest.</summary>
+    public static Task RecordUsernameAsync(this DatabaseTestEnv rows, UserId user, string username,
+        DateTimeOffset at)
+        => rows.Execute(UserLogSql.RecordUsername(user, Username.Create(username), at));
+
+    /// <summary>A display name row with no name, as stored.</summary>
+    public static Sql AddEmptyDisplayName(GuildId guild, UserId user, DateTimeOffset at) =>
+        Sql.Write("Test.DisplayNames.AddEmpty", """
+                                                INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
+                                                VALUES (@User, @Guild, NULL, @At)
+                                                """, new { User = user, Guild = guild, At = at });
+
+    /// <summary>Records the member's display name with the production statement, if it differs from the newest.</summary>
+    public static Task RecordDisplayNameAsync(this DatabaseTestEnv rows, GuildId guild, UserId user,
+        string displayName, DateTimeOffset at)
+        => rows.Execute(UserLogSql.Record(Profile(guild, user, "unused", displayName, "unused"),
+            [ProfileField.DisplayName], at));
+
     /// <summary>Records the member's avatar with the production statement, if it differs from the newest.</summary>
     public static Task RecordAvatarAsync(this DatabaseTestEnv rows, GuildId guild, UserId user, string avatar,
         DateTimeOffset at)
@@ -114,6 +132,24 @@ internal static class LoggingRows
                                                                   SELECT "Username" FROM "UsernameHistory" WHERE "UserId" = @User ORDER BY "Timestamp"
                                                                   """, new { User = user }));
 
+    /// <summary>Every user's usernames, oldest first.</summary>
+    public static Task<Seq<StoredUsername>> AllUsernamesAsync(this DatabaseTestEnv rows)
+        => rows.Query<StoredUsername>(Sql.Read("Test.UsernameHistory.All", """
+                                                                         SELECT "UserId", "Username" FROM "UsernameHistory" ORDER BY "Timestamp"
+                                                                         """));
+
+    /// <summary>Every user's avatars in every guild, oldest first.</summary>
+    public static Task<Seq<StoredAvatar>> AllAvatarsAsync(this DatabaseTestEnv rows)
+        => rows.Query<StoredAvatar>(Sql.Read("Test.Avatars.All", """
+                                                                 SELECT "UserId", "GuildId", "FileName" FROM "Avatars" ORDER BY "Timestamp"
+                                                                 """));
+
+    /// <summary>Whether any message has a history row of this kind.</summary>
+    public static Task<bool> AnyHistoryAsync(this DatabaseTestEnv rows, MessageHistoryKind kind)
+        => rows.Single<bool>(Sql.Read("Test.MessageHistory.AnyOfKind", """
+                                                                       SELECT EXISTS (SELECT 1 FROM "MessageHistory" WHERE "Discriminator" = @Kind)
+                                                                       """, new { Kind = kind.ToString() }));
+
     /// <summary>The user's avatar file names in every guild, oldest first.</summary>
     public static Task<Seq<string>> AvatarsAsync(this DatabaseTestEnv rows, UserId user)
         => rows.Query<string>(Sql.Read("Test.Avatars.Of", """
@@ -124,7 +160,7 @@ internal static class LoggingRows
     public static Task<Seq<StoredDisplayName>> DisplayNamesAsync(this DatabaseTestEnv rows, UserId? user = null,
         GuildId? guild = null)
         => rows.Query<StoredDisplayName>(Sql.Read("Test.ServerDisplayNameHistory.Of", """
-                                                                                      SELECT "GuildId", "DisplayName", "Timestamp" FROM "ServerDisplayNameHistory"
+                                                                                      SELECT "GuildId", "DisplayName", "Timestamp", "UserId" FROM "ServerDisplayNameHistory"
                                                                                       WHERE (@User::bigint IS NULL OR "UserId" = @User)
                                                                                         AND (@Guild::bigint IS NULL OR "GuildId" = @Guild)
                                                                                       ORDER BY "Timestamp"
@@ -154,6 +190,25 @@ internal static class LoggingRows
                                              DELETE FROM "Avatars" WHERE "UserId" = @User;
                                              """, new { User = user });
 
+    /// <summary>Deletes the user's usernames.</summary>
+    public static Sql ForgetUsernames(UserId user) =>
+        Sql.Write("Test.Usernames.Forget", """
+                                           DELETE FROM "UsernameHistory" WHERE "UserId" = @User
+                                           """, new { User = user });
+
+    /// <summary>Deletes the user's display names in every guild.</summary>
+    public static Sql ForgetDisplayNames(UserId user) =>
+        Sql.Write("Test.DisplayNames.Forget", """
+                                              DELETE FROM "ServerDisplayNameHistory" WHERE "UserId" = @User
+                                              """, new { User = user });
+
+    /// <summary>Deletes the guild's display names and avatars.</summary>
+    public static Sql ForgetGuildProfiles(GuildId guild) =>
+        Sql.Write("Test.GuildProfiles.Forget", """
+                                               DELETE FROM "ServerDisplayNameHistory" WHERE "GuildId" = @Guild;
+                                               DELETE FROM "Avatars" WHERE "GuildId" = @Guild;
+                                               """, new { Guild = guild });
+
     /// <summary>One history row of a message, as stored.</summary>
     public sealed record StoredHistory(DateTimeOffset At, string? Content, long? ModeratorId)
     {
@@ -164,5 +219,11 @@ internal static class LoggingRows
     public sealed record StoredLink(long Proxy, long Original, string System, string Member);
 
     /// <summary>A display name row, as stored.</summary>
-    public sealed record StoredDisplayName(long GuildId, string? DisplayName, DateTimeOffset Timestamp);
+    public sealed record StoredDisplayName(long GuildId, string? DisplayName, DateTimeOffset Timestamp, long UserId);
+
+    /// <summary>A username row, as stored.</summary>
+    public sealed record StoredUsername(long UserId, string Username);
+
+    /// <summary>An avatar row, as stored.</summary>
+    public sealed record StoredAvatar(long UserId, long GuildId, string FileName);
 }

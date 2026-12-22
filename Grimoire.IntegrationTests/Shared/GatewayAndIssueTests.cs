@@ -67,9 +67,8 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.EndsWith(
             "\nThis happened 2 more times since it was last shown.", StringComparison.Ordinal) == true);
         await this._bot.RunEffectTickAsync<WarningReports>();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken)).Count.ShouldBe(4);
-        var recorded = await dbContext.GuildIssues.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        (await database.Rows.AlertsAsync()).ShouldHaveSingleItem().Count.ShouldBe(4);
+        var recorded = (await database.Rows.IssuesAsync(new GuildId(Guild.Id), this._clock.GetUtcNow())).ShouldHaveSingleItem();
         recorded.Code.ShouldBe(issue.Code);
         recorded.Count.ShouldBe(4);
         recorded.LastSeen.ShouldBeGreaterThan(recorded.FirstSeen);
@@ -120,8 +119,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         this._clock.Advance(GatewayState.ReportGapAfter);
         await this._bot.RunEffectTickAsync<GatewayWatchdog>();
         await this._bot.RunEffectTickAsync<WarningReports>();
-        await using var dbContext = database.CreateDbContext();
-        var occurrence = await dbContext.AlertOccurrences.SingleAsync(TestContext.Current.CancellationToken);
+        var occurrence = (await database.Rows.AlertsAsync()).ShouldHaveSingleItem();
         occurrence.AlertType.ShouldBe(nameof(AlertType.GatewayResumed));
         occurrence.SampleMessage.ShouldStartWith("The Discord gateway was silent for 1 min 10 s, then the session resumed");
     }

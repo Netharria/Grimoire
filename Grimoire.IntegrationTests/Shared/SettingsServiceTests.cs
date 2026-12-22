@@ -69,27 +69,4 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
         reply.Description.ShouldBe("Nothing has been changed in the reward settings yet.");
     }
 
-    /// <summary>
-    ///     <c>SettingsModule</c> and <c>Settings&lt;RT&gt;</c> share one cache: a write through either is seen by the
-    ///     other at once.
-    /// </summary>
-    [Fact]
-    public async Task AWriteThroughTheBridge_IsSeenByTheEffect_AndTheReverse()
-    {
-        var bridge = this._bot.Services.GetRequiredService<SettingsModule>();
-        (await bridge.IsModuleEnabled(Module.UserLog, GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-        (await RunEffect(Settings<GrimoireRuntime>.IsEnabled(GuildId, Module.UserLog))).ShouldSucceed()
-            .ShouldBeFalse();
-
-        await bridge.SetModuleState(ToggleableModule.UserLog, GuildId, new ModeratorId(1), true,
-            TestContext.Current.CancellationToken);
-        (await RunEffect(Settings<GrimoireRuntime>.IsEnabled(GuildId, Module.UserLog))).ShouldSucceed()
-            .ShouldBeTrue();
-
-        await RunEffect(Settings<GrimoireRuntime>.Update<ModuleStates>(GuildId, new ModeratorId(1),
-            modules => Fin.Succ(modules.With(ToggleableModule.UserLog, false))));
-        (await bridge.IsModuleEnabled(Module.UserLog, GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-    }
 }

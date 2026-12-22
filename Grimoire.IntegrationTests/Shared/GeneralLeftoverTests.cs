@@ -25,7 +25,6 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -47,8 +46,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     public async Task Level_ByAModerator_OutsideTheUserCommandChannel_IsPublic()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetUserCommandChannelSetting(new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-            new ChannelId(Guild.General.Id), Token)).ShouldBeSetOrUnchanged();
+        await this._bot.SetUserCommandChannelAsync(Guild.General);
 
         (await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "level", Guild.Moderator)).IsEphemeral
             .ShouldBeFalse();
@@ -106,12 +104,9 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         await SetModuleAsync(ModuleArgument.Leveling, true);
         (await ModulesViewAsync()).ShouldContain("**Leveling:** On");
 
-        await using (var dbContext = database.CreateSettingsDbContext())
-        {
-            var guildId = new GuildId(Guild.Id);
-            var modules = await SettingsRows.LatestParsed<ModuleStates>(dbContext, guildId, Token);
-            await SettingsRows.AddNextVersion(dbContext, guildId, modules with { Leveling = false }, Token);
-        }
+        var guildId = new GuildId(Guild.Id);
+        var modules = await SettingsRows.LatestParsed<ModuleStates>(database.Rows, guildId);
+        await SettingsRows.AddNextVersion(database.Rows, guildId, modules with { Leveling = false });
 
         (await ModulesViewAsync()).ShouldContain("**Leveling:** On",
             customMessage: "the cached value is still read");
@@ -152,8 +147,7 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         (await FakeReply.WaitForAsync(this._bot.Rest, disable)).Description
             .ShouldBeOneOf("Leveling is now off.", "Leveling is already off.");
 
-        await using var dbContext = database.CreateSettingsDbContext();
-        var enabled = (await SettingsRows.LatestParsed<ModuleStates>(dbContext, new GuildId(Guild.Id), Token))
+        var enabled = (await SettingsRows.LatestParsed<ModuleStates>(database.Rows, new GuildId(Guild.Id)))
             .Leveling;
         (await ModulesViewAsync()).ShouldContain($"**Leveling:** {(enabled ? "On" : "Off")}");
         this._bot.Logs.Errors.ShouldBeEmpty();

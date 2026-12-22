@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +29,6 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -62,8 +62,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var channels = AnswerForExtraChannels(150);
         foreach (var channel in channels)
-            (await Settings.SetSpamFilterOverrideAsync(new ChannelId(channel), GuildId,
-                new ModeratorId(Guild.Admin.Id), SpamFilterOverrideOption.NeverFilter, Token)).ShouldBeSaved();
+            await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides => overrides.With(new ChannelId(channel), SpamFilterOverrideOption.NeverFilter));
 
         var pages = await FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
 
@@ -129,13 +128,10 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private async Task<IReadOnlyList<ulong>> SeedMutesAsync(int count)
     {
         var muted = Enumerable.Range(0, count).Select(i => 1_100_000_000_000_010_000 + (ulong)i).ToArray();
-        await using var settingsContext = database.CreateSettingsDbContext();
-        var now = DateTimeOffset.UtcNow;
+        var setAt = DateTimeOffset.UtcNow.AddMinutes(-10);
         foreach (var userId in muted)
-            settingsContext.Mutes.Add(SettingsRows.Mute(new UserId(userId), GuildId,
-                new ModeratorId(Guild.Moderator.Id),
-                new SinId((long)(userId % 1_000_000)), now.AddMinutes(-10), now.AddMinutes(10)));
-        await settingsContext.SaveChangesAsync(Token);
+            await database.Rows.SeedActiveMuteAsync(GuildId, new UserId(userId), new ModeratorId(Guild.Moderator.Id),
+                setAt, 20, new RoleId(Guild.KickerRoleId));
         return muted;
     }
 
@@ -153,8 +149,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.ConfigureMessageLogAsync();
         var channels = AnswerForExtraChannels(count);
         foreach (var channel in channels)
-            (await Settings.SetChannelLogOverride(new ChannelId(channel), GuildId,
-                new ModeratorId(Guild.Admin.Id), MessageLogOverrideOption.NeverLog, Token)).ShouldBeSaved();
+            await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides => overrides.With(new ChannelId(channel), MessageLogOverrideOption.NeverLog));
         return channels;
     }
 

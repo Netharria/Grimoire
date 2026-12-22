@@ -10,6 +10,8 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Logging;
+using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
@@ -30,7 +32,6 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -66,8 +67,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var roleA = this._bot.Rest.CreateRole("Muted A");
         var roleB = this._bot.Rest.CreateRole("Muted B");
-        (await Settings.SetMuteRole(GuildId, Owner, new RoleId(roleA), TestContext.Current.CancellationToken))
-            .ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(roleA);
         await MuteAsync(Guild.User1);
         await this._bot.Rest.WaitForRequestAsync(IsRoleGrant(Guild.User1, roleA));
         await this._bot.RunSlashCommandAndWaitAsync("unmute", Guild.Admin, SlashOption.User("user", Guild.User1));
@@ -90,7 +90,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
             () => Task.FromResult(this._bot.Rest.Requests.Count(IsRoleGrant(Guild.User1, roleB))),
             count => count >= 2)).ShouldBe(2, "the spam filter's mute uses role B as well");
         this._bot.Rest.Requests.Count(IsRoleGrant(Guild.User1, roleA)).ShouldBe(1);
-        (await Settings.GetConfiguredMuteRole(GuildId, Token)).ShouldSucceed().ShouldBe(new RoleId(roleB));
+        (await this._bot.MuteRoleAsync()).ShouldBe(new RoleId(roleB));
     }
 
     /// <summary>
@@ -103,9 +103,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(1));
         var first = this._bot.SendMessage(Guild.User1, thread, "deleted");
         await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, first));
-        await using (var settingsContext = database.CreateSettingsDbContext())
-            await settingsContext.ThreadLocks.ExecuteUpdateAsync(update =>
-                update.SetProperty(row => row.EndTime, DateTimeOffset.UtcNow.AddSeconds(-1)), Token);
+        await database.Rows.Execute(ModerationRows.EndLocksAt(new ChannelId(thread.Id), DateTimeOffset.UtcNow.AddSeconds(-1)));
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
         var second = this._bot.SendMessage(Guild.User1, thread, "stays");
@@ -117,12 +115,8 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task ShorteningAutoPardon_HidesOlderSinsInTheNextSinLog()
     {
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.Sins.Add(SinRows.Warn(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)),
-                new UserId(Guild.User1.Id), GuildId, DateTimeOffset.UtcNow.AddDays(-3)));
-            await seed.SaveChangesAsync(Token);
-        }
+        await database.Rows.SeedSinAsync(SinType.Warn, new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)),
+            new UserId(Guild.User1.Id), GuildId, DateTimeOffset.UtcNow.AddDays(-3));
 
         (await SinLogAsync()).Description.ShouldNotBeNull().ShouldContain(" : Warn**");
 
@@ -138,9 +132,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task MovingTheUserCommandChannel_AppliesToTheNextLevel()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetUserCommandChannelSetting(GuildId, Owner, new ChannelId(Guild.General.Id),
-                TestContext.Current.CancellationToken))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetUserCommandChannelAsync(Guild.General);
         (await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "level", Guild.User1)).IsEphemeral.ShouldBeFalse();
 
         await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "general_settings", Guild.Admin,
@@ -185,9 +177,8 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
 
     private async Task DisableLevelingInTheDatabaseAsync()
     {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        var modules = await SettingsRows.LatestParsed<ModuleStates>(settingsContext, GuildId, Token);
-        await SettingsRows.AddNextVersion(settingsContext, GuildId, modules with { Leveling = false }, Token);
+        var modules = await SettingsRows.LatestParsed<ModuleStates>(database.Rows, GuildId);
+        await SettingsRows.AddNextVersion(database.Rows, GuildId, modules with { Leveling = false });
     }
 
     private Task<FakeReply> LevelAsync() => this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1);
@@ -213,8 +204,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "logged then deleted");
         await GrimoireTestBot.EventuallyAsync(async () =>
         {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
+            return await database.Rows.IsSavedAsync(messageId);
         }, saved => saved);
         this._bot.DeleteMessage(messageId, Guild.General);
     }

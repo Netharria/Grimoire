@@ -13,7 +13,6 @@ global using Grimoire.Settings.Domain;
 global using Grimoire.Settings.Enums;
 global using Grimoire.Settings.Services;
 global using LanguageExt.Common;
-global using Microsoft.EntityFrameworkCore;
 global using Grimoire.TestShared;
 global using Shouldly;
 global using Xunit;

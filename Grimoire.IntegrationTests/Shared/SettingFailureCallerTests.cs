@@ -7,6 +7,9 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Moderation;
+using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -23,7 +26,6 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
 
     private FakeGuild Guild => this._bot.Guild;
     private GuildId GuildId => new(Guild.Id);
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -34,12 +36,10 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         foreach (var module in new[] { Module.Leveling, Module.AntiSpam })
             await this._bot.SetModuleAsync(module, true);
         this._muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(this._muteRoleId), Token))
-            .ShouldBeSaved();
-        foreach (var module in new[] { Module.Leveling, Module.Moderation, Module.AntiSpam })
-            await Settings.IsModuleEnabled(module, GuildId, Token);
-        await Settings.GetLevelingSettings(GuildId, Token);
-        await Settings.GetLevelingRewardsAsync(GuildId, Token);
+        await this._bot.SetMuteRoleAsync(this._muteRoleId);
+        await this._bot.ReadSettingAsync<ModuleStates>();
+        await this._bot.ReadSettingAsync<LevelingConfig>();
+        await this._bot.ReadSettingAsync<LevelRewards>();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -67,8 +67,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
                                                             && request.Path.EndsWith($"/roles/{this._muteRoleId}",
                                                                 StringComparison.Ordinal));
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(Token)).ShouldBeFalse();
+        (await database.Rows.CountsAsync()).Sins.ShouldBe(0);
     }
 
     /// <summary>
@@ -136,8 +135,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
             await this._bot.SettleAsync();
         }
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.XpHistory.AnyAsync(Token)).ShouldBeFalse();
+        (await database.Rows.EntriesAsync(GuildId)).ShouldBeEmpty();
         this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
             "Unhandled exception in event handler", StringComparison.Ordinal));
     }

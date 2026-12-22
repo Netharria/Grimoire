@@ -25,7 +25,22 @@ internal static class SharedRows
                                               ORDER BY "Id"
                                               """);
 
-    /// <summary>The guild's issues still kept, as <c>/Diagnostics</c> reads them.</summary>
-    public static Task<Seq<RecordedIssueRow>> IssuesAsync(this DatabaseTestEnv rows, GuildId guild)
-        => rows.Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, DateTimeOffset.UtcNow - GuildIssueSql.Kept));
+    /// <summary>Renames the <c>Sins</c> table: every statement that uses it fails until <see cref="RestoreSins" />.</summary>
+    public static Sql HideSins =>
+        Sql.Write("Test.Sins.Hide", """ALTER TABLE "Sins" RENAME TO "SinsUnreadable" """);
+
+    /// <summary>Undoes <see cref="HideSins" />.</summary>
+    public static Sql RestoreSins =>
+        Sql.Write("Test.Sins.Restore", """ALTER TABLE "SinsUnreadable" RENAME TO "Sins" """);
+
+    /// <summary>Every stored warning, read as the warning reports read them.</summary>
+    public static Task<Seq<AlertSql.Row>> AlertsAsync(this DatabaseTestEnv rows) => rows.Query<AlertSql.Row>(Alerts);
+
+    /// <summary>
+    ///     The guild's issues still kept at <paramref name="now" /> (the current time when not given), as
+    ///     <c>/Diagnostics</c> reads them.
+    /// </summary>
+    public static Task<Seq<RecordedIssueRow>> IssuesAsync(this DatabaseTestEnv rows, GuildId guild,
+        DateTimeOffset? now = null)
+        => rows.Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, (now ?? DateTimeOffset.UtcNow) - GuildIssueSql.Kept));
 }

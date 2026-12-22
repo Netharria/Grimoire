@@ -38,9 +38,8 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task DeletingALogChannel_TurnsTheLogOff_AndRaisesAnIssue()
     {
-        var settings = this._bot.Services.GetRequiredService<SettingsModule>();
         await this._bot.SetModuleAsync(Module.MessageLog, true);
-        (await settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId, new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.Announcements.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.Announcements);
 
         this._bot.DeleteChannel(Guild.Announcements);
 
@@ -50,29 +49,24 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
         issue["description"]!.GetValue<string>().ShouldStartWith(
             $"The delete log channel (#{Guild.Announcements.Name}) was deleted, so I turned off the delete log.\n"
             + "**Fix (by hand):** Choose another channel with `/Log Message Set`.");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        var latest = await SettingsRows.LatestDocument(settingsContext, GuildId, SettingsDocument.MessageLog,
-            TestContext.Current.CancellationToken);
-        latest!.SetBy.ShouldBe(new ModeratorId(Guild.Bot.Id));
-        SettingsJson.Parse<MessageLogConfig>(latest.Value).DeleteLogChannel.ShouldBeNull();
+        var latest = (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.MessageLog)).ShouldBeSome();
+        latest.SetBy.ShouldBe(new ModeratorId(Guild.Bot.Id));
+        latest.Parse<MessageLogConfig>().DeleteLogChannel.ShouldBeNull();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     private async Task SetDeleteLogAsync(ChannelId channel)
     {
-        var settings = this._bot.Services.GetRequiredService<SettingsModule>();
         await this._bot.SetModuleAsync(Module.MessageLog, true);
-        (await settings.SetLogChannelSetting(GuildLogType.MessageDeleted, GuildId,
-            new ModeratorId(Guild.Owner.Id), channel)).ShouldBeSetOrUnchanged();
+        await this._bot.Settings.SetLogChannelAsync(GuildLogType.MessageDeleted, GuildId, new ModeratorId(Guild.Owner.Id),
+            channel);
     }
 
     private async Task<MessageLogConfig> MessageLogAsync()
     {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        var latest = await SettingsRows.LatestDocument(settingsContext, GuildId, SettingsDocument.MessageLog,
-            TestContext.Current.CancellationToken);
-        return SettingsJson.Parse<MessageLogConfig>(latest!.Value);
+        return (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.MessageLog)).ShouldBeSome()
+            .Parse<MessageLogConfig>();
     }
 
     /// <summary>

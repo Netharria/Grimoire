@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using DSharpPlus;
 using DSharpPlus.Entities;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -61,14 +62,12 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.ConfigureModerationAsync(guild);
         await this._bot.SetModuleAsync(Module.UserLog, true, guild);
-        var settings = this._bot.Services.GetRequiredService<SettingsModule>();
         foreach (var logType in new[]
                  {
                      GuildLogType.UserJoined, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
                      GuildLogType.AvatarUpdated
                  })
-            (await settings.SetLogChannelSetting(logType, new GuildId(guild.Id), new ModeratorId(guild.Owner.Id),
-                new ChannelId(guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+            await this._bot.SetLogChannelAsync(logType, guild.ModLog, guild);
     }
 
     /// <summary>
@@ -95,32 +94,10 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.DisposeAsync();
         var user = new UserId(A.User1.Id);
         var guild = new GuildId(A.Id);
-        await using (var dbContext = this._database.CreateDbContext())
-        {
-            await dbContext.UsernameHistory.Where(row => row.UserId == user).ExecuteDeleteAsync(Token);
-            await dbContext.ServerDisplayNameHistory.Where(row => row.UserId == user).ExecuteDeleteAsync(Token);
-            await dbContext.Avatars.Where(row => row.UserId == user).ExecuteDeleteAsync(Token);
-            var earlier = DateTimeOffset.UtcNow.AddMinutes(-5);
-            dbContext.UsernameHistory.Add(new UsernameHistory
-            {
-                UserId = user, Username = Username.Create("oldname"), Timestamp = earlier
-            });
-            dbContext.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-            {
-                UserId = user,
-                GuildId = guild,
-                DisplayName = DisplayName.FromDiscord("oldnick"),
-                Timestamp = earlier
-            });
-            dbContext.Avatars.Add(new Avatar
-            {
-                UserId = user,
-                GuildId = guild,
-                FileName = AvatarFileName.Create("https://cdn.discordapp.com/avatars/old.png"),
-                Timestamp = earlier
-            });
-            await dbContext.SaveChangesAsync(Token);
-        }
+        await this._database.Rows.Execute(LoggingRows.ForgetHistory(user));
+        await this._database.Rows.Execute(LoggingRows.ForgetDisplayNames(user));
+        await this._database.Rows.RecordProfileAsync(guild, user, "oldname", "oldnick",
+            "https://cdn.discordapp.com/avatars/old.png", DateTimeOffset.UtcNow.AddMinutes(-5));
 
         await StartAsync(waitForSync: false);
 
@@ -436,25 +413,15 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task GLD63_ARejoinAfterLosingANickname_StoresTheNameShownInstead()
     {
         await StartAsync();
-        await using (var seed = this._database.CreateDbContext())
-        {
-            await seed.ServerDisplayNameHistory.Where(row => row.UserId == new UserId(A.User1.Id))
-                .ExecuteDeleteAsync(Token);
-            seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-            {
-                UserId = new UserId(A.User1.Id),
-                GuildId = new GuildId(A.Id),
-                DisplayName = DisplayName.FromDiscord("One"),
-                Timestamp = DateTimeOffset.UtcNow.AddMinutes(-1)
-            });
-            await seed.SaveChangesAsync(Token);
-        }
+        await this._database.Rows.Execute(LoggingRows.ForgetDisplayNames(new UserId(A.User1.Id)));
+        await this._database.Rows.RecordDisplayNameAsync(new GuildId(A.Id), new UserId(A.User1.Id), "One",
+            DateTimeOffset.UtcNow.AddMinutes(-1));
 
         Leave(A, A.User1);
         Join(A, A.User1);
 
         var newest = await GrimoireTestBot.EventuallyAsync(NewestNicknameOfUser1Async,
-            row => row?.DisplayName?.Value == A.User1.Username, TimeSpan.FromSeconds(5));
+            row => row?.DisplayName == A.User1.Username, TimeSpan.FromSeconds(5));
         newest.ShouldNotBeNull();
         (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
                                                            && request.Json?["embeds"]?[0]?["author"]?["name"]
@@ -469,18 +436,9 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task KI118_AnAvatarStoredAtAnotherSize_IsNotAChange()
     {
         var user = new FakeGuild().User1;
-        await using (var seed = this._database.CreateDbContext())
-        {
-            seed.Avatars.Add(new Avatar
-            {
-                UserId = new UserId(user.Id),
-                GuildId = new GuildId(new FakeGuild().Id),
-                FileName = AvatarFileName.Create(
-                    $"https://cdn.discordapp.com/embed/avatars/{(user.Id >> 22) % 6}.png?size=128"),
-                Timestamp = DateTimeOffset.UtcNow.AddDays(-1)
-            });
-            await seed.SaveChangesAsync(Token);
-        }
+        await this._database.Rows.RecordAvatarAsync(new GuildId(new FakeGuild().Id), new UserId(user.Id),
+            $"https://cdn.discordapp.com/embed/avatars/{(user.Id >> 22) % 6}.png?size=128",
+            DateTimeOffset.UtcNow.AddDays(-1));
 
         await StartAsync();
         this._bot.SetRolesByHand(A.User1, A.KickerRoleId);
@@ -573,46 +531,24 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
                                                                 && FieldOrNull(embed, "Name") == user.Mention))
             .Json!["embeds"]![0]!;
 
-    private async Task ForgetHistoryAsync(FakeGuild guild)
-    {
-        await using var dbContext = this._database.CreateDbContext();
-        await dbContext.ServerDisplayNameHistory.Where(row => row.GuildId == new GuildId(guild.Id))
-            .ExecuteDeleteAsync(Token);
-        await dbContext.Avatars.Where(row => row.GuildId == new GuildId(guild.Id)).ExecuteDeleteAsync(Token);
-    }
+    private Task ForgetHistoryAsync(FakeGuild guild)
+        => this._database.Rows.Execute(LoggingRows.ForgetGuildProfiles(new GuildId(guild.Id)));
 
     private async Task<int> NicknameRowsAsync(FakeGuild guild)
-    {
-        await using var dbContext = this._database.CreateDbContext();
-        return await dbContext.ServerDisplayNameHistory.CountAsync(row => row.GuildId == new GuildId(guild.Id), Token);
-    }
+        => (await this._database.Rows.DisplayNamesAsync(guild: new GuildId(guild.Id))).Count;
 
-    private async Task<ServerDisplayNameHistory?> NewestNicknameOfUser1Async()
-    {
-        await using var dbContext = this._database.CreateDbContext();
-        return await dbContext.ServerDisplayNameHistory.AsNoTracking()
-            .Where(row => row.UserId == new UserId(A.User1.Id) && row.GuildId == new GuildId(A.Id))
-            .OrderByDescending(row => row.Timestamp).FirstOrDefaultAsync(Token);
-    }
+    private async Task<LoggingRows.StoredDisplayName?> NewestNicknameOfUser1Async()
+        => (await this._database.Rows.DisplayNamesAsync(new UserId(A.User1.Id), new GuildId(A.Id))).LastOrDefault();
 
     private async Task<List<string>> UsernamesOfAsync(FakeUser user)
-    {
-        await using var dbContext = this._database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.UsernameHistory.AsNoTracking().Where(row => row.UserId == new UserId(user.Id))
-                .OrderBy(row => row.Timestamp).ToListAsync(Token))
-            .Select(row => row.Username.Value)
-        ];
-    }
+        => [.. await this._database.Rows.UsernamesAsync(new UserId(user.Id))];
 
     private async Task<(int Usernames, int Nicknames, int Avatars)> RowCountsOfAsync(FakeUser user)
     {
-        await using var dbContext = this._database.CreateDbContext();
         var userId = new UserId(user.Id);
-        return (await dbContext.UsernameHistory.CountAsync(row => row.UserId == userId, Token),
-            await dbContext.ServerDisplayNameHistory.CountAsync(row => row.UserId == userId, Token),
-            await dbContext.Avatars.CountAsync(row => row.UserId == userId, Token));
+        return ((await this._database.Rows.UsernamesAsync(userId)).Count,
+            (await this._database.Rows.DisplayNamesAsync(userId)).Count,
+            (await this._database.Rows.AvatarsAsync(userId)).Count);
     }
 
     private static string Field(JsonNode embed, string name)

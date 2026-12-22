@@ -10,6 +10,8 @@ using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Moderation;
 using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
@@ -26,7 +28,6 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -86,16 +87,9 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     public async Task Mute_SurvivesARestart_AndIsGivenBackOnRejoin()
     {
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, Owner, new RoleId(muteRoleId), TestContext.Current.CancellationToken))
-            .ShouldBeSaved();
-        var now = DateTimeOffset.UtcNow;
-        await using (var settingsContext = database.CreateSettingsDbContext())
-        {
-            settingsContext.Mutes.Add(SettingsRows.Mute(new UserId(Guild.User1.Id), GuildId,
-                new ModeratorId(Guild.Moderator.Id), new SinId(1), now.AddMinutes(-1), now.AddMinutes(30),
-                new RoleId(muteRoleId)));
-            await settingsContext.SaveChangesAsync(Token);
-        }
+        await this._bot.SetMuteRoleAsync(muteRoleId);
+        await database.Rows.SeedActiveMuteAsync(GuildId, new UserId(Guild.User1.Id),
+            new ModeratorId(Guild.Moderator.Id), DateTimeOffset.UtcNow.AddMinutes(-1), 31, new RoleId(muteRoleId));
 
         await RestartAsync();
         this._bot.Rest.CreateRole("Muted").ShouldBe(muteRoleId);
@@ -134,8 +128,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, Owner, new RoleId(muteRoleId), TestContext.Current.CancellationToken))
-            .ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(muteRoleId);
         await SpamAsync();
         Field(await WaitForSpamMuteAsync(), "Length").ShouldBe("1 Minute");
         await this._bot.SettleAsync();
@@ -179,8 +172,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
 
     private async Task<int> EarnedCountAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>().CountAsync(xp => xp.UserId == new UserId(user.Id), Token);
+        return (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Count;
     }
 
     private async Task SpamAsync()

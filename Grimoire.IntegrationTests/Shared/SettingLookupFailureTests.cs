@@ -6,7 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
+using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Rows;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +28,6 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
 
     private FakeGuild Guild => this._bot.Guild;
     private GuildId GuildId => new(Guild.Id);
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     private IFusionCache SettingsCache =>
         this._bot.Services.GetRequiredService<IFusionCacheProvider>()
@@ -38,8 +39,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetModuleAsync(Module.Moderation, true);
-        foreach (var module in new[] { Module.Leveling, Module.Moderation, Module.UserLog })
-            await Settings.IsModuleEnabled(module, GuildId, TestContext.Current.CancellationToken);
+        await this._bot.ReadSettingAsync<ModuleStates>();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -149,10 +149,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         });
         await this._bot.SettleAsync();
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.XpHistory.CountAsync(xp => xp.UserId == new UserId(Guild.User1.Id),
-                TestContext.Current.CancellationToken))
-            .ShouldBe(1);
+        (await database.Rows.EntriesAsync(GuildId, new UserId(Guild.User1.Id))).Count.ShouldBe(1);
         ShouldNotHaveCrashed();
     }
 
@@ -181,19 +178,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     /// </summary>
     private async Task<T> WhileRewardsUnreadableAsync<T>(Func<Task<T>> action)
     {
-        await using (var settings = database.CreateSettingsDbContext())
-        {
-            settings.GuildSettings.Add(new GuildSettingRow
-            {
-                GuildId = GuildId,
-                Document = SettingsDocument.Rewards,
-                Version = 1,
-                Value = """{"Roles": "unreadable"}""",
-                SetBy = new ModeratorId(0),
-                SetAt = DateTimeOffset.UtcNow
-            });
-            await settings.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        await database.Rows.Execute(SettingsRows.AddRawVersion(GuildId, SettingsDocument.Rewards, 1,
+            """{"Roles": "unreadable"}"""));
 
         await SettingsCache.RemoveAsync(
             Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Rewards, GuildId),

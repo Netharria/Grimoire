@@ -7,6 +7,9 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Logging;
+using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,7 +30,6 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
     private FakeGuild Guild => this._bot.Guild;
     private GuildId GuildId => new(Guild.Id);
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     public async ValueTask InitializeAsync()
     {
@@ -69,29 +71,13 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.SetModuleAsync(Module.UserLog, true);
         var userId = new UserId(Guild.User1.Id);
         var start = DateTimeOffset.UtcNow.AddMinutes(1);
-        await using (var seed = database.CreateDbContext())
+        foreach (var (name, minutes) in new[] { ("first", 1), ("second", 2), ("third", 3), ("fourth", 4) })
         {
-            foreach (var (name, minutes) in new[] { ("first", 1), ("second", 2), ("third", 3), ("fourth", 4) })
-            {
-                seed.UsernameHistory.Add(new UsernameHistory
-                {
-                    UserId = userId, Username = Username.Create(name), Timestamp = start.AddMinutes(minutes)
-                });
-                seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-                {
-                    UserId = userId,
-                    GuildId = GuildId,
-                    DisplayName = DisplayName.FromDiscord($"nick-{name}"),
-                    Timestamp = start.AddMinutes(minutes)
-                });
-            }
-
-            seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-            {
-                UserId = userId, GuildId = GuildId, DisplayName = null, Timestamp = start.AddMinutes(5)
-            });
-            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await database.Rows.RecordUsernameAsync(userId, name, start.AddMinutes(minutes));
+            await database.Rows.RecordDisplayNameAsync(GuildId, userId, $"nick-{name}", start.AddMinutes(minutes));
         }
+
+        await database.Rows.Execute(LoggingRows.AddEmptyDisplayName(GuildId, userId, start.AddMinutes(5)));
 
         var embed = await UserInfoAsync(Guild.User1);
 
@@ -130,8 +116,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(await UserInfoAsync(Guild.User1), "Can Gain Xp").ShouldBe("Yes");
 
         XpTarget ignored = new XpTarget.Member(new UserId(Guild.User1.Id));
-        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.IgnoreXpAsync(ignored);
 
         Field(await UserInfoAsync(Guild.User1), "Can Gain Xp").ShouldBe("No");
     }
@@ -141,8 +126,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     public async Task CanGainXp_IsNoForAMemberWithAnIgnoredRole()
     {
         XpTarget ignored = new XpTarget.Role(new RoleId(Guild.ModeratorRoleId));
-        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new HashSet<XpTarget> { ignored }, TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.IgnoreXpAsync(ignored);
 
         Field(await UserInfoAsync(Guild.Moderator), "Can Gain Xp").ShouldBe("No");
     }
@@ -167,9 +151,8 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow()
     {
-        (await Settings.SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
-                TestContext.Current.CancellationToken))
-            .ShouldBeSaved();
+        await this._bot.UpdateSettingAsync<ModerationConfig>(moderation =>
+            moderation with { AutoPardonAfter = TimeSpan.FromDays(30) });
         var now = DateTimeOffset.UtcNow;
         await SeedSinsAsync(
             (SinType.Warn, now.AddDays(-1)), (SinType.Warn, now.AddDays(-2)), (SinType.Mute, now.AddDays(-3)),
@@ -249,35 +232,21 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
             .GetValue<string>();
 
     private async Task<int> LevelForXpAsync(long xp)
-        => (await Settings.GetLevelingSettings(GuildId)).ShouldSucceed().Curve.LevelAt(XpTotal.FromSum(xp)).Value;
+        => (await this._bot.LevelSettingsAsync()).Curve.LevelAt(XpTotal.FromSum(xp)).Value;
 
     private async Task SeedXpAsync(GuildId guildId, params long[] amounts)
     {
-        await using var seed = database.CreateDbContext();
-        foreach (var amount in amounts)
-            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(amount).ShouldSucceed(),
-                new UserId(Guild.User1.Id),
-                guildId, DateTimeOffset.UtcNow));
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var at = DateTimeOffset.UtcNow;
+        foreach (var (amount, index) in amounts.Select((amount, index) => (amount, index)))
+            await database.Rows.EarnAsync(guildId, new UserId(Guild.User1.Id), (int)amount, at.AddMilliseconds(index));
     }
 
-    private async Task AddRewardAsync(ulong roleId, int level)
-        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level), null))).ShouldSucceed();
+    private Task AddRewardAsync(ulong roleId, int level) => this._bot.AddRewardAsync(roleId, level);
 
     private async Task SeedSinsAsync(params (SinType Type, DateTimeOffset At)[] sins)
     {
-        await using var seed = database.CreateDbContext();
         var actor = new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id));
-        var userId = new UserId(Guild.User1.Id);
         foreach (var (type, at) in sins)
-            seed.Sins.Add(type switch
-            {
-                SinType.Warn => SinRows.Warn(actor, userId, GuildId, at),
-                SinType.Mute => SinRows.Mute(actor, userId, GuildId, at),
-                SinType.Ban => SinRows.Ban(actor, userId, GuildId, at),
-                _ => SinRows.Kick(actor, userId, GuildId, at)
-            });
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await database.Rows.SeedSinAsync(type, actor, new UserId(Guild.User1.Id), GuildId, at);
     }
 }

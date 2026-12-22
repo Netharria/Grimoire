@@ -779,3 +779,8 @@ The fake runtime is the production `GrimoireRuntime` and `CommandRuntime` built 
 test seeds settings with `Has(guild, document)` instead of SQL rows; `LiveSettingsIOTests` cover what the cache does.
 Each fake can be told to fail with a given error, and a shared `Journal` records the order of calls across them.
 Stryker runs against the unit tests only.
+
+Integration tests seed and check rows as production writes and reads them: with the feature's own statements first,
+then settings through `ISettingsIO` (`GrimoireTestBot`'s settings helpers in harness tests), and only for what no
+statement does, the test area's rows file (`Moderation/ModerationRows`, `Logging/LoggingRows`, …), whose `Sql` values
+run through the fixture's `DatabaseTestEnv`. No integration test uses an EF context or `SettingsModule`.

@@ -110,7 +110,7 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
         var row = (await OccurrencesAsync()).ShouldHaveSingleItem();
         row.Count.ShouldBe(3);
-        row.GuildIds.ShouldBe([new GuildId(Guild.Id), otherGuild]);
+        row.GuildIds.Select(id => new GuildId(unchecked((ulong)id))).ShouldBe([new GuildId(Guild.Id), otherGuild]);
         (row.FirstSeen, row.LastSeen).ShouldBe((_start, _start + TimeSpan.FromMinutes(10)));
         row.ReportedAt.ShouldBeNull();
 
@@ -279,19 +279,9 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
     private async Task SeedOccurrenceAsync(string discriminator, DateTimeOffset lastSeen)
     {
-        await using var dbContext = database.CreateDbContext();
-        dbContext.AlertOccurrences.Add(new AlertOccurrence
-        {
-            AlertKey = $"seeded:{discriminator}",
-            AlertType = nameof(AlertType.SlowCommand),
-            Discriminator = discriminator,
-            Count = 1,
-            FirstSeen = lastSeen,
-            LastSeen = lastSeen,
-            SampleMessage = "seeded",
-            GuildIds = []
-        });
-        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        (await database.Rows.Execute(AlertSql.Add(new PendingWarning(
+            AlertKey.Of(AlertType.SlowCommand, Some(discriminator), None), AlertType.SlowCommand, Some(discriminator),
+            None, "seeded", AlertTestHelpers.Count(1), lastSeen, lastSeen, Seq<GuildId>())))).ShouldBe(1);
     }
 
     private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null)
@@ -309,9 +299,5 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
                           : request.Path == $"channels/{channel.Id}/messages")
                       && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 
-    private async Task<List<AlertOccurrence>> OccurrencesAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.AlertOccurrences.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
-    }
+    private async Task<List<AlertSql.Row>> OccurrencesAsync() => [.. await database.Rows.AlertsAsync()];
 }

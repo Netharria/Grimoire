@@ -51,7 +51,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         await Reporter.ReportAsync(issue);
 
         (await PostsWithinAsync(Guild.ModLog, issue.Summary)).ShouldBe(1);
-        (await FlushedOccurrenceAsync("audit-log.forbidden", 3)).GuildIds
+        (await FlushedOccurrenceAsync("audit-log.forbidden", 3)).GuildIds.Select(id => new GuildId(unchecked((ulong)id)))
             .ShouldBe([new GuildId(Guild.Id)]);
         this._bot.Logs.Events.Count(logEvent =>
                 logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}")
@@ -124,9 +124,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     {
         const ulong deletedChannel = 1_100_000_000_000_000_298;
         await this._bot.ConfigureModerationAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.Moderation,
-            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(deletedChannel),
-            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelIdAsync(GuildLogType.Moderation, deletedChannel);
 
         await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(new GuildId(Guild.Id)));
 
@@ -136,21 +134,17 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
                                                            && request.Path.StartsWith("channels/",
                                                                StringComparison.Ordinal))).ShouldBeFalse();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.GuildIssues.AsNoTracking().Select(issue => issue.Code)
-                .ToListAsync(TestContext.Current.CancellationToken))
+        (await database.Rows.IssuesAsync(new GuildId(Guild.Id), this._clock.GetUtcNow())).Map(issue => issue.Code)
             .ShouldBe(["log.channel-missing:Moderation", "mute.role-missing"], true);
     }
 
     /// <summary>Writes the batched warnings until the guild issue row with the code has reached the count, and returns it.</summary>
-    private async Task<AlertOccurrence> FlushedOccurrenceAsync(string code, int count)
+    private async Task<AlertSql.Row> FlushedOccurrenceAsync(string code, int count)
         => (await GrimoireTestBot.EventuallyAsync(async () =>
         {
             await this._bot.RunEffectTickAsync<WarningReports>();
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.AlertOccurrences.AsNoTracking()
-                .Where(row => row.AlertType == nameof(AlertType.GuildIssue) && row.Discriminator == code)
-                .ToListAsync(TestContext.Current.CancellationToken);
+            return (await database.Rows.AlertsAsync())
+                .Filter(row => row.AlertType == nameof(AlertType.GuildIssue) && row.Discriminator == code);
         }, rows => rows.Sum(row => row.Count) >= count)).ShouldHaveSingleItem();
     private async Task<int> PostsWithinAsync(FakeChannel channel, string text)
     {

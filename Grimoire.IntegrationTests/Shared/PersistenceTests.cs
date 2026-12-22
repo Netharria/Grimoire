@@ -8,6 +8,8 @@
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Leveling;
+using Grimoire.IntegrationTests.Logging;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -135,10 +137,8 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private async Task<long> XpAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return (await dbContext.XpHistory.OfType<EarnedXp>().Where(xp => xp.UserId == new UserId(user.Id))
-                .ToListAsync(Token))
-            .Sum(xp => xp.Xp.Value);
+        return (await database.Rows.EntriesAsync(new GuildId(Guild.Id), new UserId(user.Id), XpEntry.Earned.Type))
+            .Sum(xp => xp.Xp);
     }
 
     private Task<bool> WaitForSavedAsync(ulong messageId)
@@ -146,8 +146,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private async Task<bool> SavedAsync(ulong messageId)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId), Token);
+        return await database.Rows.IsSavedAsync(messageId);
     }
 
     private static string Field(JsonNode embed, string name)

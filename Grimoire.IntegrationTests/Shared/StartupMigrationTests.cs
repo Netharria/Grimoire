@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
@@ -93,9 +94,6 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
         bot.Logs.Events.ShouldNotContain(e =>
             e.RenderMessage(null).StartsWith("Applied pending", StringComparison.Ordinal));
     }
-
-    private SettingsDbContext SettingsContext()
-        => new(new DbContextOptionsBuilder<SettingsDbContext>().UseNpgsql(ConnectionString).Options);
 
     private async Task ExecuteOnServerAsync(string sql)
     {

@@ -7,6 +7,8 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Logging;
+using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -37,10 +39,8 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         this._bot = await GrimoireTestBot.StartAsync(database, configureGuild);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.UserLog, true);
-        var settings = this._bot.Services.GetRequiredService<SettingsModule>();
         foreach (var logType in new[] { GuildLogType.UserJoined, GuildLogType.AvatarUpdated })
-            (await settings.SetLogChannelSetting(logType, new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-                new ChannelId(Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+            await this._bot.SetLogChannelAsync(logType, Guild.ModLog);
 
         await GrimoireTestBot.EventuallyAsync(HistoryAsync,
             history => history.Usernames.Count >= Guild.Members.Count);
@@ -54,10 +54,10 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
         var (usernames, nicknames, avatars) = await HistoryAsync();
-        usernames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
-        usernames.Single(row => row.UserId == new UserId(Guild.User1.Id)).Username.Value.ShouldBe("user1");
-        nicknames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
-        avatars.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
+        usernames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
+        usernames.Single(row => row.UserId == (long)Guild.User1.Id).Username.ShouldBe("user1");
+        nicknames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
+        avatars.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
     }
 
     /// <summary>
@@ -77,7 +77,7 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         });
 
         var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
-        (await HistoryAsync()).Usernames.Select(row => row.UserId).ToHashSet().ShouldBe(memberIds, true);
+        (await HistoryAsync()).Usernames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
 
         this._bot.MemberLeaves(Guild.User1);
         this._bot.MemberJoinsWithInvite(Guild.User1, invite);
@@ -198,14 +198,12 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
     {
         await StartAsync();
         this._bot.MemberLeaves(Guild.User1);
-        await using (var dbContext = database.CreateDbContext())
-            await dbContext.UsernameHistory.Where(row => row.UserId == new UserId(Guild.User1.Id))
-                .ExecuteDeleteAsync(Token);
+        await database.Rows.Execute(LoggingRows.ForgetUsernames(new UserId(Guild.User1.Id)));
 
         this._bot.MemberJoins(Guild.User1);
 
         (await GrimoireTestBot.EventuallyAsync(async () => (await HistoryAsync()).Usernames
-                .Count(row => row.UserId == new UserId(Guild.User1.Id)), count => count == 1))
+                .Count(row => row.UserId == (long)Guild.User1.Id), count => count == 1))
             .ShouldBe(1);
     }
 
@@ -215,13 +213,12 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
             && Field(embed, "Name") == (user ?? Guild.User1).Mention);
 
     private async
-        Task<(List<UsernameHistory> Usernames, List<ServerDisplayNameHistory> Nicknames, List<Avatar> Avatars)>
+        Task<(Seq<LoggingRows.StoredUsername> Usernames, Seq<LoggingRows.StoredDisplayName> Nicknames,
+            Seq<LoggingRows.StoredAvatar> Avatars)>
         HistoryAsync()
     {
-        await using var dbContext = database.CreateDbContext();
-        return (await dbContext.UsernameHistory.AsNoTracking().ToListAsync(Token),
-            await dbContext.ServerDisplayNameHistory.AsNoTracking().ToListAsync(Token),
-            await dbContext.Avatars.AsNoTracking().ToListAsync(Token));
+        return (await database.Rows.AllUsernamesAsync(), await database.Rows.DisplayNamesAsync(),
+            await database.Rows.AllAvatarsAsync());
     }
 
     private static string Field(JsonNode embed, string name)

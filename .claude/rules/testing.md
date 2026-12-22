@@ -34,6 +34,17 @@ counters in its own lists, not the `Journal`. `FakePluralKitIO` answers for the 
 them by trace id: other test hosts share the `Grimoire` source. SQL tests run the production `Sql` values through `DatabaseTestEnv`
 (`Grimoire.IntegrationTests/Database/Dapper`), which sends every `Sql.Read` to a read-only connection.
 
+Integration tests never use `GrimoireDbContext`, `SettingsDbContext` or `SettingsModule` (the project has no EF global
+using; only the migration tests and `PooledContextTests` import EF). A test seeds and checks rows, in this order of
+preference: with the production statement the feature uses (`SinSql`, `MuteSql`, `LockSql`, `XpSql`, `UserLogSql`,
+`MessageLogSql`, `CustomCommandSql`, `SettingsSql`); settings through `ISettingsIO`, in harness tests with
+`GrimoireTestBot`'s helpers (`UpdateSettingAsync`, `ReadSettingAsync`, `SetLogChannelAsync`, `SetMuteRoleAsync`, the
+area's own such as `AddRewardAsync`); and only for what no statement does (a "nothing was written" count, a history
+table only a feature fills, a state no statement makes, an aged row) with the area's rows file: `ModerationRows`,
+`LoggingRows`, `LevelingRows`, `CustomCommandRows`, `SharedRows`, `SettingsRows`. Each holds `Sql` values and
+extensions on `DatabaseTestEnv`, run through `database.Rows` (the fixture's `DatabaseTestEnv`). Tests never write SQL
+inline.
+
 Shared helpers (`FinShouldExtensions`, `AlertTestHelpers`) live in the unit project under the `Grimoire.TestShared`
 namespace and are linked into the integration project as files. Assert a failure by its case and message:
 `result.ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(...)`; a settings write with `ShouldBeSaved()` or
