@@ -760,8 +760,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `DiscordClient` is resolved on first use, as `LiveAlertIO` does, because it depends on the error handler: resolving
   it at construction would be a dependency cycle.
 - Sending a message with uploads is never retried (Q25).
-- `LiveDiscordIO.PermissionsIn` uses DSharpPlus's `PermissionsFor`. DSharpPlus 02621 makes it internal; plan 4.3
-  changes this one call to `GetPermissionsForMemberAsync`.
+- `LiveDiscordIO.PermissionsIn` calls `DiscordChannel.GetPermissionsForMemberAsync` with the default `skipCache:
+  false`, which runs DSharpPlus's own calculation over its cache (`PermissionsFor`, internal since 02621) and makes no
+  request: the thread-lock enforcement asks for every message in a locked thread (spec 4.3).
 
 ### PluralKit
 
@@ -2037,7 +2038,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### Gateway (`Grimoire/Features/Shared/Gateway/`)
 
-- Spec 3.20, OQ-1. DSharpPlus nightly-02614 never raises the disconnect, zombie or resume events (DSP-2), so the
+- Spec 3.20, OQ-1. DSharpPlus (nightly-02614, still in 02624) never raises the disconnect, zombie or resume events (DSP-2), so the
   gateway's health comes from the transport: `TimedTransport` decorates DSharpPlus's `ITransportService` and stamps
   every frame read. Heartbeat acks arrive at least every ~41 s, so a minute without a frame is a gap and two minutes
   is down.
@@ -2355,6 +2356,13 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   string (spec 1.6).
 - `CommandHandler` replaces DSharpPlus's log-only `IClientErrorHandler` default so event handler and gateway errors
   raise alerts.
+- `GatewayClientOptions.ZombiedThreshold` is 1 (spec 4.3, OQ-2), Discord's documented rule: resume once a heartbeat
+  goes unacknowledged until the next is due. DSharpPlus's default of 5 is about 3.5 minutes at Discord's 41.25 s
+  interval, past the watchdog's two-minute `DownAfter`; with 1, a zombied connection resumes within about 83 s and
+  shows as a gap warning, not an urgent alert. The other gateway options keep their defaults.
+- The gateway decompressor is DSharpPlus's default, zstd over .NET 11's `ZstandardDecoder`, since 02621 (spec 4.3,
+  OQ-1). Before, DSharpPlus fell back to zlib when it couldn't load a native `libzstd`, which the runtime image
+  doesn't expose under that name. The harness's frames are plain JSON, so only a run against Discord checks it.
 
 #### `RetryBackoff` (`Grimoire/Utilities/RetryBackoff.cs`)
 
@@ -2364,6 +2372,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `DiscordStartService` (`Grimoire/Utilities/DiscordStartService.cs`)
 
 - Migrations are applied as one chain for both schemas (spec 2.0).
+- `StopAsync` doesn't disconnect (spec 4.3, OQ-3). On DSharpPlus 02624 a second `DisconnectAsync` throws (DSP-18), and
+  the container's `DiscordClient.Dispose` always disconnects, so a disconnect here made every shutdown end in an
+  unhandled exception. The cost: the gateway now closes after `UrgentAlertPoster` and `GuildLogPublisher` have
+  drained, so a log for an event in those few seconds is dropped. Put the disconnect back on a nightly that fixes
+  DSP-18.
 
 #### `Attachments`, `AttachmentEmbeds` (`Grimoire/Features/Shared/Attachments/Attachments.cs`)
 

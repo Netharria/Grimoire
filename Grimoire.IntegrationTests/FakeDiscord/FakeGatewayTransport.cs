@@ -47,7 +47,7 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
     {
     }
 
-    public ValueTask ConnectAsync(string url)
+    public ValueTask ConnectAsync(string url, CancellationToken ct = default)
     {
         Volatile.Write(ref this._inbound, Channel.CreateUnbounded<TransportFrame>());
         if (Interlocked.Increment(ref this._connects) == 1 || !HoldReconnects)
@@ -58,8 +58,8 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask<TransportFrame> ReadAsync()
-        => await Volatile.Read(ref this._inbound).Reader.ReadAsync();
+    public async ValueTask<TransportFrame> ReadAsync(CancellationToken ct = default)
+        => await Volatile.Read(ref this._inbound).Reader.ReadAsync(ct);
 
     public ValueTask WriteAsync(ReadOnlyMemory<byte> payload,
         WebSocketMessageType messageType = WebSocketMessageType.Text)
@@ -92,7 +92,7 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus)
+    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus, CancellationToken ct = default)
     {
         Volatile.Read(ref this._inbound).Writer.TryComplete();
         return ValueTask.CompletedTask;

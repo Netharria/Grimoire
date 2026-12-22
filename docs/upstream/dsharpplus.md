@@ -5,9 +5,11 @@ or fix. Grimoire's side of each one (a workaround, a containment, a skipped test
 [`../testing/known-issues.md`](../testing/known-issues.md) or the migration spec that found it. This file holds what
 we know about DSharpPlus's side: what we saw, where in its source, and how sure we are.
 
-**Version:** `5.0.0-nightly-02614`, source commit
-[`6d4bff4d`](https://github.com/DSharpPlus/DSharpPlus/tree/6d4bff4d27fc13b7f5d768f77dbbc19c2e12ee59). Re-check every
-open entry when the version changes.
+**Version:** `5.0.0-nightly-02624`, source commit
+[`95ac2634`](https://github.com/DSharpPlus/DSharpPlus/tree/95ac2634b0725ab2ec25e09aa98886006be259bd) (spec 4.3).
+Re-check every open entry when the version changes. **Re-checked on 02624 (2026-12-21):** every entry below, against
+`git diff 6d4bff4d 95ac2634`; the files DSP-1, 3, 4, 6, 10 to 16 cite are unchanged (`DiscordChannel.Guild` and
+`DiscordGuild.GetAuditLogsAsync` included), so they stand as written. DSP-2 and DSP-9 are updated below.
 
 **Status values:** *suspected* (read in the source, or seen without a cause), *confirmed* (reproduced, with the
 cause found), *reported* (an upstream issue or PR exists), *fixed upstream* (in a version Grimoire uses), *not a
@@ -32,7 +34,13 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 | DSP-9  | suspected, reproduced         | Shutdown         | Disposing a client whose connect failed throws `NullReferenceException` twice, and the process dies (exit 139)                                                    | spec 2.4                                  |
 | DSP-10 | confirmed                     | Entities         | `DiscordMember.Hierarchy` throws when none of the member's roles is in the guild cache                                                                            | spec 3.5b                                 |
 | DSP-11 | confirmed                     | Commands         | The slash command map and registration lists are static, shared by every client in a process                                                                      | integration test performance (2026-12-13) |
+| DSP-12 | suspected, read in the source | Gateway cache    | A new session's READY doesn't drop servers it doesn't list                                                                                                        | spec 3.8d                                 |
 | DSP-13 | suspected, read in the source | Commands         | `[RequireGuild]` and the text form of `[RequirePermissions]` read the guild and the bot from the cache, so a cache miss refuses or throws before the command runs | spec 3.5d                                 |
+| DSP-14 | suspected, read in the source | REST             | `GetAuditLogsAsync` with a limit asks again after a short page                                                                                                    | spec 3.10                                 |
+| DSP-15 | suspected, read in the source | Interactions     | Answering with a modal leaves `ResponseState` unacknowledged                                                                                                      | spec 3.17                                 |
+| DSP-16 | suspected, read in the source | Gateway events   | Reaction events don't expose `burst`                                                                                                                              | spec 3.12                                 |
+| DSP-17 | suspected, read in the source | Gateway          | With no READY on the first connect, the heartbeat loop throws instead of reconnecting                                                                             | spec 4.3                                  |
+| DSP-18 | confirmed                     | Shutdown         | A second `DisconnectAsync` throws, so disposing a client after a disconnect throws                                                                                | spec 4.3, OQ-3                            |
 
 ## Entries
 
@@ -59,7 +67,10 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 - **Grimoire:** since spec 3.20, reads the gateway's health from the transport instead: `TimedTransport` decorates
   `ITransportService` and stamps every frame, so a minute of silence is a gap and two minutes an urgent alert. The
   handlers for the three events are gone. KI-48 is fixed on Grimoire's side; the events are still worth reporting.
-- **To do:** re-check on nightly-02614, then report.
+- **Re-checked on 02624 (2026-12-21):** still so. #2466 makes a failed resume fall back to a full reconnect with
+  backoff, but `TryResumeAsync` still consumes `RESUMED` without forwarding it (`SessionResumedEventArgs` is raised only
+  from a `RESUMED` dispatch), and nothing raises `SocketClosedEventArgs` or `ZombiedEventArgs`.
+- **To do:** report.
 
 ### DSP-3 A timeout on a route's first request leaves the route stuck · suspected, not reproduced
 
@@ -154,6 +165,12 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
 - **Where (from the stack, not yet read in the source):** both look like disposal paths that assume the gateway
   connected: a current frame and a transport socket that a failed `ConnectAsync` never created.
 - **Reproduce:** run the bot's image with `token=<anything invalid>` against a migrated database. Every run, so far.
+- **Re-checked on 02624 (spec 4.3, 2026-12-21):** still reproduced, exit 139, with the first exception changed: #2466
+  made `TerminateCurrentFrameAsync` throw `GatewayConnectionException` ("Stated disconnection reason: UserRequested")
+  when not connected, in place of the `NullReferenceException`; the second is still the `NullReferenceException` in
+  `TransportService.Dispose` (through `TimedTransport.Dispose`). Read in the source: `TransportService.socket` is
+  created only in `ConnectAsync`, and `Dispose` calls `this.socket.Dispose()` unchecked. The first half is the same
+  check as DSP-18.
 - **Grimoire side:** none needed now. A bad token on App Platform crash-loops either way, and the first deploy's
   runbook watches for the migration log line before the connect. The rehearsal relies on the connect failing after
   the migrations (spec 2.4, section 2.3.2), which this doesn't change.
@@ -252,3 +269,46 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   emoji, never the kind.
 - **To report:** add `IsBurst` to `MessageReactionAddedEventArgs` and `MessageReactionRemovedEventArgs`, read from the
   payload's `burst`.
+
+### DSP-17 With no READY on the first connect, the heartbeat loop throws instead of reconnecting · suspected, read in the source
+
+- **Read in the source (95ac2634, from #2466):** `GatewayClient.HeartbeatAsync` starts after HELLO, before READY. When
+  `!this.IsConnected && this.heartbeatsSinceAttemptingToConnect++ > this.options.HeartbeatsBeforeReadyThreshold`, it
+  logs "Discord failed to send READY, reconnecting." and calls
+  `TerminateCurrentFrameAsync(GatewayDisconnectReason.NoSessionEstablished)`. That method now starts with
+  `if (!this.IsConnected)` and throws (`GatewayConnectionException`, internal). The loop's `catch (Exception e)` calls
+  `TerminateCurrentFrameAsync(InternalError, exception: e)`, which rethrows `e` out of the heartbeat task, which no
+  one awaits (`_ = HeartbeatAsync(…)`). So nothing reconnects, and the shard waits without a session.
+- **When:** only on the first connect of a client: `IsConnected` becomes true at READY and stays true through a
+  resume or reconnect, so a later connect never takes this branch.
+- **Not reproduced:** needs Discord to send HELLO and acknowledge heartbeats but never send READY.
+- **Grimoire:** no containment. HELLO and heartbeat acknowledgements are frames, so `TimedTransport` sees the gateway
+  as alive and nothing alerts; the startup log has DSharpPlus's "Discord failed to send READY" warning. A restart
+  recovers.
+- **To report:** reconnect from the heartbeat loop (as the zombie branch does with `ResumeOrReconnectAsync`) instead
+  of terminating while not connected.
+
+### DSP-18 A second `DisconnectAsync` throws, so disposing a client after a disconnect throws · confirmed
+
+- **Seen (spec 4.3, 2026-12-21):** on 02624, 1094 of 1464 integration tests failed in their teardown:
+  ```
+  DSharpPlus.Net.Gateway.GatewayConnectionException : The gateway encountered a fatal error while attempting to
+  connect or following a similar procedure. Stated disconnection reason: UserRequested, stated close code: .
+    at DSharpPlus.Net.Gateway.GatewayClient.TerminateCurrentFrameAsync(...)
+    at DSharpPlus.Net.Gateway.GatewayClient.DisconnectAsync()
+    at DSharpPlus.Clients.SingleShardOrchestrator.StopAsync()
+    at DSharpPlus.DiscordClient.DisconnectAsync()
+    at DSharpPlus.DiscordClient.Dispose()
+    at Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceProviderEngineScope.DisposeAsync()
+  ```
+- **Cause:** #2466 made `GatewayClient.TerminateCurrentFrameAsync` throw when `IsConnected` is false; before, it could
+  run any number of times ("only the first TrySetResult will succeed"). The first `DisconnectAsync` sets
+  `IsConnected` to false, so a second one throws. `DiscordClient.Dispose` always calls `DisconnectAsync`, so any
+  client disconnected before it's disposed throws on dispose, and a host that stops the client in a hosted service
+  and then disposes the container fails every shutdown with an `AggregateException`.
+- **Reproduce:** `await client.ConnectAsync(); await client.DisconnectAsync(); client.Dispose();`.
+- **Grimoire:** `DiscordStartService.StopAsync` doesn't disconnect; the container's `Dispose` makes the only
+  disconnect (spec 4.3, OQ-3; `docs/code-notes.md`). Restore the disconnect in `StopAsync` on a nightly that fixes
+  this.
+- **To report or fix:** throw only while connecting, not for `UserRequested`; or return from
+  `GatewayClient.DisconnectAsync` when not connected.

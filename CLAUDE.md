@@ -93,7 +93,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
 
 - **DSharpPlus.Commands**: commands are plain classes with `[Command]` methods, gated by check attributes such as
   `[RequireGuild]` and `[RequireUserGuildPermissions]`. Most commands work both as slash commands and as `!` text commands.
-  Event handlers implement `IEventHandler<TEventArgs>`. Grimoire is on a DSharpPlus 5 nightly (`5.0.0-nightly-02614`).
+  Event handlers implement `IEventHandler<TEventArgs>`. Grimoire is on a DSharpPlus 5 nightly (`5.0.0-nightly-02624`).
 - **EF Core with PostgreSQL**: two runtime DbContexts, `GrimoireDbContext` for main data and `SettingsDbContext` for
   guild settings, and one migrations-only `GrimoireMigrationsDbContext` that migrates both schemas as one chain (spec
   2.0). Change a model's configuration, then add the migration to `Grimoire.Migrations`; `MigrationModelTests` fails
@@ -185,7 +185,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   `DiscordRestApiClient`; `GetMessages` reads a page of a channel and is retried; spec 3.18b). Discord refuses a bot's overwrite that allows Manage Roles, or changes a
   bit the bot doesn't hold in the server or the category, unless a person granted it Manage Permissions in the
   channel, and any edit of a voice or stage channel without Connect there (`BotNeeds.CanWrite`, spec 3.8b section 0). A member's permissions in a channel come from `Discord<RT>.PermissionsIn`, never
-  `PermissionsFor`. A log channel is checked and set only through `LogChannelSetting<RT>`
+  `GetPermissionsForMemberAsync`. A log channel is checked and set only through `LogChannelSetting<RT>`
   (`Features/Shared/Commands`, spec 3.16). For "is this
   user in the server?" use `Discord<RT>.FindMember` (`Effect.OrNone` over `GetMember`: `NotFound` is `None`, any other
   failure still fails). The bot as a member comes from `Discord<RT>.GetBotMember`, never

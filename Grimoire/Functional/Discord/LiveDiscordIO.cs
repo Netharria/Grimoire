@@ -170,14 +170,15 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             (member, found) => member.RevokeRoleAsync(found, Reason(reason)));
 
     /// <summary>
-    ///     From DSharpPlus's cached channel and member (REST when it has neither), through <c>PermissionsFor</c>.
+    ///     From DSharpPlus's cached channel and member (REST when it has neither), calculated from its cache through
+    ///     <c>GetPermissionsForMemberAsync</c>.
     /// </summary>
     public IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
         from found in Guild(guild)
         from target in Channel(channel)
         from permissions in Call(new DiscordOperation("Discord.PermissionsIn", "look up that member", "that member",
                 guild, channel),
-            async _ => target.PermissionsFor(await found.GetMemberAsync(user.Value)))
+            async _ => await target.GetPermissionsForMemberAsync(await found.GetMemberAsync(user.Value)))
         select permissions;
 
     public IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel) =>

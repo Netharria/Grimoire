@@ -16,20 +16,16 @@ internal sealed class DiscordStartService(
     IDbContextFactory<GrimoireMigrationsDbContext> migrationsContextFactory,
     ILogger<DiscordStartService> logger) : IHostedService
 {
-    private readonly ILogger<DiscordStartService> _logger = logger;
-
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await ApplyDatabaseMigrations(cancellationToken);
         await discordClient.ConnectAsync();
-        // Clears all guild-specific commands for that single server
-        // await discordClient.BulkOverwriteGuildApplicationCommandsAsync(639594402410659887, []);
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
-        => discordClient.DisconnectAsync();
+    /// <summary>Does nothing: the client disconnects when the container disposes it.</summary>
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Applies the one migration chain of both schemas before the bot connects.</summary>
     private Task ApplyDatabaseMigrations(CancellationToken cancellationToken)
-        => MigrationRunner.ApplyPendingAsync(migrationsContextFactory, this._logger, cancellationToken);
+        => MigrationRunner.ApplyPendingAsync(migrationsContextFactory, logger, cancellationToken);
 }

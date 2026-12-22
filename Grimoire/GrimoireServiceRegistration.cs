@@ -9,6 +9,7 @@ using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Processors.TextCommands.Parsing;
 using DSharpPlus.Commands.Trees;
 using DSharpPlus.Extensions;
+using DSharpPlus.Net.Gateway;
 using EntityFramework.Exceptions.PostgreSQL;
 using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Compaction;
@@ -91,6 +92,7 @@ internal static class GrimoireServiceRegistration
                 .AddDiscordClient(
                     token,
                     DiscordIntents.AllUnprivileged | DiscordIntents.GuildMembers | DiscordIntents.MessageContents)
+                .Configure<GatewayClientOptions>(options => options.ZombiedThreshold = 1)
                 .AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" }.Build())
                 .AddPooledDbContextFactory<GrimoireDbContext>((provider, options) =>
                     options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(),

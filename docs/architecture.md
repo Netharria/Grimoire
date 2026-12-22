@@ -633,7 +633,7 @@ where a retry makes a second role, and `BulkDelete` (spec 3.18b), whose deletes 
 DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and owner.
 
 **Permissions in a channel** come from `PermissionsIn(guild, channel, user)` (spec 3.5), never DSharpPlus's
-`PermissionsFor`, which 02621 makes internal: the change in plan 4.3 is then made in `LiveDiscordIO` only.
+`GetPermissionsForMemberAsync`, which `LiveDiscordIO` alone calls (calculated from the cache, no request).
 `GetOverwrites` gives a channel's overwrites as `OverwriteSnapshot`s. Discord lets a bot allow or deny only what it
 holds in the server or through its role's allow on the channel's category, unless a person granted it Manage
 Permissions (a Manage Roles allow) in the channel; a bot can't give itself that allow, and it can't edit a voice or
@@ -653,8 +653,8 @@ single reader (Q26b). The publisher checks the setting again, posts once through
 deleted channel or a refused post as a guild issue. Unported code's `GuildLogMessageBase` classes are converted when
 queued, stamped with the time then.
 
-**The gateway's health** (spec 3.20) comes from the transport, not from DSharpPlus's events, which nightly-02614
-never raises for a disconnect or a resume (DSP-2). `TimedTransport` decorates DSharpPlus's `ITransportService`
+**The gateway's health** (spec 3.20) comes from the transport, not from DSharpPlus's events, which nightly-02624
+still never raises for a disconnect or a resume (DSP-2). `TimedTransport` decorates DSharpPlus's `ITransportService`
 (`AddTimedTransport`, registered last) and stamps every frame it reads into `IGatewayHealthIO`. Heartbeat acks come at
 least every ~41 s, so a minute without a frame is a gap (reported as a warning once it ends, "resumed" or "new
 session" by whether `SessionCreated` followed) and two minutes is an urgent `GatewayDisconnected`.

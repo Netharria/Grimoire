@@ -26,11 +26,11 @@ public sealed class TimedTransport(ITransportService inner, LiveGatewayHealthIO 
     public void Initialize(string loggerName, IPayloadDecompressor decompressor) =>
         inner.Initialize(loggerName, decompressor);
 
-    public ValueTask ConnectAsync(string url) => inner.ConnectAsync(url);
+    public ValueTask ConnectAsync(string url, CancellationToken ct = default) => inner.ConnectAsync(url, ct);
 
-    public async ValueTask<TransportFrame> ReadAsync()
+    public async ValueTask<TransportFrame> ReadAsync(CancellationToken ct = default)
     {
-        var frame = await inner.ReadAsync();
+        var frame = await inner.ReadAsync(ct);
         if (frame.IsSuccess)
             health.Saw(timeProvider.GetUtcNow());
         return frame;
@@ -40,7 +40,8 @@ public sealed class TimedTransport(ITransportService inner, LiveGatewayHealthIO 
         WebSocketMessageType messageType = WebSocketMessageType.Text) =>
         inner.WriteAsync(payload, messageType);
 
-    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus) => inner.DisconnectAsync(closeStatus);
+    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus, CancellationToken ct = default) =>
+        inner.DisconnectAsync(closeStatus, ct);
 
     public void Dispose() => inner.Dispose();
 }
