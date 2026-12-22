@@ -21,8 +21,7 @@ namespace Grimoire.Functional.Settings;
 /// <summary>
 ///     The live settings capability: the <c>Settings</c> cache over Dapper statements. Statements run through
 ///     <see cref="DbCalls" />, with the database's error cases, read retry and spans. It tags the current span
-///     (the <c>settings …</c> span <c>Settings&lt;RT&gt;</c> opens) with what the cache did; through the bridge there is
-///     no span and the tags are dropped. The cache holds each document with its version, and a read reloads a cached
+///     (the <c>settings …</c> span <c>Settings&lt;RT&gt;</c> opens) with what the cache did. The cache holds each document with its version, and a read reloads a cached
 ///     version older than the newest one this process wrote.
 /// </summary>
 internal sealed partial class LiveSettingsIO(

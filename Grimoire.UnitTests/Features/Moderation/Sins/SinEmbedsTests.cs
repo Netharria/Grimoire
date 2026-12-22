@@ -18,7 +18,7 @@ public sealed class SinEmbedsTests
     private static readonly DateTimeOffset _at = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly long _unix = _at.ToUnixTimeSeconds();
 
-    private static SinRecord Sin(Option<ModerationReason> reason = default, ModerationActor? actor = null) =>
+    private static Sin Sin(Option<ModerationReason> reason = default, ModerationActor? actor = null) =>
         new(new SinId(7), SinType.Warn, new UserId(40), Guild,
             actor ?? new ModerationActor.Moderator(new ModeratorId(30)),
             _at, reason, None);

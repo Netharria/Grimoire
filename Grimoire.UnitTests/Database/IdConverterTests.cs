@@ -5,9 +5,13 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Migrations;
+using Grimoire.Migrations.Model;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Grimoire.UnitTests.Database;
+
+using Sin = Migrations.Model.Sin;
 
 /// <summary>
 ///     Ids are stored as bigint. Each converter is read from the model: the one EF uses for that kind of id.
@@ -56,7 +60,6 @@ public sealed class IdConverterTests
         converter.ConvertToProvider(new ModerationActor.System()).ShouldBeNull();
         converter.ConvertFromProvider((long)Snowflake)
             .ShouldBe(new ModerationActor.Moderator(new ModeratorId(Snowflake)));
-        converter.ConvertFromProvider(null).ShouldBe(new ModerationActor.System());
     }
 
     private static object? RoundTrip(ValueConverter converter, object value)
@@ -64,8 +67,8 @@ public sealed class IdConverterTests
 
     private static ValueConverter Converter<TEntity>(string property)
     {
-        using var context = new GrimoireDbContext(
-            new DbContextOptionsBuilder<GrimoireDbContext>().UseNpgsql("Host=unused")
+        using var context = new GrimoireMigrationsDbContext(
+            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>().UseNpgsql("Host=unused")
                 .EnableServiceProviderCaching(false).Options);
         return context.Model.FindEntityType(typeof(TEntity))!.FindProperty(property)!.GetValueConverter()!;
     }

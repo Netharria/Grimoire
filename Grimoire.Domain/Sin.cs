@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using JetBrains.Annotations;
-
 namespace Grimoire.Domain;
 
 public enum SinType
@@ -15,26 +13,6 @@ public enum SinType
     Mute,
     Ban,
     Kick
-}
-
-/// <summary>
-///     A recorded sin. Only the database makes one: new sins are recorded as a <see cref="NewSin" />, which gets its
-///     id from the insert.
-/// </summary>
-[UsedImplicitly]
-public sealed record Sin
-{
-    public SinId Id { get; init; }
-
-    public required ModerationActor Actor { get; init; }
-    public required DateTimeOffset SinOn { get; init; }
-    public required SinType SinType { get; init; }
-    public required UserId UserId { get; init; }
-    public required GuildId GuildId { get; init; }
-
-    public Pardon? Pardon { get; init; }
-    public ICollection<PublishedMessage> PublishMessages { get; init; } = [];
-    public ICollection<SinReasonHistory> ReasonHistory { get; init; } = [];
 }
 
 /// <summary>
@@ -82,3 +60,23 @@ public sealed record NewSin
         Option<ModerationReason> reason)
         => new(SinType.Kick, actor, user, guild, at, reason);
 }
+
+/// <summary>
+///     A recorded sin as the database holds it now: its newest reason, and its pardon if it has one. Only built from a
+///     row, so it always has its id; a new sin is a <see cref="NewSin" />.
+/// </summary>
+public sealed record Sin(
+    SinId Id,
+    SinType Type,
+    UserId User,
+    GuildId Guild,
+    ModerationActor Actor,
+    DateTimeOffset At,
+    Option<ModerationReason> Reason,
+    Option<SinPardon> Pardon);
+
+/// <summary>
+///     A sin's pardon: who pardoned it and when are the first pardon's and never change; the reason is the newest one.
+///     Some stored pardons have no reason.
+/// </summary>
+public sealed record SinPardon(ModeratorId By, DateTimeOffset At, Option<ModerationReason> Reason);

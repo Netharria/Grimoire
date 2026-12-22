@@ -12,7 +12,6 @@ using DSharpPlus.Commands.Exceptions;
 using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
 using DSharpPlus.Exceptions;
-using EntityFramework.Exceptions.Common;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
@@ -74,7 +73,7 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         Option<string> errorId = default, Option<GuildId> guild = default)
         => Alert(services, new Alert
         {
-            Severity = exception is NullReferenceException or UniqueConstraintException or NotFoundException
+            Severity = exception is NullReferenceException or NotFoundException
                 ? AlertSeverity.Warning
                 : AlertSeverity.Urgent,
             Type = AlertType.UnhandledException,
@@ -158,7 +157,7 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
 
     /// <summary>
     ///     Every command's duration. The "finished" line and the slow-command warning only for a command whose
-    ///     boundary didn't write them inside its span: an unported command, or a run whose boundary itself failed.
+    ///     boundary didn't write them inside its span: a run whose boundary itself failed.
     /// </summary>
     public static Task HandleEventAsync(DiscordClient sender, CommandExecutedEventArgs args)
     {

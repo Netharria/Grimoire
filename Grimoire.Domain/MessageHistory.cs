@@ -9,30 +9,6 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-[UsedImplicitly]
-public closed record MessageHistoryEntry
-{
-    public required MessageId MessageId { get; init; }
-    public required DateTimeOffset Timestamp { get; init; }
-    public Message? Message { get; init; }
-}
-
-public closed record MessageHistoryContentEntry : MessageHistoryEntry
-{
-    public required MessageContent Content { get; init; }
-}
-
-public sealed record MessageCreatedEntry : MessageHistoryContentEntry;
-
-public sealed record MessageEditedEntry : MessageHistoryContentEntry;
-
-public sealed record MessageDeletedEntry : MessageHistoryEntry;
-
-public sealed record MessageDeletedByModeratorEntry : MessageHistoryEntry
-{
-    public required ModeratorId ModeratorId { get; init; }
-}
-
 public readonly record struct MessageContent
 {
     private MessageContent(string content)

@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Grimoire.Data"/>
+    <InternalsVisibleTo Include="Grimoire.Migrations"/>
     <InternalsVisibleTo Include="Grimoire.Settings"/>
     <InternalsVisibleTo Include="Grimoire.UnitTests"/>
     <InternalsVisibleTo Include="Grimoire.IntegrationTests"/>

@@ -41,8 +41,8 @@ internal static class FunctionalServiceRegistration
         ///     Registers the language-ext runtime: the live capabilities, the <see cref="GrimoireEnv" /> that bundles
         ///     them, and the command and event runners, all as singletons. The capabilities hold no per-request state;
         ///     the per-command reply capability is built by <see cref="CommandRunner" /> for each run. The database
-        ///     capability uses the <see cref="NpgsqlDataSource" /> registered by <c>AddGrimoire</c>, which the EF
-        ///     contexts share. <see cref="ITelemetryIO" /> takes the <c>ActivitySource</c> and
+        ///     capability uses the <see cref="NpgsqlDataSource" /> registered by <c>AddGrimoire</c>, which the
+        ///     migrations context shares. <see cref="ITelemetryIO" /> takes the <c>ActivitySource</c> and
         ///     <see cref="GrimoireMetrics" /> that <c>AddTelemetry</c> registers. <see cref="IPluralKitIO" /> comes
         ///     from <c>AddPluralKit</c>, which reads its settings. <see cref="ISettingsIO" /> uses the <c>Settings</c>
         ///     cache and <see cref="ICommandCatalogIO" /> the <c>CustomCommands</c> cache, both registered here.

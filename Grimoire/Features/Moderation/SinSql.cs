@@ -212,7 +212,7 @@ public static class SinSql
         Option<DateTimeOffset> PardonedAt,
         Option<ModerationReason> PardonReason)
     {
-        public SinRecord ToRecord() =>
+        public Sin ToSin() =>
             new(new SinId(Id), (SinType)Type, new UserId(unchecked((ulong)UserId)),
                 new GuildId(unchecked((ulong)GuildId)), DatabaseColumns.Actor(ActorId), SinOn,
                 Reason,
@@ -239,7 +239,7 @@ public static class SinSql
     {
         public FoundSin ToFound() =>
             new(new SinRow(Id, Type, UserId, GuildId, ActorId, SinOn, Reason,
-                    PardonedBy, PardonedAt, PardonReason).ToRecord(), LatestUsername, MuteInForce,
+                    PardonedBy, PardonedAt, PardonReason).ToSin(), LatestUsername, MuteInForce,
                 Published);
     }
 
@@ -263,7 +263,7 @@ public static class SinSql
 ///     A sin found in the invoker's guild, with what the admin commands show and check: the user's newest username,
 ///     whether its mute is in force and whether it was published.
 /// </summary>
-public sealed record FoundSin(SinRecord Sin, Option<Username> Username, bool MuteInForce, bool Published)
+public sealed record FoundSin(Sin Sin, Option<Username> Username, bool MuteInForce, bool Published)
 {
     /// <summary>The newest username, or the mention when the user has no history.</summary>
     public string ShownName => Username.Match(name => name.Value, () => MentionText.Of(Sin.User));

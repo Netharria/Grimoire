@@ -44,7 +44,7 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         var reaction = (await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1))
             .ShouldHaveSingleItem();
         reaction.User.ShouldBe(new UserId(Guild.User1.Id));
-        reaction.Emoji.ShouldBe(ReactionEmoji.Custom.Create(new EmojiId(1_100_000_000_000_000_301), "party", true)
+        reaction.Emoji.ShouldBe(ReactionEmoji.Custom.Create(new EmojiId(1_100_000_000_000_000_301), EmojiName.Create("party").ShouldSucceed(), true)
             .ShouldSucceed());
         reaction.ReactedAt.ShouldBeGreaterThanOrEqualTo(before);
         reaction.State.ShouldBeOfType<ReactionState.Present>();

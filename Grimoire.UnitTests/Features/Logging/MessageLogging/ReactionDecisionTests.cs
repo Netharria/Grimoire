@@ -19,7 +19,7 @@ internal static class ReactionFixture
 {
     public static readonly ReactionEmoji Skull = ReactionEmoji.Standard.Create("💀").ShouldSucceed();
     public static readonly ReactionEmoji ThumbsUp = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
-    public static readonly ReactionEmoji Party = ReactionEmoji.Custom.Create(new EmojiId(301), "party", false).ShouldSucceed();
+    public static readonly ReactionEmoji Party = ReactionEmoji.Custom.Create(new EmojiId(301), EmojiName.Create("party").ShouldSucceed(), false).ShouldSucceed();
 
     public static StoredReaction Reacted(ulong user, ReactionEmoji emoji, int seconds, int? removedAfter = null,
         string? username = null, MessageId? message = null) =>

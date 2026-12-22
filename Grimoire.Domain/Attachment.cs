@@ -5,21 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using JetBrains.Annotations;
-
 namespace Grimoire.Domain;
-
-[UsedImplicitly]
-public sealed record Attachment
-{
-    public required MessageId MessageId { get; init; }
-    public Message? Message { get; init; }
-
-    /// <summary>The attachment's full signed URL, which the delete log downloads the file from.</summary>
-    public required AttachmentUrl AttachmentUrl { get; init; }
-
-    public required AttachmentId Id { get; init; }
-}
 
 /// <summary>
 ///     An attachment's full URL, signed by Discord, from which the file can be downloaded. Some stored rows hold only

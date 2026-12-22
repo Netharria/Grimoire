@@ -378,9 +378,9 @@ the menu's values, the modal's text fields, the member as carried) and runs `Int
 From spec 1.3. Runtime code reads and writes Postgres through Dapper; EF Core stays for migrations and the model
 snapshot (plan C3). Since spec 2.0, one migrations-only context (`GrimoireMigrationsDbContext`, in
 `Grimoire.Migrations`) migrates both schemas as one ordered chain, so a data copy always runs before the change that
-depends on it; its model is the two runtime models together, built by the same `Configure` methods. Unported code still
-uses the two runtime EF contexts, which share the one `NpgsqlDataSource` with Dapper, so
-there is one connection pool.
+depends on it. Since spec 5.4 it is the only EF context and holds all the EF code: its own entity classes (one per
+table, never used outside the project), configurations, value converters and id conventions. It shares the one
+`NpgsqlDataSource` with Dapper, so there is one connection pool.
 
 - **A statement is a value.** `Sql.Read(name, text, parameters)` or `Sql.Write(…)`, built by pure functions in the
   feature's SQL module (`SinSql`, `SettingsSql`). The name ("Sins.Insert") is what the fake database answers by,
@@ -418,9 +418,8 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   `MessageHistory."Discriminator"` (`Created`, `Edited`, `Deleted`, `DeletedByModerator`). **`Sins."SinType"` is the
   exception**, an `integer`, so `SinSql` sends `(int)SinType`.
 - **Sins** (DD-4, spec 3.2): new code records a `NewSin` (no id) through `SinSql.Insert`, one statement that inserts the
-  sin and its first reason and returns the id the database assigned. Only the database makes a `Sin`. The
-  `[Obsolete]` `Sin.For…` factories stay for the unported EF callers until 3.3, 3.4 and 3.7.
-- **Reading sins** (spec 3.6): a sin is read as a `SinRecord` (`Grimoire.Domain`): its newest reason and its pardon
+  sin and its first reason and returns the id the database assigned. Only the database makes a `Sin`.
+- **Reading sins** (spec 3.6): a sin is read as a `Sin` (`Grimoire.Domain`; `SinRecord` until spec 5.4): its newest reason and its pardon
   as one `Option<SinPardon>` (the first pardon's moderator and date, the newest pardon reason, Q8b). `SinSql.Find`
   gives one sin of a guild (with the newest username and whether its mute is in force), `SinSql.ForUser` a user's
   sins, `SinSql.CountsByModerator` a moderator's counts. **Where a sin stands comes only from `SinStanding.Of`**
@@ -517,7 +516,7 @@ itself, at most once a day per guild and issue, taking the throttle only when th
 - **Mutes, channel locks and thread locks are one row each** (TD-1, TD-2), whose `State` only moves forward:
   `Pending` → `Active`, and `Pending` or `Active` → `Expired` or `Removed`. A check constraint requires exactly the
   fields each state needs. A partial unique index allows one row in force per member or channel. The state is the
-  `ItemState` union in C#, mapped from a flat row (`Grimoire.Settings/Rows`). Each change is an `UPDATE … WHERE
+  `ItemState` union in C#, mapped from a flat row (`MuteSql.MuteRecord`, `LockSql`'s lock records). Each change is an `UPDATE … WHERE
   "State" IN (…)`, so a race with the expiry poll updates no row and reads as `NotFound`. Until 3.4 and 3.5 add the
   processors, the commands act first and record `Active`.
 
@@ -779,4 +778,4 @@ Stryker runs against the unit tests only.
 Integration tests seed and check rows as production writes and reads them: with the feature's own statements first,
 then settings through `ISettingsIO` (`GrimoireTestBot`'s settings helpers in harness tests), and only for what no
 statement does, the test area's rows file (`Moderation/ModerationRows`, `Logging/LoggingRows`, …), whose `Sql` values
-run through the fixture's `DatabaseTestEnv`. No integration test uses an EF context.
+run through the fixture's `DatabaseTestEnv`. No integration test uses EF, except the migration tests.

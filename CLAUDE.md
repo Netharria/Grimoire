@@ -55,28 +55,25 @@ dotnet ef database update --context GrimoireMigrationsDbContext --project Grimoi
 Seven projects in the solution:
 
 - **Grimoire** — Main executable. Discord bot entry point, all slash command handlers, event listeners, and background services.
-- **Grimoire.Data** — EF Core infrastructure: `GrimoireDbContext` and its entity configurations (the model is built by
-  `GrimoireModel.Configure`, which the migrations context calls too). No migrations: see Grimoire.Migrations. Ids are
-  `bigint` by convention (`Conventions/StronglyTypedIdConventions.cs`, linked into Settings and Migrations). The legacy
-  tables from `main` are outside the model and stay in the database until P-7 (spec 2.3). Also the Dapper type
-  handlers (`Dapper/DapperTypeHandlers.cs`), which use the domain's internal `FromDatabase` factories.
-- **Grimoire.Domain** — Domain models only. Entity definitions, strongly-typed IDs, and the error cases (`Invalid`,
-  `NotFound`, `Forbidden`, `Unavailable`, in `Errors.cs`). References `LanguageExt.Core` (pinned, `5.0.0-beta-78`):
-  results are `Fin<T>`, input checks `Validation<Error, T>`, absent values `Option<T>`. Has `InternalsVisibleTo("Grimoire.Data")` so EF
-  value converters can use `internal` factory methods (`FromDatabase`, `ParseFromDatabase`).
-- **Grimoire.Settings** — The per-guild settings domain, and the EF configurations of the `Settings` schema (ids
-  `bigint`; model built by `SettingsModel.Configure`, for the migrations context only: there is no runtime settings
-  context). Guild settings are versioned JSON documents, one per
+- **Grimoire.Data** — The Dapper type handlers (`Dapper/DapperTypeHandlers.cs`), which use the domain's internal
+  `FromDatabase` factories. No EF.
+- **Grimoire.Domain** — Domain models only: values, read models, strongly-typed IDs, and the error cases (`Invalid`,
+  `NotFound`, `Forbidden`, `Unavailable`, in `Errors.cs`). No EF entities. References `LanguageExt.Core` (pinned, `5.0.0-beta-78`):
+  results are `Fin<T>`, input checks `Validation<Error, T>`, absent values `Option<T>`. Has `InternalsVisibleTo` for
+  `Grimoire.Data` (the Dapper handlers) and `Grimoire.Migrations` (the EF value converters), so they can use the
+  `internal` factory methods (`FromDatabase`, `ParseFromDatabase`).
+- **Grimoire.Settings** — The per-guild settings domain, in the `Settings` schema. No EF. Guild settings are versioned JSON documents, one per
   module plus `Modules` for the on/off flags (`Domain/Documents`, C13), and the settings collections (rewards, XP
   exclusions, the two channel override lists, the diagnostics ignores) are documents too (C14, spec 2.5); mutes and locks are one state row each
-  (`ItemState`, TD-1), mapped from internal rows in `Rows/` (spec 2.2). The documents are read and written through
+  (`ItemState`, TD-1, spec 2.2). The documents are read and written through
   `ISettingsIO` (in `Grimoire/Functional/Capabilities`; live implementation `LiveSettingsIO` in
   `Grimoire/Functional/Settings`, over Dapper), cached in the named FusionCache `Settings` (`SettingsCache`, beside
   it; spec 3.1).
-- **Grimoire.Migrations** — Migrations only (spec 2.0): `GrimoireMigrationsDbContext`, whose model is the runtime
-  model and the `Settings` model together, holds the one ordered chain for both schemas and the one snapshot. Startup applies it through
-  `MigrationRunner`. Never queried; the runtime context has no migrations of its own, and the model matches the snapshot (unit tests
-  check both).
+- **Grimoire.Migrations** — All the EF code (spec 5.4): `GrimoireMigrationsDbContext`, its entity classes
+  (`Model/`, internal, one per table), configurations (`Configuration/`), value converters and id conventions
+  (`Conventions/`: ids are `bigint`), the one ordered chain for both schemas and the one snapshot. Startup applies it
+  through `MigrationRunner`. Never queried; `MigrationSnapshotTests` checks the model against the snapshot. The legacy
+  tables from `main` are outside the model and stay in the database until P-7 (spec 2.3).
 - **Grimoire.UnitTests** — xUnit v3 tests of pure logic: domain types, settings domain, embed builders, decisions. No Docker,
   no network; Testcontainers and Respawn are deliberately not referenced, so a database test here doesn't compile.
 - **Grimoire.IntegrationTests** — xUnit v3 tests against real Postgres (Testcontainers, Respawn) and the fake-Discord
@@ -95,18 +92,16 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
 - **DSharpPlus.Commands**: commands are plain classes with `[Command]` methods, gated by check attributes such as
   `[RequireGuild]` and `[RequireUserGuildPermissions]`. Most commands work both as slash commands and as `!` text commands.
   Event handlers implement `IEventHandler<TEventArgs>`. Grimoire is on a DSharpPlus 5 nightly (`5.0.0-nightly-02624`).
-- **EF Core with PostgreSQL**: one runtime DbContext, `GrimoireDbContext` for main data, and one migrations-only
-  `GrimoireMigrationsDbContext` that migrates both schemas as one chain (spec 2.0). Change a model's configuration,
-  then add the migration to `Grimoire.Migrations`; `MigrationModelTests` fails if the runtime model and the
-  migrations model drift apart, or the model and the snapshot. All of them run over the one `NpgsqlDataSource` the host
-  registers, which Dapper shares (one connection pool). The language-ext migration (`docs/langext-migration/plan.md`) moves runtime
-  queries to Dapper and keeps EF Core for migrations only.
+- **EF Core for migrations only**: one context, `GrimoireMigrationsDbContext`, migrates both schemas as one chain
+  (spec 2.0) and is never queried; runtime code reads and writes through Dapper. Change a configuration in
+  `Grimoire.Migrations`, then add the migration; `MigrationSnapshotTests` fails while the model and the snapshot
+  differ. It runs over the one `NpgsqlDataSource` the host registers, which Dapper shares (one connection pool).
 - **Data access (section 1.3)**: ported code reads and writes through `Db<RT>` with `Sql.Read`/`Sql.Write` values
   built by pure functions in the feature's SQL module. Only reads are retried; a transaction's body is `IO`, so no
   Discord call runs inside it. Never catch a constraint exception: write the race into the statement (`ON CONFLICT`).
   Ids are sent as `bigint`; enums are passed as `ToString()`, except `Sins."SinType"`, an `integer`. A write that
   returns a row (`INSERT … RETURNING`) runs through `Db<RT>.WriteReturning`, never `QuerySingle`. A sin is recorded
-  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2), and read as a `SinRecord` through `SinSql.Find`/`ForUser`;
+  as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2), and read as a `Sin` through `SinSql.Find`/`ForUser`;
   where it stands (active, lapsed, pardoned) comes only from `SinStanding.Of` (DD-1, spec 3.6), never from SQL; whether
   a logged message is live or deleted, and its text, come only from `MessageState.Of` over its history (DD-3, spec
   3.10); a reaction is written only through `MessageLogSql.AddReaction`/`RemoveReaction`/`ClearReactions`, and

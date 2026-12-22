@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Data.Common;
-using EntityFramework.Exceptions.PostgreSQL;
 using Grimoire.Functional.Data;
 using Grimoire.IntegrationTests.Database.Dapper;
 using JetBrains.Annotations;

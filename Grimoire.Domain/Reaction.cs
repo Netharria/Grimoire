@@ -11,27 +11,6 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-/// <summary>
-///     One member's reaction on a logged message, as the migrations model maps the table. A member can react once with
-///     each emoji, so reacting again after removing it revives the same reaction. Reactions are soft deleted and are
-///     purged with their message.
-/// </summary>
-[UsedImplicitly]
-public sealed record Reaction
-{
-    public required MessageId MessageId { get; init; }
-    public Message? Message { get; init; }
-    public required UserId UserId { get; init; }
-    public required GuildId GuildId { get; init; }
-    public required ReactionEmoji Emoji { get; init; }
-
-    /// <summary>When the member most recently added this reaction.</summary>
-    public required DateTimeOffset ReactedAt { get; init; }
-
-    /// <summary>When the reaction was taken off the message, or <c>null</c> while it is still there.</summary>
-    public DateTimeOffset? RemovedAt { get; init; }
-}
-
 /// <summary>A reaction's identity: one member's emoji on one message, with where the message is.</summary>
 public sealed record ReactionKey(GuildId Guild, ChannelId Channel, MessageId Message, UserId User, ReactionEmoji Emoji);
 
@@ -110,19 +89,20 @@ public closed partial record ReactionEmoji
         public override string Display =>
             Name.Match(_ => ToString(), () => $"deleted emoji ({Id.Value.ToString(CultureInfo.InvariantCulture)})");
 
-        public static Validation<Error, Custom> Create(EmojiId id, string? name, bool isAnimated)
-            => (id.Value, name) switch
-            {
-                (0, _) => new Invalid("A custom emoji must have an id."),
-                (_, null) => Success<Error, Custom>(new Custom(id, None, isAnimated)),
-                _ => EmojiName.Create(name).Map(valid => new Custom(id, valid, isAnimated))
-            };
+        /// <param name="name"><c>None</c> for an emoji that has been deleted.</param>
+        public static Validation<Error, Custom> Create(EmojiId id, Option<EmojiName> name, bool isAnimated)
+            => id.Value == 0
+                ? new Invalid("A custom emoji must have an id.")
+                : Success<Error, Custom>(new Custom(id, name, isAnimated));
 
         internal static Custom ParseStored(Match markup)
-            => Create(
+            => (markup.Groups[2].Length == 0
+                    ? Success<Error, Option<EmojiName>>(None)
+                    : EmojiName.Create(markup.Groups[2].Value).Map(Some))
+                .Bind(name => Create(
                     new EmojiId(ulong.Parse(markup.Groups[3].ValueSpan, CultureInfo.InvariantCulture)),
-                    markup.Groups[2].Length == 0 ? null : markup.Groups[2].Value,
-                    markup.Groups[1].Length != 0)
+                    name,
+                    markup.Groups[1].Length != 0))
                 .Match(
                     Succ: emoji => emoji,
                     Fail: _ => throw new ArgumentException($"'{markup.Value}' is not a valid custom emoji.",

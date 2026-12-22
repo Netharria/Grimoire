@@ -147,10 +147,10 @@ public static class ShowUserInfo<RT>
         Settings<RT>.IsEnabled(request.Call.Guild, Module.Moderation).Bind(enabled => enabled
             ? from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
             from rows in Db<RT>.Query<SinSql.SinRow>(SinSql.ForUser(request.Call.Guild, request.Target.Id, None))
-            select Some(ActiveCounts(rows.Map(row => row.ToRecord()), config.AutoPardon, request.Call.At))
+            select Some(ActiveCounts(rows.Map(row => row.ToSin()), config.AutoPardon, request.Call.At))
             : Eff<RT, Option<SinCounts>>.Pure(None));
 
     [Pure]
-    public static SinCounts ActiveCounts(Seq<SinRecord> sins, AutoPardonWindow window, DateTimeOffset now) =>
+    public static SinCounts ActiveCounts(Seq<Sin> sins, AutoPardonWindow window, DateTimeOffset now) =>
         SinCounts.Of(sins.Filter(sin => SinStanding.Of(sin, window, now).Counts).Map(sin => sin.Type));
 }

@@ -33,8 +33,7 @@ counters in its own lists, not the `Journal`. `FakePluralKitIO` answers for the 
 them by trace id: other test hosts share the `Grimoire` source. SQL tests run the production `Sql` values through `DatabaseTestEnv`
 (`Grimoire.IntegrationTests/Database/Dapper`), which sends every `Sql.Read` to a read-only connection.
 
-Integration tests never use `GrimoireDbContext` (the project has no EF global
-using; only the migration tests and `PooledContextTests` import EF). A test seeds and checks rows, in this order of
+Integration tests use no EF (the project has no EF global using; only the migration tests import it). A test seeds and checks rows, in this order of
 preference: with the production statement the feature uses (`SinSql`, `MuteSql`, `LockSql`, `XpSql`, `UserLogSql`,
 `MessageLogSql`, `CustomCommandSql`, `SettingsSql`); settings through `ISettingsIO`, in harness tests with
 `GrimoireTestBot`'s helpers (`UpdateSettingAsync`, `ReadSettingAsync`, `SetLogChannelAsync`, `SetMuteRoleAsync`, the

@@ -21,7 +21,10 @@ public static class DiscordEmojiExtensions
         public Validation<Error, ReactionEmoji> ToReactionEmoji()
             => emoji.Id == 0
                 ? ReactionEmoji.Standard.Create(emoji.Name).Map(ReactionEmoji (standard) => standard)
-                : ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), emoji.Name, emoji.IsAnimated)
+                : (emoji.Name is null
+                        ? Success<Error, Option<EmojiName>>(None)
+                        : EmojiName.Create(emoji.Name).Map(Some))
+                    .Bind(name => ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), name, emoji.IsAnimated))
                     .Map(ReactionEmoji (custom) => custom);
     }
 }

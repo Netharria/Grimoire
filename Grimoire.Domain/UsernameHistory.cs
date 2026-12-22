@@ -9,14 +9,6 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-[UsedImplicitly]
-public sealed record UsernameHistory
-{
-    public required UserId UserId { get; init; }
-    public required Username Username { get; init; }
-    public required DateTimeOffset Timestamp { get; init; }
-}
-
 public readonly record struct Username
 {
     private Username(string value)

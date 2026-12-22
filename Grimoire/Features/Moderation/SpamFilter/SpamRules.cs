@@ -48,7 +48,7 @@ public static class SpamEscalation
     ///     pardoned mute doesn't. Manual mutes count as well as the spam filter's.
     /// </summary>
     [Pure]
-    public static int Counted(Seq<SinRecord> mutes, AutoPardonWindow window, DateTimeOffset now) =>
+    public static int Counted(Seq<Sin> mutes, AutoPardonWindow window, DateTimeOffset now) =>
         mutes.Count(mute => SinStanding.Of(mute, window, now).Counts);
 
     /// <summary>1 minute, doubled for each mute that counts, up to <see cref="Cap" />.</summary>

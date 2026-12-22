@@ -14,8 +14,8 @@ namespace Grimoire.Functional.Telemetry;
 /// <summary>
 ///     Which spans are recorded. A span with a parent follows it. A span with no parent is kept
 ///     only when it's one of our roots, which carry <c>grimoire.root</c>. Everything else with no parent is dropped:
-///     Npgsql's spans from unported EF code, HttpClient spans DSharpPlus sends on its own flow, our own capability
-///     spans in a bridge, and the exporters' own requests.
+///     Npgsql's spans outside a <c>Db</c> call (the migrations at startup), HttpClient spans DSharpPlus sends on its
+///     own flow, and the exporters' own requests.
 /// </summary>
 internal sealed class GrimoireSampler : Sampler
 {

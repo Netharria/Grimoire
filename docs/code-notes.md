@@ -99,19 +99,14 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - Introduced by TD-9; it was `NicknameHistory`. Until section 3.11 it records nicknames, as before.
 
-#### `Sin`, `NewSin` (`Grimoire.Domain/Sin.cs`)
+#### `Sin`, `SinPardon`, `NewSin` (`Grimoire.Domain/Sin.cs`)
 
 - Only the database makes a `Sin` (DD-4). `NewSin` is total, so its factories return it directly (TD-5).
-- `Sin.Id` is set by EF Core through field access after the insert, for the PostgreSQL identity column.
-- The `Sin` summary used to mention `For…` factories as a bridge for unported EF callers (3.3, 3.4, 3.7). No such
-  factories exist on `Sin` any more; the sentence was stale and was dropped.
 - `NewSin.At` is truncated to microseconds because it is part of the reason's key.
 - `NewSin.Warn` takes a required reason because a warn always has one (C10).
-
-#### `SinRecord`, `SinPardon` (`Grimoire.Domain/SinRecord.cs`)
-
-- `SinRecord` is spec 3.6, SIN-2. It is built only from a row, so a sin exists only with its id (DD-4), and it has no EF
-  navigations (DD-11). It is named apart from the EF `Sin` entity, which unported readers still use.
+- `Sin` is spec 3.6, SIN-2. It is built only from a row, so a sin exists only with its id (DD-4), and it has no EF
+  navigations (DD-11). It was `SinRecord` until spec 5.4, named apart from the EF `Sin` entity, which moved to
+  `Grimoire.Migrations`.
 - `SinPardon` follows Q8b. A legacy pardon may have no reason (spec 2.3, OQ-1).
 
 #### `AutoPardonWindow`, `SinStanding`, `SinCounts` (`Grimoire.Domain/SinStanding.cs`)
@@ -127,84 +122,60 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - The ids implement `IComparable` so they can key language-ext's sorted `Map` and `Set` (spec 2.5).
 - `SinId` uses `long`, not `ulong`, because its column is a PostgreSQL `bigserial`. Switching to `ulong` would silently
-  truncate any id above `long.MaxValue` on a round trip through EF Core.
-
-#### `XpHistoryEntry` and subtypes (`Grimoire.Domain/XpHistory.cs`)
-
-- `RawXp` is the raw `Xp` column. Use the typed `Xp` property on a concrete subtype when possible; use `RawXp` for EF
-  Core aggregate queries across all subtypes.
-- `ReclaimedXp.ModeratorId` is optional because older rows may not have recorded one.
-- `MigratedXp` is XP carried over from Anubis, the previous bot. It has no factory because no new migrated entries will
-  be created.
-- The time column is `At` (`TimeOut` until spec 3.14): it is when the entry was made, and the cooldown is worked out
-  from it. DomainReview #23 is settled by spec 3.14's OQ-1.
-- Ported code writes and reads entries as `XpEntry` (`Grimoire.Domain/XpEntry.cs`); `EarnedCompacted` is compaction's
-  sum of older earned rows, kept apart from `MigratedXp` (owner, 2026-11-19).
+  truncate any id above `long.MaxValue` on a round trip.
 
 #### `ReactionEmoji.Standard` (`Grimoire.Domain/Reaction.cs`)
 
 - `Standard.Create` refuses a value starting with `<` to keep the stored form unambiguous: only custom emoji start with
   `<`.
+- `Custom.Create` takes an `Option<EmojiName>` (spec 5.4): the name rule is `EmojiName.Create`'s, and `None` is a deleted
+  emoji, whose name Discord leaves out. An empty name from Discord is still refused, not read as deleted.
 
-### Data: EF configuration and conventions
+### Migrations: the EF model (`Grimoire.Migrations`)
 
-#### `EmbedCustomCommandConfiguration` (`Grimoire.Data/Configuration/CustomCommandConfiguration.cs`)
+#### `GrimoireMigrationsDbContext`, `Model/` (`Grimoire.Migrations/`)
+
+- Spec 5.4: all the EF code is here. The entity classes are internal and data only, one per table, kept with their
+  navigations so the configurations and the model stayed as they were (OQ-1). Nothing outside the project sees them.
+- Each `public` table is named after its `DbSet`, as `GrimoireDbContext` named them; each `Settings` table names itself
+  and its schema in its configuration (`SettingsSchema`).
+- `Sin` and `ProxiedMessageLink` share a name with a domain type: the files that name them alias the model's class
+  inside the namespace block.
+- `MigrationSnapshotTests` checks the model against the snapshot.
+
+#### `EmbedCustomCommandConfiguration` (`Grimoire.Migrations/Configuration/CustomCommandConfiguration.cs`)
 
 - `main` let a blank colour through. A blank stored colour reads as no colour, since `DiscordColor` can't parse it.
 
-#### `PardonConfiguration`, `PardonReasonHistoryConfiguration` (`Grimoire.Data/Configuration/PardonConfiguration.cs`)
+#### `PardonConfiguration`, `PardonReasonHistoryConfiguration` (`Grimoire.Migrations/Configuration/PardonConfiguration.cs`)
 
 - The key of one pardon per sin is `main`'s key, kept (Q8).
 - A reason belongs to its pardon, not straight to the sin: deleting a sin cascades through the pardon.
 
-#### `SinConfiguration` (`Grimoire.Data/Configuration/SinConfiguration.cs`)
+#### `SinConfiguration` (`Grimoire.Migrations/Configuration/SinConfiguration.cs`)
 
 - `IX_Sin_UserId_GuildId_SinOn` serves the primary query pattern: filter by user and guild, order by `SinOn`.
 - `IX_Sin_ModeratorId_GuildId_SinType` serves moderator stats: group by `SinType` after filtering by actor and guild.
 
-#### `XpHistoryConfiguration` (`Grimoire.Data/Configuration/XpHistoryConfiguration.cs`)
+#### `XpHistoryConfiguration` (`Grimoire.Migrations/Configuration/XpHistoryConfiguration.cs`)
 
 - `RawXp` maps the `Xp` column used for storage and aggregate queries.
 - `IX_XpHistory_UserId_GuildId_Xp` serves user-specific queries: filter by user and guild, then aggregate `RawXp`.
 - `ReclaimedXp.ModeratorId` shares the `AwarderId` column with `AwardedXp`: `main` stored the moderator of a reclaim
   there, and those rows keep it.
 
-#### `EntitySetConventions` (`Grimoire.Data/Conventions/EntitySetConventions.cs`)
-
-- Spec 2.0. EF registers each `DbSet`'s entity type and names its table after the property at convention level, so an
-  explicit `ToTable` still wins. The migrations context has no `DbSet`s, so it does both through this class for each
-  runtime context it covers.
-- The file is linked into Grimoire.Settings and Grimoire.Migrations, which don't reference each other.
-- `FixConstraintNames` exists because EF makes key, index and foreign key names unique across the whole model, ignoring
-  schemas. In the migrations context a Settings table that shares a name with a legacy public table (`Mutes`, since spec
-  2.5 dropped the Settings `Rewards` and `SpamFilterOverrides`) would get a "1" suffix on one side that the database
-  doesn't have. On its own, each runtime model has the same names either way.
-
-#### `ModerationActorConverter` (`Grimoire.Data/Conventions/ModerationActorConverter.cs`)
+#### `ModerationActorConverter` (`Grimoire.Migrations/Conventions/ModerationActorConverter.cs`)
 
 - The `bigint` column is P-9, spec 2.3.
-- `convertsNulls` is what lets a `NULL` column come back as a `System` actor (KI-31). Without it EF never calls the
-  converter for a null, and the actor reads back as null.
-- `convertsNulls` is EF's internal API, hence warning EF1001. The warning is left unsuppressed on purpose, as a
-  reminder.
-- Only the unported EF readers of sins need it (`/SinLog`, `/Publish`, `/UserInfo`, until 3.6). Ported code reads the
-  column through Dapper and `DatabaseColumns.Actor`.
-- Plan 4.2's EF 11 upgrade checks it still works (the KI-31 tests). Phase 5 drops it when the converter moves into
-  Grimoire.Migrations, where only the column type matters.
+- It has no `convertsNulls` since spec 5.4: only the column type matters to migrations, and Dapper reads a `NULL`
+  moderator as `System` through `DatabaseColumns.Actor` (KI-31).
 - `ToColumn` and `FromColumn` are separate methods because expression trees can't hold a switch.
 
-#### `StronglyTypedIdConventions` (`Grimoire.Data/Conventions/StronglyTypedIdConventions.cs`)
+#### `StronglyTypedIdConventions` (`Grimoire.Migrations/Conventions/StronglyTypedIdConventions.cs`)
 
 - One convention replaces a `HasConversion` on each property.
-- The file is compiled into both Grimoire.Data and Grimoire.Settings, which share no project, as a linked file.
 - Every id is stored as `bigint` (P-9, spec 2.3). Snowflakes stay below 2^63 until about 2084, so the cast keeps order
   and equality.
-
-#### `GrimoireModel` (`Grimoire.Data/GrimoireModel.cs`)
-
-- The model is built in one place so `GrimoireDbContext` and the migrations context can't drift apart (spec 2.0).
-- `FixConstraintNames(_ => true)` takes every type because every type in this model is a `public`-schema one; the
-  migrations context adds Settings after it.
 
 ### Data: Dapper
 
@@ -226,9 +197,9 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   UTC `DateTime`.
 - `OptionHandler` sets the inner type on a `NULL` parameter so Postgres doesn't have to guess the type of a NULL.
 
-### Settings: EF configuration and rows
+### Migrations: the Settings tables
 
-#### `GuildSettingRowConfiguration`, `ItemRowConfiguration` and the row configurations (`Grimoire.Settings/Configurations/SettingsRowConfigurations.cs`)
+#### `GuildSettingRowConfiguration`, `ItemRowConfiguration` and the row configurations (`Grimoire.Migrations/Configuration/SettingsRowConfigurations.cs`)
 
 - Guild settings as versioned documents are TD-6 and C13 (spec 2.2, section 6.1).
 - The key (`GuildId`, `Document`, `Version`) serves both reads: the latest version of one document, and the latest of
@@ -247,10 +218,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - A thread lock never retries. Its retry columns exist so the three tables read the same way, and so an Expired lock can
   record that its thread was deleted (spec 3.5, OQ-8).
 
-#### `GuildSettingRow`, `ItemRow`, `MuteRow` (`Grimoire.Settings/Rows/SettingsRows.cs`)
+#### `GuildSettingRow`, `ItemRow`, `MuteRow` (`Grimoire.Migrations/Model/SettingsRows.cs`)
 
 - Spec 2.2, section 3.2. EF maps the rows, not the domain records, because a state union isn't a column. Dapper reads
-  the same rows from sections 3.1 and 3.4 on.
+  the tables into its own records (`MuteSql`, `LockSql`).
 - `ItemRow` follows TD-1. Who set an item is on each table's row type because a mute's may be the system (spec 3.7,
   OQ-5) and a lock's is always a moderator.
 - The retry columns are TD-4 (spec 3.4 section 6.1, spec 3.5 section 6.1).
@@ -401,14 +372,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `AddSettingsCache` (spec 3.1, section 3.4): the 1-hour expiry is Q19 and the 1-day fail-safe SET-10. There is no
   distributed cache level because cached documents are immutable records shared by every reader. `AddEffectRuntime`
   calls it; it moved from Grimoire.Settings with `ISettingsIO` in spec 5.3, when the bridge that kept both there went.
-
-#### `SettingsModel` (`Grimoire.Settings/SettingsModel.cs`)
-
-- Each table is named in its configuration (spec 5.3, OQ-1): the names came from `SettingsDbContext`'s `DbSet`s until
-  that context went. `Configure` sets the schema with `SetSchema`, at explicit level, because an explicit `ToTable(name)`
-  also fixes the schema and would win over a convention-level `ToSchema`.
-- `Configure` puts each table in the `Settings` schema explicitly because the migrations context's default schema is
-  `public`. Settings has no sequences or owned types, the other things a default schema would place.
 
 ## Part 2: The language-ext runtime (`Grimoire/Functional`)
 
@@ -1435,6 +1398,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `DiscordEmojiExtensions` (`Grimoire/Extensions/DiscordEmojiExtensions.cs`)
 
 - DSharpPlus gives standard Unicode emoji an id of 0; every custom emoji has a real id.
+- A custom emoji's `null` name is a deleted emoji (`None`); any other name goes through `EmojiName.Create`.
 
 #### `DiscordEmbedBuilderExtensions` (`Grimoire/Extensions/DiscordEmbedBuilderExtensions.cs`)
 
@@ -2721,11 +2685,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 #### `Grimoire.Migrations/Grimoire.Migrations.csproj` and `Grimoire.Settings/Grimoire.Settings.csproj`
 
-- `Grimoire.Migrations` holds migrations only (spec 2.0): one chain for the `public` and `Settings` schemas. Nothing in
-  it is queried.
-- `StronglyTypedIdConventions.cs` is linked into `Grimoire.Migrations` and `Grimoire.Settings` from `Grimoire.Data`
-  because the id conventions are internal to each assembly, and `Grimoire.Settings` doesn't reference `Grimoire.Data`
-  (it links `EntitySetConventions.cs` for the same reason).
+- `Grimoire.Migrations` holds all the EF code (spec 5.4) and one chain for the `public` and `Settings` schemas (spec
+  2.0). Nothing in it is queried. It references `Grimoire.Domain` and `Grimoire.Settings` for the value types.
+- `Grimoire.Settings`, `Grimoire.Data` and `Grimoire` have no EF packages since spec 5.4, except
+  `Microsoft.EntityFrameworkCore.Design` in `Grimoire`, which `dotnet ef --startup-project Grimoire` needs. `Grimoire`
+  and `Grimoire.Data` reference `Npgsql` directly; it came through the EF provider before.
 
 #### `Dockerfile`
 
@@ -2949,16 +2913,15 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 
 #### `IdConverterTests` (`Grimoire.UnitTests/Database/IdConverterTests.cs`)
 
-- P-9, spec 2.3. Converters are read from the model, so the test sees the converter EF uses, not a copy.
+- P-9, spec 2.3. Converters are read from the migrations model, so the test sees the converter EF uses, not a copy.
 - `Converter` turns off service provider caching: EF caches a built model per context type for the whole process, and
   only a fresh model proves the convention, since mutation testing changes it under a running process.
 
-#### `MigrationModelTests` (`Grimoire.UnitTests/Database/MigrationModelTests.cs`)
+#### `MigrationSnapshotTests` (`Grimoire.UnitTests/Database/MigrationSnapshotTests.cs`)
 
-- Spec 2.0. If the runtime model and the migrations model mapped different tables, a query would run against a schema
-  the migrations never built.
 - `TheMigrationsModel_MatchesTheSnapshot` (spec 5.3) is `has-pending-model-changes` on every test run: the snapshot is
-  compiled into `Grimoire.Migrations`, so it needs no database.
+  compiled into `Grimoire.Migrations`, so it needs no database. It was `MigrationModelTests` until spec 5.4 removed the
+  runtime contexts it compared.
 
 #### Error and language-ext tests (`Grimoire.UnitTests/Domain/*.cs`)
 
@@ -2968,8 +2931,7 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   values, so a stray `null` is a bug, but it fails in a known way.
 - `LinkedEnvIOTests` covers spec 3.1 section 11. `DisposingWhileTheParentCancels_NeverThrows` is the race
   `EnvIO.New(token: …)` loses.
-- `NewSinTests`: DD-4, spec 3.2 section 3.1. `PardonTests.AReasonRow_IsTruncatedToTheMicrosecond`: a reason's time is
-  part of its key (spec 2.3 section 3.1).
+- `NewSinTests`: DD-4, spec 3.2 section 3.1.
 - `SinStandingTests.PardonedAndOutOfTheWindow_IsPardoned`: DD-1, a pardon is someone's decision, a lapse only time.
 - `SinTests`: the `[Obsolete]` `Sin.For…` bridge these tests used to cover went with its last caller, the spam filter
   (spec 3.7).
@@ -3924,11 +3886,6 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - The rate test expects the burst plus a second's refills: 7, under PluralKit's published 10.
 - The queue test sends a few more than the burst and the queue hold, so a token refilled while they start can't make
   room.
-
-#### `PooledContextTests` (`Grimoire.IntegrationTests/Shared/PooledContextTests.cs`)
-
-- The class is review item P-8.
-- Getting the same instance back from the pool shows pooling is on; otherwise the timeout check would prove nothing.
 
 #### `RestartPersistenceTests` (`Grimoire.IntegrationTests/Shared/RestartPersistenceTests.cs`)
 

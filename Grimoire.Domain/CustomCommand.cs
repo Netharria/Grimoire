@@ -6,50 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.RegularExpressions;
-using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
-
-[UsedImplicitly]
-public closed record CustomCommand
-{
-    public required CustomCommandName Name { get; init; }
-    public required GuildId GuildId { get; init; }
-    public required DateTimeOffset CreatedAt { get; init; }
-    public required CustomCommandContent Content { get; init; }
-    public ModeratorId? ModeratorId { get; init; }
-    public ICollection<CustomCommandRole> Roles { get; protected init; } = [];
-
-    /// <summary>
-    ///     A copy to save as the newest version: the same type, content and roles, set by <paramref name="moderatorId" />
-    ///     at <paramref name="createdAt" />. Each role is copied with the new time and without its link to the original
-    ///     version. Used by /Commands Revert.
-    /// </summary>
-    public CustomCommand AsNewVersion(ModeratorId moderatorId, DateTimeOffset createdAt)
-        => this with
-        {
-            CreatedAt = createdAt,
-            ModeratorId = moderatorId,
-            Roles = [.. Roles.Select(role => role with { CreatedAt = createdAt, CustomCommand = null })]
-        };
-
-    /// <summary>
-    ///     The roles of a new command: only allow roles may use it (none means everyone), and deny roles never may.
-    /// </summary>
-    protected static List<CustomCommandRole> BuildRoles(IEnumerable<RoleId> allowRoleIds,
-        IEnumerable<RoleId> denyRoleIds, CustomCommandName name, GuildId guildId, DateTimeOffset createdAt)
-        =>
-        [
-            .. allowRoleIds.Select(CustomCommandRole (roleId) => new CustomCommandAllowRole
-            {
-                RoleId = roleId, Name = name, GuildId = guildId, CreatedAt = createdAt
-            }),
-            .. denyRoleIds.Select(CustomCommandRole (roleId) => new CustomCommandDenyRole
-            {
-                RoleId = roleId, Name = name, GuildId = guildId, CreatedAt = createdAt
-            })
-        ];
-}
 
 public readonly record struct CustomCommandName
 {
@@ -106,52 +64,6 @@ public readonly partial record struct CustomCommandEmbedColor
             ? Success<Error, CustomCommandEmbedColor>(new CustomCommandEmbedColor(str.ToUpperInvariant()))
             : new Invalid("A command embed color must be a 6 character hex color code.");
     }
-}
-
-public sealed record TextCustomCommand : CustomCommand
-{
-    public static TextCustomCommand Create(
-        CustomCommandName name,
-        GuildId guildId,
-        CustomCommandContent content,
-        IEnumerable<RoleId> allowRoleIds,
-        IEnumerable<RoleId> denyRoleIds,
-        ModeratorId moderatorId,
-        DateTimeOffset createdAt)
-        => new()
-        {
-            Name = name,
-            GuildId = guildId,
-            CreatedAt = createdAt,
-            Content = content,
-            ModeratorId = moderatorId,
-            Roles = BuildRoles(allowRoleIds, denyRoleIds, name, guildId, createdAt)
-        };
-}
-
-public sealed record EmbedCustomCommand : CustomCommand
-{
-    public CustomCommandEmbedColor? EmbedColor { get; init; }
-
-    public static EmbedCustomCommand Create(
-        CustomCommandName name,
-        GuildId guildId,
-        CustomCommandContent content,
-        CustomCommandEmbedColor? embedColor,
-        IEnumerable<RoleId> allowRoleIds,
-        IEnumerable<RoleId> denyRoleIds,
-        ModeratorId moderatorId,
-        DateTimeOffset createdAt)
-        => new()
-        {
-            Name = name,
-            GuildId = guildId,
-            CreatedAt = createdAt,
-            Content = content,
-            EmbedColor = embedColor,
-            ModeratorId = moderatorId,
-            Roles = BuildRoles(allowRoleIds, denyRoleIds, name, guildId, createdAt)
-        };
 }
 
 public readonly record struct CustomCommandContent

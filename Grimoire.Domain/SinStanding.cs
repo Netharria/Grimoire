@@ -59,7 +59,7 @@ public closed record SinStanding
 
     /// <summary>The one rule for a sin's standing. A pardon wins over a lapse.</summary>
     [Pure]
-    public static SinStanding Of(SinRecord sin, AutoPardonWindow window, DateTimeOffset now) =>
+    public static SinStanding Of(Sin sin, AutoPardonWindow window, DateTimeOffset now) =>
         sin.Pardon.Match<SinStanding>(
             pardon => new Pardoned(pardon.By, pardon.At, pardon.Reason),
             () => window.Covers(sin.At, now) ? new Active() : new Lapsed(window.LapsesAt(sin.At)));

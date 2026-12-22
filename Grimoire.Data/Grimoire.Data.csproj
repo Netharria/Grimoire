@@ -10,11 +10,7 @@
 
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.100" />
-    <PackageReference Include="EntityFrameworkCore.Exceptions.PostgreSQL" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1"/>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" Version="11.0.1"/>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1"/>
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0"/>
+    <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

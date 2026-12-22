@@ -69,7 +69,7 @@ public sealed class SpamEscalationTests
     [Fact]
     public void TheCap_IsTheWindow() => SpamEscalation.Cap.Value.ShouldBe(SpamEscalation.Window);
 
-    private static SinRecord Mute(long id, DateTimeOffset at, bool pardoned = false) =>
+    private static Sin Mute(long id, DateTimeOffset at, bool pardoned = false) =>
         new(new SinId(id), SinType.Mute, Target, Guild, new ModerationActor.System(), at, None,
             pardoned ? Some(new SinPardon(new ModeratorId(9), at, None)) : None);
 

@@ -212,7 +212,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
 
     private static readonly ReactionEmoji _thumbsUp = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
     private static readonly ReactionEmoji _party =
-        ReactionEmoji.Custom.Create(new EmojiId(301), "party", true).ShouldSucceed();
+        ReactionEmoji.Custom.Create(new EmojiId(301), EmojiName.Create("party").ShouldSucceed(), true).ShouldSucceed();
 
     private static ReactionKey Reaction(ulong message, ulong user = 50, ReactionEmoji? emoji = null,
         GuildId? guild = null) =>

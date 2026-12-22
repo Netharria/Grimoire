@@ -9,7 +9,6 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Grimoire.Settings.Rows;
 
 namespace Grimoire.IntegrationTests.Moderation;
 

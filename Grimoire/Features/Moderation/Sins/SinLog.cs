@@ -165,7 +165,7 @@ public sealed record SinLogView(Seq<SinLogEntry> Listed, SinCounts Older, bool H
     ///     <c>Full</c> lists every sin with its standing, so an old pardoned sin shows as pardoned.
     /// </summary>
     [Pure]
-    public static SinLogView Of(Seq<SinRecord> sins, AutoPardonWindow window, DateTimeOffset now, SinLogRange range)
+    public static SinLogView Of(Seq<Sin> sins, AutoPardonWindow window, DateTimeOffset now, SinLogRange range)
     {
         var entries = sins.Map(sin => new SinLogEntry(sin, SinStanding.Of(sin, window, now)));
         return range is SinLogRange.Full
@@ -176,7 +176,7 @@ public sealed record SinLogView(Seq<SinLogEntry> Listed, SinCounts Older, bool H
 }
 
 /// <summary>A listed sin and where it stands.</summary>
-public sealed record SinLogEntry(SinRecord Sin, SinStanding Standing);
+public sealed record SinLogEntry(Sin Sin, SinStanding Standing);
 
 public static class ShowSinLog<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>
@@ -207,6 +207,6 @@ public static class ShowSinLog<RT>
 
     private static Eff<RT, SinLogView>
         ViewOf(SinLogRequest request, ModerationConfig config, Seq<SinSql.SinRow> rows) =>
-        Eff<RT, SinLogView>.Pure(SinLogView.Of(rows.Map(row => row.ToRecord()), config.AutoPardon, request.At,
+        Eff<RT, SinLogView>.Pure(SinLogView.Of(rows.Map(row => row.ToSin()), config.AutoPardon, request.At,
             request.Range));
 }

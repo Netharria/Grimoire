@@ -24,12 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Grimoire.Data\Grimoire.Data.csproj"/>
+    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj"/>
     <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj"/>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\Grimoire.Data\Conventions\StronglyTypedIdConventions.cs" Link="Conventions\StronglyTypedIdConventions.cs"/>
   </ItemGroup>
 
   <ItemGroup>

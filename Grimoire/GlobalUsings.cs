@@ -20,7 +20,6 @@ global using Grimoire.Features.Shared.Attributes;
 global using Grimoire.Extensions;
 global using Grimoire.Structs;
 global using Grimoire.Utilities;
-global using Microsoft.EntityFrameworkCore;
 global using LanguageExt.Common;
 global using static LanguageExt.Prelude;
 global using Duration = Grimoire.Enums.Duration;

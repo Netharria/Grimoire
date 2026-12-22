@@ -18,7 +18,7 @@ public sealed class SinStandingTests
     private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.Of(TimeSpan.FromDays(10));
     private static readonly ModeratorId _moderator = new(30);
 
-    internal static SinRecord Sin(DateTimeOffset at, Option<SinPardon> pardon = default, SinType type = SinType.Warn,
+    internal static Sin Sin(DateTimeOffset at, Option<SinPardon> pardon = default, SinType type = SinType.Warn,
         long id = 1) =>
         new(new SinId(id), type, new UserId(40), new GuildId(10), new ModerationActor.Moderator(_moderator), at,
             ModerationReason.Create("rude").ShouldSucceed(), pardon);

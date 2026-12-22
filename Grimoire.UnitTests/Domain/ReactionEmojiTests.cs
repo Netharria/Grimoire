@@ -13,17 +13,17 @@ public sealed class ReactionEmojiTests
     [InlineData(false, "<:pepe:555>")]
     [InlineData(true, "<a:pepe:555>")]
     public void Custom_FormatsAsDiscordMarkup(bool isAnimated, string expected)
-        => ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", isAnimated).ShouldSucceed()
+        => ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), isAnimated).ShouldSucceed()
             .ToString().ShouldBe(expected);
 
     [Fact]
     public void Custom_WithoutName_IsValidBecauseDiscordDropsNamesOfDeletedEmoji()
-        => ReactionEmoji.Custom.Create(new EmojiId(555), null, false).ShouldSucceed()
+        => ReactionEmoji.Custom.Create(new EmojiId(555), None, false).ShouldSucceed()
             .ToString().ShouldBe("<::555>");
 
     [Fact]
     public void Custom_WithoutId_IsInvalid()
-        => ReactionEmoji.Custom.Create(new EmojiId(0), "pepe", false)
+        => ReactionEmoji.Custom.Create(new EmojiId(0), Name("pepe"), false)
             .ShouldFail()
             .ShouldBeOfType<Invalid>().Message.ShouldBe("A custom emoji must have an id.");
 
@@ -32,8 +32,8 @@ public sealed class ReactionEmojiTests
     [InlineData("has space")]
     [InlineData("colon:name")]
     [InlineData("abcdefghijklmnopqrstuvwxyz1234567")]
-    public void Custom_WithNameDiscordWouldReject_IsInvalid(string name)
-        => ReactionEmoji.Custom.Create(new EmojiId(555), name, false)
+    public void AnEmojiName_DiscordWouldReject_IsInvalid(string name)
+        => EmojiName.Create(name)
             .ShouldFail()
             .ShouldBeOfType<Invalid>().Message
             .ShouldBe("A custom emoji name must be 2 to 32 letters, digits or underscores.");
@@ -70,12 +70,12 @@ public sealed class ReactionEmojiTests
 
     [Fact]
     public void SameEmoji_AreEqual_SoTheyMatchAsPartOfTheReactionKey()
-        => ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", false).ShouldSucceed()
-            .ShouldBe(ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", false).ShouldSucceed());
+        => ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed()
+            .ShouldBe(ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed());
 
     [Fact]
     public void Custom_KeepsItsNameAsAnEmojiName()
-        => ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", false).ShouldSucceed()
+        => ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed()
             .Name.Map(name => name.Value).ShouldBe(Some("pepe"));
 
     [Theory]
@@ -109,4 +109,6 @@ public sealed class ReactionEmojiTests
         var at = new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
         ReactionState.Of(at).ShouldBe(new ReactionState.Removed(at));
     }
+
+    private static EmojiName Name(string name) => EmojiName.Create(name).ShouldSucceed();
 }

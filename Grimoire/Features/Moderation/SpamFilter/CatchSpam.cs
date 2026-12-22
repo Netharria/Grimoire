@@ -170,7 +170,7 @@ public static class CatchSpam<RT>
         from recent in Db<RT>.Query<SinSql.SinRow>(
             SinSql.MutesSince(message.Guild, message.Author.User.Id, at - SpamEscalation.Window))
         let duration = SpamEscalation.Length(
-            SpamEscalation.Counted(recent.Map(row => row.ToRecord()), config.AutoPardon, at))
+            SpamEscalation.Counted(recent.Map(row => row.ToSin()), config.AutoPardon, at))
         from recording in MuteActions<RT>.RecordUnlessMuted(
             NewSin.Mute(new ModerationActor.System(), message.Author.User.Id, message.Guild, at, Some(Reason)),
             new MuteOrder(message.Guild, message.Author.User.Id, new ModerationActor.System(), at, duration, role))

@@ -10,7 +10,6 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Rows;
 using Microsoft.Extensions.DependencyInjection;
 using ZiggyCreatures.Caching.Fusion;
 

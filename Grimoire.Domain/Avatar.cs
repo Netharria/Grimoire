@@ -10,15 +10,6 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-[UsedImplicitly]
-public sealed record Avatar
-{
-    public required AvatarFileName FileName { get; init; }
-    public required DateTimeOffset Timestamp { get; init; }
-    public required UserId UserId { get; init; }
-    public required GuildId GuildId { get; init; }
-}
-
 public readonly record struct AvatarFileName
 {
     private AvatarFileName(string value)

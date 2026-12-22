@@ -62,9 +62,9 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<SinSql.FoundRow>(SinSql.Find(guild ?? _guild, sin)),
             Token)).ShouldSucceed().ShouldBeSome().ToFound();
 
-    private async Task<Seq<SinRecord>> ForUser(Option<SinType> type = default, GuildId? guild = null) =>
+    private async Task<Seq<Sin>> ForUser(Option<SinType> type = default, GuildId? guild = null) =>
         (await this._env.Run(Db<DatabaseRuntime>.Query<SinSql.SinRow>(SinSql.ForUser(guild ?? _guild, _user, type)),
-            Token)).ShouldSucceed().Map(row => row.ToRecord());
+            Token)).ShouldSucceed().Map(row => row.ToSin());
 
     private Task<Fin<SinSql.PardonRow>> Pardon(SinId sin, string reason, DateTimeOffset at,
         ModeratorId? by = null, GuildId? guild = null) =>
@@ -79,7 +79,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
 
         var found = await Find(sin);
 
-        found.Sin.ShouldBe(new SinRecord(sin, SinType.Warn, _user, _guild,
+        found.Sin.ShouldBe(new Sin(sin, SinType.Warn, _user, _guild,
             new ModerationActor.Moderator(_moderator), _at, Reason("newer"), None));
         (found.Username, found.MuteInForce, found.Published).ShouldBe((Option<Username>.None, false, false));
     }

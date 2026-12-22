@@ -13,9 +13,7 @@ namespace Grimoire.Domain;
 public sealed record ProxiedMessageLink
 {
     public required MessageId ProxyMessageId { get; init; }
-    public Message? ProxyMessage { get; init; }
     public required MessageId OriginalMessageId { get; init; }
-    public Message? OriginalMessage { get; init; }
     public required PluralKitSystemId SystemId { get; init; }
     public required PluralKitMemberId MemberId { get; init; }
 }
