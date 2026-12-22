@@ -5,7 +5,7 @@
 # All rights reserved.
 # Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-"""Writes docs/langext-migration/measurements/2.4-preflight.sql in 2.1-production.sql's shape."""
+"""Writes docs/operations/deploy/2.4-preflight.sql."""
 import sys
 
 HEADER = """-- This file is part of the Grimoire Project.

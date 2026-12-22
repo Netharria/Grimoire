@@ -1,8 +1,8 @@
 # DSharpPlus: suspected and confirmed problems
 
 Problems found in DSharpPlus while working on Grimoire, collected here for the owner to review, then report upstream
-or fix. Grimoire's side of each one (a workaround, a containment, a skipped test) stays in
-[`../testing/known-issues.md`](../testing/known-issues.md) or the migration spec that found it. This file holds what
+or fix. Grimoire's side of each one (a workaround, a containment, a skipped test) is in
+[`../code-notes.md`](../code-notes.md) and [`../backlog.md`](../backlog.md). This file holds what
 we know about DSharpPlus's side: what we saw, where in its source, and how sure we are.
 
 **Version:** `5.0.0-nightly-02624`, source commit

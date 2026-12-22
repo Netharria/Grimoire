@@ -1,9 +1,8 @@
 # Architecture
 
 The current description of how Grimoire's code is put together: the layers, effects and runtimes, the error model,
-the boundaries, and how each is tested. It's kept up to date as the language-ext migration ([
-`langext-migration/plan.md`](langext-migration/plan.md)) lands. Code that hasn't been ported yet still works the
-old way (EF Core queries in command bodies, exceptions to `CommandHandler`); the plan lists which section ports what.
+the boundaries, and how each is tested. Keep it up to date with the code. References such as `spec 3.4` name the
+design specs of the language-ext migration, kept in the `docs-archive` tag (`git show docs-archive:docs/...`).
 
 ## 1. Layers
 
@@ -154,7 +153,7 @@ commands follow as they're ported:
   settings commands all start from it; a settings write passes it to `Settings<RT>.Update(call, change)`. **It doesn't
   authorize:** the check attributes decide who may run a command. Only DSharpPlus's
   `[RequirePermissions]` registers `default_member_permissions`, so Discord hides the command; Grimoire's
-  `[RequireUserGuildPermissions]` is checked by the bot alone (`docs/testing/09-cross-cutting.md`, part D).
+  `[RequireUserGuildPermissions]` is checked by the bot alone.
 - **One time from the invocation.** `ModeratorCall.At`, the invocation's creation time to the microsecond, is the
   row's time, the embed's and the log's, so tests fix it without a clock. Discord's times count milliseconds, so the
   rounding only keeps a key equal to what Postgres stored.

@@ -1,14 +1,14 @@
 # First deploy runbook
 
 How to deploy the language-ext migration's first release to production: the first deploy since `main`, with every
-post-`main` migration in one chain. The design is in [spec 2.4](../langext-migration/specs/2.4-rebuild-and-rehearse.md);
-the rehearsals' numbers are in [`2.4-results.md`](../langext-migration/measurements/2.4-results.md).
+post-`main` migration in one chain. The rehearsals' numbers are in [`2.4-results.md`](deploy/2.4-results.md); the
+design was spec 2.4 (`git show docs-archive:docs/langext-migration/specs/2.4-rebuild-and-rehearse.md`).
 
-**When:** after Phase 5 (plan C9: the first deploy waits for the whole migration). Phase 3 still edits the undeployed
-migrations, so this runbook's step 2 rehearses the final chain again on that week's backup.
+**When:** the language-ext migration is complete, so any time. Step 2 rehearses the final chain again on that week's
+backup.
 
 **Who:** the owner. Every step that touches production is done by the owner in pgAdmin or App Platform. The scripts
-it names are in [`docs/langext-migration/measurements/`](../langext-migration/measurements/).
+it names are in [`deploy/`](deploy/).
 
 **Downtime:** the bot is offline from step 4 until step 6's log line. The latest rehearsal's total and margin are in
 `2.4-results.md`, section 5.
@@ -27,7 +27,7 @@ it names are in [`docs/langext-migration/measurements/`](../langext-migration/me
    ```bash
    # In pgAdmin: restore the backup into a local database, for example grimoire_24_restore. Then:
    SOURCE=grimoire_24_restore DB_CONTAINER=<the local Postgres container> PGPASSFILE=~/.pgpass \
-     BACKUP_FILE=<the backup file> docs/langext-migration/measurements/2.4-rehearse.sh
+     BACKUP_FILE=<the backup file> docs/operations/deploy/2.4-rehearse.sh
    ```
 
    Its summary goes into `2.4-results.md`. Every equivalence check must pass: each E-line reports nothing only in
@@ -36,8 +36,13 @@ it names are in [`docs/langext-migration/measurements/`](../langext-migration/me
    and the
    backup file (spec 2.4, OQ-2).
 
-   Also check, with the dev bot, the real-Discord questions still open in
-   [`branch-review.md`](../review/branch-review.md), "Before deploying": the tests' fake Discord can't answer them.
+   Also check, with the dev bot, the real-Discord questions the tests' fake Discord can't answer:
+    - Does a string option with `min_value` register? (This one can stop every command, so test it first.)
+    - Does a follow-up after deleting a deferred response work?
+    - Does `parse: []` suppress pings on interactions?
+    - Does the Server Booster role report `managed: true`?
+    - What happens to a 1,000-character reason in the audit log header, and to banning someone already banned?
+    - Does the event order for a used-up single-use invite still name the invite on the join log?
 
 3. **Deploy day, before stopping the bot: the pre-flight.** In pgAdmin's Query Tool on production, run
    `2.4-preflight.sql` (F5) and copy the Messages tab into `2.4-preflight-<date>.out`.

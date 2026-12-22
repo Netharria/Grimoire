@@ -1,8 +1,7 @@
 # Telemetry runbook
 
 How Grimoire's traces, metrics and logs get from the bot to Grafana, how to set up each end, and how to use them.
-The design is in [spec 1.6](../langext-migration/specs/1.6-telemetry.md); the code is described in
-[`architecture.md`](../architecture.md), section 8.
+The code is described in [`architecture.md`](../architecture.md), section 8.
 
 ```
 DigitalOcean App Platform (the bot)          home server

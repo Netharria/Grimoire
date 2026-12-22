@@ -3,13 +3,12 @@
 What the code comments used to say: the reasons, history, decisions, library quirks and test rationale behind specific
 code. Comments in the code now hold only the license header and XML docs that describe current behaviour (see
 `CLAUDE.md`, Code Style). When a reason or decision about a piece of code needs recording, it goes here or in the
-spec or decision document it belongs to.
+spec of the work in progress.
 
-Entries name code as `Type.Member` with the file path, never line numbers. References such as `spec 3.4`, `DD-1`,
-`Q25`, `KI-31` and `DSP-4` point to [`langext-migration/`](langext-migration/plan.md), [
-`review/`](review/design-decisions.md),
-[`testing/known-issues.md`](testing/known-issues.md) and [`upstream/dsharpplus.md`](upstream/dsharpplus.md); test case
-ids (`MOD-`, `SPAM-`, `LOG-`, …) point to the manual test plans in [`testing/`](testing/README.md).
+Entries name code as `Type.Member` with the file path, never line numbers. `DSP-4` and the like point to [`upstream/dsharpplus.md`](upstream/dsharpplus.md).
+Older references (`spec 3.4`, `DD-1`, `Q25`, `KI-31`, test case ids such as `MOD-07`) point to documents kept in the
+`docs-archive` tag: `git show docs-archive:docs/langext-migration/specs/…`, `…/review/design-decisions.md`,
+`…/testing/known-issues.md`.
 
 Written 2026-12-03 from the comments removed that day. Where a note and the code disagree, the code wins: fix the note.
 
@@ -2513,51 +2512,10 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `'NeverFilter'` (source 1).
 - The last query summarises the row counts for the test guild across all Settings tables.
 
-#### `2.1-copy.sql` (`docs/langext-migration/measurements/2.1-copy.sql`)
-
-- Migration spec 2.1: the copy run's C-2 and C-3. It writes; never run it against production. Its first statement
-  stops it on any database not named `grimoire_21`.
-- Superseded for rehearsals by `2.4-rehearse.sh` (spec 2.4), which runs the final chain; this file is 2.1's record.
-- It is a psql script, not for pgAdmin (it uses `\timing` and `\gexec`), and was run by Claude against a throwaway
-  clone. The pgAdmin script is `2.1-production.sql`.
-- Runbook (spec 2.1, section 2, step 4), against a throwaway clone of a production backup:
-    1. Clone: `CREATE DATABASE grimoire_21;`, then `pg_dump -Fc <restore> | pg_restore -d grimoire_21 --no-owner;`,
-       then `VACUUM ANALYZE`.
-    2. C-1: `dotnet ef migrations script 20250705185227_SpamFilterOverrides --context GrimoireMigrationsDbContext
-     --project Grimoire.Migrations --startup-project Grimoire -o c1.sql` (one chain since spec 2.0; 2.1 itself ran the
-       two old chains, Grimoire first). The design-time host needs `ConnectionStrings__Grimoire` set; strip the file's
-       byte-order mark. Run it with `psql -v ON_ERROR_STOP=1 -e` and `\timing on`, sampling `pg_database_size` every
-       0.5 s for the peak.
-    3. C-2 and C-3: `psql -X -v ON_ERROR_STOP=1 -e -d grimoire_21 -f 2.1-copy.sql`, with the same size sampling.
-    4. Drop the clone.
-- C-2 is the bigint prototype (P-9). It runs in one transaction, as one EF migration would, so the disk peak is
-  realistic: every rewritten table's old files are held until `COMMIT`. It covers both schemas, so it is an upper
-  bound (2.2 creates Settings with bigint from the start).
-- A foreign key can't join bigint to numeric, so the keys over id columns are dropped and rebuilt around the rewrite.
-- One `ALTER TABLE` per table covers all of its id columns, so each table is rewritten once, largest first.
-- The view and its unique index are recreated as `LeaderboardView` created them then.
-- C-3 times the view. The refresh runs first as the worker ran it (the current shape, bigint ids), then a second time
-  warm, the steady state. Then 2.3's shape is explained for its cost only: tie-break (defect 23), 0 XP excluded (Q12b),
-  names from the database (TD-9).
-- The last `EXPLAIN` is the reference for the hardware ratio after the rewrite (P-4a's query on bigint ids).
-
-#### `2.1-production.sql` (`docs/langext-migration/measurements/2.1-production.sql`)
-
-- Migration spec 2.1: production measurements. Read-only.
-- How to run: open it in pgAdmin's Query Tool, connected to the database, and run the whole file (F5). The results
-  are in the Messages tab, one line per row, each tagged with its measurement (P-0 to P-7, see
-  `docs/langext-migration/specs/2.1-production-measurements.md`, section 6.1). Copy the whole Messages tab into
-  `2.1-production-baseline.out`.
-- Safety: everything runs in one `READ ONLY` transaction that ends in `ROLLBACK`, so any write is refused. Each
-  measurement is limited to 5 minutes and waits at most 2 s for a lock. A measurement that times out or fails prints so
-  and the rest still run. Any 17-to-20-digit number (a Discord id) is printed as `<id>`.
-- Each measurement block was preceded by a comment repeating the title its `RAISE NOTICE` prints.
-
-#### `2.4-preflight.sql` and `gen-2.4-preflight.py` (`docs/langext-migration/measurements/`)
+#### `2.4-preflight.sql` and `gen-2.4-preflight.py` (`docs/operations/deploy/`)
 
 - `2.4-preflight.sql` is generated by `gen-2.4-preflight.py` (spec 2.4, section 6.1):
-  `python3 -I gen-2.4-preflight.py > 2.4-preflight.sql`. Edit the generator, then regenerate. The generator writes it
-  in `2.1-production.sql`'s shape.
+  `python3 -I gen-2.4-preflight.py > 2.4-preflight.sql`. Edit the generator, then regenerate.
 - Migration spec 2.4: the pre-flight check. Read-only. Run it before the rehearsal's backup, and again on deploy day
   before the bot is stopped (runbook, `docs/operations/first-deploy.md`, step 3).
 - How to run: open it in pgAdmin's Query Tool, connected to production's database, and run the whole file (F5). The
@@ -2566,12 +2524,12 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `2.4-preflight-<date>.out`.
 - Read the VERDICT lines first. "VERDICT STOP" ends the deploy (spec 2.4, section 4); "VERDICT DECIDE" needs the
   owner's decision before it; "VERDICT OK" is a pass.
-- Safety: as for `2.1-production.sql` (one `READ ONLY` transaction ending in `ROLLBACK`, 5 minutes per check, 2 s lock
-  wait, ids printed as `<id>`).
+- Safety: one `READ ONLY` transaction ending in `ROLLBACK`, 5 minutes per check, 2 s lock
+  wait, ids printed as `<id>`.
 - F-4's verdict allows `Type` 4 because it is the join record `ModelRedesign` deletes before `GrimoireSchema`'s guard
   reads the rest.
 
-#### `2.4-post-deploy-vacuum.sql` (`docs/langext-migration/measurements/2.4-post-deploy-vacuum.sql`)
+#### `2.4-post-deploy-vacuum.sql` (`docs/operations/deploy/2.4-post-deploy-vacuum.sql`)
 
 - Migration spec 2.4, section 6.3: deploy-day maintenance, part 1 of 2. Run it once the bot has logged "Applied
   pending migrations" (runbook, `docs/operations/first-deploy.md`, step 8), then run `2.4-post-deploy.sql`.
@@ -2582,7 +2540,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   production's statistics had been reset (2.1). `Messages` and `MessageHistory` aren't rewritten, so they get a
   `VACUUM` as well as statistics (2.1, "Statistics and bloat").
 
-#### `2.4-post-deploy.sql` (`docs/langext-migration/measurements/2.4-post-deploy.sql`)
+#### `2.4-post-deploy.sql` (`docs/operations/deploy/2.4-post-deploy.sql`)
 
 - Migration spec 2.4, section 6.3: deploy-day maintenance, part 2 of 2, after `2.4-post-deploy-vacuum.sql`.
 - How to run: open it in pgAdmin's Query Tool, connected to production's database, and run the whole file (F5). The
@@ -2599,7 +2557,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   every live table has statistics and the two message tables were vacuumed. M-4 checks autovacuum is on, as the
   pre-flight's F-8 does.
 
-#### `2.4-equivalence.sql` (`docs/langext-migration/measurements/2.4-equivalence.sql`)
+#### `2.4-equivalence.sql` (`docs/operations/deploy/2.4-equivalence.sql`)
 
 - Migration spec 2.4, section 6.2: the equivalence checks. Writes nothing lasting: one transaction, rolled back; only
   its temporary views and table are written.
@@ -2631,7 +2589,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `NicknameHistory` under its new name) and the three 2.3 creates, as `GrimoireSchemaCopyTests` counts them; every
   other public table is legacy and untouched until P-7.
 
-#### `2.4-rehearse.sh` (`docs/langext-migration/measurements/2.4-rehearse.sh`)
+#### `2.4-rehearse.sh` (`docs/operations/deploy/2.4-rehearse.sh`)
 
 - Migration spec 2.4, section 2.3: the rehearsal on clones of a restored production backup. It writes, but only to
   databases named `grimoire_24_*`, which it creates from `SOURCE` and drops at the end (unless `KEEP=1`). It never
@@ -2642,11 +2600,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `PGPASSFILE`, never on the command line. Docker, the .NET SDK and git are needed. Run it from anywhere inside the
   repository.
 - Usage: `SOURCE=grimoire_24_restore DB_CONTAINER=grimoire-db PGPASSFILE=~/.pgpass
-  docs/langext-migration/measurements/2.4-rehearse.sh`.
+  docs/operations/deploy/2.4-rehearse.sh`.
 - Optional: `BACKUP_FILE` (a `pg_dump -Fc` file; the rollback step restores it and times it), `OUT` (where the raw
   outputs go; they hold ids, so never inside the repository), `KEEP=1` (keep the clones), `SKIP_FALLBACK=1`,
   `SKIP_INTERRUPT=1`.
-- The last lines it prints are the summary for `measurements/2.4-results.md`: counts and times only, no ids.
+- The last lines it prints are the summary for `deploy/2.4-results.md`: counts and times only, no ids.
 - Under `pipefail`, never end a pipeline with a reader that stops early (`head`, `grep -q`): the writer's SIGPIPE
   fails it.
 - `BASELINE_COMMIT` 94d2809 is the chain as 2.0 committed it (spec 2.4, section 2.3.1).

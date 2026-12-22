@@ -33,5 +33,5 @@ A `.editorconfig` has been set up and it is expected that all its rules have bee
 
 ## Tests and project guidance
 
-See [`CLAUDE.md`](CLAUDE.md) for the solution layout, build and test commands, and the code style details, and
-[`docs/README.md`](docs/README.md) for the documentation index.
+See [`CLAUDE.md`](CLAUDE.md) for the solution layout, build and test commands, and the code style details, , and
+[`docs/architecture.md`](docs/architecture.md) for how the code is put together.

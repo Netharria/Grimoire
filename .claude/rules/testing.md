@@ -49,7 +49,7 @@ namespace and are linked into the integration project as files. Assert a failure
 `ShouldBeUnchanged()`.
 
 Test code must not write to the console: the bot's logs go to the test output through `TestOutputSink`. Console
-writes captured by xunit deadlocked under vstest and Stryker (see `docs/langext-migration/specs/0.4-test-project-split.md`).
+writes captured by xunit deadlocked under vstest and Stryker (spec 0.4, in the `docs-archive` tag).
 
 A test runs an effect against xunit's token through `LinkedEnvIO.To(TestContext.Current.CancellationToken)` and
 `linked.Env`, never `EnvIO.New(token: …)`, which is what Rider offers for xUnit1051: in language-ext beta-78,

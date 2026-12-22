@@ -14,7 +14,7 @@ set -euo pipefail
 export PGHOST="${PGHOST:-localhost}" PGPORT="${PGPORT:-5432}" PGUSER="${PGUSER:-Grimoire}" PGPASSFILE
 
 REPO=$(git rev-parse --show-toplevel)
-HERE="$REPO/docs/langext-migration/measurements"
+HERE="$REPO/docs/operations/deploy"
 COMMIT=$(git -C "$REPO" rev-parse --short HEAD)
 BASELINE_COMMIT=94d2809
 OUT="${OUT:-${XDG_STATE_HOME:-$HOME/.local/state}/grimoire-rehearsal/$(date -u +%Y%m%dT%H%M%SZ)}"
