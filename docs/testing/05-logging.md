@@ -267,12 +267,15 @@ are escaped, so a username can't change the formatting.
 Automated in `MessageLogEventsTests` (`BulkDelete_IsRecorded_AndLoggedWithADump`,
 `BulkDelete_DumpNamesTheAuthors_InMessageOrder`).
 
-## I. Reactions on logged messages (`ReactionEvents`)
+## I. Reactions on logged messages (`RecordReaction`, `RemoveReaction`, `ClearReactions`)
 
 With MessageLog on, a reaction on a saved message is stored (message, user, emoji, time). Removing it sets
-`RemovedAt` (a soft delete); reacting again clears `RemovedAt` and updates the time. Removing an emoji for everyone, or
-clearing all reactions, soft-deletes the matching rows. Reactions on unsaved messages are skipped. Reactions are
-deleted with their message by the cleanup's cascade. Nothing is posted to Discord; usage features come later.
+`RemovedAt` (a soft delete); reacting again clears `RemovedAt` and updates the time, and a replayed add keeps the
+first time. Removing an emoji for everyone, or clearing all reactions, soft-deletes the matching rows. Reactions on
+unsaved messages, and bots' reactions, are skipped. Reactions are deleted with their message by the cleanup's cascade.
+Since spec 3.12 a deleted message's log lists its reactions, and a reaction removed within the window (default 30 s,
+`/log message reaction_window`) is posted to the reaction removal log (off until set with `/log message set`), unless
+the bot removed it (a locked thread).
 
 | ID      | Precondition                                                | Action                                           | Expected Discord result                                                                                                                           | Expected DB / log                                                                                                   |
 |---------|-------------------------------------------------------------|--------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
@@ -285,6 +288,13 @@ deleted with their message by the cleanup's cascade. Nothing is posted to Discor
 | LOG-126 | MessageLog disabled                                         | React to a saved message                         | none                                                                                                                                              | No row **[auto]**                                                                                                   |
 | LOG-127 | Saved message 32 days old with active and removed reactions | Wait for a cleanup tick                          | none                                                                                                                                              | Message and all its reactions deleted **[auto]**                                                                    |
 | LOG-128 | Restart the bot so the message and channel are uncached     | Clear all reactions                              | **Expected:** rows soft-deleted. **Actual:** possibly skipped: the clear event finds the guild through the cached channel (see Code observations) | Check `RemovedAt` **[auto]** `MessageEventEdgeTests.ClearingReactions_OnAMessageFromBeforeARestart_SoftDeletesThem` |
+| LOG-129 | Reaction removal log set; a saved message                   | `user1` reacts 👍 and removes it within 30 s     | none | Orange "Reaction removed in #general" post naming `user1`, the emoji, the author, the up time and a preview **[auto]** `ReactionTests.AReactionRemovedQuickly_IsPostedToTheReactionRemovalLog` |
+| LOG-130 | As LOG-129                                                  | `user1` reacts and removes it after 31 s         | none | Row removed, nothing posted **[auto, effect]** `ReactionEffectTests` |
+| LOG-131 | Delete log set; a saved message with reactions              | Delete the message                               | none | "Reactions" field: each emoji with its count and who added it, removed ones with their up time **[auto]** `ReactionTests.Delete_OfAMessageWithReactions_ListsThemInTheDeleteLog` |
+| LOG-132 | Bulk delete log set; saved messages with reactions          | Purge them                                       | none | The dump lists "Reactions:" and "Removed:" under each message **[auto, effect]** |
+| LOG-133 | A thread locked; reaction removal log set                   | `user1` reacts; the bot removes it               | none | No reaction removal post **[auto]** `ThreadLockTests.AReactionTheLockRemoves_IsNotPostedAsAQuickRemoval` |
+| LOG-134 | Another bot                                                 | Reacts to a saved message                        | none | No row **[auto]** `ReactionTests.ABotsReaction_IsNotRecorded` |
+| LOG-135 | MessageLog on                                               | `/log message reaction_window 45`                | none | Reply and mod log name 45 seconds; View shows it **[auto]** `MessageLogSettingsTests.ReactionWindow_SetsTheWindow_LogsIt_AndViewShowsIt` |
 
 Automated in `Grimoire.IntegrationTests/Logging/ReactionTests.cs`.
 
@@ -419,9 +429,8 @@ Automated in `Grimoire.IntegrationTests/Logging/LogRetentionTests.cs`; LOG-188 i
 9. **ViewOverrides with nothing to show is a blank embed** (new, low). `LogSettingsCommands.Message.ViewOverrides.cs:33`
    sends the heading with an empty body. Overrides on deleted channels are hidden (`:27`) and their rows are never
    cleaned up. LOG-31, LOG-32.
-10. **Clearing reactions on an uncached message may be missed** (new, low, unconfirmed). `ReactionEvents.cs:80` takes
-    the guild from `args.Message.Channel?.Guild`; if DSharpPlus can't resolve the channel, the clear is skipped and the
-    rows stay active. LOG-128.
+10. **Clearing reactions on an uncached message may be missed** (KI-72, closed in 3.12): the clear now takes the
+    guild from the event's `guild_id`. LOG-128.
 11. **Fixed issues to re-check here:** KI-38 (edits logged, LOG-70), KI-39 (delete attribution, LOG-86), KI-40 (first
     nickname, LOG-161), KI-49 (rejoin avatar, LOG-172), KI-50 (single-use invite, LOG-141), KI-51 (moderator id saved,
     LOG-86).

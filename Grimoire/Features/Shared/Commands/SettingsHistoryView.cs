@@ -98,7 +98,10 @@ internal static class SettingsHistoryView
     public static Seq<string> Changes(MessageLogConfig before, MessageLogConfig after) =>
         Field("Delete log", before.DeleteLogChannel, after.DeleteLogChannel, Channel, "off")
         + Field("Bulk delete log", before.BulkDeleteLogChannel, after.BulkDeleteLogChannel, Channel, "off")
-        + Field("Edit log", before.EditLogChannel, after.EditLogChannel, Channel, "off");
+        + Field("Edit log", before.EditLogChannel, after.EditLogChannel, Channel, "off")
+        + Field("Reaction removal log", before.ReactionLogChannel, after.ReactionLogChannel, Channel, "off")
+        + Field("Reaction removal window", before.QuickRemoval?.Value, after.QuickRemoval?.Value, Duration,
+            "default");
 
     public static Seq<string> Changes(ModerationConfig before, ModerationConfig after) =>
         Field("Public ban log", before.PublicModerationLogChannel, after.PublicModerationLogChannel, Channel, "off")

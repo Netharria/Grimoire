@@ -89,6 +89,10 @@ public sealed class SettingsDocumentTests
             .ShouldBe("""{"AutoPardonAfterSeconds":86400}""");
         SettingsJson.Serialize(new LevelingConfig { XpTimeout = XpTimeoutPeriod.FromDatabase(180) })
             .ShouldBe("""{"XpTimeoutSeconds":180}""");
+        SettingsJson.Serialize(new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(45).ShouldSucceed() })
+            .ShouldBe("""{"QuickRemovalSeconds":45}""");
+        SettingsJson.Parse<MessageLogConfig>("""{"QuickRemovalSeconds":45}""").Window.Value
+            .ShouldBe(TimeSpan.FromSeconds(45));
     }
 
     /// <summary>A corrupt document throws; it is never read as defaults.</summary>

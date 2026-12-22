@@ -114,7 +114,11 @@ public static class ThreadLockEnforcement<RT>
         ReactionEmoji emoji, Poster.Member poster) =>
         Decide(guild, thread, poster).Bind(verdict => Effect.When(verdict is ThreadLockVerdict.Remove,
             Removed(guild, thread, poster, "reaction",
-                Discord<RT>.DeleteReaction(guild, thread, message, emoji, poster.Snapshot.User.Id, DeleteReason))));
+                from _ in BotDeletions<RT>.ExpectReaction(
+                    new ReactionKey(guild, thread, message, poster.Snapshot.User.Id, emoji))
+                from __ in Discord<RT>.DeleteReaction(guild, thread, message, emoji, poster.Snapshot.User.Id,
+                    DeleteReason)
+                select unit)));
 
     private static Eff<RT, ThreadLockVerdict> WhenLocked(GuildId guild, ChannelId thread, Poster poster,
         bool locked) =>

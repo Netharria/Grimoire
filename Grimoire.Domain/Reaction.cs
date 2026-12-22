@@ -12,8 +12,9 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 /// <summary>
-///     One member's reaction on a logged message. A member can react once with each emoji, so reacting again after
-///     removing it revives the same reaction. Reactions are soft deleted and are purged with their message.
+///     One member's reaction on a logged message, as the migrations model maps the table. A member can react once with
+///     each emoji, so reacting again after removing it revives the same reaction. Reactions are soft deleted and are
+///     purged with their message.
 /// </summary>
 [UsedImplicitly]
 public sealed record Reaction
@@ -29,8 +30,44 @@ public sealed record Reaction
 
     /// <summary>When the reaction was taken off the message, or <c>null</c> while it is still there.</summary>
     public DateTimeOffset? RemovedAt { get; init; }
+}
 
-    public bool IsRemoved => RemovedAt is not null;
+/// <summary>A reaction's identity: one member's emoji on one message, with where the message is.</summary>
+public sealed record ReactionKey(GuildId Guild, ChannelId Channel, MessageId Message, UserId User, ReactionEmoji Emoji);
+
+/// <summary>Whether a recorded reaction is still on its message.</summary>
+public abstract record ReactionState
+{
+    private ReactionState()
+    {
+    }
+
+    public sealed record Present : ReactionState;
+
+    public sealed record Removed(DateTimeOffset At) : ReactionState;
+
+    /// <summary>The state the <c>RemovedAt</c> column holds: none is present.</summary>
+    [Pure]
+    public static ReactionState Of(DateTimeOffset? removedAt) =>
+        removedAt is { } at ? new Removed(at) : new Present();
+}
+
+/// <summary>A custom emoji's name: 2 to 32 letters, digits or underscores.</summary>
+public readonly partial record struct EmojiName
+{
+    private EmojiName(string value) => Value = value;
+
+    public string Value { get; }
+
+    public static Validation<Error, EmojiName> Create(string? value) =>
+        value is not null && ValidName().IsMatch(value)
+            ? Success<Error, EmojiName>(new EmojiName(value))
+            : new Invalid("A custom emoji name must be 2 to 32 letters, digits or underscores.");
+
+    public override string ToString() => Value;
+
+    [GeneratedRegex(@"^[A-Za-z0-9_]{2,32}$", RegexOptions.None, 1000)]
+    private static partial Regex ValidName();
 }
 
 /// <summary>
@@ -46,6 +83,12 @@ public abstract partial record ReactionEmoji
     {
     }
 
+    /// <summary>
+    ///     What an embed shows: a standard emoji itself; a custom one as its markup, which Discord draws when the bot
+    ///     can use the emoji and otherwise shows as its name; a deleted one by its id.
+    /// </summary>
+    public abstract string Display { get; }
+
     /// <summary>Reads the stored form written by <see cref="ToString" />.</summary>
     internal static ReactionEmoji ParseFromDatabase(string value)
         => CustomMarkup().Match(value) is { Success: true } markup
@@ -56,9 +99,9 @@ public abstract partial record ReactionEmoji
     private static partial Regex CustomMarkup();
 
     /// <summary>A server emoji. Discord leaves the name out when the emoji has since been deleted.</summary>
-    public sealed partial record Custom : ReactionEmoji
+    public sealed record Custom : ReactionEmoji
     {
-        private Custom(EmojiId id, string? name, bool isAnimated)
+        private Custom(EmojiId id, Option<EmojiName> name, bool isAnimated)
         {
             Id = id;
             Name = name;
@@ -66,16 +109,21 @@ public abstract partial record ReactionEmoji
         }
 
         public EmojiId Id { get; }
-        public string? Name { get; }
+
+        /// <summary>None when the emoji has been deleted.</summary>
+        public Option<EmojiName> Name { get; }
+
         public bool IsAnimated { get; }
+
+        public override string Display =>
+            Name.Match(_ => ToString(), () => $"deleted emoji ({Id.Value.ToString(CultureInfo.InvariantCulture)})");
 
         public static Validation<Error, Custom> Create(EmojiId id, string? name, bool isAnimated)
             => (id.Value, name) switch
             {
                 (0, _) => new Invalid("A custom emoji must have an id."),
-                (_, not null) when !ValidName().IsMatch(name)
-                    => new Invalid("A custom emoji name must be 2 to 32 letters, digits or underscores."),
-                _ => Success<Error, Custom>(new Custom(id, name, isAnimated))
+                (_, null) => Success<Error, Custom>(new Custom(id, None, isAnimated)),
+                _ => EmojiName.Create(name).Map(valid => new Custom(id, valid, isAnimated))
             };
 
         internal static Custom ParseStored(Match markup)
@@ -90,10 +138,7 @@ public abstract partial record ReactionEmoji
 
         /// <summary>Discord's message markup, which is also the stored form.</summary>
         public override string ToString()
-            => $"<{(IsAnimated ? "a" : "")}:{Name}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
-
-        [GeneratedRegex(@"^[A-Za-z0-9_]{2,32}$", RegexOptions.None, 1000)]
-        private static partial Regex ValidName();
+            => $"<{(IsAnimated ? "a" : "")}:{Name.Map(name => name.Value).IfNone(string.Empty)}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
     }
 
     /// <summary>A standard Unicode emoji, such as 👍, stored as the emoji itself.</summary>
@@ -105,6 +150,8 @@ public abstract partial record ReactionEmoji
         }
 
         public string Value { get; }
+
+        public override string Display => Value;
 
         public static Validation<Error, Standard> Create(string? value)
             => value switch

@@ -105,6 +105,35 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         removal.AuditLogReason.ShouldBe(LockReason);
     }
 
+    /// <summary>The lock announces the reactions it removes, so the reaction removal log doesn't post them.</summary>
+    [Fact]
+    public async Task AReactionTheLockRemoves_IsNotPostedAsAQuickRemoval()
+    {
+        await this._bot.ConfigureMessageLogAsync();
+        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(
+                GuildLogType.ReactionRemoved, new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
+                new ChannelId(Guild.ModLog.Id)))
+            .ShouldBeSetOrUnchanged();
+        var messageId = this._bot.SendMessage(Guild.Moderator, Guild.PublicThread, "the thread is locked");
+        await this._bot.SettleAsync();
+        await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(2));
+
+        this._bot.AddReaction(Guild.User1, Guild.PublicThread, messageId, _thumbsUp);
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path == $"channels/{Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{Guild.User1.Id}");
+        await this._bot.SettleAsync();
+        this._bot.RemoveReaction(Guild.User1, Guild.PublicThread, messageId, _thumbsUp);
+
+        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                    .Contains("Reaction removed", StringComparison.Ordinal) == true))
+            .ShouldBeFalse();
+        await using var dbContext = database.CreateDbContext();
+        (await dbContext.Reactions.SingleAsync(reaction => reaction.MessageId == new MessageId(messageId),
+            TestContext.Current.CancellationToken)).RemovedAt.ShouldNotBeNull();
+    }
+
     /// <summary>Members with ManageMessages, whether from a role or Administrator, are not affected.</summary>
     [Theory]
     [InlineData("mod")]

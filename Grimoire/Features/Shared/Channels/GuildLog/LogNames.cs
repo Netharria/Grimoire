@@ -28,6 +28,7 @@ public static class LogNames
         GuildLogType.MessageDeleted => "delete log",
         GuildLogType.BulkMessageDeleted => "bulk delete log",
         GuildLogType.MessageEdited => "edit log",
+        GuildLogType.ReactionRemoved => "reaction removal log",
         GuildLogType.UserJoined => "join log",
         GuildLogType.UserLeft => "leave log",
         GuildLogType.UsernameUpdated => "username log",
@@ -45,7 +46,7 @@ public static class LogNames
         GuildLogType.Moderation => "/GeneralSettings ModLogChannel",
         GuildLogType.PublicModeration => "/ModSettings PublicBanLog",
         GuildLogType.MessageDeleted or GuildLogType.BulkMessageDeleted or GuildLogType.MessageEdited
-            => "/Log Message Set",
+            or GuildLogType.ReactionRemoved => "/Log Message Set",
         GuildLogType.UserJoined or GuildLogType.UserLeft or GuildLogType.UsernameUpdated
             or GuildLogType.NicknameUpdated or GuildLogType.AvatarUpdated => "/Log User Set",
         GuildLogType.Leveling => "/LevelSettings LogSet",

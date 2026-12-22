@@ -241,3 +241,14 @@ internals from Grimoire. Contain it at our edge and leave the fix to upstream.
   answer, and the modal's submit is a new interaction. `LiveInteractionIO.Refuse` reads `ResponseState` to choose an
   initial response or a follow-up, which only runs when no answer was sent.
 - **To report:** set `ResponseState` to `Replied` in the modal overload, as the other overload does.
+
+### DSP-16 Reaction events don't expose `burst` · suspected, read in the source
+
+- **Read in the source (6d4bff4d):** Discord's `MESSAGE_REACTION_ADD` and `MESSAGE_REACTION_REMOVE` payloads carry
+  `burst` (a super reaction) and `burst_colors`, but nothing in DSharpPlus reads them: no event args property, and no
+  match for `burst` anywhere in the library. A super reaction and a normal one with the same emoji can't be told apart.
+- **Grimoire:** records a reaction by message, user and emoji, so a member's super reaction and normal reaction with
+  the same emoji are one row; removing either marks it removed. Accepted (spec 3.12, OQ-7): the reaction logs name the
+  emoji, never the kind.
+- **To report:** add `IsBurst` to `MessageReactionAddedEventArgs` and `MessageReactionRemovedEventArgs`, read from the
+  payload's `burst`.

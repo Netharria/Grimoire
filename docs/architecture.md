@@ -55,7 +55,7 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 | `ISettingsIO`    | `Settings<RT>`          | Guild settings documents, cached: read, write (a pure change), history                                                                             | 3.1      |
 | `IBanHandoffIO`  | `BanHandoff<RT>`        | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it                              | 3.3      |
 | `IThreadLockIO`  | `ThreadLocks<RT>`       | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer   | 3.5      |
-| `IBotDeletionIO` | `BotDeletions<RT>`      | In memory: messages the bot is about to delete and why (a `BotDeletion`: thread locked, spam, or purged by whom), so the delete and bulk delete logs record the bot as the deleter without PluralKit or the audit log (Q15) | 3.5, 3.18b |
+| `IBotDeletionIO` | `BotDeletions<RT>`      | In memory: messages the bot is about to delete and why (a `BotDeletion`: thread locked, spam, or purged by whom), so the delete and bulk delete logs record the bot as the deleter without PluralKit or the audit log (Q15); and reactions the bot is about to remove (`ExpectReaction`), which the reaction removal log skips | 3.5, 3.18b, 3.12 |
 | `IDeleteClaimIO` | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message               | 3.10     |
 | `IAttachmentIO`  | `Attachments<RT>`       | Downloads a stored message's images, all at once, for a log that uploads them again; never fails                                                   | 3.10     |
 
@@ -428,8 +428,14 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   message is live or deleted, and its text, come only from `MessageState.Of`** over its history rows (DD-3): the first
   delete is final, and the newest `Created` or `Edited` row is the text. An edit's row is keyed by
   Discord's edit time, so a replayed edit writes nothing.
+- **Reactions** (spec 3.12) are written only through `MessageLogSql.AddReaction`, `RemoveReaction` and
+  `ClearReactions`, and read through `ReactionsOf`. The add is one upsert (Q16) that finds the saved message
+  `FOR KEY SHARE`, revives a removed row with the new time and leaves a present one alone, so a replayed add can't
+  make an old reaction look new. **A reaction's state comes only from `ReactionState.Of`** over `RemovedAt` (DD-3).
+  Bots' reactions aren't recorded. A single removal returns when the reaction was added, and the removal log posts it
+  when that was within the MessageLog document's window and the bot didn't announce it.
 - **A write that must find its parent row** (`SinSql.Pardon`, `AddReason`, `PublishSql.Remember`, and the message
-  log's `RecordEdit`, `RecordDelete`, `RecordDeletes` and `LinkProxy`) selects it in a
+  log's `RecordEdit`, `RecordDelete`, `RecordDeletes`, `LinkProxy` and `AddReaction`) selects it in a
   CTE `FOR KEY SHARE` and inserts from that CTE. A concurrent delete then either waits for the write or has already
   removed the row, which the statement reports (`Found`) instead of failing on the foreign key.
 - **`ServerDisplayNameHistory`** (TD-9; was `NicknameHistory`) holds a member's name on a server over time. Until 3.11

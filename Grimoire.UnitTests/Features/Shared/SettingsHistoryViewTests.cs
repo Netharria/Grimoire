@@ -200,6 +200,12 @@ public sealed class SettingsHistoryViewTests
                     EditLogChannel = new ChannelId(3)
                 })
             .ShouldBe(["Delete log: off → <#1>", "Bulk delete log: off → <#2>", "Edit log: off → <#3>"]);
+        SettingsHistoryView.Changes(MessageLogConfig.Empty,
+                new MessageLogConfig
+                {
+                    ReactionLogChannel = new ChannelId(4), QuickRemoval = QuickRemovalWindow.Create(45).ShouldSucceed()
+                })
+            .ShouldBe(["Reaction removal log: off → <#4>", "Reaction removal window: default → 45 seconds"]);
         SettingsHistoryView.Changes(UserLogConfig.Empty,
                 new UserLogConfig
                 {

@@ -41,6 +41,27 @@ public enum MessageLogged
     LinkedProxy
 }
 
+public enum ReactionOutcome
+{
+    /// <summary>An add recorded or revived.</summary>
+    Recorded,
+
+    /// <summary>An add on a message the log never saved, or of a reaction already present.</summary>
+    Skipped,
+
+    /// <summary>A removal within the window.</summary>
+    Quick,
+
+    /// <summary>A removal after the window.</summary>
+    Kept,
+
+    /// <summary>A removal with no present reaction recorded.</summary>
+    NotFound,
+
+    /// <summary>A removal the bot announced.</summary>
+    BotRemoved
+}
+
 public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     public static Eff<RT, Unit> Logged(MessageLogged logged) =>
@@ -51,6 +72,27 @@ public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
 
     public static Eff<RT, Unit> Bulk(int count, int saved) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.BulkCount, count), (TelemetryNames.BulkSaved, saved)));
+
+    public static Eff<RT, Unit> Reaction(ReactionOutcome outcome) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.ReactionOutcome, TagOf(outcome))));
+
+    public static Eff<RT, Unit> Cleared(int count) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.ReactionsCleared, count)));
+
+    public static Eff<RT, Unit> Reactions(int count) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageReactions, count)));
+
+    /// <summary>The reaction outcome's tag value, in snake case. Pure.</summary>
+    [Pure]
+    public static string TagOf(ReactionOutcome outcome) => outcome switch
+    {
+        ReactionOutcome.Recorded => "recorded",
+        ReactionOutcome.Skipped => "skipped",
+        ReactionOutcome.Quick => "quick",
+        ReactionOutcome.Kept => "kept",
+        ReactionOutcome.NotFound => "not_found",
+        _ => "bot_removed"
+    };
 
     /// <summary>The tag's value, in snake case. Pure.</summary>
     [Pure]

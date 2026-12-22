@@ -21,7 +21,10 @@ public enum MessageLogSetting
     BulkDeleteLog,
 
     [ChoiceDisplayName("Edit Message Log")]
-    EditLog
+    EditLog,
+
+    [ChoiceDisplayName("Quick Reaction Removal Log")]
+    ReactionLog
 }
 
 public enum UserLogSetting
@@ -58,8 +61,14 @@ public static class MessageLogs
     public static LogChannelKind Edit { get; } =
         LogChannelKind.For(GuildLogType.MessageEdited, "the edit log", GrimoireColor.Purple);
 
+    public static LogChannelKind Reaction { get; } =
+        LogChannelKind.For(GuildLogType.ReactionRemoved, "the reaction removal log", GrimoireColor.Purple);
+
     public static Seq<LogEntry> All { get; } =
-        [new("Delete log", Delete), new("Bulk delete log", BulkDelete), new("Edit log", Edit)];
+    [
+        new("Delete log", Delete), new("Bulk delete log", BulkDelete), new("Edit log", Edit),
+        new("Reaction removal log", Reaction)
+    ];
 
     [Pure]
     public static LogChannelKind Of(MessageLogSetting setting) => setting switch
@@ -67,6 +76,7 @@ public static class MessageLogs
         MessageLogSetting.DeleteLog => Delete,
         MessageLogSetting.BulkDeleteLog => BulkDelete,
         MessageLogSetting.EditLog => Edit,
+        MessageLogSetting.ReactionLog => Reaction,
         _ => throw new InvariantViolationException($"Unknown message log setting {setting}.")
     };
 }

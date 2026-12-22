@@ -123,6 +123,17 @@ public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>, I
     public ChannelId? BulkDeleteLogChannel { get; init; }
     public ChannelId? EditLogChannel { get; init; }
 
+    /// <summary>Where quick reaction removals are posted; none when the reaction removal log is off.</summary>
+    public ChannelId? ReactionLogChannel { get; init; }
+
+    /// <summary>How soon after it was added a removal is posted; none for the default.</summary>
+    [JsonPropertyName("QuickRemovalSeconds")]
+    public QuickRemovalWindow? QuickRemoval { get; init; }
+
+    /// <summary>The window, with the default for no setting.</summary>
+    [JsonIgnore]
+    public QuickRemovalWindow Window => QuickRemoval ?? QuickRemovalWindow.Default;
+
     public static SettingsDocument Kind => SettingsDocument.MessageLog;
     public static MessageLogConfig Empty { get; } = new();
 
@@ -132,6 +143,7 @@ public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>, I
             GuildLogType.MessageDeleted => DeleteLogChannel,
             GuildLogType.BulkMessageDeleted => BulkDeleteLogChannel,
             GuildLogType.MessageEdited => EditLogChannel,
+            GuildLogType.ReactionRemoved => ReactionLogChannel,
             _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
         };
 
@@ -141,6 +153,7 @@ public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>, I
             GuildLogType.MessageDeleted => this with { DeleteLogChannel = channel },
             GuildLogType.BulkMessageDeleted => this with { BulkDeleteLogChannel = channel },
             GuildLogType.MessageEdited => this with { EditLogChannel = channel },
+            GuildLogType.ReactionRemoved => this with { ReactionLogChannel = channel },
             _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
         };
 

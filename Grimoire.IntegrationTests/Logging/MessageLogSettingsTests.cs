@@ -45,7 +45,8 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Message log settings");
-        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off");
+        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off\n"
+                                   + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -55,6 +56,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     [InlineData(LogSetting.DeleteLog, GuildLogType.MessageDeleted, "Delete log")]
     [InlineData(LogSetting.BulkDeleteLog, GuildLogType.BulkMessageDeleted, "Bulk delete log")]
     [InlineData(LogSetting.EditLog, GuildLogType.MessageEdited, "Edit log")]
+    [InlineData(LogSetting.ReactionLog, GuildLogType.ReactionRemoved, "Reaction removal log")]
     public async Task Set_StoresTheChannel_LogsIt_AndViewShowsIt(LogSetting setting, GuildLogType logType, string label)
     {
         (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description
@@ -66,6 +68,19 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
                                                      $"{Guild.Admin.Mention} updated {MessageLogs.Of(setting).Name} to {Guild.General.Mention}.");
         (await MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
             .ShouldContain($"**{label}:** {Guild.General.Mention}");
+    }
+
+    /// <summary>The reaction removal window is stored, logged and shown by View.</summary>
+    [Fact]
+    public async Task ReactionWindow_SetsTheWindow_LogsIt_AndViewShowsIt()
+    {
+        (await MessageAsync(SlashOption.Subcommand("reaction_window", SlashOption.Integer("seconds", 45)))).Description
+            .ShouldBe("Reactions removed within 45 seconds of being added are now logged.");
+
+        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
+                                                     == $"{Guild.Admin.Mention} set the reaction removal window to 45 seconds.");
+        (await MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
+            .ShouldEndWith("**Reaction removal window:** 45 seconds");
     }
 
     [Fact]

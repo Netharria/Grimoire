@@ -308,7 +308,10 @@ public enum Counter
     GuildIssuePosts,
 
     /// <summary><c>grimoire.gateway.gaps</c>: a gap in the gateway's frames that ended, by how it reconnected.</summary>
-    GatewayGaps
+    GatewayGaps,
+
+    /// <summary><c>grimoire.message_log.quick_removals</c>: a reaction removed within the window, posted or not.</summary>
+    QuickRemovals
 }
 
 /// <summary>
@@ -405,6 +408,9 @@ public static class TelemetryNames
     public const string MessageAttribution = "grimoire.message.attribution";
     public const string BulkCount = "grimoire.message.bulk.count";
     public const string BulkSaved = "grimoire.message.bulk.saved";
+    public const string MessageReactions = "grimoire.message.reactions";
+    public const string ReactionOutcome = "grimoire.reaction.outcome";
+    public const string ReactionsCleared = "grimoire.reaction.cleared";
     public const string UserChanges = "grimoire.user.changes";
     public const string UserCache = "grimoire.user.cache";
     public const string RetentionTable = "grimoire.retention.table";
@@ -530,6 +536,7 @@ public static class TelemetryNames
     public const string AlertPosts = "grimoire.alerts.posts";
     public const string GuildIssuePosts = "grimoire.guild_issues.posts";
     public const string GatewayGaps = "grimoire.gateway.gaps";
+    public const string QuickRemovals = "grimoire.message_log.quick_removals";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];

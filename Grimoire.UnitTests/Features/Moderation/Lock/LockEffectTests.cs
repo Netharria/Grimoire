@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Messages;
@@ -631,5 +632,22 @@ public sealed class ThreadLockEnforcementTests
 
         this._env.Discord.ReactionRemovals.ShouldHaveSingleItem()
             .ShouldBe(new FakeReactionRemoval(ThreadId, _post, emoji, Target, "Thread is locked."));
+    }
+
+    [Fact]
+    public async Task AReactionRemoval_IsAnnouncedBeforeTheBotRemovesIt()
+    {
+        this._env.ThreadLocks.Has(Guild, (ThreadId, At.AddHours(1)));
+        var emoji = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
+
+        await this._env
+            .Run(ThreadLockEnforcement<GrimoireRuntime>.Reaction(Guild, ThreadId, _post, emoji, PosterOf(Target)))
+            .ShouldSucceed();
+
+        var entries = this._env.Journal.Entries.ToList();
+        entries.ShouldContain("deletions ExpectReaction");
+        entries.IndexOf("deletions ExpectReaction").ShouldBeLessThan(entries.IndexOf("discord Discord.DeleteReaction"));
+        (await this._env.Run(BotDeletions<GrimoireRuntime>.TakeReaction(
+            new ReactionKey(Guild, ThreadId, _post, Target, emoji)))).ShouldSucceed().ShouldBeTrue();
     }
 }

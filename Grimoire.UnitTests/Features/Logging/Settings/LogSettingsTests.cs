@@ -11,7 +11,9 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
+using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -60,7 +62,24 @@ public sealed class LogSettingsTests
         var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("**Module Enabled:** False\n**Delete log:** deleted channel (`70`)\n"
-                                         + "**Bulk delete log:** Off\n**Edit log:** <#71>");
+                                         + "**Bulk delete log:** Off\n**Edit log:** <#71>\n"
+                                         + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
+    }
+
+    [Fact]
+    public async Task TheMessageView_ShowsTheReactionLogAndASetWindow()
+    {
+        var reactions = new ChannelId(72);
+        this._env.Discord.Has(new ChannelSnapshot(reactions, Guild, "reactions", DiscordChannelType.Text, None));
+        this._env.Settings.Has(Guild, new MessageLogConfig
+        {
+            ReactionLogChannel = reactions, QuickRemoval = QuickRemovalWindow.Create(90).ShouldSucceed()
+        });
+
+        var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall)).ShouldSucceed();
+
+        reply.Embed.Description.ShouldEndWith(
+            "**Reaction removal log:** <#72>\n**Reaction removal window:** 90 seconds");
     }
 
     [Fact]
@@ -71,4 +90,40 @@ public sealed class LogSettingsTests
         reply.Embed.Description.ShouldBe("**Module Enabled:** False\n**Join log:** Off\n**Leave log:** Off\n"
                                          + "**Username log:** Off\n**Nickname log:** Off\n**Avatar log:** Off");
     }
+
+    private static Validation<Error, ReactionWindowRequest> WindowRequest(int seconds) =>
+        ReactionWindowRequest.Validate(Slash("Log Message ReactionWindow"), new ReactionWindowInput(Call(), seconds));
+
+    [Fact]
+    public async Task AReactionWindow_IsStored_AndLogged()
+    {
+        var reply = await this._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(45).ShouldSucceed()))
+            .ShouldSucceed();
+
+        reply.Embed.Description.ShouldBe("Reactions removed within 45 seconds of being added are now logged.");
+        reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
+            .ShouldBe(Some($"<@{Moderator}> set the reaction removal window to 45 seconds."));
+        this._env.Settings.Versions<MessageLogConfig>(Guild).Last
+            .Map(version => version.Document.Window.Value).ShouldBe(Some(TimeSpan.FromSeconds(45)));
+    }
+
+    [Fact]
+    public async Task TheReactionWindowItIsAlready_SaysSo_InYellow()
+    {
+        this._env.Settings.Has(Guild, new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() });
+
+        var reply = await this._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(60).ShouldSucceed()))
+            .ShouldSucceed();
+
+        reply.Embed.Description.ShouldBe("Reactions removed within 1 minute of being added were already logged.");
+        reply.Embed.Color?.Value.ShouldBe(GrimoireColor.Yellow.Value);
+        reply.Log.IsNone.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(301)]
+    public void AReactionWindowOutsideItsRange_IsRefused(int seconds)
+        => WindowRequest(seconds).ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("The reaction removal window must be between 1 and 300 seconds.");
 }

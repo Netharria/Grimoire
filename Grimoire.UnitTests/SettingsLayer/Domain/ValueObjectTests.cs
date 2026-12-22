@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using LanguageExt;
 
@@ -158,4 +159,21 @@ public sealed class ValueObjectTests
     [Fact]
     public void XpTimeoutPeriod_FromDatabase_ReadsADayOrMore()
         => XpTimeoutPeriod.FromDatabase(91_800).Value.ShouldBe(TimeSpan.FromHours(25.5));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(300)]
+    public void QuickRemovalWindow_WithinItsRange_IsValid(int seconds)
+        => QuickRemovalWindow.Create(seconds).ShouldSucceed().Value.ShouldBe(TimeSpan.FromSeconds(seconds));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(301)]
+    public void QuickRemovalWindow_OutsideItsRange_IsInvalidWithMessage(int seconds)
+        => QuickRemovalWindow.Create(seconds).ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("The reaction removal window must be between 1 and 300 seconds.");
+
+    [Fact]
+    public void QuickRemovalWindow_DefaultsToThirtySeconds()
+        => MessageLogConfig.Empty.Window.ShouldBe(QuickRemovalWindow.Default);
 }

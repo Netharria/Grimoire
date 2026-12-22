@@ -163,8 +163,13 @@ public static class LogDelete<RT>
 
     private static Eff<RT, GuildLogMessage> Build(DeletedMessage deleted, StoredMessage stored, Deleter deleter,
         DateTimeOffset at) =>
-        Attachments<RT>.Download(stored.Attachments).Map(files => GuildLogMessage.Of(deleted.Guild,
-            GuildLogType.MessageDeleted, at,
-            AttachmentEmbeds.Build(MessageLogEmbeds.Deleted(stored, deleted, deleter, deleted.Bot, at),
-                stored.Author, files)));
+        from files in Attachments<RT>.Download(stored.Attachments)
+        from rows in Db<RT>.Query<MessageLogSql.StoredReactionRow>(MessageLogSql.ReactionsOf([deleted.Message]))
+        let reactions = ReactionLines.Of(rows.Map(row => row.ToStored()))
+        from _ in MessageLogTelemetry<RT>.Reactions(rows.Count)
+        select GuildLogMessage.Of(deleted.Guild, GuildLogType.MessageDeleted, at,
+            AttachmentEmbeds.Build(
+                MessageLogEmbeds.Deleted(stored, deleted, deleter, deleted.Bot, at, reactions,
+                    AttachmentEmbeds.ListedLength(files)),
+                stored.Author, files));
 }

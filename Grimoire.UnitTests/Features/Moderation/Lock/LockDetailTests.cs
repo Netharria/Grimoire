@@ -479,4 +479,43 @@ public sealed class LockDetailTests
         public DateTimeOffset Now { get; set; } = start;
         public override DateTimeOffset GetUtcNow() => Now;
     }
+
+    private static ReactionKey ReactionOf(ulong message) =>
+        new(new GuildId(1), new ChannelId(2), new MessageId(message), new UserId(3),
+            ReactionEmoji.Standard.Create("👍").ShouldSucceed());
+
+    [Fact]
+    public void AnExpectedReaction_IsTakenOnce()
+    {
+        var handoff = new LiveBotDeletionIO(new ManualTime(At));
+        handoff.ExpectReaction(ReactionOf(1)).Run();
+
+        handoff.TakeReaction(ReactionOf(1)).Run().ShouldBeTrue();
+        handoff.TakeReaction(ReactionOf(1)).Run().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnExpectedReaction_ExpiresAfterAMinute()
+    {
+        var clock = new ManualTime(At);
+        var handoff = new LiveBotDeletionIO(clock);
+        handoff.ExpectReaction(ReactionOf(1)).Run();
+        handoff.ExpectReaction(ReactionOf(2)).Run();
+
+        clock.Now = At + LiveBotDeletionIO.MaxAge - TimeSpan.FromTicks(1);
+        handoff.TakeReaction(ReactionOf(1)).Run().ShouldBeTrue();
+        clock.Now = At + LiveBotDeletionIO.MaxAge;
+        handoff.TakeReaction(ReactionOf(2)).Run().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AMessageAndAReaction_DoNotTakeEachOther()
+    {
+        var handoff = new LiveBotDeletionIO(new ManualTime(At));
+        handoff.Expect([new MessageId(1)], new BotDeletion.ThreadLocked()).Run();
+        handoff.ExpectReaction(ReactionOf(1)).Run();
+
+        handoff.TakeReaction(ReactionOf(1)).Run().ShouldBeTrue();
+        handoff.Take(new MessageId(1)).Run().ShouldBe(Some<BotDeletion>(new BotDeletion.ThreadLocked()));
+    }
 }

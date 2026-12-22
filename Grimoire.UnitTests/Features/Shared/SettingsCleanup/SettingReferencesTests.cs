@@ -34,6 +34,7 @@ internal static class SettingSamples
         ["MessageLogConfig.DeleteLogChannel"] = new MessageLogConfig { DeleteLogChannel = Channel },
         ["MessageLogConfig.BulkDeleteLogChannel"] = new MessageLogConfig { BulkDeleteLogChannel = Channel },
         ["MessageLogConfig.EditLogChannel"] = new MessageLogConfig { EditLogChannel = Channel },
+        ["MessageLogConfig.ReactionLogChannel"] = new MessageLogConfig { ReactionLogChannel = Channel },
         ["UserLogConfig.JoinLogChannel"] = new UserLogConfig { JoinLogChannel = Channel },
         ["UserLogConfig.LeaveLogChannel"] = new UserLogConfig { LeaveLogChannel = Channel },
         ["UserLogConfig.UsernameLogChannel"] = new UserLogConfig { UsernameLogChannel = Channel },

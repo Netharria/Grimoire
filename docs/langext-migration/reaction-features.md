@@ -1,4 +1,7 @@
-# Reaction features (section 3.12, on hold)
+# Reaction features (section 3.12)
+
+> **Resumed (owner, 2026-12-21):** 3.12 ports reactions and builds both features below. The source is now
+> [`specs/3.12-reactions.md`](specs/3.12-reactions.md); these notes are kept as the discussion that led to it.
 
 Section 3.12 is on hold while the owner asks users what they want (owner, 2026-12-16). When it resumes, its spec
 either ports reactions with one or both features below, or drops the `Reactions` table and `ReactionEvents`. Neither

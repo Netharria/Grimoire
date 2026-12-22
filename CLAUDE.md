@@ -107,7 +107,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   as a `NewSin` through `SinSql.Insert` (DD-4, spec 3.2), and read as a `SinRecord` through `SinSql.Find`/`ForUser`;
   where it stands (active, lapsed, pardoned) comes only from `SinStanding.Of` (DD-1, spec 3.6), never from SQL; whether
   a logged message is live or deleted, and its text, come only from `MessageState.Of` over its history (DD-3, spec
-  3.10). A
+  3.10); a reaction is written only through `MessageLogSql.AddReaction`/`RemoveReaction`/`ClearReactions`, and
+  whether it's present comes only from `ReactionState.Of` (spec 3.12). A
   member's history (usernames, display names, avatars) is written only through `UserLogSql.Record`/`RecordMany`,
   which add a row only when it differs from the newest, and compared against `KnownProfiles<RT>` (what was last
   recorded), never DSharpPlus's before values; avatars compare by `AvatarKey`, never by URL (spec 3.11). An XP entry is
@@ -163,7 +164,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
   converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
   is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
-  so the delete log records the bot as the deleter (Q15); the thread lock, the spam filter and `/Purge` do (a
+  so the delete log records the bot as the deleter (Q15); a reaction the bot removes is announced through
+  `BotDeletions<RT>.ExpectReaction`, so the reaction removal log skips it (spec 3.12); the thread lock, the spam filter and `/Purge` do (a
   `BotDeletion` union; `/Purge`'s names who ran it, and the bulk delete log takes it with `TakeAny` before the audit
   log, spec 3.18b). Any other deleter
   comes only from `DeleteAttribution<RT>`, which reads the audit log through `Discord<RT>.RecentDeletes` and claims

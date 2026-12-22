@@ -72,4 +72,41 @@ public sealed class ReactionEmojiTests
     public void SameEmoji_AreEqual_SoTheyMatchAsPartOfTheReactionKey()
         => ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", false).ShouldSucceed()
             .ShouldBe(ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", false).ShouldSucceed());
+
+    [Fact]
+    public void Custom_KeepsItsNameAsAnEmojiName()
+        => ReactionEmoji.Custom.Create(new EmojiId(555), "pepe", false).ShouldSucceed()
+            .Name.Map(name => name.Value).ShouldBe(Some("pepe"));
+
+    [Theory]
+    [InlineData("ab")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz123456")]
+    public void EmojiName_WithinDiscordsRules_IsValid(string name)
+        => EmojiName.Create(name).ShouldSucceed().ToString().ShouldBe(name);
+
+    [Theory]
+    [InlineData("👍", "👍")]
+    [InlineData("<:pepe:555>", "<:pepe:555>")]
+    [InlineData("<a:pepe:555>", "<a:pepe:555>")]
+    [InlineData("<::555>", "deleted emoji (555)")]
+    public void Display_IsWhatAnEmbedShows(string stored, string expected)
+        => ReactionEmoji.ParseFromDatabase(stored).Display.ShouldBe(expected);
+
+    [Theory]
+    [InlineData("<:pepe:555>")]
+    [InlineData("<a:pepe:555>")]
+    [InlineData("<::555>")]
+    [InlineData("👍")]
+    public void TheStoredForm_RoundTrips(string stored)
+        => ReactionEmoji.ParseFromDatabase(stored).ToString().ShouldBe(stored);
+
+    [Fact]
+    public void NoRemovalTime_IsPresent() => ReactionState.Of(null).ShouldBeOfType<ReactionState.Present>();
+
+    [Fact]
+    public void ARemovalTime_IsRemovedAtIt()
+    {
+        var at = new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
+        ReactionState.Of(at).ShouldBe(new ReactionState.Removed(at));
+    }
 }

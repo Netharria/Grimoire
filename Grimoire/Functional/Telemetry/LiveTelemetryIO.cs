@@ -143,6 +143,7 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _alertPosts;
     private readonly Counter<long> _guildIssuePosts;
     private readonly Counter<long> _gatewayGaps;
+    private readonly Counter<long> _quickRemovals;
     private readonly Counter<long> _xpRewardResults;
     private readonly Counter<long> _userProfileCache;
     private readonly Counter<long> _workerItems;
@@ -219,6 +220,8 @@ public sealed class GrimoireMetrics : IDisposable
             "A guild issue reported, tagged with what came of its mod log post");
         this._gatewayGaps = Meter.CreateCounter<long>(TelemetryNames.GatewayGaps, "{gap}",
             "A minute or more without a frame from the Discord gateway, tagged with how it reconnected");
+        this._quickRemovals = Meter.CreateCounter<long>(TelemetryNames.QuickRemovals, "{reaction}",
+            "A reaction removed within the reaction removal window, posted or not");
         this._xpGains = Meter.CreateCounter<long>(TelemetryNames.XpGains, "{message}",
             "A message the XP step looked at, tagged with what came of it");
         this._xpRewardResults = Meter.CreateCounter<long>(TelemetryNames.XpRewardResults, "{reward}",
@@ -319,6 +322,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.AlertPosts => this._alertPosts,
             Counter.GuildIssuePosts => this._guildIssuePosts,
             Counter.GatewayGaps => this._gatewayGaps,
+            Counter.QuickRemovals => this._quickRemovals,
             _ => null
         };
         instrument?.Add(amount, pairs);

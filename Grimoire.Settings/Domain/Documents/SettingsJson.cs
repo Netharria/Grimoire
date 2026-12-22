@@ -38,6 +38,7 @@ public static class SettingsJson
             new NumberConverter<LevelScalingBase>(value => value.Value, LevelScalingBase.FromDatabase),
             new NumberConverter<LevelScalingModifier>(value => value.Value, LevelScalingModifier.FromDatabase),
             new SecondsConverter<XpTimeoutPeriod>(value => value.TotalSeconds, XpTimeoutPeriod.FromDatabase),
+            new SecondsConverter<QuickRemovalWindow>(value => value.TotalSeconds, QuickRemovalWindow.FromDatabase),
             new SecondsConverter<TimeSpan>(value => (long)value.TotalSeconds, TimeSpan.FromSeconds)
         }
     };

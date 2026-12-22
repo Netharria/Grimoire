@@ -70,7 +70,8 @@ public static class LogBulkDelete<RT>
         from deleter in Attributed(bulk)
         from __ in MessageLogTelemetry<RT>.Deleter(deleter)
         from ___ in GuildLogs<RT>.Post(bulk.Guild, GuildLogType.BulkMessageDeleted,
-            Eff<RT, GuildLogMessage>.Lift(() => Build(bulk, live, deleter, now)))
+            Db<RT>.Query<MessageLogSql.StoredReactionRow>(MessageLogSql.ReactionsOf(live.Map(message => message.Id)))
+                .Map(rows => Build(bulk, live, deleter, now, rows.Map(row => row.ToStored()))))
         select unit;
 
     /// <summary>The bot when it said it would delete any of them; otherwise whoever the audit log names.</summary>
@@ -80,9 +81,9 @@ public static class LogBulkDelete<RT>
             () => DeleteAttribution<RT>.ClaimBulk(bulk.Guild, bulk.Channel, bulk.Messages.Count)));
 
     private static GuildLogMessage Build(BulkDeletedMessages bulk, Seq<StoredMessage> live, Deleter deleter,
-        DateTimeOffset at) =>
+        DateTimeOffset at, Seq<StoredReaction> reactions) =>
         GuildLogMessage.Of(bulk.Guild, GuildLogType.BulkMessageDeleted, at, new DiscordMessageBuilder()
             .AddEmbed(MessageLogEmbeds.BulkDeleted(bulk, live.Count, deleter, bulk.Bot, at))
             .AddFile(MessageLogEmbeds.BulkFileName(at),
-                new MemoryStream(Encoding.UTF8.GetBytes(BulkDump.Markdown(live)), false), AddFileOptions.ResetStream));
+                new MemoryStream(Encoding.UTF8.GetBytes(BulkDump.Markdown(live, reactions: reactions)), false), AddFileOptions.ResetStream));
 }

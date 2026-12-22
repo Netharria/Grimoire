@@ -93,7 +93,8 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         var reply = await this._bot.RunSlashCommandAndWaitAsync(second.General, "log", second.Admin,
             SlashOption.Group("message", SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off");
+        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off\n"
+                                   + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
     }
 
     /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>

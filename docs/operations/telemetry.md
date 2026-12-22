@@ -76,7 +76,11 @@ did nothing, and a message that succeeded and was kept (`grimoire.message.fate =
 delete nor spam; spec 3.9, which replaced 3.7's clean-spam-check rule) unless it levelled a member up or granted a
 reward (`grimoire.xp.outcome = level_up` or `grimoire.xp.rewards` set; spec 3.14) or named a custom command that ran,
 wasn't allowed or was refused (`grimoire.message.command` other than `unknown` or `empty`; spec 3.17), and an edit that succeeded and recorded
-nothing (`grimoire.message.logged` is `unchanged` or `unsaved`; spec 3.10's `drop-quiet-edits`). Deletes are all kept.
+nothing (`grimoire.message.logged` is `unchanged` or `unsaved`; spec 3.10's `drop-quiet-edits`), and a reaction event
+that succeeded and posted nothing (an add or a removal whose `grimoire.reaction.outcome` isn't `quick`, and every
+"remove this emoji" or "remove all"; spec 3.12's `drop-quiet-reactions`). Deletes are all kept; a delete's root carries
+`grimoire.message.reactions`, the reactions its log listed. `grimoire_message_log_quick_removals_total` counts the
+reactions removed within the window, posted or not.
 Check the config path and the policy keys against the image's collector version.
 
 **Retention** (spec 1.6, OQ-8): traces 90 days, logs 90 days, metrics 2 years. Each is set in its backend's config

@@ -35,6 +35,7 @@ public abstract class MessageLogEffectTestBase
     {
         Env.Clock.Advance(At - TestEnv.Start);
         Env.Settings.Has(Guild, new ModuleStates { MessageLog = true });
+        Env.Database.Returns<MessageLogSql.StoredReactionRow>(MessageLogSql.ReactionsOfName);
     }
 
     protected TestEnv Env { get; } = new();

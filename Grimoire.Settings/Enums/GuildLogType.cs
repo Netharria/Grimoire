@@ -21,7 +21,8 @@ public enum GuildLogType
     NicknameUpdated,
     UsernameUpdated,
     PublicModeration,
-    LevelRewards
+    LevelRewards,
+    ReactionRemoved
 }
 
 public static class GuildLogTypeExtensions
@@ -36,6 +37,7 @@ public static class GuildLogTypeExtensions
                 GuildLogType.BulkMessageDeleted => Module.MessageLog,
                 GuildLogType.MessageEdited => Module.MessageLog,
                 GuildLogType.MessageDeleted => Module.MessageLog,
+                GuildLogType.ReactionRemoved => Module.MessageLog,
                 GuildLogType.UserJoined => Module.UserLog,
                 GuildLogType.UserLeft => Module.UserLog,
                 GuildLogType.AvatarUpdated => Module.UserLog,

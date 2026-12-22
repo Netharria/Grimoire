@@ -1768,12 +1768,33 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ### Logging
 
-#### `ReactionEvents` (`Grimoire/Features/Logging/MessageLogging/ReactionEvents.cs`)
+#### `RecordReaction`, `RemoveReaction`, `ClearReactions` (`Grimoire/Features/Logging/MessageLogging/`)
 
-- The reactions-cleared event carries only the message, so the guild comes from the cached channel.
-- Reactions are only kept for messages the message log saved.
-- A unique or reference constraint failure on saving a reaction means either the same reaction arrived twice at once,
-  or the message was purged in between; it is logged, not raised.
+- Reactions are only kept for messages the message log saved; the add's upsert finds the message `FOR KEY SHARE`, so
+  a purge running at the same moment makes it write nothing instead of failing on the foreign key (spec 3.12).
+- The add's conflict update applies only to a removed row. A gateway resume can replay an old add; if it moved
+  `ReactedAt`, that reaction's later removal would look quick and be posted.
+- Bots' reactions aren't recorded (OQ-1): many bots add a "working" reaction to members' messages and remove it when
+  done, which would post to the removal log on every use. Only the add says whether the reactor is a bot; the remove
+  event carries no member.
+- The window is measured on the bot's clock at both events, not Discord's (the events carry no time), so the
+  handling delay is on both sides.
+- Discord's remove event names whose reaction went, not who removed it, and the audit log doesn't record reaction
+  removals, so the removal log's wording never says the member removed it.
+- The bot's own removals (the thread lock's) are announced through `BotDeletions<RT>.ExpectReaction` and skipped. The
+  announcement is taken before the write, so it never lingers when the write finds nothing.
+- The clear event's guild is the payload's `guild_id` (`args.Guild`), not the cached channel's (KI-72).
+- An add and its removal handled out of order (milliseconds apart; DSharpPlus runs handlers concurrently) leave a
+  present row for a reaction that's gone. Accepted (OQ-5): no person can do it by hand, and bots aren't recorded.
+- A super reaction and a normal one with the same emoji are one row: DSharpPlus doesn't expose `burst` (DSP-16).
+
+#### Reactions in the delete logs (`LogDelete.cs`, `LogBulkDelete.cs`, `MessageLogEmbeds.cs`)
+
+- The reactions are read inside the post's build, so nothing is read when the delete log is off. They're still there:
+  the delete only adds a history row, and Discord sends no reaction events for a deleted message.
+- Discord's 6,000-character limit covers every embed in a message, so the field takes only the room left after the
+  content and the attachment lists (`AttachmentEmbeds.ListedLength`, an upper bound). Each line keeps room for the
+  shortest form of the lines after it, so every emoji's count is shown even when its members are cut.
 
 #### `SaveMessage` (`Grimoire/Features/Logging/MessageLogging/SaveMessage.cs`)
 

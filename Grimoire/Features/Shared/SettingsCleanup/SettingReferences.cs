@@ -115,6 +115,7 @@ public static class SettingReferences
     [
         GuildLogType.Moderation, GuildLogType.PublicModeration,
         GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted, GuildLogType.MessageEdited,
+        GuildLogType.ReactionRemoved,
         GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
         GuildLogType.AvatarUpdated, GuildLogType.Leveling, GuildLogType.LevelRewards
     ];

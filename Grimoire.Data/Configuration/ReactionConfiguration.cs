@@ -22,8 +22,6 @@ internal sealed class ReactionConfiguration : IEntityTypeConfiguration<Reaction>
             .HasMaxLength(ReactionEmoji.MaxLength)
             .IsRequired();
 
-        builder.Ignore(e => e.IsRemoved);
-
         builder.HasOne(e => e.Message)
             .WithMany(message => message.Reactions)
             .HasForeignKey(e => e.MessageId)

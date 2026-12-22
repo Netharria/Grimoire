@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Logging.Retention;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -60,12 +61,12 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1);
 
         this._bot.RemoveReaction(Guild.User1, Channel, messageId, _thumbsUp);
-        var removed = (await WaitForReactionsAsync(messageId, reactions => reactions.All(r => r.IsRemoved)))
+        var removed = (await WaitForReactionsAsync(messageId, reactions => reactions.All(r => r.RemovedAt != null)))
             .ShouldHaveSingleItem();
         removed.RemovedAt.ShouldNotBeNull();
 
         this._bot.AddReaction(Guild.User1, Channel, messageId, _thumbsUp);
-        var revived = (await WaitForReactionsAsync(messageId, reactions => reactions.All(r => !r.IsRemoved)))
+        var revived = (await WaitForReactionsAsync(messageId, reactions => reactions.All(r => r.RemovedAt == null)))
             .ShouldHaveSingleItem();
         revived.RemovedAt.ShouldBeNull();
         revived.ReactedAt.ShouldBeGreaterThan(removed.ReactedAt);
@@ -83,10 +84,10 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.RemoveEmoji(Channel, messageId, _thumbsUp);
 
         var reactions = await WaitForReactionsAsync(messageId,
-            current => current.Count(reaction => reaction.IsRemoved) == 2);
-        reactions.Where(reaction => reaction.IsRemoved).Select(reaction => reaction.Emoji.ToString())
+            current => current.Count(reaction => reaction.RemovedAt != null) == 2);
+        reactions.Where(reaction => reaction.RemovedAt != null).Select(reaction => reaction.Emoji.ToString())
             .ShouldAllBe(emoji => emoji == "👍");
-        reactions.Single(reaction => !reaction.IsRemoved).Emoji.ToString().ShouldBe("<a:party:1100000000000000301>");
+        reactions.Single(reaction => reaction.RemovedAt == null).Emoji.ToString().ShouldBe("<a:party:1100000000000000301>");
     }
 
     [Fact]
@@ -99,9 +100,9 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.RemoveAllReactions(Channel, messageId);
 
-        var reactions = await WaitForReactionsAsync(messageId, current => current.All(r => r.IsRemoved));
+        var reactions = await WaitForReactionsAsync(messageId, current => current.All(r => r.RemovedAt != null));
         reactions.Count.ShouldBe(2);
-        reactions.ShouldAllBe(reaction => reaction.IsRemoved);
+        reactions.ShouldAllBe(reaction => reaction.RemovedAt != null);
     }
 
     [Fact]
@@ -128,7 +129,7 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.RemoveReaction(Guild.User1, Channel, messageId, _thumbsUp);
 
         var reactions = await this._bot.AfterSettlingAsync(() => ReactionsAsync(messageId));
-        reactions.ShouldHaveSingleItem().IsRemoved.ShouldBeFalse();
+        reactions.ShouldHaveSingleItem().RemovedAt.ShouldBeNull();
     }
 
     [Fact]
@@ -151,6 +152,59 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await dbContext.Reactions.Select(reaction => reaction.MessageId).ToListAsync(cancellationToken))
             .ShouldBe([new MessageId(2)]);
     }
+
+    /// <summary>A reaction added and removed within the window is posted to the reaction removal log.</summary>
+    [Fact]
+    public async Task AReactionRemovedQuickly_IsPostedToTheReactionRemovalLog()
+    {
+        await SetLogAsync(GuildLogType.ReactionRemoved);
+        var messageId = await SendLoggedMessageAsync();
+        this._bot.AddReaction(Guild.User1, Channel, messageId, _thumbsUp);
+        await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1);
+
+        this._bot.RemoveReaction(Guild.User1, Channel, messageId, _thumbsUp);
+
+        var embed = await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]?["name"]?.GetValue<string>().EndsWith($"Reaction removed in #{Channel.Name}") == true);
+        var description = embed["description"]!.GetValue<string>();
+        description.ShouldStartWith($"Reaction by {Guild.User1.Mention}: 👍 on a message by {Guild.Moderator.Mention}, removed ");
+        description.ShouldContain(" after it was added.");
+        embed["fields"]![0]!["value"]!.GetValue<string>().ShouldBe("```\nreact to this\n```");
+        this._bot.Logs.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>A deleted message's log lists the reactions it had and who added them.</summary>
+    [Fact]
+    public async Task Delete_OfAMessageWithReactions_ListsThemInTheDeleteLog()
+    {
+        await SetLogAsync(GuildLogType.MessageDeleted);
+        var messageId = await SendLoggedMessageAsync();
+        this._bot.AddReaction(Guild.User1, Channel, messageId, _thumbsUp);
+        await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1);
+
+        this._bot.DeleteMessage(messageId, Channel);
+
+        var embed = await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}");
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Reactions")!["value"]!
+            .GetValue<string>().ShouldBe($"👍 1: {Guild.User1.Mention}");
+    }
+
+    /// <summary>Bots' reactions aren't recorded, so their removals are never logged.</summary>
+    [Fact]
+    public async Task ABotsReaction_IsNotRecorded()
+    {
+        var messageId = await SendLoggedMessageAsync();
+
+        this._bot.AddReaction(Guild.OtherBot, Channel, messageId, _thumbsUp);
+
+        (await this._bot.AfterSettlingAsync(() => ReactionsAsync(messageId))).ShouldBeEmpty();
+    }
+
+    private async Task SetLogAsync(GuildLogType type)
+        => (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(type,
+            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id)))
+            .ShouldBeSetOrUnchanged();
 
     private async Task<ulong> SendLoggedMessageAsync()
     {

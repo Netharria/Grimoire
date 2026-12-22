@@ -59,6 +59,10 @@ public sealed class FakeBotDeletions(Journal journal, FakeClock clock) : IBotDel
     public IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
         Logged("TakeAny", this._handoff.TakeAny(messages));
 
+    public IO<Unit> ExpectReaction(ReactionKey key) => Logged("ExpectReaction", this._handoff.ExpectReaction(key));
+
+    public IO<bool> TakeReaction(ReactionKey key) => Logged("TakeReaction", this._handoff.TakeReaction(key));
+
     private IO<A> Logged<A>(string name, IO<A> call) =>
         IO.lift(() => journal.Add($"deletions {name}")).Bind(_ => call);
 

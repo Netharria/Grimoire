@@ -35,6 +35,19 @@ public sealed record StoredMessage(
     public UserId ShownAuthor => Proxy.Map(proxy => proxy.OriginalUserId).IfNone(Author);
 }
 
+/// <summary>A recorded reaction as the delete logs read it.</summary>
+/// <param name="Username">The reactor's newest stored username.</param>
+public sealed record StoredReaction(
+    MessageId Message,
+    UserId User,
+    ReactionEmoji Emoji,
+    DateTimeOffset ReactedAt,
+    ReactionState State,
+    Option<Username> Username);
+
+/// <summary>A reactor's newest stored username, and newest stored avatar in the guild.</summary>
+public sealed record StoredReactor(Option<Username> Username, Option<AvatarFileName> Avatar);
+
 public static class MessageLogSql
 {
     public const string SaveName = "MessageLog.Save";
@@ -45,6 +58,11 @@ public static class MessageLogSql
     public const string RecordDeleteName = "MessageLog.RecordDelete";
     public const string RecordDeletesName = "MessageLog.RecordDeletes";
     public const string LinkProxyName = "MessageLog.LinkProxy";
+    public const string AddReactionName = "MessageLog.AddReaction";
+    public const string RemoveReactionName = "MessageLog.RemoveReaction";
+    public const string ClearReactionsName = "MessageLog.ClearReactions";
+    public const string ReactionsOfName = "MessageLog.ReactionsOf";
+    public const string ReactorName = "MessageLog.Reactor";
 
     /// <summary>
     ///     A message with its proxy link, the shown author's avatar and username, its attachments and its whole
@@ -191,6 +209,94 @@ public static class MessageLogSql
                 System = link.SystemId,
                 Member = link.MemberId
             });
+
+    /// <summary>
+    ///     Records a reaction on a saved message in this guild, or revives it after its removal with the new time. A
+    ///     reaction already present keeps its time, so a replayed add changes nothing. 0 rows when the message isn't
+    ///     saved, or the reaction is already present.
+    /// </summary>
+    public static Sql AddReaction(ReactionKey key, DateTimeOffset at) =>
+        Sql.Write(AddReactionName, """
+                                   WITH found AS (SELECT "Id" FROM "Messages"
+                                                  WHERE "Id" = @Message AND "GuildId" = @Guild FOR KEY SHARE)
+                                   INSERT INTO "Reactions" ("MessageId", "UserId", "GuildId", "Emoji", "ReactedAt")
+                                   SELECT "Id", @User, @Guild, @Emoji, @At FROM found
+                                   ON CONFLICT ("MessageId", "UserId", "Emoji")
+                                   DO UPDATE SET "ReactedAt" = excluded."ReactedAt", "RemovedAt" = NULL
+                                   WHERE "Reactions"."RemovedAt" IS NOT NULL
+                                   """,
+            new
+            {
+                key.Message,
+                key.Guild,
+                key.User,
+                key.Emoji,
+                At = GuildIssueSql.ToMicroseconds(at)
+            });
+
+    /// <summary>
+    ///     Marks a present reaction removed. One row: the time it was added, or None when there was no present
+    ///     reaction. Run it with <c>Db.WriteReturning</c>.
+    /// </summary>
+    public static Sql RemoveReaction(ReactionKey key, DateTimeOffset at) =>
+        Sql.Write(RemoveReactionName, """
+                                      WITH removed AS (
+                                          UPDATE "Reactions" SET "RemovedAt" = @At
+                                          WHERE "MessageId" = @Message AND "UserId" = @User AND "Emoji" = @Emoji
+                                            AND "RemovedAt" IS NULL
+                                          RETURNING "ReactedAt"
+                                      )
+                                      SELECT (SELECT "ReactedAt" FROM removed) AS "ReactedAt"
+                                      """,
+            new { key.Message, key.User, key.Emoji, At = GuildIssueSql.ToMicroseconds(at) });
+
+    /// <summary>Marks every present reaction on the message removed, or only those with this emoji.</summary>
+    public static Sql ClearReactions(MessageId message, Option<ReactionEmoji> emoji, DateTimeOffset at) =>
+        Sql.Write(ClearReactionsName, """
+                                      UPDATE "Reactions" SET "RemovedAt" = @At
+                                      WHERE "MessageId" = @Message AND "RemovedAt" IS NULL
+                                        AND (@Emoji::varchar IS NULL OR "Emoji" = @Emoji::varchar)
+                                      """,
+            new { Message = message, Emoji = emoji, At = GuildIssueSql.ToMicroseconds(at) });
+
+    /// <summary>
+    ///     Every recorded reaction on these messages, present or removed, with the reactor's newest username: by
+    ///     message, then by when each was added. A read, so it's retried.
+    /// </summary>
+    public static Sql ReactionsOf(Seq<MessageId> messages) =>
+        Sql.Read(ReactionsOfName, """
+                                  SELECT r."MessageId" AS "Message", r."UserId" AS "User", r."Emoji", r."ReactedAt",
+                                         r."RemovedAt", username."Username"
+                                  FROM "Reactions" r
+                                  LEFT JOIN LATERAL (SELECT "Username" FROM "UsernameHistory"
+                                                     WHERE "UserId" = r."UserId"
+                                                     ORDER BY "Timestamp" DESC LIMIT 1) username ON true
+                                  WHERE r."MessageId" = ANY(@Messages::bigint[])
+                                  ORDER BY r."MessageId", r."ReactedAt", r."UserId"
+                                  """, new { Messages = DatabaseColumns.Ids(messages) });
+
+    /// <summary>The reactor's newest username, and newest avatar in the guild. One row. A read, so it's retried.</summary>
+    public static Sql Reactor(GuildId guild, UserId user) =>
+        Sql.Read(ReactorName, """
+                              SELECT (SELECT "Username" FROM "UsernameHistory" WHERE "UserId" = @User
+                                      ORDER BY "Timestamp" DESC LIMIT 1) AS "Username",
+                                     (SELECT "FileName" FROM "Avatars" WHERE "UserId" = @User AND "GuildId" = @Guild
+                                      ORDER BY "Timestamp" DESC LIMIT 1) AS "Avatar"
+                              """, new { Guild = guild, User = user });
+
+    /// <summary>A row of <see cref="ReactionsOf" />.</summary>
+    public sealed record StoredReactionRow(
+        MessageId Message,
+        UserId User,
+        ReactionEmoji Emoji,
+        DateTimeOffset ReactedAt,
+        Option<DateTimeOffset> RemovedAt,
+        Option<Username> Username)
+    {
+        public StoredReaction ToStored() =>
+            new(Message, User, Emoji, ReactedAt,
+                ReactionState.Of(RemovedAt.Match(at => (DateTimeOffset?)at, () => null)), Username);
+    }
 
     /// <summary>A row of <see cref="ForEdit" />, <see cref="ForDelete" /> and <see cref="ForBulk" />.</summary>
     public sealed record StoredRow(

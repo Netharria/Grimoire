@@ -45,6 +45,12 @@ public interface IBotDeletionIO
     ///     none has.
     /// </summary>
     IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages);
+
+    /// <summary>The bot is about to remove this reaction.</summary>
+    IO<Unit> ExpectReaction(ReactionKey key);
+
+    /// <summary>True, and removed, when the bot said it would remove this reaction under a minute ago.</summary>
+    IO<bool> TakeReaction(ReactionKey key);
 }
 
 /// <summary>The live handoff: an <see cref="AtomHashMap{K,V}" /> of message ids to why and when.</summary>
@@ -55,6 +61,8 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
 
     private readonly AtomHashMap<MessageId, (BotDeletion Reason, DateTimeOffset At)> _expected =
         AtomHashMap<MessageId, (BotDeletion, DateTimeOffset)>();
+
+    private readonly AtomHashMap<ReactionKey, DateTimeOffset> _reactions = AtomHashMap<ReactionKey, DateTimeOffset>();
 
     public IO<Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
         IO.lift(() =>
@@ -76,6 +84,23 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
             var now = time.GetUtcNow();
             return found.Filter(entry => now - entry.At < MaxAge).Map(entry => entry.Reason).Head;
         });
+
+    public IO<Unit> ExpectReaction(ReactionKey key) =>
+        IO.lift(() =>
+        {
+            var now = time.GetUtcNow();
+            this._reactions.Swap(expected => expected.Filter(at => now - at < MaxAge).AddOrUpdate(key, now));
+            return unit;
+        });
+
+    public IO<bool> TakeReaction(ReactionKey key) =>
+        IO.lift(() =>
+        {
+            var found = this._reactions.Find(key);
+            this._reactions.Remove(key);
+            var now = time.GetUtcNow();
+            return found.Exists(at => now - at < MaxAge);
+        });
 }
 
 public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
@@ -94,4 +119,12 @@ public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
     /// <summary>Why the bot deleted any of the messages, all of them removed; None when it announced none.</summary>
     public static Eff<RT, Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
         Trait.Bind(handoff => handoff.TakeAny(messages).As());
+
+    /// <summary>Announces a reaction the bot is about to remove, so its removal isn't logged as a member's.</summary>
+    public static Eff<RT, Unit> ExpectReaction(ReactionKey key) =>
+        Trait.Bind(handoff => handoff.ExpectReaction(key).As());
+
+    /// <summary>Whether the bot announced removing this reaction; the announcement is removed.</summary>
+    public static Eff<RT, bool> TakeReaction(ReactionKey key) =>
+        Trait.Bind(handoff => handoff.TakeReaction(key).As());
 }

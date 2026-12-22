@@ -209,4 +209,170 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         SystemId = PluralKitSystemId.Create("abcde").ShouldSucceed(),
         MemberId = PluralKitMemberId.Create("fghij").ShouldSucceed()
     };
+
+    private static readonly ReactionEmoji _thumbsUp = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
+    private static readonly ReactionEmoji _party =
+        ReactionEmoji.Custom.Create(new EmojiId(301), "party", true).ShouldSucceed();
+
+    private static ReactionKey Reaction(ulong message, ulong user = 50, ReactionEmoji? emoji = null,
+        GuildId? guild = null) =>
+        new(guild ?? _guild, _channel, new MessageId(message), new UserId(user), emoji ?? _thumbsUp);
+
+    private async Task<Option<DateTimeOffset>> Remove(ReactionKey key, DateTimeOffset at) =>
+        (await this._env.Run(Db<DatabaseRuntime>.WriteReturning<Option<DateTimeOffset>>(
+            MessageLogSql.RemoveReaction(key, at)), Token)).ShouldSucceed();
+
+    private async Task<Seq<StoredReaction>> Reactions(params ulong[] messages) =>
+        (await this._env.Run(Db<DatabaseRuntime>.Query<MessageLogSql.StoredReactionRow>(
+            MessageLogSql.ReactionsOf(toSeq(messages.Select(id => new MessageId(id))))), Token)).ShouldSucceed()
+        .Map(row => row.ToStored());
+
+    [Fact]
+    public async Task AddReaction_RecordsIt_OnASavedMessage()
+    {
+        await Save(Record(1));
+
+        (await Execute(MessageLogSql.AddReaction(Reaction(1), _at))).ShouldBe(1);
+
+        var reaction = (await Reactions(1)).ShouldHaveSingleItem();
+        reaction.User.ShouldBe(new UserId(50));
+        reaction.Emoji.ShouldBe(_thumbsUp);
+        reaction.ReactedAt.ShouldBe(_at);
+        reaction.State.ShouldBeOfType<ReactionState.Present>();
+    }
+
+    [Fact]
+    public async Task AddReaction_OnAnUnsavedMessage_OrAnotherGuilds_WritesNothing()
+    {
+        await Save(Record(1));
+
+        (await Execute(MessageLogSql.AddReaction(Reaction(2), _at))).ShouldBe(0);
+        (await Execute(MessageLogSql.AddReaction(Reaction(1, guild: new GuildId(9)), _at))).ShouldBe(0);
+
+        (await Reactions(1, 2)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AddReaction_Replayed_KeepsTheFirstTime()
+    {
+        await Save(Record(1));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+
+        (await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddMinutes(5)))).ShouldBe(0);
+
+        (await Reactions(1)).ShouldHaveSingleItem().ReactedAt.ShouldBe(_at);
+    }
+
+    [Fact]
+    public async Task AddReaction_AfterItsRemoval_RevivesItWithTheNewTime()
+    {
+        await Save(Record(1));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await Remove(Reaction(1), _at.AddSeconds(2));
+
+        (await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddMinutes(1)))).ShouldBe(1);
+
+        var reaction = (await Reactions(1)).ShouldHaveSingleItem();
+        reaction.ReactedAt.ShouldBe(_at.AddMinutes(1));
+        reaction.State.ShouldBeOfType<ReactionState.Present>();
+    }
+
+    [Fact]
+    public async Task AddReaction_ACustomAndAStandardEmoji_AreTwoRows()
+    {
+        await Save(Record(1));
+
+        await Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
+
+        (await Reactions(1)).Map(reaction => reaction.Emoji).ShouldBe([_party, _thumbsUp]);
+    }
+
+    [Fact]
+    public async Task RemoveReaction_ReturnsWhenItWasAdded_Once()
+    {
+        await Save(Record(1));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, user: 51), _at));
+
+        (await Remove(Reaction(1), _at.AddSeconds(2))).ShouldBe(Some(_at));
+        (await Remove(Reaction(1), _at.AddSeconds(3))).ShouldBe(None);
+        (await Remove(Reaction(1, user: 99), _at.AddSeconds(3))).ShouldBe(None);
+
+        var reactions = await Reactions(1);
+        reactions.Single(reaction => reaction.User == new UserId(50)).State
+            .ShouldBe(new ReactionState.Removed(_at.AddSeconds(2)));
+        reactions.Single(reaction => reaction.User == new UserId(51)).State.ShouldBeOfType<ReactionState.Present>();
+    }
+
+    [Fact]
+    public async Task ClearReactions_OneEmoji_OrAll_KeepingEarlierRemovals()
+    {
+        await Save(Record(1));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, user: 51, emoji: _party), _at));
+        await Remove(Reaction(1, user: 51, emoji: _party), _at.AddSeconds(1));
+
+        (await Execute(MessageLogSql.ClearReactions(new MessageId(1), Some(_party), _at.AddSeconds(5)))).ShouldBe(1);
+        (await Reactions(1)).Single(reaction => reaction.Emoji == _thumbsUp).State
+            .ShouldBeOfType<ReactionState.Present>();
+
+        (await Execute(MessageLogSql.ClearReactions(new MessageId(1), None, _at.AddSeconds(9)))).ShouldBe(1);
+        (await Reactions(1)).Map(reaction => (reaction.User.Value, reaction.Emoji, reaction.State)).ShouldBe([
+            (50UL, _party, new ReactionState.Removed(_at.AddSeconds(5))),
+            (51UL, _party, new ReactionState.Removed(_at.AddSeconds(1))),
+            (50UL, _thumbsUp, new ReactionState.Removed(_at.AddSeconds(9)))
+        ], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task ReactionsOf_AreByMessageThenTime_WithTheNewestUsername()
+    {
+        await Save(Record(1));
+        await Save(Record(2));
+        await Execute(MessageLogSql.AddReaction(Reaction(2), _at));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, user: 51), _at.AddSeconds(2)));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
+        await Raw("""
+                  INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (50, @Old, 'old'), (50, @New, 'ana');
+                  """, new { Old = _at.AddDays(-2), New = _at.AddDays(-1) });
+
+        var reactions = await Reactions(1, 2);
+
+        reactions.Map(reaction => (reaction.Message.Value, reaction.User.Value))
+            .ShouldBe([(1UL, 50UL), (1UL, 51UL), (2UL, 50UL)]);
+        reactions[0].Username.ShouldBe(Some(Username.Create("ana")));
+        reactions[1].Username.ShouldBe(None);
+    }
+
+    [Fact]
+    public async Task Reactor_IsTheNewestUsernameAndTheNewestAvatarInTheGuild()
+    {
+        await Raw("""
+                  INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName") VALUES
+                      (50, 1, @Old, 'old.png'), (50, 1, @New, 'new.png'), (50, 2, @Newest, 'other-guild.png');
+                  INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (50, @New, 'eve');
+                  """, new { Old = _at.AddDays(-2), New = _at.AddDays(-1), Newest = _at });
+
+        var reactor = (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<StoredReactor>(
+            MessageLogSql.Reactor(_guild, new UserId(50))), Token)).ShouldSucceed();
+        var nobody = (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<StoredReactor>(
+            MessageLogSql.Reactor(_guild, new UserId(99))), Token)).ShouldSucceed();
+
+        reactor.Username.ShouldBe(Some(Username.Create("eve")));
+        reactor.Avatar.ShouldBe(Some(AvatarFileName.Create("new.png")));
+        nobody.ShouldBe(new StoredReactor(None, None));
+    }
+
+    [Fact]
+    public async Task PurgingAMessage_DeletesItsReactions()
+    {
+        await Save(Record(1));
+        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+
+        await Raw("""DELETE FROM "Messages" WHERE "Id" = 1""", new { });
+
+        (await Reactions(1)).ShouldBeEmpty();
+    }
 }
