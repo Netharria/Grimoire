@@ -82,10 +82,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         Author((await UnlockAsync(Guild.General, "all clear")).Embed!).ShouldBe("Unlock");
 
         EveryoneOverwrite(Guild.General).ShouldBe((SendMessages, AddReactions | EmbedLinks));
-        await using var settingsContext = database.CreateSettingsDbContext();
-        var removed = (await settingsContext.ChannelLocks.AsNoTracking()
-                .ToListAsync(TestContext.Current.CancellationToken))
-            .ShouldHaveSingleItem().ToLock();
+        var removed = (await database.Rows.AllChannelLocks()).ShouldHaveSingleItem();
         removed.State.ShouldBeOfType<ItemState.Removed>().Reason!.Value.Value.ShouldBe("all clear");
         await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Unlock");
     }
@@ -153,8 +150,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         reply.Description!.ShouldStartWith(
             $"I can't lock or unlock {Guild.PublicThread.Mention}: I need **Manage Messages** there.");
         reply.IsEphemeral.ShouldBeTrue();
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ThreadLocks.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.ThreadLockRows()).ShouldBeEmpty();
     }
 
     /// <summary>The moderator's permissions are checked in the target channel, not only where the command is run.</summary>
@@ -323,9 +319,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         var thread = Guild.PublicThread;
 
         Field((await LockAsync(Guild.General, "2m", thread)).Embed!, "Channel").ShouldBe(thread.Mention);
-        await using (var settingsContext = database.CreateSettingsDbContext())
-            (await settingsContext.ThreadLocks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken))
-                .State.ShouldBe(nameof(ItemState.Active));
+        (await database.Rows.ThreadLockRows()).ShouldHaveSingleItem().State.ShouldBe(nameof(ItemState.Active));
 
         Author((await UnlockAsync(thread)).Embed!).ShouldBe("Unlock");
         var again = await UnlockAsync(thread);
@@ -373,8 +367,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         var embed = await TextAsync(Guild.LevelLog, "!lock 1234567890123456789 2h");
 
         embed["description"]!.GetValue<string>().ShouldBe("I can't find <#1234567890123456789> in this server.");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.ChannelLockRows()).ShouldBeEmpty();
     }
 
     [Theory]

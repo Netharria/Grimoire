@@ -6,7 +6,10 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.IntegrationTests.FakeDiscord;
+using LanguageExt;
+
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -45,12 +48,12 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             ("User", Guild.User1.Mention), ("Sin Id", $"**{sin.Id}**"),
             ("Moderator", Guild.Moderator.Mention), ("Reason", "forgiven")
         ]);
-        await using var dbContext = database.CreateDbContext();
-        var pardon = await dbContext.Pardons.SingleAsync(TestContext.Current.CancellationToken);
-        pardon.SinId.ShouldBe(sin.Id);
-        pardon.ModeratorId.ShouldBe(new ModeratorId(Guild.Moderator.Id));
-        (await dbContext.PardonReasonHistory.SingleAsync(TestContext.Current.CancellationToken)).Reason.Value
-            .ShouldBe("forgiven");
+        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
+            .ShouldHaveSingleItem();
+        new SinId(pardon.SinId).ShouldBe(sin.Id);
+        pardon.Moderator.ShouldBe(new ModeratorId(Guild.Moderator.Id));
+        (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.PardonReasons)).ShouldHaveSingleItem()
+            .Reason.ShouldBe("forgiven");
         var logged =
             await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Pardoned");
         Fields(logged).ShouldBe(Fields(reply.Embed!));
@@ -72,8 +75,7 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SeedWarnAsync(Guild.User1);
 
         (await PardonAsync(sin.Id, "   ")).Description.ShouldBe("The reason can't be empty.");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Pardons.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.CountsAsync()).Pardons.ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -88,8 +90,7 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             : new SinId(999_999);
 
         (await PardonAsync(id, "x")).Description.ShouldBe(NotFound);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Pardons.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.CountsAsync()).Pardons.ShouldBe(0);
     }
 
     [Fact]
@@ -113,19 +114,16 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         await PardonAsync(sin.Id, "first");
         var firstAt = DateTimeOffset.UtcNow.AddHours(-1)
             .AddTicks(-(DateTimeOffset.UtcNow.UtcTicks % TimeSpan.TicksPerMicrosecond));
-        await using (var first = database.CreateDbContext())
-            await first.Pardons.Where(p => p.SinId == sin.Id)
-                .ExecuteUpdateAsync(p => p.SetProperty(x => x.ModeratorId, new ModeratorId(Guild.Admin.Id))
-                    .SetProperty(x => x.SetAt, firstAt), TestContext.Current.CancellationToken);
+        await database.Rows.Execute(ModerationRows.SetFirstPardon(sin.Id, new ModeratorId(Guild.Admin.Id), firstAt));
 
         await PardonAsync(sin.Id, "second");
 
-        await using var dbContext = database.CreateDbContext();
-        var pardon = await dbContext.Pardons.SingleAsync(TestContext.Current.CancellationToken);
-        pardon.ModeratorId.ShouldBe(new ModeratorId(Guild.Admin.Id));
+        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
+            .ShouldHaveSingleItem();
+        pardon.Moderator.ShouldBe(new ModeratorId(Guild.Admin.Id));
         pardon.SetAt.ShouldBe(firstAt, TimeSpan.FromMilliseconds(1));
-        (await dbContext.PardonReasonHistory.OrderBy(r => r.SetAt).Select(r => r.Reason.Value)
-            .ToListAsync(TestContext.Current.CancellationToken)).ShouldBe(["first", "second"]);
+        (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.PardonReasons))
+            .Map(reason => reason.Reason).ShouldBe(["first", "second"]);
     }
 
     /// <summary>An id that isn't a positive number is rejected before anything happens.</summary>
@@ -138,8 +136,7 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             SlashOption.Integer("sin_id", sinId), SlashOption.String("reason", "x"));
 
         reply.Embed!["author"]?["name"]?.GetValue<string>().ShouldNotBe("Pardoned");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Pardons.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.CountsAsync()).Pardons.ShouldBe(0);
     }
 
     /// <summary>Each command needs Manage Messages and the Moderation module.</summary>
@@ -165,9 +162,8 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         reply.Description.ShouldBe(missing == "module"
             ? "This module is disabled in this server."
             : "You do not have the required permissions to use this command.");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
-        (await dbContext.Pardons.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        var counts = await database.Rows.CountsAsync();
+        (counts.Sins, counts.Pardons).ShouldBe((1, 0));
     }
 
     /// <summary>Discord's client enforces the reason length.</summary>
@@ -218,10 +214,8 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             ("User", Guild.User1.Mention), ("Sin Id", $"**{sin.Id}**"),
             ("Moderator", Guild.Moderator.Mention)
         ]);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        (await dbContext.Pardons.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        (await dbContext.SinReasonHistory.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        var counts = await database.Rows.CountsAsync();
+        (counts.Sins, counts.Pardons, counts.SinReasons).ShouldBe((0, 0, 0));
         var logged =
             await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Sin forgotten");
         Fields(logged).ShouldBe(Fields(reply.Embed!));
@@ -265,9 +259,9 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             ("User", Guild.User1.Mention), ("Sin Id", $"**{sin.Id}**"),
             ("Moderator", Guild.Moderator.Mention), ("Reason", "updated"), ("Previous reason", "No reason given")
         ]);
-        await using var dbContext = database.CreateDbContext();
-        var history = await dbContext.SinReasonHistory.SingleAsync(TestContext.Current.CancellationToken);
-        history.Reason.Value.ShouldBe("updated");
+        var history = (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons))
+            .ShouldHaveSingleItem();
+        history.Reason.ShouldBe("updated");
         history.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)));
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Reason updated");
         (await this._bot.RunSlashCommandAndWaitAsync("sin_log", Guild.Moderator,
@@ -323,25 +317,19 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "   "));
 
         reply.Description.ShouldBe("The reason can't be empty.");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.SinReasonHistory.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.CountsAsync()).SinReasons.ShouldBe(0);
     }
 
     /// <summary>Seeds a warn and, unless told not to, a username newer than the startup sync's.</summary>
-    private async Task<Sin> SeedWarnAsync(FakeUser user, GuildId? guildId = null, bool withUsername = true)
+    private async Task<ModerationRows.SeededSin> SeedWarnAsync(FakeUser user, GuildId? guildId = null,
+        bool withUsername = true)
     {
-        var sin = SinRows.Warn(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)), new UserId(user.Id),
-            guildId ?? GuildId, DateTimeOffset.UtcNow.AddMinutes(-10));
-        await using var seed = database.CreateDbContext();
-        seed.Sins.Add(sin);
+        var sin = await database.Rows.SeedSinAsync(SinType.Warn,
+            new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)), new UserId(user.Id), guildId ?? GuildId,
+            DateTimeOffset.UtcNow.AddMinutes(-10));
         if (withUsername)
-            seed.UsernameHistory.Add(new UsernameHistory
-            {
-                UserId = new UserId(user.Id),
-                Username = Username.Create(user.Username),
-                Timestamp = DateTimeOffset.UtcNow.AddMinutes(1)
-            });
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(user.Id), Username.Create(user.Username),
+                DateTimeOffset.UtcNow.AddMinutes(1)));
         return sin;
     }
 

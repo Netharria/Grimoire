@@ -9,7 +9,6 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -28,7 +27,6 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -72,7 +70,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         var sin = await SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Mute);
-        sin.ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("cooldown");
+        sin.Reasons.ShouldHaveSingleItem().ShouldBe("cooldown");
         Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
         var mute = (await this._bot.MuteInForceAsync(GuildId, new UserId(Guild.User1.Id))).ShouldBeSome();
         mute.State.ShouldBeOfType<ItemState.Active>();
@@ -128,7 +126,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Mute", embed.ToJsonString());
         Field(embed, "Reason").ShouldBe("spamming links");
         Field(embed, "Length").ShouldBe(shown);
-        (await SingleSinAsync()).ReasonHistory.Single().Reason.Value.ShouldBe("spamming links");
+        (await SingleSinAsync()).Reasons.ShouldHaveSingleItem().ShouldBe("spamming links");
     }
 
     [Fact]
@@ -191,13 +189,11 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         await MuteAsync(Guild.Moderator, Guild.User1, "2m");
         await MuteAsync(Guild.Moderator, Guild.User1, "1d");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        var counts = await database.Rows.CountsAsync();
+        (counts.Sins, counts.Mutes).ShouldBe((2, 2));
         (await this._bot.MuteInForceAsync(GuildId, new UserId(Guild.User1.Id))).ShouldBeSome()
             .EndTime.ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddHours(23));
-        (await settingsContext.Mutes.CountAsync(mute => mute.State == "Removed", TestContext.Current.CancellationToken))
+        (await database.Rows.MuteRows()).Count(mute => mute.State == "Removed")
             .ShouldBe(1, "the first mute is replaced");
     }
 
@@ -219,8 +215,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             "2m");
 
         (reply.Description == PermissionError).ShouldBe(!allowed);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBe(allowed,
+        ((await database.Rows.CountsAsync()).Sins > 0).ShouldBe(allowed,
             reply.Description ?? reply.Embed?.ToJsonString());
     }
 
@@ -299,10 +294,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         (await GrimoireTestBot.EventuallyAsync(() => DmsTo(Guild.User1), dms => dms.Count >= 2))[^1]["description"]!
             .GetValue<string>().ShouldBe($"You have been unmuted in **{Guild.Name}** by {Guild.Moderator.Mention}");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.Where(mute => mute.State == "Removed")
-            .CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
-        (await settingsContext.Mutes.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        (await database.Rows.MuteRows()).ShouldHaveSingleItem().State.ShouldBe("Removed");
         await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Unmute");
     }
 
@@ -321,9 +313,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
             "I don't have permission to take the role off that member. I need **Manage Roles**, and my role "
             + "must be above theirs.", refused.Embed?.ToJsonString());
 
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.Where(mute => mute.State == "Removed")
-            .AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.MuteRows()).ShouldNotContain(mute => mute.State == "Removed");
     }
 
     [Fact]
@@ -333,7 +323,7 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
     private async Task<ulong> ConfigureMuteRoleAsync(string name, int position = 1)
     {
         var roleId = this._bot.Rest.CreateRole(name, 0, position);
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(roleId))).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(roleId);
         return roleId;
     }
 
@@ -376,19 +366,12 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         => this._bot.Rest.Requests.Select((request, index) => (request, index)).First(pair => match(pair.request))
             .index;
 
-    private async Task<Sin> SingleSinAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Sins.Include(sin => sin.ReasonHistory)
-            .SingleAsync(TestContext.Current.CancellationToken);
-    }
+    private Task<ModerationRows.RecordedSin> SingleSinAsync() => database.Rows.SingleSinAsync();
 
     private async Task ShouldHaveNoRecordsAsync()
     {
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.Mutes.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        var counts = await database.Rows.CountsAsync();
+        (counts.Sins, counts.Mutes).ShouldBe((0, 0));
     }
 
     private static string[] FieldNames(JsonNode embed)

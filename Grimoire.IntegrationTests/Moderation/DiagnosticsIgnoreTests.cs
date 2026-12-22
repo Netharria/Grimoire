@@ -9,7 +9,6 @@ using System.Text.RegularExpressions;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -26,7 +25,6 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -164,7 +162,8 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Guild.HasRole(roleId)), found => found);
         await AddAsync([Guild.User1], roleId);
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id), new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), null), TestContext.Current.CancellationToken)).ShouldSucceed();
+        await this._bot.UpdateSettingAsync<LevelRewards>(rewards =>
+            rewards.Set(new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), null)).Document);
 
         this._bot.Rest.DeleteRole(roleId);
 
@@ -174,8 +173,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
                                                      + "ignored by the diagnostics.");
         (await StoredAsync()).ShouldHaveSingleItem().ShouldBeOfType<DiagnosticsTarget.Member>().Id
             .ShouldBe(new UserId(Guild.User1.Id));
-        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeEmpty();
+        (await SettingsRows.LatestParsed<LevelRewards>(database.Rows, GuildId)).Entries.ShouldBeEmpty();
         Fields(await IgnoreAsync("view"))["Roles"].ShouldBe("None");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -247,17 +245,14 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     /// <summary>The ignore list in the stored document, read past the cache.</summary>
     private async Task<IReadOnlySet<DiagnosticsTarget>> StoredAsync()
     {
-        await using var context = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestParsed<DiagnosticsIgnoreList>(context, GuildId,
-            TestContext.Current.CancellationToken)).Targets;
+        return (await SettingsRows.LatestParsed<DiagnosticsIgnoreList>(database.Rows, GuildId)).Targets;
     }
 
     /// <summary>Who wrote the latest version of the ignore list.</summary>
     private async Task<ModeratorId?> LastChangedByAsync()
     {
-        await using var context = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestDocument(context, GuildId, SettingsDocument.DiagnosticsIgnores,
-            TestContext.Current.CancellationToken))?.SetBy;
+        return (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.DiagnosticsIgnores))
+            .Match(latest => (ModeratorId?)latest.SetBy, () => null);
     }
 
     private static Dictionary<string, string> Fields(FakeReply reply)

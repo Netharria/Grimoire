@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -22,7 +21,6 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -42,8 +40,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     {
         await this._bot.ConfigureModerationAsync();
         var muteRole = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(muteRole)))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetMuteRoleAsync(muteRole);
     }
 
     /// <summary>One sin per action, each with its own id and type, and each id shown in its reply.</summary>
@@ -60,8 +57,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
             await this._bot.RunSlashCommandAndWaitAsync("ban", Guild.Admin, SlashOption.User("user", Guild.User1))
         };
 
-        await using var dbContext = this._database.CreateDbContext();
-        var sins = await dbContext.Sins.OrderBy(sin => sin.SinOn).ToListAsync(TestContext.Current.CancellationToken);
+        var sins = await this._database.Rows.SinsAsync();
         sins.Select(sin => sin.SinType).ShouldBe([SinType.Warn, SinType.Mute, SinType.Kick, SinType.Ban]);
         sins.Select(sin => sin.Id).Distinct().Count().ShouldBe(4);
         replies.Select(reply => SinIdField(reply))
@@ -72,9 +68,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task WithTheModLogOff_ActionsStillWork_AndNothingIsPosted()
     {
-        (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, new ModeratorId(Guild.Owner.Id), null,
-                TestContext.Current.CancellationToken))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Moderation, null);
 
         await this._bot.RunSlashCommandAndWaitAsync("warn", Guild.Admin, SlashOption.User("user", Guild.User1),
             SlashOption.String("reason", "x"));
@@ -85,8 +79,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
                 SlashOption.String("duration", "2m")))
             .Embed?["author"]?["name"]?.GetValue<string>().ShouldBe("Lock");
 
-        await using var dbContext = this._database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(4);
+        (await this._database.Rows.CountsAsync()).Sins.ShouldBe(4);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -100,8 +93,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
             FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission |
             FakeGuild.KickMembersPermission);
         await ConfigureAsync();
-        (await Settings.SetLogChannelSetting(GuildLogType.Moderation, GuildId, new ModeratorId(Guild.Owner.Id),
-            new ChannelId(Guild.Private.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Moderation, Guild.Private);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("kick", Guild.Admin,
             SlashOption.User("member", Guild.User1));

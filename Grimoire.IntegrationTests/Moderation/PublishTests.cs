@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -17,7 +17,6 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private FakeChannel BanLog => Guild.General;
 
@@ -33,8 +32,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     private async Task ConfigureAsync(FakeChannel? banLog)
     {
         await this._bot.ConfigureModerationAsync();
-        (await Settings.SetLogChannelSetting(GuildLogType.PublicModeration, GuildId, new ModeratorId(Guild.Owner.Id),
-            banLog is null ? null : new ChannelId(banLog.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.PublicModeration, banLog);
     }
 
     [Fact]
@@ -49,9 +47,9 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         embed["title"]!.GetValue<string>().ShouldBe("Ban");
         embed["description"]!.GetValue<string>().ShouldBe(
             $"**Date:** <t:{sin.SinOn.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** spam");
-        await using var dbContext = database.CreateDbContext();
-        var published = await dbContext.PublishedMessages.SingleAsync(TestContext.Current.CancellationToken);
-        published.PublishType.ShouldBe(PublishType.Ban);
+        var published = (await database.Rows.Query<ModerationRows.StoredPost>(ModerationRows.Published))
+            .ShouldHaveSingleItem();
+        published.Type.ShouldBe(PublishType.Ban);
         published.MessageId.Value.ToString().ShouldBe(post["id"]!.ToString());
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
@@ -73,8 +71,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
             .ShouldEndWith("**Reason:** spam and scams");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.PublishedMessages.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        (await database.Rows.CountsAsync()).Published.ShouldBe(1);
     }
 
     [Fact]
@@ -134,8 +131,8 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
             SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "appealed"));
-        await using var dbContext = database.CreateDbContext();
-        var pardon = await dbContext.Pardons.SingleAsync(TestContext.Current.CancellationToken);
+        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
+            .ShouldHaveSingleItem();
 
         (await PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
         var embed = this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!;
@@ -151,13 +148,13 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SeedSinAsync(SinType.Ban, "spam");
         await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
             SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "appealed"));
-        await using (var dbContext = database.CreateDbContext())
-            await dbContext.Pardons.ExecuteUpdateAsync(p => p.SetProperty(x => x.SetAt, x => x.SetAt.AddHours(-1)),
-                TestContext.Current.CancellationToken);
+        var first = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
+            .ShouldHaveSingleItem();
+        await database.Rows.Execute(ModerationRows.SetFirstPardon(sin.Id, first.Moderator, first.SetAt.AddHours(-1)));
         await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
             SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "appeal accepted"));
-        await using var read = database.CreateDbContext();
-        var pardon = await read.Pardons.SingleAsync(TestContext.Current.CancellationToken);
+        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
+            .ShouldHaveSingleItem();
 
         (await PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
         this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
@@ -171,14 +168,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
         var pardonedAt = DateTimeOffset.UtcNow.AddDays(-1);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.Pardons.Add(new Pardon
-            {
-                SinId = sin.Id, ModeratorId = new ModeratorId(Guild.Moderator.Id), SetAt = pardonedAt
-            });
-            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        await database.Rows.SeedPardonAsync(GuildId, sin.Id, new ModeratorId(Guild.Moderator.Id), pardonedAt);
 
         (await PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
         this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
@@ -194,9 +184,8 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["title"]!.GetValue<string>()
             .ShouldBe("Kick");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.PublishedMessages.SingleAsync(TestContext.Current.CancellationToken)).PublishType.ShouldBe(
-            PublishType.Kick);
+        (await database.Rows.Query<ModerationRows.StoredPost>(ModerationRows.Published)).ShouldHaveSingleItem()
+            .Type.ShouldBe(PublishType.Kick);
     }
 
     [Fact]
@@ -230,40 +219,15 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         => this._bot.RunSlashCommandAndWaitAsync("publish", Guild.Moderator,
             SlashOption.Subcommand(type, SlashOption.Integer("sin_id", sinId.Value)));
 
-    private async Task<Sin> SeedSinAsync(SinType type, string reason, FakeUser? user = null, bool withUsername = true)
+    private async Task<ModerationRows.SeededSin> SeedSinAsync(SinType type, string reason, FakeUser? user = null,
+        bool withUsername = true)
     {
         var target = user ?? Guild.User1;
-        var actor = new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id));
-        var at = DateTimeOffset.UtcNow.AddHours(-1);
-        var userId = new UserId(target.Id);
-        var sin = (type switch
-            {
-                SinType.Ban => SinRows.Ban(actor, userId, GuildId, at),
-                SinType.Kick => SinRows.Kick(actor, userId, GuildId, at),
-                _ => SinRows.Warn(actor, userId, GuildId, at)
-            }) with
-            {
-                ReasonHistory =
-                [
-                    new SinReasonHistory
-                    {
-                        SinId = default,
-                        Reason = ModerationReason.Create(reason).ShouldSucceed(),
-                        Actor = actor,
-                        SetAt = at
-                    }
-                ]
-            };
-        await using var seed = database.CreateDbContext();
-        seed.Sins.Add(sin);
+        var sin = await database.Rows.SeedSinAsync(type, new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)),
+            new UserId(target.Id), GuildId, DateTimeOffset.UtcNow.AddHours(-1), reason);
         if (withUsername)
-            seed.UsernameHistory.Add(new UsernameHistory
-            {
-                UserId = userId,
-                Username = Username.Create(target.Username),
-                Timestamp = DateTimeOffset.UtcNow.AddMinutes(1)
-            });
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(target.Id),
+                Username.Create(target.Username), DateTimeOffset.UtcNow.AddMinutes(1)));
         return sin;
     }
 }

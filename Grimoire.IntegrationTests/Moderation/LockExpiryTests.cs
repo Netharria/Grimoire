@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Rows;
@@ -98,8 +98,10 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
-        ItemRow ended = kind == "channel" ? await SingleChannelUnlockAsync() : await SingleThreadUnlockAsync();
-        (ended.State, ended.LastFailure).ShouldBe(("Expired", "TargetGone"));
+        var ended = kind == "channel"
+            ? (await database.Rows.ChannelLockRows()).Map(row => (row.State, row.LastFailure)).ShouldHaveSingleItem()
+            : (await database.Rows.ThreadLockRows()).Map(row => (row.State, row.LastFailure)).ShouldHaveSingleItem();
+        ended.ShouldBe(("Expired", "TargetGone"));
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -148,9 +150,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
         this._bot.Rest.Requests.Count.ShouldBe(requestsBefore);
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await settingsContext.ChannelLocks.AnyAsync(row => row.State != "Active",
-            TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.ChannelLockRows()).ShouldAllBe(row => row.State == "Active");
     }
 
     /// <summary>
@@ -173,9 +173,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         (row.State, row.LastFailure, row.EndedAt).ShouldBe(("Expired", "BotRemoved", row.EndTime));
         Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, TextLock));
 
-        await using (var settingsContext = database.CreateSettingsDbContext())
-            await settingsContext.ChannelLocks.ExecuteUpdateAsync(
-                update => update.SetProperty(locked => locked.GuildId, GuildId), TestContext.Current.CancellationToken);
+        await database.Rows.Execute(ModerationRows.MoveChannelLocks(GuildId));
         await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "unlock", Guild.Moderator,
             SlashOption.Channel("channel", Guild.General));
 
@@ -193,12 +191,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         var reply = await this._bot.RunSlashCommandAndWaitAsync(channel, "lock", Guild.Moderator,
             SlashOption.String("duration", "1m"));
         var past = DateTimeOffset.UtcNow.AddSeconds(-1);
-        var token = TestContext.Current.CancellationToken;
-        await using var settingsContext = database.CreateSettingsDbContext();
-        await settingsContext.ChannelLocks.Where(locked => locked.ChannelId == new ChannelId(channel.Id))
-            .ExecuteUpdateAsync(update => update.SetProperty(locked => locked.EndTime, past), token);
-        await settingsContext.ThreadLocks.Where(locked => locked.ChannelId == new ChannelId(channel.Id))
-            .ExecuteUpdateAsync(update => update.SetProperty(locked => locked.EndTime, past), token);
+        await database.Rows.Execute(ModerationRows.EndLocksAt(new ChannelId(channel.Id), past));
         return reply;
     }
 
@@ -210,15 +203,8 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         GuildId? guildId = null,
         bool setOverwrite = true)
     {
-        var now = DateTimeOffset.UtcNow;
-        var channelLock = SettingsRows.ChannelLock(new ModeratorId(Guild.Moderator.Id), null, new ChannelId(channel.Id),
-            guildId ?? GuildId, now.AddMinutes(-10), new PreviouslyAllowedPermissions((long)previouslyAllowed),
-            new PreviouslyDeniedPermissions(0), now.AddMinutes(-1));
-        await using (var settingsContext = database.CreateSettingsDbContext())
-        {
-            settingsContext.ChannelLocks.Add(channelLock);
-            await settingsContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        await database.Rows.SeedActiveChannelLockAsync(guildId ?? GuildId, new ChannelId(channel.Id),
+            new ModeratorId(Guild.Moderator.Id), DateTimeOffset.UtcNow.AddMinutes(-10), 9, previouslyAllowed);
 
         if (!setOverwrite)
             return;
@@ -229,24 +215,14 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
     private async Task SeedExpiredThreadLockAsync(FakeChannel thread)
     {
-        var now = DateTimeOffset.UtcNow;
-        await using var settingsContext = database.CreateSettingsDbContext();
-        settingsContext.ThreadLocks.Add(SettingsRows.ThreadLock(new ModeratorId(Guild.Moderator.Id), null,
-            new ChannelId(thread.Id),
-            GuildId, now.AddMinutes(-10), now.AddMinutes(-1)));
-        await settingsContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await database.Rows.SeedThreadLockAsync(GuildId, new ChannelId(thread.Id), new ModeratorId(Guild.Moderator.Id),
+            DateTimeOffset.UtcNow.AddMinutes(-10), 9);
     }
 
     /// <summary>The one channel lock row, in whatever state.</summary>
-    private async Task<ChannelLockRow> SingleChannelUnlockAsync()
-    {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        return await settingsContext.ChannelLocks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
-    }
+    private async Task<LockSql.ChannelLockRecord> SingleChannelUnlockAsync()
+        => (await database.Rows.ChannelLockRows()).ShouldHaveSingleItem();
 
-    private async Task<ThreadLockRow> SingleThreadUnlockAsync()
-    {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        return await settingsContext.ThreadLocks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
-    }
+    private async Task<LockSql.ThreadLockRecord> SingleThreadUnlockAsync()
+        => (await database.Rows.ThreadLockRows()).ShouldHaveSingleItem();
 }

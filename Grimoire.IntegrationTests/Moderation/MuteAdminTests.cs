@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -34,7 +33,6 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -75,8 +73,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         (reply.Description == PermissionError).ShouldBe(!allowed);
         if (!allowed)
-            (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-                .IsNone.ShouldBeTrue();
+            (await this._bot.MuteRoleAsync()).ShouldBeNull();
     }
 
     [Fact]
@@ -91,8 +88,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task View_ShowsTheConfiguredRole()
     {
         var roleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(roleId),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(roleId);
 
         MuteRoleLine(await MutesAsync(Guild.Admin, "view")).ShouldBe($"**Mute role:** <@&{roleId}>");
     }
@@ -102,8 +98,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task View_WithTheConfiguredRoleDeleted_ShowsItAsDeleted()
     {
         var roleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(roleId),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(roleId);
         this._bot.Rest.DeleteRole(roleId);
 
         var deleted = $"**Mute role:** deleted role (`{roleId}`)";
@@ -158,16 +153,9 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         ((followUp.Json!["flags"]!.GetValue<int>() & (1 << 6)) != 0).ShouldBeTrue("the follow-ups are private");
     }
 
-    private async Task RecordMuteAsync(ulong userId, bool expired = false)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var mute = SettingsRows.Mute(new UserId(userId), GuildId, new ModeratorId(Guild.Moderator.Id),
-            new SinId((long)userId),
-            now.AddMinutes(-10), expired ? now.AddMinutes(-1) : now.AddMinutes(10));
-        await using var settingsContext = database.CreateSettingsDbContext();
-        settingsContext.Mutes.Add(mute);
-        await settingsContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-    }
+    private Task RecordMuteAsync(ulong userId, bool expired = false)
+        => database.Rows.SeedActiveMuteAsync(GuildId, new UserId(userId), new ModeratorId(Guild.Moderator.Id),
+            DateTimeOffset.UtcNow.AddMinutes(-10), expired ? 9 : 20, new RoleId(Guild.Id));
 
     [Fact]
     public async Task Set_SavesTheRoleAndLogsIt()
@@ -179,8 +167,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         reply.Description.ShouldBe(
             $"Will now use <@&{roleId}> for muting members. Run `/Diagnostics Fix` so it's denied in every channel.");
-        (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBe(new RoleId(roleId));
+        (await this._bot.MuteRoleAsync()).ShouldBe(new RoleId(roleId));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
                                                          $"{Guild.Admin.Mention} set the mute role to <@&{roleId}>.");
@@ -200,8 +187,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         reply.Description.ShouldBe(expected ??
                                    $"<@&{roleId}> is at or above my highest role, so I couldn't give it to anyone.");
         reply.IsEphemeral.ShouldBeTrue();
-        (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone
-            .ShouldBeTrue();
+        (await this._bot.MuteRoleAsync()).ShouldBeNull();
     }
 
     /// <summary>Every subcommand needs the bot to hold Manage Roles.</summary>
@@ -222,8 +208,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             : await MutesAsync(Guild.Admin, "create");
 
         reply.Description.ShouldBe("The bot did not have the needed permissions to execute this command.");
-        (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsNone
-            .ShouldBeTrue();
+        (await this._bot.MuteRoleAsync()).ShouldBeNull();
         this._bot.Rest.Requests.Count(request =>
                 request.Method == HttpMethod.Post && request.Path.EndsWith("/roles", StringComparison.Ordinal))
             .ShouldBe(0);
@@ -240,8 +225,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
             request => request.Files.ContainsKey(FixFile));
-        var roleId = (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ToNullable()!.Value.Value;
+        var roleId = (await this._bot.MuteRoleAsync())!.Value.Value;
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Embed!["title"]!.GetValue<string>().ShouldBe("Mute role");
@@ -284,8 +268,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
                                                             && request.Path.StartsWith(
                                                                 $"channels/{Guild.Private.Id}/permissions/",
                                                                 StringComparison.Ordinal));
-        (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed().IsSome
-            .ShouldBeTrue();
+        (await this._bot.MuteRoleAsync()).ShouldNotBeNull();
     }
 
     /// <summary>A second Create keeps the configured role, creates nothing, and points at Fix.</summary>
@@ -293,8 +276,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task Create_WithARoleAlreadyConfigured_KeepsItAndPointsAtFix()
     {
         var roleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(roleId),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(roleId);
         var rolesCreated = RolesCreated();
 
         var interaction = this._bot.RunSlashCommand("mutes", Guild.Admin, SlashOption.Subcommand("create"));
@@ -302,8 +284,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         refusal.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe(
             $"<@&{roleId}> is already the mute role. Run `/Diagnostics Fix` to update its permissions, or `/Mutes Set` to choose another.");
-        (await Settings.GetConfiguredMuteRole(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBe(new RoleId(roleId));
+        (await this._bot.MuteRoleAsync()).ShouldBe(new RoleId(roleId));
         RolesCreated().ShouldBe(rolesCreated);
     }
 

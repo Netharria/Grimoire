@@ -8,7 +8,6 @@
 using System.Text.RegularExpressions;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -56,7 +55,6 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     public async ValueTask InitializeAsync() => await database.ResetDatabase();
 
@@ -281,8 +279,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction,
             request => request.Files.ContainsKey("diagnostics-fix.md"));
         var roleId =
-            (await Settings.GetConfiguredMuteRole(new GuildId(Guild.Id), TestContext.Current.CancellationToken))
-            .ShouldSucceed().ToNullable()!.Value.Value;
+            (await this._bot.MuteRoleAsync())!.Value.Value;
 
         foreach (var channel in new[] { Guild.Voice, Guild.Stage })
             ((Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & VoiceMute).ShouldBe(VoiceMute, channel.Name);
@@ -328,8 +325,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         }, secondGuild: secondGuild);
         await this._bot.ConfigureModerationAsync();
         if (configureMuteRole)
-            (await Settings.SetMuteRole(new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-                new RoleId(this._muteRoleId))).ShouldBeSaved();
+            await this._bot.SetMuteRoleAsync(this._muteRoleId);
     }
 
     private async Task<(FakeReply Reply, string Report)> CheckAsync(FakeUser invoker, FakeChannel? channel = null)

@@ -7,8 +7,8 @@
 
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 using Duration = Grimoire.Enums.Duration;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -20,7 +20,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -48,10 +47,9 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task View_ShowsTheConfiguredValues()
     {
-        (await Settings.SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(60),
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
-        (await Settings.SetLogChannelSetting(GuildLogType.PublicModeration, GuildId, new ModeratorId(Guild.Owner.Id),
-            new ChannelId(Guild.General.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
+            config with { AutoPardonAfter = TimeSpan.FromDays(60) });
+        await this._bot.SetLogChannelAsync(GuildLogType.PublicModeration, Guild.General);
 
         (await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"))).Description
             .ShouldBe(
@@ -70,8 +68,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         (await AutoPardonAsync(unit, amount)).Description
             .ShouldBe($"Sins are now pardoned automatically after {length}.");
 
-        (await Settings.GetAutoPardonDuration(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBe(TimeSpan.FromDays(days));
+        (await this._bot.ReadSettingAsync<ModerationConfig>()).AutoPardon.Length.ShouldBe(TimeSpan.FromDays(days));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
                                                          ==
                                                          $"{Guild.Admin.Mention} set auto pardon to {length}.");
@@ -86,8 +83,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         (await AutoPardonAsync(Duration.Days, 0)).Description
             .ShouldBe("Auto pardon is back to its default, 30 years.");
 
-        (await Settings.GetAutoPardonDuration(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBe(TimeSpan.FromDays(10950));
+        (await this._bot.ReadSettingAsync<ModerationConfig>()).AutoPardon.Length.ShouldBe(TimeSpan.FromDays(10950));
     }
 
     [Fact]
@@ -194,6 +190,6 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
                 : [SlashOption.Enum("option", option), SlashOption.Channel("channel", channel)]));
 
     private async Task<ulong?> BanLogSettingAsync()
-        => (await Settings.GetLogChannelSetting(GuildLogType.PublicModeration, GuildId)).ShouldSucceed().ToNullable()
-            ?.Value;
+        => (await this._bot.Settings.LogChannelAsync(GuildLogType.PublicModeration, GuildId))
+            .Match(channel => (ulong?)channel.Value, () => null);
 }

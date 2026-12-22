@@ -6,12 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Moderation;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -28,7 +27,6 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -38,8 +36,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
         this._muteRoleId = this._bot.Rest.CreateRole("Muted");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(this._muteRoleId)))
-            .ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(this._muteRoleId);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -121,13 +118,10 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task Unmute_AfterAMuteExpiredWhileTheBotWasAway_TakesTheRoleOff()
     {
         await MuteByHandAsync(Guild.User1, true);
-        await using (var settingsContext = database.CreateSettingsDbContext())
-            await settingsContext.Mutes.ExecuteUpdateAsync(update => update
-                .SetProperty(mute => mute.State, "Expired")
-                .SetProperty(mute => mute.EndedAt, mute => mute.EndTime)
-                .SetProperty(mute => mute.LastFailure, "BotRemoved"), Token);
+        foreach (var mute in await database.Rows.AllMutes())
+            await database.Rows.Execute(MuteSql.Expire(mute.SinId, mute.EndTime, ItemFailure.BotRemoved));
         var newRole = this._bot.Rest.CreateRole("Muted again");
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(newRole), TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(newRole);
 
         this._bot.Gateway.Dispatch("GUILD_DELETE", new JsonObject { ["id"] = FakeUser.Snowflake(Guild.Id) });
         await this._bot.SettleAsync();
@@ -207,8 +201,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task TheStartupCheck_GivesTheRoleBack_AfterARestart()
     {
         var muteRole = Guild.KickerRoleId;
-        (await Settings.SetMuteRole(GuildId, new ModeratorId(Guild.Owner.Id), new RoleId(muteRole), Token))
-            .ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(muteRole);
         await MuteByHandAsync(Guild.User1, false, muteRole, giveRole: false);
 
         await this._bot.DisposeAsync();
@@ -228,15 +221,9 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         bool giveRole = true)
     {
         var role = roleId ?? this._muteRoleId;
-        var now = DateTimeOffset.UtcNow;
-        var mute = SettingsRows.Mute(new UserId(user.Id), guildId ?? GuildId, new ModeratorId(Guild.Moderator.Id),
-            new SinId((long)user.Id), now.AddMinutes(-10), expired ? now.AddMinutes(-1) : now.AddMinutes(10),
+        await database.Rows.SeedActiveMuteAsync(guildId ?? GuildId, new UserId(user.Id),
+            new ModeratorId(Guild.Moderator.Id), DateTimeOffset.UtcNow.AddMinutes(-10), expired ? 9 : 20,
             new RoleId(role));
-        await using (var settingsContext = database.CreateSettingsDbContext())
-        {
-            settingsContext.Mutes.Add(mute);
-            await settingsContext.SaveChangesAsync(Token);
-        }
 
         if (giveRole)
             this._bot.SetRolesByHand(user, [.. Guild.GetMember(user).RoleIds, role]);
@@ -247,9 +234,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     private async Task<(string State, int Attempts, string? LastFailure, DateTimeOffset? NextAttemptAt)> StateAsync(
         FakeUser user)
     {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        var row = await settingsContext.Mutes.AsNoTracking()
-            .SingleAsync(mute => mute.UserId == new UserId(user.Id), Token);
+        var row = (await database.Rows.MuteRows()).Single(mute => mute.UserId == (long)user.Id);
         return (row.State, row.Attempts, row.LastFailure, row.NextAttemptAt);
     }
 

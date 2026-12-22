@@ -9,7 +9,6 @@ using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -44,7 +43,6 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     public async ValueTask InitializeAsync() => await database.ResetDatabase();
 
@@ -200,8 +198,7 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
             configure?.Invoke(guild);
         });
         await this._bot.ConfigureModerationAsync();
-        (await Settings.SetMuteRole(new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-            new RoleId(this._muteRoleId), TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetMuteRoleAsync(this._muteRoleId);
     }
 
     /// <summary>Runs Fix as the admin and returns its report.</summary>

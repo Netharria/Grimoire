@@ -69,7 +69,7 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Kick);
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)));
-        sin.ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("rude");
+        sin.Reasons.ShouldHaveSingleItem().ShouldBe("rude");
         Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
 
         var logged = await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Kick");
@@ -147,7 +147,7 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         var embed = post.Json!["embeds"]![0]!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Kick", post.Body);
         Field(embed, "Reason").ShouldBe("spamming links");
-        (await SingleSinAsync()).ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("spamming links");
+        (await SingleSinAsync()).Reasons.ShouldHaveSingleItem().ShouldBe("spamming links");
     }
 
     [Fact]
@@ -173,17 +173,11 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
     private Func<RecordedRequest, bool> IsKickOf(FakeUser target)
         => request => request.Method == HttpMethod.Delete && request.Path == $"guilds/{Guild.Id}/members/{target.Id}";
 
-    private async Task<Sin> SingleSinAsync()
-    {
-        await using var dbContext = this._database.CreateDbContext();
-        return await dbContext.Sins.Include(sin => sin.ReasonHistory)
-            .SingleAsync(TestContext.Current.CancellationToken);
-    }
+    private Task<ModerationRows.RecordedSin> SingleSinAsync() => this._database.Rows.SingleSinAsync();
 
     private async Task ShouldHaveNoSinsOrKicksAsync()
     {
-        await using var dbContext = this._database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await this._database.Rows.SinsAsync()).ShouldBeEmpty();
         this._bot.Rest.Kicked.ShouldBeEmpty();
     }
 

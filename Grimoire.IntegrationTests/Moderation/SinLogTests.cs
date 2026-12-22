@@ -9,7 +9,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
+using Grimoire.Settings.Domain.Documents;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -103,9 +103,8 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task SinsOlderThanTheAutoPardonWindow_AreLeftOut()
     {
-        (await this._bot.Services.GetRequiredService<SettingsModule>()
-            .SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
-                TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
+            config with { AutoPardonAfter = TimeSpan.FromDays(30) });
         var recent = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
         var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
             at: DateTimeOffset.UtcNow.AddDays(-40));
@@ -121,9 +120,8 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ShowFull_ListsTheOlderSins_AsLapsed()
     {
-        (await this._bot.Services.GetRequiredService<SettingsModule>()
-            .SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
-                TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
+            config with { AutoPardonAfter = TimeSpan.FromDays(30) });
         var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
             at: DateTimeOffset.UtcNow.AddDays(-40));
 
@@ -143,9 +141,8 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData("!SinLog ALL {0} FULL")]
     public async Task ShowFull_AsText(string command)
     {
-        (await this._bot.Services.GetRequiredService<SettingsModule>()
-            .SetAutoPardonDuration(GuildId, new ModeratorId(Guild.Owner.Id), TimeSpan.FromDays(30),
-                TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
+            config with { AutoPardonAfter = TimeSpan.FromDays(30) });
         var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
             at: DateTimeOffset.UtcNow.AddDays(-40));
 
@@ -175,14 +172,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
         var pardonedAt = DateTimeOffset.UtcNow.AddMinutes(-5);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.Pardons.Add(new Pardon
-            {
-                SinId = sin.Id, ModeratorId = new ModeratorId(Guild.Admin.Id), SetAt = pardonedAt
-            });
-            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        await database.Rows.SeedPardonAsync(GuildId, sin.Id, new ModeratorId(Guild.Admin.Id), pardonedAt);
 
         var log = (await SinLogAsync(Guild.Moderator, SinQueryType.All, Guild.User1)).Description.ShouldNotBeNull();
 
@@ -198,21 +188,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
         var pardonedAt = DateTimeOffset.UtcNow.AddHours(-2);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.Pardons.Add(new Pardon
-            {
-                SinId = sin.Id,
-                ModeratorId = new ModeratorId(Guild.Admin.Id),
-                SetAt = pardonedAt,
-                ReasonHistory =
-                [
-                    PardonReasonHistory.Create(sin.Id, ModerationReason.Create("first").ShouldSucceed(),
-                        new ModeratorId(Guild.Admin.Id), pardonedAt)
-                ]
-            });
-            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        await database.Rows.SeedPardonAsync(GuildId, sin.Id, new ModeratorId(Guild.Admin.Id), pardonedAt, "first");
 
         await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
             SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "second"));
@@ -310,39 +286,14 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         ]);
 
     /// <summary>Seeds a sin, with each reason added a minute apart so the last one is the newest.</summary>
-    private async Task<Sin> SeedSinAsync(SinType type, FakeUser user, FakeUser? moderator, string? reason = null,
-        string? newerReason = null, DateTimeOffset? at = null)
-    {
-        ModerationActor actor = moderator is null
-            ? new ModerationActor.System()
-            : new ModerationActor.Moderator(new ModeratorId(moderator.Id));
-        var sinOn = at ?? DateTimeOffset.UtcNow.AddMinutes(-30);
-        var userId = new UserId(user.Id);
-        var sin = type switch
-        {
-            SinType.Warn => SinRows.Warn(actor, userId, GuildId, sinOn),
-            SinType.Mute => SinRows.Mute(actor, userId, GuildId, sinOn),
-            SinType.Ban => SinRows.Ban(actor, userId, GuildId, sinOn),
-            _ => SinRows.Kick(actor, userId, GuildId, sinOn)
-        };
-        sin = sin with
-        {
-            ReasonHistory =
-            [
-                .. new[] { reason, newerReason }.OfType<string>().Select((text, index) => new SinReasonHistory
-                {
-                    SinId = default,
-                    Reason = ModerationReason.Create(text).ShouldSucceed(),
-                    Actor = actor,
-                    SetAt = sinOn.AddMinutes(index)
-                })
-            ]
-        };
-        await using var seed = database.CreateDbContext();
-        seed.Sins.Add(sin);
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-        return sin;
-    }
+    private Task<ModerationRows.SeededSin> SeedSinAsync(SinType type, FakeUser user, FakeUser? moderator,
+        string? reason = null, string? newerReason = null, DateTimeOffset? at = null)
+        => database.Rows.SeedSinAsync(type,
+            moderator is null
+                ? new ModerationActor.System()
+                : new ModerationActor.Moderator(new ModeratorId(moderator.Id)),
+            new UserId(user.Id), GuildId, at ?? DateTimeOffset.UtcNow.AddMinutes(-30),
+            [.. new[] { reason, newerReason }.OfType<string>()]);
 
     private static (string, string)[] Fields(JsonNode embed)
         =>

@@ -76,13 +76,12 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         dm.ShouldBeLessThan(requests.FindIndex(interaction.IsOriginalResponseEdit),
             "the DM goes before the reply (Q3b)");
 
-        await using var dbContext = database.CreateDbContext();
-        var sin = await dbContext.Sins.Include(s => s.ReasonHistory).SingleAsync(Token);
+        var sin = await database.Rows.SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Warn);
         sin.UserId.ShouldBe(new UserId(Guild.User1.Id));
         sin.GuildId.ShouldBe(new GuildId(Guild.Id));
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)));
-        sin.ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("be nice");
+        sin.Reasons.ShouldHaveSingleItem().ShouldBe("be nice");
         Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
 
         var logged = await this._bot.WaitForModLogEmbedAsync(posted =>
@@ -109,8 +108,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
         this._bot.Rest.Requests.ShouldContain(request => request.Method == HttpMethod.Get
                                                          && request.Path == BotMemberPath);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.SingleAsync(Token)).SinType.ShouldBe(SinType.Warn);
+        (await database.Rows.SingleSinAsync()).SinType.ShouldBe(SinType.Warn);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -127,8 +125,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         reply.Description.ShouldStartWith("Something went wrong while running `/Warn`.");
         reply.IsEphemeral.ShouldBeTrue();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(Token)).ShouldBeFalse();
+        (await database.Rows.SinsAsync()).ShouldBeEmpty();
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -173,8 +170,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
             SlashOption.User("user", Guild.User1), SlashOption.String("reason", "x"));
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.SingleAsync(Token)).Actor
+        (await database.Rows.SingleSinAsync()).Actor
             .ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
     }
 
@@ -192,9 +188,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Warn", post.Body);
         Field(embed, "Reason").ShouldBe("be nice to everyone");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.Include(s => s.ReasonHistory).SingleAsync(Token)).ReasonHistory
-            .ShouldHaveSingleItem().Reason.Value.ShouldBe("be nice to everyone");
+        (await database.Rows.SingleSinAsync()).Reasons.ShouldHaveSingleItem().ShouldBe("be nice to everyone");
     }
 
     private static string Field(JsonNode embed, string name)

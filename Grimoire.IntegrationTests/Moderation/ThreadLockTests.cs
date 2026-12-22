@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
+using Grimoire.IntegrationTests.Logging;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -62,17 +62,13 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ADeleteByTheLock_IsLoggedWithTheBotAsTheDeleter()
     {
         await this._bot.ConfigureMessageLogAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageDeleted,
-            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id),
-            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
         var thread = Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
         var messageId = this._bot.SendMessage(Guild.User1, thread, "posted in a locked thread");
         await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, messageId));
-        await using (var dbContext = database.CreateDbContext())
-            (await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId),
-                TestContext.Current.CancellationToken)).ShouldBeTrue();
+        (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId))).ShouldBeSome();
         this._bot.DeleteMessage(messageId, thread);
 
         var log = await this._bot.WaitForModLogEmbedAsync(embed =>
@@ -81,11 +77,8 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
                                                         && field["value"]!.GetValue<string>()
                                                             .EndsWith("(thread locked)", StringComparison.Ordinal));
-        await using (var dbContext = database.CreateDbContext())
-            (await dbContext.MessageHistory.OfType<MessageDeletedByModeratorEntry>()
-                    .SingleAsync(entry => entry.MessageId == new MessageId(messageId),
-                        TestContext.Current.CancellationToken))
-                .ModeratorId.ShouldBe(new ModeratorId(Guild.Bot.Id));
+        (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId))).ShouldBeSome().State
+            .ShouldBeOfType<MessageState.Deleted>().By.ShouldBeSome().ShouldBe(new ModeratorId(Guild.Bot.Id));
         this._bot.Rest.Requests.ShouldNotContain(request =>
             request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
@@ -110,10 +103,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task AReactionTheLockRemoves_IsNotPostedAsAQuickRemoval()
     {
         await this._bot.ConfigureMessageLogAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(
-                GuildLogType.ReactionRemoved, new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-                new ChannelId(Guild.ModLog.Id)))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.ReactionRemoved, Guild.ModLog);
         var messageId = this._bot.SendMessage(Guild.Moderator, Guild.PublicThread, "the thread is locked");
         await this._bot.SettleAsync();
         await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(2));
@@ -129,9 +119,8 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
                 && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
                     .Contains("Reaction removed", StringComparison.Ordinal) == true))
             .ShouldBeFalse();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Reactions.SingleAsync(reaction => reaction.MessageId == new MessageId(messageId),
-            TestContext.Current.CancellationToken)).RemovedAt.ShouldNotBeNull();
+        (await database.Rows.ReactionsAsync(new MessageId(messageId))).ShouldHaveSingleItem().State
+            .ShouldBeOfType<ReactionState.Removed>();
     }
 
     /// <summary>Members with ManageMessages, whether from a role or Administrator, are not affected.</summary>

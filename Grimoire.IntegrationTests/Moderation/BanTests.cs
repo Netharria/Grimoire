@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -63,7 +64,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Ban);
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)));
-        sin.ReasonHistory.ShouldHaveSingleItem().Reason.Value.ShouldBe("spam");
+        sin.Reasons.ShouldHaveSingleItem().ShouldBe("spam");
         Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
 
         var logged = await this._bot.WaitForModLogEmbedAsync(IsBannedEmbed);
@@ -118,8 +119,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         Field((await BanAsync(Guild.Admin, Guild.User1)).Embed!, "Sin Id")
             .ShouldBe("Not recorded yet: it will appear in the mod log.");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        (await database.Rows.SinsAsync()).Count.ShouldBe(1);
         (await ModLogEmbedCountAsync(IsBannedEmbed)).ShouldBe(1);
     }
 
@@ -200,7 +200,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         var sin = await SingleSinAsync();
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)));
-        sin.ReasonHistory.Select(history => history.Reason.Value).ShouldBe(["manual"]);
+        sin.Reasons.ShouldBe(["manual"]);
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         logged["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>()).ShouldNotContain("Moderator");
         var sin = await SingleSinAsync();
         sin.Actor.ShouldBe(new ModerationActor.System());
-        sin.ReasonHistory.Select(history => history.Reason.Value).ShouldBe(["spam bot"]);
+        sin.Reasons.ShouldBe(["spam bot"]);
     }
 
     /// <summary>
@@ -243,7 +243,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         Field(await this._bot.WaitForModLogEmbedAsync(IsBannedEmbed), "Reason").ShouldBe("manual");
         var sin = await SingleSinAsync();
         sin.Actor.ShouldBe(new ModerationActor.System());
-        sin.ReasonHistory.Select(history => history.Reason.Value).ShouldBe(["manual"]);
+        sin.Reasons.ShouldBe(["manual"]);
     }
 
     /// <summary>A ban soon after the last one is still a ban of its own, through two real events.</summary>
@@ -261,8 +261,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         embeds.Count.ShouldBe(2);
         Field(embeds[1], "Moderator").ShouldBe($"<@{Guild.Moderator.Id}>");
         Field(embeds[1], "Reason").ShouldBe("second");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        (await database.Rows.SinsAsync()).Count.ShouldBe(2);
     }
 
     /// <summary>
@@ -298,9 +297,7 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         await SeedBanSinsAsync(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(-1));
         this._bot.Rest.RememberUser(Guild.User1);
         this._bot.Rest.MarkBanned(Guild.User1.Id);
-        await using var dbContext = database.CreateDbContext();
-        var newest = await dbContext.Sins.OrderByDescending(sin => sin.SinOn)
-            .FirstAsync(TestContext.Current.CancellationToken);
+        var newest = (await database.Rows.SinsAsync()).OrderByDescending(sin => sin.SinOn).First();
 
         this._bot.UnbanFromClient(Guild.Moderator, Guild.User1);
 
@@ -362,27 +359,20 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         return ModLogEmbeds(match).Count;
     }
 
-    private async Task<Sin> SingleSinAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Sins.Include(sin => sin.ReasonHistory)
-            .SingleAsync(TestContext.Current.CancellationToken);
-    }
+    private Task<ModerationRows.RecordedSin> SingleSinAsync() => database.Rows.SingleSinAsync();
 
     private async Task ShouldHaveNoSinsOrBansAsync()
     {
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Sins.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        (await database.Rows.SinsAsync()).ShouldBeEmpty();
         this._bot.Rest.Banned.ShouldBeEmpty();
     }
 
     private async Task SeedBanSinsAsync(params DateTimeOffset[] times)
     {
-        await using var seed = database.CreateDbContext();
         var actor = new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id));
         foreach (var at in times)
-            seed.Sins.Add(SinRows.Ban(actor, new UserId(Guild.User1.Id), new GuildId(Guild.Id), at));
-        await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await database.Rows.AddSinAsync(NewSin.Ban(actor, new UserId(Guild.User1.Id), new GuildId(Guild.Id), at,
+                Option<ModerationReason>.None));
     }
 
     private static string Field(JsonNode embed, string name)

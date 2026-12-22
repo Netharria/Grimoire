@@ -356,6 +356,16 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public Task<T> ReadSettingAsync<T>(FakeGuild? guild = null) where T : class, ISettingsDocument<T>
         => Settings.ReadAsync<T>(new GuildId((guild ?? Guild).Id));
 
+    /// <summary>Sets the server's mute role, or turns it off with <c>null</c>.</summary>
+    public Task SetMuteRoleAsync(ulong? role, FakeGuild? guild = null)
+        => UpdateSettingAsync<ModerationConfig>(moderation => moderation with
+        {
+            MuteRole = role is { } id ? new RoleId(id) : null
+        }, guild);
+
+    /// <summary>The server's mute role, if one is set.</summary>
+    public async Task<RoleId?> MuteRoleAsync() => (await ReadSettingAsync<ModerationConfig>()).MuteRole;
+
     public bool IsModLogPost(RecordedRequest request)
         => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.ModLog.Id}/messages";
 

@@ -174,18 +174,15 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
     /// <summary>The rules in the guild's stored document, read past the cache.</summary>
     private async Task<Dictionary<ChannelId, SpamFilterOverrideOption>> RulesAsync()
     {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        if (await SettingsRows.LatestDocument(settingsContext, new GuildId(Guild.Id),
-                SettingsDocument.SpamFilterOverrides, TestContext.Current.CancellationToken) is not { } latest)
-            return [];
-        return SettingsJson.Parse<SpamFilterOverrides>(latest.Value).Channels.Pairs
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        return (await SettingsRows.LatestDocument(database.Rows, new GuildId(Guild.Id),
+                SettingsDocument.SpamFilterOverrides))
+            .Match(latest => latest.Parse<SpamFilterOverrides>().Channels.Pairs
+                .ToDictionary(pair => pair.Key, pair => pair.Value), () => []);
     }
 
     private async Task<int> VersionCountAsync()
     {
-        await using var settingsContext = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestDocument(settingsContext, new GuildId(Guild.Id),
-            SettingsDocument.SpamFilterOverrides, TestContext.Current.CancellationToken))?.Version ?? 0;
+        return (await SettingsRows.LatestDocument(database.Rows, new GuildId(Guild.Id),
+            SettingsDocument.SpamFilterOverrides)).Match(latest => latest.Version, () => 0);
     }
 }
