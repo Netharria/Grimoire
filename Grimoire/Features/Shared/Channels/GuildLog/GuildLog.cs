@@ -21,7 +21,7 @@ namespace Grimoire.Features.Shared.Channels.GuildLog;
 ///     <see cref="IsLogged" /> says whether anyone will see a log; <c>GuildLogs&lt;RT&gt;.Post</c> builds one only
 ///     then.
 /// </remarks>
-public sealed class GuildLog(ISettingsIO settings, TimeProvider timeProvider)
+public sealed class GuildLog(ISettingsIO settings)
 {
     private const int QueueCapacity = 1024;
 
@@ -61,12 +61,6 @@ public sealed class GuildLog(ISettingsIO settings, TimeProvider timeProvider)
 
     /// <summary>The publisher has finished with one post, whatever became of it.</summary>
     internal void Finished() => Interlocked.Decrement(ref this._pendingCount);
-
-    /// <summary>
-    ///     Converts the message and queues it, stamped with the time it's queued.
-    /// </summary>
-    public ValueTask SendLogMessageAsync(GuildLogMessageBase message, CancellationToken cancellationToken = default)
-        => EnqueueAsync(message.ToMessage(timeProvider.GetUtcNow()), cancellationToken);
 
     /// <summary>
     ///     Whether a log of this type would be posted: its module is on and it has a channel. Both are cache hits. A

@@ -107,8 +107,7 @@ From spec 1.1, section 3.
 - **Sum types are closed** (D-23, spec 4.1 Part B): a `closed record` base with `sealed` cases, usually nested in it.
   A switch over one names every case, with `A or B` where cases share an arm, never a `_` or catch-all `var` arm, so a
   new case fails the build (`CS8509` is an error) at every switch it must reach. Switches over enums, strings read
-  from a row, and DSharpPlus types keep their `_` arm, since their input isn't closed. The unported
-  `GuildLogMessageBase` stays open until Phase 5 deletes it.
+  from a row, and DSharpPlus types keep their `_` arm, since their input isn't closed.
 
 ## 4. Boundaries
 
@@ -582,7 +581,8 @@ From spec 1.4. Ported code calls Discord through `Discord<RT>`, never DSharpPlus
   ten message or bulk delete entries, spec 3.10) are reads and are retried. Who deleted a message comes only from
   `DeleteAttribution<RT>`, which claims one unit of an entry's count per delete, so two deletes never take the same
   one (defect 13, KI-64). A delete that finds the message gone counts as done. `Discord<RT>` makes the
-  choice per call. Unported code uses `DiscordRetryPolicy.RetryDiscordRead` for reads and edits only.
+  choice per call. A command's replies go through `ICommandIO`, not `Discord<RT>`: `LiveCommandIO` retries only the
+  edit of an existing response and the delete of a deferred one, on the same schedule and rule (spec 5.1).
 - **Adding an operation:** a method on `IDiscordIO` taking ids; in `LiveDiscordIO`, a `DiscordOperation` (name,
   action, target, guild, channel, the permission it needs) and the call through `Call`/`Attempt`, with no
   try/catch; in `Discord<RT>`, retried or not; the same in `FakeDiscord`; integration tests for success, 404,
@@ -650,8 +650,7 @@ it's posted) and the message, built by `Text`, `Embed` or `Of`, which stamp any 
 `GuildLogs<RT>.Post(guild, type, build)` is the only way ported code posts one: it asks the gate in `GuildLog`
 (module on and a channel set, both cache hits) and runs `build` only then, on the caller, never in the publisher's
 single reader (Q26b). The publisher checks the setting again, posts once through the Discord edge, and reports a
-deleted channel or a refused post as a guild issue. Unported code's `GuildLogMessageBase` classes are converted when
-queued, stamped with the time then.
+deleted channel or a refused post as a guild issue.
 
 **The gateway's health** (spec 3.20) comes from the transport, not from DSharpPlus's events, which nightly-02624
 still never raises for a disconnect or a resume (DSP-2). `TimedTransport` decorates DSharpPlus's `ITransportService`

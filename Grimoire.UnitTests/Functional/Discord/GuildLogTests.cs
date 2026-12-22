@@ -67,41 +67,6 @@ public sealed class GuildLogMessageTests
         message.Message.Embeds.Select(embed => (embed.Description, embed.Timestamp))
             .ShouldBe([("own", _earlier), ("none", _at)]);
     }
-
-    [Fact]
-    public void TheBridge_StampsAnOldTextMessage_WithTheTimeItWasQueued()
-    {
-        var old = new GuildLogTextMessage
-        {
-            GuildId = _guild, GuildLogType = GuildLogType.Leveling, Description = "levelled up", Title = "Level"
-        };
-
-        var message = old.ToMessage(_at);
-
-        message.At.ShouldBe(_at);
-        message.Type.ShouldBe(GuildLogType.Leveling);
-        var embed = message.Message.Embeds.ShouldHaveSingleItem();
-        (embed.Description, embed.Author!.Name, embed.Timestamp).ShouldBe(
-            ("levelled up", "Level", (DateTimeOffset?)_at));
-    }
-
-    [Fact]
-    public void TheBridge_KeepsAnOldTextMessagesOwnTimestamp()
-        => new GuildLogTextMessage
-            {
-                GuildId = _guild, GuildLogType = GuildLogType.Leveling, Description = "x", Timestamp = _earlier
-            }
-            .ToMessage(_at).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_earlier);
-
-    [Fact]
-    public void TheBridge_StampsAnOldCustomEmbed_ThatHasNoTimestamp()
-        => new GuildLogMessageCustomEmbed
-            {
-                GuildId = _guild,
-                GuildLogType = GuildLogType.Moderation,
-                Embed = new DiscordEmbedBuilder().WithDescription("x").Build()
-            }
-            .ToMessage(_at).Message.Embeds.ShouldHaveSingleItem().Timestamp.ShouldBe(_at);
 }
 
 /// <summary>The log gate.</summary>

@@ -19,8 +19,8 @@ namespace Grimoire.Functional.Capabilities;
 ///     deferred and the time of the last progress, each in an <c>Atom</c>.
 /// </summary>
 /// <remarks>
-///     Nothing that creates a message is retried: not the initial response, the defer, a follow-up or a DM. Edits and
-///     deletes keep <see cref="DiscordRetryPolicy" />. Exceptions become error cases through
+///     Nothing that creates a message is retried: not the initial response, the defer, a follow-up or a DM. The edit
+///     of a response and the delete of a deferred one are retried. Exceptions become error cases through
 ///     <see cref="DiscordErrors" />.
 /// </remarks>
 internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
@@ -51,57 +51,44 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     public IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
         Option<ReplyFile> file) =>
-        Call("Discord.Reply", "reply to this command", async () =>
-        {
-            if (delivery is Delivery.DirectMessage)
+        delivery is Delivery.DirectMessage
+            ? Call("Discord.Reply", "reply to this command", async () =>
             {
                 var channel = await DirectMessageChannelAsync();
                 await channel.SendMessageAsync(Message(embed, file));
                 foreach (var page in followUps)
                     await channel.SendMessageAsync(page);
-                return;
-            }
-
-            await FirstResponseAsync(embed, file, delivery is Delivery.Ephemeral);
-            foreach (var page in followUps)
-                _ = ctx is SlashCommandContext slash
-                    ? await slash.FollowupAsync(page, delivery is Delivery.Ephemeral)
-                    : await ctx.FollowupAsync(page);
-        });
+            })
+            : FirstResponse("Discord.Reply", () => Message(embed, file), delivery is Delivery.Ephemeral)
+                .Bind(_ => FollowUps(followUps, delivery is Delivery.Ephemeral));
 
     public IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
-        Call("Discord.Reply", "reply to this command", async () =>
-        {
-            if (delivery is Delivery.DirectMessage)
-                await (await DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder());
-            else
-                await FirstResponseAsync(message.ToBuilder(), delivery is Delivery.Ephemeral);
-        });
+        delivery is Delivery.DirectMessage
+            ? Call("Discord.Reply", "reply to this command", async () =>
+                await (await DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder()))
+            : FirstResponse("Discord.Reply", message.ToBuilder, delivery is Delivery.Ephemeral);
 
     /// <summary>
-    ///     On a slash command already deferred, deletes the deferred response and sends the refusal as an ephemeral
-    ///     follow-up.
+    ///     On a slash command already deferred, deletes the deferred response, retried, and sends the refusal as an
+    ///     ephemeral follow-up. A deferred response that is already gone counts as deleted.
     /// </summary>
     public IO<Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
-        Call("Discord.Refuse", "reply to this command", async () =>
+        IO.lift(() => (ctx, delivery) switch
         {
-            switch (ctx, delivery)
+            (not SlashCommandContext, Delivery.DirectMessage) =>
+                Call("Discord.Refuse", "reply to this command", async () =>
+                    await (await DirectMessageChannelAsync()).SendMessageAsync(embed)),
+            (SlashCommandContext
             {
-                case (not SlashCommandContext, Delivery.DirectMessage):
-                    await (await DirectMessageChannelAsync()).SendMessageAsync(embed);
-                    break;
-                case (SlashCommandContext
-                {
-                    Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
-                } slash, _):
-                    await DiscordRetryPolicy.RetryDiscordRead(async _ => await slash.DeleteResponseAsync());
-                    await slash.FollowupAsync(embed, true);
-                    break;
-                default:
-                    await FirstResponseAsync(embed, None, true);
-                    break;
-            }
-        });
+                Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
+            } slash, _) =>
+                Retried(Call("Discord.DeleteResponse", "replace this command's response", async () =>
+                        await slash.DeleteResponseAsync()))
+                    .Catch(error => error is NotFound, _ => IO.pure(unit)).As()
+                    .Bind(_ => Call("Discord.Refuse", "reply to this command", async () =>
+                        await slash.FollowupAsync(embed, true))),
+            _ => FirstResponse("Discord.Refuse", () => new DiscordMessageBuilder().AddEmbed(embed), true)
+        }).Bind(refusal => refusal);
 
     public IO<Unit> Progress(DiscordEmbed embed, long at) =>
         IO.lift(() => this._lastProgress.Swap(_ => Some(at)))
@@ -134,34 +121,40 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
         });
 
     /// <summary>
-    ///     The initial response if none was sent yet (not retried), otherwise an edit of it. Each attempt builds its own
-    ///     message.
+    ///     The initial response if none was sent yet (not retried), otherwise an edit of it, retried. Which one is
+    ///     read when the <c>IO</c> runs. Each attempt builds its own message.
     /// </summary>
-    private Task FirstResponseAsync(DiscordEmbed embed, Option<ReplyFile> file, bool ephemeral) =>
-        FirstResponseAsync(Message(embed, file), ephemeral);
-
-    private async Task FirstResponseAsync(DiscordMessageBuilder message, bool ephemeral)
-    {
-        switch (ctx)
+    private IO<Unit> FirstResponse(string name, Func<DiscordMessageBuilder> message, bool ephemeral) =>
+        IO.lift(() => ctx switch
         {
-            case SlashCommandContext
+            SlashCommandContext
             {
                 Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
-            } slash:
-                await slash.RespondAsync(
-                    new DiscordInteractionResponseBuilder(message).AsEphemeral(ephemeral));
-                break;
-            case TextCommandContext { Response: null }:
-                await ctx.RespondAsync(message);
-                break;
-            default:
-                await DiscordRetryPolicy.RetryDiscordRead(async _ =>
-                {
-                    await ctx.EditResponseAsync(message);
-                });
-                break;
-        }
-    }
+            } slash => Call(name, "reply to this command", async () =>
+                await slash.RespondAsync(new DiscordInteractionResponseBuilder(message()).AsEphemeral(ephemeral))),
+            TextCommandContext { Response: null } => Call(name, "reply to this command", async () =>
+                await ctx.RespondAsync(message())),
+            _ => Retried(Call(name, "reply to this command", async () => await ctx.EditResponseAsync(message())))
+        }).Bind(response => response);
+
+    /// <summary>Each page as a follow-up, in order. Never retried.</summary>
+    private IO<Unit> FollowUps(Seq<DiscordEmbed> pages, bool ephemeral) =>
+        pages.IsEmpty
+            ? IO.pure(unit)
+            : Call("Discord.Reply", "reply to this command", async () =>
+            {
+                foreach (var page in pages)
+                    _ = ctx is SlashCommandContext slash
+                        ? await slash.FollowupAsync(page, ephemeral)
+                        : await ctx.FollowupAsync(page);
+            });
+
+    /// <summary>
+    ///     An edit or a delete, repeated on <see cref="DiscordRetry.Reads" /> while Discord fails with a 5xx or no
+    ///     answer.
+    /// </summary>
+    private static IO<Unit> Retried(IO<Unit> call) =>
+        call.RetryWhile(DiscordRetry.Reads, DiscordErrors.IsTransient).As();
 
     /// <summary>The embed, with the file as UTF-8 text if there is one.</summary>
     private static DiscordMessageBuilder Message(DiscordEmbed embed, Option<ReplyFile> file) =>

@@ -13,8 +13,5 @@ public static class DiscordUserExtensions
     {
         [Pure]
         public UserId GetUserId() => new(user.Id);
-
-        [Pure]
-        public Username GetUsername() => Username.Create(user.Username);
     }
 }

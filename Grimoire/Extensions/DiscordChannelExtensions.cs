@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Exceptions;
-
 namespace Grimoire.Extensions;
 
 public static class DiscordChannelExtensions
@@ -23,24 +21,6 @@ public static class DiscordChannelExtensions
 
     extension(DiscordChannel channel)
     {
-        public Task<DiscordMessage?> GetMessageOrDefaultAsync(MessageId? messageId)
-            => messageId is { } id
-                ? channel.GetMessageOrDefaultAsync(id)
-                : Task.FromResult<DiscordMessage?>(null);
-
-        /// <summary>Null only when Discord says the message doesn't exist. Any other failure, an outage included, throws.</summary>
-        public async Task<DiscordMessage?> GetMessageOrDefaultAsync(MessageId messageId)
-        {
-            try
-            {
-                return await channel.GetMessageAsync(messageId.Value);
-            }
-            catch (NotFoundException)
-            {
-                return null;
-            }
-        }
-
         [Pure]
         public ChannelId GetChannelId() => new(channel.Id);
 

@@ -12,9 +12,6 @@ public static class MessageCreatedEventArgsExtensions
     extension(MessageCreatedEventArgs args)
     {
         [Pure]
-        public UserId GetAuthorUserId() => new(args.Author.Id);
-
-        [Pure]
         public MessageId GetMessageId() => new(args.Message.Id);
 
         [Pure]

@@ -542,7 +542,11 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   spec 1.4.
 - `LiveCommandIO.Refuse` deletes a deferred response before following up (KI-21): a follow-up straight after a defer
   only edits the deferred response, which keeps the defer's visibility, so an ephemeral refusal would otherwise show
-  with the defer's visibility.
+  with the defer's visibility. A response already gone counts as deleted, the rule for every delete (spec 5.1, OQ-2).
+- The edit of an existing response and that delete are retried on `DiscordRetry.Reads` with `DiscordErrors.IsTransient`,
+  the rule `Discord<RT>` uses for its idempotent calls (spec 5.1, OQ-1). They are retried inside `LiveCommandIO`
+  because only it knows whether a reply creates the response or edits it. The edit builds its message on each attempt,
+  so a file's stream is never reused.
 
 #### Live capabilities (`Grimoire/Functional/Capabilities/LiveCapabilities.cs`)
 
@@ -1245,7 +1249,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `DirectMessageOutcome`, `ModerationDirectMessages<RT>` (`Grimoire/Features/Moderation/ModerationDirectMessages.cs`)
 
 - Moderation DMs are spec 3.2, section 3.4, shared by the moderation commands as they were ported (3.3 to 3.5).
-  Unported commands use `ModerationDirectMessage` until they are ported.
 - The outcome carries no wording; each command's embed words it (DD-10).
 - No DM is tried for a user not in the server (MOD-59) or a bot, since bots can't receive DMs from bots (M-1).
 - The DM is never retried because it creates a message (Q25).
@@ -1439,12 +1442,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   with spaces keeps each whole.
 - Without View Channel the channel is hidden, and Discord grants nothing else in it (`EffectivePermissions`).
 
-#### Legacy `ModerationDirectMessage` (`Grimoire/Features/Moderation/ModerationDirectMessage.cs`)
-
-- Members can close their DMs, so a failed DM goes to the mod log instead of failing the command.
-- Bots can't DM each other, and DSharpPlus throws `ArgumentException` before sending, which would stop the action; so
-  a bot is skipped.
-
 #### Other moderation files
 
 - `ItemRecords` (`Grimoire/Features/Moderation/ItemRecords.cs`) is TD-1, specs 3.4 and 3.5. The check constraints
@@ -1479,17 +1476,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 #### `DiscordEmojiExtensions` (`Grimoire/Extensions/DiscordEmojiExtensions.cs`)
 
 - DSharpPlus gives standard Unicode emoji an id of 0; every custom emoji has a real id.
-
-#### `DiscordChannelExtensions` (`Grimoire/Extensions/DiscordChannelExtensions.cs`)
-
-- The bulk delete age margin keeps a message from passing Discord's 14-day bulk delete limit between being read and
-  being deleted.
-- Bulk delete takes 2 to 100 messages, so a chunk of one message is deleted on its own.
-
-#### `DiscordGuildExtensions` (`Grimoire/Extensions/DiscordGuildExtensions.cs`)
-
-- Listing invites returns null when the bot lacks Manage Server because that is a normal setup: it must not stop the
-  caller from handling the guild in other ways.
 
 #### `DiscordEmbedBuilderExtensions` (`Grimoire/Extensions/DiscordEmbedBuilderExtensions.cs`)
 
@@ -2061,8 +2047,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   `GrimoireTestBot.SettleAsync`, which needs to know when no post is left (integration test performance, 2026-12-13).
 - `EnqueueAsync` keeps the span context beside the message so the publisher's span can link back to it (spec 1.6,
   section 3.7); the `GuildLogMessage` record itself stays free of tracing types.
-- `SendLogMessageAsync(GuildLogMessageBase)` is the bridge for code not yet ported. The time it's queued is when its
-  event was handled (defect 27).
 - The gated overload runs `build` on the caller because the publisher's single reader would otherwise wait on every
   avatar and image download (LOG-2).
 - `IsLoggedAsync` treats a failed settings lookup as "no" because the publisher would make the same lookup and drop the
@@ -2074,9 +2058,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `GuildLogMessage` is Q26, SH-10 (spec 1.4, section 3.8). `At` is when the event happened so a backed-up queue
   doesn't make the log late (defect 27).
 - The record can't prevent its builder being mutable.
-- `GuildLogMessageBase` and its subtypes are the bridge for code not yet ported (spec 1.4, OQ-1). Each Phase 3 section
-  moves its sites to `GuildLogMessage`'s factories; Phase 5 deletes them.
-- `GuildLogTextMessage` was called `GuildLogMessage` before the record took the name.
 
 #### `GuildLogPublisher` (`Grimoire/Features/Shared/Channels/GuildLog/GuildLogPublisher.cs`)
 
@@ -2364,11 +2345,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   OQ-1). Before, DSharpPlus fell back to zlib when it couldn't load a native `libzstd`, which the runtime image
   doesn't expose under that name. The harness's frames are plain JSON, so only a run against Discord checks it.
 
-#### `RetryBackoff` (`Grimoire/Utilities/RetryBackoff.cs`)
-
-- The backoff exists so a permanent problem (for example missing permissions) is not retried every few seconds.
-- The delays run 30 s, 1 m, 2 m, 4 m and so on up to the maximum; the exponent is capped at 20 so it cannot overflow.
-
 #### `DiscordStartService` (`Grimoire/Utilities/DiscordStartService.cs`)
 
 - Migrations are applied as one chain for both schemas (spec 2.0).
@@ -2392,11 +2368,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
   is left out. A failed download is logged by host and file name, never the URL, whose query is a signature.
 - Images aren't stored in the database (owner, 2026-12-15): most deletes come well within the URLs' day, and only 2 of
   39 recent deletes with attachments came later.
-
-#### `DiscordRetryPolicy` (`Grimoire/Utilities/DiscordRetryPolicy.cs`)
-
-- It is the retry for unported code (SH-15). A call that creates something is never retried because a 502 may come
-  after Discord already did it (Q25). Ported code uses `Discord<RT>`, whose retry is shorter (spec 1.4, section 3.6).
 
 ## Part 5: Migrations, build, deployment and scripts
 
@@ -3235,20 +3206,6 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   per DD-10.
 
 ### Unit tests: utilities
-
-#### `DiscordRegexTests` (`Grimoire.UnitTests/Utilities/DiscordRegexTests.cs`)
-
-- Comes from backlog A-53. The integration tests only send the plain `<@id>` mention form.
-- `Non_ascii_digits_are_not_an_id`: ECMAScript mode keeps `\d` from matching other scripts' digits, which `ulong.Parse`
-  would reject.
-- `A_nickname_mention_gives_its_id` covers KI-114. `FakeUser.MemberMention` renders a member in the `<@!id>` form. When
-  the regex only knew `<@id>`, `!hug <@!id>` left `%Mention` empty and kept the raw mention in `%Message`
-  (`TextCustomCommandProcessor.ResolveSnowflake`, since replaced by `TextTrigger.Arguments`).
-
-#### `DiscordRetryPolicyTests` (`Grimoire.UnitTests/Utilities/DiscordRetryPolicyTests.cs`)
-
-- Comes from backlog A-53. The policy's clock can't be replaced, so a retry is shown by cancelling during its first wait
-  instead of sitting through it.
 
 ## Part 7: Integration tests: moderation and database
 

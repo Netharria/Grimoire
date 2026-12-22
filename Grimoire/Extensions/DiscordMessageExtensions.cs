@@ -13,10 +13,5 @@ public static class DiscordMessageExtensions
     {
         [Pure]
         public MessageId GetMessageId() => new(message.Id);
-
-        [Pure]
-        public MessageContent GetMessageContent()
-            => MessageContent.Create(message.Content)
-                .Match(Succ: content => content, Fail: _ => throw new InvariantViolationException());
     }
 }

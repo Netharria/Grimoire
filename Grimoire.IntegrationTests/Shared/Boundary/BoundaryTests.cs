@@ -94,6 +94,54 @@ public sealed class BoundaryTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Requests.Any(interaction.IsOriginalResponseDelete).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task ADeferredReply_WhoseEditFailsOnceWithA502_StillArrives()
+    {
+        this._bot.Rest.FailOnce(HttpMethod.Patch, @"webhooks/\d+/[^/]+/messages/@original",
+            FakeDiscordRest.Error(HttpStatusCode.BadGateway, 0, "Bad Gateway"));
+
+        var interaction = this._bot.RunSlashCommand("probe_public", Guild.User1, SlashOption.String("mode", "ok"));
+        var reply = await FakeReply.WaitForAsync(this._bot.Rest, interaction);
+
+        reply.Description.ShouldBe(BoundaryProbeCommands.Ok);
+        (await this._bot.AfterSettlingAsync(() =>
+            Task.FromResult(this._bot.Rest.Requests.Count(interaction.IsOriginalResponseEdit)))).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ARefusalAfterTheDefer_WhoseDeleteFailsOnceWithA502_StillFollowsUp()
+    {
+        this._bot.Rest.FailOnce(HttpMethod.Delete, @"webhooks/\d+/[^/]+/messages/@original",
+            FakeDiscordRest.Error(HttpStatusCode.BadGateway, 0, "Bad Gateway"));
+
+        var interaction = this._bot.RunSlashCommand("probe_public", Guild.User1,
+            SlashOption.String("mode", "notfound"));
+        var reply = await FakeReply.WaitForAsync(this._bot.Rest, interaction);
+
+        reply.IsEphemeral.ShouldBeTrue();
+        reply.Description.ShouldBe("probe not found");
+        (await this._bot.AfterSettlingAsync(() => Task.FromResult((
+                this._bot.Rest.Requests.Count(interaction.IsOriginalResponseDelete),
+                this._bot.Rest.Requests.Count(interaction.IsFollowup)))))
+            .ShouldBe((2, 1));
+    }
+
+    [Fact]
+    public async Task ARefusalAfterTheDefer_WhoseDeleteFindsNothing_StillFollowsUp()
+    {
+        this._bot.Rest.FailOnce(HttpMethod.Delete, @"webhooks/\d+/[^/]+/messages/@original",
+            FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message"));
+
+        var interaction = this._bot.RunSlashCommand("probe_public", Guild.User1,
+            SlashOption.String("mode", "notfound"));
+        var reply = await FakeReply.WaitForAsync(this._bot.Rest, interaction);
+
+        reply.IsEphemeral.ShouldBeTrue();
+        reply.Description.ShouldBe("probe not found");
+        (await this._bot.AfterSettlingAsync(() =>
+            Task.FromResult(this._bot.Rest.Requests.Count(interaction.IsOriginalResponseDelete)))).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData("defect", AlertType.UnhandledException)]
     [InlineData("unavailable", AlertType.Unavailable)]
