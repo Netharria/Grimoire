@@ -42,7 +42,8 @@ dotnet stryker                  # everything
 docker-compose up -d
 
 # EF migrations (run from repo root): one chain for both schemas, in Grimoire.Migrations (spec 2.0). The design-time
-# host needs ConnectionStrings__Grimoire set, even for commands that don't connect.
+# host needs ConnectionStrings__Grimoire set, even for commands that don't connect. dotnet-ef is pinned in
+# .config/dotnet-tools.json: run `dotnet tool restore` once.
 dotnet ef migrations add <MigrationName> --context GrimoireMigrationsDbContext --project Grimoire.Migrations --startup-project Grimoire
 dotnet ef database update --context GrimoireMigrationsDbContext --project Grimoire.Migrations --startup-project Grimoire
 # database update from the command line doesn't use startup's 30-minute timeout: add "Command Timeout=1800" to the

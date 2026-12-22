@@ -2405,6 +2405,13 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `MigrationRunner.AddMigrations` registers no retrying execution strategy: a failed migration is rolled back and the
   host stops, so a retry would change nothing.
 
+#### `RemoveUnneccessaryKeys` (`Grimoire.Migrations/Migrations/20240914022701_RemoveUnneccessaryKeys.cs`)
+
+- Its three raw `DELETE … USING` statements have no trailing semicolon. EF runs each statement on its own, so startup
+  and `database update` apply it, but a migration script that includes it (from the first migration, or
+  `--idempotent`) fails in psql or pgAdmin, where the statement runs into the next one. The migration is in production
+  and stays as it ran (spec 4.2, OQ-3); the measurement runbooks script only from `SpamFilterOverrides` on.
+
 #### `ModelRedesign` (`Grimoire.Migrations/Migrations/20260524033203_ModelRedesign.cs`)
 
 - `Up` runs in phases, and `Down` reverses them in reverse order (7, 6, 5, 4, 3, 1).
@@ -4053,7 +4060,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 - The class and its probe worker are spec 1.6, section 8; the HttpClient span nesting under the Discord span is spec
   1.6, section 4.
 - The test uses the host's own pool, built by `AddGrimoire` as production does, so its name is checked too.
-- Npgsql 10 traces the command, and a connect when the pool has to open one, under the statement's span. The guild log
+- Npgsql 11 traces the command, and a connect when the pool has to open one, under the statement's span. The guild log
   gate's settings read, still on EF, has its own Npgsql span directly under the item.
 - In `NpgsqlsSpans_AreNeverRoots`, startup and the guild sync run unported EF queries with no Grimoire span around
   them.
