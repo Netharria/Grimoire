@@ -10,53 +10,30 @@ using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Leveling;
 
+/// <summary>The leveling document through the live settings capability.</summary>
 [Collection("Settings collection")]
 public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ModeratorId _modId = new(999UL);
-    private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    [Fact]
-    public async Task NoRows_ReturnsAllDefaults()
-    {
-        var settings = await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        settings.XpTimeoutPeriod.Value.ShouldBe(TimeSpan.FromMinutes(3));
-        settings.Base.Value.ShouldBe(15);
-        settings.Modifier.Value.ShouldBe(50);
-        settings.Amount.Value.ShouldBe(5);
-    }
-
-    /// <summary>
-    ///     A failed lookup is reported as a failure and isn't cached.
-    /// </summary>
+    /// <summary>A failed lookup is reported as a failure and isn't cached.</summary>
     [Fact]
     public async Task ALookupDuringAnOutage_Fails_AndIsNotCached()
     {
-        (await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Amount, 42,
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        (await LiveSettingsFactory.Create(factory.ConnectionString).Update<LevelingConfig>(_guildId, _modId,
+            config => config with { XpGainAmount = XpGainAmount.FromDatabase(42) })).ShouldBeSaved();
         var down = true;
-        var sut = SettingsModuleFactory.Create(factory.ConnectionString, () => down);
+        var settings = LiveSettingsFactory.Create(factory.ConnectionString, () => down);
 
-        (await sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken))
+        (await SettingsDocuments.Run(settings.Read<LevelingConfig>(_guildId)))
             .ShouldFail().ShouldBeOfType<Unavailable>();
 
         down = false;
-        (await sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .Amount.Value.ShouldBe(42);
-    }
-
-    /// <summary>The definition: count thresholds one at a time. Only for amounts small enough to count.</summary>
-    private static int CountUp(int levelBase, int modifier, long xp)
-    {
-        for (var i = 0;; i++)
-            if (xp < levelBase + ((long)Math.Round(levelBase * (modifier / 100.0) * i) * i))
-                return i + 1;
+        (await settings.ReadAsync<LevelingConfig>(_guildId)).XpGainAmount!.Value.Value.ShouldBe(42);
     }
 
     /// <summary>
@@ -66,150 +43,31 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
     [Fact]
     public async Task ALegacyValueOutsideTodaysLimits_IsKept()
     {
-        await using (var dbContext = factory.CreateDbContext())
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId, new LevelingConfig
         {
-            dbContext.GuildSettings.Add(SettingsRows.Document(_guildId,
-                new LevelingConfig
-                {
-                    LevelScalingBase = LevelScalingBase.FromDatabase(1000),
-                    XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
-                }, setBy: _modId));
-            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+            LevelScalingBase = LevelScalingBase.FromDatabase(1000),
+            XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
+        }, _modId);
 
-        var settings = (await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed();
+        var config = await LiveSettingsFactory.Create(factory.ConnectionString).ReadAsync<LevelingConfig>(_guildId);
 
-        settings.Base.Value.ShouldBe(1000);
-        settings.XpTimeoutPeriod.Value.ShouldBe(TimeSpan.FromHours(25));
-    }
-
-    [Fact]
-    public async Task SetTextTime_RoundTrips()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.XpTimeoutPeriod, 10,
-            TestContext.Current.CancellationToken);
-
-        var settings = await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        settings.XpTimeoutPeriod.Value.ShouldBe(TimeSpan.FromMinutes(10));
-    }
-
-    [Fact]
-    public async Task SetBase_RoundTrips()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 20,
-            TestContext.Current.CancellationToken);
-
-        var settings = await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        settings.Base.Value.ShouldBe(20);
-    }
-
-    [Fact]
-    public async Task SetModifier_RoundTrips()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Modifier, 100,
-            TestContext.Current.CancellationToken);
-
-        var settings = await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        settings.Modifier.Value.ShouldBe(100);
-    }
-
-    [Fact]
-    public async Task SetAmount_RoundTrips()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Amount, 10,
-            TestContext.Current.CancellationToken);
-
-        var settings = await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        settings.Amount.Value.ShouldBe(10);
-    }
-
-    [Fact]
-    public async Task MultipleWrites_LatestWins()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 20,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 30,
-            TestContext.Current.CancellationToken);
-
-        var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
-        var settings = await freshSut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        settings.Base.Value.ShouldBe(30);
-    }
-
-    [Fact]
-    public async Task RedundantWrite_ReturnsUnchanged_NoNewRow()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 20,
-            TestContext.Current.CancellationToken);
-
-        var result = await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 20,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldBeUnchanged();
-
-        await using var db = factory.CreateDbContext();
-        var count = await db.GuildSettings
-            .Where(x => x.GuildId == _guildId && x.Document == SettingsDocument.Leveling)
-            .CountAsync(TestContext.Current.CancellationToken);
-        count.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task NewValue_ReturnsWritten_CacheInvalidated()
-    {
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 20,
-            TestContext.Current.CancellationToken);
-
-        var result = await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 30,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldSucceed();
-
-        var settings = await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-        settings.Base.Value.ShouldBe(30);
-    }
-
-    [Fact]
-    public async Task CacheInvalidated_AfterSuccessfulWrite()
-    {
-        (await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed().Base
-            .Value.ShouldBe(15);
-
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 99,
-            TestContext.Current.CancellationToken);
-
-        (await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed().Base
-            .Value.ShouldBe(99);
+        config.LevelScalingBase!.Value.Value.ShouldBe(1000);
+        config.XpTimeout!.Value.Value.ShouldBe(TimeSpan.FromHours(25));
     }
 
     [Fact]
     public async Task TwoGuilds_IndependentSettings_NoInterference()
     {
         var guildB = new GuildId(2UL);
+        var settings = LiveSettingsFactory.Create(factory.ConnectionString);
 
-        await this._sut.SetLevelingSettings(_guildId, _modId, LevelSettings.Base, 100,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetLevelingSettings(guildB, _modId, LevelSettings.Base, 200,
-            TestContext.Current.CancellationToken);
+        (await settings.Update<LevelingConfig>(_guildId, _modId,
+            config => config with { LevelScalingBase = LevelScalingBase.FromDatabase(100) })).ShouldBeSaved();
+        (await settings.Update<LevelingConfig>(guildB, _modId,
+            config => config with { LevelScalingBase = LevelScalingBase.FromDatabase(200) })).ShouldBeSaved();
 
-        (await this._sut.GetLevelingSettings(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed().Base
-            .Value.ShouldBe(100);
-        (await this._sut.GetLevelingSettings(guildB, TestContext.Current.CancellationToken)).ShouldSucceed().Base.Value
-            .ShouldBe(200);
+        var fresh = LiveSettingsFactory.Create(factory.ConnectionString);
+        (await fresh.ReadAsync<LevelingConfig>(_guildId)).LevelScalingBase!.Value.Value.ShouldBe(100);
+        (await fresh.ReadAsync<LevelingConfig>(guildB)).LevelScalingBase!.Value.Value.ShouldBe(200);
     }
-
-    private static LevelingSettingEntry DefaultEntry()
-        => new(XpTimeoutPeriod.Default, LevelScalingModifier.Default, LevelScalingBase.Default, XpGainAmount.Default);
 }

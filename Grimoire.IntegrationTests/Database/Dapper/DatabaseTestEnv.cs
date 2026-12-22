@@ -10,9 +10,11 @@ using System.Diagnostics;
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Settings;
 using Grimoire.Functional.Telemetry;
-using LanguageExt;
 using LanguageExt.Traits;
+using LanguageExt;
 using Npgsql;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;
@@ -47,6 +49,7 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
     public DatabaseTestEnv(string connectionString)
     {
         DapperTypeHandlers.Register();
+        SettingsSql.RegisterDocuments();
         this._readWrite = NpgsqlDataSource.Create(connectionString);
         this._readOnly = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString)
         {
@@ -69,6 +72,33 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
         using var linked = LinkedEnvIO.To(token);
         return await effect.RunAsync(new DatabaseRuntime(Database), linked.Env);
     }
+
+    /// <summary>Every row <paramref name="sql" /> returns; fails the test if the statement fails.</summary>
+    public async Task<Seq<A>> Query<A>(Sql sql)
+        => (await Run(Db<DatabaseRuntime>.Query<A>(sql), TestContext.Current.CancellationToken)).ShouldSucceed();
+
+    /// <summary>The one row <paramref name="sql" /> returns; fails the test if there isn't exactly one.</summary>
+    public async Task<A> Single<A>(Sql sql)
+        => (await Run(Db<DatabaseRuntime>.QuerySingle<A>(sql), TestContext.Current.CancellationToken))
+            .ShouldSucceed();
+
+    /// <summary>The row <paramref name="sql" /> returns, if any; fails the test if the statement fails.</summary>
+    public async Task<Option<A>> Optional<A>(Sql sql)
+        => (await Run(Db<DatabaseRuntime>.QueryOptional<A>(sql), TestContext.Current.CancellationToken))
+            .ShouldSucceed();
+
+    /// <summary>Runs a write and returns the rows it affected; fails the test if the statement fails.</summary>
+    public async Task<int> Execute(Sql sql)
+        => (await Run(Db<DatabaseRuntime>.Execute(sql), TestContext.Current.CancellationToken)).ShouldSucceed();
+
+    /// <summary>Runs a write that returns a row; fails the test if the statement fails.</summary>
+    public async Task<A> WriteReturning<A>(Sql sql)
+        => (await Run(Db<DatabaseRuntime>.WriteReturning<A>(sql), TestContext.Current.CancellationToken))
+            .ShouldSucceed();
+
+    /// <summary>Runs <paramref name="effect" /> against the test database; fails the test if it fails.</summary>
+    public async Task<A> Succeed<A>(Eff<DatabaseRuntime, A> effect)
+        => (await Run(effect, TestContext.Current.CancellationToken)).ShouldSucceed();
 
     private sealed class ReadOnlyCheckedDatabase(IDatabaseIO readOnly, IDatabaseIO readWrite) : IDatabaseIO
     {

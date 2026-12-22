@@ -5,10 +5,11 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
+using Grimoire.IntegrationTests.Moderation;
 using LanguageExt;
 using Npgsql;
 using static LanguageExt.Prelude;
@@ -74,19 +75,9 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await this._env.Run(Db<DatabaseRuntime>.Query<LockSql.ThreadLockRecord>(
             LockSql.ThreadDue(now, [_guild], 50)), Token)).ShouldSucceed().Map(row => row.ToLock());
 
-    private async Task<Seq<ChannelLock>> AllChannelLocks()
-    {
-        await using var settings = factory.CreateSettingsDbContext();
-        return toSeq(await settings.ChannelLocks.AsNoTracking().OrderBy(row => row.SetAt).ToListAsync(Token))
-            .Map(row => row.ToLock());
-    }
+    private Task<Seq<ChannelLock>> AllChannelLocks() => this._env.AllChannelLocks();
 
-    private async Task<Seq<ThreadLock>> AllThreadLocks()
-    {
-        await using var settings = factory.CreateSettingsDbContext();
-        return toSeq(await settings.ThreadLocks.AsNoTracking().OrderBy(row => row.SetAt).ToListAsync(Token))
-            .Map(row => row.ToLock());
-    }
+    private Task<Seq<ThreadLock>> AllThreadLocks() => this._env.AllThreadLocks();
 
     private async Task<Option<ChannelLock>> ChannelInForce() =>
         (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<LockSql.ChannelLockRecord>(

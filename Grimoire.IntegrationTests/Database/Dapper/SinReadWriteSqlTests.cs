@@ -5,12 +5,15 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
+using Grimoire.Features.Leveling;
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.PublishSins;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
+using Grimoire.IntegrationTests.Moderation;
 using LanguageExt;
 using static LanguageExt.Prelude;
 
@@ -106,13 +109,8 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     public async Task Find_GivesTheNewestUsername()
     {
         var sin = await Warn();
-        await using (var dbContext = factory.CreateDbContext())
-        {
-            dbContext.UsernameHistory.AddRange(
-                new UsernameHistory { UserId = _user, Username = Username.Create("old"), Timestamp = _at },
-                new UsernameHistory { UserId = _user, Username = Username.Create("new"), Timestamp = _at.AddDays(1) });
-            await dbContext.SaveChangesAsync(Token);
-        }
+        await this._env.Execute(UserLogSql.RecordUsername(_user, Username.Create("old"), _at));
+        await this._env.Execute(UserLogSql.RecordUsername(_user, Username.Create("new"), _at.AddDays(1)));
 
         (await Find(sin)).ShownName.ShouldBe("new");
     }
@@ -180,10 +178,10 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         (await Pardon(sin, "second", _at.AddHours(2), _otherModerator)).ShouldSucceed()
             .ShouldBe(new SinSql.PardonRow(true, false));
 
-        await using var dbContext = factory.CreateDbContext();
-        var pardon = await dbContext.Pardons.SingleAsync(Token);
-        (pardon.ModeratorId, pardon.SetAt).ShouldBe((_moderator, _at.AddHours(1)));
-        (await dbContext.PardonReasonHistory.CountAsync(Token)).ShouldBe(2);
+        var pardon = (await this._env.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
+            .ShouldHaveSingleItem();
+        (pardon.Moderator, pardon.SetAt).ShouldBe((_moderator, _at.AddHours(1)));
+        (await this._env.CountsAsync()).PardonReasons.ShouldBe(2);
     }
 
     [Fact]
@@ -193,9 +191,8 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
 
         (await Pardon(sin, "x", _at)).ShouldSucceed().ShouldBe(new SinSql.PardonRow(false, false));
 
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.Pardons.CountAsync(Token)).ShouldBe(0);
-        (await dbContext.PardonReasonHistory.CountAsync(Token)).ShouldBe(0);
+        var counts = await this._env.CountsAsync();
+        (counts.Pardons, counts.PardonReasons).ShouldBe((0, 0));
     }
 
     /// <summary>Two first pardons at once: one pardon, two reasons, and neither fails on the key.</summary>
@@ -209,9 +206,8 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
             Pardon(sin, "two", _at.AddHours(1).AddMilliseconds(1), _otherModerator));
 
         results.Select(result => result.ShouldSucceed().First).Count(first => first).ShouldBe(1);
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.Pardons.CountAsync(Token)).ShouldBe(1);
-        (await dbContext.PardonReasonHistory.CountAsync(Token)).ShouldBe(2);
+        var counts = await this._env.CountsAsync();
+        (counts.Pardons, counts.PardonReasons).ShouldBe((1, 2));
     }
 
     [Fact]
@@ -233,10 +229,8 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         (await this._env.Run(Db<DatabaseRuntime>.Execute(SinSql.Forget(_guild, sin)), Token)).ShouldSucceed()
             .ShouldBe(1);
 
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.Sins.CountAsync(Token), await dbContext.SinReasonHistory.CountAsync(Token),
-                await dbContext.Pardons.CountAsync(Token), await dbContext.PardonReasonHistory.CountAsync(Token),
-                await dbContext.PublishedMessages.CountAsync(Token))
+        var counts = await this._env.CountsAsync();
+        (counts.Sins, counts.SinReasons, counts.Pardons, counts.PardonReasons, counts.Published)
             .ShouldBe((0, 0, 0, 0, 0));
     }
 
@@ -260,8 +254,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
 
         (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<MessageId>(PublishSql.Stored(sin, PublishType.Ban)),
             Token)).ShouldSucceed().ShouldBe(Some(new MessageId(6UL)));
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.PublishedMessages.CountAsync(Token)).ShouldBe(2);
+        (await this._env.CountsAsync()).Published.ShouldBe(2);
     }
 
     [Fact]
@@ -274,17 +267,12 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task UserInfo_ReadsTheNewestNames_AndThisGuildsXp()
     {
-        await using (var dbContext = factory.CreateDbContext())
-        {
-            dbContext.UsernameHistory.AddRange(Enumerable.Range(0, 4).Select(i => new UsernameHistory
-            {
-                UserId = _user, Username = Username.Create($"name{i}"), Timestamp = _at.AddDays(i)
-            }));
-            dbContext.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(30).ShouldSucceed(), _user, _guild, _at));
-            dbContext.XpHistory.Add(
-                EarnedXp.Create(PositiveXpAmount.Create(5).ShouldSucceed(), _user, _otherGuild, _at));
-            await dbContext.SaveChangesAsync(Token);
-        }
+        foreach (var i in Enumerable.Range(0, 4))
+            await this._env.Execute(UserLogSql.RecordUsername(_user, Username.Create($"name{i}"), _at.AddDays(i)));
+        await this._env.Execute(XpSql.Earn(
+            new XpEntry.Earned(_guild, _user, _at, PositiveXpAmount.Create(30).ShouldSucceed()), _at));
+        await this._env.Execute(XpSql.Earn(
+            new XpEntry.Earned(_otherGuild, _user, _at, PositiveXpAmount.Create(5).ShouldSucceed()), _at));
 
         (await this._env.Run(Db<DatabaseRuntime>.Query<Username>(UserInfoSql.Usernames(_user, 3)), Token))
             .ShouldSucceed().Map(name => name.Value).ShouldBe(["name3", "name2", "name1"]);

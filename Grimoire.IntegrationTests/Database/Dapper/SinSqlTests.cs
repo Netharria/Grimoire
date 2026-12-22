@@ -10,6 +10,7 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
+using Grimoire.IntegrationTests.Moderation;
 using LanguageExt;
 using static LanguageExt.Prelude;
 
@@ -57,13 +58,14 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         var id = await Insert(sin).ShouldSucceed();
 
-        await using var dbContext = factory.CreateDbContext();
-        var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
-        (stored.Id, stored.SinType, stored.UserId, stored.GuildId, stored.Actor, stored.SinOn)
+        var stored = (await this._env.Query<ModerationRows.StoredSin>(ModerationRows.Sins)).ShouldHaveSingleItem();
+        (stored.SinId, stored.Type, new UserId((ulong)stored.UserId), new GuildId((ulong)stored.GuildId),
+                stored.Actor, stored.SinOn)
             .ShouldBe((id, SinType.Warn, _user, _guild, (ModerationActor)new ModerationActor.Moderator(_moderator),
                 sin.At));
-        var reason = stored.ReasonHistory.ShouldHaveSingleItem();
-        (reason.Reason.Value, reason.Actor, reason.SetAt)
+        var reason = (await this._env.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons))
+            .ShouldHaveSingleItem();
+        (reason.Reason, reason.Actor, reason.SetAt)
             .ShouldBe(("be nice", (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At));
     }
 
@@ -72,8 +74,8 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         await Insert(NewSin.Kick(new ModerationActor.Moderator(_moderator), _user, _guild, _at, None)).ShouldSucceed();
 
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token)).ReasonHistory.ShouldBeEmpty();
+        (await this._env.Query<ModerationRows.StoredSin>(ModerationRows.Sins)).ShouldHaveSingleItem();
+        (await this._env.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -81,12 +83,11 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         await Insert(NewSin.Mute(new ModerationActor.System(), _user, _guild, _at, Reason("spamming"))).ShouldSucceed();
 
-        await using var dbContext = factory.CreateDbContext();
-        var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
+        var stored = (await this._env.Query<ModerationRows.StoredSin>(ModerationRows.Sins)).ShouldHaveSingleItem();
+        stored.ModeratorId.ShouldBeNull();
         stored.Actor.ShouldBeOfType<ModerationActor.System>();
-        stored.ReasonHistory.ShouldHaveSingleItem().Actor.ShouldBeOfType<ModerationActor.System>();
-        (await dbContext.Database.SqlQueryRaw<long?>("""SELECT "ModeratorId" AS "Value" FROM "Sins" """)
-            .SingleAsync(Token)).ShouldBeNull();
+        (await this._env.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons)).ShouldHaveSingleItem()
+            .ModeratorId.ShouldBeNull();
     }
 
     [Fact]
@@ -94,8 +95,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         await Insert(NewSin.Ban(new ModerationActor.System(), _user, _guild, _at, None)).ShouldSucceed();
 
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.Database.SqlQueryRaw<int>("""SELECT "SinType" AS "Value" FROM "Sins" """).SingleAsync(Token))
+        (await this._env.Query<ModerationRows.StoredSin>(ModerationRows.Sins)).ShouldHaveSingleItem().TypeNumber
             .ShouldBe((int)SinType.Ban);
     }
 
@@ -118,9 +118,8 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await Insert(NewSin.Warn(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason(text)))
             .ShouldSucceed();
 
-        await using var dbContext = factory.CreateDbContext();
-        (await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token)).ReasonHistory
-            .ShouldHaveSingleItem().Reason.Value.ShouldBe(text);
+        (await this._env.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons)).ShouldHaveSingleItem()
+            .Reason.ShouldBe(text);
     }
 
     /// <summary>The statement writes: run as a read, it is refused by the read-only connection.</summary>
@@ -182,17 +181,5 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var second = await Ban(new ModerationActor.System(), _at).ShouldSucceed();
 
         (await LatestBan(_guild, _user)).ShouldSucceed().ShouldBeSome().Sin.ShouldBe(second);
-    }
-
-    /// <summary>A kick inserted here reads back through EF as a kick.</summary>
-    [Fact]
-    public async Task AKick_ReadsBackThroughEf_AsAKick()
-    {
-        await Insert(NewSin.Kick(new ModerationActor.Moderator(_moderator), _user, _guild, _at, Reason("rude")))
-            .ShouldSucceed();
-
-        await using var dbContext = factory.CreateDbContext();
-        var stored = await dbContext.Sins.Include(row => row.ReasonHistory).SingleAsync(Token);
-        (stored.SinType, stored.ReasonHistory.Single().Reason.Value).ShouldBe((SinType.Kick, "rude"));
     }
 }

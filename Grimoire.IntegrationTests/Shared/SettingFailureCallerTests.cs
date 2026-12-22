@@ -51,7 +51,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task SpamFilter_WhenTheMuteCannotBeRecorded_GivesNoRole_AndLeavesNoSin()
     {
-        await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
+        await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Mutes))
         {
             for (var i = 0; i < 6; i++)
             {
@@ -84,7 +84,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         await this._bot.SettleAsync();
 
         FakeReply reply;
-        await using (await database.RefuseSettingsInsertsAsync("MuteRow"))
+        await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Mutes))
             reply = await this._bot.RunSlashCommandAndWaitAsync("unmute", Guild.Moderator,
                 SlashOption.User("user", Guild.User1));
 
@@ -100,7 +100,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         editor = await this._bot.AnswerOfAsync(this._bot.ClickButton(Guild.Admin, editor,
             GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")));
         System.Text.Json.Nodes.JsonNode answer;
-        await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
+        await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Documents))
         {
             var pick = this._bot.ChooseMentionables(Guild.Admin, editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"), [Guild.User1]);
@@ -117,7 +117,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     public async Task UserInfo_WhenTheIgnoreListCannotBeRead_SaysItDoesNotKnow()
     {
         FakeReply reply;
-        await using (await database.MakeSettingsTablesUnreadableAsync("GuildSettingRow"))
+        await using (await database.MakeSettingsTablesUnreadableAsync(SettingsTable.Documents))
             reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
                 SlashOption.User("user", Guild.User1));
 
@@ -128,7 +128,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task GainingXp_WhenTheIgnoreListCannotBeRead_AwardsNothing_AndDoesNotCrash()
     {
-        await using (await database.MakeSettingsTablesUnreadableAsync("GuildSettingRow"))
+        await using (await database.MakeSettingsTablesUnreadableAsync(SettingsTable.Documents))
         {
             this._bot.SendMessage(Guild.User1, Guild.General, "hello");
             await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().Contains(

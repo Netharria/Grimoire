@@ -8,12 +8,16 @@
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Rows;
 
+using Grimoire.Functional.Data;
+using Grimoire.Functional.Settings;
+using Grimoire.IntegrationTests.Database.Dapper;
+using LanguageExt;
+
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 
 /// <summary>
-///     Rows to seed straight into the Settings tables, for tests that set up a state the commands can't
-///     reach, such as a lock that started hours ago. Mutes and locks are Active from their set time, as the commands
-///     record them.
+///     Settings documents read and stored past the settings cache, and rows to seed straight into the Settings tables
+///     for tests that set up a state the commands can't reach.
 /// </summary>
 internal static class SettingsRows
 {
@@ -79,6 +83,73 @@ internal static class SettingsRows
             EndedAt = removedAt,
             RemovedBy = moderatorId
         };
+
+    /// <summary>One stored version of a guild's settings document.</summary>
+    public sealed record StoredDocument(int Version, string Value, ModeratorId SetBy, DateTimeOffset SetAt)
+    {
+        public T Parse<T>() where T : class, ISettingsDocument<T> => SettingsJson.Parse<T>(Value);
+    }
+
+    /// <summary>The latest version of a guild's document, or none.</summary>
+    public static Sql Latest(GuildId guild, SettingsDocument document) =>
+        Sql.Read("Test.Settings.Latest",
+            """
+            SELECT "Version", "Value"::text AS "Value", "SetBy", "SetAt"
+            FROM "Settings"."GuildSettings"
+            WHERE "GuildId" = @Guild AND "Document" = @Document
+            ORDER BY "Version" DESC
+            LIMIT 1
+            """,
+            new { Guild = guild, Document = document.ToString() });
+
+    /// <summary>Every stored version of a guild's document, oldest first.</summary>
+    public static Sql Versions(GuildId guild, SettingsDocument document) =>
+        Sql.Read("Test.Settings.Versions",
+            """
+            SELECT "Version", "Value"::text AS "Value", "SetBy", "SetAt"
+            FROM "Settings"."GuildSettings"
+            WHERE "GuildId" = @Guild AND "Document" = @Document
+            ORDER BY "Version"
+            """,
+            new { Guild = guild, Document = document.ToString() });
+
+    /// <summary>How many document versions a guild has, of any kind.</summary>
+    public static Sql GuildDocumentCount(GuildId guild) =>
+        Sql.Read("Test.Settings.GuildDocumentCount",
+            """SELECT count(*) FROM "Settings"."GuildSettings" WHERE "GuildId" = @Guild""", new { Guild = guild });
+
+    /// <summary><paramref name="json" /> as Postgres stores it in a <c>jsonb</c> column, read back as text.</summary>
+    public static Sql AsStored(string json) =>
+        Sql.Read("Test.Settings.AsStored", """SELECT CAST(CAST(@Json AS jsonb) AS text)""", new { Json = json });
+
+    /// <summary>How many versions of a guild's document are stored.</summary>
+    public static Sql VersionCount(GuildId guild, SettingsDocument document) =>
+        Sql.Read("Test.Settings.VersionCount",
+            """SELECT count(*) FROM "Settings"."GuildSettings" WHERE "GuildId" = @Guild AND "Document" = @Document""",
+            new { Guild = guild, Document = document.ToString() });
+
+    /// <summary>The latest version of a guild's document, or none.</summary>
+    public static Task<Option<StoredDocument>> LatestDocument(DatabaseTestEnv rows, GuildId guild,
+        SettingsDocument document)
+        => rows.Optional<StoredDocument>(Latest(guild, document));
+
+    /// <summary>The latest version of a guild's document, parsed, or Empty when it has none.</summary>
+    public static async Task<T> LatestParsed<T>(DatabaseTestEnv rows, GuildId guild)
+        where T : class, ISettingsDocument<T>
+        => (await LatestDocument(rows, guild, T.Kind)).Match(row => row.Parse<T>(), () => T.Empty);
+
+    /// <summary>
+    ///     Stores <paramref name="document" /> as the next version of the guild's document with the production
+    ///     statement, as a direct database edit would, past the settings cache.
+    /// </summary>
+    public static async Task AddNextVersion<T>(DatabaseTestEnv rows, GuildId guild, T document,
+        ModeratorId? by = null, DateTimeOffset? at = null) where T : class, ISettingsDocument<T>
+    {
+        var latest = await LatestDocument(rows, guild, T.Kind);
+        (await rows.Execute(SettingsSql.InsertNextVersion(guild, T.Kind,
+            latest.Match(row => row.Version, () => 0), document, by ?? new ModeratorId(0),
+            at ?? DateTimeOffset.UtcNow))).ShouldBe(1);
+    }
 
     /// <summary>A version of a guild's settings document, as a write would store it.</summary>
     public static GuildSettingRow Document<T>(GuildId guildId, T document, int version = 1,

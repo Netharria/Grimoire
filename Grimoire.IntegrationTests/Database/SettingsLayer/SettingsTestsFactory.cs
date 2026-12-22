@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Data.Common;
+using Grimoire.IntegrationTests.Database.Dapper;
 using JetBrains.Annotations;
 using Npgsql;
 using Respawn;
@@ -24,6 +25,7 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         ConnectionString = await TestPostgres.CreateDatabaseAsync();
+        Rows = new DatabaseTestEnv(ConnectionString);
 
         this._dbConnection = new NpgsqlConnection(ConnectionString);
         await this._dbConnection.OpenAsync();
@@ -32,12 +34,14 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
             new RespawnerOptions { SchemasToInclude = ["Settings"], DbAdapter = DbAdapter.Postgres });
     }
 
-    public ValueTask DisposeAsync() => this._dbConnection.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await Rows.DisposeAsync();
+        await this._dbConnection.DisposeAsync();
+    }
 
     public Task ResetDatabase() => this._respawner.ResetAsync(this._dbConnection);
 
-    public SettingsDbContext CreateDbContext()
-        => new(new DbContextOptionsBuilder<SettingsDbContext>()
-            .UseNpgsql(ConnectionString)
-            .Options);
+    /// <summary>Runs test and production <c>Sql</c> values against this fixture's database.</summary>
+    public DatabaseTestEnv Rows { get; private set; } = null!;
 }

@@ -28,7 +28,7 @@ public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsy
 
     [Fact]
     public async Task No_rows_read_as_the_empty_list()
-        => (await Run(SettingsModuleFactory.CreateSettings(factory.ConnectionString)
+        => (await Run(LiveSettingsFactory.Create(factory.ConnectionString)
                 .Read<DiagnosticsIgnoreList>(_guildId)))
             .ShouldBe(DiagnosticsIgnoreList.Empty);
 
@@ -36,14 +36,14 @@ public sealed class DiagnosticsIgnoresTests(SettingsTestsFactory factory) : IAsy
     [Fact]
     public async Task A_saved_list_survives_a_fresh_cache_with_its_roles_and_members()
     {
-        var settings = SettingsModuleFactory.CreateSettings(factory.ConnectionString);
+        var settings = LiveSettingsFactory.Create(factory.ConnectionString);
         await Run(settings.Update<DiagnosticsIgnoreList, Unit>(_guildId, _modId, DateTimeOffset.UtcNow, list =>
             Fin.Succ((list.Add([
                     new DiagnosticsTarget.Role(new RoleId(10)), new DiagnosticsTarget.Member(new UserId(20))
                 ])
                 .Document, Unit.Default))));
 
-        var read = await Run(SettingsModuleFactory.CreateSettings(factory.ConnectionString)
+        var read = await Run(LiveSettingsFactory.Create(factory.ConnectionString)
             .Read<DiagnosticsIgnoreList>(_guildId));
 
         read.Roles.ShouldBe([new RoleId(10)]);

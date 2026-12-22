@@ -10,20 +10,20 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json.Nodes;
-using DSharpPlus;
 using DSharpPlus.Clients;
 using DSharpPlus.Commands;
 using DSharpPlus.Entities;
-using DSharpPlus.Net;
 using DSharpPlus.Net.Gateway;
+using DSharpPlus.Net;
+using DSharpPlus;
 using Grimoire.Features.CustomCommands;
-using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Leaderboard;
-using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Leveling;
 using Grimoire.Features.Logging.Retention;
-using Grimoire.Features.Moderation;
+using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
@@ -32,15 +32,16 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Workers;
 using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Utilities;
 using LanguageExt;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Serilog;
 using Serilog.Events;
+using Serilog;
 using Module = Grimoire.Settings.Enums.Module;
 
 namespace Grimoire.IntegrationTests;
@@ -333,14 +334,27 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public async Task ConfigureModerationAsync(FakeGuild? guild = null)
     {
         guild ??= Guild;
-        var settings = Services.GetRequiredService<SettingsModule>();
-        var guildId = new GuildId(guild.Id);
-        var moderatorId = new ModeratorId(guild.Owner.Id);
-
-        (await settings.SetModuleState(ToggleableModule.Moderation, guildId, moderatorId, true)).ShouldBeSetOrUnchanged();
-        (await settings.SetLogChannelSetting(GuildLogType.Moderation, guildId, moderatorId,
-            new ChannelId(guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+        await SetModuleAsync(Module.Moderation, true, guild);
+        await SetLogChannelAsync(GuildLogType.Moderation, guild.ModLog, guild);
     }
+
+    /// <summary>The host's live settings capability, whose cache the bot reads.</summary>
+    public ISettingsIO Settings => Services.GetRequiredService<ISettingsIO>();
+
+    /// <summary>Points a guild log at <paramref name="channel" />, or turns it off when null, as the guild's owner.</summary>
+    public Task SetLogChannelAsync(GuildLogType type, FakeChannel? channel, FakeGuild? guild = null)
+        => Settings.SetLogChannelAsync(type, new GuildId((guild ?? Guild).Id),
+            new ModeratorId((guild ?? Guild).Owner.Id), channel is null ? null : new ChannelId(channel.Id));
+
+    /// <summary>Changes a guild's settings document as its owner, through the bot's cache.</summary>
+    public async Task UpdateSettingAsync<T>(Func<T, T> change, FakeGuild? guild = null)
+        where T : class, ISettingsDocument<T>
+        => (await Settings.Update(new GuildId((guild ?? Guild).Id), new ModeratorId((guild ?? Guild).Owner.Id),
+            change)).ShouldBeSetOrUnchanged();
+
+    /// <summary>A guild's settings document, through the bot's cache.</summary>
+    public Task<T> ReadSettingAsync<T>(FakeGuild? guild = null) where T : class, ISettingsDocument<T>
+        => Settings.ReadAsync<T>(new GuildId((guild ?? Guild).Id));
 
     public bool IsModLogPost(RecordedRequest request)
         => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.ModLog.Id}/messages";
@@ -592,14 +606,12 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             .Bind(_ => ThreadLocks<GrimoireRuntime>.Remove(new GuildId(Guild.Id),
                 new ChannelId(thread.Id))));
 
-    public async Task SetModuleAsync(Module module, bool enabled, FakeGuild? guild = null)
-        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(
-            Enum.Parse<ToggleableModule>(module.ToString()), new GuildId((guild ?? Guild).Id), new ModeratorId(Guild.Owner.Id), enabled)).ShouldBeSetOrUnchanged();
+    public Task SetModuleAsync(Module module, bool enabled, FakeGuild? guild = null)
+        => UpdateSettingAsync<ModuleStates>(
+            modules => modules.With(Enum.Parse<ToggleableModule>(module.ToString()), enabled), guild);
 
     /// <summary>Turns on the message log, which logs every channel unless an override says otherwise.</summary>
-    public async Task ConfigureMessageLogAsync()
-        => (await Services.GetRequiredService<SettingsModule>().SetModuleState(ToggleableModule.MessageLog,
-            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), true)).ShouldBeSetOrUnchanged();
+    public Task ConfigureMessageLogAsync() => SetModuleAsync(Module.MessageLog, true);
 
     /// <summary>
     ///     Sends a <c>MESSAGE_CREATE</c> and returns the message id. Ids are minted from the current time.

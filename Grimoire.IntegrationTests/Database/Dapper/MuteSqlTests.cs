@@ -5,10 +5,11 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Moderation;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
+using Grimoire.IntegrationTests.Moderation;
 using LanguageExt;
 using Npgsql;
 using static LanguageExt.Prelude;
@@ -71,11 +72,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<MuteSql.MuteRecord>(
             MuteSql.InForce(_guild, user ?? _user)), Token)).ShouldSucceed().Map(row => row.ToMute());
 
-    private async Task<Seq<Mute>> All()
-    {
-        await using var settings = factory.CreateSettingsDbContext();
-        return toSeq(await settings.Mutes.AsNoTracking().ToListAsync(Token)).Map(row => row.ToMute());
-    }
+    private Task<Seq<Mute>> All() => this._env.AllMutes();
 
     [Fact]
     public async Task Record_InsertsTheSinAndAPendingMute_LeasedForThirtySeconds()
@@ -87,9 +84,8 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (stored.State, stored.SetAt, stored.EndTime, stored.MuteRoleId)
             .ShouldBe((new ItemState.Pending(), _at, _at.AddMinutes(10), _role));
         stored.Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddSeconds(30)), None));
-        await using var db = factory.CreateDbContext();
-        var sin = await db.Sins.SingleAsync(Token);
-        (sin.Id, sin.SinType, sin.SinOn).ShouldBe((mute.SinId, SinType.Mute, _at));
+        var sin = (await this._env.Query<ModerationRows.StoredSin>(ModerationRows.Sins)).ShouldHaveSingleItem();
+        (sin.SinId, sin.Type, sin.SinOn).ShouldBe((mute.SinId, SinType.Mute, _at));
     }
 
     /// <summary>The new mute replaces the one in force, which is Removed by its moderator at its time.</summary>
@@ -112,8 +108,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await Record(new UserId(_moderator.Value))).ShouldFail();
 
         (await All()).ShouldBeEmpty();
-        await using var db = factory.CreateDbContext();
-        (await db.Sins.AnyAsync(Token)).ShouldBeFalse();
+        (await this._env.CountsAsync()).Sins.ShouldBe(0);
     }
 
     [Fact]

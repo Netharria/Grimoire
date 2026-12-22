@@ -8,6 +8,7 @@
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
+using Grimoire.IntegrationTests.Shared;
 using LanguageExt;
 using static LanguageExt.Prelude;
 
@@ -53,11 +54,7 @@ public sealed class AlertSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
     private Task<Fin<int>> Execute(Sql sql) => this._env.Run(Db<DatabaseRuntime>.Execute(sql), Token);
 
-    private async Task<List<AlertOccurrence>> AllAsync()
-    {
-        await using var db = factory.CreateDbContext();
-        return await db.AlertOccurrences.AsNoTracking().OrderBy(row => row.Id).ToListAsync(Token);
-    }
+    private Task<Seq<AlertSql.Row>> AllAsync() => this._env.Query<AlertSql.Row>(SharedRows.Alerts);
 
     [Fact]
     public async Task Add_starts_a_row_with_the_type_and_discriminator_apart()
@@ -67,7 +64,7 @@ public sealed class AlertSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var row = (await AllAsync()).ShouldHaveSingleItem();
         (row.AlertKey, row.AlertType, row.Discriminator, row.Count, row.ReportedAt)
             .ShouldBe((Pending().Key.Value, "SlowCommand", "level", 3, null));
-        row.GuildIds.ShouldBe([new GuildId(7)]);
+        row.GuildIds.ShouldBe([7L]);
     }
 
     public static TheoryData<string> MergeCaseNames()

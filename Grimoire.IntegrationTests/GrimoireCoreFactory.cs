@@ -7,10 +7,12 @@
 
 using System.Data.Common;
 using EntityFramework.Exceptions.PostgreSQL;
+using Grimoire.Functional.Data;
+using Grimoire.IntegrationTests.Database.Dapper;
 using JetBrains.Annotations;
 using Npgsql;
-using Respawn;
 using Respawn.Graph;
+using Respawn;
 
 namespace Grimoire.IntegrationTests;
 
@@ -28,10 +30,14 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     /// </summary>
     internal NpgsqlDataSource DataSource { get; private set; } = null!;
 
+    /// <summary>Runs test and production <c>Sql</c> values against this fixture's database.</summary>
+    public DatabaseTestEnv Rows { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         ConnectionString = await TestPostgres.CreateDatabaseAsync();
         DataSource = NpgsqlDataSource.Create(ConnectionString);
+        Rows = new DatabaseTestEnv(ConnectionString);
 
         this._dbConnection = new NpgsqlConnection(ConnectionString);
         await this._dbConnection.OpenAsync();
@@ -44,6 +50,7 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        await Rows.DisposeAsync();
         await DataSource.DisposeAsync();
         await this._dbConnection.DisposeAsync();
     }
@@ -53,12 +60,9 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     /// <summary>
     ///     Moves every stored username back by <paramref name="age" />, as if each had been recorded that much earlier.
     /// </summary>
-    public async Task AgeUsernamesAsync(TimeSpan age)
-    {
-        await using var dbContext = CreateDbContext();
-        await dbContext.UsernameHistory.ExecuteUpdateAsync(set =>
-            set.SetProperty(username => username.Timestamp, username => username.Timestamp - age));
-    }
+    public Task AgeUsernamesAsync(TimeSpan age)
+        => Rows.Execute(Sql.Write("Test.AgeUsernames",
+            """UPDATE "UsernameHistory" SET "Timestamp" = "Timestamp" - @Age""", new { Age = age }));
 
     public GrimoireDbContext CreateDbContext()
         => new(new DbContextOptionsBuilder<GrimoireDbContext>()
@@ -73,63 +77,34 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
             .Options);
 
     /// <summary>
-    ///     Makes the settings tables that hold <paramref name="entityNames" /> refuse every insert until the result is
-    ///     disposed. Reads still work; updates are refused too. Name each entity by its CLR type, such as
-    ///     <c>GuildSettingRow</c>.
+    ///     Makes <paramref name="tables" /> refuse every insert until the result is disposed. Reads still work; updates
+    ///     are refused too.
     /// </summary>
-    public Task<IAsyncDisposable> RefuseSettingsInsertsAsync(params string[] entityNames)
-        => AlterSettingsTablesAsync(entityNames,
-            table => $"""ALTER TABLE {table} ADD CONSTRAINT "TestRefusesInserts" CHECK (false) NOT VALID""",
-            table => $"""ALTER TABLE {table} DROP CONSTRAINT "TestRefusesInserts" """);
+    public Task<IAsyncDisposable> RefuseSettingsInsertsAsync(params SettingsTable[] tables)
+        => AlterAsync(tables,
+            table => $"""ALTER TABLE {table.Qualified} ADD CONSTRAINT "TestRefusesInserts" CHECK (false) NOT VALID""",
+            table => $"""ALTER TABLE {table.Qualified} DROP CONSTRAINT "TestRefusesInserts" """);
 
-    /// <summary>Renames the settings tables that hold <paramref name="entityNames" />, so every query fails, until disposed.</summary>
-    public Task<IAsyncDisposable> MakeSettingsTablesUnreadableAsync(params string[] entityNames)
-        => AlterSettingsTablesAsync(entityNames,
+    /// <summary>Renames <paramref name="tables" />, so every query fails, until the result is disposed.</summary>
+    public Task<IAsyncDisposable> MakeSettingsTablesUnreadableAsync(params SettingsTable[] tables)
+        => AlterAsync(tables,
             table => $"""ALTER TABLE {table.Qualified} RENAME TO "{table.Name}_Unreadable" """,
             table => $"""ALTER TABLE "{table.Schema}"."{table.Name}_Unreadable" RENAME TO "{table.Name}" """);
 
-    private async Task<IAsyncDisposable> AlterSettingsTablesAsync(string[] entityNames,
-        Func<SettingsTable, string> apply, Func<SettingsTable, string> undo)
+    private async Task<IAsyncDisposable> AlterAsync(SettingsTable[] tables, Func<SettingsTable, string> apply,
+        Func<SettingsTable, string> undo)
     {
-        await using var settingsContext = CreateSettingsDbContext();
-        SettingsTable[] tables =
-        [
-            .. entityNames.Select(name =>
-                    settingsContext.Model.GetEntityTypes().Single(type => type.ClrType.Name == name))
-                .Select(type => new SettingsTable(type.GetSchema()!, type.GetTableName()!))
-        ];
         foreach (var table in tables)
-            await settingsContext.Database.ExecuteSqlRawAsync(apply(table));
-        return new Undo(this, [.. tables.Select(undo)]);
+            await Rows.Execute(Sql.Write("Test.AlterTable", apply(table)));
+        return new Undo(Rows, [.. tables.Select(undo)]);
     }
 
-    /// <summary>
-    ///     Returns an <see cref="IDbContextFactory{TContext}" /> over the test database, for production classes that take
-    ///     one directly.
-    /// </summary>
-    public IDbContextFactory<GrimoireDbContext> CreateDbContextFactory() => new TestDbContextFactory(this);
-
-    private sealed record SettingsTable(string Schema, string Name)
-    {
-        public string Qualified => $"\"{Schema}\".\"{Name}\"";
-        public override string ToString() => Qualified;
-    }
-
-    private sealed class Undo(GrimoireCoreFactory factory, string[] statements) : IAsyncDisposable
+    private sealed class Undo(DatabaseTestEnv rows, string[] statements) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
-            await using var settingsContext = factory.CreateSettingsDbContext();
             foreach (var statement in statements)
-                await settingsContext.Database.ExecuteSqlRawAsync(statement);
+                await rows.Execute(Sql.Write("Test.AlterTable", statement));
         }
-    }
-
-    private sealed class TestDbContextFactory(GrimoireCoreFactory factory) : IDbContextFactory<GrimoireDbContext>
-    {
-        public GrimoireDbContext CreateDbContext() => factory.CreateDbContext();
-
-        public Task<GrimoireDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(factory.CreateDbContext());
     }
 }

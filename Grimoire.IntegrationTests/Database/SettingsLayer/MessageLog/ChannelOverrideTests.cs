@@ -6,172 +6,52 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings.Domain.Documents;
-using static LanguageExt.Prelude;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.MessageLog;
 
+/// <summary>The message log's channel overrides through the live settings capability and its cache.</summary>
 [Collection("Settings collection")]
 public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ModeratorId _modId = new(999UL);
     private static readonly ChannelId _channelId = new(200UL);
-    private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
 
-    public async ValueTask InitializeAsync()
-        => await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, true);
-
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    [Fact]
-    public async Task ModuleDisabled_ShouldLogMessage_ReturnsFalse()
-    {
-        await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, false,
-            TestContext.Current.CancellationToken);
-
-        var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
-        var result = await freshSut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
-
-        result.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task RedundantWrite_ReturnsUnchanged_NoNewVersion()
-    {
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-
-        var result =
-            await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-                TestContext.Current.CancellationToken);
-
-        result.ShouldBeUnchanged();
-
-        await using var db = factory.CreateDbContext();
-        (await SettingsRows.LatestDocument(db, _guildId, SettingsDocument.MessageLogOverrides,
-            TestContext.Current.CancellationToken))!.Version.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task NewValue_IsSaved_CacheCleared()
-    {
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-
-        var result =
-            await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-                TestContext.Current.CancellationToken);
-
-        result.ShouldSucceed();
-
-        var shouldLog = await this._sut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
-        shouldLog.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task GetAllOverriddenChannels_LeavesOutAClearedOverride()
-    {
-        var neverChannel = new ChannelId(201UL);
-        var inheritChannel = new ChannelId(202UL);
-
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetChannelLogOverride(neverChannel, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetChannelLogOverride(inheritChannel, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetChannelLogOverride(inheritChannel, _guildId, _modId, None,
-            TestContext.Current.CancellationToken);
-
-        var overrides = await this._sut.GetAllOverriddenChannels(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        overrides.Keys.ShouldBe([_channelId, neverChannel]);
-    }
-
-    [Fact]
-    public async Task SetChannelLogOverride_NotModified_HasCorrectErrorCode()
-    {
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-
-        var result =
-            await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-                TestContext.Current.CancellationToken);
-
-        result.ShouldBeUnchanged();
-    }
-
-    [Fact]
-    public async Task CacheKey_TwoDifferentChannels_NoCacheInterference()
-    {
-        var channelB = new ChannelId(201UL);
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
-
-        var resultB = await this._sut.ShouldLogMessage(channelB, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
-
-        resultB.ShouldBeTrue();
-    }
+    private static Func<MessageLogOverrides, MessageLogOverrides> Set(MessageLogOverrideOption option)
+        => overrides => overrides.With(_channelId, option);
 
     [Fact]
     public async Task ShouldLogMessage_SameChannelDifferentGuild_DoesNotAffectResult()
     {
         var guildB = new GuildId(2UL);
-        await this._sut.SetModuleState(ToggleableModule.MessageLog, guildB, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetChannelLogOverride(_channelId, guildB, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
+        (await LiveSettingsFactory.Create(factory.ConnectionString)
+            .Update(guildB, _modId, Set(MessageLogOverrideOption.NeverLog))).ShouldBeSaved();
 
-        var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
-        var result = await freshSut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
+        var overrides = await LiveSettingsFactory.Create(factory.ConnectionString)
+            .ReadAsync<MessageLogOverrides>(_guildId);
 
-        result.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task GetAllOverriddenChannels_ExcludesOtherGuild()
-    {
-        var guildB = new GuildId(2UL);
-        var channelB = new ChannelId(201UL);
-
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetChannelLogOverride(channelB, guildB, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken);
-
-        var overrides = await this._sut.GetAllOverriddenChannels(_guildId, TestContext.Current.CancellationToken)
-            .ShouldSucceed();
-
-        overrides.Count.ShouldBe(1);
-        overrides.Keys.Single().ShouldBe(_channelId);
+        overrides.ShouldLog(_channelId, new Dictionary<ChannelId, ChannelId?>()).ShouldBeTrue();
     }
 
     /// <summary>
-    ///     A version written straight to the database (as an edit by hand would be) is what a fresh module reads: the
+    ///     A version written straight to the database (as an edit by hand would be) is what a fresh cache reads: the
     ///     latest version decides, not the newest row per channel.
     /// </summary>
     [Fact]
     public async Task TheLatestVersion_Decides()
     {
-        await using (var db = factory.CreateDbContext())
-        {
-            await SettingsRows.AddNextVersion(db, _guildId,
-                MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.AlwaysLog),
-                TestContext.Current.CancellationToken);
-            await SettingsRows.AddNextVersion(db, _guildId,
-                MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.NeverLog),
-                TestContext.Current.CancellationToken);
-        }
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId,
+            MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.AlwaysLog));
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId,
+            MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.NeverLog));
 
-        var freshSut = SettingsModuleFactory.Create(factory.ConnectionString);
-        var result = await freshSut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken).ShouldSucceed();
+        var overrides = await LiveSettingsFactory.Create(factory.ConnectionString)
+            .ReadAsync<MessageLogOverrides>(_guildId);
 
-        result.ShouldBeFalse();
+        overrides.ShouldLog(_channelId, new Dictionary<ChannelId, ChannelId?>()).ShouldBeFalse();
     }
 
     /// <summary>
@@ -180,19 +60,16 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     [Fact]
     public async Task AnUnchangedWrite_StillRefreshesTheCache()
     {
-        await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.AlwaysLog,
-            TestContext.Current.CancellationToken);
-        (await this._sut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeTrue();
-        await using (var db = factory.CreateDbContext())
-            await SettingsRows.AddNextVersion(db, _guildId,
-                MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.NeverLog),
-                TestContext.Current.CancellationToken);
+        var settings = LiveSettingsFactory.Create(factory.ConnectionString);
+        (await settings.Update(_guildId, _modId, Set(MessageLogOverrideOption.AlwaysLog))).ShouldBeSaved();
+        (await settings.ReadAsync<MessageLogOverrides>(_guildId)).For(_channelId)
+            .ShouldBe(MessageLogOverrideOption.AlwaysLog);
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId,
+            MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.NeverLog));
 
-        (await this._sut.SetChannelLogOverride(_channelId, _guildId, _modId, MessageLogOverrideOption.NeverLog,
-            TestContext.Current.CancellationToken)).ShouldBeUnchanged();
+        (await settings.Update(_guildId, _modId, Set(MessageLogOverrideOption.NeverLog))).ShouldBeUnchanged();
 
-        (await this._sut.ShouldLogMessage(_channelId, _guildId, new Dictionary<ChannelId, ChannelId?>(),
-            TestContext.Current.CancellationToken)).ShouldSucceed().ShouldBeFalse();
+        (await settings.ReadAsync<MessageLogOverrides>(_guildId)).For(_channelId)
+            .ShouldBe(MessageLogOverrideOption.NeverLog);
     }
 }

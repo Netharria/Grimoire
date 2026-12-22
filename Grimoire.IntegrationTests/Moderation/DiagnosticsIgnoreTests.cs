@@ -204,7 +204,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
     {
         var editor = await this._bot.OpenEditorAsync(Guild.Admin, "diagnostics",
             SlashOption.Group("ignore", SlashOption.Subcommand("edit")));
-        await using (await database.RefuseSettingsInsertsAsync("GuildSettingRow"))
+        await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Documents))
         {
             var pick = this._bot.ChooseMentionables(Guild.Admin, editor,
                 GrimoireTestBot.ComponentIdOf(editor, "diag", "add"), [Guild.User1]);

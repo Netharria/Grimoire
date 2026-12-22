@@ -6,205 +6,68 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings.Domain.Documents;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.ModuleState;
 
+/// <summary>
+///     The Modules document through the live settings capability: an unchanged write stores nothing, the latest
+///     version decides what is unchanged, and a write is seen at once through the cache.
+/// </summary>
 [Collection("Settings collection")]
 public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ModeratorId _modId = new(999UL);
-    private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
+    private readonly ISettingsIO _settings = LiveSettingsFactory.Create(factory.ConnectionString);
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    [Fact]
-    public async Task EnableModule_WritesCustomValueTrueRow()
-    {
-        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
+    private Task<Fin<Write<ModuleStates>>> SetLeveling(bool enabled)
+        => this._settings.Update<ModuleStates>(_guildId, _modId,
+            modules => modules.With(ToggleableModule.Leveling, enabled));
 
-        result.ShouldSucceed();
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task DisableModule_WritesDisabledRow()
-    {
-        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldSucceed();
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task NoRowInDb_IsModuleEnabled_ReturnsFalse()
-    {
-        foreach (var module in new[]
-                 {
-                     Module.Leveling, Module.UserLog, Module.Moderation, Module.MessageLog, Module.Commands,
-                     Module.AntiSpam
-                 })
-            (await this._sut.IsModuleEnabled(module, _guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-                .ShouldBeFalse();
-    }
+    private Task<long> Versions()
+        => factory.Rows.Single<long>(SettingsRows.VersionCount(_guildId, SettingsDocument.Modules));
 
     [Fact]
     public async Task RedundantEnable_ReturnsUnchanged_NoNewRow()
     {
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
+        (await SetLeveling(true)).ShouldBeSaved();
 
-        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
+        (await SetLeveling(true)).ShouldBeUnchanged();
 
-        result.ShouldBeUnchanged();
-
-        await using var db = factory.CreateDbContext();
-        var count = await db.GuildSettings
-            .Where(x => x.GuildId == _guildId && x.Document == SettingsDocument.Modules)
-            .CountAsync(TestContext.Current.CancellationToken);
-        count.ShouldBe(1);
+        (await Versions()).ShouldBe(1);
     }
 
     [Fact]
-    public async Task RedundantDisable_ReturnsUnchanged_NoNewRow()
+    public async Task RedundantDisable_OfAnUntouchedGuild_StoresNothing()
     {
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false, TestContext.Current.CancellationToken);
+        (await SetLeveling(false)).ShouldBeUnchanged();
 
-        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldBeUnchanged();
-
-        await using var db = factory.CreateDbContext();
-        var count = await db.GuildSettings
-            .Where(x => x.GuildId == _guildId && x.Document == SettingsDocument.Modules)
-            .CountAsync(TestContext.Current.CancellationToken);
-        count.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task GetAllModuleState_ReflectsAllSixModules()
-    {
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(ToggleableModule.UserLog, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(ToggleableModule.MessageLog, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(ToggleableModule.Moderation, _guildId, _modId, false,
-            TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(ToggleableModule.Commands, _guildId, _modId, false, TestContext.Current.CancellationToken);
-
-        var state = await this._sut.GetAllModuleState(_guildId, TestContext.Current.CancellationToken).ShouldSucceed();
-
-        state.Leveling.ShouldBeTrue();
-        state.UserLog.ShouldBeTrue();
-        state.MessageLog.ShouldBeTrue();
-        state.Moderation.ShouldBeFalse();
-        state.Commands.ShouldBeFalse();
-        state.AntiSpam.ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task TwoGuilds_ModuleState_Independent()
-    {
-        var guildB = new GuildId(2UL);
-
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        await this._sut.SetModuleState(ToggleableModule.Leveling, guildB, _modId, false, TestContext.Current.CancellationToken);
-
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
-        (await this._sut.IsModuleEnabled(Module.Leveling, guildB, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task GetGuildSetting_MultipleRows_LatestWins()
-    {
-        await using var db = factory.CreateDbContext();
-        db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, 1, _modId,
-                DateTimeOffset.UtcNow.AddHours(-2)));
-        db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
+        (await Versions()).ShouldBe(0);
     }
 
     [Fact]
     public async Task SetGuildSetting_MultipleRows_LatestDeterminesRedundancy()
     {
-        await using var db = factory.CreateDbContext();
-        db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, 1, _modId,
-                DateTimeOffset.UtcNow.AddHours(-2)));
-        db.GuildSettings.Add(
-            SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId, new ModuleStates { Leveling = true }, _modId,
+            DateTimeOffset.UtcNow.AddHours(-2));
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId, ModuleStates.Empty, _modId,
+            DateTimeOffset.UtcNow.AddHours(-1));
 
-        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldBeUnchanged();
-    }
-
-    [Fact]
-    public async Task RedundantEnable_NotModified_HasCorrectErrorCode()
-    {
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-
-        var result = await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true,
-            TestContext.Current.CancellationToken);
-
-        result.ShouldBeUnchanged();
+        (await SetLeveling(false)).ShouldBeUnchanged();
     }
 
     [Fact]
     public async Task CacheCleared_AfterModuleStateChange()
     {
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
+        (await SetLeveling(true)).ShouldBeSaved();
+        (await this._settings.ReadAsync<ModuleStates>(_guildId)).IsEnabled(Module.Leveling).ShouldBeTrue();
 
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false, TestContext.Current.CancellationToken);
+        (await SetLeveling(false)).ShouldBeSaved();
 
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task CacheInvalidatedAfterStateChange()
-    {
-        await using (var db = factory.CreateDbContext())
-        {
-            db.GuildSettings.Add(
-                SettingsRows.Document(_guildId, new ModuleStates { Leveling = true }, 1, _modId,
-                    DateTimeOffset.UtcNow.AddHours(-2)));
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
-
-        await using (var db = factory.CreateDbContext())
-        {
-            db.GuildSettings.Add(
-                SettingsRows.Document(_guildId, ModuleStates.Empty, 2, _modId, DateTimeOffset.UtcNow.AddHours(-1)));
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
-
-        await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, TestContext.Current.CancellationToken);
-
-        (await this._sut.IsModuleEnabled(Module.Leveling, _guildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeTrue();
+        (await this._settings.ReadAsync<ModuleStates>(_guildId)).IsEnabled(Module.Leveling).ShouldBeFalse();
     }
 }

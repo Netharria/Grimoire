@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Domain.Values;
 using Npgsql;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
@@ -34,52 +35,55 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task ConcurrentWritesToOneDocument_AllLand()
     {
-        var writes = new (LevelSettings Setting, int Value)[]
+        var writes = new Func<LevelingConfig, LevelingConfig>[]
         {
-            (LevelSettings.Amount, 10), (LevelSettings.Base, 20), (LevelSettings.Modifier, 30)
+            config => config with { XpGainAmount = XpGainAmount.FromDatabase(10) },
+            config => config with { LevelScalingBase = LevelScalingBase.FromDatabase(20) },
+            config => config with { LevelScalingModifier = LevelScalingModifier.FromDatabase(30) }
         };
 
         var results = await Task.WhenAll(writes.Select(write =>
-            SettingsModuleFactory.Create(factory.ConnectionString)
-                .SetLevelingSettings(_guildId, _modId, write.Setting, write.Value, Token)));
+            LiveSettingsFactory.Create(factory.ConnectionString).Update(_guildId, _modId, write)));
 
         results.ShouldAllBe(result => result.IsSucc);
-        var settings = await SettingsModuleFactory.Create(factory.ConnectionString)
-            .GetLevelingSettings(_guildId, Token).ShouldSucceed();
-        settings.Amount.Value.ShouldBe(10);
-        settings.Base.Value.ShouldBe(20);
-        settings.Modifier.Value.ShouldBe(30);
-        await using var db = factory.CreateDbContext();
-        (await db.GuildSettings.Where(row => row.GuildId == _guildId).Select(row => row.Version).OrderBy(v => v)
-            .ToListAsync(Token)).ShouldBe([1, 2, 3]);
+        var config = await LiveSettingsFactory.Create(factory.ConnectionString).ReadAsync<LevelingConfig>(_guildId);
+        config.XpGainAmount!.Value.Value.ShouldBe(10);
+        config.LevelScalingBase!.Value.Value.ShouldBe(20);
+        config.LevelScalingModifier!.Value.Value.ShouldBe(30);
+        (await factory.Rows.Query<SettingsRows.StoredDocument>(
+                SettingsRows.Versions(_guildId, SettingsDocument.Leveling)))
+            .Select(row => row.Version).ShouldBe([1, 2, 3]);
     }
 
     [Fact]
     public async Task EachWrite_IsANewVersion_WithWhoAndWhen()
     {
-        var settings = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, Token)).ShouldBeSaved();
-        (await settings.SetModuleState(ToggleableModule.Leveling, _guildId, new ModeratorId(5), false, Token)).ShouldBeSaved();
+        var settings = LiveSettingsFactory.Create(factory.ConnectionString);
+        (await settings.Update<ModuleStates>(_guildId, _modId,
+            modules => modules.With(ToggleableModule.Leveling, true))).ShouldBeSaved();
+        (await settings.Update<ModuleStates>(_guildId, new ModeratorId(5),
+            modules => modules.With(ToggleableModule.Leveling, false))).ShouldBeSaved();
 
-        await using var db = factory.CreateDbContext();
-        var rows = await db.GuildSettings.OrderBy(row => row.Version).ToListAsync(Token);
+        var rows = await factory.Rows.Query<SettingsRows.StoredDocument>(
+            SettingsRows.Versions(_guildId, SettingsDocument.Modules));
         rows.Select(row => (row.Version, row.SetBy)).ShouldBe([(1, _modId), (2, new ModeratorId(5))]);
-        SettingsJson.Parse<ModuleStates>(rows[0].Value).Leveling.ShouldBeTrue();
+        rows[0].Parse<ModuleStates>().Leveling.ShouldBeTrue();
         rows[1].Value.ShouldBe("{}");
     }
 
     [Fact]
     public async Task AModuleToggle_LeavesTheModulesSettingsAlone()
     {
-        var settings = SettingsModuleFactory.Create(factory.ConnectionString);
-        await settings.SetLevelingSettings(_guildId, _modId, LevelSettings.Amount, 10, Token);
-        await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, Token);
-        await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, false, Token);
-        await settings.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true, Token);
+        var settings = LiveSettingsFactory.Create(factory.ConnectionString);
+        (await settings.Update<LevelingConfig>(_guildId, _modId,
+            config => config with { XpGainAmount = XpGainAmount.FromDatabase(10) })).ShouldBeSaved();
+        foreach (var enabled in new[] { true, false, true })
+            (await settings.Update<ModuleStates>(_guildId, _modId,
+                modules => modules.With(ToggleableModule.Leveling, enabled))).ShouldBeSaved();
 
-        (await settings.GetLevelingSettings(_guildId, Token)).ShouldSucceed().Amount.Value.ShouldBe(10);
-        await using var db = factory.CreateDbContext();
-        (await db.GuildSettings.CountAsync(row => row.Document == SettingsDocument.Leveling, Token)).ShouldBe(1);
+        (await settings.ReadAsync<LevelingConfig>(_guildId)).XpGainAmount!.Value.Value.ShouldBe(10);
+        (await factory.Rows.Single<long>(SettingsRows.VersionCount(_guildId, SettingsDocument.Leveling)))
+            .ShouldBe(1);
     }
 
     [Theory]

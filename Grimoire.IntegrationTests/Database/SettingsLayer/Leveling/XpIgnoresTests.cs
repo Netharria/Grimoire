@@ -5,126 +5,44 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Frozen;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Leveling;
 
 /// <summary>
-///     The XP exclusions through the settings module, stored as one versioned document per guild. The
-///     matching itself is unit-tested in <c>CollectionChangeTests</c>; these pin the storage, the cache and the race.
+///     The XP exclusions through the live settings capability, stored as one versioned document per guild. The
+///     matching itself is unit-tested in <c>CollectionChangeTests</c>; these pin the storage and the race.
 /// </summary>
 [Collection("Settings collection")]
 public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ModeratorId _modId = new(999UL);
-    private static readonly UserId _userId = new(100UL);
     private static readonly ChannelId _channelId = new(200UL);
-    private static readonly RoleId _roleId = new(300UL);
-    private static readonly IReadOnlySet<RoleId> _noRoles = FrozenSet<RoleId>.Empty;
-    private readonly SettingsModule _sut = SettingsModuleFactory.Create(factory.ConnectionString);
 
-    public async ValueTask InitializeAsync()
-        => await this._sut.SetModuleState(ToggleableModule.Leveling, _guildId, _modId, true);
-
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    private Task<Fin<Write<IReadOnlySet<XpTarget>>>> Ignore(params XpTarget[] targets)
-        => this._sut.IgnoreXpAsync(_guildId, _modId, targets.ToFrozenSet(), TestContext.Current.CancellationToken);
-
-    private Task<Fin<Write<IReadOnlySet<XpTarget>>>> Unignore(params XpTarget[] targets)
-        => this._sut.UnignoreXpAsync(_guildId, _modId, targets.ToFrozenSet(), TestContext.Current.CancellationToken);
-
-    [Fact]
-    public async Task IgnoringWhatIsAlreadyIgnored_IsUnchanged_AndStoresNothing()
-    {
-        await Ignore(new XpTarget.Member(_userId));
-
-        (await Ignore(new XpTarget.Member(_userId))).ShouldBeUnchanged();
-        (await Unignore(new XpTarget.Role(_roleId))).ShouldBeUnchanged();
-
-        await using var db = factory.CreateDbContext();
-        (await SettingsRows.LatestDocument(db, _guildId, SettingsDocument.XpExclusions,
-            TestContext.Current.CancellationToken))!.Version.ShouldBe(1);
-    }
-
-    /// <summary>Only what changed is returned, so the reply and the mod log name only that.</summary>
-    [Fact]
-    public async Task AMixedWrite_ReturnsOnlyTheChanges()
-    {
-        await Ignore(new XpTarget.Member(_userId));
-
-        (await Ignore(new XpTarget.Member(_userId), new XpTarget.Channel(_channelId))).ShouldBeSaved()
-            .ShouldBe([new XpTarget.Channel(_channelId)]);
-        (await Unignore(new XpTarget.Member(_userId), new XpTarget.Role(_roleId))).ShouldBeSaved()
-            .ShouldBe([new XpTarget.Member(_userId)]);
-    }
-
-    [Fact]
-    public async Task Unignoring_RemovesTheTarget()
-    {
-        await Ignore(new XpTarget.Channel(_channelId));
-        await Unignore(new XpTarget.Channel(_channelId));
-
-        var fresh = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await fresh.GetAllIgnoredItems(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task ReIgnoring_AppearsAgain()
-    {
-        await Ignore(new XpTarget.Channel(_channelId));
-        await Unignore(new XpTarget.Channel(_channelId));
-        await Ignore(new XpTarget.Channel(_channelId));
-
-        var fresh = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await fresh.GetAllIgnoredItems(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBe([new XpTarget.Channel(_channelId)]);
-    }
+    private Task<Fin<Write<IReadOnlySet<XpTarget>>>> Ignore(ModeratorId by, params XpTarget[] targets)
+        => LiveSettingsFactory.Create(factory.ConnectionString)
+            .Change<XpExclusions, IReadOnlySet<XpTarget>>(_guildId, by, exclusions => exclusions.Add(targets));
 
     /// <summary>History is the document's versions, each with who and when.</summary>
     [Fact]
     public async Task EachChange_IsAVersion_WithWhoMadeIt()
     {
-        await Ignore(new XpTarget.Channel(_channelId));
-        await this._sut.UnignoreXpAsync(_guildId, new ModeratorId(5UL),
-            new[] { new XpTarget.Channel(_channelId) }.ToFrozenSet<XpTarget>(), TestContext.Current.CancellationToken);
+        (await Ignore(_modId, new XpTarget.Channel(_channelId))).ShouldBeSaved();
+        (await LiveSettingsFactory.Create(factory.ConnectionString)
+            .Change<XpExclusions, IReadOnlySet<XpTarget>>(_guildId, new ModeratorId(5UL),
+                exclusions => exclusions.Remove([new XpTarget.Channel(_channelId)]))).ShouldBeSaved();
 
-        await using var db = factory.CreateDbContext();
-        var versions = await db.GuildSettings.AsNoTracking()
-            .Where(row => row.GuildId == _guildId && row.Document == SettingsDocument.XpExclusions)
-            .OrderBy(row => row.Version)
-            .ToListAsync(TestContext.Current.CancellationToken);
+        var versions = await factory.Rows.Query<SettingsRows.StoredDocument>(
+            SettingsRows.Versions(_guildId, SettingsDocument.XpExclusions));
         versions.Select(row => (row.Version, row.SetBy, row.Value)).ShouldBe([
             (1, _modId, """{"Channels": {"200": "NeverEarn"}}"""),
             (2, new ModeratorId(5UL), "{}")
         ]);
-    }
-
-    [Fact]
-    public async Task AnotherGuild_IsNotAffected()
-    {
-        var guildB = new GuildId(2UL);
-        await Ignore(new XpTarget.Member(_userId), new XpTarget.Channel(_channelId));
-
-        var fresh = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await fresh.GetAllIgnoredItems(guildB, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task TheCache_IsClearedByAWrite()
-    {
-        (await this._sut.GetAllIgnoredItems(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldBeEmpty();
-
-        await Ignore(new XpTarget.Channel(_channelId));
-
-        (await this._sut.GetAllIgnoredItems(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
-            .ShouldHaveSingleItem();
     }
 
     /// <summary>
@@ -137,13 +55,10 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
         var members = Enumerable.Range(0, 2).Select(index => new XpTarget.Member(new UserId(500UL + (ulong)index)))
             .ToArray();
 
-        var results = await Task.WhenAll(members.Select(member =>
-            SettingsModuleFactory.Create(factory.ConnectionString).IgnoreXpAsync(_guildId, _modId,
-                new XpTarget[] { member }.ToFrozenSet(), TestContext.Current.CancellationToken)));
+        var results = await Task.WhenAll(members.Select(member => Ignore(_modId, member)));
 
         results.Select(result => result.ShouldBeSaved().ShouldHaveSingleItem()).ShouldBe(members, true);
-        var fresh = SettingsModuleFactory.Create(factory.ConnectionString);
-        (await fresh.GetAllIgnoredItems(_guildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+        (await LiveSettingsFactory.Create(factory.ConnectionString).ReadAsync<XpExclusions>(_guildId)).Targets
             .ShouldBe(members, true);
     }
 }

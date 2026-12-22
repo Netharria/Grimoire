@@ -51,7 +51,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         await SettingsCache.RemoveAsync(
             Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules, GuildId),
             token: TestContext.Current.CancellationToken);
-        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Modules View`.");
@@ -68,7 +68,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     {
         await SettingsCache.RemoveAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
-        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("mutes", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Mutes View`.");
@@ -86,7 +86,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     {
         await SettingsCache.ExpireAsync(Grimoire.Settings.Helpers.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
-        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Ignore View`.");
@@ -97,7 +97,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task LevelSettingsView_WhenTheSettingsCannotBeRead_GivesTheGenericReplyPrivately()
     {
-        var reply = await WhileUnreadableAsync("GuildSettingRow", () =>
+        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin, SlashOption.Subcommand("view")));
 
         reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/LevelSettings View`.");
@@ -169,9 +169,9 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
             .GetValue<string>();
 
-    private async Task<T> WhileUnreadableAsync<T>(string entityName, Func<Task<T>> action)
+    private async Task<T> WhileUnreadableAsync<T>(SettingsTable table, Func<Task<T>> action)
     {
-        await using var unreadable = await database.MakeSettingsTablesUnreadableAsync(entityName);
+        await using var unreadable = await database.MakeSettingsTablesUnreadableAsync(table);
         return await action();
     }
 

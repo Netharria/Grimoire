@@ -176,6 +176,20 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         ]);
     }
 
+    /// <summary>A name's stats and ranking count only its own uses in its own guild.</summary>
+    [Fact]
+    public async Task StatsAndRanking_CountOnlyThatNameInThatGuild()
+    {
+        await Use("hello", _user, _at.AddDays(-1));
+        await Use("hello", _other, _at, _otherGuild);
+        await Use("bye", _other, _at);
+
+        (await Stats("hello")).ShouldBe(new CustomCommandSql.StatsRow(1, 1, 1, _at.AddDays(-1)));
+        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.RankingRow>(
+                CustomCommandSql.Ranking(_guild, Name("hello"), 15)), Token).ShouldSucceed())
+            .ShouldBe([new CustomCommandSql.RankingRow(_user, 1, 1, null, null)]);
+    }
+
     [Fact]
     public async Task Overall_SumsUsesPerName()
     {

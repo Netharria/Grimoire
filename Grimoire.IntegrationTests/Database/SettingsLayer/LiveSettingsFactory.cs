@@ -7,7 +7,6 @@
 
 using System.Collections.Concurrent;
 using System.Data;
-using EntityFramework.Exceptions.PostgreSQL;
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
@@ -17,41 +16,24 @@ using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using NSubstitute;
 using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 
-internal static class SettingsModuleFactory
+internal static class LiveSettingsFactory
 {
     /// <summary>One data source per database, for the life of the test run, as the bot has one pool.</summary>
     private static readonly ConcurrentDictionary<string, NpgsqlDataSource> _sources = new();
 
-    static SettingsModuleFactory()
+    static LiveSettingsFactory()
     {
         DapperTypeHandlers.Register();
         SettingsSql.RegisterDocuments();
     }
 
-    /// <summary>
-    ///     The module as production builds it: documents through the live capability (Dapper, the settings cache), its
-    ///     mute methods through EF.
-    /// </summary>
+    /// <summary>The live settings capability, with a cache of its own, as the bot builds it.</summary>
     /// <param name="isDown">While it returns true, every database call fails, as in an outage.</param>
-    internal static SettingsModule Create(string connectionString, Func<bool>? isDown = null)
-    {
-        var mockFactory = Substitute.For<IDbContextFactory<SettingsDbContext>>();
-        mockFactory.CreateDbContextAsync(Arg.Any<CancellationToken>())
-            .Returns(_ => isDown?.Invoke() == true
-                ? Task.FromException<SettingsDbContext>(new NpgsqlException("The database is down."))
-                : Task.FromResult(CreateDbContext(connectionString)));
-
-        return new SettingsModule(CreateSettings(connectionString, isDown), mockFactory,
-            NullLogger<SettingsModule>.Instance);
-    }
-
-    /// <summary>The live settings capability alone, with a cache of its own, as the bot builds it.</summary>
-    internal static LiveSettingsIO CreateSettings(string connectionString, Func<bool>? isDown = null)
+    internal static LiveSettingsIO Create(string connectionString, Func<bool>? isDown = null)
     {
         var services = new ServiceCollection();
         services.AddSettingsCache();
@@ -60,12 +42,6 @@ internal static class SettingsModuleFactory
             new NpgsqlDatabaseIO(_sources.GetOrAdd(connectionString, NpgsqlDataSource.Create)), isDown);
         return new LiveSettingsIO(database, DatabaseRuntime._telemetry, caches, NullLogger<LiveSettingsIO>.Instance);
     }
-
-    private static SettingsDbContext CreateDbContext(string connectionString)
-        => new(new DbContextOptionsBuilder<SettingsDbContext>()
-            .UseNpgsql(connectionString)
-            .UseExceptionProcessor()
-            .Options);
 
     /// <summary>The live database, failing every call with <see cref="Unavailable" /> while <c>isDown</c> says so.</summary>
     private sealed class OutageDatabase(IDatabaseIO live, Func<bool>? isDown) : IDatabaseIO
