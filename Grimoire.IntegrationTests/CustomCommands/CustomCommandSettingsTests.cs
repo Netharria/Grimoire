@@ -7,6 +7,7 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
 
@@ -50,8 +51,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             "Removed command hello");
 
         (await VersionsAsync("hello")).ShouldBeEmpty();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommandUsages.CountAsync(Token)).ShouldBe(0);
+        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandUsages)).ShouldBe(0);
     }
 
     [Fact]
@@ -154,8 +154,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (await this._bot.Rest.WaitForRequestAsync(interaction.IsCallback)).Json!["data"]!["embeds"]![0]!["description"]!
             .GetValue<string>().ShouldBe("A command name cannot contain spaces.");
         this._bot.ModalOf(interaction).ShouldBeNull();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommands.AnyAsync(Token)).ShouldBeFalse();
+        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
     }
 
     /// <summary>The name is registered as a string of 1 to 24 characters, which Discord's client enforces.</summary>
@@ -228,25 +227,14 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
     private Task LearnAsync(string name, string content) => this._bot.LearnCommandAsync(name, content);
 
-    private async Task<List<CustomCommand>> VersionsAsync(string name)
-    {
-        await using var dbContext = database.CreateDbContext();
-        var commandName = CustomCommandName.Create(name).ShouldSucceed();
-        return await dbContext.CustomCommands.AsNoTracking().Include(command => command.Roles)
-            .Where(command => command.GuildId == GuildId && command.Name == commandName).ToListAsync(Token);
-    }
+    private Task<Seq<LearnedCommand>> VersionsAsync(string name) => database.Rows.VersionsAsync(GuildId, name);
 
     private async Task SeedUsageAsync(string name, params (FakeUser User, int DaysAgo)[] uses)
     {
-        await using var seed = database.CreateDbContext();
-        seed.CustomCommandUsages.AddRange(uses.Select(use => new CustomCommandUsage
-        {
-            Name = CustomCommandName.Create(name).ShouldSucceed(),
-            GuildId = GuildId,
-            UserId = new UserId(use.User.Id),
-            UsedAt = DateTimeOffset.UtcNow.AddDays(-use.DaysAgo).AddSeconds(-1)
-        }));
-        await seed.SaveChangesAsync(Token);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (use, index) in uses.Select((use, index) => (use, index)))
+            await database.Rows.RecordUseAsync(GuildId, name, use.User.Id,
+                now.AddDays(-use.DaysAgo).AddSeconds(-1).AddMilliseconds(-index));
     }
 
     private static string Field(JsonNode embed, string name)

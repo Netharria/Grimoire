@@ -65,24 +65,15 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task ReclaimAllInA_OnlyCountsAsXp()
     {
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(20).ShouldSucceed(), new UserId(A.User1.Id),
-                new GuildId(A.Id), DateTimeOffset.UtcNow.AddMinutes(-10)));
-            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(50).ShouldSucceed(), new UserId(A.User1.Id),
-                new GuildId(B.Id), DateTimeOffset.UtcNow.AddMinutes(-10)));
-            await seed.SaveChangesAsync(Token);
-        }
+        await database.Rows.EarnAsync(new GuildId(A.Id), new UserId(A.User1.Id), 20);
+        await database.Rows.EarnAsync(new GuildId(B.Id), new UserId(A.User1.Id), 50);
 
         (await this._bot.RunSlashCommandAndWaitAsync(A.General, "reclaim", A.Moderator,
                 SlashOption.User("user", A.User1), SlashOption.Enum("option", XpOption.All)))
             .Description.ShouldBe($"20 xp has been taken from {A.User1.Mention}.");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.XpHistory.Where(xp => xp.GuildId == new GuildId(A.Id)).SumAsync(xp => xp.RawXp, Token))
-            .ShouldBe(0);
-        (await dbContext.XpHistory.Where(xp => xp.GuildId == new GuildId(B.Id)).SumAsync(xp => xp.RawXp, Token))
-            .ShouldBe(50);
+        (await database.Rows.EntriesAsync(new GuildId(A.Id))).Sum(xp => xp.Xp).ShouldBe(0);
+        (await database.Rows.EntriesAsync(new GuildId(B.Id))).Sum(xp => xp.Xp).ShouldBe(50);
     }
 
     private Task<int> WaitForEarnedRowsAsync(FakeGuild guild, Func<int, bool> isDone)
@@ -90,8 +81,7 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
 
     private async Task<int> EarnedRowsAsync(FakeGuild guild)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>()
-            .CountAsync(xp => xp.GuildId == new GuildId(guild.Id) && xp.UserId == new UserId(A.User1.Id), Token);
+        return (await database.Rows.EntriesAsync(new GuildId(guild.Id), new UserId(A.User1.Id), XpEntry.Earned.Type))
+            .Count;
     }
 }

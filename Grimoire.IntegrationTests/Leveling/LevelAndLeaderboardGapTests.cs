@@ -8,7 +8,6 @@
 using System.Text.Json.Nodes;
 using DSharpPlus.Entities;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 using LeaderboardOption = Grimoire.Features.Leveling.Leaderboard.LeaderboardOption;
 using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
@@ -24,7 +23,6 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -119,10 +117,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
 
     private async Task<long> XpOfUser1Async()
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory
-            .Where(xp => xp.UserId == new UserId(Guild.User1.Id) && xp.GuildId == GuildId)
-            .SumAsync(xp => xp.RawXp, Token);
+        return await database.Rows.TotalAsync(GuildId, new UserId(Guild.User1.Id));
     }
 
     private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null)
@@ -134,26 +129,16 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
 
     private async Task SeedXpAsync(params (FakeUser User, int Xp)[] entries)
     {
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.XpHistory.AddRange(entries.Select(entry => EarnedXp.Create(
-                PositiveXpAmount.Create(entry.Xp).ShouldSucceed(),
-                new UserId(entry.User.Id), GuildId, DateTimeOffset.UtcNow.AddMinutes(-10))));
-            await seed.SaveChangesAsync(Token);
-        }
+        foreach (var entry in entries)
+            await database.Rows.EarnAsync(GuildId, new UserId(entry.User.Id), entry.Xp);
 
         await RefreshLeaderboardAsync();
     }
 
-    private async Task RefreshLeaderboardAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        await dbContext.Database.ExecuteSqlRawAsync("REFRESH MATERIALIZED VIEW leaderboard_view", Token);
-    }
+    private Task RefreshLeaderboardAsync() => database.Rows.RefreshLeaderboardAsync();
 
     private async Task AddRewardAsync(ulong roleId, int level)
-        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level), null))).ShouldSucceed();
+        => await this._bot.AddRewardAsync(roleId, level);
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

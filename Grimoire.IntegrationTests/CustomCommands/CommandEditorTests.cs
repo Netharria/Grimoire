@@ -8,8 +8,7 @@
 using System.Text.Json.Nodes;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Grimoire.Settings.Services;
-using Microsoft.Extensions.DependencyInjection;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
 
@@ -58,9 +57,8 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         GrimoireTestBot.ComponentIds(editor).ShouldBeEmpty();
         var saved = (await VersionsAsync("hello")).ShouldHaveSingleItem();
         saved.Content.Value.ShouldBe("Hello there!");
-        saved.ModeratorId.ShouldBe(new ModeratorId(Guild.Admin.Id));
-        saved.Roles.OfType<CustomCommandDenyRole>().ShouldHaveSingleItem().RoleId
-            .ShouldBe(new RoleId(Guild.KickerRoleId));
+        saved.Author.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)));
+        saved.Access.Deny.ShouldHaveSingleItem().ShouldBe(new RoleId(Guild.KickerRoleId));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
             .StartsWith($"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to learn a new command: hello",
                 StringComparison.Ordinal) == true);
@@ -137,16 +135,15 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         var editor = this._bot.ResponseMessageOf(submit).ShouldNotBeNull();
         await AnswerOf(this._bot.ClickButton(invoker, editor, IdOf(editor, "save")));
 
-        (await VersionsAsync("hello")).ShouldHaveSingleItem().ModeratorId.ShouldBe(new ModeratorId(invoker.Id));
+        (await VersionsAsync("hello")).ShouldHaveSingleItem().Author
+            .ShouldBe(new ModerationActor.Moderator(new ModeratorId(invoker.Id)));
     }
 
     /// <summary>With no mod log set, Save still works and posts nowhere.</summary>
     [Fact]
     public async Task WithoutAModLog_SaveStillWorks()
     {
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.Moderation,
-                GuildId, new ModeratorId(Guild.Owner.Id), null, Token))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Moderation, null);
 
         var editor = await SubmitAsync(this._bot.ModalOf(await CommandsAsync("learn", "hello")).ShouldNotBeNull(), "hi");
         await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
@@ -290,11 +287,5 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
                                                                 && request.Path ==
                                                                 $"channels/{Guild.General.Id}/messages")).Json!;
 
-    private async Task<List<CustomCommand>> VersionsAsync(string name)
-    {
-        await using var dbContext = database.CreateDbContext();
-        var commandName = CustomCommandName.Create(name).ShouldSucceed();
-        return await dbContext.CustomCommands.AsNoTracking().Include(command => command.Roles)
-            .Where(command => command.GuildId == GuildId && command.Name == commandName).ToListAsync(Token);
-    }
+    private Task<Seq<LearnedCommand>> VersionsAsync(string name) => database.Rows.VersionsAsync(GuildId, name);
 }

@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -20,7 +19,6 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -49,8 +47,7 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
         (await AddAsync("add", SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 0)))
             .Description.ShouldNotBeNull().ShouldNotContain("is now a reward");
 
-        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed().ShouldBeEmpty();
+        (await this._bot.RewardsAsync()).ShouldBeEmpty();
     }
 
     /// <summary>A message of only spaces is refused, and nothing is stored.</summary>
@@ -61,7 +58,7 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
                 SlashOption.String("message", "   ")))
             .Description.ShouldBe("Reward message must be 1–4096 non-whitespace characters.");
 
-        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+        (await this._bot.RewardsAsync())
             .ShouldBeEmpty();
     }
 

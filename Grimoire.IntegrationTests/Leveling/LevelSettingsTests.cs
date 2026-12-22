@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Leveling;
@@ -21,7 +20,6 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -55,8 +53,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await SetAsync(option, value)).Description
             .ShouldBe($"{char.ToUpperInvariant(subject[0])}{subject[1..]} is now {said}.");
 
-        var settings = (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed();
+        var settings = (await this._bot.LevelSettingsAsync());
         (option switch
         {
             Option.TextTime => (int)settings.XpTimeoutPeriod.Value.TotalMinutes,
@@ -78,8 +75,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     {
         (await SetAsync(option, value)).Description.ShouldBe(error);
 
-        var settings = (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken))
-            .ShouldSucceed();
+        var settings = (await this._bot.LevelSettingsAsync());
         (settings.Base.Value, settings.Modifier.Value, settings.Amount.Value,
                 settings.XpTimeoutPeriod.Value.TotalMinutes)
             .ShouldBe((15, 50, 5, 3d));
@@ -92,7 +88,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         var embed = await TextAsync("!levelsettings set TextTime 10");
 
         embed["description"]!.GetValue<string>().ShouldBe("The XP cooldown is now 10 minutes.");
-        (await Settings.GetLevelingSettings(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+        (await this._bot.LevelSettingsAsync())
             .XpTimeoutPeriod.Value.TotalMinutes.ShouldBe(10);
     }
 
@@ -119,8 +115,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await LevelSettingsAsync("reward_log_set",
             [SlashOption.Enum("option", ChannelOption.SelectChannel), SlashOption.Channel("channel", Guild.General)]))
             .Description.ShouldBe($"Updated the reward log to {Guild.General.Mention}");
-        (await Settings.GetLogChannelSetting(GuildLogType.LevelRewards, GuildId,
-            TestContext.Current.CancellationToken)).ShouldSucceed().ToNullable()?.Value
+        (await this._bot.Settings.LogChannelAsync(GuildLogType.LevelRewards, GuildId)).Map(channel => channel.Value).ToNullable()
             .ShouldBe(Guild.General.Id);
         (await LogChannelAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
@@ -175,7 +170,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         ]);
 
     private async Task<ulong?> LogChannelAsync()
-        => (await Settings.GetLogChannelSetting(GuildLogType.Leveling, GuildId)).ShouldSucceed().ToNullable()?.Value;
+        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value).ToNullable();
 
     private async Task<JsonNode> TextAsync(string content)
     {

@@ -8,7 +8,6 @@
 using System.Net;
 using DSharpPlus;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Grimoire.Settings.Domain.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -31,7 +30,6 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -55,10 +53,8 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
                 : builder => builder.Services.Replace(ServiceDescriptor.Singleton(clock)));
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
-        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
     }
 
     /// <summary>Two rewards reached by one message are both granted, and logged together in one line.</summary>
@@ -212,7 +208,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe("@everyone can't be a reward: every member already has it.");
-        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+        (await this._bot.RewardsAsync())
             .ShouldBeEmpty();
     }
 
@@ -226,7 +222,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe($"I can't give <@&{Guild.KickerRoleId}>: I don't have **Manage Roles**.");
-        (await Settings.GetLevelingRewardsAsync(GuildId, TestContext.Current.CancellationToken)).ShouldSucceed()
+        (await this._bot.RewardsAsync())
             .ShouldBeEmpty();
     }
 
@@ -257,11 +253,9 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         => this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                     == $"{user.Mention} has earned <@&{roleId}>");
 
-    private async Task SetAmountAsync(int amount)
-        => (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.Amount, amount)).ShouldBeSaved();
+    private Task SetAmountAsync(int amount)
+        => this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
 
-    private async Task AddRewardAsync(ulong roleId, int level, string? message)
-        => (await Settings.SetRewardAsync(GuildId, Owner,
-            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level),
-                message is null ? null : RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
+    private Task AddRewardAsync(ulong roleId, int level, string? message)
+        => this._bot.AddRewardAsync(roleId, level, message);
 }

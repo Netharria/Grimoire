@@ -51,21 +51,18 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task ASettingChangedInTheDatabase_IsOnlySeenAfterARestart()
     {
         this._bot.SendMessage(Guild.User1, Guild.General, "warm the cache");
-        (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(5);
+        (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
 
-        await using (var settings = database.CreateSettingsDbContext())
-        {
-            var leveling = await SettingsRows.LatestParsed<LevelingConfig>(settings, GuildId, Token);
-            await SettingsRows.AddNextVersion(settings, GuildId,
-                leveling with { XpGainAmount = XpGainAmount.FromDatabase(40) }, Token);
-        }
+        var leveling = await SettingsRows.LatestParsed<LevelingConfig>(database.Rows, GuildId);
+        await SettingsRows.AddNextVersion(database.Rows, GuildId,
+            leveling with { XpGainAmount = XpGainAmount.FromDatabase(40) });
 
         this._bot.SendMessage(Guild.Moderator, Guild.General, "still cached");
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(5);
+        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
 
         await StartAsync();
         this._bot.SendMessage(Guild.Admin, Guild.General, "after the restart");
-        (await WaitForEarnedAsync(Guild.Admin, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(40);
+        (await WaitForEarnedAsync(Guild.Admin, 1)).ShouldHaveSingleItem().Xp.ShouldBe(40);
     }
 
     /// <summary>A value set through <c>/LevelSettings Set</c> applies to the very next message.</summary>
@@ -80,7 +77,7 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
                 SlashOption.Integer("value", 33)));
         this._bot.SendMessage(Guild.Moderator, Guild.General, "straight after");
 
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(33);
+        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.ShouldBe(33);
     }
 
     /// <summary>A reward and an ignore added by command both apply to the next XP gain.</summary>
@@ -123,13 +120,11 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
     }
 
-    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>()
-            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId).ToListAsync(Token);
+        return [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
     }
 }

@@ -5,11 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 using System.Text.Json.Nodes;
+using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -25,7 +24,6 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -61,7 +59,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         GrimoireTestBot.TextOf(editor).ShouldContain($"{Guild.User1.Mention} was already on the list.");
         (await VersionAsync()).ShouldBe(version);
         (await TrackedRowsAsync(Guild.User1.Id)).ShouldHaveSingleItem();
-        (await Settings.GetAllIgnoredItems(GuildId, Token)).ShouldSucceed().Count.ShouldBe(2);
+        (await this._bot.IgnoredAsync()).Count.ShouldBe(2);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -91,8 +89,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         editor = await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor,
             GrimoireTestBot.ComponentIdOf(editor, "xpch", "always"), Guild.General));
 
-        await using var settings = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestParsed<XpExclusions>(settings, GuildId, Token)).Channels.ShouldBe(
+        (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Channels.ShouldBe(
             LanguageExt.Prelude.Map((new ChannelId(Guild.Category.Id), XpChannelOption.NeverEarn),
                 (new ChannelId(Guild.General.Id), XpChannelOption.AlwaysEarn)));
         GrimoireTestBot.TextOf(editor).ShouldContain($"└ {Guild.General.Mention} · ✔ Always earn");
@@ -150,17 +147,13 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     }
 
     private async Task<int> VersionAsync()
-    {
-        await using var settings = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestDocument(settings, GuildId, SettingsDocument.XpExclusions, Token))?.Version
-               ?? 0;
-    }
+        => (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.XpExclusions))
+            .Match(row => row.Version, () => 0);
 
     /// <summary>The member's entry in the stored XP exclusions document, read past the cache.</summary>
     private async Task<List<XpTarget>> TrackedRowsAsync(ulong id)
     {
-        await using var settings = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestParsed<XpExclusions>(settings, GuildId, Token)).Targets
+        return (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Targets
             .Where(target => target == new XpTarget.Member(new UserId(id)))
             .ToList();
     }

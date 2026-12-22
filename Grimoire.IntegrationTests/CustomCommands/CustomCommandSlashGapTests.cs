@@ -211,13 +211,5 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
 
-    private async Task<List<(ulong, string)>> UsesAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use =>
-                (use.UserId.Value, use.Name.Value))
-        ];
-    }
+    private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

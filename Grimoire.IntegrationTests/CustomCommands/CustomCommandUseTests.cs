@@ -176,14 +176,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     public async Task ALegacyCommandWithABlankColour_StillRuns()
     {
         await LearnAsync("rules", "Be nice", embed: true, colour: "ff0000");
-        await using (var dbContext = database.CreateDbContext())
-        {
-            var entity = dbContext.Model.FindEntityType(typeof(EmbedCustomCommand))!;
-            var column = entity.FindProperty(nameof(EmbedCustomCommand.EmbedColor))!.GetColumnName();
-            await dbContext.Database.ExecuteSqlRawAsync(
-                $"""UPDATE "{entity.GetSchema() ?? "public"}"."{entity.GetTableName()}" SET "{column}" = '   ' """,
-                Token);
-        }
+        await database.Rows.BlankEmbedColour(new GuildId(Guild.Id), "rules");
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!rules");
 
@@ -287,13 +280,5 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
 
-    private async Task<List<(ulong, string)>> UsesAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use =>
-                (use.UserId.Value, use.Name.Value))
-        ];
-    }
+    private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

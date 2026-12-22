@@ -10,7 +10,6 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -24,7 +23,6 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -33,10 +31,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, new ModeratorId(Guild.Owner.Id),
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
-        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, new ModeratorId(Guild.Owner.Id),
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -279,15 +275,11 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe($"Did not find a saved reward for <@&{Guild.KickerRoleId}>.");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestDocument(settingsContext, GuildId, SettingsDocument.Rewards,
-            TestContext.Current.CancellationToken)).ShouldBeNull();
+        (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.Rewards)).IsNone.ShouldBeTrue();
     }
 
-    private async Task AddRewardDirectlyAsync(ulong roleId, int level, string? message)
-        => (await Settings.SetRewardAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new RewardEntry(new RoleId(roleId), Level.FromDatabase(level),
-                message is null ? null : RewardMessage.Create(message).ShouldSucceed()))).ShouldSucceed();
+    private Task AddRewardDirectlyAsync(ulong roleId, int level, string? message)
+        => this._bot.AddRewardAsync(roleId, level, message);
 
     private Task<FakeReply> RewardsCommandAsync(string subcommand, params SlashOption[] options)
         => this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand(subcommand, options));
@@ -300,5 +292,5 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         ]);
 
     private async Task<IReadOnlySet<RewardEntry>> RewardsAsync()
-        => (await Settings.GetLevelingRewardsAsync(GuildId)).ShouldSucceed();
+        => (await this._bot.RewardsAsync());
 }

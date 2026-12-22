@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using Grimoire.IntegrationTests.FakeDiscord;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.CustomCommands;
 
@@ -42,9 +43,8 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         (await CommandsAsync("forget", SlashOption.String("name", "secret"))).Description.ShouldBe(
             "Removed command secret");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommands.CountAsync(Token)).ShouldBe(0);
-        (await dbContext.Set<CustomCommandRole>().CountAsync(Token)).ShouldBe(0);
+        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
+        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandsRole)).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -122,18 +122,8 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     {
         await LearnAsync("secret", "shh", allow: [Guild.ModeratorRoleId]);
         await LearnAsync("hello", "hi");
-        await using (var dbContext = database.CreateDbContext())
-        {
-            string[] used = ["secret", "hello"];
-            dbContext.CustomCommandUsages.AddRange(used.Select(name => new CustomCommandUsage
-            {
-                Name = CustomCommandName.Create(name).ShouldSucceed(),
-                GuildId = GuildId,
-                UserId = new UserId(Guild.Moderator.Id),
-                UsedAt = DateTimeOffset.UtcNow
-            }));
-            await dbContext.SaveChangesAsync(Token);
-        }
+        foreach (var name in (string[])["secret", "hello"])
+            await database.Rows.RecordUseAsync(GuildId, name, Guild.Moderator.Id, DateTimeOffset.UtcNow);
 
         var overall = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
             SlashOption.Subcommand("leaderboard"));
@@ -172,12 +162,6 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     private Task LearnAsync(string name, string content, ulong[]? allow = null)
         => this._bot.LearnCommandAsync(name, content, allow: allow);
 
-    private async Task<List<CustomCommand>> VersionsAsync(string name)
-    {
-        await using var dbContext = database.CreateDbContext();
-        var commandName = CustomCommandName.Create(name).ShouldSucceed();
-        return await dbContext.CustomCommands.AsNoTracking().Include(command => command.Roles)
-            .Where(command => command.GuildId == GuildId && command.Name == commandName).ToListAsync(Token);
-    }
+    private Task<Seq<LearnedCommand>> VersionsAsync(string name) => database.Rows.VersionsAsync(GuildId, name);
 
 }

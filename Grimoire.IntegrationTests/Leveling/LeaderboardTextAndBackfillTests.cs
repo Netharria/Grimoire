@@ -180,29 +180,17 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
 
     private async Task SeedXpAsync(bool refresh, params (FakeUser User, int Xp)[] entries)
     {
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.XpHistory.AddRange(entries.Select(entry => EarnedXp.Create(
-                PositiveXpAmount.Create(entry.Xp).ShouldSucceed(),
-                new UserId(entry.User.Id), GuildId, DateTimeOffset.UtcNow.AddMinutes(-10))));
-            await seed.SaveChangesAsync(Token);
-        }
+        foreach (var entry in entries)
+            await database.Rows.EarnAsync(GuildId, new UserId(entry.User.Id), entry.Xp);
 
         if (refresh)
             await RefreshAsync();
     }
 
-    private async Task RefreshAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        await dbContext.Database.ExecuteSqlRawAsync("REFRESH MATERIALIZED VIEW leaderboard_view", Token);
-    }
+    private Task RefreshAsync() => database.Rows.RefreshLeaderboardAsync();
 
     private async Task<long> XpOfAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory
-            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId)
-            .SumAsync(xp => xp.RawXp, Token);
+        return await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
     }
 }

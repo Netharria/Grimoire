@@ -8,7 +8,6 @@
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
@@ -23,7 +22,6 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -34,10 +32,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
-        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -61,8 +57,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
     private async Task AwardFromTenToLevelFiveAsync()
     {
-        (await Settings.SetRewardAsync(GuildId, Owner, new RewardEntry(new RoleId(Guild.KickerRoleId), Level.FromDatabase(3), null)))
-            .ShouldSucceed();
+        await this._bot.AddRewardAsync(Guild.KickerRoleId, 3);
         await SeedXpAsync(Guild.User1, 10);
 
         (await AwardAsync(Guild.User1, 100)).Description
@@ -92,8 +87,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         foreach (var member in new[] { Guild.Moderator, Guild.Admin, Guild.Higher })
             (await AwardAsync(member, 7)).Description.ShouldStartWith($"{member.Mention} has been awarded 7 xp.");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.XpHistory.OfType<AwardedXp>().ToListAsync(Token)).Select(xp => xp.UserId.Value)
+        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Awarded.Type)).Map(xp => unchecked((ulong)xp.UserId))
             .ShouldBe([Guild.Moderator.Id, Guild.Admin.Id, Guild.Higher.Id], true);
     }
 
@@ -115,9 +109,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task Award_ToAnIgnoredMember_IsAccepted()
     {
-        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new HashSet<XpTarget> { new XpTarget.Member(new UserId(Guild.User1.Id)) },
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.IgnoreXpAsync(new XpTarget.Member(new UserId(Guild.User1.Id)));
 
         (await AwardAsync(Guild.User1, 30)).Description
             .ShouldStartWith($"{Guild.User1.Mention} has been awarded 30 xp.");
@@ -156,8 +148,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         (await ReclaimAsync(Guild.User1, XpOption.All)).Description
             .ShouldBe($"40 xp has been taken from {Guild.User1.Mention}.");
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.XpHistory.OfType<ReclaimedXp>().SingleAsync(Token)).Xp.Value.ShouldBe(-40);
+        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Reclaimed.Type)).ShouldHaveSingleItem().Xp
+            .ShouldBe(-40);
         (await XpOfAsync(Guild.User1)).ShouldBe(0);
     }
 
@@ -193,17 +185,12 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
 
     private async Task SeedXpAsync(FakeUser user, int xp)
     {
-        await using var seed = database.CreateDbContext();
-        seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), new UserId(user.Id), GuildId,
-            DateTimeOffset.UtcNow.AddMinutes(-10)));
-        await seed.SaveChangesAsync(Token);
+        await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
     }
 
     private async Task<long> XpOfAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId)
-            .SumAsync(xp => xp.RawXp, Token);
+        return await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
     }
 
     private Func<RecordedRequest, bool> IsLog(string text)

@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -24,7 +23,6 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -45,10 +43,8 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot = await GrimoireTestBot.StartAsync(database, configureGuild, secondGuild: secondGuild);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
-        (await Settings.SetLogChannelSetting(GuildLogType.LevelRewards, GuildId, Owner,
-            new ChannelId(Guild.LevelLog.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
     }
 
     /// <summary>A reply counts like an ordinary message.</summary>
@@ -106,15 +102,14 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
                                                        == $"{Guild.User1.Mention} has leveled to level 5.");
         await this._bot.SettleAsync();
         LevelUpPosts().Count().ShouldBe(1);
-        (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.Value.ShouldBe(100);
+        (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(100);
     }
 
     /// <summary>With the leveling log off, a level-up is posted nowhere, and the XP is still saved.</summary>
     [Fact]
     public async Task WithTheLevelingLogOff_ALevelUpIsPostedNowhere_ButTheXpIsSaved()
     {
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, Owner, null,
-            TestContext.Current.CancellationToken)).ShouldBeSaved();
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, null);
         await SetAmountAsync(15);
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
@@ -153,7 +148,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(second.User1, second.General, "in B");
 
         (await WaitForEarnedAsync(second.User1, 1, new GuildId(second.Id))).Count.ShouldBe(1);
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Sum(xp => xp.Xp.Value)
+        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Sum(xp => xp.Xp)
             .ShouldBe(XpGainAmount.Default.Value);
     }
 
@@ -225,22 +220,18 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
                                                     && request.Body?.Contains("has leveled",
                                                         StringComparison.Ordinal) == true);
 
-    private async Task SetAmountAsync(int amount)
-        => (await Settings.SetLevelingSettings(GuildId, Owner, LevelSettings.Amount, amount)).ShouldBeSaved();
+    private Task SetAmountAsync(int amount)
+        => this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
 
     private async Task IgnoreChannelAsync(FakeChannel channel)
-        => (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new HashSet<XpTarget> { new XpTarget.Channel(new ChannelId(channel.Id)) })).ShouldBeSaved();
+        => await this._bot.IgnoreXpAsync(new XpTarget.Channel(new ChannelId(channel.Id)));
 
-    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count, GuildId? guildId = null)
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count, GuildId? guildId = null)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user, guildId), earned => earned.Count >= count);
 
-    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user, GuildId? guildId = null)
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user, GuildId? guildId = null)
     {
         var guild = guildId ?? GuildId;
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>()
-            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == guild)
-            .ToListAsync(Token);
+        return [.. await database.Rows.EntriesAsync(guild, new UserId(user.Id), XpEntry.Earned.Type)];
     }
 }

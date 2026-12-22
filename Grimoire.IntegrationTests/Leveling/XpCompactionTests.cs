@@ -56,17 +56,13 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
 
     private async Task SeedAsync(FakeUser user, DateTimeOffset at, params int[] amounts)
     {
-        await using var seed = database.CreateDbContext();
-        seed.XpHistory.AddRange(amounts.Select((xp, index) => EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(),
-            new UserId(user.Id), GuildId, at.AddMinutes(index))));
-        await seed.SaveChangesAsync(Token);
+        foreach (var (xp, index) in amounts.Select((xp, index) => (xp, index)))
+            await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp, at.AddMinutes(index));
     }
 
     private async Task<int> RowsAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.CountAsync(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId,
-            Token);
+        return (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id))).Count;
     }
 
     private async Task<(string Xp, string Level, string Progress)> LevelAsync(FakeUser user)
@@ -77,19 +73,14 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
 
     private async Task<List<(ulong User, long Xp)>> TotalsAsync()
     {
-        await using var dbContext = database.CreateDbContext();
-        return (await dbContext.XpHistory.Where(xp => xp.GuildId == GuildId)
-                .GroupBy(xp => xp.UserId)
-                .Select(group => new { group.Key, Xp = group.Sum(xp => xp.RawXp) })
-                .ToListAsync(Token))
-            .Select(row => (User: row.Key.Value, row.Xp)).OrderBy(row => row.User).ToList();
+        return
+        [
+            .. (await database.Rows.EntriesAsync(GuildId)).GroupBy(xp => xp.UserId)
+            .Select(group => (User: unchecked((ulong)group.Key), Xp: group.Sum(xp => xp.Xp))).OrderBy(row => row.User)
+        ];
     }
 
-    private async Task RefreshLeaderboardAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        await dbContext.Database.ExecuteSqlRawAsync("REFRESH MATERIALIZED VIEW leaderboard_view", Token);
-    }
+    private Task RefreshLeaderboardAsync() => database.Rows.RefreshLeaderboardAsync();
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

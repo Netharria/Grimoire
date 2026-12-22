@@ -8,7 +8,6 @@
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
@@ -23,7 +22,6 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -46,7 +44,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         GrimoireTestBot.TextOf(editor).ShouldContain($"Added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention}.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention} to the XP ignore list.");
-        var ignored = (await Settings.GetAllIgnoredItems(GuildId, Token)).ShouldSucceed();
+        var ignored = (await this._bot.IgnoredAsync());
         ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(Guild.User1.Id));
         ignored.OfType<XpTarget.Role>().ShouldHaveSingleItem().Id.ShouldBe(new RoleId(Guild.KickerRoleId));
         this._bot.SendMessage(Guild.User1, Guild.General, "hello");
@@ -64,7 +62,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             GrimoireTestBot.ComponentIdOf(editor, "xpm", "remove"), [Guild.User1]));
 
         GrimoireTestBot.TextOf(editor).ShouldContain($"Removed {Guild.User1.Mention}.");
-        (await Settings.GetAllIgnoredItems(GuildId, Token)).ShouldSucceed().ShouldBeEmpty();
+        (await this._bot.IgnoredAsync()).ShouldBeEmpty();
         this._bot.SendMessage(Guild.User1, Guild.General, "hello");
         (await XpOfAsync(Guild.User1, 1)).ShouldBeGreaterThan(0);
     }
@@ -82,8 +80,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             $"Added <@&{Guild.KickerRoleId}>.\n{Guild.User1.Mention} was already on the list.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
             == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> to the XP ignore list.");
-        await using var settingsContext = database.CreateSettingsDbContext();
-        (await SettingsRows.LatestParsed<XpExclusions>(settingsContext, GuildId, Token)).Targets.Count.ShouldBe(2);
+        (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Targets.Count.ShouldBe(2);
     }
 
     /// <summary>Picking only what's already ignored changes nothing and isn't logged.</summary>
@@ -110,13 +107,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreView_ListsChannelRulesRolesAndUsers()
     {
-        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id),
-            new HashSet<XpTarget>
-            {
-                new XpTarget.Channel(new ChannelId(Guild.General.Id)),
-                new XpTarget.Role(new RoleId(Guild.KickerRoleId)),
-                new XpTarget.Member(new UserId(Guild.User1.Id))
-            }, Token)).ShouldBeSaved();
+        await this._bot.IgnoreXpAsync(new XpTarget.Channel(new ChannelId(Guild.General.Id)),
+            new XpTarget.Role(new RoleId(Guild.KickerRoleId)), new XpTarget.Member(new UserId(Guild.User1.Id)));
 
         var reply = await ViewAsync();
 
@@ -130,9 +122,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreView_WithHundredsOfItems_IsSplitAcrossPages()
     {
-        (await Settings.IgnoreXpAsync(GuildId, new ModeratorId(Guild.Owner.Id), Enumerable.Range(0, 300)
-            .Select(i => (XpTarget)new XpTarget.Member(new UserId(1_100_000_000_000_100_000 + (ulong)i)))
-            .ToHashSet(), Token)).ShouldBeSaved();
+        await this._bot.IgnoreXpAsync(Enumerable.Range(0, 300)
+            .Select(i => (XpTarget)new XpTarget.Member(new UserId(1_100_000_000_000_100_000 + (ulong)i))));
 
         var reply = await ViewAsync();
 
@@ -148,13 +139,13 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         var editor = await this._bot.OpenEditorAsync(Guild.Admin, "ignore", SlashOption.Subcommand("edit"));
         editor = await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor,
             GrimoireTestBot.ComponentIdOf(editor, "xpch", "never"), Guild.General));
-        (await Settings.GetAllIgnoredItems(GuildId, Token)).ShouldSucceed()
+        (await this._bot.IgnoredAsync())
             .ShouldHaveSingleItem().ShouldBeOfType<XpTarget.Channel>();
 
         await this._bot.AnswerOfAsync(this._bot.ChooseChannels(Guild.Admin, editor,
             GrimoireTestBot.ComponentIdOf(editor, "xpch", "clear"), Guild.General));
 
-        (await Settings.GetAllIgnoredItems(GuildId, Token)).ShouldSucceed().ShouldBeEmpty();
+        (await this._bot.IgnoredAsync()).ShouldBeEmpty();
     }
 
     /// <summary>Edit needs Manage Server.</summary>
@@ -171,9 +162,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         reply.Description.ShouldStartWith($"{Guild.User1.Mention} has been awarded 50 xp.");
         (await XpOfAsync(Guild.User1)).ShouldBe(50);
-        await using (var dbContext = database.CreateDbContext())
-            (await dbContext.XpHistory.OfType<AwardedXp>().SingleAsync(Token)).AwarderId.ShouldBe(
-                new ModeratorId(Guild.Moderator.Id));
+        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Awarded.Type)).ShouldHaveSingleItem().Awarder
+            .ShouldBe(new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
                                                      $"{Guild.User1.Mention} has been awarded 50 xp by {Guild.Moderator.Mention}.");
@@ -192,9 +182,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         reply.Description.ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
         (await XpOfAsync(Guild.User1)).ShouldBe(left);
-        await using (var dbContext = database.CreateDbContext())
-            (await dbContext.XpHistory.OfType<ReclaimedXp>().SingleAsync(Token)).ModeratorId
-                .ShouldBe(new ModeratorId(Guild.Moderator.Id));
+        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Reclaimed.Type)).ShouldHaveSingleItem().Awarder
+            .ShouldBe(new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
                                                      $"{taken} xp has been taken from {Guild.User1.Mention} by {Guild.Moderator.Mention}.");
@@ -244,25 +233,13 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
     private async Task SeedXpAsync(FakeUser user, int xp)
     {
-        await using var seed = database.CreateDbContext();
-        seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(xp).ShouldSucceed(), new UserId(user.Id), GuildId,
-            DateTimeOffset.UtcNow.AddMinutes(-10)));
-        await seed.SaveChangesAsync(Token);
+        await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
     }
 
     private async Task<long> XpOfAsync(FakeUser user, int expectAtLeast = 0)
     {
-        var entries = await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.XpHistory.Where(xp => xp.UserId == new UserId(user.Id)).ToListAsync(Token);
-        }, found => found.Count >= expectAtLeast);
-        return entries.Sum(entry => entry switch
-        {
-            EarnedXp earned => earned.Xp.Value,
-            AwardedXp awarded => awarded.Xp.Value,
-            ReclaimedXp reclaimed => reclaimed.Xp.Value,
-            _ => 0
-        });
+        var entries = await GrimoireTestBot.EventuallyAsync(
+            () => database.Rows.EntriesAsync(GuildId, new UserId(user.Id)), found => found.Count >= expectAtLeast);
+        return entries.Sum(entry => entry.Xp);
     }
 }

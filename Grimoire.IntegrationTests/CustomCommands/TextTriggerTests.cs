@@ -230,8 +230,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         reply.Description.ShouldBe(
             $"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it.");
         reply.IsEphemeral.ShouldBeTrue();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommands.CountAsync(Token)).ShouldBe(0);
+        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
     }
 
     /// <summary>
@@ -243,13 +242,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task ACustomCommandSavedUnderABuiltInName_DoesNotAnswer_TheBotCommandDoes()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.CustomCommands.Add(TextCustomCommand.Create(CustomCommandName.Create("leaderboard").ShouldSucceed(),
-                new GuildId(Guild.Id), CustomCommandContent.Create("custom board").ShouldSucceed(), [], [],
-                new ModeratorId(Guild.Admin.Id), DateTimeOffset.UtcNow));
-            await seed.SaveChangesAsync(Token);
-        }
+        await database.Rows.SaveCommandAsync(new GuildId(Guild.Id), "leaderboard", "custom board",
+            new ModeratorId(Guild.Admin.Id), DateTimeOffset.UtcNow);
 
         this._bot.SendMessage(Guild.Moderator, Guild.General, "!leaderboard");
 
@@ -278,8 +272,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.Rest.WaitForRequestAsync(request => IsGeneralPost(request)
                                                             && request.Json?["embeds"]?[0]?["description"]
                                                                 ?.GetValue<string>() == "Removed command hello");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.CustomCommands.CountAsync(Token)).ShouldBe(0);
+        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -346,13 +339,5 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
         => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
 
-    private async Task<List<(ulong, string)>> UsesAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.CustomCommandUsages.ToListAsync(Token)).Select(use =>
-                (use.UserId.Value, use.Name.Value))
-        ];
-    }
+    private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

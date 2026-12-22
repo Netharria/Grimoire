@@ -129,12 +129,8 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     private async Task SeedVersionsAsync(FakeGuild guild, string name, int count, DateTimeOffset first,
         string? content = null, ulong[]? allowRoleIds = null)
     {
-        await using var dbContext = database.CreateDbContext();
-        dbContext.CustomCommands.AddRange(Enumerable.Range(1, count).Select(number => TextCustomCommand.Create(
-            CustomCommandName.Create(name).ShouldSucceed(), new GuildId(guild.Id),
-            CustomCommandContent.Create(content ?? $"content {number}").ShouldSucceed(),
-            [.. (allowRoleIds ?? []).Select(roleId => new RoleId(roleId))], [], new ModeratorId(guild.Admin.Id),
-            first.AddHours(number - 1))));
-        await dbContext.SaveChangesAsync(Token);
+        for (var number = 1; number <= count; number++)
+            await database.Rows.SaveCommandAsync(new GuildId(guild.Id), name, content ?? $"content {number}",
+                new ModeratorId(guild.Admin.Id), first.AddHours(number - 1), allowRoleIds ?? []);
     }
 }

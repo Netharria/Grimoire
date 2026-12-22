@@ -10,7 +10,6 @@ using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 
 namespace Grimoire.IntegrationTests.Leveling;
@@ -26,7 +25,6 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -55,8 +53,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     public async Task View_WithADeletedLogChannel_ShowsItsId_AndSaysItIsGone()
     {
         const ulong gone = 1_100_000_000_000_099_999;
-        (await Settings.SetLogChannelSetting(GuildLogType.Leveling, GuildId, new ModeratorId(Guild.Admin.Id),
-            new ChannelId(gone), Token)).ShouldBeSaved();
+        await this._bot.SetLogChannelIdAsync(GuildLogType.Leveling, gone);
 
         var line = (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
             .Split('\n').Single(text => text.StartsWith("**Level-up log:**", StringComparison.Ordinal));
@@ -99,12 +96,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     public async Task Set_Base_ChangesTheLevelCurve()
     {
         await SetAsync(Option.Base, 30);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.XpHistory.Add(EarnedXp.Create(PositiveXpAmount.Create(20).ShouldSucceed(), new UserId(Guild.User1.Id),
-                GuildId, DateTimeOffset.UtcNow.AddMinutes(-10)));
-            await seed.SaveChangesAsync(Token);
-        }
+        await database.Rows.EarnAsync(GuildId, new UserId(Guild.User1.Id), 20);
 
         var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
 
@@ -194,16 +186,14 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         ]);
 
     private async Task<ulong?> LogChannelAsync()
-        => (await Settings.GetLogChannelSetting(GuildLogType.Leveling, GuildId)).ShouldSucceed().ToNullable()?.Value;
+        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value).ToNullable();
 
-    private Task<List<EarnedXp>> WaitForEarnedAsync(FakeUser user, int count)
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<EarnedXp>> EarnedAsync(FakeUser user)
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user)
     {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.XpHistory.OfType<EarnedXp>()
-            .Where(xp => xp.UserId == new UserId(user.Id) && xp.GuildId == GuildId).ToListAsync(Token);
+        return [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
     }
 
     private static string Field(JsonNode embed, string name)
