@@ -36,10 +36,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(
-                GuildLogType.BulkMessageDeleted,
-                new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id)))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.BulkMessageDeleted, Guild.ModLog);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -74,11 +71,10 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         var proxy = await SendLoggedAsync(this._webhook, content);
         this._pluralKit.AddProxy(original, proxy, Guild.User1, Guild, "abcde", "fghij");
         this._bot.DeleteMessage(original, Channel);
-        (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.ProxiedMessages.AnyAsync(link => link.ProxyMessageId == new MessageId(proxy));
-        }, linked => linked)).ShouldBeTrue("the proxy should be linked to its original");
+        (await GrimoireTestBot.EventuallyAsync(
+                async () => (await database.Rows.LinksAsync()).Exists(link => link.Proxy == (long)proxy),
+                linked => linked))
+            .ShouldBeTrue("the proxy should be linked to its original");
         await this._bot.SettleAsync();
         return proxy;
     }
@@ -86,11 +82,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
     {
         var messageId = this._bot.SendMessage(author, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-        }, saved => saved)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
         return messageId;
     }
 }

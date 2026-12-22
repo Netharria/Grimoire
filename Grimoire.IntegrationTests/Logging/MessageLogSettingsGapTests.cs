@@ -7,14 +7,12 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
+using Grimoire.Features.Logging.Settings;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
-
-using Grimoire.Features.Logging.Settings;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -28,7 +26,6 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -108,8 +105,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     public async Task NeverLog_StillLogsEditsAndDeletesOfMessagesSavedBefore()
     {
         foreach (var logType in new[] { GuildLogType.MessageEdited, GuildLogType.MessageDeleted })
-            (await Settings.SetLogChannelSetting(logType, GuildId, new ModeratorId(Guild.Owner.Id),
-                new ChannelId(Guild.ModLog.Id), TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+            await this._bot.SetLogChannelAsync(logType, Guild.ModLog);
         var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "before");
         await GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
         await RuleAsync("never", Guild.General);
@@ -119,8 +115,8 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         this._bot.DeleteMessage(messageId, Guild.General);
         await WaitForLogAsync($"Message deleted in #{Guild.General.Name}");
 
-        (await HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldHaveSingleItem();
-        (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync<MessageDeletedEntry>(messageId),
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Edited)).ShouldHaveSingleItem();
+        (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync(messageId, MessageHistoryKind.Deleted),
                 rows => rows.Count == 1))
             .ShouldHaveSingleItem();
     }
@@ -217,7 +213,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     }
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await Settings.GetLogChannelSetting(logType, GuildId)).ShouldSucceed().ToNullable()?.Value;
+        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value, () => null);
 
     private int ModLogPostsWith(string description)
         => this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)
@@ -227,27 +223,17 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     /// <summary>The overrides in the stored document, read past the cache.</summary>
     private async Task<List<OverrideRow>> OverrideRowsAsync()
     {
-        await using var dbContext = database.CreateSettingsDbContext();
-        return (await SettingsRows.LatestParsed<MessageLogOverrides>(dbContext, GuildId,
-                TestContext.Current.CancellationToken))
+        return (await SettingsRows.LatestParsed<MessageLogOverrides>(database.Rows, GuildId))
             .Channels.Pairs.Select(pair => new OverrideRow(pair.Key, pair.Value)).ToList();
     }
 
-    private async Task<bool> MessageSavedAsync(ulong messageId)
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-    }
+    private Task<bool> MessageSavedAsync(ulong messageId) => database.Rows.IsSavedAsync(messageId);
 
     private Task<JsonNode> WaitForLogAsync(string title)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == title);
 
-    private async Task<List<T>> HistoryOfAsync<T>(ulong messageId) where T : MessageHistoryEntry
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.MessageHistory.OfType<T>().Where(entry => entry.MessageId == new MessageId(messageId))
-            .ToListAsync(TestContext.Current.CancellationToken);
-    }
+    private Task<Seq<LoggingRows.StoredHistory>> HistoryOfAsync(ulong messageId, MessageHistoryKind kind)
+        => database.Rows.HistoryAsync(messageId, kind);
 
     private sealed record OverrideRow(ChannelId ChannelId, MessageLogOverrideOption ChannelOption);
 }

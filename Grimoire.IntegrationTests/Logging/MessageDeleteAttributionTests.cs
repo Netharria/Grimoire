@@ -7,7 +7,7 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -42,9 +42,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     {
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageDeleted,
-                new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id)))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
     }
 
     /// <summary>Two deletes by the same moderator raise the entry's count to 1, then 2. Both are credited.</summary>
@@ -63,8 +61,8 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
 
         (await WaitForDeleteLogAsync("second")).ShouldContain(("Deleted By", Guild.Moderator.Mention));
         foreach (var messageId in new[] { first, second })
-            (await HistoryOfAsync<MessageDeletedByModeratorEntry>(messageId)).ShouldHaveSingleItem()
-                .ModeratorId.ShouldBe(new ModeratorId(Guild.Moderator.Id));
+            (await HistoryOfAsync(messageId, MessageHistoryKind.DeletedByModerator)).ShouldHaveSingleItem()
+                .Moderator.ShouldBe(new ModeratorId(Guild.Moderator.Id));
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -82,8 +80,8 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         this._bot.DeleteMessage(bySelf, Channel);
 
         (await WaitForDeleteLogAsync("removed by me")).Select(field => field.Name).ShouldNotContain("Deleted By");
-        (await HistoryOfAsync<MessageDeletedByModeratorEntry>(bySelf)).ShouldBeEmpty();
-        (await HistoryOfAsync<MessageDeletedEntry>(bySelf)).ShouldHaveSingleItem();
+        (await HistoryOfAsync(bySelf, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
+        (await HistoryOfAsync(bySelf, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
     }
 
     /// <summary>
@@ -103,7 +101,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         this._bot.DeleteMessage(saved, Channel);
 
         (await WaitForDeleteLogAsync("removed by me")).Select(field => field.Name).ShouldNotContain("Deleted By");
-        (await HistoryOfAsync<MessageDeletedByModeratorEntry>(saved)).ShouldBeEmpty();
+        (await HistoryOfAsync(saved, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
     }
 
     /// <summary>Without View Audit Log the delete is logged unattributed, and the guild hears why.</summary>
@@ -123,8 +121,8 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
             "I cannot read the audit log, so I cannot tell who deleted messages or banned members outside my commands.",
             StringComparison.Ordinal) == true);
-        (await HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
-        (await HistoryOfAsync<MessageDeletedByModeratorEntry>(messageId)).ShouldBeEmpty();
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
+        (await HistoryOfAsync(messageId, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
     }
 
     /// <summary>A message-delete audit entry: the moderator deleted <c>user1</c>'s messages in <c>#general</c>.</summary>
@@ -139,11 +137,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     private async Task<ulong> SendLoggedAsync(string content)
     {
         var messageId = this._bot.SendMessage(Guild.User1, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-        }, saved => saved)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
         return messageId;
     }
 
@@ -161,10 +155,6 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
         ];
     }
 
-    private async Task<List<T>> HistoryOfAsync<T>(ulong messageId) where T : MessageHistoryEntry
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.MessageHistory.OfType<T>().Where(entry => entry.MessageId == new MessageId(messageId))
-            .ToListAsync(TestContext.Current.CancellationToken);
-    }
+    private Task<Seq<LoggingRows.StoredHistory>> HistoryOfAsync(ulong messageId, MessageHistoryKind kind)
+        => database.Rows.HistoryAsync(messageId, kind);
 }

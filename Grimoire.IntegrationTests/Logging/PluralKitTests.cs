@@ -45,9 +45,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageDeleted,
-                new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id)))
-            .ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -124,9 +122,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task EditingAProxy_ShowsTheOriginalAuthorsAvatar()
     {
         const string hash = "abcdef0123456789abcdef0123456789";
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageEdited,
-            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id),
-            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageEdited, Guild.ModLog);
         var (original, proxy) = await ProxyAsync("hello");
         this._bot.DeleteMessage(original, Channel);
         await GrimoireTestBot.EventuallyAsync(LinksAsync, links => links.Count > 0);
@@ -198,9 +194,7 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        (await this._bot.Services.GetRequiredService<SettingsModule>().SetLogChannelSetting(GuildLogType.MessageDeleted,
-            new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id), new ChannelId(Guild.ModLog.Id),
-            TestContext.Current.CancellationToken)).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
 
         foreach (var content in new[] { "first", "second", "third" })
         {
@@ -226,24 +220,16 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
     {
         var messageId = this._bot.SendMessage(author, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-        }, saved => saved)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
         return messageId;
     }
 
     private async Task<List<(ulong, ulong, string, string)>> LinksAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
+        =>
         [
-            .. (await dbContext.ProxiedMessages.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken))
-            .Select(link => (link.ProxyMessageId.Value, link.OriginalMessageId.Value, link.SystemId.Value,
-                link.MemberId.Value))
+            .. (await database.Rows.LinksAsync())
+            .Map(link => (unchecked((ulong)link.Proxy), unchecked((ulong)link.Original), link.System, link.Member))
         ];
-    }
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

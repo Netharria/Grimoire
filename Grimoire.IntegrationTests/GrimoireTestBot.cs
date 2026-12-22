@@ -346,6 +346,11 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         => Settings.SetLogChannelAsync(type, new GuildId((guild ?? Guild).Id),
             new ModeratorId((guild ?? Guild).Owner.Id), channel is null ? null : new ChannelId(channel.Id));
 
+    /// <summary>Points a guild log at the channel with this id, or turns it off when null, as the guild's owner.</summary>
+    public Task SetLogChannelIdAsync(GuildLogType type, ulong? channelId, FakeGuild? guild = null)
+        => Settings.SetLogChannelAsync(type, new GuildId((guild ?? Guild).Id),
+            new ModeratorId((guild ?? Guild).Owner.Id), channelId is { } id ? new ChannelId(id) : null);
+
     /// <summary>Changes a guild's settings document as its owner, through the bot's cache.</summary>
     public async Task UpdateSettingAsync<T>(Func<T, T> change, FakeGuild? guild = null)
         where T : class, ISettingsDocument<T>

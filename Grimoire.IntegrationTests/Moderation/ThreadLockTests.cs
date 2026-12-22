@@ -119,7 +119,7 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
                 && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
                     .Contains("Reaction removed", StringComparison.Ordinal) == true))
             .ShouldBeFalse();
-        (await database.Rows.ReactionsAsync(new MessageId(messageId))).ShouldHaveSingleItem().State
+        (await database.Rows.ReactionsAsync(messageId)).ShouldHaveSingleItem().State
             .ShouldBeOfType<ReactionState.Removed>();
     }
 

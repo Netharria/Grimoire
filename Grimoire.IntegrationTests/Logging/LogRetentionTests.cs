@@ -7,8 +7,8 @@
 
 using Grimoire.Features.Logging.Retention;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -36,18 +36,13 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task SavedMessages_OlderThan31Days_AreDeleted()
     {
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.Messages.AddRange(Message(1, 32), Message(2, 30));
-            await seed.SaveChangesAsync(Token);
-        }
+        foreach (var (id, age) in new[] { (1UL, 32), (2UL, 30) })
+            await database.Rows.SaveMessageAsync(id, GuildId, new ChannelId(Guild.General.Id),
+                new UserId(Guild.User1.Id), DateTimeOffset.UtcNow.AddDays(-age));
 
         await this._bot.RunEffectTickAsync<LogRetention>();
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Messages.Where(message => message.GuildId == GuildId).Select(message => message.Id)
-                .ToListAsync(Token))
-            .ShouldBe([new MessageId(2)]);
+        (await database.Rows.MessageIdsAsync(GuildId)).ShouldBe([new MessageId(2)]);
     }
 
     /// <summary>
@@ -78,78 +73,30 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
 
     private async Task AddAvatarsAsync(UserId user, int count)
     {
-        await using var seed = database.CreateDbContext();
         for (var i = 1; i <= count; i++)
-            seed.Avatars.Add(new Avatar
-            {
-                UserId = user,
-                GuildId = GuildId,
-                FileName = AvatarFileName.Create($"https://cdn/{Guid.NewGuid()}.png"),
-                Timestamp = DateTimeOffset.UtcNow.AddDays(-10 + i)
-            });
-        await seed.SaveChangesAsync(Token);
+            await database.Rows.RecordAvatarAsync(GuildId, user, $"https://cdn/{Guid.NewGuid()}.png",
+                DateTimeOffset.UtcNow.AddDays(-10 + i));
     }
 
-    private async Task<int> AvatarCountAsync(UserId user)
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.Avatars.CountAsync(avatar => avatar.UserId == user, Token);
-    }
+    private async Task<int> AvatarCountAsync(UserId user) => (await database.Rows.AvatarsAsync(user)).Count;
 
     /// <summary>Only the newest three avatar, nickname and username rows are kept per member.</summary>
     [Fact]
     public async Task UserHistory_IsTrimmedToTheNewestThree()
     {
         var user = new UserId(Guild.User1.Id);
-        await using (var seed = database.CreateDbContext())
-        {
-            for (var i = 1; i <= 5; i++)
-            {
-                var at = DateTimeOffset.UtcNow.AddDays(-10 + i);
-                seed.Avatars.Add(new Avatar
-                {
-                    UserId = user,
-                    GuildId = GuildId,
-                    FileName = AvatarFileName.Create($"https://cdn/{i}.png"),
-                    Timestamp = at
-                });
-                seed.ServerDisplayNameHistory.Add(new ServerDisplayNameHistory
-                {
-                    UserId = user,
-                    GuildId = GuildId,
-                    DisplayName = DisplayName.FromDiscord($"nick{i}"),
-                    Timestamp = at
-                });
-                seed.UsernameHistory.Add(new UsernameHistory
-                {
-                    UserId = user, Username = Username.Create($"name{i}"), Timestamp = at
-                });
-            }
-
-            await seed.SaveChangesAsync(Token);
-        }
+        for (var i = 1; i <= 5; i++)
+            await database.Rows.RecordProfileAsync(GuildId, user, $"name{i}", $"nick{i}", $"https://cdn/{i}.png",
+                DateTimeOffset.UtcNow.AddDays(-10 + i));
 
         await this._bot.RunEffectTickAsync<LogRetention>();
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Avatars.Where(a => a.UserId == user).OrderBy(a => a.Timestamp).Select(a => a.FileName)
-                .ToListAsync(Token))
-            .Select(name => name.Value).Take(2).ShouldBe(["https://cdn/4.png", "https://cdn/5.png"]);
-        (await dbContext.Avatars.Where(a => a.UserId == user).CountAsync(Token)).ShouldBe(3);
-        (await dbContext.ServerDisplayNameHistory.Where(n => n.UserId == user).CountAsync(Token)).ShouldBe(3);
-        (await dbContext.UsernameHistory.Where(n => n.UserId == user).OrderBy(n => n.Timestamp).Select(n => n.Username)
-                .ToListAsync(Token))
-            .Select(name => name.Value).Take(2).ShouldBe(["name4", "name5"]);
-        (await dbContext.Avatars.Where(a => a.UserId == new UserId(Guild.Moderator.Id)).CountAsync(Token))
+        var avatars = await database.Rows.AvatarsAsync(user);
+        avatars.Take(2).ShouldBe(["https://cdn/4.png", "https://cdn/5.png"]);
+        avatars.Count.ShouldBe(3);
+        (await database.Rows.DisplayNamesAsync(user)).Count.ShouldBe(3);
+        (await database.Rows.UsernamesAsync(user)).Take(2).ShouldBe(["name4", "name5"]);
+        (await database.Rows.AvatarsAsync(new UserId(Guild.Moderator.Id))).Count
             .ShouldBe(1, "other members' history is untouched");
     }
-
-    private Message Message(ulong id, int ageInDays) => new()
-    {
-        Id = new MessageId(id),
-        UserId = new UserId(Guild.User1.Id),
-        GuildId = GuildId,
-        ChannelId = new ChannelId(Guild.General.Id),
-        CreatedTimestamp = DateTimeOffset.UtcNow.AddDays(-ageInDays)
-    };
 }

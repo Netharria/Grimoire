@@ -7,12 +7,10 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
+using Grimoire.Features.Logging.Settings;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 using UserLogSetting = Grimoire.Features.Logging.Settings.UserLogSetting;
-
-using Grimoire.Features.Logging.Settings;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -32,7 +30,6 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private GuildId GuildId => new(Guild.Id);
 
     public async ValueTask InitializeAsync()
@@ -49,8 +46,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private async Task PointUserLogsAtModLogAsync()
     {
         foreach (var logType in _userLogTypes)
-            (await Settings.SetLogChannelSetting(logType, GuildId, new ModeratorId(Guild.Owner.Id),
-                new ChannelId(Guild.ModLog.Id))).ShouldBeSetOrUnchanged();
+            await this._bot.SetLogChannelAsync(logType, Guild.ModLog);
     }
 
     [Fact]
@@ -132,10 +128,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         var embed = await WaitForLogAsync("Display Name Updated");
         Field(embed, "Before").ShouldBe("first");
         Field(embed, "After").ShouldBe("second");
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.ServerDisplayNameHistory.Where(h => h.UserId == new UserId(Guild.User1.Id))
-                .ToListAsync(TestContext.Current.CancellationToken))
-            .ShouldContain(h => h.DisplayName.HasValue && h.DisplayName.Value.Value == "second");
+        (await database.Rows.DisplayNamesAsync(new UserId(Guild.User1.Id)))
+            .ShouldContain(row => row.DisplayName == "second");
     }
 
     /// <summary>A member's first nickname is recorded and logged too.</summary>
@@ -223,10 +217,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.SetRolesByHand(Guild.User1, Guild.KickerRoleId);
 
         (await this._bot.SentAfterSettlingAsync(IsLog("Username Updated"))).ShouldBeFalse();
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.UsernameHistory.CountAsync(row => row.UserId == new UserId(Guild.User1.Id),
-                TestContext.Current.CancellationToken))
-            .ShouldBe(1);
+        (await database.Rows.UsernamesAsync(new UserId(Guild.User1.Id))).Count.ShouldBe(1);
     }
 
     /// <summary>A first join stores the avatar without an avatar log.</summary>
@@ -301,42 +292,24 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         ]));
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await Settings.GetLogChannelSetting(logType, GuildId)).ShouldSucceed().ToNullable()?.Value;
+        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value, () => null);
 
     /// <summary>Gives the member a nickname through Discord, and waits until it is stored.</summary>
     private async Task SetNicknameAsync(FakeUser user, string nickname)
     {
         this._bot.UpdateProfile(user, nickname);
-        await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.ServerDisplayNameHistory.AsNoTracking()
-                .Where(row => row.UserId == new UserId(user.Id) && row.GuildId == GuildId)
-                .OrderByDescending(row => row.Timestamp).Select(row => row.DisplayName)
-                .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
-        }, name => name.HasValue && name.Value.Value == nickname);
+        await GrimoireTestBot.EventuallyAsync(
+            async () => (await database.Rows.DisplayNamesAsync(new UserId(user.Id), GuildId)).AsEnumerable()
+                .LastOrDefault()?.DisplayName,
+            name => name == nickname);
         await this._bot.SettleAsync();
     }
 
-    private async Task ForgetHistoryAsync(FakeUser user)
-    {
-        await using var dbContext = database.CreateDbContext();
-        await dbContext.UsernameHistory.Where(row => row.UserId == new UserId(user.Id))
-            .ExecuteDeleteAsync(TestContext.Current.CancellationToken);
-        await dbContext.Avatars.Where(row => row.UserId == new UserId(user.Id))
-            .ExecuteDeleteAsync(TestContext.Current.CancellationToken);
-    }
+    private Task ForgetHistoryAsync(FakeUser user)
+        => database.Rows.Execute(LoggingRows.ForgetHistory(new UserId(user.Id)));
 
     private async Task<List<string>> AvatarsOfAsync(FakeUser user)
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.Avatars.Where(row => row.UserId == new UserId(user.Id))
-                .OrderBy(row => row.Timestamp).ToListAsync(TestContext.Current.CancellationToken))
-            .Select(row => row.FileName.Value)
-        ];
-    }
+        => [.. await database.Rows.AvatarsAsync(new UserId(user.Id))];
 
     private Task<JsonNode> WaitForLogAsync(string title)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == title);

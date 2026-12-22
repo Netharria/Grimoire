@@ -7,10 +7,12 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
+using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
+using Grimoire.IntegrationTests.Shared;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -28,7 +30,6 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
     private FakeGuild Guild => this._bot.Guild;
     private FakeChannel Channel => this._bot.Guild.General;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
 
     private Func<RecordedRequest, bool> IsBulkLog
         => request => request.Method == HttpMethod.Post
@@ -60,13 +61,10 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         var messageId = await SendLoggedAsync("hello");
 
-        await using var dbContext = database.CreateDbContext();
-        var saved = await dbContext.Messages.AsNoTracking().SingleAsync(
-            message => message.Id == new MessageId(messageId),
-            TestContext.Current.CancellationToken);
-        saved.UserId.ShouldBe(new UserId(Guild.User1.Id));
-        saved.ChannelId.ShouldBe(new ChannelId(Channel.Id));
-        (await HistoryOfAsync<MessageCreatedEntry>(messageId)).ShouldHaveSingleItem().Content.ToString()
+        var saved = (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId))).ShouldBeSome();
+        saved.Author.ShouldBe(new UserId(Guild.User1.Id));
+        saved.Channel.ShouldBe(new ChannelId(Channel.Id));
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Created)).ShouldHaveSingleItem().Content
             .ShouldBe("hello");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -78,12 +76,8 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     {
         var messageId = this._bot.SendMessage(Guild.User1, Channel, "two files", "a.png", "b.txt");
 
-        var urls = await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Attachments.Where(attachment => attachment.MessageId == new MessageId(messageId))
-                .Select(attachment => attachment.AttachmentUrl.Value).ToListAsync();
-        }, found => found.Count == 2);
+        var urls = await GrimoireTestBot.EventuallyAsync(
+            () => database.Rows.AttachmentsAsync(new GuildId(Guild.Id), messageId), found => found.Count == 2);
 
         urls.Count.ShouldBe(2);
         urls.ShouldContain(url =>
@@ -100,9 +94,8 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         var reply = await SendReplyAsync("answer", original);
 
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Messages.AsNoTracking().SingleAsync(message => message.Id == new MessageId(reply),
-            TestContext.Current.CancellationToken)).ReferencedMessageId.ShouldBe(new MessageId(original));
+        (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(reply))).ShouldBeSome().ReplyTo
+            .ShouldBeSome().ShouldBe(new MessageId(original));
     }
 
     /// <summary>A second edit is compared with the first edit, not with the original.</summary>
@@ -111,16 +104,16 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     {
         var messageId = await SendLoggedAsync("before");
         this._bot.EditMessage(messageId, Guild.User1, Channel, "after");
-        await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync<MessageEditedEntry>(messageId),
+        await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync(messageId, MessageHistoryKind.Edited),
             rows => rows.Count == 1);
 
         this._bot.EditMessage(messageId, Guild.User1, Channel, "third");
 
         var embed = await WaitForLogAsync($"Message edited in #{Channel.Name}", ("After", "third"));
         Field(embed, "Before").ShouldBe("after");
-        (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync<MessageEditedEntry>(messageId),
+        (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync(messageId, MessageHistoryKind.Edited),
                 rows => rows.Count == 2))
-            .Select(entry => entry.Content.ToString()).Order().ShouldBe(["after", "third"]);
+            .Select(entry => entry.Content).Order().ShouldBe(["after", "third"]);
     }
 
     /// <summary>An edit that removes all the text of a post with an image is still an edit.</summary>
@@ -135,7 +128,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         var embed = await WaitForLogAsync($"Message edited in #{Channel.Name}");
         Field(embed, "Before").ShouldBe("caption");
         Field(embed, "After").ShouldBe("*(no text)*");
-        (await HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldHaveSingleItem();
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Edited)).ShouldHaveSingleItem();
     }
 
     /// <summary>Discord adding a link preview sends an update with the same text and no edit time, which isn't logged.</summary>
@@ -151,7 +144,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.Gateway.Dispatch("MESSAGE_UPDATE", update);
 
         (await this._bot.SentAfterSettlingAsync(IsLog("Message edited"))).ShouldBeFalse();
-        (await HistoryOfAsync<MessageEditedEntry>(messageId)).ShouldBeEmpty();
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Edited)).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -164,9 +157,9 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.EditMessage(messageId, Guild.User1, Channel, "after");
 
-        (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync<MessageEditedEntry>(messageId),
+        (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync(messageId, MessageHistoryKind.Edited),
                 rows => rows.Count == 1))
-            .ShouldHaveSingleItem().Content.ToString().ShouldBe("after");
+            .ShouldHaveSingleItem().Content.ShouldBe("after");
         (await this._bot.SentAfterSettlingAsync(IsLog("Message edited"))).ShouldBeFalse();
     }
 
@@ -182,7 +175,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         var embed = await WaitForLogAsync($"Message deleted in #{Channel.Name}", ("**Content**", "answer"));
         embed["description"]!.GetValue<string>()
             .ShouldBe($"**[Reply To](https://discord.com/channels/{Guild.Id}/{Channel.Id}/{original})**");
-        (await HistoryOfAsync<MessageDeletedEntry>(reply)).ShouldHaveSingleItem();
+        (await HistoryOfAsync(reply, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
     }
 
     /// <summary>A delete log the bot can't post in is reported, and the delete is still recorded.</summary>
@@ -201,16 +194,12 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         var report = await WaitForCannotPostReportAsync(GuildLogType.MessageDeleted, Guild.Private);
         report["description"]!.GetValue<string>().ShouldContain(
             "**Fix:** run `/Diagnostics Fix`, which can likely do this for you.");
-        (await HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
-        var recorded = await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.GuildIssues.AsNoTracking()
-                .Where(issue => issue.GuildId == new GuildId(Guild.Id)
-                                && issue.Code == "log.cannot-post:MessageDeleted").ToListAsync();
-        }, issues => issues.Count > 0);
-        recorded.ShouldHaveSingleItem();
-        IssueCheckJson.Parse(recorded[0].Check).ShouldBe(new IssueCheck.LogPostable(GuildLogType.MessageDeleted));
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
+        var recorded = await GrimoireTestBot.EventuallyAsync(
+            async () => (await database.Rows.IssuesAsync(new GuildId(Guild.Id)))
+                .Filter(issue => issue.Code == "log.cannot-post:MessageDeleted"),
+            issues => issues.Count > 0);
+        IssueCheckJson.Parse(recorded.ShouldHaveSingleItem().Check).ShouldBe(new IssueCheck.LogPostable(GuildLogType.MessageDeleted));
     }
 
     /// <summary>The count is every message purged, not only those the log saved.</summary>
@@ -242,7 +231,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(IsLog("Message deleted")).ShouldBe(1);
-        (await HistoryOfAsync<MessageDeletedEntry>(messageId)).ShouldHaveSingleItem();
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
     }
 
     /// <summary>
@@ -281,7 +270,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.DeleteMessage(messageId, Channel);
 
         (await this._bot.SentAfterSettlingAsync(IsLog("Message deleted"))).ShouldBeFalse();
-        (await HistoryOfAsync<MessageCreatedEntry>(messageId)).ShouldBeEmpty();
+        (await HistoryOfAsync(messageId, MessageHistoryKind.Created)).ShouldBeEmpty();
         this._bot.Rest.Requests.ShouldNotContain(request =>
             request.Path.Contains("audit-logs", StringComparison.Ordinal));
     }
@@ -323,7 +312,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
         this._bot.BulkDeleteMessages(Channel, ids);
 
         foreach (var id in ids)
-            (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync<MessageDeletedEntry>(id),
+            (await GrimoireTestBot.EventuallyAsync(() => HistoryOfAsync(id, MessageHistoryKind.Deleted),
                     rows => rows.Count == 1))
                 .ShouldHaveSingleItem();
         (await this._bot.SentAfterSettlingAsync(IsBulkLog)).ShouldBeFalse();
@@ -345,7 +334,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         await WaitForCannotPostReportAsync(GuildLogType.BulkMessageDeleted, Channel);
         foreach (var id in ids)
-            (await HistoryOfAsync<MessageDeletedEntry>(id)).ShouldHaveSingleItem();
+            (await HistoryOfAsync(id, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
     }
 
     /// <summary>With the message log off, a purge records and posts nothing.</summary>
@@ -359,7 +348,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         (await this._bot.SentAfterSettlingAsync(IsBulkLog)).ShouldBeFalse();
         foreach (var id in ids)
-            (await HistoryOfAsync<MessageDeletedEntry>(id)).ShouldBeEmpty();
+            (await HistoryOfAsync(id, MessageHistoryKind.Deleted)).ShouldBeEmpty();
     }
 
     /// <summary>A unicode emoji next to a custom one is a second row.</summary>
@@ -375,7 +364,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         var rows = await WaitForReactionsAsync(messageId, found => found.Count == 2);
         rows.Select(reaction => reaction.Emoji.ToString()).Order().ShouldBe(["<:party:1100000000000000301>", "👍"]);
-        rows.ShouldAllBe(reaction => reaction.RemovedAt == null);
+        rows.ShouldAllBe(reaction => reaction.State is ReactionState.Present);
     }
 
     /// <summary>After a restart the message isn't cached, but clearing its reactions still marks them removed.</summary>
@@ -391,9 +380,10 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         this._bot.RemoveAllReactions(Channel, messageId);
 
-        var rows = await WaitForReactionsAsync(messageId, found => found.All(reaction => reaction.RemovedAt != null));
+        var rows = await WaitForReactionsAsync(messageId,
+            found => found.ForAll(reaction => reaction.State is ReactionState.Removed));
         rows.Count.ShouldBe(2);
-        rows.ShouldAllBe(reaction => reaction.RemovedAt != null);
+        rows.ShouldAllBe(reaction => reaction.State is ReactionState.Removed);
     }
 
     /// <summary>The bot's own log posts aren't saved: deleting them logs nothing.</summary>
@@ -411,15 +401,11 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
 
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(postsBefore);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.MessageHistory.AnyAsync(entry => entry.MessageId == new MessageId(logPost),
-                TestContext.Current.CancellationToken))
-            .ShouldBeFalse();
+        (await database.Rows.HasHistoryAsync(logPost)).ShouldBeFalse();
     }
 
     private async Task PointLogAtAsync(GuildLogType logType, ulong? channelId)
-        => (await Settings.SetLogChannelSetting(logType, new GuildId(Guild.Id), new ModeratorId(Guild.Owner.Id),
-            channelId is { } id ? new ChannelId(id) : null)).ShouldBeSetOrUnchanged();
+        => await this._bot.SetLogChannelIdAsync(logType, channelId);
 
     private async Task<ulong> SendLoggedAsync(string content)
     {
@@ -473,11 +459,7 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     };
 
     private async Task WaitUntilSavedAsync(ulong messageId)
-        => (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Messages.AnyAsync(message => message.Id == new MessageId(messageId));
-        }, saved => saved)).ShouldBeTrue();
+        => (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
 
     private Task<JsonNode> WaitForCannotPostReportAsync(GuildLogType logType, FakeChannel channel)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
@@ -501,21 +483,11 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
                                                          && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() ==
                                                          "Bulk message delete");
 
-    private async Task<List<T>> HistoryOfAsync<T>(ulong messageId) where T : MessageHistoryEntry
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.MessageHistory.OfType<T>().Where(entry => entry.MessageId == new MessageId(messageId))
-            .ToListAsync(TestContext.Current.CancellationToken);
-    }
+    private Task<Seq<LoggingRows.StoredHistory>> HistoryOfAsync(ulong messageId, MessageHistoryKind kind)
+        => database.Rows.HistoryAsync(messageId, kind);
 
-    private Task<List<Reaction>> WaitForReactionsAsync(ulong messageId, Func<List<Reaction>, bool> isDone)
-        => GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            await using var dbContext = database.CreateDbContext();
-            return await dbContext.Reactions.AsNoTracking()
-                .Where(reaction => reaction.MessageId == new MessageId(messageId))
-                .ToListAsync();
-        }, isDone);
+    private Task<Seq<StoredReaction>> WaitForReactionsAsync(ulong messageId, Func<Seq<StoredReaction>, bool> isDone)
+        => GrimoireTestBot.EventuallyAsync(() => database.Rows.ReactionsAsync(messageId), isDone);
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

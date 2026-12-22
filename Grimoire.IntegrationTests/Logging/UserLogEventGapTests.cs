@@ -8,7 +8,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Logging;
 
@@ -32,7 +31,6 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private SettingsModule Settings => this._bot.Services.GetRequiredService<SettingsModule>();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await database.ResetDatabase();
@@ -64,9 +62,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
     private async Task PointLogAtAsync(GuildLogType logType, FakeChannel? channel, FakeGuild? guild = null)
     {
-        guild ??= Guild;
-        (await Settings.SetLogChannelSetting(logType, new GuildId(guild.Id), new ModeratorId(guild.Owner.Id),
-            channel is null ? null : new ChannelId(channel.Id))).ShouldBeSetOrUnchanged();
+        await this._bot.SetLogChannelAsync(logType, channel, guild);
     }
 
     /// <summary>The invite's count after the join, its creator, and a green embed for an old account.</summary>
@@ -206,7 +202,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         var embed = await WaitForDisplayNameLogAsync("user1");
         Field(embed, "Before").ShouldBe("Uno");
         (await GrimoireTestBot.EventuallyAsync(() => NewestNicknameAsync(Guild.User1),
-            row => row?.DisplayName?.Value == "user1")).ShouldNotBeNull();
+            row => row?.DisplayName == "user1")).ShouldNotBeNull();
     }
 
     /// <summary>A change of case only is a display name change: it is logged and stored.</summary>
@@ -295,9 +291,7 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
             $"I can't post the avatar log in {Guild.General.Mention}.", StringComparison.Ordinal) == true);
-        await using var dbContext = database.CreateDbContext();
-        (await dbContext.Avatars.Where(row => row.UserId == new UserId(Guild.User1.Id)).ToListAsync(Token))
-            .ShouldContain(row => row.FileName.Value.Contains(hash));
+        (await database.Rows.AvatarsAsync(new UserId(Guild.User1.Id))).ShouldContain(name => name.Contains(hash));
     }
 
     /// <summary>A <c>GUILD_MEMBER_UPDATE</c> in any guild with a new username and display (global) name.</summary>
@@ -326,30 +320,14 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
                                                                 && FieldOrNull(embed, "After") == after))
             .Json!["embeds"]![0]!;
 
-    private async Task<int> NicknameRowsAsync()
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.ServerDisplayNameHistory.CountAsync(Token);
-    }
+    private async Task<int> NicknameRowsAsync() => (await database.Rows.DisplayNamesAsync()).Count;
 
-    private async Task<ServerDisplayNameHistory?> NewestNicknameAsync(FakeUser user)
-    {
-        await using var dbContext = database.CreateDbContext();
-        return await dbContext.ServerDisplayNameHistory.AsNoTracking()
-            .Where(row => row.UserId == new UserId(user.Id) && row.GuildId == new GuildId(Guild.Id))
-            .OrderByDescending(row => row.Timestamp).FirstOrDefaultAsync(Token);
-    }
+    private async Task<LoggingRows.StoredDisplayName?> NewestNicknameAsync(FakeUser user)
+        => (await database.Rows.DisplayNamesAsync(new UserId(user.Id), new GuildId(Guild.Id)))
+            .AsEnumerable().LastOrDefault();
 
     private async Task<List<string>> UsernamesOfAsync(FakeUser user)
-    {
-        await using var dbContext = database.CreateDbContext();
-        return
-        [
-            .. (await dbContext.UsernameHistory.AsNoTracking().Where(row => row.UserId == new UserId(user.Id))
-                .OrderBy(row => row.Timestamp).ToListAsync(Token))
-            .Select(row => row.Username.Value)
-        ];
-    }
+        => [.. await database.Rows.UsernamesAsync(new UserId(user.Id))];
 
     private bool IsLogPost(RecordedRequest request, FakeGuild guild)
         => request.Method == HttpMethod.Post && request.Path == $"channels/{guild.ModLog.Id}/messages";
