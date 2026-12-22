@@ -45,12 +45,8 @@ internal sealed class ThreadLockEvents(EventRunner runner) : IEventHandler<Messa
 }
 
 /// <summary>What the lock decided about a post in a thread.</summary>
-public abstract record ThreadLockVerdict
+public closed record ThreadLockVerdict
 {
-    private ThreadLockVerdict()
-    {
-    }
-
     /// <summary>Not looked at: not in a thread, or the Moderation module is off.</summary>
     public sealed record NotChecked : ThreadLockVerdict;
 

@@ -63,8 +63,7 @@ public static class ModerationEmbeds
         DirectMessageOutcome.NotInServer => "No: they aren't in the server",
         DirectMessageOutcome.Bot => "No: bots can't receive DMs",
         DirectMessageOutcome.Refused => "No: their DMs are closed",
-        DirectMessageOutcome.Failed => "No: the DM couldn't be sent",
-        _ => throw new UnreachableException($"Unhandled DM outcome {dm}.")
+        DirectMessageOutcome.Failed => "No: the DM couldn't be sent"
     };
 
     public const string NoReason = "No reason given";
@@ -79,6 +78,6 @@ public static class ModerationEmbeds
     public static Option<string> MentionOf(ModerationActor actor) => actor switch
     {
         ModerationActor.Moderator moderator => MentionText.Of(moderator.Id),
-        _ => None
+        ModerationActor.System => None
     };
 }

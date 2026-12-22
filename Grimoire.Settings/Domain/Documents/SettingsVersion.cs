@@ -8,10 +8,8 @@
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>Who made a version of a settings document.</summary>
-public abstract record Provenance
+public closed record Provenance
 {
-    private Provenance() { }
-
     /// <summary>
     ///     Reads the stored pair. The copied versions' sentinels become <see cref="Copied" /> here and nowhere else, so
     ///     no other code sees a moderator id of 0 or the year 1.

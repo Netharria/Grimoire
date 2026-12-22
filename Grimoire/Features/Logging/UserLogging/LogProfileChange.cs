@@ -88,7 +88,7 @@ public static class LogProfileChange<RT>
                 UserLogEmbeds.DisplayNameChanged(profile, before, after, at))),
             ProfileChange.AvatarChanged(var before, var after) => GuildLogs<RT>.Post(profile.Guild,
                 GuildLogType.AvatarUpdated, AvatarLog(profile, before, after, at)),
-            _ => Effect.Done<RT>()
+            ProfileChange.Silent => Effect.Done<RT>()
         };
 
     /// <summary>The avatar log, with the new avatar downloaded and attached.</summary>

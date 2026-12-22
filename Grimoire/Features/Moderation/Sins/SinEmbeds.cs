@@ -63,8 +63,7 @@ public static class SinEmbeds
             SinStanding.Pardoned pardoned =>
                 $"~~{line}~~**Pardoned by: {MentionText.Of(pardoned.By)} on {Timestamp(pardoned.At)}**\n"
                 + pardoned.Reason.Match(reason => $"\tPardon reason: {reason.Value}\n", () => string.Empty),
-            SinStanding.Lapsed lapsed => $"~~{line}~~*Lapsed on {Timestamp(lapsed.At)}*\n",
-            _ => throw new UnreachableException($"Unhandled standing {entry.Standing}.")
+            SinStanding.Lapsed lapsed => $"~~{line}~~*Lapsed on {Timestamp(lapsed.At)}*\n"
         };
     }
 

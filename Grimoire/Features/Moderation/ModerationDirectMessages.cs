@@ -19,12 +19,8 @@ namespace Grimoire.Features.Moderation;
 ///     What happened to a moderation DM. Never a failure: the action has already happened. Carries no wording: each
 ///     command's embed words it.
 /// </summary>
-public abstract record DirectMessageOutcome
+public closed record DirectMessageOutcome
 {
-    private DirectMessageOutcome()
-    {
-    }
-
     public sealed record Sent : DirectMessageOutcome;
 
     /// <summary>The user isn't in the server, so no DM was tried.</summary>

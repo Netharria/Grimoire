@@ -52,8 +52,7 @@ internal static class SettingsHistoryView
         {
             Provenance.Copied => "carried over from the old settings",
             Provenance.SetBy(var moderator, var at) =>
-                $"<@{moderator.Value}> · <t:{at.ToUnixTimeSeconds()}:R>",
-            _ => throw new InvariantViolationException()
+                $"<@{moderator.Value}> · <t:{at.ToUnixTimeSeconds()}:R>"
         });
         var listed = changes.Take(ChangesPerVersion).ToSeq();
         foreach (var change in listed.IsEmpty ? Seq("No visible change") : listed)

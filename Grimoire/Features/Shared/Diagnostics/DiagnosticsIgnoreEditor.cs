@@ -70,8 +70,7 @@ public static class DiagnosticsIgnoreEditor
     private static DiagnosticsTarget Of(ListTarget target) => target switch
     {
         ListTarget.Member member => new DiagnosticsTarget.Member(member.Id),
-        ListTarget.Role role => new DiagnosticsTarget.Role(role.Id),
-        _ => throw new InvariantViolationException($"Unknown list target {target.GetType().Name}.")
+        ListTarget.Role role => new DiagnosticsTarget.Role(role.Id)
     };
 
     private static (DiagnosticsIgnoreList, Seq<ListTarget>) Changed(Seq<ListTarget> picked,

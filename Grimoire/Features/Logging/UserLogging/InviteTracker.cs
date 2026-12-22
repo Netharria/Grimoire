@@ -13,12 +13,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Logging.UserLogging;
 
 /// <summary>One invite as the bot last knew it.</summary>
-public abstract record TrackedInvite
+public closed record TrackedInvite
 {
-    private TrackedInvite()
-    {
-    }
-
     public abstract InviteSnapshot Invite { get; }
 
     public sealed record Live(InviteSnapshot Invite) : TrackedInvite
@@ -46,12 +42,8 @@ public sealed record GuildInvites(
 public sealed record LeftoverJoins(Seq<InviteMatch.Found> Candidates, int Remaining, DateTimeOffset At);
 
 /// <summary>What a fresh listing says about the join that prompted it.</summary>
-public abstract record InviteMatch
+public closed record InviteMatch
 {
-    private InviteMatch()
-    {
-    }
-
     /// <param name="Uses">The invite's uses, this join included.</param>
     public sealed record Found(InviteSnapshot Invite, int Uses) : InviteMatch;
 
@@ -128,7 +120,7 @@ public static class InviteTracking
         new(invites.Invites.Filter(tracked => tracked switch
             {
                 TrackedInvite.Gone gone => at - gone.At < Window,
-                _ => !tracked.Invite.Expiry.HasPassed(at)
+                TrackedInvite.Live => !tracked.Invite.Expiry.HasPassed(at)
             }),
             invites.Leftover.Filter(leftover => at - leftover.At < Window));
 

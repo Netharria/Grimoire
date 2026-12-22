@@ -42,12 +42,8 @@ public enum ProfileField
 }
 
 /// <summary>The newest display name row: none, a row from before display names were recorded, or a name.</summary>
-public abstract record StoredDisplayName
+public closed record StoredDisplayName
 {
-    private StoredDisplayName()
-    {
-    }
-
     public sealed record Missing : StoredDisplayName;
 
     /// <summary>A <c>null</c> row: the member had no nickname when it was recorded.</summary>
@@ -76,12 +72,8 @@ public enum DiffMode
 }
 
 /// <summary>One value to record, and whether it's logged.</summary>
-public abstract record ProfileChange
+public closed record ProfileChange
 {
-    private ProfileChange()
-    {
-    }
-
     public abstract ProfileField Field { get; }
 
     public sealed record UsernameChanged(Username Before, Username After) : ProfileChange
@@ -141,7 +133,8 @@ public static class ProfileDiff
                 new ProfileChange.DisplayNameChanged(before, now.DisplayName))),
             StoredDisplayName.LegacyNoNickname when now.HasNickname => Some(Logged(mode, ProfileField.DisplayName,
                 new ProfileChange.DisplayNameChanged(None, now.DisplayName))),
-            _ => Some<ProfileChange>(new ProfileChange.Silent(ProfileField.DisplayName))
+            StoredDisplayName.Missing or StoredDisplayName.LegacyNoNickname =>
+                Some<ProfileChange>(new ProfileChange.Silent(ProfileField.DisplayName))
         };
 
     /// <summary>A stored or current URL with no key is recorded quietly.</summary>

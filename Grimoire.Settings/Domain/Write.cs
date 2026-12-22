@@ -12,16 +12,13 @@ namespace Grimoire.Settings.Domain;
 ///     and the caller still treats it as done. Neither case holds wording: each command words an unchanged write
 ///     itself.
 /// </summary>
-public abstract record Write<T>
+public closed record Write<T>
 {
-    private Write() { }
-
     public TOut Match<TOut>(Func<T, TOut> saved, Func<TOut> unchanged)
         => this switch
         {
             Saved(var value) => saved(value),
-            Unchanged => unchanged(),
-            _ => throw new InvariantViolationException()
+            Unchanged => unchanged()
         };
 
     /// <summary>Maps a saved value. An unchanged write stays unchanged.</summary>

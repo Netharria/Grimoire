@@ -105,7 +105,7 @@ public static class MuteRejoined<RT>
                     ItemFailure.Defect => Eff<RT, Unit>.Fail(error),
                     _ => Effect.Done<RT>()
                 }),
-            _ => Effect.Done<RT>()
+            MuteApplication.AwaitingRejoin => Effect.Done<RT>()
         };
 }
 

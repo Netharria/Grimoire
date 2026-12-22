@@ -96,7 +96,7 @@ public static class UserLogEmbeds
         InviteUsed.Several(var urls, var count) => SeveralText(urls, count),
         InviteUsed.Vanity => "Vanity Invite",
         InviteUsed.CannotSee => "Unknown (I need Manage Server to see invites)",
-        _ => "Unknown Invite"
+        InviteUsed.Unknown => "Unknown Invite"
     };
 
     /// <summary>"Unknown Invite (one of a, b, c)", with "and N more" past the URLs shown.</summary>

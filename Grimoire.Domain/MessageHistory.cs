@@ -10,14 +10,14 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 [UsedImplicitly]
-public abstract record MessageHistoryEntry
+public closed record MessageHistoryEntry
 {
     public required MessageId MessageId { get; init; }
     public required DateTimeOffset Timestamp { get; init; }
     public Message? Message { get; init; }
 }
 
-public abstract record MessageHistoryContentEntry : MessageHistoryEntry
+public closed record MessageHistoryContentEntry : MessageHistoryEntry
 {
     public required MessageContent Content { get; init; }
 }

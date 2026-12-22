@@ -48,12 +48,8 @@ public enum LeakOf
 }
 
 /// <summary>What resolves a finding. The wording is the renderer's.</summary>
-public abstract record Remedy
+public closed record Remedy
 {
-    private Remedy()
-    {
-    }
-
     /// <summary><c>/Diagnostics Fix</c> can do it.</summary>
     public sealed record Automatic : Remedy;
 
@@ -148,8 +144,7 @@ public static class Remedies
             Remedy.ChooseAnotherChannel(var setting) =>
                 $"choose another channel with {style.Code(CommandFor(setting))}, or turn the setting off.",
             Remedy.MoveBotAbove(_) => "in Server Settings > Roles, drag my role above it.",
-            Remedy.RemoveReward(_) => $"remove the reward with {style.Code("/Rewards Remove")}.",
-            _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
+            Remedy.RemoveReward(_) => $"remove the reward with {style.Code("/Rewards Remove")}."
         };
     }
 
@@ -171,6 +166,7 @@ public static class Remedies
     {
         SettingReference.Log(var type, _) => LogNames.CommandFor(type),
         SettingReference.UserCommandChannel => LogNames.UserCommandChannelCommand,
-        _ => throw new UnreachableException($"A {setting.GetType().Name} isn't a channel setting.")
+        SettingReference.Reward or SettingReference.Entry =>
+            throw new UnreachableException($"A {setting.GetType().Name} isn't a channel setting.")
     };
 }

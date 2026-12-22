@@ -40,12 +40,8 @@ public enum NotTriedBecause
 }
 
 /// <summary>What happened to one write.</summary>
-public abstract record StepResult
+public closed record StepResult
 {
-    private StepResult()
-    {
-    }
-
     public abstract FixStep Step { get; init; }
 
     /// <summary>The result's outcome as the counter tags it.</summary>
@@ -55,8 +51,7 @@ public abstract record StepResult
         Failed { Error: Forbidden } => "forbidden",
         Failed { Error: NotFound } => "not_found",
         Failed => "unavailable",
-        NotTried => "not_tried",
-        _ => throw new UnreachableException($"Unhandled step result {this}.")
+        NotTried => "not_tried"
     };
 
     public sealed record Done(FixStep Step) : StepResult;

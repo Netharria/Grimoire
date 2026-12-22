@@ -45,12 +45,8 @@ internal sealed class BanEventHandlers(EventRunner runner)
 }
 
 /// <summary>Who banned, as far as the bot can tell.</summary>
-public abstract record BanAttribution
+public closed record BanAttribution
 {
-    private BanAttribution()
-    {
-    }
-
     /// <summary>Through <c>/Ban</c>: the claim says who, why and when.</summary>
     public sealed record ByCommand(PendingBan Pending) : BanAttribution;
 
@@ -109,8 +105,7 @@ public static class BanAdded<RT>
                 user, guild, pending.Claim.At, pending.Claim.Reason),
             BanAttribution.FromAuditLog(var actor, var reason) => NewSin.Ban(actor, user, guild, now, reason),
             BanAttribution.Unattributed(var reason) => NewSin.Ban(new ModerationActor.System(), user, guild, now,
-                reason),
-            _ => throw new UnreachableException($"Unhandled ban attribution {attribution}.")
+                reason)
         };
 
     /// <summary>The <c>grimoire.ban.source</c> tag. Pure and bounded.</summary>
@@ -119,7 +114,7 @@ public static class BanAdded<RT>
     {
         BanAttribution.ByCommand => "command",
         BanAttribution.FromAuditLog => "audit_log",
-        _ => "unattributed"
+        BanAttribution.Unattributed => "unattributed"
     };
 
     /// <summary>

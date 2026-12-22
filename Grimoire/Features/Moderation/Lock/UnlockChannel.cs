@@ -85,12 +85,8 @@ public sealed record UnlockRequest
 }
 
 /// <summary>What <c>/Unlock</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
-public abstract record UnlockCase
+public closed record UnlockCase
 {
-    private UnlockCase()
-    {
-    }
-
     [Pure]
     public static UnlockCase Of(LockTarget target, Option<ChannelLock> channelInForce, Option<ThreadLock> threadInForce,
         Option<ChannelLock> latest) => target switch
@@ -102,8 +98,7 @@ public abstract record UnlockCase
                 .Filter(found => found.State is ItemState.Expired
                                  && found.Retry.LastFailure.Exists(failure => failure is ItemFailure.Refused
                                      or ItemFailure.Defect or ItemFailure.BotRemoved))
-                .Match<UnlockCase>(found => new GaveUp(found), () => new NotLocked())),
-        _ => throw new UnreachableException($"Unhandled lock target {target}.")
+                .Match<UnlockCase>(found => new GaveUp(found), () => new NotLocked()))
     };
 
     public sealed record NotLocked : UnlockCase;
@@ -163,8 +158,7 @@ public static class UnlockChannel<RT>
             UnlockCase.GaveUp(var channelLock) =>
                 from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
                 from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
-                select unit,
-            _ => throw new UnreachableException($"Unhandled unlock case {found}.")
+                select unit
         };
 
     private static Eff<RT, UnlockCase> Find(GuildId guild, LockTarget target) =>

@@ -234,7 +234,7 @@ public static class MessageLogEmbeds
         DeletedBy(deleter, bot).IfSome(by => text.Append("**Deleted by:** ").Append(by).Append(deleter switch
         {
             Deleter.Moderator { Reason: { IsSome: true } reason } => $" — {reason.IfNone(string.Empty)}",
-            _ => string.Empty
+            Deleter.Moderator or Deleter.Bot or Deleter.Unknown => string.Empty
         }).Append('\n'));
         text.Append("The saved messages are in the attached file.");
         return new DiscordEmbedBuilder()
@@ -257,15 +257,14 @@ public static class MessageLogEmbeds
     {
         Deleter.Bot(var reason) => $"{UserExtensions.Mention(bot)} ({BotDeletionWording(reason)})",
         Deleter.Moderator(var id, _) => UserExtensions.Mention(id),
-        _ => None
+        Deleter.Unknown => None
     };
 
     private static string BotDeletionWording(BotDeletion reason) => reason switch
     {
         BotDeletion.ThreadLocked => "thread locked",
         BotDeletion.Spam => "spam",
-        BotDeletion.Purged(var by) => $"purged by {UserExtensions.Mention(by)}",
-        _ => "deleted by the bot"
+        BotDeletion.Purged(var by) => $"purged by {UserExtensions.Mention(by)}"
     };
 
     private static DiscordEmbedBuilder Lead(StoredMessage stored, string title, ChannelId channel, MessageId message,
@@ -373,7 +372,7 @@ public static class BulkDump
     private static string Emoji(ReactionEmoji emoji) => emoji switch
     {
         ReactionEmoji.Custom { Name.IsSome: true } custom => $":{custom.Name.IfNone(default(EmojiName))}:",
-        _ => emoji.Display
+        ReactionEmoji.Custom or ReactionEmoji.Standard => emoji.Display
     };
 
     private static string Heading(StoredMessage message)

@@ -21,28 +21,23 @@ public enum SettingsCollection
 }
 
 /// <summary>A channel or role a collection entry names. Members aren't here: a member who left can come back.</summary>
-public abstract record EntryTarget
+public closed record EntryTarget
 {
-    private EntryTarget() { }
-
     public sealed record Channel(ChannelId Id) : EntryTarget;
 
     public sealed record Role(RoleId Id) : EntryTarget;
 }
 
 /// <summary>One place a guild's settings point at a channel or role, and so what it needs from it.</summary>
-public abstract record SettingReference
+public closed record SettingReference
 {
-    private SettingReference() { }
-
     /// <summary>The module it belongs to, which is its report section.</summary>
     public Module Module => this switch
     {
         Log log => log.Type.GetLogTypeModule(),
         UserCommandChannel => Module.General,
         Reward => Module.Leveling,
-        Entry entry => ModuleOf(entry.Collection),
-        _ => throw new InvariantViolationException($"Unknown setting reference {GetType().Name}.")
+        Entry entry => ModuleOf(entry.Collection)
     };
 
     /// <summary>The module whose documents hold the collection.</summary>
@@ -90,10 +85,8 @@ public sealed record DeletedTargets(Seq<ChannelId> Channels, Seq<RoleId> Roles)
 }
 
 /// <summary>A setting taken off because what it named was deleted. Wording is the renderer's.</summary>
-public abstract record RemovedSetting
+public closed record RemovedSetting
 {
-    private RemovedSetting() { }
-
     /// <summary>Whether the moderators must set something again: a log, the user command channel, the mute role.</summary>
     public bool NeedsSettingAgain => this is Log or UserCommandChannel or MuteRole;
 

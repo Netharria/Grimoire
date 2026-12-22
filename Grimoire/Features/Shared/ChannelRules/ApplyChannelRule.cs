@@ -87,8 +87,7 @@ public static class ApplyChannelRule
                 ? $"Removed the rule from {MentionText.Of(channel)}; it now "
                   + ChannelRuleTree.Follows(channel, rules, layout, words) + "."
                 : $"{MentionText.Of(channel)} has no rule; it "
-                  + ChannelRuleTree.Follows(channel, rules, layout, words) + ".")),
-            _ => throw new InvariantViolationException($"Unknown change {change.GetType().Name}.")
+                  + ChannelRuleTree.Follows(channel, rules, layout, words) + "."))
         };
     }
 

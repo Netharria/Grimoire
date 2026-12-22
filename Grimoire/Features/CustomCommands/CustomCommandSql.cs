@@ -343,12 +343,8 @@ public static class CustomCommandSql
 }
 
 /// <summary>What a save must find as the newest version before it adds its own.</summary>
-public abstract record SaveBasis
+public closed record SaveBasis
 {
-    private SaveBasis()
-    {
-    }
-
     public static SaveBasis Anything { get; } = new Any();
 
     /// <summary>Saves whatever the newest version is.</summary>

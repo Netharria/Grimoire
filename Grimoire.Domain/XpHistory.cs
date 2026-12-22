@@ -52,7 +52,7 @@ public readonly record struct NegativeXpAmount
 }
 
 [UsedImplicitly]
-public abstract record XpHistoryEntry
+public closed record XpHistoryEntry
 {
     /// <summary>When the entry was recorded.</summary>
     public required DateTimeOffset At { get; init; }

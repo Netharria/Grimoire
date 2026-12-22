@@ -10,7 +10,7 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 [UsedImplicitly]
-public abstract record CustomCommandRole
+public closed record CustomCommandRole
 {
     public required RoleId RoleId { get; init; }
     public required CustomCommandName Name { get; init; }

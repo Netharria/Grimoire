@@ -122,8 +122,7 @@ public static class LockChannel<RT>
         target switch
         {
             LockTarget.Channel channel => LockTheChannel(request, channel, overwrites),
-            LockTarget.Thread => LockTheThread(request, target),
-            _ => throw new UnreachableException($"Unhandled lock target {target}.")
+            LockTarget.Thread => LockTheThread(request, target)
         };
 
     /// <summary>

@@ -8,12 +8,8 @@
 namespace Grimoire.Features.Shared.PluralKit;
 
 /// <summary>What PluralKit says about a message that was just deleted, from the delete handler's side.</summary>
-public abstract record ProxyLookup
+public closed record ProxyLookup
 {
-    private ProxyLookup()
-    {
-    }
-
     /// <summary>Not asked: PluralKit is off, or the message is over 60 s old.</summary>
     public sealed record NotAsked : ProxyLookup;
 

@@ -97,8 +97,7 @@ public static class LevelingEmbeds
         LevelSettingChange.Cooldown cooldown => ("the XP cooldown", Minutes(cooldown.Value)),
         LevelSettingChange.Amount amount => ("XP per message", amount.Value.ToString()),
         LevelSettingChange.Base levelBase => ("the level base", levelBase.Value.ToString()),
-        LevelSettingChange.Modifier modifier => ("the level modifier", modifier.Value.ToString()),
-        _ => throw new InvariantViolationException($"Unknown level setting change {change}.")
+        LevelSettingChange.Modifier modifier => ("the level modifier", modifier.Value.ToString())
     };
 
     [Pure]

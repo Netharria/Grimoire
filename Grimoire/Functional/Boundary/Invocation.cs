@@ -41,12 +41,8 @@ public sealed record Invocation(
 }
 
 /// <summary>Who may see a command's replies. On slash, both private cases are ephemeral.</summary>
-public abstract record Privacy
+public closed record Privacy
 {
-    private Privacy()
-    {
-    }
-
     public static Privacy Public { get; } = new PublicReply();
     public static Privacy Private { get; } = new PrivateReply();
     public static Privacy PrivateByDirectMessage { get; } = new PrivateReplyByDirectMessage();
@@ -72,9 +68,8 @@ public static class DeliveryRules
         {
             (Privacy.PublicReply, _) => Delivery.Public,
             (_, InvocationKind.Slash) => Delivery.Ephemeral,
-            (Privacy.PrivateReply, InvocationKind.Text) => None,
-            (Privacy.PrivateReplyByDirectMessage, InvocationKind.Text) => Delivery.DirectMessage,
-            _ => throw new UnreachableException($"Unhandled privacy {privacy} for {kind}.")
+            (Privacy.PrivateReply, _) => None,
+            (Privacy.PrivateReplyByDirectMessage, _) => Delivery.DirectMessage
         };
 }
 

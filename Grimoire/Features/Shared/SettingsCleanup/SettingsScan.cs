@@ -102,15 +102,13 @@ public static class ScanPlan
         SettingReference.UserCommandChannel commands => new SettingTarget.Channel(commands.Channel),
         SettingReference.Reward reward => new SettingTarget.Role(reward.Role),
         SettingReference.Entry { Target: EntryTarget.Channel channel } => new SettingTarget.Channel(channel.Id),
-        SettingReference.Entry { Target: EntryTarget.Role role } => new SettingTarget.Role(role.Id),
-        _ => throw new InvariantViolationException($"Unknown setting reference {reference.GetType().Name}.")
+        SettingReference.Entry { Target: EntryTarget.Role role } => new SettingTarget.Role(role.Id)
     };
 
     private static bool Holds(GuildLayout layout, SettingTarget target) => target switch
     {
         SettingTarget.Channel channel => layout.Channel(channel.Id).IsSome,
-        SettingTarget.Role role => layout.Roles.Exists(held => held.Id == role.Id),
-        _ => throw new InvariantViolationException($"Unknown setting target {target.GetType().Name}.")
+        SettingTarget.Role role => layout.Roles.Exists(held => held.Id == role.Id)
     };
 }
 

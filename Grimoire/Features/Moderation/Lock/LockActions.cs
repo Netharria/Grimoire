@@ -17,12 +17,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>What happened when a channel's overwrite was to be set. Never a failure.</summary>
-public abstract record LockApplication
+public closed record LockApplication
 {
-    private LockApplication()
-    {
-    }
-
     /// <summary>The channel is locked. <paramref name="Activated" /> is false when the Active update itself failed.</summary>
     public sealed record Applied(DateTimeOffset At, bool Activated = true) : LockApplication;
 
@@ -40,12 +36,8 @@ public abstract record LockApplication
 }
 
 /// <summary>What restoring an ended channel lock came to.</summary>
-public abstract record RestoreOutcome
+public closed record RestoreOutcome
 {
-    private RestoreOutcome()
-    {
-    }
-
     /// <summary>The overwrite is as it was before the lock, or already was.</summary>
     public sealed record Restored(ChannelSnapshot Channel) : RestoreOutcome;
 
@@ -57,18 +49,14 @@ public abstract record RestoreOutcome
 }
 
 /// <summary>What the processor does with a due channel lock.</summary>
-public abstract record LockWork
+public closed record LockWork
 {
-    private LockWork()
-    {
-    }
-
     [Pure]
     public static LockWork Decide(ChannelLock channelLock, DateTimeOffset now) => channelLock.State switch
     {
         ItemState.Pending or ItemState.Active when channelLock.EndTime <= now => new Lift(channelLock),
         ItemState.Pending => new Apply(channelLock),
-        _ => new Nothing()
+        ItemState.Expired or ItemState.Removed or ItemState.Active => new Nothing()
     };
 
     /// <summary>Pending, its end still ahead: lock the channel.</summary>
@@ -89,8 +77,7 @@ public static class LockWording
     {
         LockApplication.Applied => None,
         LockApplication.Queued(var error, _) => $"Queued: {Why(error)}. I'll keep trying until the lock ends.",
-        LockApplication.ChannelGone => "The channel no longer exists, so the lock has ended.",
-        _ => throw new UnreachableException($"Unhandled lock application {application}.")
+        LockApplication.ChannelGone => "The channel no longer exists, so the lock has ended."
     };
 
     [Pure]
@@ -119,8 +106,7 @@ public static class Overwrites
             .Filter(entry => entry.Target switch
             {
                 OverwriteTarget.Member(var user) => user == bot.User.Id,
-                OverwriteTarget.Role(var role) => bot.Roles.Exists(held => held == role),
-                _ => false
+                OverwriteTarget.Role(var role) => bot.Roles.Exists(held => held == role)
             })
             .Fold(DiscordPermissions.None, (allows, entry) => allows | entry.Value.Allowed);
 }

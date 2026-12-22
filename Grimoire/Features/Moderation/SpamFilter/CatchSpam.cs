@@ -46,12 +46,8 @@ public sealed record SpamMessage(
 }
 
 /// <summary>What scoring a message came to.</summary>
-public abstract record SpamCheck
+public closed record SpamCheck
 {
-    private SpamCheck()
-    {
-    }
-
     /// <summary>Not scored: the author is exempt, or the channel isn't filtered.</summary>
     public sealed record NotChecked : SpamCheck;
 
@@ -74,12 +70,8 @@ public enum NotMutedBecause
 }
 
 /// <summary>What catching spam came to. Never a failure: setup problems are guild issues, not errors.</summary>
-public abstract record SpamOutcome
+public closed record SpamOutcome
 {
-    private SpamOutcome()
-    {
-    }
-
     /// <summary>Recorded and given (or queued, when Discord refused after the checks passed).</summary>
     public sealed record Muted(MuteNotice Notice, DirectMessageOutcome Dm, MuteApplication Application)
         : SpamOutcome;
@@ -192,8 +184,7 @@ public static class CatchSpam<RT>
         {
             MuteRecording.AlreadyMuted(var inForce) =>
                 Eff<RT, SpamOutcome>.Pure(new SpamOutcome.AlreadyMuted(inForce)),
-            MuteRecording.Recorded(var mute) => Muted(message, mute, role, duration),
-            _ => throw new UnreachableException($"Unhandled mute recording {recording}.")
+            MuteRecording.Recorded(var mute) => Muted(message, mute, role, duration)
         };
 
     /// <summary><c>/Mute</c>'s order after the record: the first try at the role, then the DM.</summary>
@@ -227,8 +218,7 @@ public static class CatchSpam<RT>
             SpamOutcome.AlreadyMuted(var inForce) => GuildLogMessage.Text(message.Guild, GuildLogType.Moderation, at,
                 SpamEmbeds.AlreadyMuted(message.Author.User.Id, message.Channel, inForce), GrimoireColor.Yellow),
             SpamOutcome.NotMuted(var why) => GuildLogMessage.Text(message.Guild, GuildLogType.Moderation, at,
-                SpamEmbeds.NotMuted(message.Author.User.Id, message.Channel, why), GrimoireColor.Yellow),
-            _ => throw new UnreachableException($"Unhandled spam outcome {outcome}.")
+                SpamEmbeds.NotMuted(message.Author.User.Id, message.Channel, why), GrimoireColor.Yellow)
         };
 
     /// <summary>

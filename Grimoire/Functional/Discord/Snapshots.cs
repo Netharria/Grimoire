@@ -195,36 +195,24 @@ public enum AuditLogAction
 }
 
 /// <summary>Whom a channel permission overwrite is for.</summary>
-public abstract record OverwriteTarget
+public closed record OverwriteTarget
 {
-    private OverwriteTarget()
-    {
-    }
-
     public sealed record Role(RoleId Id) : OverwriteTarget;
 
     public sealed record Member(UserId Id) : OverwriteTarget;
 }
 
 /// <summary>A channel or role a setting names.</summary>
-public abstract record SettingTarget
+public closed record SettingTarget
 {
-    private SettingTarget()
-    {
-    }
-
     public sealed record Channel(ChannelId Id) : SettingTarget;
 
     public sealed record Role(RoleId Id) : SettingTarget;
 }
 
 /// <summary>What Discord says about a channel or role a setting names. Only <c>Deleted</c> means it's gone.</summary>
-public abstract record TargetExistence
+public closed record TargetExistence
 {
-    private TargetExistence()
-    {
-    }
-
     /// <summary>It exists in the server, from DSharpPlus's cache or from Discord.</summary>
     public sealed record Present : TargetExistence;
 

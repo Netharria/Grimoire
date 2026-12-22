@@ -12,10 +12,8 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>Something that can be left out of XP gain: a channel, a member or a role.</summary>
-public abstract record XpTarget
+public closed record XpTarget
 {
-    private XpTarget() { }
-
     public sealed record Channel(ChannelId Id) : XpTarget;
 
     public sealed record Member(UserId Id) : XpTarget;
@@ -67,8 +65,7 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
         {
             XpTarget.Channel channel => For(channel.Id) == XpChannelOption.NeverEarn,
             XpTarget.Member member => Members.Contains(member.Id),
-            XpTarget.Role role => Roles.Contains(role.Id),
-            _ => throw new InvariantViolationException($"Unknown XP target {target.GetType().Name}.")
+            XpTarget.Role role => Roles.Contains(role.Id)
         };
 
     /// <summary>Whether a member, by themselves or one of their roles, is left out. Channels don't count.</summary>
@@ -115,7 +112,6 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
             {
                 Members = excluded ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id)
             },
-            XpTarget.Role role => this with { Roles = excluded ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id) },
-            _ => throw new InvariantViolationException($"Unknown XP target {target.GetType().Name}.")
+            XpTarget.Role role => this with { Roles = excluded ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id) }
         };
 }

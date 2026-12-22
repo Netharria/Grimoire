@@ -86,7 +86,9 @@ From spec 1.1, section 3.
 
 - **Results** are `Fin<T>`. **Input checks** are `Validation<Error, T>`, which collects every failure; a command
   converts it once, before any I/O (Q2a). **Absent values** are `Option<T>`, never `null`.
-- **An error is its case plus a message** (Q2b). Four cases, all `Expected`, in `Grimoire.Domain/Errors.cs`:
+- **An error is its case plus a message** (Q2b). Four cases, in `Grimoire.Domain/Errors.cs`, under the closed
+  `GrimoireError` base, which derives from language-ext's `Expected` (C1, spec 4.1). A switch over `GrimoireError`
+  needs no default arm, and a fifth case would stop the build at every one:
 
   | Case          | Means                                         | Shown to the user      | Colour           |
   |---------------|-----------------------------------------------|------------------------|------------------|
@@ -102,6 +104,11 @@ From spec 1.1, section 3.
 - **A settings write that changed nothing** is a success: `Write<T>.Unchanged`.
 - **Exceptions** are only for defects and cancellation. An outage becomes `Unavailable` at the one IO edge that
   catches it.
+- **Sum types are closed** (D-23, spec 4.1 Part B): a `closed record` base with `sealed` cases, usually nested in it.
+  A switch over one names every case, with `A or B` where cases share an arm, never a `_` or catch-all `var` arm, so a
+  new case fails the build (`CS8509` is an error) at every switch it must reach. Switches over enums, strings read
+  from a row, and DSharpPlus types keep their `_` arm, since their input isn't closed. The unported
+  `GuildLogMessageBase` stays open until Phase 5 deletes it.
 
 ## 4. Boundaries
 

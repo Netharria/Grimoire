@@ -18,12 +18,8 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Shared.Diagnostics;
 
 /// <summary>A configured channel the layout doesn't hold, as Discord answered for it.</summary>
-public abstract record ChannelLookup
+public closed record ChannelLookup
 {
-    private ChannelLookup()
-    {
-    }
-
     /// <summary>A channel of this guild the layout leaves out: a thread.</summary>
     public sealed record Found(ChannelSnapshot Channel) : ChannelLookup;
 
@@ -35,7 +31,7 @@ public abstract record ChannelLookup
 }
 
 /// <summary>A setting that names a channel or role the bot can't use as set up, and what resolves it.</summary>
-public abstract record SettingFinding
+public closed record SettingFinding
 {
     private SettingFinding(SettingReference reference, Remedy remedy)
     {
@@ -54,8 +50,7 @@ public abstract record SettingFinding
         LogChannelCannotPost => SettingFindingKind.LogChannelCannotPost,
         UserCommandChannelGone => SettingFindingKind.UserCommandChannelGone,
         RewardRoleManaged => SettingFindingKind.RewardRoleManaged,
-        RewardRoleAboveBot => SettingFindingKind.RewardRoleAboveBot,
-        _ => throw new UnreachableException($"Unhandled setting finding {this}.")
+        RewardRoleAboveBot => SettingFindingKind.RewardRoleAboveBot
     };
 
     /// <summary>The log's channel was deleted.</summary>
@@ -207,8 +202,7 @@ public static class SettingsDiagnostics
             SettingReference.Entry(_, EntryTarget.Channel(var channel)) =>
                 (reference, None, IsGone(now, channel, lookups)),
             SettingReference.Entry(_, EntryTarget.Role(var role)) =>
-                (reference, None, now.Roles.Find(held => held.Id == role).IsNone),
-            _ => throw new UnreachableException($"Unhandled setting reference {reference}.")
+                (reference, None, now.Roles.Find(held => held.Id == role).IsNone)
         };
 
     [Pure]
@@ -277,7 +271,7 @@ public static class SettingsDiagnostics<RT>
             SettingReference.Log log => Some(log.Channel),
             SettingReference.UserCommandChannel setting => Some(setting.Channel),
             SettingReference.Entry(_, EntryTarget.Channel(var channel)) => Some(channel),
-            _ => Option<ChannelId>.None
+            SettingReference.Entry or SettingReference.Reward => Option<ChannelId>.None
         });
 
     private static Eff<RT, ChannelLookup> Lookup(GuildId guild, ChannelId channel) =>

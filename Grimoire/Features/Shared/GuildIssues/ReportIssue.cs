@@ -133,7 +133,7 @@ public static class ReportIssue<RT>
                 from post in result.Match(Eff<RT, IssuePost>.Pure, error => Failed(issue, error))
                 from _ in Settle(issue, post, now)
                 select post,
-            _ => Eff<RT, IssuePost>.Pure(IssuePost.Held)
+            IssueClaim.Hold => Eff<RT, IssuePost>.Pure(IssuePost.Held)
         };
 
     /// <summary>The claim taken for good when the post went out, given back otherwise.</summary>
@@ -183,12 +183,8 @@ public static class ReportIssue<RT>
 }
 
 /// <summary>Whether a guild issue is posted now, and how many unposted repeats it reports.</summary>
-public abstract record IssueClaim
+public closed record IssueClaim
 {
-    private IssueClaim()
-    {
-    }
-
     public sealed record Post(int Repeats) : IssueClaim;
 
     public sealed record Hold : IssueClaim;

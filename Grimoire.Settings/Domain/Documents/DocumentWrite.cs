@@ -13,10 +13,8 @@ public sealed record StoredDocument<T>(int Version, T Document);
 /// <summary>
 ///     What a write does, decided from the latest version. Pure: the write loop's only effects are SQL.
 /// </summary>
-public abstract record WritePlan<T, R>
+public closed record WritePlan<T, R>
 {
-    private WritePlan() { }
-
     /// <summary>The change leaves the document equal, by value: store nothing.</summary>
     public sealed record Keep(T Current) : WritePlan<T, R>;
 

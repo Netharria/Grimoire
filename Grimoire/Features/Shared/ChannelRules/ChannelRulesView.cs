@@ -68,8 +68,7 @@ public static class ChannelRulesView
             $"-# └ and {followers.Count} more {(followers.Count == 1 ? "channel follows" : "channels follow")} "
             + MentionText.Of(followers.Category),
         RuleLine.Unlisted unlisted =>
-            $"{MentionText.Of(unlisted.Channel)} · {words.Label(unlisted.Option)} *(a thread, or a deleted channel)*",
-        _ => throw new InvariantViolationException($"Unknown rule line {line.GetType().Name}.")
+            $"{MentionText.Of(unlisted.Channel)} · {words.Label(unlisted.Option)} *(a thread, or a deleted channel)*"
     };
 
     private static string Same(RuleLine.Rule rule) =>

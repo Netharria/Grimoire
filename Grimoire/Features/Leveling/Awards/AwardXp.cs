@@ -146,7 +146,7 @@ public static class AwardXp
         {
             RewardGiven.Refused refused => Some(refused.Reward.RoleId),
             RewardGiven.Failed failed => Some(failed.Reward.RoleId),
-            _ => None
+            RewardGiven.Granted or RewardGiven.Missing => None
         }) is var roles && roles.IsEmpty
             ? []
             : Seq($"I couldn't give the reward {(roles.Count == 1 ? "role" : "roles")} "

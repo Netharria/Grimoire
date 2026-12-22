@@ -27,12 +27,8 @@ public readonly record struct DraftToken(string Value)
 }
 
 /// <summary>What a moderator has open for a server: an editor or a version picker, at most one of the two.</summary>
-public abstract record EditorSession
+public closed record EditorSession
 {
-    private EditorSession()
-    {
-    }
-
     public abstract DraftToken Token { get; }
     public abstract GuildId Guild { get; }
     public abstract UserId Editor { get; }

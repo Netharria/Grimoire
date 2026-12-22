@@ -201,7 +201,7 @@ public static class EditorView
                     [new DiscordTextDisplayComponent(CommandMessage.Truncate(description, room))],
                     color: colour.Match(value => GrimoireColor.FromCustomCommandEmbedColor(value),
                         () => (DiscordColor?)null))),
-            _ => builder.AddTextDisplayComponent(NothingToShow)
+            BuiltMessage.Empty => builder.AddTextDisplayComponent(NothingToShow)
         };
 
     private static string Status(CommandDraft draft) => string.Join('\n', StatusLines(draft));

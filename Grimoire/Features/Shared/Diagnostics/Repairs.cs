@@ -40,7 +40,8 @@ public static class Repairs
                 .Bind(found => IssueChecks.LockLacks(layout, found))
                 .Bind(missing => Lacking(layout, channel, [missing], FixPurpose.RefusedPermission))
                 .ToSeq(),
-            _ => []
+            IssueCheck.LogPostable or IssueCheck.PermissionInServer or IssueCheck.MuteRoleUsable
+                or IssueCheck.RewardsGiveable or IssueCheck.SetAgain or IssueCheck.None => []
         });
         return (fromLogs + fromIssues).Distinct();
     }

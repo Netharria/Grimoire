@@ -11,12 +11,8 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.ChannelRules;
 
 /// <summary>One line of the rules tree.</summary>
-public abstract record RuleLine
+public closed record RuleLine
 {
-    private RuleLine()
-    {
-    }
-
     /// <summary>
     ///     A channel or category with a rule, at <paramref name="Depth" /> 0 (a category or a channel outside one) or 1
     ///     (a channel in a category). <paramref name="Redundant" />: the rule is what the channel would follow anyway.

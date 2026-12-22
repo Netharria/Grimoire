@@ -13,12 +13,8 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation.Diagnostics;
 
 /// <summary>The configured mute role, as the guild has it now.</summary>
-public abstract record MuteRoleState
+public closed record MuteRoleState
 {
-    private MuteRoleState()
-    {
-    }
-
     [Pure]
     public static MuteRoleState Of(Option<RoleId> setting, GuildLayout layout) =>
         setting.Match(
@@ -37,12 +33,8 @@ public abstract record MuteRoleState
 }
 
 /// <summary>A server-wide setup problem.</summary>
-public abstract record GuildFinding
+public closed record GuildFinding
 {
-    private GuildFinding()
-    {
-    }
-
     /// <summary>The problem's kind, as the counter names it.</summary>
     public SetupKind Kind => this switch
     {
@@ -51,8 +43,7 @@ public abstract record GuildFinding
         BotMissingManageRoles => SetupKind.BotMissingManageRoles,
         MuteRoleAboveBot => SetupKind.MuteRoleAboveBot,
         BotMissingManageChannels => SetupKind.BotMissingManageChannels,
-        BotMissingServerPermissions => SetupKind.BotMissingServerPermissions,
-        _ => throw new UnreachableException($"Unhandled setup finding {this}.")
+        BotMissingServerPermissions => SetupKind.BotMissingServerPermissions
     };
 
     public sealed record MuteRoleNotConfigured : GuildFinding;
@@ -94,7 +85,7 @@ public enum Affects
 }
 
 /// <summary>Why mutes or locks may not work in one channel, and what resolves it. Each case holds what it's about.</summary>
-public abstract record ChannelFinding
+public closed record ChannelFinding
 {
     private ChannelFinding(ChannelSnapshot channel, Affects affects, Remedy remedy)
     {
@@ -117,8 +108,7 @@ public abstract record ChannelFinding
         MembersLeak => FindingKind.MembersLeakWhenLocked,
         BotCannotLock => FindingKind.BotCannotLock,
         BotCannotLockThreads => FindingKind.BotCannotLockThreads,
-        CannotReplyWhenLocked => FindingKind.CannotReplyWhenLocked,
-        _ => throw new UnreachableException($"Unhandled channel finding {this}.")
+        CannotReplyWhenLocked => FindingKind.CannotReplyWhenLocked
     };
 
     /// <summary>A member holding only the mute role can still post or speak in the channel.</summary>

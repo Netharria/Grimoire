@@ -22,8 +22,7 @@ public static class ChannelRuleTelemetry
     {
         ChannelRuleChange.Set { Option: RuleOption.Never } => ChannelRuleIds.Never,
         ChannelRuleChange.Set => ChannelRuleIds.Always,
-        ChannelRuleChange.Clear => ChannelRuleIds.Clear,
-        _ => throw new InvariantViolationException($"Unknown change {change.GetType().Name}.")
+        ChannelRuleChange.Clear => ChannelRuleIds.Clear
     };
 }
 

@@ -30,12 +30,8 @@ public sealed record MessageFacts(
 public sealed record SpamState(double Points, MessageId LastMessage, int LastContentHash, DateTimeOffset At);
 
 /// <summary>A message's verdict.</summary>
-public abstract record SpamVerdict
+public closed record SpamVerdict
 {
-    private SpamVerdict()
-    {
-    }
-
     public sealed record Clean : SpamVerdict;
 
     /// <summary>Over the threshold. <paramref name="Points" /> are the total before the reset, for the span tag.</summary>

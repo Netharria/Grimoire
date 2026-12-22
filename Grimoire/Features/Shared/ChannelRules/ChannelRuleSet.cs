@@ -109,18 +109,13 @@ public static class ChannelRuleIds
 }
 
 /// <summary>What one menu choice does to each picked channel.</summary>
-public abstract record ChannelRuleChange
+public closed record ChannelRuleChange
 {
-    private ChannelRuleChange()
-    {
-    }
-
     /// <summary>The channels picked, in the order picked.</summary>
     public Seq<ChannelId> Picked => this switch
     {
         Set set => set.Channels,
-        Clear clear => clear.Channels,
-        _ => throw new InvariantViolationException($"Unknown change {this.GetType().Name}.")
+        Clear clear => clear.Channels
     };
 
     /// <summary>Gives each channel the rule.</summary>
@@ -141,6 +136,6 @@ public abstract record ChannelRuleChange
                 (Set set, var current) when current != Some(set.Option) =>
                     (state.Rules.AddOrUpdate(channel, set.Option), state.Changed.Add(channel)),
                 (Clear, { IsSome: true }) => (state.Rules.Remove(channel), state.Changed.Add(channel)),
-                _ => state
+                (Set or Clear, _) => state
             });
 }

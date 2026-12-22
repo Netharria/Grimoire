@@ -12,12 +12,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Shared;
 
 /// <summary>Why the bot deleted a message. The delete log names it.</summary>
-public abstract record BotDeletion
+public closed record BotDeletion
 {
-    private BotDeletion()
-    {
-    }
-
     /// <summary>Posted in a locked thread.</summary>
     public sealed record ThreadLocked : BotDeletion;
 

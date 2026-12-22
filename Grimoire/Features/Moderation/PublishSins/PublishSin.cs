@@ -88,7 +88,7 @@ public sealed record PublishRequest
 }
 
 /// <summary>What happened to the public post. Only Posted and Reposted are remembered; an edit keeps its id.</summary>
-public abstract record PublishPost
+public closed record PublishPost
 {
     private PublishPost(MessageId message)
     {

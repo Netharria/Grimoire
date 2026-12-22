@@ -21,7 +21,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Leveling;
 
 /// <summary>What to do with one due reward.</summary>
-public abstract record RewardStep
+public closed record RewardStep
 {
     private RewardStep(RewardEntry reward)
     {
@@ -61,12 +61,8 @@ public static class RewardPlan
 }
 
 /// <summary>What came of one reward.</summary>
-public abstract record RewardGiven
+public closed record RewardGiven
 {
-    private RewardGiven()
-    {
-    }
-
     public sealed record Granted(RewardEntry Reward, RoleSnapshot Role) : RewardGiven;
 
     public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardGiven;
@@ -81,8 +77,7 @@ public abstract record RewardGiven
         Granted => RewardResult.Granted,
         Refused => RewardResult.Refused,
         Missing => RewardResult.Missing,
-        Failed => RewardResult.Failed,
-        _ => throw new UnreachableException($"Unhandled reward result {GetType().Name}.")
+        Failed => RewardResult.Failed
     };
 
     /// <summary>A grant's answer: <c>Forbidden</c> is a refusal, <c>NotFound</c> a missing role, anything else a failure.</summary>
@@ -103,7 +98,7 @@ public abstract record RewardGiven
     {
         RewardStep.Refused refused => new Refused(refused.Reward, refused.Reason),
         RewardStep.Missing missing => new Missing(missing.Reward),
-        _ => None
+        RewardStep.Grant => None
     };
 }
 

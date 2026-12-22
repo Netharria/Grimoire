@@ -12,12 +12,8 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.Alerts;
 
 /// <summary>Whether a stored warning was shown in a daily report.</summary>
-public abstract record AlertState
+public closed record AlertState
 {
-    private AlertState()
-    {
-    }
-
     public sealed record Unreported : AlertState;
 
     public sealed record Reported(DateTimeOffset At) : AlertState;

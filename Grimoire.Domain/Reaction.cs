@@ -36,12 +36,8 @@ public sealed record Reaction
 public sealed record ReactionKey(GuildId Guild, ChannelId Channel, MessageId Message, UserId User, ReactionEmoji Emoji);
 
 /// <summary>Whether a recorded reaction is still on its message.</summary>
-public abstract record ReactionState
+public closed record ReactionState
 {
-    private ReactionState()
-    {
-    }
-
     public sealed record Present : ReactionState;
 
     public sealed record Removed(DateTimeOffset At) : ReactionState;
@@ -74,14 +70,10 @@ public readonly partial record struct EmojiName
 ///     The emoji of a reaction: either a server's custom emoji or a standard Unicode emoji. The hierarchy is
 ///     closed, so these two cases are the only ones that can exist.
 /// </summary>
-public abstract partial record ReactionEmoji
+public closed partial record ReactionEmoji
 {
     /// <summary>The longest stored form: <c>&lt;a:</c> plus a 32-character name, a colon, a 20-digit id and <c>&gt;</c>.</summary>
     internal const int MaxLength = 64;
-
-    private ReactionEmoji()
-    {
-    }
 
     /// <summary>
     ///     What an embed shows: a standard emoji itself; a custom one as its markup, which Discord draws when the bot

@@ -16,12 +16,8 @@ using LanguageExt;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>What a lock acts on. Only <see cref="Of" /> makes one, from the channel's type.</summary>
-public abstract record LockTarget
+public closed record LockTarget
 {
-    private LockTarget()
-    {
-    }
-
     public abstract ChannelSnapshot Snapshot { get; init; }
 
     [Pure]
@@ -155,8 +151,7 @@ public static class LockPermissions
                 : botOverwriteAllows.HasPermission(DiscordPermission.ManageRoles)
                     ? None
                     : toSeq(channel.LockSet).Find(bit =>
-                        !inServer.HasPermission(bit) && !inParent.Exists(parent => parent.HasPermission(bit))),
-            _ => throw new UnreachableException($"Unhandled lock target {target}.")
+                        !inServer.HasPermission(bit) && !inParent.Exists(parent => parent.HasPermission(bit)))
         };
     }
 
@@ -219,12 +214,8 @@ public static class LockPermissions
 /// <summary>
 ///     Where a text command points: a channel the shell already holds, or an id the core looks up.
 /// </summary>
-public abstract record TargetInput
+public closed record TargetInput
 {
-    private TargetInput()
-    {
-    }
-
     /// <summary>Slash's resolved channel, or the channel the command was run in.</summary>
     public sealed record Known(ChannelSnapshot Channel) : TargetInput;
 

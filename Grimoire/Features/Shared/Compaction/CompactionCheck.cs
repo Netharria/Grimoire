@@ -11,12 +11,8 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.Compaction;
 
 /// <summary>Whether a fold kept every key's total.</summary>
-public abstract record CompactionCheck
+public closed record CompactionCheck
 {
-    private CompactionCheck()
-    {
-    }
-
     public sealed record Matched(int Keys) : CompactionCheck;
 
     /// <param name="Keys">How many keys' totals differ, or are missing from one read.</param>
@@ -49,12 +45,8 @@ public sealed class CompactionMismatchException(string what, string keys, Compac
 }
 
 /// <summary>Where a daily compaction stands between ticks: idle since its last run, or folding one batch per tick.</summary>
-public abstract record CompactionState
+public closed record CompactionState
 {
-    private CompactionState()
-    {
-    }
-
     public static CompactionState Initial => new Idle(None);
 
     /// <summary>
@@ -66,7 +58,7 @@ public abstract record CompactionState
     {
         Running running => running,
         Idle idle when IntervalSchedule.IsDue(idle.LastRun, now, every) => new Running(now - kept, now),
-        _ => None
+        CompactionState.Idle => None
     };
 
     /// <summary>After one batch of <paramref name="run" />: still running while it folded anything, else idle. Pure.</summary>

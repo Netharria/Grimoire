@@ -30,8 +30,7 @@ public static class PurgeEmbeds
         PurgeResult.Done done => Functional.Boundary.Reply.Of(GrimoireColor.Green,
             WithStop($"Purged {Messages(done.Deleted)}.", done.Stop)),
         PurgeResult.Stopped stopped => Functional.Boundary.Reply.Of(GrimoireColor.Yellow,
-            $"Purged {stopped.Deleted} of {Messages(stopped.Asked)}. Then Discord refused: {stopped.Error.Message}"),
-        _ => throw new InvariantViolationException($"Unknown purge result {result}.")
+            $"Purged {stopped.Deleted} of {Messages(stopped.Asked)}. Then Discord refused: {stopped.Error.Message}")
     };
 
     /// <summary>The counted progress: "Deleted 200 of 1000 messages…".</summary>
@@ -53,7 +52,7 @@ public static class PurgeEmbeds
     {
         PurgeTarget.Author(var user) =>
             $"/Purge of {user.Username.Value}'s messages by {request.Call.Acting.ModeratorName}",
-        _ => $"/Purge by {request.Call.Acting.ModeratorName}"
+        PurgeTarget.Everyone => $"/Purge by {request.Call.Acting.ModeratorName}"
     };
 
     /// <summary>"1 message", "3 messages".</summary>

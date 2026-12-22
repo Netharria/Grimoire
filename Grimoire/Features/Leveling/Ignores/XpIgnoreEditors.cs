@@ -81,8 +81,7 @@ public static class XpIgnoreEditors
     private static XpTarget ToXp(ListTarget target) => target switch
     {
         ListTarget.Member member => new XpTarget.Member(member.Id),
-        ListTarget.Role role => new XpTarget.Role(role.Id),
-        _ => throw new InvariantViolationException($"Unknown list target {target.GetType().Name}.")
+        ListTarget.Role role => new XpTarget.Role(role.Id)
     };
 
     private static (XpExclusions, Seq<ListTarget>) Changed(Seq<ListTarget> picked,

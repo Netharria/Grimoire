@@ -11,12 +11,8 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.Purge;
 
 /// <summary>Whose messages a purge deletes.</summary>
-public abstract record PurgeTarget
+public closed record PurgeTarget
 {
-    private PurgeTarget()
-    {
-    }
-
     /// <summary>Whether the purge deletes the message.</summary>
     [Pure]
     public abstract bool Matches(MessageSnapshot message);
@@ -146,12 +142,8 @@ public sealed record PurgeScan(
 }
 
 /// <summary>One delete request of a purge.</summary>
-public abstract record PurgeBatch
+public closed record PurgeBatch
 {
-    private PurgeBatch()
-    {
-    }
-
     /// <summary>The batch's messages, newest first.</summary>
     public abstract Seq<MessageId> Messages { get; }
 

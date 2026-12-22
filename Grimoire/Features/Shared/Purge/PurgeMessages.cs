@@ -97,12 +97,8 @@ public sealed record PurgeRequest
 }
 
 /// <summary>How a purge ended.</summary>
-public abstract record PurgeResult
+public closed record PurgeResult
 {
-    private PurgeResult()
-    {
-    }
-
     /// <summary>Every batch went through; <paramref name="Deleted" /> is 0 when nothing matched.</summary>
     public sealed record Done(int Deleted, PurgeStop Stop) : PurgeResult;
 
@@ -112,8 +108,7 @@ public abstract record PurgeResult
     public int DeletedCount => this switch
     {
         Done done => done.Deleted,
-        Stopped stopped => stopped.Deleted,
-        _ => throw new InvariantViolationException($"Unknown purge result {this}.")
+        Stopped stopped => stopped.Deleted
     };
 
     /// <summary>The <c>grimoire.purge.stop</c> tag.</summary>
@@ -121,7 +116,7 @@ public abstract record PurgeResult
     {
         Done { Stop: PurgeStop.ScanLimit } => "scan_limit",
         Done done => done.Stop.ToString().ToLowerInvariant(),
-        _ => "failed"
+        PurgeResult.Stopped => "failed"
     };
 }
 

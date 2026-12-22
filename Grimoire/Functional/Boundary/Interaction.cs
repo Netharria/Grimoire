@@ -85,12 +85,8 @@ public sealed record InteractionRoute<RT>(
 ///     How a route answers: always the interaction's first response, a redrawn message or a modal. <see cref="Log" />,
 ///     if set, is posted after the answer.
 /// </summary>
-public abstract record Answer
+public closed record Answer
 {
-    private Answer()
-    {
-    }
-
     public Option<GuildLogMessage> Log { get; init; }
 
     /// <summary>Posts <paramref name="log" /> after the answer.</summary>
@@ -115,18 +111,13 @@ public abstract record Answer
     public static Answer Of(Opening opening) => opening switch
     {
         Opening.Modal(var form) => new Modal(form),
-        Opening.Message(var content) => new Private(content),
-        _ => throw new InvariantViolationException($"Unknown opening {opening.GetType().Name}.")
+        Opening.Message(var content) => new Private(content)
     };
 }
 
 /// <summary>A slash command's first response when it opens something instead of replying.</summary>
-public abstract record Opening
+public closed record Opening
 {
-    private Opening()
-    {
-    }
-
     /// <summary>A modal.</summary>
     public sealed record Modal(DiscordModalBuilder Form) : Opening;
 

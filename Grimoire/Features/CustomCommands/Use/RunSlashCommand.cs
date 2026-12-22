@@ -166,6 +166,6 @@ public static class RunSlashCommand<RT>
         {
             BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(CommandTrigger.Slash, CommandUse.Empty)
                 .Bind(_ => Eff<RT, BuiltMessage>.Fail(new Invalid("This command needs a mention or a message."))),
-            var built => Eff<RT, BuiltMessage>.Pure(built)
+            (BuiltMessage.Text or BuiltMessage.Embed) and var built => Eff<RT, BuiltMessage>.Pure(built)
         };
 }

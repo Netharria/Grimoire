@@ -65,7 +65,7 @@ public readonly record struct XpTotal
 public sealed record XpRow(string Type, long Xp, ModeratorId? AwarderId);
 
 /// <summary>One entry of a member's XP ledger. The amount's type carries its sign.</summary>
-public abstract record XpEntry
+public closed record XpEntry
 {
     private XpEntry(GuildId guild, UserId user, DateTimeOffset at)
     {

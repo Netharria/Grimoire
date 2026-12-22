@@ -13,12 +13,8 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain;
 
 /// <summary>One leveling setting set to a checked value. Only <see cref="Create" /> makes one from input.</summary>
-public abstract record LevelSettingChange
+public closed record LevelSettingChange
 {
-    private LevelSettingChange()
-    {
-    }
-
     /// <summary>The setting with this value, or the value type's <c>Invalid</c> when it's out of range.</summary>
     [Pure]
     public static Validation<Error, LevelSettingChange> Create(LevelSettings setting, int value) =>

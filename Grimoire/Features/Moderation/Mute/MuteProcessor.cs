@@ -88,7 +88,7 @@ public static class MuteProcessing<RT>
             MuteWork.Lift => Configured(mute.GuildId).Bind(configured =>
                 MuteActions<RT>.Lift(mute, configured)
                     .Bind(outcome => AfterLift(mute, configured, outcome, now))),
-            _ => Effect.Done<RT>()
+            MuteWork.Nothing => Effect.Done<RT>()
         };
 
     /// <summary>The guild's mute role setting, the fallback when the recorded role is gone.</summary>
@@ -117,8 +117,7 @@ public static class MuteProcessing<RT>
                         stored)
                     from __ in ReportRefusal(mute, stored)
                     from ___ in Effect.When(stored is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
-                    select unit),
-            _ => throw new UnreachableException($"Unhandled mute application {application}.")
+                    select unit)
         };
 
     /// <summary>Reports a refusal or a missing role to the guild as a guild issue.</summary>
@@ -149,8 +148,7 @@ public static class MuteProcessing<RT>
                 select unit,
             LiftOutcome.Failed(var error) => ItemFailures.Of(error).Match(
                 None: () => Eff<RT, Unit>.Fail(error),
-                Some: failure => LiftFailed(mute, failure, error, now)),
-            _ => throw new UnreachableException($"Unhandled lift outcome {outcome}.")
+                Some: failure => LiftFailed(mute, failure, error, now))
         };
 
     /// <summary>The role is off: the DM and the log, unless the mute was never applied.</summary>

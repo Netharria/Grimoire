@@ -12,10 +12,8 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>A role or member the moderation diagnostics can leave out.</summary>
-public abstract record DiagnosticsTarget
+public closed record DiagnosticsTarget
 {
-    private DiagnosticsTarget() { }
-
     public sealed record Role(RoleId Id) : DiagnosticsTarget;
 
     public sealed record Member(UserId Id) : DiagnosticsTarget;
@@ -45,8 +43,7 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
         => target switch
         {
             DiagnosticsTarget.Role role => Roles.Contains(role.Id),
-            DiagnosticsTarget.Member member => Members.Contains(member.Id),
-            _ => throw new InvariantViolationException($"Unknown diagnostics target {target.GetType().Name}.")
+            DiagnosticsTarget.Member member => Members.Contains(member.Id)
         };
 
     /// <summary>Ignores the targets. Returns only the ones that weren't ignored yet, in the order given.</summary>
@@ -75,7 +72,6 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
             DiagnosticsTarget.Member member => this with
             {
                 Members = ignored ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id)
-            },
-            _ => throw new InvariantViolationException($"Unknown diagnostics target {target.GetType().Name}.")
+            }
         };
 }

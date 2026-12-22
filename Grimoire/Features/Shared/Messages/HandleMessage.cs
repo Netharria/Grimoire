@@ -48,12 +48,8 @@ public enum MessageKind
 }
 
 /// <summary>Who posted a message.</summary>
-public abstract record Poster
+public closed record Poster
 {
-    private Poster()
-    {
-    }
-
     /// <summary>The <c>grimoire.message.poster</c> tag: <c>member</c>, <c>bot</c> or <c>webhook</c>.</summary>
     public abstract string Tag { get; }
 
@@ -191,12 +187,8 @@ public static class MessageGates
 }
 
 /// <summary>What becomes of a message, from the lock's and the spam filter's decisions.</summary>
-public abstract record MessageFate
+public closed record MessageFate
 {
-    private MessageFate()
-    {
-    }
-
     /// <summary>The <c>grimoire.message.fate</c> tag.</summary>
     public abstract string Tag { get; }
 
@@ -281,7 +273,7 @@ public static class HandleMessage<RT>
             MessageFate.ThreadLocked => Step(ThreadLockStep,
                 ThreadLockEnforcement<RT>.Remove(message.Guild, message.Channel, message.Message, message.Poster)),
             MessageFate.Spam => Step(SpamFilterStep, Effect.ForSome(SpamMessage.Of(message), CatchSpam<RT>.Catch)),
-            _ => Kept(message, modules, isBuiltIn)
+            MessageFate.Kept => Kept(message, modules, isBuiltIn)
         };
 
     /// <summary>The custom command, then XP.</summary>

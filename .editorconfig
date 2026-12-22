@@ -257,3 +257,6 @@ dotnet_naming_style.underscore_prefixed_camel_case.capitalization = camel_case
 
 # IDE0270: Use coalesce expression
 
+
+# CS8509: a switch expression that misses a case
+dotnet_diagnostic.CS8509.severity = error

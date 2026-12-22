@@ -108,8 +108,7 @@ public static class SettingsDiagnosticsEmbeds
                 $"{style.Role(role)} (the level {reward.Level} reward) is managed by an integration, so nobody can give "
                 + "it.",
             SettingFinding.RewardRoleAboveBot(var reward, var role) =>
-                $"I can't give {style.Role(role)} (the level {reward.Level} reward): it's at or above my highest role.",
-            _ => throw new UnreachableException($"Unhandled setting finding {finding}.")
+                $"I can't give {style.Role(role)} (the level {reward.Level} reward): it's at or above my highest role."
         };
         var fix = finding switch
         {
@@ -158,7 +157,8 @@ public static class SettingsDiagnosticsEmbeds
             $"{Title(collection)}: channel {style.Code(channel.Value.ToString())} (deleted)",
         SettingReference.Entry(var collection, EntryTarget.Role(var role)) =>
             $"{Title(collection)}: role {style.Code(role.Value.ToString())} (deleted)",
-        _ => throw new UnreachableException($"A {reference.GetType().Name} isn't left over.")
+        SettingReference.Log or SettingReference.UserCommandChannel =>
+            throw new UnreachableException($"A {reference.GetType().Name} isn't left over.")
     };
 
     [Pure]
@@ -173,7 +173,7 @@ public static class SettingsDiagnosticsEmbeds
             SettingsCollection.DiagnosticsIgnores => "ignored role",
             _ => throw new UnreachableException($"Unhandled collection {collection}.")
         },
-        _ => "setting"
+        SettingReference.Log or SettingReference.UserCommandChannel => "setting"
     };
 
     [Pure]

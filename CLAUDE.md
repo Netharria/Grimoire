@@ -254,9 +254,10 @@ requirements:
 - Nullable reference types enabled; violations are errors
 - `this.` qualifier required for instance members. Primary-constructor parameters are used directly: no `this.` and
   no copying them into `readonly` fields
-- C# 15 (`net11.0`, SDK pinned in `global.json`). New sum types stay `abstract record` with a private constructor and
-  a `_ =>` arm until spec 4.1's Part B, which adds `closed`. Stryker 5.2.0, the pinned tool, compiles `closed` with no
-  `LangVersion` setting (checked 2026-12-12); 5.1.0 needed `<LangVersion>preview</LangVersion>`, so don't add it
+- C# 15 (`net11.0`, SDK pinned in `global.json`). A sum type is a `closed record` with `sealed` cases (no private
+  constructor), and a switch over one names its cases: no `_` or catch-all `var` arm, `A or B` for cases that share an
+  arm. An incomplete switch is a build error (`CS8509`). Switches over enums, strings and DSharpPlus types keep their
+  `_` arm. Stryker 5.2.0, the pinned tool, compiles `closed` with no `LangVersion` setting; don't add one
 - Runtime async is on for every project (`Directory.Build.props`, spec 4.1 Part A2): async methods compile to
   runtime-suspended methods, not state machines. Nothing in the code may depend on state-machine types or frames
 - Class initializers and collection/object initializers preferred over imperative assignment

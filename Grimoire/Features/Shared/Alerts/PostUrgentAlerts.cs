@@ -88,7 +88,7 @@ public static class PostUrgent<RT>
             UrgentDecision.Post(var repeats) => settings.UrgentChannel.Match(
                 channel => Send(alert, channel, repeats, settings.TraceUrl, cooldown, now),
                 () => Eff<RT, UrgentOutcome>.Pure(UrgentOutcome.NoChannel)),
-            _ => Swap(cooldown, current => current.Held(alert.Key)).Map(_ => UrgentOutcome.Held)
+            UrgentDecision.Hold => Swap(cooldown, current => current.Held(alert.Key)).Map(_ => UrgentOutcome.Held)
         };
 
     private static Eff<RT, UrgentOutcome> Send(Alert alert, ChannelId channel, int repeats, Option<string> traceUrl,
@@ -128,12 +128,8 @@ public static class PostUrgent<RT>
 }
 
 /// <summary>Whether an urgent alert is posted now, and how many repeats it reports.</summary>
-public abstract record UrgentDecision
+public closed record UrgentDecision
 {
-    private UrgentDecision()
-    {
-    }
-
     public sealed record Post(int Repeats) : UrgentDecision;
 
     public sealed record Hold : UrgentDecision;

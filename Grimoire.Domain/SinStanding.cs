@@ -52,12 +52,8 @@ public readonly record struct AutoPardonWindow
 }
 
 /// <summary>Where a sin stands now. Computed, never stored: a change to the window moves it.</summary>
-public abstract record SinStanding
+public closed record SinStanding
 {
-    private SinStanding()
-    {
-    }
-
     /// <summary>Whether it counts: only an active sin does.</summary>
     public bool Counts => this is Active;
 

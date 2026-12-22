@@ -200,8 +200,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                     OverwriteTarget.Role(var role) => place.AddOverwriteAsync(await found.GetRoleAsync(role.Value),
                         overwrite.Allowed, overwrite.Denied, reason),
                     OverwriteTarget.Member(var member) => place.AddOverwriteAsync(
-                        await found.GetMemberAsync(member.Value), overwrite.Allowed, overwrite.Denied, reason),
-                    _ => throw new UnreachableException($"Unhandled overwrite target {target}.")
+                        await found.GetMemberAsync(member.Value), overwrite.Allowed, overwrite.Denied, reason)
                 });
                 return unit;
             })
@@ -244,8 +243,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                             ReactionEmoji.Custom custom => target.DeleteReactionAsync(custom.Id.Value, reactor,
                                 reason),
                             ReactionEmoji.Standard standard => target.DeleteReactionAsync(
-                                DiscordEmoji.FromUnicode(standard.Value), reactor, reason),
-                            _ => throw new UnreachableException($"Unhandled emoji {emoji}.")
+                                DiscordEmoji.FromUnicode(standard.Value), reactor, reason)
                         });
                         return unit;
                     })
@@ -282,8 +280,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 {
                     SettingTarget.Channel channel => Fin.Succ(InGuild(
                         await Client.GetChannelAsync(channel.Id.Value), guild)),
-                    SettingTarget.Role role => await RoleExistence(guild, role.Id),
-                    _ => throw new UnreachableException($"Unhandled setting target {target}.")
+                    SettingTarget.Role role => await RoleExistence(guild, role.Id)
                 };
             }
             catch (Exception exception) when (exception is not UnreachableException)

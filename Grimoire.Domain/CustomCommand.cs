@@ -11,7 +11,7 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 [UsedImplicitly]
-public abstract record CustomCommand
+public closed record CustomCommand
 {
     public required CustomCommandName Name { get; init; }
     public required GuildId GuildId { get; init; }

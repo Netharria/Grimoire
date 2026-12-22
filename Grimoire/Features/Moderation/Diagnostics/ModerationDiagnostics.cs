@@ -147,7 +147,8 @@ public static class ModerationDiagnostics
     {
         Remedy.GrantInServer(_, var permission) => [permission],
         Remedy.GrantIn(_, var permissions) => permissions,
-        _ => []
+        Remedy.Automatic or Remedy.AllowOrIgnore or Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove
+            or Remedy.RemoveReward => []
     };
 
     /// <summary>Moderation's tags on the command's root span: the setup problems and the channels each action fails in.</summary>
@@ -196,8 +197,7 @@ public static class ModerationDiagnostics
         {
             MuteRoleState.NotConfigured => Some<GuildFinding>(new GuildFinding.MuteRoleNotConfigured()),
             MuteRoleState.Missing => Some<GuildFinding>(new GuildFinding.MuteRoleMissing()),
-            MuteRoleState.Present => Option<GuildFinding>.None,
-            _ => throw new UnreachableException($"Unhandled mute role state {muteRole}.")
+            MuteRoleState.Present => Option<GuildFinding>.None
         };
         var rank = !Has(DiscordPermission.ManageRoles)
             ? Some<GuildFinding>(new GuildFinding.BotMissingManageRoles())

@@ -95,7 +95,7 @@ public static class LockProcessing<RT>
                 .Bind(application => AfterApply(channelLock, application, now)),
             LockWork.Lift => LockActions<RT>.Lift(channelLock)
                 .Bind(outcome => AfterLift(channelLock, outcome, now)),
-            _ => Effect.Done<RT>()
+            LockWork.Nothing => Effect.Done<RT>()
         };
 
     /// <summary>A thread lock's end: Expired, out of the index, then the announcement.</summary>
@@ -127,8 +127,7 @@ public static class LockProcessing<RT>
                     from __ in Effect.When(stored is ItemFailure.Refused,
                         Report(GuildIssueCatalog.CannotLockChannel(channelLock.GuildId, channelLock.ChannelId)))
                     from ___ in Effect.When(stored is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
-                    select unit),
-            _ => throw new UnreachableException($"Unhandled lock application {application}.")
+                    select unit)
         };
 
     /// <summary>
@@ -153,8 +152,7 @@ public static class LockProcessing<RT>
             RestoreOutcome.ChannelGone => Expire(channelLock, now, Some(ItemFailure.TargetGone)).Map(_ => unit),
             RestoreOutcome.Failed(var error) => ItemFailures.Of(error).Match(
                 None: () => Eff<RT, Unit>.Fail(error),
-                Some: failure => LiftFailed(channelLock, failure, error, now)),
-            _ => throw new UnreachableException($"Unhandled restore outcome {outcome}.")
+                Some: failure => LiftFailed(channelLock, failure, error, now))
         };
 
     /// <summary>A refused or failed restore: try again at about 1, 5 and 15 minutes, then give up.</summary>

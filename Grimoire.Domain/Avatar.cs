@@ -39,12 +39,8 @@ public readonly record struct AvatarFileName
 }
 
 /// <summary>What Discord identifies an avatar by, whatever its URL's size or format.</summary>
-public abstract record AvatarKey
+public closed record AvatarKey
 {
-    private AvatarKey()
-    {
-    }
-
     /// <summary>The key of a Discord CDN avatar URL; None for anything else. The extension and query don't count.</summary>
     [Pure]
     public static Option<AvatarKey> Of(AvatarFileName url)

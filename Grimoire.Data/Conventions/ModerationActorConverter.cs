@@ -22,7 +22,7 @@ internal sealed class ModerationActorConverter()
         => actor switch
         {
             ModerationActor.Moderator moderator => unchecked((long)moderator.Id.Value),
-            _ => null
+            ModerationActor.System => null
         };
 
     internal static ModerationActor FromColumn(long? value)

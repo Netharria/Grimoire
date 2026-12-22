@@ -7,7 +7,7 @@
 
 namespace Grimoire.Domain;
 
-public abstract record ModerationActor
+public closed record ModerationActor
 {
     /// <summary>A known Discord moderator performed the action.</summary>
     public sealed record Moderator(ModeratorId Id) : ModerationActor;

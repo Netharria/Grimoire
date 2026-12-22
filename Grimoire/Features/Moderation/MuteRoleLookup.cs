@@ -30,6 +30,6 @@ public static class MuteRoleLookup
     {
         MuteRoleState.Present present => RoleExtensions.Mention(present.Role.Id),
         MuteRoleState.Missing missing => $"deleted role (`{missing.Id.Value}`)",
-        _ => "Off"
+        MuteRoleState.NotConfigured => "Off"
     };
 }

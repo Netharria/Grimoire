@@ -22,12 +22,8 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.GuildIssues;
 
 /// <summary>How to tell whether an issue still holds, from the server as it is now. Data only.</summary>
-public abstract record IssueCheck
+public closed record IssueCheck
 {
-    private IssueCheck()
-    {
-    }
-
     /// <summary>The log is on and the bot can post in its channel (<c>LogChannelRules</c>).</summary>
     public sealed record LogPostable(GuildLogType Type) : IssueCheck;
 
@@ -103,8 +99,7 @@ public static class IssueChecks
                 leveling => Status(RewardsGiveable(layout, leveling.Rewards)),
                 () => IssueStatus.Resolved),
             IssueCheck.SetAgain(var removed) => SetAgain(removed, settings),
-            IssueCheck.None => IssueStatus.Unknown,
-            _ => throw new UnreachableException($"Unhandled issue check {check}.")
+            IssueCheck.None => IssueStatus.Unknown
         };
 
     /// <summary>The log's channel, when its module is on and the log is set.</summary>
@@ -169,7 +164,7 @@ public static class IssueChecks
                                                 || !IsOn(settings, type.GetLogTypeModule()),
                 RemovedSetting.UserCommandChannel => settings.General.UserCommandChannel is not null,
                 RemovedSetting.MuteRole => settings.Moderation.ForAll(moderation => moderation.MuteRole is not null),
-                _ => true
+                RemovedSetting.Reward or RemovedSetting.Entry => true
             }));
     }
 

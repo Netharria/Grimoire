@@ -40,12 +40,8 @@ public readonly record struct InviteUrl
 }
 
 /// <summary>How many times an invite can be used.</summary>
-public abstract record InviteLimit
+public closed record InviteLimit
 {
-    private InviteLimit()
-    {
-    }
-
     /// <summary>Discord's <c>max_uses</c>, where 0 is unlimited.</summary>
     [Pure]
     public static InviteLimit Of(int maxUses) => maxUses > 0 ? new UpTo(maxUses) : new Unlimited();
@@ -66,12 +62,8 @@ public abstract record InviteLimit
 }
 
 /// <summary>When an invite stops working.</summary>
-public abstract record InviteExpiry
+public closed record InviteExpiry
 {
-    private InviteExpiry()
-    {
-    }
-
     /// <summary>Discord's <c>created_at</c> and <c>max_age</c> in seconds, where 0 never expires.</summary>
     [Pure]
     public static InviteExpiry Of(DateTimeOffset createdAt, int maxAgeSeconds) =>

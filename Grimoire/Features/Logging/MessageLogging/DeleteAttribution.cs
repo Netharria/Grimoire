@@ -19,12 +19,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Logging.MessageLogging;
 
 /// <summary>Who deleted a message, as the delete log names them.</summary>
-public abstract record Deleter
+public closed record Deleter
 {
-    private Deleter()
-    {
-    }
-
     /// <summary>The <c>grimoire.message.deleter</c> tag.</summary>
     public abstract string Tag { get; }
 

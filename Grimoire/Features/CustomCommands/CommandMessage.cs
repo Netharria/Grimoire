@@ -11,12 +11,8 @@ using LanguageExt;
 namespace Grimoire.Features.CustomCommands;
 
 /// <summary>Who <c>%Mention</c> names.</summary>
-public abstract record MentionTarget
+public closed record MentionTarget
 {
-    private MentionTarget()
-    {
-    }
-
     public sealed record User(UserId Id) : MentionTarget;
 
     /// <summary>A role; the server's own id is its <c>@everyone</c> role.</summary>
@@ -31,12 +27,8 @@ public sealed record CommandArguments(Option<MentionTarget> Mention, string Mess
 }
 
 /// <summary>A command's message, ready to send.</summary>
-public abstract record BuiltMessage
+public closed record BuiltMessage
 {
-    private BuiltMessage()
-    {
-    }
-
     /// <param name="Ping">The one mention the message may ping: <c>%Mention</c>'s user or role.</param>
     public sealed record Text(string Content, Option<MentionTarget> Ping) : BuiltMessage;
 
@@ -82,7 +74,8 @@ public static class CommandMessage
                                                && !string.IsNullOrWhiteSpace(description)
                 ? new BuiltMessage.Embed(description, colour, ping)
                 : new BuiltMessage.Empty(),
-            _ => Truncate(filled, MaxMessageLength) is var content && !string.IsNullOrWhiteSpace(content)
+            CommandFormat.Plain =>
+                Truncate(filled, MaxMessageLength) is var content && !string.IsNullOrWhiteSpace(content)
                 ? new BuiltMessage.Text(content, ping)
                 : new BuiltMessage.Empty()
         };
@@ -105,7 +98,7 @@ public static class CommandMessage
         BuiltMessage.Text(var content, var ping) => new ReplyMessage(content, None, toSeq(Mentions(ping))),
         BuiltMessage.Embed(var description, var colour, var ping) =>
             new ReplyMessage(string.Empty, Some(EmbedOf(description, colour)), toSeq(Mentions(ping))),
-        _ => new ReplyMessage(string.Empty, None, [])
+        BuiltMessage.Empty => new ReplyMessage(string.Empty, None, [])
     };
 
     /// <summary>The message builder for a channel post or a command's reply.</summary>
@@ -122,7 +115,7 @@ public static class CommandMessage
             BuiltMessage.Embed(var description, var colour, var ping) => builder
                 .AddEmbed(EmbedOf(description, colour))
                 .AddMentions(Mentions(ping)),
-            _ => builder.AddMentions([])
+            BuiltMessage.Empty => builder.AddMentions([])
         };
 
     /// <summary>A text cut to <paramref name="maxLength" /> with "…", never between a surrogate pair. Pure.</summary>
@@ -153,8 +146,7 @@ public static class CommandMessage
     {
         MentionTarget.User(var user) => $"<@{user.Value}>",
         MentionTarget.Role(var role) when role.Value == guild.Value => "@ everyone",
-        MentionTarget.Role(var role) => $"<@&{role.Value}>",
-        _ => string.Empty
+        MentionTarget.Role(var role) => $"<@&{role.Value}>"
     };
 
     private static IEnumerable<IMention> Mentions(Option<MentionTarget> ping) =>
@@ -162,8 +154,7 @@ public static class CommandMessage
             target => target switch
             {
                 MentionTarget.User(var user) => [new UserMention(user.Value)],
-                MentionTarget.Role(var role) => [new RoleMention(role.Value)],
-                _ => []
+                MentionTarget.Role(var role) => [new RoleMention(role.Value)]
             },
             () => []);
 }

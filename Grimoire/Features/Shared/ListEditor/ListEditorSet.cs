@@ -14,12 +14,8 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.ListEditor;
 
 /// <summary>A member or a role on a list.</summary>
-public abstract record ListTarget
+public closed record ListTarget
 {
-    private ListTarget()
-    {
-    }
-
     public sealed record Member(UserId Id) : ListTarget;
 
     public sealed record Role(RoleId Id) : ListTarget;
@@ -28,8 +24,7 @@ public abstract record ListTarget
     public string Mention => this switch
     {
         Member member => MentionText.Of(member.Id),
-        Role role => RoleExtensions.Mention(role.Id),
-        _ => throw new InvariantViolationException($"Unknown list target {this.GetType().Name}.")
+        Role role => RoleExtensions.Mention(role.Id)
     };
 }
 

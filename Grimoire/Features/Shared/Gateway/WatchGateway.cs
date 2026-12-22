@@ -70,7 +70,7 @@ public static class WatchGateway<RT>
                 Message = GatewayMessages.Down(silent)
             }),
             GatewayVerdict.Recovered(var gap, var how) => Recovered(gap, how),
-            _ => Effect.Done<RT>()
+            GatewayVerdict.Healthy => Effect.Done<RT>()
         };
 
     private static Eff<RT, Unit> Recovered(GatewayGap gap, Reconnection how) =>

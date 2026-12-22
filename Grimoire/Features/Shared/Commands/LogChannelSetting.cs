@@ -26,14 +26,10 @@ public sealed record LogChannelInput(ModeratorCallInput Call, ChannelPick Pick, 
 ///     Where a channel setting should point: off, a channel by id (the one the command ran in), a channel text named,
 ///     or the picked one.
 /// </summary>
-public abstract record ChannelChoice
+public closed record ChannelChoice
 {
     public const string NoChannel = "Select a channel when using the Select Channel option.";
     public const string NotFound = "I couldn't find that channel in this server.";
-
-    private ChannelChoice()
-    {
-    }
 
     /// <summary>The option read with the picked channel and the channel the command ran in. Pure.</summary>
     [Pure]
@@ -182,7 +178,7 @@ public static class LogChannelSetting<RT>
             ChannelChoice.ById byId => Discord<RT>.GetChannel(byId.Channel).Bind(check).Map(Some),
             ChannelChoice.Named named => InThisServer(call, named.Channel).Bind(check).Map(Some),
             ChannelChoice.Picked picked => check(picked.Channel).Map(Some),
-            _ => Eff<RT, Option<ChannelSnapshot>>.Pure(None)
+            ChannelChoice.Off => Eff<RT, Option<ChannelSnapshot>>.Pure(None)
         };
 
     private static Eff<RT, ChannelSnapshot> InThisServer(ModeratorCall call, ChannelId channel) =>

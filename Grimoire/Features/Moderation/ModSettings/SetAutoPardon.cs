@@ -20,12 +20,8 @@ namespace Grimoire.Features.Moderation.ModSettings;
 public sealed record AutoPardonInput(ModeratorCallInput Call, Duration Unit, int Amount);
 
 /// <summary>An auto pardon change: back to the default, or a window.</summary>
-public abstract record AutoPardonChange
+public closed record AutoPardonChange
 {
-    private AutoPardonChange()
-    {
-    }
-
     /// <summary>What the setting stores: none for the default.</summary>
     public TimeSpan? Stored => this is To to ? to.Window.Length : null;
 
@@ -84,7 +80,7 @@ public static class SetAutoPardon
                 $"Sins are now pardoned automatically after {AutoPardonText.Of(to.Window.Length)}.",
                 $"{moderator} set auto pardon to {AutoPardonText.Of(to.Window.Length)}.",
                 $"Auto pardon is already {AutoPardonText.Of(to.Window.Length)}."),
-            _ => (
+            AutoPardonChange.Reset => (
                 $"Auto pardon is back to its default, {Default}.",
                 $"{moderator} set auto pardon back to its default, {Default}.",
                 $"Auto pardon is already its default, {Default}.")

@@ -31,8 +31,7 @@ public static class LockTelemetry
     {
         LockApplication.Applied => "applied",
         LockApplication.Queued => "queued",
-        LockApplication.ChannelGone => "channel_gone",
-        _ => throw new UnreachableException($"Unhandled lock application {application}.")
+        LockApplication.ChannelGone => "channel_gone"
     };
 }
 

@@ -23,7 +23,6 @@ public static class UserExtensions
         => actor switch
         {
             ModerationActor.Moderator m => $"<@{m.Id}>",
-            ModerationActor.System => "System",
-            _ => throw new InvariantViolationException()
+            ModerationActor.System => "System"
         };
 }

@@ -48,12 +48,8 @@ public sealed record RemovedReaction(ReactionKey Key, string ChannelName)
 }
 
 /// <summary>Whether a removal came soon enough after its add to be posted.</summary>
-public abstract record QuickRemoval
+public closed record QuickRemoval
 {
-    private QuickRemoval()
-    {
-    }
-
     /// <summary>Removed within the window, <paramref name="Up" /> after it was added.</summary>
     public sealed record Quick(TimeSpan Up) : QuickRemoval;
 

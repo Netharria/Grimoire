@@ -115,7 +115,7 @@ public static class AddReward
                 RewardChange.MessageChanged => new AddReply(GrimoireColor.Green,
                     $"Updated the message for the {role} reward (level {level}).",
                     $"{moderator} updated the message for the {role} reward (level {level})."),
-                _ => Unchanged(role, level)
+                RewardChange.Unchanged => Unchanged(role, level)
             },
             () => Unchanged(role, level));
 

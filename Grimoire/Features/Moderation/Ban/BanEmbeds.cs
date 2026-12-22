@@ -39,8 +39,7 @@ public static class BanEmbeds
             BanAttribution.FromAuditLog(var actor, var reason) => ModerationEmbeds.Action("Banned", user, sin, actor,
                 reason, None, GrimoireColor.Red, at),
             BanAttribution.Unattributed(var reason) => ModerationEmbeds.Action("Banned", user, sin, None, reason,
-                None, GrimoireColor.Red, at),
-            _ => throw new UnreachableException($"Unhandled ban attribution {attribution}.")
+                None, GrimoireColor.Red, at)
         }).Build();
 
     /// <summary>The <c>/Unban</c> reply. The event posts the log, with the ban's sin.</summary>

@@ -68,12 +68,8 @@ public sealed record UnmuteRequest
 }
 
 /// <summary>What <c>/Unmute</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
-public abstract record UnmuteCase
+public closed record UnmuteCase
 {
-    private UnmuteCase()
-    {
-    }
-
     /// <summary>The stranded mute's role, when the member still holds it.</summary>
     [Pure]
     public static Option<RoleId> HeldStrandedRole(Option<Mute> stranded, Option<MemberSnapshot> member) =>
@@ -154,8 +150,7 @@ public static class UnmuteMember<RT>
                 from done in Unmuted(request, Some(present), None)
                 select done,
             UnmuteCase.RecordOnly => Ended(request).Bind(_ => Unmuted(request, member, None)),
-            UnmuteCase.NoRoleLeft => Ended(request).Bind(_ => Unmuted(request, member, NoRoleLeftText)),
-            var unhandled => throw new UnreachableException($"Unhandled unmute case {unhandled}.")
+            UnmuteCase.NoRoleLeft => Ended(request).Bind(_ => Unmuted(request, member, NoRoleLeftText))
         };
 
     /// <summary>In force → Removed. No row updated means it ended meanwhile, which counts as done.</summary>

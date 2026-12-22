@@ -83,8 +83,7 @@ internal sealed partial class LiveSettingsIO(
                     .Bind(stored => stored
                         ? Store(guild, new StoredDocument<T>(version, document))
                             .Bind(_ => Written(new Write<R>.Saved(result), "saved", attempt))
-                        : LostRace(guild, by, at, change, attempt)),
-                _ => throw new InvariantViolationException()
+                        : LostRace(guild, by, at, change, attempt))
             }));
 
     private IO<bool> Insert<T>(GuildId guild, ModeratorId by, DateTimeOffset at, int version, T document)

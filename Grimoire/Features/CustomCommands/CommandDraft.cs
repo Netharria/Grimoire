@@ -28,12 +28,8 @@ public sealed record SaveConflict(Option<DateTimeOffset> Newest)
 }
 
 /// <summary>One change the editor makes to a draft.</summary>
-public abstract record DraftChange
+public closed record DraftChange
 {
-    private DraftChange()
-    {
-    }
-
     /// <summary>The text modal's submit: the text as typed.</summary>
     public sealed record Text(string Content) : DraftChange;
 
@@ -115,8 +111,7 @@ public sealed record CommandDraft(
             DraftChange.Colour(var colour) => this with { Colour = colour.Trim() },
             DraftChange.Format(var to) => this with { Format = to },
             DraftChange.Allow(var roles) => this with { Access = Access with { Allow = toHashSet(roles) } },
-            DraftChange.Deny(var roles) => this with { Access = Access with { Deny = toHashSet(roles) } },
-            _ => this
+            DraftChange.Deny(var roles) => this with { Access = Access with { Deny = toHashSet(roles) } }
         }) with { Conflict = None, TouchedAt = at };
 
     [Pure]

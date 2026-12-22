@@ -51,10 +51,8 @@ public sealed record Reward(Level Level, RewardMessage? Message = null);
 /// <summary>
 ///     What <see cref="LevelRewards.Set" /> did, decided against the version it replaced.
 /// </summary>
-public abstract record RewardChange
+public closed record RewardChange
 {
-    private RewardChange() { }
-
     public sealed record Added : RewardChange;
 
     /// <summary>The level changed. The message may have changed too.</summary>

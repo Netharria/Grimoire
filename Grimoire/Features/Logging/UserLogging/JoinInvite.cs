@@ -16,14 +16,10 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Logging.UserLogging;
 
 /// <summary>Which invite a member joined through, as far as the bot can tell.</summary>
-public abstract record InviteUsed
+public closed record InviteUsed
 {
     /// <summary>How many invites <see cref="Several" /> names.</summary>
     public const int SeveralShown = 3;
-
-    private InviteUsed()
-    {
-    }
 
     /// <summary>The <c>grimoire.join.invite</c> tag.</summary>
     public abstract string Tag { get; }
@@ -41,7 +37,7 @@ public abstract record InviteUsed
                 InviteMatch.Several several => new Several(
                     several.Invites.Take(SeveralShown).Map(invite => invite.Url), several.Invites.Count),
                 InviteMatch.NoneFound when hasVanityUrl => new Vanity(),
-                _ => new Unknown()
+                InviteMatch.Untracked or InviteMatch.NoneFound => new Unknown()
             },
             error => error is Forbidden ? new CannotSee() : new Unknown());
 

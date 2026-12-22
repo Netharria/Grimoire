@@ -65,10 +65,13 @@ public static class Outcome
     private static CommandOutcome CaseOf(Error error, bool shuttingDown) =>
         error switch
         {
-            Invalid => CommandOutcome.Invalid,
-            NotFound => CommandOutcome.NotFound,
-            Forbidden => CommandOutcome.Forbidden,
-            Unavailable => CommandOutcome.Unavailable,
+            GrimoireError grimoire => grimoire switch
+            {
+                Invalid => CommandOutcome.Invalid,
+                NotFound => CommandOutcome.NotFound,
+                Forbidden => CommandOutcome.Forbidden,
+                Unavailable => CommandOutcome.Unavailable
+            },
             _ when IsCancellation(error) => shuttingDown ? CommandOutcome.Cancelled : CommandOutcome.Unavailable,
             _ when error.Is(Errors.TimedOut) || error.HasException<TimeoutException>() => CommandOutcome.Unavailable,
             _ => CommandOutcome.Defect

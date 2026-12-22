@@ -119,17 +119,13 @@ internal sealed class ReclaimXpCommand(CommandRunner runner)
 public sealed record ReclaimInput(ModeratorCallInput Call, UserSnapshot User, ReclaimLead Lead, long Amount);
 
 /// <summary>How much <c>/Reclaim</c> takes: everything, or up to an amount.</summary>
-public abstract record ReclaimAmount
+public closed record ReclaimAmount
 {
-    private ReclaimAmount()
-    {
-    }
-
     /// <summary>The amount, or None for all of it.</summary>
     public Option<PositiveXpAmount> Limit => this switch
     {
         UpTo upTo => upTo.Amount,
-        _ => None
+        ReclaimAmount.All => None
     };
 
     public sealed record All : ReclaimAmount;

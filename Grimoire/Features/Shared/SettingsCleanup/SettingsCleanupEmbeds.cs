@@ -160,7 +160,7 @@ public static class SettingsCleanupEmbeds
         {
             RemovedSetting.Log log => Some(LogNames.CommandFor(log.Type)),
             RemovedSetting.UserCommandChannel => Some(LogNames.UserCommandChannelCommand),
-            _ => Option<string>.None
+            RemovedSetting.MuteRole or RemovedSetting.Reward or RemovedSetting.Entry => Option<string>.None
         }).Distinct();
         Seq<string> fixes =
         [

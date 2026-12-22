@@ -22,8 +22,7 @@ public static class LockChecks
     public static Validation<Error, Unit> KindOf(TargetInput target) => target switch
     {
         TargetInput.Known(var channel) => LockTarget.Of(channel).Map(_ => unit),
-        TargetInput.ById => Success<Error, Unit>(unit),
-        _ => throw new UnreachableException($"Unhandled target {target}.")
+        TargetInput.ById => Success<Error, Unit>(unit)
     };
 
     /// <summary>"Locked by name" or "Locked by name: reason", for the audit log.</summary>
@@ -59,8 +58,7 @@ public static class LockChecks<RT>
                 from inGuild in Effect.Require<RT, ChannelSnapshot>(
                     found.Filter(channel => channel.Guild.Exists(owner => owner == guild)),
                     LockChecks.NotInThisServer(id))
-                select inGuild,
-            _ => throw new UnreachableException($"Unhandled target {input}.")
+                select inGuild
         };
 
     /// <summary>The moderator needs Manage Messages (or Administrator) in the target itself.</summary>

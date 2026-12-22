@@ -12,10 +12,8 @@ namespace Grimoire.Settings.Domain;
 ///     needs, as the tables' check constraints require. Transitions only move forward: Pending → Active, and Pending or
 ///     Active → Expired or Removed.
 /// </summary>
-public abstract record ItemState
+public closed record ItemState
 {
-    private ItemState() { }
-
     /// <summary>In force: recorded, and either applied (Active) or waiting to be (Pending).</summary>
     public bool InForce => this is Pending or Active;
 
@@ -25,8 +23,7 @@ public abstract record ItemState
         Pending => nameof(Pending),
         Active => nameof(Active),
         Expired => nameof(Expired),
-        Removed => nameof(Removed),
-        _ => throw new InvariantViolationException()
+        Removed => nameof(Removed)
     };
 
     public Fin<ItemState> Activate(DateTimeOffset at)

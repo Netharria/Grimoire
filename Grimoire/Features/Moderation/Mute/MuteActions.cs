@@ -19,12 +19,8 @@ namespace Grimoire.Features.Moderation.Mute;
 using Mute = Settings.Domain.Mute;
 
 /// <summary>What happened when a mute's role was to be given. Never a failure.</summary>
-public abstract record MuteApplication
+public closed record MuteApplication
 {
-    private MuteApplication()
-    {
-    }
-
     /// <summary>The role is on. <paramref name="Activated" /> is false when the Active update itself failed.</summary>
     public sealed record Applied(DateTimeOffset At, bool Activated = true) : MuteApplication;
 
@@ -42,12 +38,8 @@ public abstract record MuteApplication
 }
 
 /// <summary>What recording a mute unless one is in force came to.</summary>
-public abstract record MuteRecording
+public closed record MuteRecording
 {
-    private MuteRecording()
-    {
-    }
-
     /// <summary>The sin and a Pending mute are written.</summary>
     public sealed record Recorded(Mute Mute) : MuteRecording;
 
@@ -56,12 +48,8 @@ public abstract record MuteRecording
 }
 
 /// <summary>What lifting an ended mute came to.</summary>
-public abstract record LiftOutcome
+public closed record LiftOutcome
 {
-    private LiftOutcome()
-    {
-    }
-
     /// <summary>The role is off, or was already: the mute can be Expired, and the member told.</summary>
     public sealed record Lifted(MemberSnapshot Member) : LiftOutcome;
 
@@ -73,18 +61,14 @@ public abstract record LiftOutcome
 }
 
 /// <summary>What the processor does with a due mute.</summary>
-public abstract record MuteWork
+public closed record MuteWork
 {
-    private MuteWork()
-    {
-    }
-
     [Pure]
     public static MuteWork Decide(Mute mute, DateTimeOffset now) => mute.State switch
     {
         ItemState.Pending or ItemState.Active when mute.EndTime <= now => new Lift(mute),
         ItemState.Pending => new Apply(mute),
-        _ => new Nothing()
+        ItemState.Expired or ItemState.Removed or ItemState.Active => new Nothing()
     };
 
     /// <summary>Pending, its end still ahead: give the role.</summary>
@@ -114,8 +98,7 @@ public static class MuteRoles
     {
         MuteApplication.Applied => None,
         MuteApplication.AwaitingRejoin => "Applies if they rejoin before it ends.",
-        MuteApplication.Queued(var error, _) => $"Queued: {Why(error)}. I'll keep trying until the mute ends.",
-        _ => throw new UnreachableException($"Unhandled mute application {application}.")
+        MuteApplication.Queued(var error, _) => $"Queued: {Why(error)}. I'll keep trying until the mute ends."
     };
 
     /// <summary>Why the role couldn't be given or taken, worded from the error's case.</summary>

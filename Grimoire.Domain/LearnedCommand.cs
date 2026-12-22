@@ -8,12 +8,8 @@
 namespace Grimoire.Domain;
 
 /// <summary>How a custom command is posted.</summary>
-public abstract record CommandFormat
+public closed record CommandFormat
 {
-    private CommandFormat()
-    {
-    }
-
     public static CommandFormat PlainText { get; } = new Plain();
 
     /// <summary>As the text of a message.</summary>

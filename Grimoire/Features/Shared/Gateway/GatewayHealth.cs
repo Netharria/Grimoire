@@ -25,12 +25,8 @@ public sealed record GatewayGap(DateTimeOffset From, DateTimeOffset To)
 }
 
 /// <summary>What the watchdog makes of the gateway now.</summary>
-public abstract record GatewayVerdict
+public closed record GatewayVerdict
 {
-    private GatewayVerdict()
-    {
-    }
-
     public sealed record Healthy : GatewayVerdict;
 
     public sealed record Silent(DateTimeOffset Since, TimeSpan For) : GatewayVerdict;

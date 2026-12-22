@@ -34,12 +34,8 @@ public interface IThreadLockIO
 ///     One guild's entry in the index. Pure. A guild is <see cref="Loading" /> until its first load, and keeps the
 ///     changes made meanwhile, so a lock recorded while the load's query ran isn't lost when the load lands.
 /// </summary>
-public abstract record GuildThreadLocks
+public closed record GuildThreadLocks
 {
-    private GuildThreadLocks()
-    {
-    }
-
     /// <summary>A lock stops being enforced at its end, without waiting for the processor's tick.</summary>
     [Pure]
     public static Option<bool> Enforces(Option<GuildThreadLocks> entry, ChannelId thread, DateTimeOffset now) =>
@@ -57,8 +53,7 @@ public abstract record GuildThreadLocks
                 Loading loading => new Loaded(loading.Added.AsIterable().Aggregate(
                     rows.Fold(HashMap<ChannelId, DateTimeOffset>(), (map, row) =>
                         loading.Removed.Contains(row.Thread) ? map : map.AddOrUpdate(row.Thread, row.End)),
-                    (map, added) => map.AddOrUpdate(added.Key, added.Value))),
-                _ => throw new UnreachableException($"Unhandled index entry {existing}.")
+                    (map, added) => map.AddOrUpdate(added.Key, added.Value)))
             },
             () => Load(Some<GuildThreadLocks>(Loading.Empty), rows));
 
@@ -67,8 +62,7 @@ public abstract record GuildThreadLocks
         entry.IfNone(Loading.Empty) switch
         {
             Loaded loaded => new Loaded(loaded.Locks.AddOrUpdate(thread, end)),
-            Loading loading => new Loading(loading.Added.AddOrUpdate(thread, end), loading.Removed.Remove(thread)),
-            var other => throw new UnreachableException($"Unhandled index entry {other}.")
+            Loading loading => new Loading(loading.Added.AddOrUpdate(thread, end), loading.Removed.Remove(thread))
         };
 
     [Pure]
@@ -76,8 +70,7 @@ public abstract record GuildThreadLocks
         entry.IfNone(Loading.Empty) switch
         {
             Loaded loaded => new Loaded(loaded.Locks.Remove(thread)),
-            Loading loading => new Loading(loading.Added.Remove(thread), loading.Removed.AddOrUpdate(thread)),
-            var other => throw new UnreachableException($"Unhandled index entry {other}.")
+            Loading loading => new Loading(loading.Added.Remove(thread), loading.Removed.AddOrUpdate(thread))
         };
 
     public sealed record Loaded(HashMap<ChannelId, DateTimeOffset> Locks) : GuildThreadLocks;

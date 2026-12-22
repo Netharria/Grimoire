@@ -117,7 +117,7 @@ public static class RunTextCommand<RT>
             switch
             {
                 BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Empty),
-                var built => Post(message, member, command, built)
+                (BuiltMessage.Text or BuiltMessage.Embed) and var built => Post(message, member, command, built)
             };
 
     private static Eff<RT, Unit> Post(MessageContext message, MemberSnapshot member, LearnedCommand command,

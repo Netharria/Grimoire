@@ -208,7 +208,7 @@ public static class DatabaseColumns
     public static long? ActorColumn(ModerationActor actor) => actor switch
     {
         ModerationActor.Moderator moderator => unchecked((long)moderator.Id.Value),
-        _ => null
+        ModerationActor.System => null
     };
 
     /// <summary>An id array for <c>= ANY(@ids)</c>.</summary>

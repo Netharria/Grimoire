@@ -33,12 +33,8 @@ internal sealed class MessageDeleteEvents(EventRunner runner) : IEventHandler<Me
 }
 
 /// <summary>What DSharpPlus's cache knew of a deleted message's author.</summary>
-public abstract record CachedAuthor
+public closed record CachedAuthor
 {
-    private CachedAuthor()
-    {
-    }
-
     public sealed record Person(UserId Id) : CachedAuthor;
 
     public sealed record Bot(UserId Id) : CachedAuthor;
@@ -134,8 +130,9 @@ public static class LogDelete<RT>
                 Db<RT>.Execute(MessageLogSql.LinkProxy(link))
                     .Bind(_ => MessageLogTelemetry<RT>.Logged(MessageLogged.LinkedProxy)),
             ProxyLookup.ReplacedByProxyOfDeletedMember => MessageLogTelemetry<RT>.Logged(MessageLogged.LinkedProxy),
-            _ => DeleteAttribution<RT>.Claim(deleted.Guild, deleted.Channel, stored.Author)
-                .Bind(deleter => Record(deleted, stored, deleter))
+            ProxyLookup.NotAsked or ProxyLookup.NotProxied or ProxyLookup.IsTheProxy =>
+                DeleteAttribution<RT>.Claim(deleted.Guild, deleted.Channel, stored.Author)
+                    .Bind(deleter => Record(deleted, stored, deleter))
         });
 
     private static Eff<RT, ProxyLookup> Asked(DeletedMessage deleted, StoredMessage stored) =>
@@ -158,7 +155,7 @@ public static class LogDelete<RT>
     {
         Deleter.Bot => new ModeratorId(bot.Value),
         Deleter.Moderator(var id, _) => new ModeratorId(id.Value),
-        _ => None
+        Deleter.Unknown => None
     };
 
     private static Eff<RT, GuildLogMessage> Build(DeletedMessage deleted, StoredMessage stored, Deleter deleter,

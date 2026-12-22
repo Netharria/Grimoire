@@ -55,12 +55,8 @@ public sealed record EditedMessage(
 }
 
 /// <summary>What an edit does to the log.</summary>
-public abstract record EditDecision
+public closed record EditDecision
 {
-    private EditDecision()
-    {
-    }
-
     /// <summary>Ignored when deleted or unchanged (compared ordinally); otherwise recorded. Pure.</summary>
     [Pure]
     public static EditDecision Of(StoredMessage stored, MessageContent after) => stored.State switch
@@ -68,7 +64,7 @@ public abstract record EditDecision
         MessageState.Live(var before) when before.Map(text => text.Content) == Some(after.Content) =>
             new Ignore(MessageLogged.Unchanged),
         MessageState.Live(var before) => new Record(before, after),
-        _ => new Ignore(MessageLogged.AlreadyDeleted)
+        MessageState.Deleted => new Ignore(MessageLogged.AlreadyDeleted)
     };
 
     /// <summary>The message is deleted, or its text didn't change.</summary>
@@ -102,8 +98,7 @@ public static class LogEdit<RT>
         EditDecision.Of(stored, after) switch
         {
             EditDecision.Record(var before, _) => Record(edit, stored, before, after),
-            EditDecision.Ignore(var why) => MessageLogTelemetry<RT>.Logged(why),
-            _ => Effect.Done<RT>()
+            EditDecision.Ignore(var why) => MessageLogTelemetry<RT>.Logged(why)
         };
 
     private static Eff<RT, Unit> Record(EditedMessage edit, StoredMessage stored, Option<MessageContent> before,

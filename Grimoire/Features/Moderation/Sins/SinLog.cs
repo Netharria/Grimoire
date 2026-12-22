@@ -74,12 +74,8 @@ internal sealed class SinLog(CommandRunner runner)
 public sealed record SinLogInput(SinQueryType Type, Option<UserSnapshot> User, SinLogRange Range, UserSnapshot Invoker);
 
 /// <summary>What /SinLog asks the database for: a user's sins, or a moderator's counts.</summary>
-public abstract record SinLogQuery
+public closed record SinLogQuery
 {
-    private SinLogQuery()
-    {
-    }
-
     /// <summary>The <c>grimoire.sinlog.query</c> tag.</summary>
     public abstract string Tag { get; }
 
@@ -195,8 +191,7 @@ public static class ShowSinLog<RT>
     private static Eff<RT, Reply> Show(SinLogRequest request) => request.Query switch
     {
         SinLogQuery.ModeratorCounts => Counts(request),
-        SinLogQuery.Sins sins => Log(request, sins.Type),
-        _ => throw new UnreachableException($"Unhandled sin log query {request.Query}.")
+        SinLogQuery.Sins sins => Log(request, sins.Type)
     };
 
     private static Eff<RT, Reply> Counts(SinLogRequest request) =>

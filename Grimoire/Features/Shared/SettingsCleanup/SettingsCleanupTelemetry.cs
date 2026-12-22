@@ -62,8 +62,7 @@ public static class SettingsCleanupTelemetry
         TargetExistence.Deleted => "deleted",
         TargetExistence.Hidden => "hidden",
         TargetExistence.OtherGuild => "other_guild",
-        TargetExistence.GuildUnreachable => "guild_unreachable",
-        _ => throw new InvariantViolationException($"Unknown answer {answer.GetType().Name}.")
+        TargetExistence.GuildUnreachable => "guild_unreachable"
     };
 }
 

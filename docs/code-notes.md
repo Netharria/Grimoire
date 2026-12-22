@@ -513,8 +513,8 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `Invocation` holds no Discord type a test can't construct under plan C5.
 - Both private cases being ephemeral on slash, and `[PrivateReply]`, are TD-11. The 🔒 reaction on a private text
   command is plan C11.
-- `DeliveryRules.For` ends in a throwing `_` arm because the compiler can't prove the switch over `Privacy` complete.
-  Spec 4.1 Part B's `closed` `Privacy` removes the arm.
+- `DeliveryRules.For` has no `_` arm (spec 4.1 Part B): the two private cases match any `InvocationKind` after the
+  slash arm, so the switch is complete over the closed `Privacy` without naming the enum's values.
 
 #### `CommandOutcome`, `Outcome` (`Grimoire/Functional/Boundary/Outcome.cs`)
 
@@ -1107,8 +1107,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - The ban event shells copy the ids and hand the effect to the runner (C5).
 - `BanAttribution` is spec 3.3, section 3.5. An unattributed ban may still carry its own reason (KI-08, M-10).
 - `GUILD_BAN_ADD` is the only writer of ban sins (KI-03; spec 3.3, section 2.1).
-- `BanAdded.NewSinOf` keeps a `_ =>` arm because C# 15 can't prove the switch complete without `closed` (spec 4.1
-  Part B).
 - `GUILD_BAN_REMOVE` logs who banned and who unbanned (KI-09; spec 3.3, section 2.2). An unban with no ban on record
   logs nothing (MOD-35).
 - Who made an unban outside the bot is a nicety, so any audit-log failure just leaves it out.
@@ -1298,8 +1296,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `ModerationEmbeds.NotRecordedYet` is UX 3. Parts with no value are left out (OQ-3). `Notified` is Q3b (spec 3.2,
   OQ-2).
 - DMs name the server in bold because the member may share several servers with the bot.
-- `ModerationEmbeds.Notified` keeps a `_ =>` arm because C# 15 can't prove the switch complete without `closed` (spec
-  4.1 Part B).
 
 #### `ModerationChecks` (`Grimoire/Features/Moderation/ModerationChecks.cs`)
 
@@ -1463,8 +1459,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `MuteRoleLookup` (`Grimoire/Features/Moderation/MuteRoleLookup.cs`) is shared by `/ModSettings View` and
   `/Mutes View`: the layout is read only when a role is set.
 - `ModerationTelemetry`, `MuteTelemetry`, `LockTelemetry` and `SpamTelemetry` are section 7 of specs 3.2, 3.4, 3.5 and
-  3.7. `ModerationTelemetry.Acted` without a DM (dm tag `none`) is spec 3.3. `ModerationTelemetry`'s DM switch keeps a
-  `_ =>` arm because C# 15 can't prove it complete without `closed` (spec 4.1 Part B); `BanEmbeds` does the same.
+  3.7. `ModerationTelemetry.Acted` without a DM (dm tag `none`) is spec 3.3.
 - `BanEmbeds` and `KickEmbeds` are spec 3.3, section 3.6. The unban log is KI-09.
 - `WarnEmbeds` is spec 3.2, section 3.5: the shared action embed (MOD-3), always with a reason (C10); `Notified` is
   Q3b and OQ-2. The DM names the server because the member may share several with the bot.

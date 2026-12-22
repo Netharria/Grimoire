@@ -13,12 +13,8 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Features.Shared.Attachments;
 
 /// <summary>A stored attachment, fetched for a log: not an image, downloaded, or failed.</summary>
-public abstract record AttachmentDownload
+public closed record AttachmentDownload
 {
-    private AttachmentDownload()
-    {
-    }
-
     /// <summary>The file's name, from its URL's path.</summary>
     public abstract string Name { get; }
 

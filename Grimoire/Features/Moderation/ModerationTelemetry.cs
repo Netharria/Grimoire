@@ -43,7 +43,6 @@ public static class ModerationTags
         DirectMessageOutcome.NotInServer => "not_in_server",
         DirectMessageOutcome.Bot => "bot",
         DirectMessageOutcome.Refused => "refused",
-        DirectMessageOutcome.Failed => "failed",
-        _ => throw new UnreachableException($"Unhandled DM outcome {dm}.")
+        DirectMessageOutcome.Failed => "failed"
     };
 }

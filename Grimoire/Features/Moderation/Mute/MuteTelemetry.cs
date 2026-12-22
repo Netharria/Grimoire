@@ -29,8 +29,7 @@ public static class MuteTelemetry
     {
         MuteApplication.Applied => "applied",
         MuteApplication.AwaitingRejoin => "awaiting_rejoin",
-        MuteApplication.Queued => "queued",
-        _ => throw new UnreachableException($"Unhandled mute application {application}.")
+        MuteApplication.Queued => "queued"
     };
 }
 

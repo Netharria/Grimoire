@@ -57,8 +57,7 @@ public static class ModerationDiagnosticsEmbeds
         GuildFinding.BotMissingServerPermissions(var missing) => (MissingProblem(missing, style),
             $"give my role {(missing.Count == 1 ? "that permission" : "those permissions")} in Server Settings > Roles, "
             + $"which covers every channel; or give my role {style.Bold("Manage Permissions")} in each of those channels' "
-            + "permissions."),
-        _ => throw new UnreachableException($"Unhandled setup finding {finding}.")
+            + "permissions.")
     };
 
     /// <summary>
@@ -286,7 +285,8 @@ public static class ModerationDiagnosticsEmbeds
         Remedy.GrantIn(_, var permissions) => $"grant {string.Join(",", permissions)}",
         Remedy.GrantInServer(_, var permission) => $"server {permission}",
         Remedy.AllowOrIgnore => "allow",
-        _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
+        Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove or Remedy.RemoveReward =>
+            throw new UnreachableException($"Unhandled remedy {remedy}.")
     };
 
     /// <summary>The fix line for a group of findings, worded for every channel listed under it.</summary>
@@ -303,7 +303,8 @@ public static class ModerationDiagnosticsEmbeds
             ? $"{style.Italic("Fix (by hand):")} remove their overwrite in the channel, or ignore them."
             : $"{style.Italic("Fix (by hand):")} remove the allow for those roles in the channel, or ignore the roles if "
               + "that's intended.",
-        _ => throw new UnreachableException($"Unhandled remedy {remedy}.")
+        Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove or Remedy.RemoveReward =>
+            throw new UnreachableException($"Unhandled remedy {remedy}.")
     };
 
     [Pure]
@@ -332,7 +333,8 @@ public static class ModerationDiagnosticsEmbeds
             Remedy.GrantIn(var where, _) => Some(where),
             Remedy.GrantInServer(var where, _) => Some(where),
             Remedy.AllowOrIgnore(var where) => Some(where),
-            _ => Option<ChannelId>.None
+            Remedy.Automatic or Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove or Remedy.RemoveReward =>
+                Option<ChannelId>.None
         };
         return Named(finding.Channel, style)
                + fixedAt.Filter(where => where != finding.Channel.Id)
@@ -348,8 +350,7 @@ public static class ModerationDiagnosticsEmbeds
         ChannelFinding.MembersLeak(_, _, var members, _) => $": {string.Join(", ", members.Map(style.Member))}",
         ChannelFinding.BotCannotLock(_, var missing, _) => $": needs {LockPermissions.NameOf(missing)}",
         ChannelFinding.BotCannotLockThreads(_, var missing, _) => $": needs {LockPermissions.NameOf(missing)}",
-        ChannelFinding.CannotReplyWhenLocked(_, var missing, _) => $": would lose {LockPermissions.NameOf(missing)}",
-        _ => throw new UnreachableException($"Unhandled channel finding {finding}.")
+        ChannelFinding.CannotReplyWhenLocked(_, var missing, _) => $": would lose {LockPermissions.NameOf(missing)}"
     };
 
     /// <summary>What Fix would change, by purpose, each with the places it would change.</summary>

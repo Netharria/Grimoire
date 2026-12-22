@@ -26,12 +26,8 @@ public sealed record MessageHistoryRow(
     Option<ModeratorId> Moderator);
 
 /// <summary>Where a saved message stands, from its history. Never stored.</summary>
-public abstract record MessageState
+public closed record MessageState
 {
-    private MessageState()
-    {
-    }
-
     /// <summary>
     ///     The state after every row, by time. The first delete is final: no later row revives the message or moves
     ///     its delete. Pure.
@@ -52,7 +48,7 @@ public abstract record MessageState
         state switch
         {
             Deleted => state,
-            _ => row.Kind switch
+            MessageState.Live => row.Kind switch
             {
                 MessageHistoryKind.Created or MessageHistoryKind.Edited => new Live(row.Content),
                 MessageHistoryKind.Deleted => new Deleted(row.At, None),

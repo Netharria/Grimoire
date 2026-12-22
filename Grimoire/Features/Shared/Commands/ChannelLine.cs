@@ -13,19 +13,15 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Shared.Commands;
 
 /// <summary>How a settings View shows a channel setting: off, the channel, or a channel Discord no longer has.</summary>
-public abstract record ChannelLine
+public closed record ChannelLine
 {
-    private ChannelLine()
-    {
-    }
-
     /// <summary>"Off", the mention, or "deleted channel (`id`)".</summary>
     [Pure]
     public static string Text(ChannelLine line) => line switch
     {
         Found found => MentionText.Of(found.Channel),
         Deleted deleted => $"deleted channel (`{deleted.Channel.Value}`)",
-        _ => "Off"
+        ChannelLine.Off => "Off"
     };
 
     public sealed record Off : ChannelLine;
