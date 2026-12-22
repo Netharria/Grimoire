@@ -5,9 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.MemberNames;
 using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;

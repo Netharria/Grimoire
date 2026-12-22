@@ -231,7 +231,8 @@ public sealed class LiveSettingsIOTests : IDisposable
 
         refused.ShouldFail().ShouldBeOfType<Invalid>();
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == SettingsSql.InsertNextVersionName);
-        (await this._cache.TryGetAsync<StoredDocument<ModuleStates>>(_key, token: TestContext.Current.CancellationToken)).HasValue
+        (await this._cache.TryGetAsync<StoredDocument<ModuleStates>>(_key,
+                token: TestContext.Current.CancellationToken)).HasValue
             .ShouldBeTrue();
     }
 

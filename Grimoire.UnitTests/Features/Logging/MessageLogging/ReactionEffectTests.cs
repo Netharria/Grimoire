@@ -12,7 +12,6 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.MessageLogFixture;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.ReactionFixture;
@@ -28,7 +27,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
     private void ReactedSecondsAgo(int seconds) =>
         Env.Database.Returns(MessageLogSql.RemoveReactionName, Some(At.AddSeconds(-seconds)))
-            .Returns(MessageLogSql.ForEditName, MessageLogFixture.Row(Stored("honestly fine")))
+            .Returns(MessageLogSql.ForEditName, Row(Stored("honestly fine")))
             .Returns(MessageLogSql.ReactorName, new StoredReactor(None, None));
 
     [Fact]
@@ -155,9 +154,9 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
     [Fact]
     public async Task TheDeleteLog_ListsTheMessagesReactions()
     {
-        Env.Database.Returns(MessageLogSql.ForDeleteName, MessageLogFixture.Row(Stored()))
+        Env.Database.Returns(MessageLogSql.ForDeleteName, Row(Stored()))
             .Affects(MessageLogSql.RecordDeleteName, 1)
-            .Returns(MessageLogSql.ReactionsOfName, ReactionFixture.Row(Reacted(5, Skull, 1)));
+            .Returns(MessageLogSql.ReactionsOfName, Row(Reacted(5, Skull, 1)));
 
         await Traced(LogDelete<GrimoireRuntime>.Run(
             new DeletedMessage(Guild, Channel, "general", TheMessage, Created, None, BotId)));
@@ -170,7 +169,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
     [Fact]
     public async Task WithTheDeleteLogOff_NoReactionsAreRead()
     {
-        Env.Database.Returns(MessageLogSql.ForDeleteName, MessageLogFixture.Row(Stored()))
+        Env.Database.Returns(MessageLogSql.ForDeleteName, Row(Stored()))
             .Affects(MessageLogSql.RecordDeleteName, 1);
         Env.GuildLog.Logged = false;
 
@@ -183,9 +182,9 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
     [Fact]
     public async Task TheBulkDump_ListsTheReactions()
     {
-        Env.Database.Returns(MessageLogSql.ForBulkName, MessageLogFixture.Row(Stored("a")))
+        Env.Database.Returns(MessageLogSql.ForBulkName, Row(Stored("a")))
             .Affects(MessageLogSql.RecordDeletesName, 1)
-            .Returns(MessageLogSql.ReactionsOfName, ReactionFixture.Row(Reacted(5, Skull, 1, username: "ana")));
+            .Returns(MessageLogSql.ReactionsOfName, Row(Reacted(5, Skull, 1, username: "ana")));
 
         await Run(LogBulkDelete<GrimoireRuntime>.Run(new BulkDeletedMessages(Guild, Channel, [TheMessage], BotId)));
 

@@ -25,7 +25,8 @@ public sealed class LevelCurveTests
     private static XpTotal Xp(long value) => XpTotal.FromSum(value);
 
     private static LevelCurve Curve(int levelBase, int modifier)
-        => new(LevelScalingBase.Create(levelBase).ShouldSucceed(), LevelScalingModifier.Create(modifier).ShouldSucceed());
+        => new(LevelScalingBase.Create(levelBase).ShouldSucceed(),
+            LevelScalingModifier.Create(modifier).ShouldSucceed());
 
     /// <summary>The definition: count thresholds one at a time. Only for amounts small enough to count.</summary>
     private static int CountUp(int levelBase, int modifier, long xp)

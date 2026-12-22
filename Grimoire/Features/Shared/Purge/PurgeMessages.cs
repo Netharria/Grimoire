@@ -14,9 +14,9 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.Purge;
 
@@ -45,7 +45,8 @@ internal sealed class PurgeCommands(CommandRunner runner)
     public Task UserAsync(CommandContext ctx,
         [Parameter("user")] [Description("The user to delete the messages of.")]
         DiscordUser user,
-        [MinMaxValue(1, PurgeCount.Max)] [Parameter("count")]
+        [MinMaxValue(1, PurgeCount.Max)]
+        [Parameter("count")]
         [Description("The number of matching messages to delete.")]
         int count)
         => runner.Run(ctx,
@@ -99,12 +100,6 @@ public sealed record PurgeRequest
 /// <summary>How a purge ended.</summary>
 public closed record PurgeResult
 {
-    /// <summary>Every batch went through; <paramref name="Deleted" /> is 0 when nothing matched.</summary>
-    public sealed record Done(int Deleted, PurgeStop Stop) : PurgeResult;
-
-    /// <summary>A later batch failed: <paramref name="Deleted" /> of the <paramref name="Asked" /> went.</summary>
-    public sealed record Stopped(int Deleted, int Asked, Error Error) : PurgeResult;
-
     public int DeletedCount => this switch
     {
         Done done => done.Deleted,
@@ -116,8 +111,14 @@ public closed record PurgeResult
     {
         Done { Stop: PurgeStop.ScanLimit } => "scan_limit",
         Done done => done.Stop.ToString().ToLowerInvariant(),
-        PurgeResult.Stopped => "failed"
+        Stopped => "failed"
     };
+
+    /// <summary>Every batch went through; <paramref name="Deleted" /> is 0 when nothing matched.</summary>
+    public sealed record Done(int Deleted, PurgeStop Stop) : PurgeResult;
+
+    /// <summary>A later batch failed: <paramref name="Deleted" /> of the <paramref name="Asked" /> went.</summary>
+    public sealed record Stopped(int Deleted, int Asked, Error Error) : PurgeResult;
 }
 
 /// <summary>

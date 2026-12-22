@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Commands.Converters;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Use;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared.GuildIssues;
@@ -31,7 +29,14 @@ public sealed class RunTextCommandTests
 
     private readonly TestEnv _env = Env();
 
-    public RunTextCommandTests() => this._env.Database.Affects(CustomCommandSql.RecordUseName, 1);
+    public RunTextCommandTests()
+    {
+        this._env.Database.Affects(CustomCommandSql.RecordUseName, 1);
+    }
+
+    private Seq<string> Outcomes => this._env.Telemetry.Counts
+        .Filter(count => count.Counter == Counter.CustomCommandUses)
+        .Choose(count => count.Tags.Find(TelemetryNames.CustomCommandOutcome).Map(value => (string)value!));
 
     private static MemberSnapshot Poster(params RoleId[] roles) =>
         Member(Target, 5, false, [.. roles.Select(role => (role, 1))]);
@@ -52,10 +57,6 @@ public sealed class RunTextCommandTests
         (await this._env.Run(RunTextCommand<GrimoireRuntime>.Run(Message(content, poster), poster, _ => false)))
             .ShouldSucceed();
     }
-
-    private Seq<string> Outcomes => this._env.Telemetry.Counts
-        .Filter(count => count.Counter == Counter.CustomCommandUses)
-        .Choose(count => count.Tags.Find(TelemetryNames.CustomCommandOutcome).Map(value => (string)value!));
 
     [Fact]
     public async Task AKnownCommand_IsPosted_ThenCounted()

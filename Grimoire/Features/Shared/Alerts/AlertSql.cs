@@ -67,19 +67,20 @@ public static class AlertSql
                                                 FROM unnest("AlertOccurrences"."GuildIds" || EXCLUDED."GuildIds") WITH ORDINALITY AS u(g, i)
                                                 GROUP BY g) AS distinct_guilds
                                             ORDER BY first LIMIT @MaxGuilds)
-                           """, new
-        {
-            Key = warning.Key.Value,
-            Type = warning.Type.ToString(),
-            Discriminator = warning.Discriminator.OrNull(),
-            ExceptionType = warning.ExceptionType.Map(type => type.Value).OrNull(),
-            Count = warning.Count.Value,
-            FirstSeen = GuildIssueSql.ToMicroseconds(warning.FirstSeen),
-            LastSeen = GuildIssueSql.ToMicroseconds(warning.LastSeen),
-            warning.Sample,
-            Guilds = warning.Guilds.Map(guild => unchecked((long)guild.Value)).ToArray(),
-            MaxGuilds = PendingWarning.MaxGuilds
-        });
+                           """,
+            new
+            {
+                Key = warning.Key.Value,
+                Type = warning.Type.ToString(),
+                Discriminator = warning.Discriminator.OrNull(),
+                ExceptionType = warning.ExceptionType.Map(type => type.Value).OrNull(),
+                Count = warning.Count.Value,
+                FirstSeen = GuildIssueSql.ToMicroseconds(warning.FirstSeen),
+                LastSeen = GuildIssueSql.ToMicroseconds(warning.LastSeen),
+                warning.Sample,
+                Guilds = warning.Guilds.Map(guild => unchecked((long)guild.Value)).ToArray(),
+                PendingWarning.MaxGuilds
+            });
 
     /// <summary>The unreported warnings, most frequent first, then the most recent.</summary>
     public static Sql Open() =>
@@ -129,7 +130,7 @@ public static class AlertSql
         public WarningOccurrence ToOccurrence() =>
             new(Id,
                 Alerts.AlertKey.FromDatabase(AlertKey),
-                Enum.TryParse<Alerts.AlertType>(AlertType, out var type) && Enum.IsDefined(type)
+                Enum.TryParse<AlertType>(AlertType, out var type) && Enum.IsDefined(type)
                     ? type
                     : throw new InvariantViolationException($"Stored warning {Id} has an unknown type {AlertType}."),
                 Optional(Discriminator),

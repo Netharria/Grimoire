@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Grimoire.Features.Shared.Alerts;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Alerts;
 
@@ -55,7 +55,7 @@ public sealed class AlertKeyTests
 
     [Fact]
     public void An_alert_keys_itself_by_its_type_discriminator_and_exception()
-        => AlertTestHelpers.Warning(AlertType.SlowCommand, "level").Key.ShouldBe(Key(AlertType.SlowCommand, "level"));
+        => AlertTestHelpers.Warning().Key.ShouldBe(Key(AlertType.SlowCommand, "level"));
 
     [Fact]
     public void A_long_exception_type_name_is_cut_to_300_characters()
@@ -78,7 +78,7 @@ public sealed class AlertKeyTests
     {
         try
         {
-            _ = int.Parse("here", System.Globalization.CultureInfo.InvariantCulture);
+            _ = int.Parse("here", CultureInfo.InvariantCulture);
         }
         catch (Exception ex)
         {
@@ -92,7 +92,7 @@ public sealed class AlertKeyTests
     {
         try
         {
-            _ = int.Parse("there", System.Globalization.CultureInfo.InvariantCulture);
+            _ = int.Parse("there", CultureInfo.InvariantCulture);
         }
         catch (Exception ex)
         {

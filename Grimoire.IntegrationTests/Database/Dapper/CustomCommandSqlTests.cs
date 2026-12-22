@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
@@ -51,7 +50,8 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         new(Name(name), format ?? CommandFormat.PlainText, CustomCommandContent.Create(content, true).ShouldSucceed(),
             access ?? CommandAccess.Everyone, new ModerationActor.Moderator(new ModeratorId(7UL)), at);
 
-    private Task<CustomCommandSql.Saving> Save(LearnedCommand command, SaveBasis? basis = null, GuildId? guild = null) =>
+    private Task<CustomCommandSql.Saving>
+        Save(LearnedCommand command, SaveBasis? basis = null, GuildId? guild = null) =>
         this._env.Run(Db<DatabaseRuntime>.WriteReturning<CustomCommandSql.Saving>(
             CustomCommandSql.Save(guild ?? _guild, command, basis ?? SaveBasis.Anything)), Token).ShouldSucceed();
 
@@ -151,7 +151,8 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("hello", _user, _at.AddDays(-100));
         await Use("hello", _other, _at.AddDays(-1));
         await this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed",
-            """UPDATE "CustomCommandUsages" SET "Uses" = 5 WHERE "UsedAt" < @Old""", new { Old = _at.AddDays(-300) })),
+                """UPDATE "CustomCommandUsages" SET "Uses" = 5 WHERE "UsedAt" < @Old""",
+                new { Old = _at.AddDays(-300) })),
             Token).ShouldSucceed();
 
         (await Stats("hello")).ShouldBe(new CustomCommandSql.StatsRow(7, 1, 2, _at.AddDays(-1)));

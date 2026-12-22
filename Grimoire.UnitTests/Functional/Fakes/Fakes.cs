@@ -107,8 +107,6 @@ public sealed class FakeWarnings(Journal journal) : IWarningsIO
             return drained;
         });
 
-    public void Has(params PendingWarning[] warnings) => this._pending.Swap(pending => pending + toSeq(warnings));
-
     public IO<Unit> Restore(Seq<PendingWarning> failed) =>
         IO.lift(() =>
         {
@@ -117,6 +115,8 @@ public sealed class FakeWarnings(Journal journal) : IWarningsIO
             this._pending.Swap(pending => failed + pending);
             return unit;
         });
+
+    public void Has(params PendingWarning[] warnings) => this._pending.Swap(pending => pending + toSeq(warnings));
 }
 
 /// <summary>A <see cref="TimeProvider" /> that reads the fake clock, for live capabilities that take one.</summary>
@@ -194,6 +194,7 @@ public sealed record RecordedSpan(
 public sealed class FakeTelemetry : ITelemetryIO
 {
     public const string Id = "abc123def0";
+
     private readonly Atom<Seq<(Counter Counter, long Amount, Tags Tags)>> _added =
         Atom(Seq<(Counter, long, Tags)>());
 
@@ -328,6 +329,8 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
         ? Some(embed)
         : None);
 
+    public Option<Error> OpenFails { get; set; }
+
     public IO<Option<long>> LastProgress => IO.lift(() => this._lastProgress.Value);
 
     public IO<Unit> Defer(Delivery delivery) => Record(new CommandCall.Deferred(delivery), DeferFails);
@@ -348,8 +351,6 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
         Record(new CommandCall.Refused(delivery, embed), RefuseFails);
 
     public IO<Unit> React(string emoji) => Record(new CommandCall.Reacted(emoji), ReactFails);
-
-    public Option<Error> OpenFails { get; set; }
 
     public IO<Unit> Open(Opening opening) => Record(new CommandCall.Opened(opening), OpenFails);
 
@@ -422,6 +423,7 @@ public sealed class TestEnv
 
     /// <summary>The live gateway state, watched from <see cref="Start" /> on the fake clock.</summary>
     public LiveGatewayHealthIO GatewayHealth { get; }
+
     public FakeCommandCatalog CommandCatalog { get; }
 
     /// <summary>The live session map, with tokens handed out in order: <c>token001</c>, <c>token002</c>, …</summary>

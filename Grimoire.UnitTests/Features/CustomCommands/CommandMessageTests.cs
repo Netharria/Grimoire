@@ -5,9 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Commands.Converters;
 using DSharpPlus.Entities;
-using Grimoire.Features.CustomCommands;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.CustomCommands.CustomCommandFixture;
 
@@ -53,7 +51,8 @@ public sealed class CommandMessageTests
     public void Placeholders_IgnoreCase_AndAreFilled() =>
         Build(Plain("hug", "%mention gets a hug: %MESSAGE"), Some<MentionTarget>(new MentionTarget.User(_user)),
                 "there")
-            .ShouldBe(new BuiltMessage.Text("<@40> gets a hug: there", Some<MentionTarget>(new MentionTarget.User(_user))));
+            .ShouldBe(new BuiltMessage.Text("<@40> gets a hug: there",
+                Some<MentionTarget>(new MentionTarget.User(_user))));
 
     [Fact]
     public void NoMentionGiven_FillsNothing() =>
@@ -105,7 +104,8 @@ public sealed class CommandMessageTests
     [Fact]
     public void ToReply_AText_HasTheContentAndOnePing()
     {
-        var reply = CommandMessage.ToReply(new BuiltMessage.Text("hi", Some<MentionTarget>(new MentionTarget.User(_user))));
+        var reply = CommandMessage.ToReply(new BuiltMessage.Text("hi",
+            Some<MentionTarget>(new MentionTarget.User(_user))));
 
         reply.Content.ShouldBe("hi");
         reply.Embed.IsNone.ShouldBeTrue();

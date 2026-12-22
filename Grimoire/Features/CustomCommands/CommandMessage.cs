@@ -47,6 +47,8 @@ public static class CommandMessage
     private const string MentionPlaceholder = "%Mention";
     private const string MessagePlaceholder = "%Message";
 
+    public const string SampleMessage = "*your message here*";
+
     /// <summary>
     ///     The command's text with <c>%Mention</c> and <c>%Message</c> filled in (ignoring case), cut to Discord's
     ///     limit for its format. Only <c>%Mention</c>'s user or role may ping, and never the <c>@everyone</c> role,
@@ -76,8 +78,8 @@ public static class CommandMessage
                 : new BuiltMessage.Empty(),
             CommandFormat.Plain =>
                 Truncate(filled, MaxMessageLength) is var content && !string.IsNullOrWhiteSpace(content)
-                ? new BuiltMessage.Text(content, ping)
-                : new BuiltMessage.Empty()
+                    ? new BuiltMessage.Text(content, ping)
+                    : new BuiltMessage.Empty()
         };
     }
 
@@ -88,8 +90,6 @@ public static class CommandMessage
     [Pure]
     public static CommandArguments Sample(UserId moderator) =>
         new(Some<MentionTarget>(new MentionTarget.User(moderator)), SampleMessage);
-
-    public const string SampleMessage = "*your message here*";
 
     /// <summary>The message as a command's reply. An empty message is an empty reply.</summary>
     [Pure]

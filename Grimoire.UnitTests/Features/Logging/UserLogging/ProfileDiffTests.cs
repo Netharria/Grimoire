@@ -63,7 +63,7 @@ public sealed class ProfileDiffTests
 
     [Fact]
     public void NoStoredRows_AreRecordedQuietly() =>
-        Update(Stored(null, new StoredDisplayName.Missing(), null) with { Avatar = None }, Profile())
+        Update(Stored(null, new StoredDisplayName.Missing()) with { Avatar = None }, Profile())
             .ShouldBe([
                 new ProfileChange.Silent(ProfileField.Username), new ProfileChange.Silent(ProfileField.DisplayName),
                 new ProfileChange.Silent(ProfileField.Avatar)

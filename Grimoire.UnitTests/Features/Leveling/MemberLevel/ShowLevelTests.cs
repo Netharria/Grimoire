@@ -33,7 +33,8 @@ public sealed class ShowLevelTests
         return (await this._env.Run(ShowLevel<GrimoireRuntime>.Run(request)).ShouldSucceed()).Embed;
     }
 
-    private static string Field(DiscordEmbed embed, string name) => embed.Fields!.Single(field => field.Name == name).Value!;
+    private static string Field(DiscordEmbed embed, string name) =>
+        embed.Fields!.Single(field => field.Name == name).Value!;
 
     [Fact]
     public void TheLowestRewardAboveTheLevel_IsNext()

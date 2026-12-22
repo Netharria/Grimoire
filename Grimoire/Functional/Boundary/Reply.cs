@@ -75,12 +75,12 @@ public sealed record ReplyMessage(string Content, Option<DiscordEmbed> Embed, Se
     [Pure]
     public DiscordMessageBuilder ToBuilder()
     {
-        var builder = this.Embed.Match(
-                embed => new DiscordMessageBuilder().WithContent(this.Content).AddEmbed(embed),
-                () => new DiscordMessageBuilder().WithContent(this.Content))
-            .AddMentions(this.Mentions);
-        return this.Buttons.IsEmpty
+        var builder = Embed.Match(
+                embed => new DiscordMessageBuilder().WithContent(Content).AddEmbed(embed),
+                () => new DiscordMessageBuilder().WithContent(Content))
+            .AddMentions(Mentions);
+        return Buttons.IsEmpty
             ? builder
-            : builder.AddActionRowComponent(new DiscordActionRowComponent(this.Buttons));
+            : builder.AddActionRowComponent(new DiscordActionRowComponent(Buttons));
     }
 }

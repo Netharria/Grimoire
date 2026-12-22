@@ -35,13 +35,13 @@ $$
     BEGIN
         RAISE NOTICE '[M-2] -- The pre-flight''s F-5 counts in their new shapes (Type 4 rows are gone)';
         FOR result_row IN
-            SELECT (SELECT count(*) FROM "Settings"."Mutes")                                                          AS mutes,
-                   (SELECT count(*) FROM "Settings"."Mutes" WHERE "State" = 'Active')                                 AS mutes_active,
+            SELECT (SELECT count(*) FROM "Settings"."Mutes")                          AS mutes,
+                   (SELECT count(*) FROM "Settings"."Mutes" WHERE "State" = 'Active') AS mutes_active,
                    (SELECT count(*) FROM "Settings"."ChannelLocks") +
-                   (SELECT count(*) FROM "Settings"."ThreadLocks")                                                    AS locks,
-                   (SELECT count(*) FROM "Pardons")                                                                   AS pardons,
-                   (SELECT count(*) FROM "PardonReasonHistory")                                                       AS pardon_reasons,
-                   (SELECT count(*) FROM leaderboard_view)                                                            AS leaderboard_rows
+                   (SELECT count(*) FROM "Settings"."ThreadLocks")                    AS locks,
+                   (SELECT count(*) FROM "Pardons")                                   AS pardons,
+                   (SELECT count(*) FROM "PardonReasonHistory")                       AS pardon_reasons,
+                   (SELECT count(*) FROM leaderboard_view)                            AS leaderboard_rows
             LOOP
                 RAISE NOTICE '[M-2] %', regexp_replace(row_to_json(result_row)::text, '\d{17,20}', '<id>', 'g');
             END LOOP;

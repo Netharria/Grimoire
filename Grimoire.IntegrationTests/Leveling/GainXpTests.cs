@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Text.Json.Nodes;
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
@@ -299,7 +297,8 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
                                                        == $"{Guild.User1.Mention} has leveled to level 2.");
         var earned = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
-                                              && request.Body?.Contains("has earned", StringComparison.Ordinal) == true);
+                                              && request.Body?.Contains("has earned", StringComparison.Ordinal) ==
+                                              true);
         earned.ShouldNotBeNull();
         (await this._bot.SentAfterSettlingAsync(IsLog("has earned"))).ShouldBeFalse();
     }
@@ -313,10 +312,10 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user)
-    {
-        return [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
-    }
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
+    [
+        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)
+    ];
 
     private Func<RecordedRequest, bool> IsLog(string text)
         => request => this._bot.IsLevelLogPost(request)

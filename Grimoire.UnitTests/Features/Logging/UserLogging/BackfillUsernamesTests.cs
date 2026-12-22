@@ -69,7 +69,8 @@ public sealed class BackfillUsernamesTests
     [Fact]
     public async Task APage_ReadsAfterTheCursor_AndReturnsTheNext()
     {
-        this._env.Database.Returns(UserLogSql.UnnamedName, Ids(101, BackfillUsernames<GrimoireRuntime>.Batch).ToArray());
+        this._env.Database.Returns(UserLogSql.UnnamedName,
+            Ids(101, BackfillUsernames<GrimoireRuntime>.Batch).ToArray());
 
         var next = await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(100))).ShouldSucceed();
 
@@ -86,7 +87,8 @@ public sealed class BackfillUsernamesTests
         this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42));
         this._env.Discord.Fails("Discord.GetUser", new Unavailable("down"));
 
-        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldFail()
+            .ShouldBeOfType<Unavailable>();
         Outcomes.ShouldBeEmpty();
     }
 

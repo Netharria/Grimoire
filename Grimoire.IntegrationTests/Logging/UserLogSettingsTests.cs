@@ -6,9 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Enums;
-using Grimoire.Features.Logging.Settings;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 using UserLogSetting = Grimoire.Features.Logging.Settings.UserLogSetting;
 
 namespace Grimoire.IntegrationTests.Logging;
@@ -157,5 +155,6 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         ]));
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value, () => null);
+        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value,
+            () => null);
 }

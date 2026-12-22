@@ -16,16 +16,16 @@ namespace Grimoire.Features.Shared.ListEditor;
 /// <summary>A member or a role on a list.</summary>
 public closed record ListTarget
 {
-    public sealed record Member(UserId Id) : ListTarget;
-
-    public sealed record Role(RoleId Id) : ListTarget;
-
     /// <summary>The target as a mention: "&lt;@1&gt;" or "&lt;@&amp;2&gt;".</summary>
     public string Mention => this switch
     {
         Member member => MentionText.Of(member.Id),
         Role role => RoleExtensions.Mention(role.Id)
     };
+
+    public sealed record Member(UserId Id) : ListTarget;
+
+    public sealed record Role(RoleId Id) : ListTarget;
 }
 
 /// <summary>
@@ -60,7 +60,7 @@ public sealed record ListEditorSet<TDoc>(
 
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
-    public InteractionId Open => ChannelRuleIds.Of(this.Feature, ChannelRuleIds.Open, 0);
+    public InteractionId Open => ChannelRuleIds.Of(Feature, ChannelRuleIds.Open, 0);
 }
 
 public static class ListEditorIds

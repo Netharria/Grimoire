@@ -8,8 +8,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DSharpPlus.Commands.Converters;
-using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
@@ -65,7 +65,8 @@ public static partial class LeaderboardText
         argument switch
         {
             string word => Read(word),
-            _ when ChoiceArgument.Of<LeaderboardOption>(argument) is { } option => new LeaderboardLead(option, None, false),
+            _ when ChoiceArgument.Of<LeaderboardOption>(argument) is { } option => new LeaderboardLead(option, None,
+                false),
             _ => new LeaderboardLead(LeaderboardOption.Top, None, true)
         };
 

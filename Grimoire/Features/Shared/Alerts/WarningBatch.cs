@@ -124,7 +124,9 @@ public static class Warnings<RT> where RT : Has<Eff<RT>, IWarningsIO>
 ///     Raises alerts: a warning joins the batch at once; an urgent alert waits in a queue of 256 for the poster. Never
 ///     fails or waits; a dropped alert is logged and counted.
 /// </summary>
-public sealed partial class LiveAlertIO(TimeProvider timeProvider, ILogger<LiveAlertIO> logger,
+public sealed partial class LiveAlertIO(
+    TimeProvider timeProvider,
+    ILogger<LiveAlertIO> logger,
     GrimoireMetrics? metrics = null) : IAlertIO, IWarningsIO
 {
     public const int QueueCapacity = 256;

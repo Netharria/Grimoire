@@ -5,7 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.Commands;
+using Grimoire.Enums;
+using Grimoire.Features.Logging.Settings;
+using Grimoire.Features.Shared.Modules;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -95,10 +97,16 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
             "moderation" => ("ban", [SlashOption.User("user", Guild.User1)]),
             "leveling" => ("level", Array.Empty<SlashOption>()),
             "commands" => ("commands", [SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))]),
-            "message log" => ("log", [SlashOption.Group("message",
-                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.MessageLogSetting.DeleteLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))]),
-            "user log" => ("log", [SlashOption.Group("user",
-                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.UserLogSetting.JoinLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))]),
+            "message log" => ("log", [
+                SlashOption.Group("message",
+                    SlashOption.Subcommand("set", SlashOption.Enum("setting", MessageLogSetting.DeleteLog),
+                        SlashOption.Enum("option", ChannelOption.Off)))
+            ]),
+            "user log" => ("log", [
+                SlashOption.Group("user",
+                    SlashOption.Subcommand("set", SlashOption.Enum("setting", UserLogSetting.JoinLog),
+                        SlashOption.Enum("option", ChannelOption.Off)))
+            ]),
             _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
         };
 
@@ -136,7 +144,7 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
 
         ShouldBeModulesView(await ViewModulesAs(Guild.Admin));
         (await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("set",
-                SlashOption.Enum("module", Grimoire.Features.Shared.Modules.ModuleChoice.Moderation),
+                SlashOption.Enum("module", ModuleChoice.Moderation),
                 SlashOption.Boolean("enable", true))))
             .Description.ShouldBe("Moderation is now on.");
     }

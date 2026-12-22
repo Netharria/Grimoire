@@ -16,7 +16,7 @@ public sealed record CommandViewer(Seq<RoleId> Roles, bool ManagesServer)
 {
     /// <summary>A manager sees every command; anyone else only those whose roles let them use it. Pure.</summary>
     [Pure]
-    public bool Sees(LearnedCommand command) => this.ManagesServer || command.Access.Allows(this.Roles);
+    public bool Sees(LearnedCommand command) => ManagesServer || command.Access.Allows(Roles);
 
     /// <summary>The invoker, with Manage Server (or Administrator) from the invocation's permissions.</summary>
     [Pure]

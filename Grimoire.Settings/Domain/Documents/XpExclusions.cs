@@ -41,7 +41,7 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     /// <summary>Every channel with a Never earn rule, member and role, as an unordered set.</summary>
     [JsonIgnore]
     public IReadOnlySet<XpTarget> Targets
-        => Enumerable.Select(NeverEarning(), XpTarget (id) => new XpTarget.Channel(id))
+        => NeverEarning().Select(XpTarget (id) => new XpTarget.Channel(id))
             .Concat(Enumerable.Select(Members, XpTarget (id) => new XpTarget.Member(id)))
             .Concat(Enumerable.Select(Roles, XpTarget (id) => new XpTarget.Role(id)))
             .ToFrozenSet();

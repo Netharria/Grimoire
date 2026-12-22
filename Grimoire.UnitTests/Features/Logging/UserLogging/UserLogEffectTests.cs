@@ -114,9 +114,9 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
         Known(Stored(), other);
         Writes();
 
-        await Update(Profile("user2", "user1", guild: other));
+        await Update(Profile("user2", guild: other));
         Env.Clock.Advance(TimeSpan.FromMinutes(5));
-        await Update(Profile("user2", "user1"));
+        await Update(Profile("user2"));
 
         Env.GuildLog.Sent.Map(message => (message.Guild, message.Type))
             .ShouldBe([(other, GuildLogType.UsernameUpdated), (Guild, GuildLogType.UsernameUpdated)]);

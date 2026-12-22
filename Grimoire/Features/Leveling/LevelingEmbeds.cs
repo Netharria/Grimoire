@@ -5,12 +5,11 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.Commands;
 using System.Globalization;
-using Grimoire.Features.Leveling.Settings;
-using Grimoire.Functional.Boundary;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.Commands;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
@@ -23,6 +22,11 @@ namespace Grimoire.Features.Leveling;
 /// <summary>Leveling's posts, DMs and replies. Pure.</summary>
 public static class LevelingEmbeds
 {
+    public const string SettingsTitle = "Current Level System Settings";
+
+    public const string IgnoresTitle = "XP channel rules, ignored roles and users";
+    public const string NoIgnores = "This server has no XP channel rules, and ignores no roles or users.";
+
     /// <summary>The level-up log's post.</summary>
     [Pure]
     public static GuildLogMessage LevelUp(MemberSnapshot member, Level level, DateTimeOffset at) =>
@@ -59,11 +63,10 @@ public static class LevelingEmbeds
                               + (reward.RewardMessage is { } message ? $" Reward Message: {message.Value}" : "")
                               + "\n"));
 
-    public const string SettingsTitle = "Current Level System Settings";
-
     /// <summary><c>/LevelSettings View</c>: whether the module is on, each setting by what it does, and both logs.</summary>
     [Pure]
-    public static Reply Settings(bool enabled, LevelingSettingEntry settings, ChannelLine levelUp, ChannelLine rewards) =>
+    public static Reply Settings(bool enabled, LevelingSettingEntry settings, ChannelLine levelUp,
+        ChannelLine rewards) =>
         Reply.Of(GrimoireColor.DarkPurple,
             $"**Module Enabled:** {enabled}\n"
             + $"**XP per message:** {settings.Amount}\n"
@@ -110,9 +113,6 @@ public static class LevelingEmbeds
     [Pure]
     private static string Capitalized(string text) =>
         text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
-
-    public const string IgnoresTitle = "XP channel rules, ignored roles and users";
-    public const string NoIgnores = "This server has no XP channel rules, and ignores no roles or users.";
 
     /// <summary>
     ///     <c>/Ignore View</c>: a section each for the channel rules (<paramref name="channelRules" />, as the editor's

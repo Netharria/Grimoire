@@ -132,7 +132,8 @@ public static class UserLogSql
                                                                              WHERE h."UserId" = @User
                                                                              ORDER BY h."Timestamp" DESC LIMIT 1)
                                       ON CONFLICT DO NOTHING
-                                      """, new { User = user, Username = username.Value, At = GuildIssueSql.ToMicroseconds(at) });
+                                      """,
+            new { User = user, Username = username.Value, At = GuildIssueSql.ToMicroseconds(at) });
 
     /// <summary>
     ///     Records many members of one guild at once, each value only if it differs from the newest. Returns how many

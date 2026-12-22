@@ -104,10 +104,10 @@ public static class AlertMessages
 
         var total = ordered.Sum(occurrence => occurrence.Count.Value);
         return (new DiscordEmbedBuilder()
-            .WithColor(GrimoireColor.Yellow)
-            .WithTitle($"Daily warning report, {date:yyyy-MM-dd}")
-            .WithDescription(description.ToString())
-            .WithFooter($"{ordered.Count} {(ordered.Count == 1 ? "kind" : "kinds")} of warning, {total} in all"),
+                .WithColor(GrimoireColor.Yellow)
+                .WithTitle($"Daily warning report, {date:yyyy-MM-dd}")
+                .WithDescription(description.ToString())
+                .WithFooter($"{ordered.Count} {(ordered.Count == 1 ? "kind" : "kinds")} of warning, {total} in all"),
             shown);
     }
 

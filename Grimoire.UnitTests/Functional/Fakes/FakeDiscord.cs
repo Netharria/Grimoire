@@ -26,15 +26,12 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     private readonly Atom<HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>> _auditLog =
         Atom(HashMap<(GuildId, AuditLogAction), AuditLogSnapshot>());
 
-    private readonly Atom<Seq<(ChannelId Channel, MessageId Message, string Emoji)>> _reactions =
-        Atom(Seq<(ChannelId, MessageId, string)>());
-
     private readonly Atom<HashMap<(GuildId, UserId), BanSnapshot>> _bans =
         Atom(HashMap<(GuildId, UserId), BanSnapshot>());
 
-    private readonly Atom<Seq<FakeBulkDelete>> _bulkDeletes = Atom(Seq<FakeBulkDelete>());
-
     private readonly Atom<HashMap<GuildId, UserId>> _bots = Atom(HashMap<GuildId, UserId>());
+
+    private readonly Atom<Seq<FakeBulkDelete>> _bulkDeletes = Atom(Seq<FakeBulkDelete>());
     private readonly Atom<HashMap<ChannelId, Error>> _channelFailures = Atom(HashMap<ChannelId, Error>());
     private readonly Atom<HashMap<ChannelId, ChannelSnapshot>> _channels = Atom(HashMap<ChannelId, ChannelSnapshot>());
 
@@ -65,8 +62,6 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     private readonly Atom<HashMap<GuildId, InviteListing>> _invites = Atom(HashMap<GuildId, InviteListing>());
 
-    private readonly Atom<Seq<string>> _statuses = Atom(Seq<string>());
-
     private readonly Atom<HashMap<(GuildId, UserId), MemberSnapshot>> _members =
         Atom(HashMap<(GuildId, UserId), MemberSnapshot>());
 
@@ -87,6 +82,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     private readonly Atom<Seq<FakeReactionRemoval>> _reactionRemovals = Atom(Seq<FakeReactionRemoval>());
 
+    private readonly Atom<Seq<(ChannelId Channel, MessageId Message, string Emoji)>> _reactions =
+        Atom(Seq<(ChannelId, MessageId, string)>());
+
     private readonly Atom<Seq<FakeRoleChange>> _roleChanges = Atom(Seq<FakeRoleChange>());
 
     private readonly Atom<HashMap<(GuildId, RoleId), RoleSnapshot>> _roles =
@@ -94,6 +92,8 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     private readonly Atom<Seq<(ChannelId Channel, DiscordMessageBuilder Message)>> _sent =
         Atom(Seq<(ChannelId, DiscordMessageBuilder)>());
+
+    private readonly Atom<Seq<string>> _statuses = Atom(Seq<string>());
 
     private readonly Atom<HashMap<UserId, UserSnapshot>> _users = Atom(HashMap<UserId, UserSnapshot>());
 
@@ -132,6 +132,12 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>The bans, unbans and kicks the code asked for, in order.</summary>
     public Seq<FakeModerationAction> Actions => this._actions.Value;
+
+    /// <summary>The bot's reactions, in the order they were added.</summary>
+    public Seq<(ChannelId Channel, MessageId Message, string Emoji)> Reactions => this._reactions.Value;
+
+    /// <summary>Every "Watching …" text shown, in order.</summary>
+    public Seq<string> Statuses => this._statuses.Value;
 
     public Schedule ReadRetry => Schedule.recurs(3);
 
@@ -294,9 +300,6 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             return Some(unit);
         }, "That message");
 
-    /// <summary>The bot's reactions, in the order they were added.</summary>
-    public Seq<(ChannelId Channel, MessageId Message, string Emoji)> Reactions => this._reactions.Value;
-
     /// <summary>Like the live one: a reaction that's already gone counts as removed.</summary>
     public IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user,
         string reason) =>
@@ -374,9 +377,6 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             this._statuses.Swap(statuses => statuses.Add(watching));
             return Some(unit);
         }, "My status");
-
-    /// <summary>Every "Watching …" text shown, in order.</summary>
-    public Seq<string> Statuses => this._statuses.Value;
 
     /// <summary>The guild's invites as <c>GetInvites</c> lists them, replacing any set before.</summary>
     public FakeDiscord HasInvites(GuildId guild, InviteListing listing)

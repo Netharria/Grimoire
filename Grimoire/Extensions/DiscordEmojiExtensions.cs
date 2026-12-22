@@ -22,9 +22,9 @@ public static class DiscordEmojiExtensions
             => emoji.Id == 0
                 ? ReactionEmoji.Standard.Create(emoji.Name).Map(ReactionEmoji (standard) => standard)
                 : (emoji.Name is null
-                        ? Success<Error, Option<EmojiName>>(None)
-                        : EmojiName.Create(emoji.Name).Map(Some))
-                    .Bind(name => ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), name, emoji.IsAnimated))
-                    .Map(ReactionEmoji (custom) => custom);
+                    ? Success<Error, Option<EmojiName>>(None)
+                    : EmojiName.Create(emoji.Name).Map(Some))
+                .Bind(name => ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), name, emoji.IsAnimated))
+                .Map(ReactionEmoji (custom) => custom);
     }
 }

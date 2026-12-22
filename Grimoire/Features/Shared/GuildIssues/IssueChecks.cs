@@ -216,13 +216,13 @@ public static class RewardRefusals
         role.Id.Value == role.Guild.Value
             ? RewardRefusal.Everyone
             : !bot.Permissions.HasPermission(DiscordPermission.Administrator)
-        && !bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
-            ? RewardRefusal.NoManageRoles
-            : role.IsManaged
-                ? RewardRefusal.Managed
-                : !BotRank.CanGive(bot, role)
-                    ? RewardRefusal.AtOrAboveBot
-                    : RewardRefusal.Unknown;
+              && !bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
+                ? RewardRefusal.NoManageRoles
+                : role.IsManaged
+                    ? RewardRefusal.Managed
+                    : !BotRank.CanGive(bot, role)
+                        ? RewardRefusal.AtOrAboveBot
+                        : RewardRefusal.Unknown;
 }
 
 /// <summary>

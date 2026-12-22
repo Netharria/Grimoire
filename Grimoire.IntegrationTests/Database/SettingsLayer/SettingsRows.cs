@@ -16,12 +16,6 @@ namespace Grimoire.IntegrationTests.Database.SettingsLayer;
 /// <summary>Settings documents read and stored past the settings cache.</summary>
 internal static class SettingsRows
 {
-    /// <summary>One stored version of a guild's settings document.</summary>
-    public sealed record StoredDocument(int Version, string Value, ModeratorId SetBy, DateTimeOffset SetAt)
-    {
-        public T Parse<T>() where T : class, ISettingsDocument<T> => SettingsJson.Parse<T>(Value);
-    }
-
     /// <summary>The latest version of a guild's document, or none.</summary>
     public static Sql Latest(GuildId guild, SettingsDocument document) =>
         Sql.Read("Test.Settings.Latest",
@@ -92,4 +86,9 @@ internal static class SettingsRows
             at ?? DateTimeOffset.UtcNow))).ShouldBe(1);
     }
 
+    /// <summary>One stored version of a guild's settings document.</summary>
+    public sealed record StoredDocument(int Version, string Value, ModeratorId SetBy, DateTimeOffset SetAt)
+    {
+        public T Parse<T>() where T : class, ISettingsDocument<T> => SettingsJson.Parse<T>(Value);
+    }
 }

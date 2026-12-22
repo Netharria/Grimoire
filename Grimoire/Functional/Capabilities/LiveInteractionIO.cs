@@ -24,19 +24,19 @@ internal sealed class LiveInteractionIO(DiscordInteraction interaction) : IInter
         {
             switch (answer)
             {
-                case Boundary.Answer.Modal(var form):
+                case Answer.Modal(var form):
                     await interaction.CreateResponseAsync(DiscordInteractionResponseType.Modal, form);
                     break;
-                case Boundary.Answer.Private(var message):
+                case Answer.Private(var message):
                     await interaction.CreateResponseAsync(DiscordInteractionResponseType.ChannelMessageWithSource,
                         message.AsEphemeral());
                     break;
-                case Boundary.Answer.Update(var message)
+                case Answer.Update(var message)
                     when interaction.Message?.Flags?.HasFlag(DiscordMessageFlags.Ephemeral) is not true:
                     await interaction.CreateResponseAsync(DiscordInteractionResponseType.ChannelMessageWithSource,
                         message.AsEphemeral());
                     break;
-                case Boundary.Answer.Update(var message):
+                case Answer.Update(var message):
                     await interaction.CreateResponseAsync(DiscordInteractionResponseType.UpdateMessage, message);
                     break;
             }

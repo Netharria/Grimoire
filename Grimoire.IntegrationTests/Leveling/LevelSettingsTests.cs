@@ -53,7 +53,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         (await SetAsync(option, value)).Description
             .ShouldBe($"{char.ToUpperInvariant(subject[0])}{subject[1..]} is now {said}.");
 
-        var settings = (await this._bot.LevelSettingsAsync());
+        var settings = await this._bot.LevelSettingsAsync();
         (option switch
         {
             Option.TextTime => (int)settings.XpTimeoutPeriod.Value.TotalMinutes,
@@ -75,7 +75,7 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     {
         (await SetAsync(option, value)).Description.ShouldBe(error);
 
-        var settings = (await this._bot.LevelSettingsAsync());
+        var settings = await this._bot.LevelSettingsAsync();
         (settings.Base.Value, settings.Modifier.Value, settings.Amount.Value,
                 settings.XpTimeoutPeriod.Value.TotalMinutes)
             .ShouldBe((15, 50, 5, 3d));
@@ -112,10 +112,11 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task RewardLogSet_SetsTheRewardLog_AndLogsIt()
     {
-        (await LevelSettingsAsync("reward_log_set",
-            [SlashOption.Enum("option", ChannelOption.SelectChannel), SlashOption.Channel("channel", Guild.General)]))
+        (await LevelSettingsAsync("reward_log_set", SlashOption.Enum("option", ChannelOption.SelectChannel),
+                SlashOption.Channel("channel", Guild.General)))
             .Description.ShouldBe($"Updated the reward log to {Guild.General.Mention}");
-        (await this._bot.Settings.LogChannelAsync(GuildLogType.LevelRewards, GuildId)).Map(channel => channel.Value).ToNullable()
+        (await this._bot.Settings.LogChannelAsync(GuildLogType.LevelRewards, GuildId)).Map(channel => channel.Value)
+            .ToNullable()
             .ShouldBe(Guild.General.Id);
         (await LogChannelAsync()).ShouldBeNull();
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
@@ -170,7 +171,8 @@ public sealed class LevelSettingsTests(GrimoireCoreFactory database) : IAsyncLif
         ]);
 
     private async Task<ulong?> LogChannelAsync()
-        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value).ToNullable();
+        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value)
+            .ToNullable();
 
     private async Task<JsonNode> TextAsync(string content)
     {

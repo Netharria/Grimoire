@@ -27,15 +27,17 @@ public sealed class EarnXpTests
 
     private readonly TestEnv _env = Seeded(new TestEnv());
 
-    private Task<Fin<LanguageExt.Unit>> Run(MemberSnapshot? poster = null, ChannelId? channel = null) =>
+    private Seq<string> Outcomes =>
+        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpGains)
+            .Choose(count => count.Tags.Find(TelemetryNames.XpOutcome).Map(value => (string)value));
+
+    public static TheoryData<string> ExcludedTargets => ["channel", "thread's parent", "member", "role"];
+
+    private Task<Fin<Unit>> Run(MemberSnapshot? poster = null, ChannelId? channel = null) =>
         this._env.Run(EarnXp<GrimoireRuntime>.Run(Message(poster, channel), poster ?? TheEarner));
 
     private void TotalBefore(long before, bool earned = true) =>
         this._env.Database.Returns(XpSql.EarnName, new XpSql.Earning(before, earned));
-
-    private Seq<string> Outcomes =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpGains)
-            .Choose(count => count.Tags.Find(TelemetryNames.XpOutcome).Map(value => (string)value));
 
     private Seq<string> Posts(GuildLogType type) =>
         this._env.GuildLog.Sent.Filter(post => post.Type == type)
@@ -43,8 +45,6 @@ public sealed class EarnXpTests
 
     private void Excluding(XpTarget target) =>
         this._env.Settings.Has(Guild, XpExclusions.Empty.Add([target]).Document);
-
-    public static TheoryData<string> ExcludedTargets => ["channel", "thread's parent", "member", "role"];
 
     [Theory]
     [MemberData(nameof(ExcludedTargets))]
@@ -81,11 +81,12 @@ public sealed class EarnXpTests
     [Fact]
     public async Task AMessage_EarnsTheGuildsAmount_AtTheClocksTime_GuardedByTheTimeout()
     {
-        this._env.Settings.Has(Guild, LevelingConfig.Empty with
-        {
-            XpGainAmount = XpGainAmount.Create(20).ShouldSucceed(),
-            XpTimeout = XpTimeoutPeriod.Create(10).ShouldSucceed()
-        });
+        this._env.Settings.Has(Guild,
+            LevelingConfig.Empty with
+            {
+                XpGainAmount = XpGainAmount.Create(20).ShouldSucceed(),
+                XpTimeout = XpTimeoutPeriod.Create(10).ShouldSucceed()
+            });
         TotalBefore(0);
 
         await Run().ShouldSucceed();
@@ -128,7 +129,7 @@ public sealed class EarnXpTests
     public async Task TheStoredGuard_KeepsTheEntryOut_AndNothingIsPostedOrGranted()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 1)));
-        TotalBefore(14, earned: false);
+        TotalBefore(14, false);
 
         await Run().ShouldSucceed();
 
@@ -154,7 +155,8 @@ public sealed class EarnXpTests
     [Fact]
     public async Task JumpingSeveralLevels_PostsOnce_ForTheTopLevel()
     {
-        this._env.Settings.Has(Guild, LevelingConfig.Empty with { XpGainAmount = XpGainAmount.Create(100).ShouldSucceed() });
+        this._env.Settings.Has(Guild,
+            LevelingConfig.Empty with { XpGainAmount = XpGainAmount.Create(100).ShouldSucceed() });
         TotalBefore(0);
 
         await Run().ShouldSucceed();

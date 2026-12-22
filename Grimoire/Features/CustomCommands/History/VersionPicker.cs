@@ -6,13 +6,14 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using LanguageExt;
 
 namespace Grimoire.Features.CustomCommands.History;
 
 /// <summary>The version picker's message. Pure.</summary>
 public static class VersionPicker
 {
+    public const string VersionLabel = "**Version** · newest first";
+
     /// <summary>
     ///     A component message: "!name · version N of M", what the placeholders show, the picked version as members
     ///     would see it, a divider, who can use it, the version menu under its label, a refused restore's question,
@@ -29,8 +30,6 @@ public static class VersionPicker
                     new DiscordSelectComponent(EditorView.Id(EditorIds.Pick, pick.Token), "Pick a version to preview",
                         Entries(pick)))
             ], Status(pick), Some(new DiscordActionRowComponent(Buttons(pick))));
-
-    public const string VersionLabel = "**Version** · newest first";
 
     /// <summary>The picker closed after a restore: the command as restored.</summary>
     [Pure]

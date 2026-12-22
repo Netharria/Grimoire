@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Shared.Alerts;
 using LanguageExt;
+using static LanguageExt.Prelude;
 
 namespace Grimoire.TestShared;
 
@@ -21,16 +22,23 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
 
 internal static class AlertTestHelpers
 {
+    /// <summary>
+    ///     How a batch merges into what's already there, one rule in C# (<c>PendingWarning.Merge</c>) and one in SQL
+    ///     (<c>AlertSql.Add</c>): the stored warning, the arriving one, and the result.
+    /// </summary>
+    public static readonly (string Name, PendingWarning Stored, PendingWarning Arriving, PendingWarning Merged)[]
+        MergeCases = BuildMergeCases();
+
     public static Alert Warning(AlertType type = AlertType.SlowCommand, string? discriminator = "level",
         ulong? guild = 1, Exception? exception = null)
         => new()
         {
             Severity = AlertSeverity.Warning,
             Type = type,
-            Discriminator = Prelude.Optional(discriminator),
+            Discriminator = Optional(discriminator),
             Message = "message",
-            Exception = Prelude.Optional(exception),
-            Guild = Prelude.Optional(guild).Map(id => new GuildId(id))
+            Exception = Optional(exception),
+            Guild = Optional(guild).Map(id => new GuildId(id))
         };
 
     public static Alert Urgent(AlertType type = AlertType.UnhandledException, string? discriminator = null,
@@ -52,19 +60,12 @@ internal static class AlertTestHelpers
 
     /// <summary>A pending warning of one key, with the guilds given, in order.</summary>
     public static PendingWarning Pending(int count, DateTimeOffset first, DateTimeOffset last, params ulong[] guilds)
-        => new(AlertKey.Of(AlertType.GuildIssue, Prelude.Some("code"), Prelude.None), AlertType.GuildIssue,
-            Prelude.Some("code"), Prelude.None, "sample", Count(count), first, last,
-            Prelude.toSeq(guilds).Map(id => new GuildId(id)));
+        => new(AlertKey.Of(AlertType.GuildIssue, Some("code"), None), AlertType.GuildIssue,
+            Some("code"), None, "sample", Count(count), first, last,
+            toSeq(guilds).Map(id => new GuildId(id)));
 
     public static OccurrenceCount Count(int count) =>
         OccurrenceCount.From(count).ShouldSucceed();
-
-    /// <summary>
-    ///     How a batch merges into what's already there, one rule in C# (<c>PendingWarning.Merge</c>) and one in SQL
-    ///     (<c>AlertSql.Add</c>): the stored warning, the arriving one, and the result.
-    /// </summary>
-    public static readonly (string Name, PendingWarning Stored, PendingWarning Arriving, PendingWarning Merged)[]
-        MergeCases = BuildMergeCases();
 
     private static (string, PendingWarning, PendingWarning, PendingWarning)[] BuildMergeCases()
     {

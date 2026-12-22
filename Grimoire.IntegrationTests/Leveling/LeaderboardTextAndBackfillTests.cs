@@ -61,7 +61,8 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     {
         await SeedXpAsync((Guild.Moderator, 10));
 
-        (await TextReplyAsync(Guild.Moderator, "!leaderboard me")).ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 10");
+        (await TextReplyAsync(Guild.Moderator, "!leaderboard me")).ShouldBe(
+            $"**1** {Guild.Moderator.Username} **XP:** 10");
     }
 
     [Fact]
@@ -134,7 +135,8 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
 
         (await TextReplyAsync(Guild.Moderator, "!leaderboard")).ShouldBe(string.Join('\n',
             "**1** gone **XP:** 30", "**2** Deleted User **XP:** 20", $"**3** <@{Unknown}> **XP:** 10"));
-        var asked = this._bot.Rest.Requests.Count(request => request.Path.StartsWith("users/11", StringComparison.Ordinal));
+        var asked = this._bot.Rest.Requests.Count(request =>
+            request.Path.StartsWith("users/11", StringComparison.Ordinal));
         await this._bot.RunEffectTickAsync<UsernameBackfill>();
         this._bot.Rest.Requests.Count(request => request.Path.StartsWith("users/11", StringComparison.Ordinal))
             .ShouldBe(asked);
@@ -189,8 +191,5 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
 
     private Task RefreshAsync() => database.Rows.RefreshLeaderboardAsync();
 
-    private async Task<long> XpOfAsync(FakeUser user)
-    {
-        return await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
-    }
+    private async Task<long> XpOfAsync(FakeUser user) => await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
 }

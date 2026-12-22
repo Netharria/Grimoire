@@ -6,12 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
-using Grimoire.UnitTests.Features.Moderation;
 using Grimoire.Functional.Runtime;
+using Grimoire.UnitTests.Features.Moderation;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.CustomCommands.EditorFixture;
@@ -75,7 +74,8 @@ public sealed class EditorRouteTests
     [Fact]
     public async Task Learn_DropsRolesTheServerNoLongerHas()
     {
-        this._env.Discord.Has(new RoleSnapshot(Members, CallFixture.Guild, "Members", 1, DiscordPermissions.None, false));
+        this._env.Discord.Has(
+            new RoleSnapshot(Members, CallFixture.Guild, "Members", 1, DiscordPermissions.None, false));
         this._env.CommandCatalog.Has(CallFixture.Guild,
             Command("hello", "Hi", access: new CommandAccess([Members], [Muted])));
 

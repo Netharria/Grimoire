@@ -62,14 +62,6 @@ public static class RewardPlan
 /// <summary>What came of one reward.</summary>
 public closed record RewardGiven
 {
-    public sealed record Granted(RewardEntry Reward, RoleSnapshot Role) : RewardGiven;
-
-    public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardGiven;
-
-    public sealed record Missing(RewardEntry Reward) : RewardGiven;
-
-    public sealed record Failed(RewardEntry Reward, Error Error) : RewardGiven;
-
     /// <summary>The reward's result tag.</summary>
     public RewardResult Result => this switch
     {
@@ -99,6 +91,14 @@ public closed record RewardGiven
         RewardStep.Missing missing => new Missing(missing.Reward),
         RewardStep.Grant => None
     };
+
+    public sealed record Granted(RewardEntry Reward, RoleSnapshot Role) : RewardGiven;
+
+    public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardGiven;
+
+    public sealed record Missing(RewardEntry Reward) : RewardGiven;
+
+    public sealed record Failed(RewardEntry Reward, Error Error) : RewardGiven;
 }
 
 /// <summary>
@@ -133,9 +133,9 @@ public static class GrantRewards<RT>
         due.IsEmpty
             ? Eff<RT, Seq<RewardGiven>>.Pure([])
             : from layout in Discord<RT>.GetLayout(member.Guild)
-              from given in Each(member, layout, RewardPlan.Of(due, layout))
-              from _ in Report(member, guildName, layout, given, at)
-              select given;
+            from given in Each(member, layout, RewardPlan.Of(due, layout))
+            from _ in Report(member, guildName, layout, given, at)
+            select given;
 
     private static Eff<RT, Seq<RewardGiven>> Each(MemberSnapshot member, GuildLayout layout, Seq<RewardStep> steps) =>
         steps.Traverse(step => Give(member, layout, step)).As();
@@ -158,8 +158,8 @@ public static class GrantRewards<RT>
 
     private static Eff<RT, Unit> Refusals(GuildId guild, Seq<RewardGiven> given) =>
         given.Choose(result => result is RewardGiven.Refused refused
-                ? Some((refused.Reward.RoleId, refused.Reason))
-                : None) is var refused && refused.IsEmpty
+            ? Some((refused.Reward.RoleId, refused.Reason))
+            : None) is var refused && refused.IsEmpty
             ? Effect.Done<RT>()
             : GuildIssues<RT>.Report(GuildIssueCatalog.RewardRolesNotGrantable(guild, refused));
 

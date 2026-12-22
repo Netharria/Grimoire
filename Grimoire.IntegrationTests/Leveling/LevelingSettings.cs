@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Leveling;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 
@@ -18,7 +16,8 @@ internal static class LevelingSettings
     /// <summary>Sets the role's reward, with its message when one is given.</summary>
     public static Task AddRewardAsync(this GrimoireTestBot bot, ulong roleId, int level, string? message = null)
         => bot.UpdateSettingAsync<LevelRewards>(rewards => rewards.Set(new RewardEntry(new RoleId(roleId),
-            Level.FromDatabase(level), message is null ? null : RewardMessage.Create(message).ShouldSucceed())).Document);
+                Level.FromDatabase(level), message is null ? null : RewardMessage.Create(message).ShouldSucceed()))
+            .Document);
 
     /// <summary>The guild's rewards.</summary>
     public static async Task<IReadOnlySet<RewardEntry>> RewardsAsync(this GrimoireTestBot bot)

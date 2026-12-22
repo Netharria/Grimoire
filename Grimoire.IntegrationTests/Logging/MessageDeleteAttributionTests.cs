@@ -137,7 +137,8 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     private async Task<ulong> SendLoggedAsync(string content)
     {
         var messageId = this._bot.SendMessage(Guild.User1, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved))
+            .ShouldBeTrue();
         return messageId;
     }
 

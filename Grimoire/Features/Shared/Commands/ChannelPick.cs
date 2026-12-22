@@ -7,8 +7,8 @@
 
 using System.Globalization;
 using DSharpPlus.Commands.Converters;
-using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
@@ -36,7 +36,8 @@ public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId
             "off" => new ChannelPick(ChannelOption.Off, None),
             "here" => new ChannelPick(ChannelOption.CurrentChannel, None),
             _ when Enum.TryParse<ChannelOption>(word, true, out var option) && Enum.IsDefined(option)
-                   && !int.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+                                                                            && !int.TryParse(word, NumberStyles.Integer,
+                                                                                CultureInfo.InvariantCulture, out _)
                 => new ChannelPick(option, None),
             _ => ChannelShape.Parse(word, guild).Map(id => new ChannelPick(ChannelOption.SelectChannel, Some(id)))
         };

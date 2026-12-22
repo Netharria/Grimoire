@@ -6,9 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Functional.Capabilities;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,7 +68,8 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
             "\nThis happened 2 more times since it was last shown.", StringComparison.Ordinal) == true);
         await this._bot.RunEffectTickAsync<WarningReports>();
         (await database.Rows.AlertsAsync()).ShouldHaveSingleItem().Count.ShouldBe(4);
-        var recorded = (await database.Rows.IssuesAsync(new GuildId(Guild.Id), this._clock.GetUtcNow())).ShouldHaveSingleItem();
+        var recorded = (await database.Rows.IssuesAsync(new GuildId(Guild.Id), this._clock.GetUtcNow()))
+            .ShouldHaveSingleItem();
         recorded.Code.ShouldBe(issue.Code);
         recorded.Count.ShouldBe(4);
         recorded.LastSeen.ShouldBeGreaterThan(recorded.FirstSeen);
@@ -121,7 +122,8 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.RunEffectTickAsync<WarningReports>();
         var occurrence = (await database.Rows.AlertsAsync()).ShouldHaveSingleItem();
         occurrence.AlertType.ShouldBe(nameof(AlertType.GatewayResumed));
-        occurrence.SampleMessage.ShouldStartWith("The Discord gateway was silent for 1 min 10 s, then the session resumed");
+        occurrence.SampleMessage.ShouldStartWith(
+            "The Discord gateway was silent for 1 min 10 s, then the session resumed");
     }
 
     /// <summary>
@@ -144,8 +146,9 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.RunEffectTickAsync<GatewayWatchdog>();
 
         (await this._bot.Rest.WaitForRequestAsync(IsUrgentPost)).Json!["content"]!.GetValue<string>()
-            .ShouldBe("**[URGENT]** GatewayDisconnected\nNo data from the Discord gateway for 3 minutes. Events in this " +
-                      "time are being missed.");
+            .ShouldBe(
+                "**[URGENT]** GatewayDisconnected\nNo data from the Discord gateway for 3 minutes. Events in this " +
+                "time are being missed.");
     }
 
     private bool IsUrgentPost(RecordedRequest request)

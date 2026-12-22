@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Frozen;
-using DSharpPlus.EventArgs;
 using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Functional.Boundary;
@@ -38,10 +37,7 @@ public static class XpIgnoreEditors
         Module.Leveling,
         DiscordPermission.ManageGuild,
         exclusions => exclusions.Channels.Map(Of),
-        (exclusions, channel, option) => exclusions.With(channel, option.Map(Of)))
-    {
-        Tabs = _ => Tabs(true)
-    };
+        (exclusions, channel, option) => exclusions.With(channel, option.Map(Of))) { Tabs = _ => Tabs(true) };
 
     public static ListEditorSet<XpExclusions> Members { get; } = new(
         MembersFeature,
@@ -56,10 +52,7 @@ public static class XpIgnoreEditors
         DiscordPermission.ManageGuild,
         Items,
         (exclusions, picked) => Changed(picked, exclusions.Add(picked.Map(ToXp))),
-        (exclusions, picked) => Changed(picked, exclusions.Remove(picked.Map(ToXp))))
-    {
-        Tabs = _ => Tabs(false)
-    };
+        (exclusions, picked) => Changed(picked, exclusions.Remove(picked.Map(ToXp)))) { Tabs = _ => Tabs(false) };
 
     [Pure]
     public static RuleOption Of(XpChannelOption option) =>
@@ -73,7 +66,7 @@ public static class XpIgnoreEditors
     [Pure]
     public static Seq<ListTarget> Items(XpExclusions exclusions) =>
         toSeq(exclusions.Roles.OrderBy(role => role.Value)
-                .Select(ListTarget (role) => new ListTarget.Role(role)).ToArray())
+            .Select(ListTarget (role) => new ListTarget.Role(role)).ToArray())
         + toSeq(exclusions.Members.OrderBy(member => member.Value)
             .Select(ListTarget (member) => new ListTarget.Member(member)).ToArray());
 

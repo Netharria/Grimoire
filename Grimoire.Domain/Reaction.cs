@@ -17,20 +17,23 @@ public sealed record ReactionKey(GuildId Guild, ChannelId Channel, MessageId Mes
 /// <summary>Whether a recorded reaction is still on its message.</summary>
 public closed record ReactionState
 {
-    public sealed record Present : ReactionState;
-
-    public sealed record Removed(DateTimeOffset At) : ReactionState;
-
     /// <summary>The state the <c>RemovedAt</c> column holds: none is present.</summary>
     [Pure]
     public static ReactionState Of(DateTimeOffset? removedAt) =>
         removedAt is { } at ? new Removed(at) : new Present();
+
+    public sealed record Present : ReactionState;
+
+    public sealed record Removed(DateTimeOffset At) : ReactionState;
 }
 
 /// <summary>A custom emoji's name: 2 to 32 letters, digits or underscores.</summary>
 public readonly partial record struct EmojiName
 {
-    private EmojiName(string value) => Value = value;
+    private EmojiName(string value)
+    {
+        Value = value;
+    }
 
     public string Value { get; }
 
@@ -110,7 +113,8 @@ public closed partial record ReactionEmoji
 
         /// <summary>Discord's message markup, which is also the stored form.</summary>
         public override string ToString()
-            => $"<{(IsAnimated ? "a" : "")}:{Name.Map(name => name.Value).IfNone(string.Empty)}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
+            =>
+                $"<{(IsAnimated ? "a" : "")}:{Name.Map(name => name.Value).IfNone(string.Empty)}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
     }
 
     /// <summary>A standard Unicode emoji, such as 👍, stored as the emoji itself.</summary>

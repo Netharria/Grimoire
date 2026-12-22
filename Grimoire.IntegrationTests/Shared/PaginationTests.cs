@@ -8,12 +8,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Domain.Values;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -62,7 +59,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var channels = AnswerForExtraChannels(150);
         foreach (var channel in channels)
-            await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides => overrides.With(new ChannelId(channel), SpamFilterOverrideOption.NeverFilter));
+            await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
+                overrides.With(new ChannelId(channel), SpamFilterOverrideOption.NeverFilter));
 
         var pages = await FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
 
@@ -149,7 +147,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.ConfigureMessageLogAsync();
         var channels = AnswerForExtraChannels(count);
         foreach (var channel in channels)
-            await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides => overrides.With(new ChannelId(channel), MessageLogOverrideOption.NeverLog));
+            await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
+                overrides.With(new ChannelId(channel), MessageLogOverrideOption.NeverLog));
         return channels;
     }
 

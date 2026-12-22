@@ -5,14 +5,13 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.Features.Moderation;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.IntegrationTests.Database.Dapper;
 using LanguageExt;
-
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -79,12 +78,6 @@ internal static class ModerationRows
                                                ORDER BY "SinId", "PublishType"
                                                """);
 
-    /// <summary>Sets who pardoned a sin first, and when.</summary>
-    public static Sql SetFirstPardon(SinId sin, ModeratorId by, DateTimeOffset at) =>
-        Sql.Write("Test.Pardons.SetFirst", """
-                                           UPDATE "Pardons" SET "ModeratorId" = @By, "SetAt" = @At WHERE "SinId" = @Sin
-                                           """, new { Sin = sin, By = by, At = at });
-
     /// <summary>How many rows each moderation table holds.</summary>
     public static Sql Counts =>
         Sql.Read("Test.Moderation.Counts", """
@@ -95,6 +88,12 @@ internal static class ModerationRows
                                                   (SELECT count(*) FROM "PublishedMessages") AS "Published",
                                                   (SELECT count(*) FROM "Settings"."Mutes") AS "Mutes"
                                            """);
+
+    /// <summary>Sets who pardoned a sin first, and when.</summary>
+    public static Sql SetFirstPardon(SinId sin, ModeratorId by, DateTimeOffset at) =>
+        Sql.Write("Test.Pardons.SetFirst", """
+                                           UPDATE "Pardons" SET "ModeratorId" = @By, "SetAt" = @At WHERE "SinId" = @Sin
+                                           """, new { Sin = sin, By = by, At = at });
 
     /// <summary>Every mute, as the domain reads it.</summary>
     public static async Task<Seq<Mute>> AllMutes(this DatabaseTestEnv rows)
@@ -204,11 +203,18 @@ internal static class ModerationRows
         var first = Prelude.toSeq(reasons).Head.Map(Reason);
         var id = type == SinType.Warn && first.IsNone
             ? await rows.WriteReturning<SinId>(Sql.Write("Test.Sins.AddWithoutReason", """
-                                                                                     INSERT INTO "Sins" ("UserId", "GuildId", "ModeratorId", "SinType", "SinOn")
-                                                                                     VALUES (@User, @Guild, @Actor, @Type, @At)
-                                                                                     RETURNING "Id"
-                                                                                     """,
-                new { User = user, Guild = guild, Actor = ModeratorOf(actor), Type = (int)type, At = at }))
+                    INSERT INTO "Sins" ("UserId", "GuildId", "ModeratorId", "SinType", "SinOn")
+                    VALUES (@User, @Guild, @Actor, @Type, @At)
+                    RETURNING "Id"
+                    """,
+                new
+                {
+                    User = user,
+                    Guild = guild,
+                    Actor = ModeratorOf(actor),
+                    Type = (int)type,
+                    At = at
+                }))
             : await rows.AddSinAsync(type switch
             {
                 SinType.Warn => NewSin.Warn(actor, user, guild, at, first.ShouldBeSome()),
@@ -231,17 +237,14 @@ internal static class ModerationRows
     {
         if (reason is null)
             (await rows.Execute(Sql.Write("Test.Pardons.AddWithoutReason", """
-                                                                         INSERT INTO "Pardons" ("SinId", "ModeratorId", "SetAt")
-                                                                         VALUES (@Sin, @By, @At)
-                                                                         """,
+                                                                           INSERT INTO "Pardons" ("SinId", "ModeratorId", "SetAt")
+                                                                           VALUES (@Sin, @By, @At)
+                                                                           """,
                 new { Sin = sin, By = by, At = at }))).ShouldBe(1);
         else
             (await rows.WriteReturning<SinSql.PardonRow>(SinSql.Pardon(guild, sin, by, Reason(reason), at))).Found
                 .ShouldBeTrue();
     }
-
-    /// <summary>A seeded sin's id and when it was recorded.</summary>
-    public sealed record SeededSin(SinId Id, DateTimeOffset SinOn);
 
     private static ModerationReason Reason(string text) => ModerationReason.Create(text).ShouldSucceed();
 
@@ -252,12 +255,31 @@ internal static class ModerationRows
             ModerationActor.System => null
         };
 
+    private static ModerationActor ActorOf(long? moderator)
+        => moderator is { } id
+            ? new ModerationActor.Moderator(new ModeratorId((ulong)id))
+            : new ModerationActor.System();
+
+    /// <summary>A seeded sin's id and when it was recorded.</summary>
+    public sealed record SeededSin(SinId Id, DateTimeOffset SinOn);
+
     /// <summary>A sin with its reasons, oldest first.</summary>
-    public sealed record RecordedSin(SinId Id, SinType SinType, UserId UserId, GuildId GuildId,
-        ModerationActor Actor, DateTimeOffset SinOn, Seq<string> Reasons);
+    public sealed record RecordedSin(
+        SinId Id,
+        SinType SinType,
+        UserId UserId,
+        GuildId GuildId,
+        ModerationActor Actor,
+        DateTimeOffset SinOn,
+        Seq<string> Reasons);
 
     /// <summary>A sin as stored: the type as its number, the system as no moderator.</summary>
-    public sealed record StoredSin(long Id, int TypeNumber, long UserId, long GuildId, long? ModeratorId,
+    public sealed record StoredSin(
+        long Id,
+        int TypeNumber,
+        long UserId,
+        long GuildId,
+        long? ModeratorId,
         DateTimeOffset SinOn)
     {
         public SinId SinId => new(Id);
@@ -284,11 +306,11 @@ internal static class ModerationRows
     }
 
     /// <summary>The row counts of the moderation tables.</summary>
-    public sealed record TableCounts(long Sins, long SinReasons, long Pardons, long PardonReasons, long Published,
+    public sealed record TableCounts(
+        long Sins,
+        long SinReasons,
+        long Pardons,
+        long PardonReasons,
+        long Published,
         long Mutes);
-
-    private static ModerationActor ActorOf(long? moderator)
-        => moderator is { } id
-            ? new ModerationActor.Moderator(new ModeratorId((ulong)id))
-            : new ModerationActor.System();
 }

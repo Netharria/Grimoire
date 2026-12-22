@@ -82,10 +82,8 @@ public static class ReportIssue<RT>
 
     /// <summary>The report in its root span, counted by what came of the post.</summary>
     public static Eff<RT, IssuePost> Traced(GuildIssue issue, Option<ActivityContext> origin) =>
-        Telemetry<RT>.Span(Operation.GuildIssue(issue.GuildId, IssueTelemetry.Code(issue.Code)) with
-            {
-                LinkedTo = origin
-            },
+        Telemetry<RT>.Span(
+            Operation.GuildIssue(issue.GuildId, IssueTelemetry.Code(issue.Code)) with { LinkedTo = origin },
             from post in Run(issue)
             from _ in Telemetry<RT>.Tag(IssueTelemetry.Post(post))
             from __ in Telemetry<RT>.Count(Counter.GuildIssuePosts, IssueTelemetry.Post(post))

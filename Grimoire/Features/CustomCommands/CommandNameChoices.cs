@@ -8,8 +8,8 @@
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.CustomCommands;
 

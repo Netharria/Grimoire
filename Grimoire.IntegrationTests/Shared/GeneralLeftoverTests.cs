@@ -10,7 +10,6 @@ using Grimoire.Enums;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;

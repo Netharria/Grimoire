@@ -7,8 +7,9 @@
 
 using Grimoire.Enums;
 using Grimoire.Features.Leveling.Awards;
-using Grimoire.Features.Leveling.Settings;
 using Grimoire.Features.Leveling.Leaderboard;
+using Grimoire.Features.Leveling.Settings;
+using Grimoire.Features.Logging.Settings;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.IntegrationTests.FakeDiscord;
 
@@ -178,10 +179,18 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
                     SlashOption.Enum("setting", LevelSettingsOptions.Base),
                     SlashOption.Integer("value", 30))
             ],
-            "log message set" => [SlashOption.Group("message",
-                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.MessageLogSetting.DeleteLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))],
-            "log user set" => [SlashOption.Group("user",
-                SlashOption.Subcommand("set", SlashOption.Enum("setting", Grimoire.Features.Logging.Settings.UserLogSetting.JoinLog), SlashOption.Enum("option", Grimoire.Enums.ChannelOption.Off)))],
+            "log message set" =>
+            [
+                SlashOption.Group("message",
+                    SlashOption.Subcommand("set", SlashOption.Enum("setting", MessageLogSetting.DeleteLog),
+                        SlashOption.Enum("option", ChannelOption.Off)))
+            ],
+            "log user set" =>
+            [
+                SlashOption.Group("user",
+                    SlashOption.Subcommand("set", SlashOption.Enum("setting", UserLogSetting.JoinLog),
+                        SlashOption.Enum("option", ChannelOption.Off)))
+            ],
             _ when command.Contains(' ') => [SlashOption.Subcommand(command.Split(' ')[1])],
             _ => []
         };

@@ -6,10 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.CustomCommands;
-using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.CustomCommands.EditorFixture;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;

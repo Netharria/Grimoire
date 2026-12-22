@@ -138,7 +138,7 @@ public sealed class RemoveAndViewRewardsTests
     private readonly TestEnv _env = new();
 
     private static ModeratorCall Call =>
-        ModeratorCall.Of(Slash("Rewards Remove"), CallFixture.Call()).ShouldSucceed();
+        ModeratorCall.Of(Slash("Rewards Remove"), Call()).ShouldSucceed();
 
     [Fact]
     public async Task ARemovedReward_IsReplied_AndLogged()

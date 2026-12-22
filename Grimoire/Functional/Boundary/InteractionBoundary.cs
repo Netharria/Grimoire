@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -173,7 +174,7 @@ public static class InteractionBoundary<RT>
     public static string PermissionName(DiscordPermission permission) => permission switch
     {
         DiscordPermission.ManageGuild => "Manage Server",
-        _ => System.Text.RegularExpressions.Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " ")
+        _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " ")
     };
 
     private static ulong? GuildOf(Interaction interaction) =>

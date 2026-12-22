@@ -4,13 +4,14 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Boundary;
-using Grimoire.Structs;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -23,14 +24,19 @@ public sealed class MuteAdminTests
     private static readonly RoleId _muted = new(60);
     private static readonly UserId _member = new(40);
 
+    private static readonly long _ends = At.AddHours(1).ToUnixTimeSeconds();
+
     private readonly TestEnv _env = new();
 
-    public MuteAdminTests() => Seed(this._env.Discord);
+    public MuteAdminTests()
+    {
+        Seed(this._env.Discord);
+    }
+
+    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("Mutes Set"), Call()).ShouldSucceed();
 
     private static RoleSnapshot Role(RoleId id, int position = 10, bool managed = false) =>
         new(id, Guild, "Muted", position, DiscordPermissions.None, managed);
-
-    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("Mutes Set"), Call()).ShouldSucceed();
 
     private Task<Fin<Reply>> Set(RoleSnapshot role) =>
         this._env.Run(SetMuteRole<GrimoireRuntime>.Run(SetMuteRoleRequest
@@ -83,8 +89,6 @@ public sealed class MuteAdminTests
 
     private static MuteListing Listing(bool pending, bool inServer, string? display = "Ann", string? user = "ann") =>
         new(_member, At.AddHours(1), pending, Optional(display), Optional(user), inServer);
-
-    private static readonly long _ends = At.AddHours(1).ToUnixTimeSeconds();
 
     [Fact]
     public void AnAppliedMute_IsTheNameAndMention_AndTheEnd()

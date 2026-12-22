@@ -144,10 +144,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
     private Task<bool> WaitForSavedAsync(ulong messageId)
         => GrimoireTestBot.EventuallyAsync(() => SavedAsync(messageId), saved => saved);
 
-    private async Task<bool> SavedAsync(ulong messageId)
-    {
-        return await database.Rows.IsSavedAsync(messageId);
-    }
+    private async Task<bool> SavedAsync(ulong messageId) => await database.Rows.IsSavedAsync(messageId);
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

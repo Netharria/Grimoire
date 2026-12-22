@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 
@@ -38,7 +37,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Forget_ARestrictedCommand_RemovesItsRoles()
     {
-        await LearnAsync("secret", "shh", allow: [Guild.KickerRoleId]);
+        await LearnAsync("secret", "shh", [Guild.KickerRoleId]);
 
         (await CommandsAsync("forget", SlashOption.String("name", "secret"))).Description.ShouldBe(
             "Removed command secret");
@@ -104,7 +103,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Stats_OfARestrictedCommand_AreHiddenFromMembersWhoCannotRunIt()
     {
-        await LearnAsync("secret", "shh", allow: [Guild.ModeratorRoleId]);
+        await LearnAsync("secret", "shh", [Guild.ModeratorRoleId]);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
             SlashOption.Subcommand("stats", SlashOption.String("name", "secret")));
@@ -120,7 +119,7 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Leaderboard_OfARestrictedCommand_IsHiddenFromMembersWhoCannotRunIt()
     {
-        await LearnAsync("secret", "shh", allow: [Guild.ModeratorRoleId]);
+        await LearnAsync("secret", "shh", [Guild.ModeratorRoleId]);
         await LearnAsync("hello", "hi");
         foreach (var name in (string[])["secret", "hello"])
             await database.Rows.RecordUseAsync(GuildId, name, Guild.Moderator.Id, DateTimeOffset.UtcNow);
@@ -163,5 +162,4 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         => this._bot.LearnCommandAsync(name, content, allow: allow);
 
     private Task<Seq<LearnedCommand>> VersionsAsync(string name) => database.Rows.VersionsAsync(GuildId, name);
-
 }

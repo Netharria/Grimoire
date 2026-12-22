@@ -133,7 +133,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     [Fact]
     public async Task InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked()
     {
-        await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides => overrides.With(new ChannelId(Channel.Id), MessageLogOverrideOption.NeverLog));
+        await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
+            overrides.With(new ChannelId(Channel.Id), MessageLogOverrideOption.NeverLog));
         var original = this._bot.SendMessage(Pk, Channel, "a:hello");
         var proxy = this._bot.SendMessage(this._webhook, Channel, "hello");
         this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
@@ -339,10 +340,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         return messageId;
     }
 
-    private async Task<int> LinkCountAsync()
-    {
-        return (await database.Rows.LinksAsync()).Count;
-    }
+    private async Task<int> LinkCountAsync() => (await database.Rows.LinksAsync()).Count;
 
     private Task<List<LevelingRows.StoredXp>> WaitForXpAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => XpAsync(user), earned => earned.Count >= count);

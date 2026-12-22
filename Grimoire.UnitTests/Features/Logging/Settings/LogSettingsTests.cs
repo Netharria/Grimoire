@@ -4,15 +4,14 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.Settings;
-using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -25,7 +24,10 @@ public sealed class LogSettingsTests
 {
     private readonly TestEnv _env = new();
 
-    public LogSettingsTests() => Seed(this._env.Discord);
+    public LogSettingsTests()
+    {
+        Seed(this._env.Discord);
+    }
 
     private static ModeratorCall TheCall => ModeratorCall.Of(Slash("Log Message View"), Call()).ShouldSucceed();
 
@@ -57,7 +59,8 @@ public sealed class LogSettingsTests
     {
         var edits = new ChannelId(71);
         this._env.Discord.Has(new ChannelSnapshot(edits, Guild, "edits", DiscordChannelType.Text, None));
-        this._env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = new ChannelId(70), EditLogChannel = edits });
+        this._env.Settings.Has(Guild,
+            new MessageLogConfig { DeleteLogChannel = new ChannelId(70), EditLogChannel = edits });
 
         var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall)).ShouldSucceed();
 
@@ -71,10 +74,11 @@ public sealed class LogSettingsTests
     {
         var reactions = new ChannelId(72);
         this._env.Discord.Has(new ChannelSnapshot(reactions, Guild, "reactions", DiscordChannelType.Text, None));
-        this._env.Settings.Has(Guild, new MessageLogConfig
-        {
-            ReactionLogChannel = reactions, QuickRemoval = QuickRemovalWindow.Create(90).ShouldSucceed()
-        });
+        this._env.Settings.Has(Guild,
+            new MessageLogConfig
+            {
+                ReactionLogChannel = reactions, QuickRemoval = QuickRemovalWindow.Create(90).ShouldSucceed()
+            });
 
         var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall)).ShouldSucceed();
 
@@ -110,7 +114,8 @@ public sealed class LogSettingsTests
     [Fact]
     public async Task TheReactionWindowItIsAlready_SaysSo_InYellow()
     {
-        this._env.Settings.Has(Guild, new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() });
+        this._env.Settings.Has(Guild,
+            new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() });
 
         var reply = await this._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(60).ShouldSucceed()))
             .ShouldSucceed();

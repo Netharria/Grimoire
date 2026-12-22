@@ -8,9 +8,7 @@
 using System.Globalization;
 using System.Text;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 

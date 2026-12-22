@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Logging;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -77,7 +76,8 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         });
 
         var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
-        (await HistoryAsync()).Usernames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
+        (await HistoryAsync()).Usernames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet()
+            .ShouldBe(memberIds, true);
 
         this._bot.MemberLeaves(Guild.User1);
         this._bot.MemberJoinsWithInvite(Guild.User1, invite);

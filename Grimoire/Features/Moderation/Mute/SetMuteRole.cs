@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -22,11 +23,14 @@ public static class MuteRoleCheck
     /// <summary>The role, unless it's @everyone, managed by an integration, or at or above the bot's highest role.</summary>
     [Pure]
     public static Validation<Error, RoleSnapshot> Of(RoleSnapshot role, ModeratorCall call) =>
-        role.Id.Value == call.Guild.Value ? new Invalid("@everyone can't be the mute role.")
-        : role.IsManaged ? new Invalid("A role managed by an integration can't be the mute role.")
-        : !BotRank.CanGive(call.Acting, role)
-            ? new Invalid($"{RoleExtensions.Mention(role.Id)} is at or above my highest role, so I couldn't give it to anyone.")
-        : Success<Error, RoleSnapshot>(role);
+        role.Id.Value == call.Guild.Value
+            ? new Invalid("@everyone can't be the mute role.")
+            : role.IsManaged
+                ? new Invalid("A role managed by an integration can't be the mute role.")
+                : !BotRank.CanGive(call.Acting, role)
+                    ? new Invalid(
+                        $"{RoleExtensions.Mention(role.Id)} is at or above my highest role, so I couldn't give it to anyone.")
+                    : Success<Error, RoleSnapshot>(role);
 }
 
 /// <summary>A mute role that may be set. Only <see cref="Validate" /> makes one.</summary>

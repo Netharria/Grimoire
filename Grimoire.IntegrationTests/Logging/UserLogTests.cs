@@ -9,7 +9,6 @@ using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.Features.Logging.Settings;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 using UserLogSetting = Grimoire.Features.Logging.Settings.UserLogSetting;
 
 namespace Grimoire.IntegrationTests.Logging;
@@ -292,7 +291,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         ]));
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value, () => null);
+        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value,
+            () => null);
 
     /// <summary>Gives the member a nickname through Discord, and waits until it is stored.</summary>
     private async Task SetNicknameAsync(FakeUser user, string nickname)

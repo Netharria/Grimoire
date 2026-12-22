@@ -9,7 +9,6 @@ using System.Net;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -45,7 +44,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await AddAsync(Guild.KickerRoleId, 3, "well done")).Description.ShouldBe(expected);
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
-        (reward.RoleId, reward.RewardLevel.Value, reward.RewardMessage?.Value).ShouldBe((new RoleId(Guild.KickerRoleId), 3,
+        (reward.RoleId, reward.RewardLevel.Value, reward.RewardMessage?.Value).ShouldBe((new RoleId(Guild.KickerRoleId),
+            3,
             "well done"));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
@@ -292,5 +292,5 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         ]);
 
     private async Task<IReadOnlySet<RewardEntry>> RewardsAsync()
-        => (await this._bot.RewardsAsync());
+        => await this._bot.RewardsAsync();
 }

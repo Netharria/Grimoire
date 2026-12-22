@@ -220,7 +220,8 @@ public sealed class PluralKitTests(GrimoireCoreFactory database) : IAsyncLifetim
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
     {
         var messageId = this._bot.SendMessage(author, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved))
+            .ShouldBeTrue();
         return messageId;
     }
 

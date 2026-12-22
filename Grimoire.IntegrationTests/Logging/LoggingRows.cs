@@ -19,6 +19,18 @@ namespace Grimoire.IntegrationTests.Logging;
 /// </summary>
 internal static class LoggingRows
 {
+    /// <summary>Makes every insert into <c>Messages</c> fail, until <see cref="AcceptMessages" />.</summary>
+    public static Sql RefuseMessages =>
+        Sql.Write("Test.Messages.Refuse", """
+                                          ALTER TABLE "Messages" ADD CONSTRAINT "TestRefusesMessages" CHECK (false) NOT VALID
+                                          """);
+
+    /// <summary>Undoes <see cref="RefuseMessages" />.</summary>
+    public static Sql AcceptMessages =>
+        Sql.Write("Test.Messages.Accept", """
+                                          ALTER TABLE "Messages" DROP CONSTRAINT "TestRefusesMessages"
+                                          """);
+
     /// <summary>A saved message with its history, as the delete log reads it.</summary>
     public static async Task<Option<StoredMessage>> MessageAsync(this DatabaseTestEnv rows, GuildId guild,
         MessageId message)
@@ -135,8 +147,8 @@ internal static class LoggingRows
     /// <summary>Every user's usernames, oldest first.</summary>
     public static Task<Seq<StoredUsername>> AllUsernamesAsync(this DatabaseTestEnv rows)
         => rows.Query<StoredUsername>(Sql.Read("Test.UsernameHistory.All", """
-                                                                         SELECT "UserId", "Username" FROM "UsernameHistory" ORDER BY "Timestamp"
-                                                                         """));
+                                                                           SELECT "UserId", "Username" FROM "UsernameHistory" ORDER BY "Timestamp"
+                                                                           """));
 
     /// <summary>Every user's avatars in every guild, oldest first.</summary>
     public static Task<Seq<StoredAvatar>> AllAvatarsAsync(this DatabaseTestEnv rows)
@@ -160,28 +172,16 @@ internal static class LoggingRows
     public static Task<Seq<StoredDisplayName>> DisplayNamesAsync(this DatabaseTestEnv rows, UserId? user = null,
         GuildId? guild = null)
         => rows.Query<StoredDisplayName>(Sql.Read("Test.ServerDisplayNameHistory.Of", """
-                                                                                      SELECT "GuildId", "DisplayName", "Timestamp", "UserId" FROM "ServerDisplayNameHistory"
-                                                                                      WHERE (@User::bigint IS NULL OR "UserId" = @User)
-                                                                                        AND (@Guild::bigint IS NULL OR "GuildId" = @Guild)
-                                                                                      ORDER BY "Timestamp"
-                                                                                      """,
+                SELECT "GuildId", "DisplayName", "Timestamp", "UserId" FROM "ServerDisplayNameHistory"
+                WHERE (@User::bigint IS NULL OR "UserId" = @User)
+                  AND (@Guild::bigint IS NULL OR "GuildId" = @Guild)
+                ORDER BY "Timestamp"
+                """,
             new
             {
                 User = user is { } u ? unchecked((long)u.Value) : (long?)null,
                 Guild = guild is { } g ? unchecked((long)g.Value) : (long?)null
             }));
-
-    /// <summary>Makes every insert into <c>Messages</c> fail, until <see cref="AcceptMessages" />.</summary>
-    public static Sql RefuseMessages =>
-        Sql.Write("Test.Messages.Refuse", """
-                                          ALTER TABLE "Messages" ADD CONSTRAINT "TestRefusesMessages" CHECK (false) NOT VALID
-                                          """);
-
-    /// <summary>Undoes <see cref="RefuseMessages" />.</summary>
-    public static Sql AcceptMessages =>
-        Sql.Write("Test.Messages.Accept", """
-                                          ALTER TABLE "Messages" DROP CONSTRAINT "TestRefusesMessages"
-                                          """);
 
     /// <summary>Deletes the user's usernames and avatars.</summary>
     public static Sql ForgetHistory(UserId user) =>

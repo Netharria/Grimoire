@@ -23,7 +23,7 @@ public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands
     public static Catalog Empty { get; } = new(HashMap<CustomCommandName, LearnedCommand>(), 0);
 
     [Pure]
-    public Option<LearnedCommand> Find(CustomCommandName name) => this.Commands.Find(name);
+    public Option<LearnedCommand> Find(CustomCommandName name) => Commands.Find(name);
 
     /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
     [Pure]
@@ -78,6 +78,14 @@ internal sealed class LiveCommandCatalogIO(
     public IO<Catalog> Get(GuildId guild) =>
         IO.liftAsync(env => Read(guild, env.Token)).Bind(read => read.Match(IO.pure, IO.fail<Catalog>));
 
+    public IO<Unit> Forget(GuildId guild) =>
+        IO.liftAsync(async env =>
+        {
+            this._generations.AddOrUpdate(guild, 1, (_, known) => known + 1);
+            await this._cache.RemoveAsync(CommandCatalogCache.Key(guild), token: env.Token);
+            return unit;
+        });
+
     private async Task<Fin<Catalog>> Read(GuildId guild, CancellationToken token)
     {
         var key = CommandCatalogCache.Key(guild);
@@ -97,14 +105,6 @@ internal sealed class LiveCommandCatalogIO(
             return LiveSettingsIO.ToError(ex, token);
         }
     }
-
-    public IO<Unit> Forget(GuildId guild) =>
-        IO.liftAsync(async env =>
-        {
-            this._generations.AddOrUpdate(guild, 1, (_, known) => known + 1);
-            await this._cache.RemoveAsync(CommandCatalogCache.Key(guild), token: env.Token);
-            return unit;
-        });
 
     private long Generation(GuildId guild) => this._generations.GetValueOrDefault(guild);
 

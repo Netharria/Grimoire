@@ -5,11 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Commands.Converters;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Use;
 using Grimoire.Features.Shared.Messages;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.CustomCommands.CustomCommandFixture;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;

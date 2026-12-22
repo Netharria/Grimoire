@@ -8,7 +8,6 @@
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 

@@ -123,8 +123,8 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user)
-    {
-        return [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
-    }
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
+    [
+        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)
+    ];
 }

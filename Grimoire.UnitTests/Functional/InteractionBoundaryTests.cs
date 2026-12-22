@@ -12,8 +12,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
-using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 
@@ -37,7 +35,8 @@ public sealed class InteractionBoundaryTests
     }
 
     private static Interaction Pressed(DiscordPermissions permissions, bool inGuild = true) =>
-        new(CallFixture.Slash("interaction probe") with
+        new(
+            CallFixture.Slash("interaction probe") with
             {
                 Permissions = permissions,
                 Guild = inGuild ? Some(CallFixture.Guild) : None,

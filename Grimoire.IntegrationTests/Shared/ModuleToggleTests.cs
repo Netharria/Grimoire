@@ -8,14 +8,12 @@
 using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.CustomCommands;
+using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
 using Grimoire.IntegrationTests.Logging;
 using Grimoire.IntegrationTests.Moderation;
-using Grimoire.Settings.Domain;
-using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -216,17 +214,15 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     private Task<long> WaitForXpAsync(FakeUser user)
         => GrimoireTestBot.EventuallyAsync(() => XpOfAsync(user), xp => xp > 0);
 
-    private async Task<long> XpOfAsync(FakeUser user)
-    {
-        return (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Sum(xp => xp.Xp);
-    }
+    private async Task<long> XpOfAsync(FakeUser user) =>
+        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Sum(xp => xp.Xp);
 
     private Task<bool> MessageSavedAsync(ulong messageId) => database.Rows.IsSavedAsync(messageId);
 
-    private async Task<List<string>> NicknamesOfAsync(FakeUser user)
-    {
-        return [.. (await database.Rows.DisplayNamesAsync(new UserId(user.Id))).Map(row => row.DisplayName).OfType<string>()];
-    }
+    private async Task<List<string>> NicknamesOfAsync(FakeUser user) =>
+    [
+        .. (await database.Rows.DisplayNamesAsync(new UserId(user.Id))).Map(row => row.DisplayName).OfType<string>()
+    ];
 
     private async Task SeedExpiredMuteAsync(FakeUser user, ulong roleId)
     {

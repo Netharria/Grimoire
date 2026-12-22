@@ -202,7 +202,8 @@ public sealed class EffectBackgroundServiceTests
 
         worker.Processed.ShouldBe(["bad", "good"]);
         worker.State.Backoff.ShouldAttempt("bad", this._env.Clock.Now).ShouldBeFalse();
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Exception.ShouldBeSome().ShouldBeOfType<InvalidOperationException>();
+        this._env.Alerts.Sent.ShouldHaveSingleItem().Exception.ShouldBeSome()
+            .ShouldBeOfType<InvalidOperationException>();
     }
 
     [Fact]

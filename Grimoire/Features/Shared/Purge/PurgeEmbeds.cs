@@ -8,7 +8,6 @@
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Enums;
-using LanguageExt;
 
 namespace Grimoire.Features.Shared.Purge;
 
@@ -17,8 +16,10 @@ public static class PurgeEmbeds
 {
     public const string ProgressTitle = "Purging messages";
     public const string NothingToPurge = "No messages to purge.";
+
     public const string OlderMessagesStay =
         "Older messages stay: Discord bulk deletes only messages under 14 days old.";
+
     public const string LookedThroughLimit = "Looked through the newest 1000 messages in this channel.";
 
     /// <summary>The reply: green when every batch went, yellow when nothing was purged or a batch failed.</summary>

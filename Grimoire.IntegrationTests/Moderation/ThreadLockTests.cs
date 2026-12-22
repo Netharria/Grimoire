@@ -116,8 +116,10 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.RemoveReaction(Guild.User1, Guild.PublicThread, messageId, _thumbsUp);
 
         (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                    .Contains("Reaction removed", StringComparison.Ordinal) == true))
+                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
+                                                               ?.ToString()
+                                                               .Contains("Reaction removed",
+                                                                   StringComparison.Ordinal) == true))
             .ShouldBeFalse();
         (await database.Rows.ReactionsAsync(messageId)).ShouldHaveSingleItem().State
             .ShouldBeOfType<ReactionState.Removed>();

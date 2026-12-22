@@ -60,10 +60,8 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             await PointLogAtAsync(logType, guild.ModLog, guild);
     }
 
-    private async Task PointLogAtAsync(GuildLogType logType, FakeChannel? channel, FakeGuild? guild = null)
-    {
+    private async Task PointLogAtAsync(GuildLogType logType, FakeChannel? channel, FakeGuild? guild = null) =>
         await this._bot.SetLogChannelAsync(logType, channel, guild);
-    }
 
     /// <summary>The invite's count after the join, its creator, and a green embed for an old account.</summary>
     [Fact]

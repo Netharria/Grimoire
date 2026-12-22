@@ -12,7 +12,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using LanguageExt;
 using Serilog.Events;
 using static LanguageExt.Prelude;
 

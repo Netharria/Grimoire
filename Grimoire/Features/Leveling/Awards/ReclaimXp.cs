@@ -5,14 +5,14 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared;
 using System.Globalization;
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Commands.Converters;
+using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
 using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
-using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -63,7 +63,8 @@ public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, 
     public static ReclaimLead Read(string word) =>
         word.Trim() switch
         {
-            var all when all.Equals("all", StringComparison.OrdinalIgnoreCase) => new ReclaimLead(XpOption.All, None, false),
+            var all when all.Equals("all", StringComparison.OrdinalIgnoreCase) => new ReclaimLead(XpOption.All, None,
+                false),
             var number when long.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var amount) =>
                 new ReclaimLead(XpOption.Amount, amount, false),
             _ => new ReclaimLead(XpOption.Amount, None, true)
@@ -104,7 +105,8 @@ internal sealed class ReclaimXpCommand(CommandRunner runner)
     public Task ReclaimAsync(CommandContext ctx,
         [Parameter("user")] [Description("The user to take xp from.")]
         DiscordUser user,
-        [Parameter("option")] [Description("Select either to take all of their xp or a specific amount.")]
+        [Parameter("option")]
+        [Description("Select either to take all of their xp or a specific amount.")]
         [SlashChoiceProvider<ReclaimChoices>]
         ReclaimLead option,
         [MinMaxValue(0)] [Parameter("amount")] [Description("The amount of xp to take.")]
@@ -125,7 +127,7 @@ public closed record ReclaimAmount
     public Option<PositiveXpAmount> Limit => this switch
     {
         UpTo upTo => upTo.Amount,
-        ReclaimAmount.All => None
+        All => None
     };
 
     public sealed record All : ReclaimAmount;
@@ -186,7 +188,7 @@ public static class ReclaimXp<RT>
             from taken in session.QuerySingle<long>(XpSql.Reclaim(request.Call.Guild, request.User.Id,
                 request.Amount.Limit, request.Call.At, request.Call.Acting.Actor))
             select taken)
-        from _ in Effect.When(taken <= 0, Eff<RT, LanguageExt.Unit>.Fail(new NotFound(ReclaimXp.NothingToTake(request))))
+        from _ in Effect.When(taken <= 0, Eff<RT, Unit>.Fail(new NotFound(ReclaimXp.NothingToTake(request))))
         from __ in LevelingTelemetry<RT>.Adjusted("reclaim", false)
         select ReclaimXp.Render(request, taken);
 }

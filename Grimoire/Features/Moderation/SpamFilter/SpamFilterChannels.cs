@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.ContextChecks;
-using DSharpPlus.EventArgs;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Functional.Boundary;
@@ -75,7 +74,8 @@ public static class SpamFilterChannels
 }
 
 /// <summary>Answers the spam filter's channel rules editor.</summary>
-public sealed class SpamFilterEditorEvents(InteractionRunner runner) : IEventHandler<ComponentInteractionCreatedEventArgs>
+public sealed class SpamFilterEditorEvents(InteractionRunner runner)
+    : IEventHandler<ComponentInteractionCreatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
         runner.Run(eventArgs, (id, _) => SpamFilterRoutes<GrimoireRuntime>.Of(id));

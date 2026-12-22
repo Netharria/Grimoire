@@ -8,8 +8,8 @@
 
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Functional.Effects;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using LanguageExt;
 using LanguageExt.Traits;
 

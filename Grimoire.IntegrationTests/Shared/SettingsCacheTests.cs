@@ -13,7 +13,6 @@ using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Logging;
 using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
@@ -103,7 +102,8 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(1));
         var first = this._bot.SendMessage(Guild.User1, thread, "deleted");
         await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, first));
-        await database.Rows.Execute(ModerationRows.EndLocksAt(new ChannelId(thread.Id), DateTimeOffset.UtcNow.AddSeconds(-1)));
+        await database.Rows.Execute(ModerationRows.EndLocksAt(new ChannelId(thread.Id),
+            DateTimeOffset.UtcNow.AddSeconds(-1)));
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
         var second = this._bot.SendMessage(Guild.User1, thread, "stays");
@@ -115,7 +115,8 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task ShorteningAutoPardon_HidesOlderSinsInTheNextSinLog()
     {
-        await database.Rows.SeedSinAsync(SinType.Warn, new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)),
+        await database.Rows.SeedSinAsync(SinType.Warn,
+            new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)),
             new UserId(Guild.User1.Id), GuildId, DateTimeOffset.UtcNow.AddDays(-3));
 
         (await SinLogAsync()).Description.ShouldNotBeNull().ShouldContain(" : Warn**");

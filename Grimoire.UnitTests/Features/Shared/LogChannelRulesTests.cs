@@ -48,7 +48,8 @@ public sealed class LogChannelRulesTests
             LogChannelRules.Needs(type, DiscordChannelType.Text)
                 .Filter(permission => permission is not DiscordPermission.ViewChannel)
                 .ToArray()
-                .ShouldBe([DiscordPermission.SendMessages, .. LogChannelKind.For(type, "a log", GrimoireColor.Purple).Needs],
+                .ShouldBe(
+                    [DiscordPermission.SendMessages, .. LogChannelKind.For(type, "a log", GrimoireColor.Purple).Needs],
                     type.ToString());
     }
 

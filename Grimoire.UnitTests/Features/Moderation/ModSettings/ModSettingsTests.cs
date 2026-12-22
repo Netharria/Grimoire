@@ -4,7 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
-using Grimoire.Enums;
+
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Moderation.ModSettings;
 using Grimoire.Features.Shared.Commands;
@@ -18,22 +18,22 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.ModSettings;
 
-using Duration = Grimoire.Enums.Duration;
+using Duration = Enums.Duration;
 
 /// <summary>/ModSettings: auto pardon, its wording, and the view.</summary>
 public sealed class ModSettingsTests
 {
     private readonly TestEnv _env = new();
 
+    private TimeSpan? Stored =>
+        this._env.Settings.Versions<ModerationConfig>(Guild).Last.Map(version => version.Document.AutoPardonAfter)
+            .IfNone((TimeSpan?)null);
+
     private static Validation<Error, AutoPardonRequest> Request(Duration unit, int amount) =>
         AutoPardonRequest.Validate(Slash("ModSettings AutoPardon"), new AutoPardonInput(Call(), unit, amount));
 
     private Task<Fin<Reply>> Set(Duration unit, int amount) =>
         this._env.Run(SetAutoPardon<GrimoireRuntime>.Run(Request(unit, amount).ShouldSucceed()));
-
-    private TimeSpan? Stored =>
-        this._env.Settings.Versions<ModerationConfig>(Guild).Last.Map(version => version.Document.AutoPardonAfter)
-            .IfNone((TimeSpan?)null);
 
     [Fact]
     public async Task AWindow_IsStored_AndLogged()

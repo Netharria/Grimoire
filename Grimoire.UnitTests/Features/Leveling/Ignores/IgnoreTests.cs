@@ -129,7 +129,7 @@ public sealed class IgnoreTests
         var members = XpIgnoreRoutes<GrimoireRuntime>.Of(new InteractionId("xpm", "add", "2")).ShouldBeSome();
 
         (channels.Name, channels.Gate, channels.Requires)
-            .ShouldBe(("xp_channels.never", Grimoire.Settings.Enums.Module.Leveling, DiscordPermission.ManageGuild));
+            .ShouldBe(("xp_channels.never", Module.Leveling, DiscordPermission.ManageGuild));
         members.Name.ShouldBe("xp_members.add");
         XpIgnoreRoutes<GrimoireRuntime>.Of(new InteractionId("xpch", "tab", "0")).IsNone.ShouldBeTrue();
         XpIgnoreRoutes<GrimoireRuntime>.Of(new InteractionId("spam", "never", "0")).IsNone.ShouldBeTrue();

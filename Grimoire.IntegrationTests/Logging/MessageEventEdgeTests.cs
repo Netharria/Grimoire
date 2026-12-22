@@ -199,7 +199,8 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
             async () => (await database.Rows.IssuesAsync(new GuildId(Guild.Id)))
                 .Filter(issue => issue.Code == "log.cannot-post:MessageDeleted"),
             issues => issues.Count > 0);
-        IssueCheckJson.Parse(recorded.ShouldHaveSingleItem().Check).ShouldBe(new IssueCheck.LogPostable(GuildLogType.MessageDeleted));
+        IssueCheckJson.Parse(recorded.ShouldHaveSingleItem().Check)
+            .ShouldBe(new IssueCheck.LogPostable(GuildLogType.MessageDeleted));
     }
 
     /// <summary>The count is every message purged, not only those the log saved.</summary>
@@ -459,7 +460,8 @@ public sealed class MessageEventEdgeTests(GrimoireCoreFactory database) : IAsync
     };
 
     private async Task WaitUntilSavedAsync(ulong messageId)
-        => (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
+        => (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved))
+            .ShouldBeTrue();
 
     private Task<JsonNode> WaitForCannotPostReportAsync(GuildLogType logType, FakeChannel channel)
         => this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(

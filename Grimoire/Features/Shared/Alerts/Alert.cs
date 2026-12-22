@@ -73,7 +73,10 @@ public sealed record Alert
 /// </summary>
 public readonly record struct AlertKey
 {
-    private AlertKey(string value) => Value = value;
+    private AlertKey(string value)
+    {
+        Value = value;
+    }
 
     public string Value { get; }
 
@@ -103,7 +106,10 @@ public readonly record struct ExceptionTypeName
 {
     public const int MaxLength = 300;
 
-    private ExceptionTypeName(string value) => Value = value;
+    private ExceptionTypeName(string value)
+    {
+        Value = value;
+    }
 
     public string Value { get; }
 
@@ -120,7 +126,10 @@ public readonly record struct ExceptionTypeName
 /// <summary>How many times a warning happened: at least 1.</summary>
 public readonly record struct OccurrenceCount
 {
-    private OccurrenceCount(int value) => Value = value;
+    private OccurrenceCount(int value)
+    {
+        Value = value;
+    }
 
     public int Value { get; }
 

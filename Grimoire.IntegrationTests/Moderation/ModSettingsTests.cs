@@ -8,7 +8,6 @@
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using LanguageExt;
 using Duration = Grimoire.Enums.Duration;
 
 namespace Grimoire.IntegrationTests.Moderation;
@@ -159,7 +158,8 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
         (await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"))).Description
-            .ShouldBe("**Module Enabled:** False\n**Auto pardon after:** 30 years\n**Public ban log:** Off\n**Mute role:** Off");
+            .ShouldBe(
+                "**Module Enabled:** False\n**Auto pardon after:** 30 years\n**Public ban log:** Off\n**Mute role:** Off");
         (await AutoPardonAsync(Duration.Days, 5)).Description.ShouldBe("This module is disabled in this server.");
         (await ModSettingsAsync(Guild.Admin,
                 SlashOption.Subcommand("public_ban_log", SlashOption.Enum("option", ChannelOption.CurrentChannel))))

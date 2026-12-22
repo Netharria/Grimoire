@@ -10,6 +10,7 @@ using Grimoire.Features.Shared.Gateway;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
+using Microsoft.Extensions.Logging;
 
 namespace Grimoire.UnitTests.Features.Gateway;
 
@@ -207,7 +208,7 @@ public sealed class WatchGatewayTests
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Gateway was silent for {GapSeconds}s, then the session resumed"
-            && entry.Level == Microsoft.Extensions.Logging.LogLevel.Information);
+            && entry.Level == LogLevel.Information);
     }
 
     [Fact]
@@ -223,7 +224,7 @@ public sealed class WatchGatewayTests
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template.StartsWith("Gateway was silent for {GapSeconds}s, then a new session started",
                 StringComparison.Ordinal)
-            && entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+            && entry.Level == LogLevel.Warning);
         this._env.Telemetry.Counts.ShouldBe([
             (Counter.GatewayGaps, Tags.Of((TelemetryNames.GatewayReconnection, "new_session")))
         ]);

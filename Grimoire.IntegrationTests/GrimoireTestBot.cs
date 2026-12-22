@@ -5,44 +5,41 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Capabilities;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using DSharpPlus;
 using DSharpPlus.Clients;
 using DSharpPlus.Commands;
 using DSharpPlus.Entities;
-using DSharpPlus.Net.Gateway;
 using DSharpPlus.Net;
-using DSharpPlus;
-using Grimoire.Features.CustomCommands;
+using DSharpPlus.Net.Gateway;
 using Grimoire.Features.Leveling.Leaderboard;
-using Grimoire.Features.Leveling;
 using Grimoire.Features.Logging.Retention;
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.SettingsCleanup;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Workers;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Utilities;
 using LanguageExt;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Serilog.Events;
 using Serilog;
+using Serilog.Events;
 using Module = Grimoire.Settings.Enums.Module;
 
 namespace Grimoire.IntegrationTests;
@@ -142,6 +139,9 @@ public sealed class GrimoireTestBot : IAsyncDisposable
     public IServiceProvider Services => this._host.Services;
 
     private bool IsBusy => !this._openSpans.IsEmpty || this._guildLog.PendingCount > 0 || Rest.InFlight > 0;
+
+    /// <summary>The host's live settings capability, whose cache the bot reads.</summary>
+    public ISettingsIO Settings => Services.GetRequiredService<ISettingsIO>();
 
     public async ValueTask DisposeAsync()
     {
@@ -339,9 +339,6 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         await SetLogChannelAsync(GuildLogType.Moderation, guild.ModLog, guild);
     }
 
-    /// <summary>The host's live settings capability, whose cache the bot reads.</summary>
-    public ISettingsIO Settings => Services.GetRequiredService<ISettingsIO>();
-
     /// <summary>Points a guild log at <paramref name="channel" />, or turns it off when null, as the guild's owner.</summary>
     public Task SetLogChannelAsync(GuildLogType type, FakeChannel? channel, FakeGuild? guild = null)
         => Settings.SetLogChannelAsync(type, new GuildId((guild ?? Guild).Id),
@@ -364,17 +361,17 @@ public sealed class GrimoireTestBot : IAsyncDisposable
 
     /// <summary>Sets the server's mute role, or turns it off with <c>null</c>.</summary>
     public Task SetMuteRoleAsync(ulong? role, FakeGuild? guild = null)
-        => UpdateSettingAsync<ModerationConfig>(moderation => moderation with
-        {
-            MuteRole = role is { } id ? new RoleId(id) : null
-        }, guild);
+        => UpdateSettingAsync<ModerationConfig>(
+            moderation => moderation with { MuteRole = role is { } id ? new RoleId(id) : null }, guild);
 
     /// <summary>Sets the user command channel.</summary>
     public Task SetUserCommandChannelAsync(FakeChannel channel)
-        => UpdateSettingAsync<GeneralConfig>(general => general with { UserCommandChannel = new ChannelId(channel.Id) });
+        => UpdateSettingAsync<GeneralConfig>(general =>
+            general with { UserCommandChannel = new ChannelId(channel.Id) });
 
     /// <summary>The user command channel, if one is set.</summary>
-    public async Task<ChannelId?> UserCommandChannelAsync() => (await ReadSettingAsync<GeneralConfig>()).UserCommandChannel;
+    public async Task<ChannelId?> UserCommandChannelAsync() =>
+        (await ReadSettingAsync<GeneralConfig>()).UserCommandChannel;
 
     /// <summary>The server's mute role, if one is set.</summary>
     public async Task<RoleId?> MuteRoleAsync() => (await ReadSettingAsync<ModerationConfig>()).MuteRole;
@@ -714,16 +711,19 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 ["guild_id"] = FakeUser.Snowflake(GuildOf(channel).Id)
             });
 
-    /// <summary>The server's members the content mentions as <c>&lt;@id&gt;</c> or <c>&lt;@!id&gt;</c>, as Discord resolves them.</summary>
+    /// <summary>
+    ///     The server's members the content mentions as <c>&lt;@id&gt;</c> or <c>&lt;@!id&gt;</c>, as Discord resolves
+    ///     them.
+    /// </summary>
     private static IEnumerable<FakeUser> MentionedUsers(FakeGuild guild, string content) =>
-        System.Text.RegularExpressions.Regex.Matches(content, @"<@!?(\d+)>")
+        Regex.Matches(content, @"<@!?(\d+)>")
             .Select(match => ulong.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
             .Distinct()
             .SelectMany(id => guild.Members.Where(member => member.User.Id == id).Select(member => member.User));
 
     /// <summary>The role ids the content mentions as <c>&lt;@&amp;id&gt;</c>.</summary>
     private static IEnumerable<ulong> MentionedRoles(string content) =>
-        System.Text.RegularExpressions.Regex.Matches(content, @"<@&(\d+)>")
+        Regex.Matches(content, @"<@&(\d+)>")
             .Select(match => ulong.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
             .Distinct();
 
@@ -747,7 +747,8 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             ["tts"] = false,
             ["mention_everyone"] = false,
             ["mentions"] = new JsonArray([.. MentionedUsers(guild, content).Select(user => (JsonNode)user.ToJson())]),
-            ["mention_roles"] = new JsonArray([.. MentionedRoles(content).Select(id => (JsonNode)FakeUser.Snowflake(id))]),
+            ["mention_roles"] =
+                new JsonArray([.. MentionedRoles(content).Select(id => (JsonNode)FakeUser.Snowflake(id))]),
             ["attachments"] = new JsonArray(),
             ["embeds"] = new JsonArray(),
             ["components"] = new JsonArray(),
@@ -935,7 +936,10 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         => UseComponent(user, message, customId, RoleSelectComponentType,
             [.. roles.Select(FakeUser.Snowflake)], roles);
 
-    /// <summary><paramref name="user" /> picks <paramref name="channels" /> in the channel select <paramref name="customId" />.</summary>
+    /// <summary>
+    ///     <paramref name="user" /> picks <paramref name="channels" /> in the channel select <paramref name="customId" />
+    ///     .
+    /// </summary>
     public FakeInteraction ChooseChannels(FakeUser user, JsonObject message, string customId,
         params FakeChannel[] channels)
         => UseComponent(user, message, customId, ChannelSelectComponentType,

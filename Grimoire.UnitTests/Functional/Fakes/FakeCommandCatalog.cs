@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.CustomCommands;
 using LanguageExt;
 using Unit = LanguageExt.Unit;
 
@@ -28,7 +27,7 @@ public sealed class FakeCommandCatalog(Journal journal) : ICommandCatalogIO
     public Seq<GuildId> Forgotten => this._forgotten.Value;
 
     public IO<Catalog> Get(GuildId guild) =>
-        IO.lift(() => journal.Add("catalog Get")).Bind(_ => this.Fails.Match(
+        IO.lift(() => journal.Add("catalog Get")).Bind(_ => Fails.Match(
             IO.fail<Catalog>,
             () => IO.pure(Catalog.Of(this._commands.Value.Find(guild).IfNone([]), 0))));
 

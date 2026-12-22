@@ -7,8 +7,8 @@
 
 
 using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Values;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.MessageLogFixture;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.ReactionFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -19,7 +19,9 @@ internal static class ReactionFixture
 {
     public static readonly ReactionEmoji Skull = ReactionEmoji.Standard.Create("💀").ShouldSucceed();
     public static readonly ReactionEmoji ThumbsUp = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
-    public static readonly ReactionEmoji Party = ReactionEmoji.Custom.Create(new EmojiId(301), EmojiName.Create("party").ShouldSucceed(), false).ShouldSucceed();
+
+    public static readonly ReactionEmoji Party = ReactionEmoji.Custom
+        .Create(new EmojiId(301), EmojiName.Create("party").ShouldSucceed(), false).ShouldSucceed();
 
     public static StoredReaction Reacted(ulong user, ReactionEmoji emoji, int seconds, int? removedAfter = null,
         string? username = null, MessageId? message = null) =>
@@ -70,7 +72,7 @@ public sealed class ReactionDecisionTests
     public void RemovedReactions_AreOldestRemovalFirst_WithHowLongEachWasUp()
     {
         var lines = ReactionLines.Of([
-            Reacted(1, Skull, 0, removedAfter: 600), Reacted(2, ThumbsUp, 10, removedAfter: 2), Reacted(3, Skull, 1)
+            Reacted(1, Skull, 0, 600), Reacted(2, ThumbsUp, 10, 2), Reacted(3, Skull, 1)
         ]);
 
         lines.Removed.Map(line => (line.Member.Id.Value, line.Emoji, line.Up))
@@ -89,5 +91,5 @@ public sealed class ReactionDecisionTests
     [InlineData(ReactionOutcome.NotFound, "not_found")]
     [InlineData(ReactionOutcome.BotRemoved, "bot_removed")]
     public void ReactionOutcomes_AreTaggedInSnakeCase(ReactionOutcome outcome, string tag)
-        => MessageLogTelemetry<Grimoire.Functional.Runtime.GrimoireRuntime>.TagOf(outcome).ShouldBe(tag);
+        => MessageLogTelemetry<GrimoireRuntime>.TagOf(outcome).ShouldBe(tag);
 }

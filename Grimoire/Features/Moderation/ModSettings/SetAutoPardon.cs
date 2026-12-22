@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
@@ -68,6 +69,8 @@ public static class SetAutoPardon<RT>
 
 public static class SetAutoPardon
 {
+    private static string Default => AutoPardonText.Of(AutoPardonWindow.Default.Length);
+
     /// <summary>Green and logged when the window changed; yellow, saying it's already so, when it didn't.</summary>
     [Pure]
     public static Reply Render(AutoPardonRequest request, bool changed)
@@ -89,6 +92,4 @@ public static class SetAutoPardon
                 GuildLogType.Moderation, request.Call.At, log, GrimoireColor.Purple))
             : Reply.Of(GrimoireColor.Yellow, already);
     }
-
-    private static string Default => AutoPardonText.Of(AutoPardonWindow.Default.Length);
 }

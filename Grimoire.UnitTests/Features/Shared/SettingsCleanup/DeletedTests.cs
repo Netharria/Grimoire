@@ -228,7 +228,8 @@ public sealed class RoleDeletedTests
     public async Task With_leveling_off_the_reward_stays()
     {
         var env = Env(leveling: false);
-        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), null)).Document);
+        env.Settings.Has(Guild,
+            LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), null)).Document);
 
         await Run(env).ShouldSucceed();
 

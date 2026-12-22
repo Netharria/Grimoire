@@ -370,8 +370,8 @@ cache first. Reading the cache directly misses anything not cached, so each exce
 
 ### Diagnostics and Fix (`Moderation/Diagnostics`, `Shared/Diagnostics`)
 
-What Discord allows, checked on real Discord: a bot can't allow Manage Roles in an overwrite that doesn't already
-(D-1); once a person grants it (Manage Permissions), it may write any bit there (D-2); without that, only bits it holds
+What Discord allows, checked on real Discord: a bot can't allow Manage Roles in an overwrite that doesn't already (D-1);
+once a person grants it (Manage Permissions), it may write any bit there (D-2); without that, only bits it holds
 in the server or through its role's allow on the category (D-3); nothing on a voice or stage channel without Connect
 (D-4); and a write replaces the overwrite whole, so leaving Manage Roles out takes a person's grant away (D-5).
 `BotNeeds.CanWrite` is that rule, and `BotOverwrite.Merge` keeps every bit the overwrite allowed.
@@ -698,8 +698,8 @@ on, and `/UserInfo`'s sections each check their own module.
 
 ### Integration test harness (`Grimoire.IntegrationTests`)
 
-- `TestPostgres` runs one container and copies a migrated template per fixture. Copies are made one at a time
-  (Postgres refuses to copy a template while another session is connected), and `max_connections` is 500 for the
+- `TestPostgres` runs one container and copies a migrated template per fixture. Copies are made one at a time (Postgres
+  refuses to copy a template while another session is connected), and `max_connections` is 500 for the
   fixture databases' pools.
 - The settings schema must exist before Respawn takes its table snapshot, or the settings tables are never reset.
 - Respawn truncates tables but leaves a materialized view's snapshot: tests refresh the leaderboard view after
@@ -735,8 +735,8 @@ on, and `/UserInfo`'s sections each check their own module.
   without a stored message creates it.
 - The fake answers granting @everyone with 400 code 50028; Discord's exact answer isn't documented.
 - `FakeReply.WaitForAsync` takes an original-response edit or a follow-up: an error replaces the deferred response
-  with an ephemeral follow-up. Diagnostics reports are read from the edit that carries the file
-  (`WaitForFinalAsync`), since Check edits its reply with progress first.
+  with an ephemeral follow-up. Diagnostics reports are read from the edit that carries the file (`WaitForFinalAsync`),
+  since Check edits its reply with progress first.
 - `TestOutputSink` replaces Serilog's console sink with `[assembly: CaptureConsole]`, which deadlocked under xunit's
   JSON reporter (vstest, Stryker). `Emit` swallows `InvalidOperationException`, thrown once the test has finished.
 - Failed alert posts in tests are 403s, never timeouts: after a timeout, the next post to the same channel can fail

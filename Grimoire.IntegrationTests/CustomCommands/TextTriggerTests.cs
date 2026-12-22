@@ -200,7 +200,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AnEmbedCommand_WithoutEmbedLinks_IsReported_NotRaised()
     {
-        await LearnAsync("rules", "Be nice", embed: true);
+        await LearnAsync("rules", "Be nice", true);
         this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
             _ => FakeDiscordRest.Error(HttpStatusCode.BadRequest, 50006, "Cannot send an empty message"));
 

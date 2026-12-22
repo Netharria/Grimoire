@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Entities;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Shared.GuildIssues;
 using static Grimoire.UnitTests.Features.Leveling.LevelingFixture;
@@ -70,13 +71,16 @@ public sealed class RewardPlanTests
     [Fact]
     public void WithoutManageRoles_EveryRewardIsRefused()
         => RewardPlan.Of([Reward(Bronze, 2), Reward(Silver, 3)],
-                Layout(Bot with { Permissions = DSharpPlus.Entities.DiscordPermissions.None }))
+                Layout(Bot with { Permissions = DiscordPermissions.None }))
             .ForAll(step => step is RewardStep.Refused { Reason: RewardRefusal.NoManageRoles }).ShouldBeTrue();
 
     [Fact]
     public void AnAdministratorBot_NeedsNoManageRoles()
         => RewardPlan.Of([Reward(Bronze, 2)],
-                Layout(Bot with { Permissions = new DSharpPlus.Entities.DiscordPermissions(
-                    DSharpPlus.Entities.DiscordPermission.Administrator) }))
+                Layout(Bot with
+                {
+                    Permissions = new DiscordPermissions(
+                        DiscordPermission.Administrator)
+                }))
             .Single().ShouldBeOfType<RewardStep.Grant>();
 }

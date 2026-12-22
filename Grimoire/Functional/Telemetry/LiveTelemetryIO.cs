@@ -103,51 +103,51 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
 /// </summary>
 public sealed class GrimoireMetrics : IDisposable
 {
+    private readonly Counter<long> _alertPosts;
     private readonly Counter<long> _alerts;
     private readonly Counter<long> _attributionFailures;
     private readonly Counter<long> _bansRecorded;
     private readonly Histogram<double> _callDuration;
     private readonly Histogram<double> _commandDuration;
+    private readonly Counter<long> _customCommandSaves;
+    private readonly Counter<long> _customCommandUsageCompacted;
+    private readonly Counter<long> _customCommandUses;
     private readonly Counter<long> _diagnosticsFindings;
     private readonly Counter<long> _diagnosticsFixWrites;
     private readonly Histogram<double> _eventDuration;
-    private readonly Histogram<double> _interactionDuration;
+    private readonly Counter<long> _gatewayGaps;
+    private readonly Counter<long> _guildIssuePosts;
     private readonly Counter<long> _guildIssues;
     private readonly Counter<long> _guildIssuesRechecked;
     private readonly Counter<long> _guildIssuesRecorded;
     private readonly Counter<long> _guildLogPosts;
     private readonly Counter<long> _guildLogSkipped;
+    private readonly Histogram<double> _interactionDuration;
+    private readonly Counter<long> _leaderboardNames;
     private readonly Counter<long> _lockTransitions;
     private readonly Counter<long> _moderationActions;
     private readonly Counter<long> _muteTransitions;
     private readonly Counter<long> _mutesRestored;
     private readonly Counter<long> _pluralKitQueueFull;
     private readonly Histogram<double> _pluralKitQueueWait;
+    private readonly Counter<long> _quickRemovals;
+    private readonly Counter<long> _retentionRows;
     private readonly Counter<long> _retries;
     private readonly Counter<long> _settingsCleanup;
+    private readonly Counter<long> _settingsRuleChanges;
     private readonly Counter<long> _settingsScanExistence;
     private readonly Counter<long> _settingsStale;
     private readonly Counter<long> _spamCaught;
     private readonly Counter<long> _stepFailures;
     private readonly Counter<long> _threadLockEnforced;
-    private readonly Counter<long> _retentionRows;
-    private readonly Counter<long> _xpCompacted;
-    private readonly Counter<long> _leaderboardNames;
-    private readonly Counter<long> _xpAdjusted;
-    private readonly Counter<long> _customCommandUses;
-    private readonly Counter<long> _customCommandSaves;
-    private readonly Counter<long> _settingsRuleChanges;
-    private readonly Counter<long> _customCommandUsageCompacted;
-    private readonly Counter<long> _usernameBackfill;
-    private readonly Counter<long> _xpGains;
-    private readonly Counter<long> _alertPosts;
-    private readonly Counter<long> _guildIssuePosts;
-    private readonly Counter<long> _gatewayGaps;
-    private readonly Counter<long> _quickRemovals;
-    private readonly Counter<long> _xpRewardResults;
     private readonly Counter<long> _userProfileCache;
+    private readonly Counter<long> _usernameBackfill;
     private readonly Counter<long> _workerItems;
     private readonly Histogram<double> _workerTickDuration;
+    private readonly Counter<long> _xpAdjusted;
+    private readonly Counter<long> _xpCompacted;
+    private readonly Counter<long> _xpGains;
+    private readonly Counter<long> _xpRewardResults;
 
     public GrimoireMetrics(string meterName = TelemetryNames.Source)
     {

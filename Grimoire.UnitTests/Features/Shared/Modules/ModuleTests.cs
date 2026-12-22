@@ -4,11 +4,11 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Features.Shared.Modules;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -28,7 +28,7 @@ public sealed class ModuleTests
     [Fact]
     public void EveryChoice_IsAToggleableModule_AndEachOnce()
         => Enum.GetValues<ModuleChoice>().Select(SetModuleRequest.ModuleOf)
-            .ShouldBe(Enum.GetValues<ToggleableModule>(), ignoreOrder: true);
+            .ShouldBe(Enum.GetValues<ToggleableModule>(), true);
 
     [Fact]
     public async Task TurningAModuleOn_IsStored_AndLogged()

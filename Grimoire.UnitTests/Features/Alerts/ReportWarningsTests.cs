@@ -85,6 +85,8 @@ public sealed class ReportWarningsTests
     private static readonly AlertSettings _settings =
         AlertSettings.Off with { WarningChannel = Some(_channel), ReportTime = new TimeOnly(11, 0) };
 
+    private static readonly DateOnly _today = DateOnly.FromDateTime(TestEnv.Start.UtcDateTime);
+
     private readonly Atom<Option<DateOnly>> _done = Atom(Option<DateOnly>.None);
     private readonly TestEnv _env = new();
 
@@ -97,13 +99,17 @@ public sealed class ReportWarningsTests
             .Returns(AlertSql.ReportedSinceName, false);
     }
 
-    private static readonly DateOnly _today = DateOnly.FromDateTime(TestEnv.Start.UtcDateTime);
-
     private static AlertSql.Row Row(long id, int count) =>
         new()
         {
-            Id = id, AlertKey = AlertTestHelpers.Warning().Key.Value, AlertType = "SlowCommand",
-            Discriminator = "level", Count = count, FirstSeen = _seen, LastSeen = _seen, SampleMessage = "sample",
+            Id = id,
+            AlertKey = AlertTestHelpers.Warning().Key.Value,
+            AlertType = "SlowCommand",
+            Discriminator = "level",
+            Count = count,
+            FirstSeen = _seen,
+            LastSeen = _seen,
+            SampleMessage = "sample",
             GuildIds = [1L]
         };
 

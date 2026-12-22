@@ -68,6 +68,12 @@ public readonly partial record struct CustomCommandEmbedColor
 
 public readonly record struct CustomCommandContent
 {
+    /// <summary>The longest text a plain message command may have: a Discord message's limit.</summary>
+    public const int PlainMaxLength = 2000;
+
+    /// <summary>The longest text an embed command may have: a modal text input's limit.</summary>
+    public const int EmbedMaxLength = 4000;
+
     private CustomCommandContent(string value)
     {
         Value = value;
@@ -79,12 +85,6 @@ public readonly record struct CustomCommandContent
     ///     Wraps a stored value as it is, without validating it.
     /// </summary>
     internal static CustomCommandContent FromDatabase(string value) => new(value);
-
-    /// <summary>The longest text a plain message command may have: a Discord message's limit.</summary>
-    public const int PlainMaxLength = 2000;
-
-    /// <summary>The longest text an embed command may have: a modal text input's limit.</summary>
-    public const int EmbedMaxLength = 4000;
 
     /// <summary>
     ///     Not blank, kept exactly as typed, and at most <see cref="PlainMaxLength" /> characters for a plain message

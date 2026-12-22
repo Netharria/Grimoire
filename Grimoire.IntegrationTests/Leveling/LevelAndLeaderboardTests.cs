@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
@@ -91,7 +90,8 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         bool ephemeral)
     {
         if (inCommandChannel)
-            await this._bot.UpdateSettingAsync<GeneralConfig>(general => general with { UserCommandChannel = new ChannelId(Guild.General.Id) });
+            await this._bot.UpdateSettingAsync<GeneralConfig>(general =>
+                general with { UserCommandChannel = new ChannelId(Guild.General.Id) });
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "level",
             who == "moderator" ? Guild.Moderator : Guild.User1);
@@ -199,7 +199,8 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         await SeedXpAsync((Guild.User1, 10));
         await SeedXpAsync(false, (Guild.Moderator, 50));
 
-        (await LeaderboardAsync(LeaderboardOption.Top)).Description.ShouldBe($"**1** {Guild.User1.Username} **XP:** 10");
+        (await LeaderboardAsync(LeaderboardOption.Top)).Description.ShouldBe(
+            $"**1** {Guild.User1.Username} **XP:** 10");
 
         await this._bot.RunEffectTickAsync<LeaderboardRefresh>();
 

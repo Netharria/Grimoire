@@ -78,7 +78,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
 
     [Fact]
     public void A_setup_problem_is_by_hand()
-        => Module(Guild([Channel(overwrites: MuteDeny)], Roles(muteRolePosition: 10), Lockable, 10)).Embed.Summary
+        => Module(Guild([Channel(overwrites: MuteDeny)], Roles(muteRolePosition: 10), Lockable)).Embed.Summary
             .ShouldContain("**Setup problems**\n- The mute role is at or above my highest role, so I can't give it. "
                            + "*By hand:* in Server Settings > Roles, drag my role above it.");
 

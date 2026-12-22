@@ -7,13 +7,11 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.Settings;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -53,27 +51,29 @@ public sealed class ChannelRulesTests
             this._env.Discord.Has(channel);
     }
 
-    private static ChannelSnapshot Channel(ChannelId id, DiscordChannelType type, Option<ChannelId> parent) =>
-        new(id, Guild, $"c{id}", type, parent);
-
     private static GuildLayout Layout =>
         new(Guild, [], _channels.Map(channel => new ChannelLayout(channel, [])), TheBot);
 
+    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("interaction"), Call()).ShouldSucceed();
+
+    private MessageLogOverrides Stored =>
+        this._env.Settings.Versions<MessageLogOverrides>(Guild).Last.Map(version => version.Document)
+            .IfNone(MessageLogOverrides.Empty);
+
+    private static ChannelSnapshot Channel(ChannelId id, DiscordChannelType type, Option<ChannelId> parent) =>
+        new(id, Guild, $"c{id}", type, parent);
+
     private static Map<ChannelId, RuleOption> Rules(params (ChannelId Channel, RuleOption Option)[] rules) =>
         toMap(rules);
-
-    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("interaction"), Call()).ShouldSucceed();
 
     private static string Text(DiscordInteractionResponseBuilder message, int index) =>
         message.Components.OfType<DiscordTextDisplayComponent>().ElementAt(index).Content;
 
     private static IReadOnlyList<string?> Ids(DiscordInteractionResponseBuilder message) =>
-        [.. message.Components.OfType<DiscordActionRowComponent>().SelectMany(row => row.Components)
-            .Select(component => component.CustomId)];
-
-    private MessageLogOverrides Stored =>
-        this._env.Settings.Versions<MessageLogOverrides>(Guild).Last.Map(version => version.Document)
-            .IfNone(MessageLogOverrides.Empty);
+    [
+        .. message.Components.OfType<DiscordActionRowComponent>().SelectMany(row => row.Components)
+            .Select(component => component.CustomId)
+    ];
 
     [Fact]
     public void TheTree_PutsLooseChannelsFirst_ThenEachCategoryWithItsRules_ThenUnlisted()
@@ -238,7 +238,7 @@ public sealed class ChannelRulesTests
         this._env.Settings.Fails<MessageLogOverrides>(FakeDiscord.Outage());
 
         (await this._env.Run(ApplyChannelRule<GrimoireRuntime>.Run(Set,
-            new ChannelRuleChange.Set([Loose], RuleOption.Never), 0, TheCall)).ShouldFail())
+                new ChannelRuleChange.Set([Loose], RuleOption.Never), 0, TheCall)).ShouldFail())
             .ShouldBeOfType<Unavailable>();
     }
 

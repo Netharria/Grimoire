@@ -65,7 +65,14 @@ public static class CustomCommandSql
                               WHERE c."GuildId" = @Guild AND c."Name" = @Name AND c."CreatedAt" = @At
                               GROUP BY c."Name", c."GuildId", c."CreatedAt"
                               LIMIT 1
-                              """, new { Guild = guild, Name = name, At = at, Allow = AllowType, Deny = DenyType });
+                              """, new
+        {
+            Guild = guild,
+            Name = name,
+            At = at,
+            Allow = AllowType,
+            Deny = DenyType
+        });
 
     /// <summary>
     ///     Up to <paramref name="count" /> versions of the command, newest first, numbered from 1, the oldest, among
@@ -86,10 +93,8 @@ public static class CustomCommandSql
                                          LIMIT @Count) p
                                    {MemberNameSql.Joins("p.\"ModeratorId\"", "@Guild")}
                                    ORDER BY p."Number" DESC
-                                   """, new
-        {
-            Guild = guild, Name = name, UpTo = upTo.Match(value => (int?)value, () => null), Count = count
-        });
+                                   """,
+            new { Guild = guild, Name = name, UpTo = upTo.Match(value => (int?)value, () => null), Count = count });
 
     /// <summary>
     ///     Adds <paramref name="command" /> as the newest version of its name, with its roles. When
@@ -177,10 +182,8 @@ public static class CustomCommandSql
                                    max("UsedAt") AS "LastUsed"
                             FROM "CustomCommandUsages"
                             WHERE "GuildId" = @Guild AND "Name" = @Name
-                            """, new
-        {
-            Guild = guild, Name = name, Month = now.AddDays(-30), Year = now.AddDays(-365)
-        });
+                            """,
+            new { Guild = guild, Name = name, Month = now.AddDays(-30), Year = now.AddDays(-365) });
 
     /// <summary>
     ///     The members who used the command most, at most <paramref name="count" />, most first, with their newest

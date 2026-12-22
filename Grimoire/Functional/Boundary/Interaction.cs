@@ -68,7 +68,7 @@ public sealed record Interaction(
 
     /// <summary>A modal's text input, or an empty text when it was left out.</summary>
     [Pure]
-    public string Field(string customId) => this.Fields.Find(customId).IfNone(string.Empty);
+    public string Field(string customId) => Fields.Find(customId).IfNone(string.Empty);
 }
 
 /// <summary>
@@ -93,6 +93,14 @@ public closed record Answer
     [Pure]
     public Answer Logged(GuildLogMessage log) => this with { Log = log };
 
+    /// <summary>What a command's opening is as a button's answer: the same modal, or the message as a new one.</summary>
+    [Pure]
+    public static Answer Of(Opening opening) => opening switch
+    {
+        Opening.Modal(var form) => new Modal(form),
+        Opening.Message(var content) => new Private(content)
+    };
+
     /// <summary>
     ///     The message the component sits on, redrawn: its text, embeds and components replaced with these. A
     ///     message with no components closes it. Only an ephemeral message is redrawn: from a public one, such as a
@@ -105,14 +113,6 @@ public closed record Answer
 
     /// <summary>A new ephemeral message, leaving the message the component sits on as it was.</summary>
     public sealed record Private(DiscordInteractionResponseBuilder Message) : Answer;
-
-    /// <summary>What a command's opening is as a button's answer: the same modal, or the message as a new one.</summary>
-    [Pure]
-    public static Answer Of(Opening opening) => opening switch
-    {
-        Opening.Modal(var form) => new Modal(form),
-        Opening.Message(var content) => new Private(content)
-    };
 }
 
 /// <summary>A slash command's first response when it opens something instead of replying.</summary>

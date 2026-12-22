@@ -11,7 +11,6 @@ using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

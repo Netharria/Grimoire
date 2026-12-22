@@ -86,7 +86,8 @@ public sealed class UserInfoTests
     public async Task Leveling_ShowsTheLevel_TheRewardsEarned_AndWhetherTheyCanGainXp()
     {
         Modules(leveling: true);
-        this._env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), null)).Document
+        this._env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), null))
+            .Document
             .Set(new RewardEntry(_laterRewardRole, Level.FromDatabase(500), null)).Document);
         this._env.Database.Returns("UserInfo.TotalXp", 0L);
 

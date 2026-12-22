@@ -84,5 +84,6 @@ public static class LogBulkDelete<RT>
         GuildLogMessage.Of(bulk.Guild, GuildLogType.BulkMessageDeleted, at, new DiscordMessageBuilder()
             .AddEmbed(MessageLogEmbeds.BulkDeleted(bulk, live.Count, deleter, bulk.Bot, at))
             .AddFile(MessageLogEmbeds.BulkFileName(at),
-                new MemoryStream(Encoding.UTF8.GetBytes(BulkDump.Markdown(live, reactions: reactions)), false), AddFileOptions.ResetStream));
+                new MemoryStream(Encoding.UTF8.GetBytes(BulkDump.Markdown(live, reactions: reactions)), false),
+                AddFileOptions.ResetStream));
 }

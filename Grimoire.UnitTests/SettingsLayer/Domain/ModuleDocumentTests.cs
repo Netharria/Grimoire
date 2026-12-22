@@ -156,7 +156,8 @@ public sealed class ModuleDocumentTests
             XpExclusions.Empty,
             new XpExclusions
             {
-                Channels = Map((_channel, XpChannelOption.NeverEarn), (new ChannelId(44), XpChannelOption.AlwaysEarn)),
+                Channels = Map((_channel, XpChannelOption.NeverEarn),
+                    (new ChannelId(44), XpChannelOption.AlwaysEarn)),
                 Members = Set(_user),
                 Roles = Set(_role)
             }

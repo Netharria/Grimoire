@@ -6,8 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Threading.Channels;
-using Grimoire.Settings.Enums;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Settings.Enums;
 using LanguageExt;
 using Channel = System.Threading.Channels.Channel;
 

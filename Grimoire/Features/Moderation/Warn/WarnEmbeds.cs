@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared;
-using Grimoire.Features.Moderation;
+
 namespace Grimoire.Features.Moderation.Warn;
 
 /// <summary>The warn's embeds. Pure.</summary>

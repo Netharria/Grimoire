@@ -6,13 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.History;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.CustomCommands.EditorFixture;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;
@@ -22,7 +20,10 @@ public sealed class LauncherTests
 {
     private readonly TestEnv _env = new();
 
-    public LauncherTests() => CallFixture.Seed(this._env.Discord);
+    public LauncherTests()
+    {
+        CallFixture.Seed(this._env.Discord);
+    }
 
     private static Interaction Pressed(string action, string name) =>
         new(CallFixture.Slash("interaction") with { Permissions = DiscordPermissions.All },

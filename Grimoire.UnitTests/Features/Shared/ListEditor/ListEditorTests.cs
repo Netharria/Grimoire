@@ -61,7 +61,8 @@ public sealed class ListEditorTests
     public void AnEmptyList_SaysSo_AndALongOneIsPaged()
     {
         Text(ListEditorView.Of(Set, [], 0, "", At), 1).ShouldBe(Set.Empty);
-        var many = toSeq(Enumerable.Range(1, 30).Select(ListTarget (id) => new ListTarget.Member(new UserId((ulong)id))));
+        var many = toSeq(
+            Enumerable.Range(1, 30).Select(ListTarget (id) => new ListTarget.Member(new UserId((ulong)id))));
 
         var second = ListEditorView.Of(Set, many, 1, "", At);
 

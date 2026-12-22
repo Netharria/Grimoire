@@ -49,15 +49,16 @@ public static class XpSql
                                 RETURNING 1)
                             SELECT total.before AS "Before", EXISTS (SELECT 1 FROM earned) AS "Earned"
                             FROM total
-                            """, new
-        {
-            entry.Guild,
-            entry.User,
-            At = GuildIssueSql.ToMicroseconds(entry.At),
-            entry.Row.Type,
-            entry.Row.Xp,
-            CooledSince = GuildIssueSql.ToMicroseconds(cooledSince)
-        });
+                            """,
+            new
+            {
+                entry.Guild,
+                entry.User,
+                At = GuildIssueSql.ToMicroseconds(entry.At),
+                entry.Row.Type,
+                entry.Row.Xp,
+                CooledSince = GuildIssueSql.ToMicroseconds(cooledSince)
+            });
 
     /// <summary>The member's total over every entry; 0 with none. A negative legacy sum is returned as it is.</summary>
     public static Sql Total(GuildId guild, UserId user) =>
@@ -84,15 +85,16 @@ public static class XpSql
                                  RETURNING 1)
                              SELECT total.before AS "Before", EXISTS (SELECT 1 FROM awarded) AS "Recorded"
                              FROM total
-                             """, new
-        {
-            entry.Guild,
-            entry.User,
-            At = GuildIssueSql.ToMicroseconds(entry.At),
-            entry.Row.Type,
-            entry.Row.Xp,
-            entry.Row.AwarderId
-        });
+                             """,
+            new
+            {
+                entry.Guild,
+                entry.User,
+                At = GuildIssueSql.ToMicroseconds(entry.At),
+                entry.Row.Type,
+                entry.Row.Xp,
+                entry.Row.AwarderId
+            });
 
     /// <summary>
     ///     The member's reclaim lock, held to the end of the transaction: two reclaims of one member run one after the
@@ -125,15 +127,16 @@ public static class XpSql
                                    ON CONFLICT DO NOTHING
                                    RETURNING -"Xp" AS taken)
                                SELECT coalesce((SELECT taken FROM taken), 0)::bigint
-                               """, new
-        {
-            Guild = guild,
-            User = user,
-            At = GuildIssueSql.ToMicroseconds(at),
-            Type = XpEntry.Reclaimed.Type,
-            Amount = amount.Map(xp => (long?)xp.Value).IfNone((long?)null),
-            AwarderId = DatabaseColumns.ActorColumn(by)
-        });
+                               """,
+            new
+            {
+                Guild = guild,
+                User = user,
+                At = GuildIssueSql.ToMicroseconds(at),
+                XpEntry.Reclaimed.Type,
+                Amount = amount.Map(xp => (long?)xp.Value).IfNone((long?)null),
+                AwarderId = DatabaseColumns.ActorColumn(by)
+            });
 
     /// <summary>
     ///     Up to <paramref name="batch" /> members with two or more earned or compacted entries before
@@ -148,10 +151,14 @@ public static class XpSql
                                            HAVING count(*) > 1
                                            ORDER BY "GuildId", "UserId"
                                            LIMIT @Batch
-                                           """, new
-        {
-            Earned = XpEntry.Earned.Type, Compacted = XpEntry.EarnedCompacted.Type, Cutoff = cutoff, Batch = batch
-        });
+                                           """,
+            new
+                {
+                    Earned = XpEntry.Earned.Type,
+                    Compacted = XpEntry.EarnedCompacted.Type,
+                    Cutoff = cutoff,
+                    Batch = batch
+                });
 
     /// <summary>Each member's whole total, over every entry of every type. A member with no entries isn't returned.</summary>
     public static Sql Totals(Seq<XpMember> members) =>
@@ -183,14 +190,15 @@ public static class XpSql
                                 RETURNING 1)
                             SELECT (SELECT count(*) FROM inserted)::int AS "Members",
                                    (SELECT count(*) FROM folded)::int AS "Rows"
-                            """, new
-        {
-            Guilds = DatabaseColumns.Ids(members.Map(member => member.Guild)),
-            Users = DatabaseColumns.Ids(members.Map(member => member.User)),
-            Earned = XpEntry.Earned.Type,
-            Compacted = XpEntry.EarnedCompacted.Type,
-            Cutoff = cutoff
-        });
+                            """,
+            new
+            {
+                Guilds = DatabaseColumns.Ids(members.Map(member => member.Guild)),
+                Users = DatabaseColumns.Ids(members.Map(member => member.User)),
+                Earned = XpEntry.Earned.Type,
+                Compacted = XpEntry.EarnedCompacted.Type,
+                Cutoff = cutoff
+            });
 
     private static object MemberArrays(Seq<XpMember> members) => new
     {

@@ -5,10 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.MemberNames;
 using DSharpPlus.Entities;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Leaderboard;
+using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -177,10 +177,7 @@ public sealed class UserCommandPrivacyTests
     public async Task AMember_InTheUserCommandChannel_IsPublic()
     {
         var env = new TestEnv();
-        env.Settings.Has(Guild, GeneralConfig.Empty with
-        {
-            UserCommandChannel = _botCommands
-        });
+        env.Settings.Has(Guild, GeneralConfig.Empty with { UserCommandChannel = _botCommands });
 
         (await env.Run(UserCommandPrivacy<GrimoireRuntime>.Of(Slash("Level") with { Channel = _botCommands })))
             .ShouldSucceed().ShouldBe(Privacy.Public);
@@ -194,12 +191,12 @@ public sealed class ShowLeaderboardTests
 {
     private readonly TestEnv _env = new();
 
-    private static LeaderboardRequest Request(LeaderboardLead lead, Option<UserId> user = default) =>
-        LeaderboardRequest.Validate(Slash("Leaderboard"), new LeaderboardInput(lead, user)).ShouldSucceed();
-
     private Seq<string> NameKinds =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.LeaderboardNames)
             .Choose(count => count.Tags.Find(TelemetryNames.LeaderboardName).Map(value => (string)value));
+
+    private static LeaderboardRequest Request(LeaderboardLead lead, Option<UserId> user = default) =>
+        LeaderboardRequest.Validate(Slash("Leaderboard"), new LeaderboardInput(lead, user)).ShouldSucceed();
 
     [Fact]
     public async Task TheTop_ShowsNamedLines_AndCountsEachName()

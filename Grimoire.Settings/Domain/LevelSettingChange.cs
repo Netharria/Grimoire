@@ -20,7 +20,8 @@ public closed record LevelSettingChange
     public static Validation<Error, LevelSettingChange> Create(LevelSettings setting, int value) =>
         setting switch
         {
-            LevelSettings.XpTimeoutPeriod => XpTimeoutPeriod.Create(value).Map(LevelSettingChange (x) => new Cooldown(x)),
+            LevelSettings.XpTimeoutPeriod => XpTimeoutPeriod.Create(value)
+                .Map(LevelSettingChange (x) => new Cooldown(x)),
             LevelSettings.Base => LevelScalingBase.Create(value).Map(LevelSettingChange (x) => new Base(x)),
             LevelSettings.Modifier => LevelScalingModifier.Create(value).Map(LevelSettingChange (x) => new Modifier(x)),
             LevelSettings.Amount => XpGainAmount.Create(value).Map(LevelSettingChange (x) => new Amount(x)),

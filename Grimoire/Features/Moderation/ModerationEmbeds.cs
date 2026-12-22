@@ -19,6 +19,8 @@ public static class ModerationEmbeds
     /// <summary>What the reply shows for a ban whose event hasn't recorded it yet.</summary>
     public const string NotRecordedYet = "Not recorded yet: it will appear in the mod log.";
 
+    public const string NoReason = "No reason given";
+
     /// <summary>
     ///     Author, User, Sin Id, Moderator, Reason, Notified, colour and time. A part with no value is left out, except
     ///     a missing sin when <paramref name="sinMissing" /> says what to show instead.
@@ -65,8 +67,6 @@ public static class ModerationEmbeds
         DirectMessageOutcome.Refused => "No: their DMs are closed",
         DirectMessageOutcome.Failed => "No: the DM couldn't be sent"
     };
-
-    public const string NoReason = "No reason given";
 
     /// <summary>The reason as written, or <see cref="NoReason" />.</summary>
     [Pure]

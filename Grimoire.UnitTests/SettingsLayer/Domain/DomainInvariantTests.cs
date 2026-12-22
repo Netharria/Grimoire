@@ -38,7 +38,8 @@ public sealed class DomainInvariantTests
     /// <summary>The lowest reward level is 1.</summary>
     [Fact]
     public void ARewardAtLevelOne_IsValid()
-        => RewardEntry.Create(_roleId, 1, null).ShouldSucceed().ShouldBe(new RewardEntry(_roleId, Level.FromDatabase(1), null));
+        => RewardEntry.Create(_roleId, 1, null).ShouldSucceed()
+            .ShouldBe(new RewardEntry(_roleId, Level.FromDatabase(1), null));
 
     [Fact]
     public void ARewardWithAMessage_IsValid()

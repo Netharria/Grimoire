@@ -34,6 +34,12 @@ internal static class LevelingFixture
     public static readonly RoleId Managed = new(105);
     public static readonly RoleId Everyone = new(Guild.Value);
 
+    public static readonly Seq<RoleSnapshot> Roles =
+    [
+        Role(Everyone, 0, "@everyone"), Role(Bronze, 10, "Bronze"), Role(Silver, 11, "Silver"),
+        Role(Gold, 12, "Gold"), Role(Above, 60, "Above"), Role(Managed, 13, "Managed", true)
+    ];
+
     public static DiscordPermissions ManageRoles => new(DiscordPermission.ManageRoles);
 
     public static MemberSnapshot Bot => TheBot with { Permissions = ManageRoles };
@@ -42,12 +48,6 @@ internal static class LevelingFixture
 
     public static RoleSnapshot Role(RoleId id, int position, string name = "role", bool managed = false) =>
         new(id, Guild, name, position, DiscordPermissions.None, managed);
-
-    public static readonly Seq<RoleSnapshot> Roles =
-    [
-        Role(Everyone, 0, "@everyone"), Role(Bronze, 10, "Bronze"), Role(Silver, 11, "Silver"),
-        Role(Gold, 12, "Gold"), Role(Above, 60, "Above"), Role(Managed, 13, "Managed", true)
-    ];
 
     public static RewardEntry Reward(RoleId role, int level, string? message = null) =>
         new(role, Level.FromDatabase(level), message is null ? null : RewardMessage.Create(message).ShouldSucceed());
@@ -72,7 +72,10 @@ internal static class LevelingFixture
     {
         var at = channel ?? General;
         return new MessageContext(Guild, GuildName, at, at == ThreadChannel,
-            new Dictionary<ChannelId, ChannelId?> { [ThreadChannel] = General, [General] = Category, [Category] = null },
+            new Dictionary<ChannelId, ChannelId?>
+            {
+                [ThreadChannel] = General, [General] = Category, [Category] = null
+            },
             new MessageId(900), MessageKind.Regular, new Poster.Member(poster ?? TheEarner, false),
             new MessageFacts(new MessageId(900), At, 4, 0, 0, false, 0, 0),
             new MessageCopy(Earner, At, "text", None, []));

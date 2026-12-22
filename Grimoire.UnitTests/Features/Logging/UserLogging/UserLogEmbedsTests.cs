@@ -8,7 +8,6 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Structs;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Logging.UserLogging.UserLogFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
@@ -129,10 +128,11 @@ public sealed class UserLogEmbedsTests
                 [InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b")], 2))
             .ShouldBe("Unknown Invite (one of https://discord.gg/a, https://discord.gg/b)");
         UserLogEmbeds.InviteText(new InviteUsed.Several(
-                [
-                    InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b"),
-                    InviteUrl.Create("https://discord.gg/c")
-                ], 5))
-            .ShouldBe("Unknown Invite (one of https://discord.gg/a, https://discord.gg/b, https://discord.gg/c and 2 more)");
+            [
+                InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b"),
+                InviteUrl.Create("https://discord.gg/c")
+            ], 5))
+            .ShouldBe(
+                "Unknown Invite (one of https://discord.gg/a, https://discord.gg/b, https://discord.gg/c and 2 more)");
     }
 }

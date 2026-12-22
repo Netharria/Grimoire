@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -50,7 +51,8 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         editor = await this._bot.AnswerOfAsync(this._bot.ChooseMentionables(Guild.Admin, editor,
             GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"), [Guild.User1], Guild.ModeratorRoleId));
         await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.ModeratorRoleId}>, {Guild.User1.Mention} to the XP ignore list.");
+                                                         ==
+                                                         $"{Guild.Admin.Mention} added <@&{Guild.ModeratorRoleId}>, {Guild.User1.Mention} to the XP ignore list.");
         var version = await VersionAsync();
 
         editor = await this._bot.AnswerOfAsync(this._bot.ChooseMentionables(Guild.Admin, editor,
@@ -90,7 +92,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
             GrimoireTestBot.ComponentIdOf(editor, "xpch", "always"), Guild.General));
 
         (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Channels.ShouldBe(
-            LanguageExt.Prelude.Map((new ChannelId(Guild.Category.Id), XpChannelOption.NeverEarn),
+            Prelude.Map((new ChannelId(Guild.Category.Id), XpChannelOption.NeverEarn),
                 (new ChannelId(Guild.General.Id), XpChannelOption.AlwaysEarn)));
         GrimoireTestBot.TextOf(editor).ShouldContain($"└ {Guild.General.Mention} · ✔ Always earn");
     }

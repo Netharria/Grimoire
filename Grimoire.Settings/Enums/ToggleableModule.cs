@@ -25,12 +25,12 @@ public static class ToggleableModuleExtensions
         /// <summary>The module as the gate names it.</summary>
         public Module Module => module switch
         {
-            ToggleableModule.Leveling => Enums.Module.Leveling,
-            ToggleableModule.UserLog => Enums.Module.UserLog,
-            ToggleableModule.Moderation => Enums.Module.Moderation,
-            ToggleableModule.MessageLog => Enums.Module.MessageLog,
-            ToggleableModule.Commands => Enums.Module.Commands,
-            ToggleableModule.AntiSpam => Enums.Module.AntiSpam,
+            ToggleableModule.Leveling => Module.Leveling,
+            ToggleableModule.UserLog => Module.UserLog,
+            ToggleableModule.Moderation => Module.Moderation,
+            ToggleableModule.MessageLog => Module.MessageLog,
+            ToggleableModule.Commands => Module.Commands,
+            ToggleableModule.AntiSpam => Module.AntiSpam,
             _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
         };
     }

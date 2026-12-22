@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Leveling.Gain;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Leveling.Gain;
 
@@ -99,9 +98,12 @@ public sealed class CooldownTests
     {
         var live = new LiveXpCooldownIO();
 
-        (await live.Claim(_member, _now, _now + _period).RunAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
-        (await live.Claim(_member, _now.AddMinutes(1), _now + _period).RunAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
-        (await live.Claim(_member, _now + _period, _now + _period * 2).RunAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+        (await live.Claim(_member, _now, _now + _period).RunAsync(TestContext.Current.CancellationToken))
+            .ShouldBeTrue();
+        (await live.Claim(_member, _now.AddMinutes(1), _now + _period).RunAsync(TestContext.Current.CancellationToken))
+            .ShouldBeFalse();
+        (await live.Claim(_member, _now + _period, _now + (_period * 2))
+            .RunAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
         live.Cooling.ShouldBe(1);
     }
 }

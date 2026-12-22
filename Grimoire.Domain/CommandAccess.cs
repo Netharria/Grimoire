@@ -18,13 +18,13 @@ public sealed record CommandAccess(LanguageExt.HashSet<RoleId> Allow, LanguageEx
     public static CommandAccess Everyone { get; } = new([], []);
 
     /// <summary>Whether the command has an allow list: only members with one of its roles may use it.</summary>
-    public bool IsRestricted => !this.Allow.IsEmpty;
+    public bool IsRestricted => !Allow.IsEmpty;
 
     /// <summary>No allow roles means everyone may; a deny role always wins.</summary>
     [Pure]
     public bool Allows(IEnumerable<RoleId> memberRoles)
     {
         var roles = toHashSet(memberRoles);
-        return (this.Allow.IsEmpty || this.Allow.Exists(roles.Contains)) && !this.Deny.Exists(roles.Contains);
+        return (Allow.IsEmpty || Allow.Exists(roles.Contains)) && !Deny.Exists(roles.Contains);
     }
 }

@@ -104,10 +104,7 @@ public static class InviteTracking
     public static (bool Marked, Option<GuildInvites> After) Deleted(Option<GuildInvites> before, InviteCode code,
         DateTimeOffset at) =>
         before.Bind(stored => stored.Invites.Find(code).Bind(tracked => tracked is TrackedInvite.Live live
-                ? Some(stored with
-                {
-                    Invites = stored.Invites.SetItem(code, new TrackedInvite.Gone(live.Invite, at))
-                })
+                ? Some(stored with { Invites = stored.Invites.SetItem(code, new TrackedInvite.Gone(live.Invite, at)) })
                 : None))
             .Match(after => (true, Some(after)), () => (false, before));
 
@@ -155,7 +152,7 @@ public static class InviteTracking
         leftover.Match(
             joins => (MatchOf(joins.Candidates),
                 joins.Remaining > 1 ? Some(joins with { Remaining = joins.Remaining - 1 }) : None),
-            () => ((InviteMatch)new InviteMatch.NoneFound(), Option<LeftoverJoins>.None));
+            () => (new InviteMatch.NoneFound(), Option<LeftoverJoins>.None));
 
     /// <summary>
     ///     The leftover joins with those this listing showed beyond its own join added: the candidates joined by code,
@@ -170,7 +167,8 @@ public static class InviteTracking
         var found = candidates.Map(candidate => candidate.Found);
         return leftover.Match(
             joins => new LeftoverJoins(
-                toSeq(joins.Candidates.Filter(old => !found.Exists(candidate => candidate.Invite.Code == old.Invite.Code))
+                toSeq(joins.Candidates
+                    .Filter(old => !found.Exists(candidate => candidate.Invite.Code == old.Invite.Code))
                     .Concat(found)
                     .OrderBy(candidate => candidate.Invite.Code.Value, StringComparer.Ordinal)),
                 joins.Remaining + extra, at),
@@ -191,7 +189,8 @@ public static class InviteTracking
         var live = listing.Invites.Map(invite => (invite.Code, (TrackedInvite)new TrackedInvite.Live(
             invite with
             {
-                Uses = Math.Max(invite.Uses, previous.Find(invite.Code).Map(tracked => tracked.Invite.Uses).IfNone(0))
+                Uses = Math.Max(invite.Uses,
+                    previous.Find(invite.Code).Map(tracked => tracked.Invite.Uses).IfNone(0))
             })));
         var listed = toHashMap(live);
         var gone = previous.Filter((code, tracked) =>

@@ -6,8 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Functional.Capabilities;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -51,7 +51,8 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         await Reporter.ReportAsync(issue);
 
         (await PostsWithinAsync(Guild.ModLog, issue.Summary)).ShouldBe(1);
-        (await FlushedOccurrenceAsync("audit-log.forbidden", 3)).GuildIds.Select(id => new GuildId(unchecked((ulong)id)))
+        (await FlushedOccurrenceAsync("audit-log.forbidden", 3)).GuildIds
+            .Select(id => new GuildId(unchecked((ulong)id)))
             .ShouldBe([new GuildId(Guild.Id)]);
         this._bot.Logs.Events.Count(logEvent =>
                 logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}")
@@ -146,6 +147,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
             return (await database.Rows.AlertsAsync())
                 .Filter(row => row.AlertType == nameof(AlertType.GuildIssue) && row.Discriminator == code);
         }, rows => rows.Sum(row => row.Count) >= count)).ShouldHaveSingleItem();
+
     private async Task<int> PostsWithinAsync(FakeChannel channel, string text)
     {
         await this._bot.SettleAsync();

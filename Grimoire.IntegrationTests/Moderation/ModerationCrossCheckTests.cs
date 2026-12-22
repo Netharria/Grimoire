@@ -51,8 +51,7 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
         {
             await this._bot.RunSlashCommandAndWaitAsync("warn", Guild.Admin, SlashOption.User("user", Guild.User1),
                 SlashOption.String("reason", "x")),
-            await MuteAsync(),
-            await this._bot.RunSlashCommandAndWaitAsync("kick", Guild.Admin,
+            await MuteAsync(), await this._bot.RunSlashCommandAndWaitAsync("kick", Guild.Admin,
                 SlashOption.User("member", Guild.User1)),
             await this._bot.RunSlashCommandAndWaitAsync("ban", Guild.Admin, SlashOption.User("user", Guild.User1))
         };

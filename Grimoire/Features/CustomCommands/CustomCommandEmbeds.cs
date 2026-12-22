@@ -20,15 +20,17 @@ public static class CustomCommandEmbeds
     public const int LeaderboardSize = 15;
     public const int TopUsers = 3;
 
+    /// <summary>How much of a saved command's text the mod log shows.</summary>
+    public const int LoggedTextLength = 300;
+
+    public const string NoneUsedYet = "No commands have been used yet.";
+
     [Pure]
     public static string NotFound(CustomCommandName name) => $"No command named `{name}` exists.";
 
     [Pure]
     public static string BuiltIn(CustomCommandName name) =>
         $"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it.";
-
-    /// <summary>How much of a saved command's text the mod log shows.</summary>
-    public const int LoggedTextLength = 300;
 
     /// <summary>
     ///     The mod-log line for a save from the editor, naming the moderator and the bot, with the start of the text.
@@ -110,8 +112,6 @@ public static class CustomCommandEmbeds
 
     [Pure]
     public static string NotUsedYet(CustomCommandName name) => $"Command `!{name}` has not been used yet.";
-
-    public const string NoneUsedYet = "No commands have been used yet.";
 
     private static DiscordEmbed Board(string title, string lines, string footer) =>
         new DiscordEmbedBuilder()

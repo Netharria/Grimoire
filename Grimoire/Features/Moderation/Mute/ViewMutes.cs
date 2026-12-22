@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Commands;
@@ -63,8 +64,12 @@ public static class ViewMutes
             + (mutes.IsEmpty ? Seq("None") : mutes.Map(mute => Line(mute) + "\n"))));
 
     /// <summary>
-    ///     "Name <@id> · ends <t:…:R>", then the state: a Pending mute isn't on the member yet, queued while they're
-    ///     here and waiting for them to rejoin when they aren't; an Active one whose member left says so.
+    ///     "Name
+    ///     <@id>
+    ///         · ends
+    ///         <t:… :R>
+    ///             ", then the state: a Pending mute isn't on the member yet, queued while they're
+    ///             here and waiting for them to rejoin when they aren't; an Active one whose member left says so.
     /// </summary>
     [Pure]
     public static string Line(MuteListing mute)

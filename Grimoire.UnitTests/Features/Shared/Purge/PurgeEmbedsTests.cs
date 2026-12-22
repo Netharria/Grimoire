@@ -7,8 +7,6 @@
 
 using Grimoire.Features.Shared.Purge;
 using Grimoire.Structs;
-using Grimoire.Functional.Discord;
-using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared.Purge;

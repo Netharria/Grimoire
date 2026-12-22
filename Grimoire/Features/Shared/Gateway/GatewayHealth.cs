@@ -70,7 +70,7 @@ public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<Gat
     public (GatewayState State, GatewayVerdict Verdict) Assess(DateTimeOffset now) =>
         Unreported.Filter(gap => now - gap.To >= ReportGapAfter).Match(
             gap => (this with { Unreported = None, NewSession = false },
-                (GatewayVerdict)new GatewayVerdict.Recovered(gap,
+                new GatewayVerdict.Recovered(gap,
                     NewSession ? Reconnection.NewSession : Reconnection.Resumed)),
             () => now - LastSign >= DownAfter
                 ? (this, new GatewayVerdict.Silent(LastSign, now - LastSign))

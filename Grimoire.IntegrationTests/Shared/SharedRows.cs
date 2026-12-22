@@ -42,5 +42,6 @@ internal static class SharedRows
     /// </summary>
     public static Task<Seq<RecordedIssueRow>> IssuesAsync(this DatabaseTestEnv rows, GuildId guild,
         DateTimeOffset? now = null)
-        => rows.Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, (now ?? DateTimeOffset.UtcNow) - GuildIssueSql.Kept));
+        => rows.Query<RecordedIssueRow>(
+            GuildIssueSql.Recent(guild, (now ?? DateTimeOffset.UtcNow) - GuildIssueSql.Kept));
 }

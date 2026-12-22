@@ -270,7 +270,12 @@ public static class MuteSql
 
     /// <summary>A row as Dapper reads it: ids as the stored <c>bigint</c>, states and failures as their names.</summary>
     /// <summary>One row of <see cref="InForceIn" />.</summary>
-    public sealed record Listed(UserId User, DateTimeOffset EndsAt, string State, string? DisplayName, string? Username);
+    public sealed record Listed(
+        UserId User,
+        DateTimeOffset EndsAt,
+        string State,
+        string? DisplayName,
+        string? Username);
 
     public sealed record MuteRecord(
         long SinId,

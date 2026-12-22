@@ -13,8 +13,8 @@ using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Settings;
 using Grimoire.Functional.Telemetry;
-using LanguageExt.Traits;
 using LanguageExt;
+using LanguageExt.Traits;
 using Npgsql;
 
 namespace Grimoire.IntegrationTests.Database.Dapper;

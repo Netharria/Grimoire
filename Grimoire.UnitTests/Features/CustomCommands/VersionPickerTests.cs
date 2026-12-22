@@ -5,11 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.CustomCommands;
+using DSharpPlus.Entities;
 using Grimoire.Features.CustomCommands.History;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;
 
@@ -59,7 +58,8 @@ public sealed class VersionPickerTests
 
     [Fact]
     public void AVersion_RoundTripsThroughItsMenuValue()
-        => CustomCommandVersion.Parse(new CustomCommandVersion(_at).Value).ShouldBe(Some(new CustomCommandVersion(_at)));
+        => CustomCommandVersion.Parse(new CustomCommandVersion(_at).Value)
+            .ShouldBe(Some(new CustomCommandVersion(_at)));
 
     [Theory]
     [InlineData("older")]
@@ -107,19 +107,19 @@ public sealed class VersionPickerTests
         foreach (var action in new[]
                  {
                      EditorIds.Edit, EditorIds.Submit, EditorIds.Colour, EditorIds.ColourSubmit, EditorIds.Format,
-                     EditorIds.Allow, EditorIds.Deny,
-                     EditorIds.Save, EditorIds.SaveAnyway, EditorIds.Cancel, EditorIds.Pick, EditorIds.Restore,
-                     EditorIds.RestoreAnyway, EditorIds.EditVersion
+                     EditorIds.Allow, EditorIds.Deny, EditorIds.Save, EditorIds.SaveAnyway, EditorIds.Cancel,
+                     EditorIds.Pick, EditorIds.Restore, EditorIds.RestoreAnyway, EditorIds.EditVersion
                  })
         {
             var route = EditorRoutes<GrimoireRuntime>.Of(new InteractionId(EditorIds.Feature, action, "t"), [])
                 .ShouldBeSome();
-            route.Gate.ShouldBe(Settings.Enums.Module.Commands);
-            route.Requires.ShouldBe(DSharpPlus.Entities.DiscordPermission.ManageGuild);
+            route.Gate.ShouldBe(Module.Commands);
+            route.Requires.ShouldBe(DiscordPermission.ManageGuild);
         }
     }
 
     [Fact]
     public void EveryCustomId_FitsDiscordsLimit()
-        => EditorIds.Of(EditorIds.RestoreAnyway, DraftToken.New()).Length.ShouldBeLessThanOrEqualTo(InteractionId.MaxLength);
+        => EditorIds.Of(EditorIds.RestoreAnyway, DraftToken.New()).Length
+            .ShouldBeLessThanOrEqualTo(InteractionId.MaxLength);
 }

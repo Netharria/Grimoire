@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using System.Net;
-using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Logging;
 using Grimoire.Settings.Domain.Documents;

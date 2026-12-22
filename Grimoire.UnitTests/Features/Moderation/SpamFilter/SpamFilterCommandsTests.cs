@@ -23,7 +23,10 @@ public sealed class ViewSpamFilterOverridesTests
 {
     private readonly TestEnv _env = new();
 
-    public ViewSpamFilterOverridesTests() => Seed(this._env.Discord);
+    public ViewSpamFilterOverridesTests()
+    {
+        Seed(this._env.Discord);
+    }
 
     private static ModeratorCall TheCall => ModeratorCall.Of(Slash("SpamFilter View"), Call()).ShouldSucceed();
 
@@ -93,7 +96,7 @@ public sealed class ViewSpamFilterOverridesTests
 
         document.Channels.Find(new ChannelId(20)).ShouldBe(Some(SpamFilterOverrideOption.NeverFilter));
         set.Rules(document).Find(new ChannelId(20)).ShouldBe(Some(RuleOption.Never));
-        (set.Module, set.Permission).ShouldBe((Grimoire.Settings.Enums.Module.AntiSpam,
+        (set.Module, set.Permission).ShouldBe((Module.AntiSpam,
             DiscordPermission.ManageChannels));
     }
 }

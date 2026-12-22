@@ -91,7 +91,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task SlashCommand_AnEmbedCommand_RepliesWithAnEmbed()
     {
-        await LearnAsync("rules", "Be nice", embed: true, colour: "ff0000");
+        await LearnAsync("rules", "Be nice", true, "ff0000");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
             SlashOption.String("command_name", "rules"));
@@ -175,7 +175,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task ALegacyCommandWithABlankColour_StillRuns()
     {
-        await LearnAsync("rules", "Be nice", embed: true, colour: "ff0000");
+        await LearnAsync("rules", "Be nice", true, "ff0000");
         await database.Rows.BlankEmbedColour(new GuildId(Guild.Id), "rules");
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!rules");

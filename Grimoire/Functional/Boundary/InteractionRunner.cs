@@ -44,10 +44,10 @@ public sealed partial class InteractionRunner(
             from route in routes(id, values)
             select (id, route)).Match(
             found => Execute(new Interaction(InvocationOf(interaction, found.route.Name), found.id, source,
-                    interaction.Message is not null, values, fields, MemberOf(interaction))
-                {
-                    ResolvedRoles = toSet(interaction.Data?.Resolved?.Roles?.Keys ?? [])
-                }, interaction, found.route),
+                interaction.Message is not null, values, fields, MemberOf(interaction))
+            {
+                ResolvedRoles = toSet(interaction.Data?.Resolved?.Roles?.Keys ?? [])
+            }, interaction, found.route),
             () => Task.CompletedTask);
 
     private async Task Execute(Interaction value, DiscordInteraction interaction,

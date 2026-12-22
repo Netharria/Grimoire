@@ -9,7 +9,6 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Logging;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -148,8 +147,5 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     private Task<bool> WaitForMessageSavedAsync(ulong messageId)
         => GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
 
-    private async Task<bool> MessageSavedAsync(ulong messageId)
-    {
-        return await database.Rows.IsSavedAsync(messageId);
-    }
+    private async Task<bool> MessageSavedAsync(ulong messageId) => await database.Rows.IsSavedAsync(messageId);
 }

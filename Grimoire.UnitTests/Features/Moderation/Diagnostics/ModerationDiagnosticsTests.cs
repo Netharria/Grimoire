@@ -189,7 +189,7 @@ public sealed class ModerationDiagnosticsTests
 
     [Fact]
     public void Mute_role_at_or_above_the_bots_top_role_is_reported()
-        => Analyze(Guild([], Roles(muteRolePosition: 10), Lockable, 10)).Setup
+        => Analyze(Guild([], Roles(muteRolePosition: 10), Lockable)).Setup
             .ShouldContain(new GuildFinding.MuteRoleAboveBot());
 
     [Fact]

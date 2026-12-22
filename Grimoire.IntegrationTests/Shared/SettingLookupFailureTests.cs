@@ -30,7 +30,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
 
     private IFusionCache SettingsCache =>
         this._bot.Services.GetRequiredService<IFusionCacheProvider>()
-            .GetCache(Grimoire.Functional.Settings.SettingsCache.Name);
+            .GetCache(Functional.Settings.SettingsCache.Name);
 
     public async ValueTask InitializeAsync()
     {
@@ -48,7 +48,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     public async Task ModulesView_WhenTheModulesCannotBeRead_GivesTheGenericReplyPrivately()
     {
         await SettingsCache.RemoveAsync(
-            Grimoire.Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, GuildId),
+            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, GuildId),
             token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view")));
@@ -65,7 +65,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_GivesTheGenericReply_NotThatTheModuleIsOff()
     {
-        await SettingsCache.RemoveAsync(Grimoire.Functional.Settings.SettingsCache.Document(SettingsDocument.Modules,
+        await SettingsCache.RemoveAsync(Functional.Settings.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("mutes", Guild.Admin, SlashOption.Subcommand("view")));
@@ -83,7 +83,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
     {
-        await SettingsCache.ExpireAsync(Grimoire.Functional.Settings.SettingsCache.Document(SettingsDocument.Modules,
+        await SettingsCache.ExpireAsync(Functional.Settings.SettingsCache.Document(SettingsDocument.Modules,
             GuildId), token: TestContext.Current.CancellationToken);
         var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view")));
@@ -99,7 +99,8 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin, SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/LevelSettings View`.");
+        reply.Description.ShouldNotBeNull()
+            .ShouldStartWith("Something went wrong while running `/LevelSettings View`.");
         reply.IsEphemeral.ShouldBeTrue();
         ShouldNotHaveCrashed();
     }
@@ -181,7 +182,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             """{"Roles": "unreadable"}"""));
 
         await SettingsCache.RemoveAsync(
-            Grimoire.Functional.Settings.SettingsCache.Document(SettingsDocument.Rewards, GuildId),
+            Functional.Settings.SettingsCache.Document(SettingsDocument.Rewards, GuildId),
             token: TestContext.Current.CancellationToken);
         return await action();
     }

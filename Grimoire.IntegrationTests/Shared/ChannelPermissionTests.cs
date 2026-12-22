@@ -8,7 +8,6 @@
 using System.Globalization;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Moderation;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 

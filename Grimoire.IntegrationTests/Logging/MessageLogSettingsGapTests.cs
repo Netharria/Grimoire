@@ -7,7 +7,6 @@
 
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
-using Grimoire.Features.Logging.Settings;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
@@ -90,8 +89,9 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         var reply = await this._bot.RunSlashCommandAndWaitAsync(second.General, "log", second.Admin,
             SlashOption.Group("message", SlashOption.Subcommand("view")));
 
-        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off\n"
-                                   + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
+        reply.Description.ShouldBe(
+            "**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off\n"
+            + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
     }
 
     /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>
@@ -213,7 +213,8 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     }
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value, () => null);
+        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value,
+            () => null);
 
     private int ModLogPostsWith(string description)
         => this._bot.Rest.Requests.Count(request => this._bot.IsModLogPost(request)

@@ -10,7 +10,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Workers;
 using LanguageExt;
 using LanguageExt.Traits;
@@ -132,8 +131,8 @@ public static class ReportWarnings<RT>
         open.IsEmpty
             ? Eff<RT, ReportOutcome>.Pure(ReportOutcome.Empty)
             : from _ in Send(channel, AlertMessages.Report(open, ReportSchedule.Today(now)))
-              from __ in Db<RT>.Execute(AlertSql.MarkReported(open.Map(occurrence => occurrence.Id), now))
-              select ReportOutcome.Posted;
+            from __ in Db<RT>.Execute(AlertSql.MarkReported(open.Map(occurrence => occurrence.Id), now))
+            select ReportOutcome.Posted;
 
     /// <summary>The post, never retried. A missing channel is logged here; every failure fails the item.</summary>
     private static Eff<RT, Unit> Send(ChannelId channel, DiscordMessageBuilder report) =>

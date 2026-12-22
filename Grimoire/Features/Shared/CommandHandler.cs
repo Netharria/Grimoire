@@ -17,8 +17,8 @@ using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Telemetry;
-using Microsoft.Extensions.DependencyInjection;
 using LanguageExt;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Grimoire.Features.Shared;
@@ -41,13 +41,14 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
     public ValueTask HandleGatewayError(Exception exception)
     {
         LogGatewayError(logger, exception);
-        Alert(services, new Alert
-        {
-            Severity = AlertSeverity.Warning,
-            Type = AlertType.GatewayError,
-            Message = exception.Message,
-            Exception = exception
-        });
+        Alert(services,
+            new Alert
+            {
+                Severity = AlertSeverity.Warning,
+                Type = AlertType.GatewayError,
+                Message = exception.Message,
+                Exception = exception
+            });
         return ValueTask.CompletedTask;
     }
 
@@ -185,14 +186,15 @@ public sealed partial class CommandHandler(IServiceProvider services, ILogger<Co
         if (durationMs > SlowCommandThresholdMs)
         {
             LogSlowCommand(sender.Logger, command, durationMs, guildId);
-            Alert(sender.ServiceProvider, new Alert
-            {
-                Severity = AlertSeverity.Warning,
-                Type = AlertType.SlowCommand,
-                Discriminator = command,
-                Message = $"{command} took {durationMs}ms",
-                Guild = Optional(guildId).Map(id => new GuildId(id))
-            });
+            Alert(sender.ServiceProvider,
+                new Alert
+                {
+                    Severity = AlertSeverity.Warning,
+                    Type = AlertType.SlowCommand,
+                    Discriminator = command,
+                    Message = $"{command} took {durationMs}ms",
+                    Guild = Optional(guildId).Map(id => new GuildId(id))
+                });
         }
     }
 

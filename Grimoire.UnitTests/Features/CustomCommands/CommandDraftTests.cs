@@ -5,9 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.CustomCommands;
 using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.CustomCommands.EditorFixture;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;
@@ -184,7 +182,8 @@ public sealed class CommandDraftTests
     {
         var current = Command("hello", "new", createdAt: CustomCommandFixture.Created.AddDays(2));
         var old = Command("hello", "old", access: new CommandAccess([Members], []));
-        var page = new VersionPage([new VersionEntry(current.CreatedAt, None, 2), new VersionEntry(old.CreatedAt, None, 1)], 2);
+        var page = new VersionPage(
+            [new VersionEntry(current.CreatedAt, None, 2), new VersionEntry(old.CreatedAt, None, 1)], 2);
         var pick = VersionPick.New(FakeCommandDrafts.Token(4), Call(), new CommandVersion(current, 2), page)
             .WithPicked(new CommandVersion(old, 1), _later);
 

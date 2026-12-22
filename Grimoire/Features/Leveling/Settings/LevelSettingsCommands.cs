@@ -15,7 +15,6 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using JetBrains.Annotations;
-using LanguageExt;
 
 namespace Grimoire.Features.Leveling.Settings;
 

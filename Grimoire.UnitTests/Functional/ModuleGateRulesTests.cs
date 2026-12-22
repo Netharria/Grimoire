@@ -8,7 +8,6 @@
 using System.Reflection;
 using DSharpPlus.Commands;
 using DSharpPlus.Commands.ContextChecks;
-using Grimoire.Features.Shared.Attributes;
 using Grimoire.Functional.Boundary;
 using Module = Grimoire.Settings.Enums.Module;
 

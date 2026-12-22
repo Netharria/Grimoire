@@ -43,11 +43,12 @@ public sealed class LevelingSettingsTests(SettingsTestsFactory factory) : IAsync
     [Fact]
     public async Task ALegacyValueOutsideTodaysLimits_IsKept()
     {
-        await SettingsRows.AddNextVersion(factory.Rows, _guildId, new LevelingConfig
-        {
-            LevelScalingBase = LevelScalingBase.FromDatabase(1000),
-            XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
-        }, _modId);
+        await SettingsRows.AddNextVersion(factory.Rows, _guildId,
+            new LevelingConfig
+            {
+                LevelScalingBase = LevelScalingBase.FromDatabase(1000),
+                XpTimeout = XpTimeoutPeriod.FromDatabase(90_000)
+            }, _modId);
 
         var config = await LiveSettingsFactory.Create(factory.ConnectionString).ReadAsync<LevelingConfig>(_guildId);
 

@@ -176,7 +176,9 @@ public static class MessageLogSql
             {
                 Message = message,
                 At = GuildIssueSql.ToMicroseconds(at),
-                Kind = by.IsSome ? nameof(MessageHistoryKind.DeletedByModerator) : nameof(MessageHistoryKind.Deleted),
+                Kind = by.IsSome
+                    ? nameof(MessageHistoryKind.DeletedByModerator)
+                    : nameof(MessageHistoryKind.Deleted),
                 By = by
             });
 

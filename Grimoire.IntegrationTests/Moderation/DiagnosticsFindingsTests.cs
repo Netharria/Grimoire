@@ -7,7 +7,6 @@
 
 using System.Text.RegularExpressions;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Moderation;
 

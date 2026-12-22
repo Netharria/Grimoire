@@ -35,7 +35,7 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task AnEmbedCommand_WithoutAColour_SendsNoColour()
     {
-        await LearnAsync("rules", "Be nice", embed: true);
+        await LearnAsync("rules", "Be nice", true);
 
         var reply = await CallAsync(Guild.User1, "rules");
 

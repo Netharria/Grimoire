@@ -5,9 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Shared;
 using Grimoire.Settings.Domain;
 
 namespace Grimoire.Features.Moderation.SpamFilter;

@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Functional.Boundary;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -20,7 +19,8 @@ internal static class EditorFixture
     public static readonly RoleId Muted = new(501);
 
     public static ModeratorCall Call(TimeSpan? after = null) =>
-        ModeratorCall.Of(CallFixture.Slash("Commands Learn") with { CreatedAt = CallFixture.At + (after ?? TimeSpan.Zero) },
+        ModeratorCall.Of(
+            CallFixture.Slash("Commands Learn") with { CreatedAt = CallFixture.At + (after ?? TimeSpan.Zero) },
             CallFixture.Call()).ShouldSucceed();
 
     public static LearnedCommand Command(string name, string content, CommandFormat? format = null,

@@ -14,7 +14,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using LanguageExt;
 using LanguageExt.Traits;
-using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Leveling.Compaction;
 
@@ -61,7 +60,8 @@ public static class CompactXp<RT>
     private static IO<(XpSql.Folded Folded, CompactionCheck Check)> Checked(XpSql.Folded folded,
         CompactionCheck check) =>
         check is CompactionCheck.Mismatched mismatched
-            ? IO.fail<(XpSql.Folded, CompactionCheck)>(Error.New(new CompactionMismatchException("XP", "member", mismatched)))
+            ? IO.fail<(XpSql.Folded, CompactionCheck)>(
+                Error.New(new CompactionMismatchException("XP", "member", mismatched)))
             : IO.pure((folded, check));
 
     [Pure]

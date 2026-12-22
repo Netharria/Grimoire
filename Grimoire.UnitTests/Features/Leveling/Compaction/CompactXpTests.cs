@@ -7,10 +7,9 @@
 
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Compaction;
-using Grimoire.Features.Shared.Compaction;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Functional.Data;
+using Grimoire.Features.Shared.Compaction;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -76,6 +75,14 @@ public sealed class CompactXpTests
     private int _batches;
     private int _totalsRead;
 
+    private int Commits => this._env.Journal.Entries.Count(entry => entry == "commit");
+
+    private Seq<string> Statements =>
+        this._env.Journal.Entries.Filter(entry =>
+            entry.StartsWith("db ", StringComparison.Ordinal) || entry is "begin" or "commit" or "rollback");
+
+    private Option<object> CheckTag => this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpCompactionCheck);
+
     /// <summary><paramref name="batches" /> batches of two candidates, then none; every total is 100 unless changed.</summary>
     private void Ledger(int batches, Func<int, long>? totalAfterRead = null)
     {
@@ -95,12 +102,6 @@ public sealed class CompactXpTests
 
     private Task<Fin<int>> Batch() =>
         this._env.Run(CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept));
-
-    private int Commits => this._env.Journal.Entries.Count(entry => entry == "commit");
-
-    private Seq<string> Statements =>
-        this._env.Journal.Entries.Filter(entry =>
-            entry.StartsWith("db ", StringComparison.Ordinal) || entry is "begin" or "commit" or "rollback");
 
     [Fact]
     public async Task ABatch_SaysHowManyMembersItFolded()
@@ -147,8 +148,6 @@ public sealed class CompactXpTests
     private Task<Fin<int>> RunInASpan() =>
         this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
             CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept)));
-
-    private Option<object> CheckTag => this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpCompactionCheck);
 
     [Fact]
     public async Task ACommittedBatch_TagsTheCheckMatched()

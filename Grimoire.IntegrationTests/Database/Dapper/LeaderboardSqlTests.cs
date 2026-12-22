@@ -57,7 +57,11 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
         Write("""
               INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
               VALUES (@User, @Guild, @Name, @At)
-              """, new { User = (long)user, Guild = (long)(guild ?? _guild).Value, Name = name, At = _at.AddMinutes(minutes) });
+              """,
+            new
+                {
+                    User = (long)user, Guild = (long)(guild ?? _guild).Value, Name = name, At = _at.AddMinutes(minutes)
+                });
 
     private Task<int> Refresh() =>
         this._env.Run(Db<DatabaseRuntime>.Execute(LeaderboardSql.Refresh()), Token).ShouldSucceed();
@@ -108,7 +112,7 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
             await Xp(user, (long)user * 10);
         await Refresh();
 
-        var page = await Page(6, 15);
+        var page = await Page(6);
 
         page.Map(row => row.Rank).ShouldBe(toSeq(Enumerable.Range(6, 15).Select(rank => (long)rank)));
         page.Head.Map(row => (row.User, row.Xp)).ShouldBe(Some((new UserId(15), 150L)));

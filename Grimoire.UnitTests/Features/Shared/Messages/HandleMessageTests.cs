@@ -20,7 +20,6 @@ using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
-using Unit = LanguageExt.Unit;
 
 namespace Grimoire.UnitTests.Features.Shared.Messages;
 

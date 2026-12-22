@@ -22,6 +22,11 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     private static readonly UserId _original = new(41UL);
     private static readonly DateTimeOffset _at = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
 
+    private static readonly ReactionEmoji _thumbsUp = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
+
+    private static readonly ReactionEmoji _party =
+        ReactionEmoji.Custom.Create(new EmojiId(301), EmojiName.Create("party").ShouldSucceed(), true).ShouldSucceed();
+
     private DatabaseTestEnv _env = null!;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -210,10 +215,6 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         MemberId = PluralKitMemberId.Create("fghij").ShouldSucceed()
     };
 
-    private static readonly ReactionEmoji _thumbsUp = ReactionEmoji.Standard.Create("👍").ShouldSucceed();
-    private static readonly ReactionEmoji _party =
-        ReactionEmoji.Custom.Create(new EmojiId(301), EmojiName.Create("party").ShouldSucceed(), true).ShouldSucceed();
-
     private static ReactionKey Reaction(ulong message, ulong user = 50, ReactionEmoji? emoji = null,
         GuildId? guild = null) =>
         new(guild ?? _guild, _channel, new MessageId(message), new UserId(user), emoji ?? _thumbsUp);
@@ -293,11 +294,11 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     {
         await Save(Record(1));
         await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, user: 51), _at));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, 51), _at));
 
         (await Remove(Reaction(1), _at.AddSeconds(2))).ShouldBe(Some(_at));
         (await Remove(Reaction(1), _at.AddSeconds(3))).ShouldBe(None);
-        (await Remove(Reaction(1, user: 99), _at.AddSeconds(3))).ShouldBe(None);
+        (await Remove(Reaction(1, 99), _at.AddSeconds(3))).ShouldBe(None);
 
         var reactions = await Reactions(1);
         reactions.Single(reaction => reaction.User == new UserId(50)).State
@@ -311,8 +312,8 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         await Save(Record(1));
         await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
         await Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, user: 51, emoji: _party), _at));
-        await Remove(Reaction(1, user: 51, emoji: _party), _at.AddSeconds(1));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, 51, _party), _at));
+        await Remove(Reaction(1, 51, _party), _at.AddSeconds(1));
 
         (await Execute(MessageLogSql.ClearReactions(new MessageId(1), Some(_party), _at.AddSeconds(5)))).ShouldBe(1);
         (await Reactions(1)).Single(reaction => reaction.Emoji == _thumbsUp).State
@@ -323,7 +324,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
             (50UL, _party, new ReactionState.Removed(_at.AddSeconds(5))),
             (51UL, _party, new ReactionState.Removed(_at.AddSeconds(1))),
             (50UL, _thumbsUp, new ReactionState.Removed(_at.AddSeconds(9)))
-        ], ignoreOrder: true);
+        ], true);
     }
 
     [Fact]
@@ -332,7 +333,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         await Save(Record(1));
         await Save(Record(2));
         await Execute(MessageLogSql.AddReaction(Reaction(2), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, user: 51), _at.AddSeconds(2)));
+        await Execute(MessageLogSql.AddReaction(Reaction(1, 51), _at.AddSeconds(2)));
         await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
         await Raw("""
                   INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (50, @Old, 'old'), (50, @New, 'ana');

@@ -79,9 +79,9 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 Call("Discord.Refuse", "reply to this command", async () =>
                     await (await DirectMessageChannelAsync()).SendMessageAsync(embed)),
             (SlashCommandContext
-            {
-                Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
-            } slash, _) =>
+                {
+                    Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
+                } slash, _) =>
                 Retried(Call("Discord.DeleteResponse", "replace this command's response", async () =>
                         await slash.DeleteResponseAsync()))
                     .Catch(error => error is NotFound, _ => IO.pure(unit)).As()

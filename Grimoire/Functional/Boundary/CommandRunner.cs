@@ -59,8 +59,11 @@ public sealed partial class CommandRunner(
 
     /// <summary>
     ///     A moderator or admin slash command whose first response opens something, a modal or an ephemeral message
-    ///     with components, instead of a reply: read and validated as <see cref="Run{TIn}(CommandContext,
-    ///     Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Reply}})" />,
+    ///     with components, instead of a reply: read and validated as
+    ///     <see
+    ///         cref="Run{TIn}(CommandContext,
+    ///     Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Reply}})" />
+    ///     ,
     ///     then <paramref name="open" /> runs with no defer.
     /// </summary>
     public Task Open<TIn>(SlashCommandContext ctx,
@@ -78,7 +81,9 @@ public sealed partial class CommandRunner(
 
     /// <summary>
     ///     A moderator or admin command that opens something: as a slash command, <paramref name="open" /> as
-    ///     <see cref="Open{TIn}(SlashCommandContext, Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Opening}})" />;
+    ///     <see
+    ///         cref="Open{TIn}(SlashCommandContext, Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Opening}})" />
+    ///     ;
     ///     as text, which can't open a modal or a private message, <paramref name="launcher" />'s public reply, whose
     ///     button opens it.
     /// </summary>

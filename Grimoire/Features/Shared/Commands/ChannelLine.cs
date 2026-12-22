@@ -21,7 +21,7 @@ public closed record ChannelLine
     {
         Found found => MentionText.Of(found.Channel),
         Deleted deleted => $"deleted channel (`{deleted.Channel.Value}`)",
-        ChannelLine.Off => "Off"
+        Off => "Off"
     };
 
     public sealed record Off : ChannelLine;

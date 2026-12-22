@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -31,10 +32,10 @@ public enum RuleOption
 public sealed record RuleWords(string Noun, string Never, string Always, string Applies, string Skipped)
 {
     [Pure]
-    public string Label(RuleOption option) => option is RuleOption.Always ? this.Always : this.Never;
+    public string Label(RuleOption option) => option is RuleOption.Always ? Always : Never;
 
     [Pure]
-    public string Effect(RuleOption option) => option is RuleOption.Always ? this.Applies : this.Skipped;
+    public string Effect(RuleOption option) => option is RuleOption.Always ? Applies : Skipped;
 }
 
 /// <summary>
@@ -62,7 +63,7 @@ public sealed record ChannelRuleSet<TDoc>(
 
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
-    public InteractionId Open => ChannelRuleIds.Of(this.Feature, ChannelRuleIds.Open, 0);
+    public InteractionId Open => ChannelRuleIds.Of(Feature, ChannelRuleIds.Open, 0);
 }
 
 public static class ChannelRuleIds
@@ -73,10 +74,12 @@ public static class ChannelRuleIds
     public const string Always = "always";
     public const string Clear = "clear";
 
+    private const long StampModulus = 1_000_000;
+
     /// <summary>"<paramref name="feature" />:<paramref name="action" />:<paramref name="page" />".</summary>
     [Pure]
     public static InteractionId Of(string feature, string action, int page) =>
-        new(feature, action, page.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        new(feature, action, page.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
     ///     A select menu's id: "<paramref name="feature" />:<paramref name="action" />:page.stamp", with a stamp from
@@ -84,7 +87,7 @@ public static class ChannelRuleIds
     /// </summary>
     [Pure]
     public static InteractionId Menu(string feature, string action, int page, DateTimeOffset drawn) =>
-        new(feature, action, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        new(feature, action, string.Create(CultureInfo.InvariantCulture,
             $"{page}.{drawn.ToUnixTimeMilliseconds() % StampModulus}"));
 
     /// <summary>
@@ -99,10 +102,8 @@ public static class ChannelRuleIds
             _ => None
         };
 
-    private const long StampModulus = 1_000_000;
-
     private static Option<int> Number(string text) =>
-        int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture,
             out var number)
             ? Some(number)
             : None;
@@ -118,19 +119,13 @@ public closed record ChannelRuleChange
         Clear clear => clear.Channels
     };
 
-    /// <summary>Gives each channel the rule.</summary>
-    public sealed record Set(Seq<ChannelId> Channels, RuleOption Option) : ChannelRuleChange;
-
-    /// <summary>Removes each channel's rule.</summary>
-    public sealed record Clear(Seq<ChannelId> Channels) : ChannelRuleChange;
-
     /// <summary>
     ///     The rules after the change, and the channels it changed, in the order picked: a Set changes a channel
     ///     whose rule differs, a Clear one that has a rule.
     /// </summary>
     [Pure]
     public (Map<ChannelId, RuleOption> Rules, Seq<ChannelId> Changed) Apply(Map<ChannelId, RuleOption> rules) =>
-        this.Picked.Distinct().Fold((Rules: rules, Changed: Seq<ChannelId>()), (state, channel) =>
+        Picked.Distinct().Fold((Rules: rules, Changed: Seq<ChannelId>()), (state, channel) =>
             (this, state.Rules.Find(channel)) switch
             {
                 (Set set, var current) when current != Some(set.Option) =>
@@ -138,4 +133,10 @@ public closed record ChannelRuleChange
                 (Clear, { IsSome: true }) => (state.Rules.Remove(channel), state.Changed.Add(channel)),
                 (Set or Clear, _) => state
             });
+
+    /// <summary>Gives each channel the rule.</summary>
+    public sealed record Set(Seq<ChannelId> Channels, RuleOption Option) : ChannelRuleChange;
+
+    /// <summary>Removes each channel's rule.</summary>
+    public sealed record Clear(Seq<ChannelId> Channels) : ChannelRuleChange;
 }

@@ -16,7 +16,6 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 using JetBrains.Annotations;
-using LanguageExt;
 
 namespace Grimoire.Features.Logging.Settings;
 
@@ -72,13 +71,14 @@ public partial class LogSettingsCommands
             [Description("Removals within this many seconds of the reaction being added are logged (1 to 300).")]
             int seconds)
             => runner.Run(ctx,
-                (invocation, call) => ReactionWindowRequest.Validate(invocation, new ReactionWindowInput(call, seconds)),
+                (invocation, call) =>
+                    ReactionWindowRequest.Validate(invocation, new ReactionWindowInput(call, seconds)),
                 SetReactionWindow<CommandRuntime>.Run);
     }
 
     [Command("User")]
     [Description("View or change the User Log Module Settings.")]
-    public partial class User(CommandRunner runner)
+    public class User(CommandRunner runner)
     {
         /// <summary><c>/Log User View</c>: runs with the module off, and says whether it is on.</summary>
         [UsedImplicitly]

@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
@@ -43,8 +44,9 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         GrimoireTestBot.TextOf(editor).ShouldContain($"Added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention}.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention} to the XP ignore list.");
-        var ignored = (await this._bot.IgnoredAsync());
+                                                     ==
+                                                     $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention} to the XP ignore list.");
+        var ignored = await this._bot.IgnoredAsync();
         ignored.OfType<XpTarget.Member>().ShouldHaveSingleItem().Id.ShouldBe(new UserId(Guild.User1.Id));
         ignored.OfType<XpTarget.Role>().ShouldHaveSingleItem().Id.ShouldBe(new RoleId(Guild.KickerRoleId));
         this._bot.SendMessage(Guild.User1, Guild.General, "hello");
@@ -79,7 +81,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         GrimoireTestBot.TextOf(editor).ShouldContain(
             $"Added <@&{Guild.KickerRoleId}>.\n{Guild.User1.Mention} was already on the list.");
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> to the XP ignore list.");
+                                                     ==
+                                                     $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> to the XP ignore list.");
         (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Targets.Count.ShouldBe(2);
     }
 
@@ -215,7 +218,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         => this._bot.RunSlashCommandAndWaitAsync("ignore", Guild.Admin, SlashOption.Subcommand("view"));
 
     /// <summary>Opens the members tab and adds <paramref name="users" /> and <paramref name="roles" />.</summary>
-    private async Task<System.Text.Json.Nodes.JsonObject> AddAsync(FakeUser[] users, params ulong[] roles)
+    private async Task<JsonObject> AddAsync(FakeUser[] users, params ulong[] roles)
     {
         var editor = await this._bot.OpenEditorAsync(Guild.Admin, "ignore", SlashOption.Subcommand("edit"));
         editor = await this._bot.AnswerOfAsync(this._bot.ClickButton(Guild.Admin, editor,
@@ -231,10 +234,8 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             .. amount == 0 ? Array.Empty<SlashOption>() : [SlashOption.Integer("amount", amount)]
         ]);
 
-    private async Task SeedXpAsync(FakeUser user, int xp)
-    {
+    private async Task SeedXpAsync(FakeUser user, int xp) =>
         await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
-    }
 
     private async Task<long> XpOfAsync(FakeUser user, int expectAtLeast = 0)
     {

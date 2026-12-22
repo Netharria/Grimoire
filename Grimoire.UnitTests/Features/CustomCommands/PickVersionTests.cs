@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.History;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
@@ -31,12 +30,16 @@ public sealed class PickVersionTests
     {
         CallFixture.Seed(this._env.Discord);
         this._env.Database
-            .Returns(CustomCommandSql.VersionPageName, sql => Versions(ModerationFixture.Value(sql.Parameters!, "UpTo")))
+            .Returns(CustomCommandSql.VersionPageName,
+                sql => Versions(ModerationFixture.Value(sql.Parameters!, "UpTo")))
             .Returns(CustomCommandSql.VersionName, sql => toSeq(Rows().Where(row =>
                 row.CreatedAt == (DateTimeOffset)ModerationFixture.Value(sql.Parameters!, "At")!)));
     }
 
     private static DraftToken First => FakeCommandDrafts.Token(1);
+
+    private Option<EditorSession> Session =>
+        this._env.CommandDrafts.Of(CallFixture.Guild, CallFixture.Moderator, First, CallFixture.At);
 
     private static Seq<CustomCommandSql.CommandRow> Rows() =>
     [
@@ -47,7 +50,7 @@ public sealed class PickVersionTests
         new()
         {
             Name = CustomCommandFixture.Name("hello"),
-            Content = CustomCommandContent.Create(content, false).ShouldSucceed(),
+            Content = CustomCommandContent.Create(content).ShouldSucceed(),
             ModeratorId = 7,
             CreatedAt = at
         };
@@ -63,9 +66,6 @@ public sealed class PickVersionTests
     private Task<Fin<Answer>> Press(Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> route,
         string action, params string[] values) =>
         this._env.Run(route(Pressed(action, First, values), Call()));
-
-    private Option<EditorSession> Session =>
-        this._env.CommandDrafts.Of(CallFixture.Guild, CallFixture.Moderator, First, CallFixture.At);
 
     private static string Version(DateTimeOffset at) => new CustomCommandVersion(at).Value;
 

@@ -116,7 +116,8 @@ internal static class SettingsHistoryView
 
     public static Seq<string> Changes(LevelRewards before, LevelRewards after) =>
         Entries(before.Roles, after.Roles, Role,
-            reward => $"at level {Number(reward.Level.Value)}" + (reward.Message is { } message ? " with a message" : ""),
+            reward => $"at level {Number(reward.Level.Value)}" +
+                      (reward.Message is { } message ? " with a message" : ""),
             (was, now) => was.Level != now.Level
                 ? $"moved from level {Number(was.Level.Value)} to {Number(now.Level.Value)}"
                 : "message changed");

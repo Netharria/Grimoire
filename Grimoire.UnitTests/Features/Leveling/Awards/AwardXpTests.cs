@@ -23,6 +23,11 @@ public sealed class AwardXpTests
 {
     private readonly TestEnv _env = Seeded(new TestEnv());
 
+    private Seq<string> Adjusted =>
+        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpAdjusted)
+            .Map(count =>
+                $"{count.Tags.Find(TelemetryNames.XpAdjustment)} {count.Tags.Find(TelemetryNames.XpLevelUp)}");
+
     private static AwardRequest Request(long xp) =>
         AwardRequest.Validate(Slash("Award"), new AwardInput(Call(), TheEarner, xp)).ShouldSucceed();
 
@@ -34,10 +39,6 @@ public sealed class AwardXpTests
     private Seq<string> Posts(GuildLogType type) =>
         this._env.GuildLog.Sent.Filter(post => post.Type == type)
             .Map(post => post.Message.Embeds.Single().Description ?? "");
-
-    private Seq<string> Adjusted =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpAdjusted)
-            .Map(count => $"{count.Tags.Find(TelemetryNames.XpAdjustment)} {count.Tags.Find(TelemetryNames.XpLevelUp)}");
 
     [Theory]
     [InlineData(0)]

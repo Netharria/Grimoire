@@ -7,9 +7,9 @@
 
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.PublishSins;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;

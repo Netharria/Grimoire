@@ -40,8 +40,18 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
 
     public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
         IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-        IO.liftAsync(env => this.InTransaction(body, isolation, env))
+        IO.liftAsync(env => InTransaction(body, isolation, env))
             .Bind(result => result.Match(IO.pure, IO.fail<A>));
+
+    public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
+        WithConnection(sql, async (connection, token) =>
+        {
+            var state = seed;
+            await foreach (var row in connection.QueryUnbufferedAsync<A>(sql.Text, sql.Parameters)
+                               .WithCancellation(token))
+                state = step(state, row);
+            return state;
+        });
 
     /// <summary>
     ///     Begins, runs the body, commits on success, and always disposes the session, which rolls back an
@@ -53,7 +63,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
         Session session;
         try
         {
-            session = await this.Begin(isolation, env.Token);
+            session = await Begin(isolation, env.Token);
         }
         catch (Exception exception)
         {
@@ -83,16 +93,6 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
             throw;
         }
     }
-
-    public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
-        WithConnection(sql, async (connection, token) =>
-        {
-            var state = seed;
-            await foreach (var row in connection.QueryUnbufferedAsync<A>(sql.Text, sql.Parameters)
-                               .WithCancellation(token))
-                state = step(state, row);
-            return state;
-        });
 
     private IO<A> WithConnection<A>(Sql sql, Func<NpgsqlConnection, CancellationToken, Task<A>> work) =>
         Attempt(sql, false, async token =>

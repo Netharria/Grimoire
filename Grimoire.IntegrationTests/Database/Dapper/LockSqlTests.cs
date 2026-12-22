@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation;
+using Grimoire.Features.Moderation.Lock;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.IntegrationTests.Moderation;

@@ -183,15 +183,10 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
                 SlashOption.User("user", Guild.User1)))
             .Embed.ShouldNotBeNull();
 
-    private async Task SeedXpAsync(FakeUser user, int xp)
-    {
+    private async Task SeedXpAsync(FakeUser user, int xp) =>
         await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
-    }
 
-    private async Task<long> XpOfAsync(FakeUser user)
-    {
-        return await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
-    }
+    private async Task<long> XpOfAsync(FakeUser user) => await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
 
     private Func<RecordedRequest, bool> IsLog(string text)
         => request => this._bot.IsLevelLogPost(request)

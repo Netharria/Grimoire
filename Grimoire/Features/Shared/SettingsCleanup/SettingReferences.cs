@@ -133,7 +133,8 @@ public static class SettingReferences
         + settings.UserLog.Map(Logs).IfNone([])
         + settings.Leveling.Map(leveling => Logs(leveling.Config)
                                             + Rewards(leveling.Rewards)
-                                            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Channels.Keys)
+                                            + Entries(SettingsCollection.XpExclusions,
+                                                leveling.Exclusions.Channels.Keys)
                                             + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles))
             .IfNone([]);
 

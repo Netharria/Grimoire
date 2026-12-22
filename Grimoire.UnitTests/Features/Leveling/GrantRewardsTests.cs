@@ -23,16 +23,16 @@ public sealed class GrantRewardsTests
 {
     private readonly TestEnv _env = Seeded(new TestEnv());
 
-    private Task<Fin<LanguageExt.Unit>> Run(int level, MemberSnapshot? member = null) =>
-        this._env.Run(GrantRewards<GrimoireRuntime>.Run(member ?? TheEarner, GuildName, Level.FromDatabase(level),
-            At));
-
     private Seq<RoleId> Granted =>
         this._env.Discord.RoleChanges.Filter(change => change.Kind == "grant").Map(change => change.Role);
 
     private Seq<string> Results =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpRewardResults)
             .Choose(count => count.Tags.Find(TelemetryNames.XpRewardResult).Map(value => (string)value));
+
+    private Task<Fin<Unit>> Run(int level, MemberSnapshot? member = null) =>
+        this._env.Run(GrantRewards<GrimoireRuntime>.Run(member ?? TheEarner, GuildName, Level.FromDatabase(level),
+            At));
 
     private Seq<string> Posts(GuildLogType type) =>
         this._env.GuildLog.Sent.Filter(post => post.Type == type)
@@ -58,7 +58,8 @@ public sealed class GrantRewardsTests
         Granted.ShouldBe([Bronze, Silver]);
         Posts(GuildLogType.LevelRewards).ShouldBe([$"<@{Earner.Value}> has earned <@&{Bronze}> <@&{Silver}>"]);
         Posts(GuildLogType.Leveling).ShouldBeEmpty();
-        this._env.Discord.RoleChanges.ShouldAllBe(change => change.Reason == Some(GrantRewards<GrimoireRuntime>.Reason));
+        this._env.Discord.RoleChanges.ShouldAllBe(change =>
+            change.Reason == Some(GrantRewards<GrimoireRuntime>.Reason));
     }
 
     [Fact]
@@ -109,7 +110,8 @@ public sealed class GrantRewardsTests
         await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
             GrantRewards<GrimoireRuntime>.Run(TheEarner, GuildName, Level.FromDatabase(3), At))).ShouldSucceed();
 
-        var post = this._env.GuildLog.Sent.Single(sent => sent.Type == GuildLogType.LevelRewards).Message.Embeds.Single();
+        var post = this._env.GuildLog.Sent.Single(sent => sent.Type == GuildLogType.LevelRewards).Message.Embeds
+            .Single();
         post.Footer!.Text.ShouldBe($"{Earner.Value}");
         this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpRewards).ShouldBe(Some((object)2L));
     }

@@ -122,7 +122,7 @@ public sealed class SettingsDocumentTests
     [Fact]
     public void EveryModuleButGeneral_CanBeToggled()
         => Enum.GetValues<ToggleableModule>().Select(module => module.Module)
-            .ShouldBe(Enum.GetValues<Module>().Where(module => module != Module.General), ignoreOrder: true);
+            .ShouldBe(Enum.GetValues<Module>().Where(module => module != Module.General), true);
 
     [Fact]
     public void EachLogType_IsReadAndWrittenInItsDocument()

@@ -28,12 +28,6 @@ public static class EditorView
     public const string Placeholders =
         "-# **Preview** · how members will see it. `%Mention` shows you, `%Message` shows *your message here*.";
 
-    /// <summary>
-    ///     A message's heading, above the preview: <paramref name="title" />, then the preview's label.
-    /// </summary>
-    [Pure]
-    public static string Heading(string title) => $"{title}\n{Placeholders}";
-
     /// <summary>Discord's limit on the text of all a component message's text displays together.</summary>
     public const int MaxPanelText = 4000;
 
@@ -45,6 +39,19 @@ public static class EditorView
     /// <summary>What a preview of a command that shows nothing says.</summary>
     public const string NothingToShow = "-# *Nothing to show.*";
 
+    public const string FormatLabel = "**Message type**";
+    public const string AllowLabel = "**Must have one of these roles**";
+
+    public const string DenyLabel =
+        "**Must not have any of these roles**\n-# These take precedence: a member with one can't use it, even with a "
+        + "role above.";
+
+    /// <summary>
+    ///     A message's heading, above the preview: <paramref name="title" />, then the preview's label.
+    /// </summary>
+    [Pure]
+    public static string Heading(string title) => $"{title}\n{Placeholders}";
+
     /// <summary>
     ///     A component message: "Editing !name" and whether it changed, what the placeholders show, the command as
     ///     members would see it, a divider, the format menu and the two role menus, each under its label, any problems,
@@ -54,25 +61,19 @@ public static class EditorView
     public static DiscordInteractionResponseBuilder Of(CommandDraft draft) =>
         Panel(Some(Heading($"**Editing !{draft.Name}** · {(draft.Changed ? "unsaved changes" : "no changes")}")),
             Preview(draft), None,
-        [
-            new LabelledMenu(FormatLabel,
-                new DiscordSelectComponent(Id(EditorIds.Format, draft), "Plain message or embed",
-                [
-                    new DiscordSelectComponentOption("Plain message", EditorIds.Plain,
-                        isDefault: draft.Format is DraftFormat.Plain),
-                    new DiscordSelectComponentOption("Embed", EditorIds.Embed,
-                        isDefault: draft.Format is DraftFormat.Embed)
-                ])),
-            new LabelledMenu(AllowLabel,
-                RoleMenu(EditorIds.Allow, draft, "No roles: anyone may use it", draft.Access.Allow)),
-            new LabelledMenu(DenyLabel, RoleMenu(EditorIds.Deny, draft, "No roles", draft.Access.Deny))
-        ], Status(draft), Some(new DiscordActionRowComponent(Buttons(draft))));
-
-    public const string FormatLabel = "**Message type**";
-    public const string AllowLabel = "**Must have one of these roles**";
-    public const string DenyLabel =
-        "**Must not have any of these roles**\n-# These take precedence: a member with one can't use it, even with a "
-        + "role above.";
+            [
+                new LabelledMenu(FormatLabel,
+                    new DiscordSelectComponent(Id(EditorIds.Format, draft), "Plain message or embed",
+                    [
+                        new DiscordSelectComponentOption("Plain message", EditorIds.Plain,
+                            isDefault: draft.Format is DraftFormat.Plain),
+                        new DiscordSelectComponentOption("Embed", EditorIds.Embed,
+                            isDefault: draft.Format is DraftFormat.Embed)
+                    ])),
+                new LabelledMenu(AllowLabel,
+                    RoleMenu(EditorIds.Allow, draft, "No roles: anyone may use it", draft.Access.Allow)),
+                new LabelledMenu(DenyLabel, RoleMenu(EditorIds.Deny, draft, "No roles", draft.Access.Deny))
+            ], Status(draft), Some(new DiscordActionRowComponent(Buttons(draft))));
 
     /// <summary>
     ///     A component message, top to bottom: <paramref name="heading" /> and the preview (when there is a heading,
@@ -103,7 +104,7 @@ public static class EditorView
         builder = menus.Fold(builder, (current, menu) => current.AddTextDisplayComponent(menu.Label)
             .AddActionRowComponent(new DiscordActionRowComponent([menu.Menu])));
         if (!menus.IsEmpty)
-            builder.AddSeparatorComponent(new DiscordSeparatorComponent(false, DiscordSeparatorSpacing.Small));
+            builder.AddSeparatorComponent(new DiscordSeparatorComponent());
         if (!string.IsNullOrEmpty(status))
             builder.AddTextDisplayComponent(status);
         return buttons.Match(row => builder.AddActionRowComponent(row), () => builder);

@@ -70,7 +70,8 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
         stored.OfType<DiagnosticsTarget.Role>().Select(role => role.Id).ShouldBe([new RoleId(Guild.ModeratorRoleId)]);
         stored.OfType<DiagnosticsTarget.Member>().Select(member => member.Id).ShouldBe([new UserId(Guild.User1.Id)]);
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.ModeratorRoleId}>, {Guild.User1.Mention} to the diagnostics ignore list.");
+                                                     ==
+                                                     $"{Guild.Admin.Mention} added <@&{Guild.ModeratorRoleId}>, {Guild.User1.Mention} to the diagnostics ignore list.");
     }
 
     /// <summary>@everyone can't be ignored, and with nothing else picked there's nothing to do.</summary>

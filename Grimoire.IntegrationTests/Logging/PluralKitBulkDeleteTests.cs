@@ -82,7 +82,8 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
     {
         var messageId = this._bot.SendMessage(author, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved)).ShouldBeTrue();
+        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved))
+            .ShouldBeTrue();
         return messageId;
     }
 }

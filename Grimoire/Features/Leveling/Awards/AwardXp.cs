@@ -5,9 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared;
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -83,7 +83,7 @@ public static class AwardXp<RT>
     public static Eff<RT, Reply> Run(AwardRequest request) =>
         from leveling in Settings<RT>.Read<LevelingConfig>(request.Call.Guild)
         from awarding in Db<RT>.WriteReturning<XpSql.Awarding>(XpSql.Award(request.Entry))
-        from _ in Effect.Unless(awarding.Recorded, Eff<RT, LanguageExt.Unit>.Fail(new Invalid(Collided)))
+        from _ in Effect.Unless(awarding.Recorded, Eff<RT, Unit>.Fail(new Invalid(Collided)))
         from reply in Awarded(request, leveling.Resolve().Curve, XpTotal.FromSum(awarding.Before))
         select reply;
 
@@ -95,7 +95,7 @@ public static class AwardXp<RT>
         select AwardXp.Render(request, reached, given);
 
     /// <summary>The level-up post; a failure is logged, never the command's.</summary>
-    private static Func<Level, Eff<RT, LanguageExt.Unit>> Announced(AwardRequest request) =>
+    private static Func<Level, Eff<RT, Unit>> Announced(AwardRequest request) =>
         level => Boundary<RT>.Attempt(AnnounceLevel<RT>.Run(request.Member, level, request.Call.At))
             .Bind(posted => posted.Match(
                 _ => Effect.Done<RT>(),
@@ -111,7 +111,7 @@ public static class AwardXp<RT>
                         "Could not check the rewards of an award: {Failure}", error.Message)
                     .Map(_ => Option<Seq<RewardGiven>>.None)));
 
-    private static Eff<RT, LanguageExt.Unit> Failures(Seq<RewardGiven> results) =>
+    private static Eff<RT, Unit> Failures(Seq<RewardGiven> results) =>
         results.Choose(result => result is RewardGiven.Failed failed ? Some(failed) : None)
             .Traverse(failed => Log<RT>.Warning(nameof(AwardXp<RT>), None,
                 "Could not give reward role {RoleId} for an award: {Failure}", failed.Reward.RoleId,
@@ -130,7 +130,7 @@ public static class AwardXp
         var lines = Seq($"{member} has been awarded {request.Xp.Value} xp.")
                     + reached.Map(level => $"Now level {level}.").ToSeq()
                     + given.Match(NotGiven, () => Seq("Their rewards couldn't be checked; they'll get any that are due "
-                                                     + "with their next earned XP."));
+                                                      + "with their next earned XP."));
         return Reply.Of(GrimoireColor.DarkPurple, string.Join('\n', lines))
             .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
                 $"{member} has been awarded {request.Xp.Value} xp by "

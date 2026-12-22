@@ -34,11 +34,11 @@ public static class ListEditorView
         var shown = Math.Clamp(page, 0, pages - 1);
         var builder = new DiscordInteractionResponseBuilder().EnableV2Components().AddMentions([])
             .AddTextDisplayComponent($"## {set.Title}\n{set.About}")
-            .AddSeparatorComponent(new DiscordSeparatorComponent(true, DiscordSeparatorSpacing.Small))
+            .AddSeparatorComponent(new DiscordSeparatorComponent(true))
             .AddTextDisplayComponent(items.IsEmpty
                 ? set.Empty
                 : string.Join('\n', items.Skip(shown * PageSize).Take(PageSize).Map(item => item.Mention)))
-            .AddSeparatorComponent(new DiscordSeparatorComponent(true, DiscordSeparatorSpacing.Small));
+            .AddSeparatorComponent(new DiscordSeparatorComponent(true));
         var footer = string.Join('\n',
             new[] { status, pages > 1 ? $"-# Page {shown + 1} of {pages}" : string.Empty }
                 .Where(text => text.Length > 0));

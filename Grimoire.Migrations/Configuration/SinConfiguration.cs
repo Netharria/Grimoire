@@ -7,7 +7,6 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Grimoire.Migrations.Conventions;
-using Grimoire.Migrations.Model;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Grimoire.Migrations.Configuration;

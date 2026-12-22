@@ -6,14 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Structs;
-using Grimoire.UnitTests.Functional.Fakes;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.GuildIssues;
 
@@ -31,14 +26,14 @@ public sealed class GuildIssueCatalogTests
             IssueFix.ByHand
         },
         {
-            "BotMissingPermission in a channel",
-            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, Some(_channel), "Manage Messages",
+            "BotMissingPermission in a channel", GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild,
+                Some(_channel), "Manage Messages",
                 "delete a message")),
             new IssueCheck.PermissionsIn(_channel, [DiscordPermission.ManageMessages]), IssueFix.DiagnosticsFix
         },
         {
-            "BotMissingPermission in the server",
-            GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, None, "Ban Members", "ban that member",
+            "BotMissingPermission in the server", GuildIssueCatalog.BotMissingPermission(new BotRefusal(_guild, None,
+                "Ban Members", "ban that member",
                 true)),
             new IssueCheck.PermissionInServer(DiscordPermission.BanMembers), IssueFix.ByHand
         },
@@ -53,8 +48,7 @@ public sealed class GuildIssueCatalogTests
             new IssueCheck.RewardsGiveable(), IssueFix.ByHand
         },
         {
-            "SettingsRemoved",
-            GuildIssueCatalog.SettingsRemoved(_guild, 9, "s", "f",
+            "SettingsRemoved", GuildIssueCatalog.SettingsRemoved(_guild, 9, "s", "f",
                 [new RemovedSetting.Log(GuildLogType.MessageDeleted)]),
             new IssueCheck.SetAgain([new RemovedSetting.Log(GuildLogType.MessageDeleted)]), IssueFix.ByHand
         },

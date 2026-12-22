@@ -11,7 +11,6 @@ using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
 using Grimoire.IntegrationTests.Logging;
 using Grimoire.IntegrationTests.Moderation;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 

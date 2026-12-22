@@ -36,7 +36,10 @@ public readonly record struct PurgeCount
     public const int Max = 1000;
     public const string OutOfRange = "Purge between 1 and 1000 messages.";
 
-    private PurgeCount(int value) => Value = value;
+    private PurgeCount(int value)
+    {
+        Value = value;
+    }
 
     public int Value { get; }
 

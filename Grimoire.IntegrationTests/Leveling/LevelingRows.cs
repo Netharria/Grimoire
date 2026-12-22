@@ -43,12 +43,7 @@ internal static class LevelingRows
                                                                 AND (@Type::text IS NULL OR "Type" = @Type)
                                                               ORDER BY "At", "UserId"
                                                               """,
-            new
-            {
-                Guild = guild,
-                User = user is { } id ? unchecked((long)id.Value) : (long?)null,
-                Type = type
-            }));
+            new { Guild = guild, User = user is { } id ? unchecked((long)id.Value) : (long?)null, Type = type }));
 
     /// <summary>Refreshes the leaderboard view with the production statement.</summary>
     public static Task RefreshLeaderboardAsync(this DatabaseTestEnv rows) => rows.Execute(LeaderboardSql.Refresh());

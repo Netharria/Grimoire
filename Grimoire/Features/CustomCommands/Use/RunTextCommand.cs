@@ -107,7 +107,8 @@ public static class RunTextCommand<RT>
                 TextTrigger.UnknownEmoji))
             .Bind(reacted => reacted.Match(
                 _ => Effect.Done<RT>(),
-                error => Log<RT>.Debug(Category, "Could not react to an unknown custom command in guild {GuildId}: {Reason}",
+                error => Log<RT>.Debug(Category,
+                    "Could not react to an unknown custom command in guild {GuildId}: {Reason}",
                     message.Guild.Value, error.Message)))
         select unit;
 

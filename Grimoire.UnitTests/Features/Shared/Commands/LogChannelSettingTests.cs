@@ -37,6 +37,10 @@ public sealed class LogChannelSettingTests
             .HasPermissions(_here, BotId, _canPost).HasPermissions(_levels, BotId, _canPost);
     }
 
+    private ChannelId? Stored =>
+        this._env.Settings.Versions<LevelingConfig>(Guild).Last.Map(version => version.Document.LogChannel)
+            .IfNone((ChannelId?)null);
+
     private static ChannelSnapshot Channel(ChannelId id, DiscordChannelType type = DiscordChannelType.Text) =>
         new(id, Guild, "channel", type, None);
 
@@ -50,10 +54,6 @@ public sealed class LogChannelSettingTests
             log ?? LevelLogs.LevelUp).ShouldSucceed()));
 
     private static ChannelPick Named(ChannelId id) => new(ChannelOption.SelectChannel, Some(id));
-
-    private ChannelId? Stored =>
-        this._env.Settings.Versions<LevelingConfig>(Guild).Last.Map(version => version.Document.LogChannel)
-            .IfNone((ChannelId?)null);
 
     private static string Refusal(ChannelSnapshot channel, DiscordPermissions bot) =>
         LogChannelCheck.Of(channel, bot, LogChannelKind.EmbedNeeds, BotId).ShouldFail().Message;
@@ -73,7 +73,8 @@ public sealed class LogChannelSettingTests
     [InlineData(DiscordChannelType.GuildForum)]
     [InlineData(DiscordChannelType.GuildMedia)]
     public void AChannelThatHoldsNoMessages_IsRefused(DiscordChannelType type)
-        => Refusal(Channel(_levels, type), _canPost).ShouldBe($"<#{_levels}> can't hold messages. Pick a text channel.");
+        => Refusal(Channel(_levels, type), _canPost)
+            .ShouldBe($"<#{_levels}> can't hold messages. Pick a text channel.");
 
     [Fact]
     public void WithoutSend_IsRefused()
@@ -140,7 +141,8 @@ public sealed class LogChannelSettingTests
 
     [Fact]
     public async Task OffWhenAlreadyOff_SaysSo()
-        => (await Run(ChannelOption.Off).ShouldSucceed()).Embed.Description.ShouldBe("The level-up log is already off.");
+        => (await Run(ChannelOption.Off).ShouldSucceed()).Embed.Description
+            .ShouldBe("The level-up log is already off.");
 
     [Fact]
     public async Task ARefusedChannel_WritesNothing()

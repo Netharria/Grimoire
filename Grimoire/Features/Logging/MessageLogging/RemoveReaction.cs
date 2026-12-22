@@ -49,17 +49,17 @@ public sealed record RemovedReaction(ReactionKey Key, string ChannelName)
 /// <summary>Whether a removal came soon enough after its add to be posted.</summary>
 public closed record QuickRemoval
 {
+    /// <summary>Quick when it was up no longer than the window. Pure.</summary>
+    [Pure]
+    public static QuickRemoval Of(DateTimeOffset reactedAt, DateTimeOffset removedAt, QuickRemovalWindow window) =>
+        removedAt - reactedAt is var up && up <= window.Value
+            ? new Quick(up < TimeSpan.Zero ? TimeSpan.Zero : up)
+            : new Kept();
+
     /// <summary>Removed within the window, <paramref name="Up" /> after it was added.</summary>
     public sealed record Quick(TimeSpan Up) : QuickRemoval;
 
     public sealed record Kept : QuickRemoval;
-
-    /// <summary>Quick when it was up no longer than the window. Pure.</summary>
-    [Pure]
-    public static QuickRemoval Of(DateTimeOffset reactedAt, DateTimeOffset removedAt, QuickRemovalWindow window) =>
-        (removedAt - reactedAt) is var up && up <= window.Value
-            ? new Quick(up < TimeSpan.Zero ? TimeSpan.Zero : up)
-            : new Kept();
 }
 
 public static class RemoveReaction<RT>

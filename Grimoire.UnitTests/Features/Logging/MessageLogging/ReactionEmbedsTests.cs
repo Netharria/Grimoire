@@ -9,7 +9,6 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Structs;
-using LanguageExt;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.MessageLogFixture;
 using static Grimoire.UnitTests.Features.Logging.MessageLogging.ReactionFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -21,6 +20,12 @@ public sealed class ReactionEmbedsTests
     private const ulong Snowflake = 100_000_000_000_000_000;
 
     private static readonly DeletedMessage TheDelete = new(Guild, Channel, "general", TheMessage, Created, None, BotId);
+
+    private static readonly ReactionLines ThreeAndTwo = new(
+    [
+        new PresentReaction(ThumbsUp, [Member(1), Member(2), Member(3)]),
+        new PresentReaction(Skull, [Member(4), Member(5)])
+    ], []);
 
     private static RemovedReaction Removal(ulong user = 7) => new(Key(user, Party), "general");
 
@@ -35,7 +40,7 @@ public sealed class ReactionEmbedsTests
     public void TheDeleteLog_ListsPresentReactionsByEmoji_ThenTheRemovedOnes()
     {
         var lines = ReactionLines.Of([
-            Reacted(1, Skull, 1), Reacted(2, Skull, 2), Reacted(3, ThumbsUp, 3), Reacted(5, Party, 4, removedAfter: 2)
+            Reacted(1, Skull, 1), Reacted(2, Skull, 2), Reacted(3, ThumbsUp, 3), Reacted(5, Party, 4, 2)
         ]);
 
         var embed = MessageLogEmbeds.Deleted(Stored(), TheDelete, new Deleter.Unknown(), BotId, At, lines);
@@ -52,7 +57,8 @@ public sealed class ReactionEmbedsTests
     [Fact]
     public void ALongLine_EndsWithHowManyMore_AndKeepsItsCount()
     {
-        var lines = ReactionLines.Of(toSeq(Enumerable.Range(1, 60).Select(user => Reacted(Snowflake + (ulong)user, Skull, user))));
+        var lines = ReactionLines.Of(toSeq(Enumerable.Range(1, 60)
+            .Select(user => Reacted(Snowflake + (ulong)user, Skull, user))));
 
         var text = MessageLogEmbeds.Reactions(lines, 1024).ShouldBeSome();
 
@@ -67,7 +73,7 @@ public sealed class ReactionEmbedsTests
         var lines = ReactionLines.Of(
             toSeq(Enumerable.Range(1, 60).Select(user => Reacted(Snowflake + (ulong)user, Skull, user)))
                 .Add(Reacted(9, ThumbsUp, 100))
-                .Add(Reacted(8, Party, 0, removedAfter: 3)));
+                .Add(Reacted(8, Party, 0, 3)));
 
         var text = MessageLogEmbeds.Reactions(lines, 120).ShouldBeSome();
 
@@ -87,10 +93,11 @@ public sealed class ReactionEmbedsTests
     [Fact]
     public void TheReactionsField_StaysUnderTheEmbedLimit_BesideALongMessage()
     {
-        var lines = ReactionLines.Of(toSeq(Enumerable.Range(1, 60).Select(user => Reacted(Snowflake + (ulong)user, Skull, user))));
+        var lines = ReactionLines.Of(toSeq(Enumerable.Range(1, 60)
+            .Select(user => Reacted(Snowflake + (ulong)user, Skull, user))));
 
         var embed = MessageLogEmbeds.Deleted(Stored(new string('x', 4000)), TheDelete, new Deleter.Unknown(), BotId, At,
-            lines, reserved: 900);
+            lines, 900);
 
         (MessageLogEmbeds.TextLength(embed) + 900).ShouldBeLessThanOrEqualTo(MessageLogEmbeds.EmbedTextLimit);
         Field(embed, "Reactions").ShouldStartWith("💀 60:");
@@ -146,7 +153,8 @@ public sealed class ReactionEmbedsTests
     [Fact]
     public void TheRemovalLog_WithNoStoredProfile_HasOnlyTheTitle()
     {
-        var embed = MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(), Reactor(null, null), At);
+        var embed = MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(), Reactor(null, null),
+            At);
 
         embed.Author!.Name.ShouldBe("Reaction removed in #general");
         embed.Author!.IconUrl.ShouldBeNull();
@@ -176,8 +184,8 @@ public sealed class ReactionEmbedsTests
         var other = new MessageId(901);
         var dump = BulkDump.Markdown([Stored("a"), Stored("b", id: other)], reactions:
         [
-            Reacted(1, Skull, 1, username: "ana"), Reacted(2, Skull, 2), Reacted(3, Party, 3, removedAfter: 2,
-                username: "e_ve")
+            Reacted(1, Skull, 1, username: "ana"), Reacted(2, Skull, 2), Reacted(3, Party, 3, 2,
+                "e_ve")
         ]);
 
         dump.ShouldContain("Reactions: 💀 2 (ana, 2)\nRemoved: :party: e\\_ve (up 2 s)\n");
@@ -185,12 +193,6 @@ public sealed class ReactionEmbedsTests
     }
 
     private static ReactingMember Member(ulong id) => new(new UserId(id), None);
-
-    private static readonly ReactionLines ThreeAndTwo = new(
-        [
-            new PresentReaction(ThumbsUp, [Member(1), Member(2), Member(3)]),
-            new PresentReaction(Skull, [Member(4), Member(5)])
-        ], []);
 
     [Theory]
     [InlineData(20, "👍 3: <@1> <@2> <@3>")]
@@ -230,10 +232,10 @@ public sealed class ReactionEmbedsTests
     [Fact]
     public void RemovedReactions_AreOneLine_SeparatedByCommas()
         => MessageLogEmbeds.Reactions(new ReactionLines([],
-                [
-                    new RemovedReactionLine(ThumbsUp, Member(1), TimeSpan.FromSeconds(2)),
-                    new RemovedReactionLine(Skull, Member(2), TimeSpan.FromMinutes(5))
-                ]), 1024)
+            [
+                new RemovedReactionLine(ThumbsUp, Member(1), TimeSpan.FromSeconds(2)),
+                new RemovedReactionLine(Skull, Member(2), TimeSpan.FromMinutes(5))
+            ]), 1024)
             .ShouldBe(Some("Removed: 👍 <@1> (up 2 s), 💀 <@2> (up 5 min)"));
 
     [Fact]
@@ -265,7 +267,7 @@ public sealed class ReactionEmbedsTests
         var dump = BulkDump.Markdown([Stored("a")], reactions:
         [
             Reacted(1, Skull, 1, username: "ana"), Reacted(2, ThumbsUp, 2, username: "bo"),
-            Reacted(3, Party, 3, removedAfter: 2, username: "cy"), Reacted(4, Skull, 4, removedAfter: 3, username: "di")
+            Reacted(3, Party, 3, 2, "cy"), Reacted(4, Skull, 4, 3, "di")
         ]);
 
         dump.ShouldContain("Reactions: 💀 1 (ana) · 👍 1 (bo)\n");

@@ -18,7 +18,6 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
 using JetBrains.Annotations;
-using LanguageExt;
 
 namespace Grimoire.Features.CustomCommands;
 

@@ -79,7 +79,8 @@ public static class ListEditor
         Seq<ListTarget> changed, Seq<ListTarget> items, int page, ModeratorCall call)
         where TDoc : class, ISettingsDocument<TDoc>
     {
-        Answer answer = new Answer.Update(ListEditorView.Of(set, items, page, Status(change, picked, changed), call.At));
+        Answer answer =
+            new Answer.Update(ListEditorView.Of(set, items, page, Status(change, picked, changed), call.At));
         return changed.IsEmpty ? answer : answer.Logged(Log(set, change, changed, call));
     }
 
@@ -91,7 +92,8 @@ public static class ListEditor
         var unchanged = picked.Filter(target => !changedSet.Contains(target));
         var lines = picked.IsEmpty
             ? Seq(Everyone)
-            : Seq(changed.IsEmpty ? string.Empty : $"{(change is ListChange.Add ? "Added" : "Removed")} {List(changed)}.",
+            : Seq(
+                changed.IsEmpty ? string.Empty : $"{(change is ListChange.Add ? "Added" : "Removed")} {List(changed)}.",
                 unchanged.IsEmpty
                     ? string.Empty
                     : $"{List(unchanged)} {(unchanged.Count == 1 ? "was" : "were")}"

@@ -51,13 +51,18 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     private Task<int> Insert(string type, DateTimeOffset at, long xp, UserId? user = null, GuildId? guild = null,
         ulong? awarder = null) =>
         this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Insert", """
-            INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
-            VALUES (@Guild, @User, @At, @Type, @Xp, @Awarder)
-            """, new
-        {
-            Guild = (long)(guild ?? _guild).Value, User = (long)(user ?? _member).Value, At = at, Type = type,
-            Xp = xp, Awarder = (long?)awarder
-        })), Token).ShouldSucceed();
+                                                                           INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
+                                                                           VALUES (@Guild, @User, @At, @Type, @Xp, @Awarder)
+                                                                           """,
+            new
+            {
+                Guild = (long)(guild ?? _guild).Value,
+                User = (long)(user ?? _member).Value,
+                At = at,
+                Type = type,
+                Xp = xp,
+                Awarder = (long?)awarder
+            })), Token).ShouldSucceed();
 
     private Task<Seq<(string Type, long Xp, DateTimeOffset At)>> Rows(UserId? user = null) =>
         this._env.Run(Db<DatabaseRuntime>.Query<(string, long, DateTimeOffset)>(Sql.Read("Test.Rows", """
@@ -252,7 +257,7 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         (await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
             from _ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
-            from failed in IO.fail<LanguageExt.Unit>(Error.New("mismatch"))
+            from failed in IO.fail<Unit>(Error.New("mismatch"))
             select failed, IsolationLevel.RepeatableRead), Token)).ShouldFail();
 
         (await Rows()).Count.ShouldBe(2);
@@ -264,7 +269,7 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
     private Task<XpSql.Awarding> Award(DateTimeOffset at, long xp, ulong moderator = 9) =>
         this._env.Run(Db<DatabaseRuntime>.WriteReturning<XpSql.Awarding>(XpSql.Award(new XpEntry.Awarded(_guild,
-            _member, at, PositiveXpAmount.Create(xp).ShouldSucceed(), new ModeratorId(moderator)))), Token)
+                _member, at, PositiveXpAmount.Create(xp).ShouldSucceed(), new ModeratorId(moderator)))), Token)
             .ShouldSucceed();
 
     private Task<long> Reclaim(DateTimeOffset at, long? amount, ModerationActor? actor = null) =>

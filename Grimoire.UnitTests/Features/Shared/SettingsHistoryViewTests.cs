@@ -66,7 +66,8 @@ public sealed class SettingsHistoryViewTests
     {
         var after = new XpExclusions
         {
-            Channels = toMap(Enumerable.Range(1, 8).Select(id => (new ChannelId((ulong)id), XpChannelOption.NeverEarn)))
+            Channels = toMap(Enumerable.Range(1, 8)
+                .Select(id => (new ChannelId((ulong)id), XpChannelOption.NeverEarn)))
         };
 
         var page = Page(SettingsHistoryView.Render("XP ignore",
@@ -133,11 +134,14 @@ public sealed class SettingsHistoryViewTests
         var role = new RoleId(1);
         var before = new LevelRewards
         {
-            Roles = Map((role, new Reward(Level.FromDatabase(5))), (new RoleId(2), new Reward(Level.FromDatabase(3))), (new RoleId(3), new Reward(Level.FromDatabase(7))))
+            Roles = Map((role, new Reward(Level.FromDatabase(5))),
+                (new RoleId(2), new Reward(Level.FromDatabase(3))),
+                (new RoleId(3), new Reward(Level.FromDatabase(7))))
         };
         var after = new LevelRewards
         {
-            Roles = Map((role, new Reward(Level.FromDatabase(10))), (new RoleId(2), new Reward(Level.FromDatabase(3), RewardMessage.FromDatabase("hi"))),
+            Roles = Map((role, new Reward(Level.FromDatabase(10))),
+                (new RoleId(2), new Reward(Level.FromDatabase(3), RewardMessage.FromDatabase("hi"))),
                 (new RoleId(4), new Reward(Level.FromDatabase(2), RewardMessage.FromDatabase("hello"))))
         };
 
@@ -203,7 +207,8 @@ public sealed class SettingsHistoryViewTests
         SettingsHistoryView.Changes(MessageLogConfig.Empty,
                 new MessageLogConfig
                 {
-                    ReactionLogChannel = new ChannelId(4), QuickRemoval = QuickRemovalWindow.Create(45).ShouldSucceed()
+                    ReactionLogChannel = new ChannelId(4),
+                    QuickRemoval = QuickRemovalWindow.Create(45).ShouldSucceed()
                 })
             .ShouldBe(["Reaction removal log: off → <#4>", "Reaction removal window: default → 45 seconds"]);
         SettingsHistoryView.Changes(UserLogConfig.Empty,

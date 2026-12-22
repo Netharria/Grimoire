@@ -5,15 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Commands.Converters;
-using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Use;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
-using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;
 
@@ -25,7 +22,10 @@ public sealed class RunSlashCommandTests
 
     private readonly TestEnv _env = new();
 
-    public RunSlashCommandTests() => this._env.Database.Affects(CustomCommandSql.RecordUseName, 1);
+    public RunSlashCommandTests()
+    {
+        this._env.Database.Affects(CustomCommandSql.RecordUseName, 1);
+    }
 
     private Task<Fin<Reply>> Run(string name, string message = "", params RoleId[] roles) =>
         this._env.Run(RunSlashCommand<CommandRuntime>.Run(SlashUse.Validate(Slash("Command"),

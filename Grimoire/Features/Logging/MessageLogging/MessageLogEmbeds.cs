@@ -50,7 +50,9 @@ public sealed record ReactionLines(Seq<PresentReaction> Present, Seq<RemovedReac
             .OrderBy(pair => pair.At).ThenBy(pair => pair.Reaction.User.Value)
             .Select(pair => new RemovedReactionLine(pair.Reaction.Emoji,
                 new ReactingMember(pair.Reaction.User, pair.Reaction.Username),
-                pair.At - pair.Reaction.ReactedAt < TimeSpan.Zero ? TimeSpan.Zero : pair.At - pair.Reaction.ReactedAt)));
+                pair.At - pair.Reaction.ReactedAt < TimeSpan.Zero
+                    ? TimeSpan.Zero
+                    : pair.At - pair.Reaction.ReactedAt)));
         return new ReactionLines(byEmoji, removed);
     }
 }
@@ -63,6 +65,15 @@ public static class MessageLogEmbeds
 
     /// <summary>What an edit to no text shows as its "After".</summary>
     public const string NoText = "*(no text)*";
+
+    /// <summary>Discord's limit on the text of all the embeds in one message.</summary>
+    public const int EmbedTextLimit = 6000;
+
+    /// <summary>Discord's limit on one field's value.</summary>
+    public const int FieldLimit = 1024;
+
+    /// <summary>How much of the message the reaction removal log shows.</summary>
+    public const int PreviewLength = 200;
 
     /// <summary>The edit log: one embed, or two when the texts together reach <see cref="EditSplitLength" />.</summary>
     [Pure]
@@ -79,15 +90,6 @@ public static class MessageLogEmbeds
             ? [Before(new DiscordEmbedBuilder(lead), beforeText), After(lead, afterText)]
             : [After(Before(lead, beforeText), afterText)];
     }
-
-    /// <summary>Discord's limit on the text of all the embeds in one message.</summary>
-    public const int EmbedTextLimit = 6000;
-
-    /// <summary>Discord's limit on one field's value.</summary>
-    public const int FieldLimit = 1024;
-
-    /// <summary>How much of the message the reaction removal log shows.</summary>
-    public const int PreviewLength = 200;
 
     /// <summary>
     ///     The delete log's embed, before its attachments are added. The reactions field, when there are any, takes
@@ -121,14 +123,17 @@ public static class MessageLogEmbeds
         if (reactions.IsEmpty)
             return None;
         var lines = reactions.Present.Map(line => new FitLine(
-                $"{line.Emoji.Display} {line.Members.Count}:", line.Members.Map(member => UserExtensions.Mention(member.Id)),
-                " "))
-            + (reactions.Removed.IsEmpty
-                ? Seq<FitLine>()
-                : [
-                    new FitLine("Removed:", reactions.Removed.Map(removed =>
-                        $"{removed.Emoji.Display} {UserExtensions.Mention(removed.Member.Id)} (up {UpTime(removed.Up)})"), ", ")
-                ]);
+                        $"{line.Emoji.Display} {line.Members.Count}:",
+                        line.Members.Map(member => UserExtensions.Mention(member.Id)),
+                        " "))
+                    + (reactions.Removed.IsEmpty
+                        ? Seq<FitLine>()
+                        :
+                        [
+                            new FitLine("Removed:", reactions.Removed.Map(removed =>
+                                    $"{removed.Emoji.Display} {UserExtensions.Mention(removed.Member.Id)} (up {UpTime(removed.Up)})"),
+                                ", ")
+                        ]);
         return Fit(lines, room);
     }
 
@@ -164,7 +169,8 @@ public static class MessageLogEmbeds
             .WithColor(GrimoireColor.Orange);
         stored.IfSome(message => embed.AddField("Message", message.State is MessageState.Live(var text)
                                                            && text.Map(found => found.Content).Filter(found =>
-                                                               !string.IsNullOrWhiteSpace(found)) is { IsSome: true } shown
+                                                                   !string.IsNullOrWhiteSpace(found)) is
+                                                               { IsSome: true } shown
             ? MarkdownText.Fence(Preview(shown.IfNone(string.Empty))).TrimEnd('\n')
             : NoText));
         return embed;
@@ -184,9 +190,8 @@ public static class MessageLogEmbeds
     [Pure]
     public static int TextLength(DiscordEmbedBuilder embed) =>
         (embed.Title?.Length ?? 0) + (embed.Description?.Length ?? 0) + (embed.Author?.Name?.Length ?? 0)
-        + (embed.Footer?.Text?.Length ?? 0) + embed.Fields.Sum(field => (field.Name?.Length ?? 0) + (field.Value?.Length ?? 0));
-
-    private sealed record FitLine(string Head, Seq<string> Items, string Separator);
+        + (embed.Footer?.Text?.Length ?? 0) +
+        embed.Fields.Sum(field => (field.Name?.Length ?? 0) + (field.Value?.Length ?? 0));
 
     /// <summary>
     ///     The lines within <paramref name="room" />: each takes as many items as fit after keeping room for the
@@ -219,7 +224,8 @@ public static class MessageLogEmbeds
     {
         var shown = string.Join(line.Separator, line.Items.Take(taken));
         var more = line.Items.Count - taken;
-        return line.Head + (shown.Length > 0 ? " " + shown : string.Empty) + (more > 0 ? $" +{more} more" : string.Empty);
+        return line.Head + (shown.Length > 0 ? " " + shown : string.Empty) +
+               (more > 0 ? $" +{more} more" : string.Empty);
     }
 
     /// <summary>The bulk delete log's embed. The dump goes with it as a file.</summary>
@@ -293,6 +299,8 @@ public static class MessageLogEmbeds
 
     private static string JumpLink(GuildId guild, ChannelId channel, MessageId message) =>
         $"https://discord.com/channels/{guild}/{channel}/{message}";
+
+    private sealed record FitLine(string Head, Seq<string> Items, string Separator);
 }
 
 /// <summary>The bulk delete's Markdown dump. Pure.</summary>
@@ -340,7 +348,8 @@ public static class BulkDump
             if (!message.Attachments.IsEmpty)
                 text.Append("\nAttachments:\n\n")
                     .AppendJoin(string.Empty, message.Attachments.Map(url => $"- <{url}>\n"));
-            if (ReactionLines.Of(reactions.Filter(reaction => reaction.Message == message.Id)) is { IsEmpty: false } lines)
+            if (ReactionLines.Of(reactions.Filter(reaction => reaction.Message == message.Id)) is
+                { IsEmpty: false } lines)
                 text.Append('\n').Append(Reactions(lines));
             if (withHistory.Contains(message.Id) && Earlier(message) is { Count: > 0 } earlier)
                 text.Append('\n').Append(History(earlier));

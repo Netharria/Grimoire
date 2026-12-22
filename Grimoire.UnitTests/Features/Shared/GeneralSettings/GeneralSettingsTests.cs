@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using DSharpPlus.Entities;
 using Grimoire.Enums;
 using Grimoire.Features.Shared.Commands;
@@ -24,7 +25,14 @@ public sealed class GeneralSettingsTests
     private static readonly ChannelId _bots = new(70);
     private readonly TestEnv _env = new();
 
-    public GeneralSettingsTests() => Seed(this._env.Discord);
+    public GeneralSettingsTests()
+    {
+        Seed(this._env.Discord);
+    }
+
+    private ChannelId? Stored =>
+        this._env.Settings.Versions<GeneralConfig>(Guild).Last.Map(version => version.Document.UserCommandChannel)
+            .IfNone((ChannelId?)null);
 
     private Task<Fin<Reply>> Set(ChannelOption option, ChannelSnapshot? picked = null) =>
         this._env.Run(SetUserCommandChannel<GrimoireRuntime>.Run(UserCommandChannelRequest.Validate(
@@ -33,10 +41,6 @@ public sealed class GeneralSettingsTests
 
     private static ChannelSnapshot Channel(DiscordChannelType type = DiscordChannelType.Text) =>
         new(_bots, Guild, "bots", type, None);
-
-    private ChannelId? Stored =>
-        this._env.Settings.Versions<GeneralConfig>(Guild).Last.Map(version => version.Document.UserCommandChannel)
-            .IfNone((ChannelId?)null);
 
     [Fact]
     public async Task AChannel_IsStored_WithoutCheckingTheBotsPermissions()

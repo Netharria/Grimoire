@@ -5,10 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Commands.Converters;
-using Grimoire.Features.CustomCommands;
-using LanguageExt;
-
 namespace Grimoire.UnitTests.Features.CustomCommands;
 
 /// <summary>Commands for the custom command tests.</summary>
@@ -25,7 +21,8 @@ public static class CustomCommandFixture
 
     public static LearnedCommand Embedded(string name, string content, string? colour = null) =>
         new(Name(name),
-            new CommandFormat.Embed(Optional(colour).Map(value => CustomCommandEmbedColor.Create(value).ShouldSucceed())),
+            new CommandFormat.Embed(
+                Optional(colour).Map(value => CustomCommandEmbedColor.Create(value).ShouldSucceed())),
             CustomCommandContent.Create(content, true).ShouldSucceed(), CommandAccess.Everyone,
             new ModerationActor.Moderator(new ModeratorId(7UL)), Created);
 }

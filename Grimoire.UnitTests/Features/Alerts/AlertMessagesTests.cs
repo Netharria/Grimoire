@@ -7,9 +7,9 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Utilities;
-using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Alerts;
 
@@ -25,7 +25,8 @@ public sealed class UrgentMessageTests
     [Fact]
     public void The_header_names_the_type_discriminator_guild_and_repeats()
         => Text(AlertTestHelpers.Urgent(AlertType.SlowCommand, "level") with { Guild = new GuildId(5) }, 3)
-            .ShouldStartWith("**[URGENT]** SlowCommand `level` (guild 5) — repeated 3 more times since the last alert\n");
+            .ShouldStartWith(
+                "**[URGENT]** SlowCommand `level` (guild 5) — repeated 3 more times since the last alert\n");
 
     [Fact]
     public void One_repeat_is_in_the_singular()
@@ -46,8 +47,10 @@ public sealed class UrgentMessageTests
         var text = Text(Urgent(exception: AlertTestHelpers.Thrown(() =>
             new InvalidOperationException("outer", new ArgumentException("middle", new TimeoutException("inner"))))));
 
-        text.IndexOf("outer", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("middle", StringComparison.Ordinal));
-        text.IndexOf("middle", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("inner", StringComparison.Ordinal));
+        text.IndexOf("outer", StringComparison.Ordinal)
+            .ShouldBeLessThan(text.IndexOf("middle", StringComparison.Ordinal));
+        text.IndexOf("middle", StringComparison.Ordinal)
+            .ShouldBeLessThan(text.IndexOf("inner", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -129,7 +132,7 @@ public sealed class UrgentMessageTests
         var text = Text(Urgent(exception: Thrown(() => int.Parse("x", CultureInfo.InvariantCulture))));
 
         text.Split('\n').ShouldContain(line =>
-            System.Text.RegularExpressions.Regex.IsMatch(line, "^\"/[^ ]*AlertMessagesTests\\.cs\" line \\d+$"));
+            Regex.IsMatch(line, "^\"/[^ ]*AlertMessagesTests\\.cs\" line \\d+$"));
     }
 
     [Fact]

@@ -36,27 +36,27 @@ Code lives in `Grimoire/Functional/`: `Capabilities/`, `Runtime/`, `Effects/`, `
 
 ## 2. Effects and runtimes
 
-| Capability       | Effect module           | What it does                                                                                                                                       | Section  |
-|------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `ITimeIO`        | `Clock<RT>`             | Wall-clock time and monotonic timestamps                                                                                                           | 1.2      |
-| `ILogIO`         | `Log<RT>`               | Structured log lines (message templates, so Serilog keeps the properties)                                                                          | 1.2      |
-| `IAlertIO`       | `Alerts<RT>`            | Alerts: urgent ones queued for `UrgentAlertPoster`, warnings merged into the in-memory batch at once                                                 | 1.2, 3.20 |
-| `IGuildLogIO`    | `GuildLogs<RT>`         | Guild log posts, through the `GuildLog` queue and its gate (1.4)                                                                                   | 1.2      |
-| `ITelemetryIO`   | `Telemetry<RT>`         | Spans, span events and counters; the error id quoted in the generic reply is the trace id                                                          | 1.2, 1.6 |
-| `ICommandIO`     | `Command<RT>`           | Defer, reply, refuse and react, for one invocation                                                                                                 | 1.2      |
-| `IDatabaseIO`    | `Db<RT>`                | Dapper over Npgsql                                                                                                                                 | 1.3      |
-| `IDiscordIO`     | `Discord<RT>`           | Discord lookups and actions: ids in, snapshots out, the error cases on failure                                                                     | 1.4      |
-| `IGuildIssueIO`  | `GuildIssues<RT>`       | Setup problems: recorded, counted and posted to the guild's mod log once a day by `ReportIssue<RT>`, detached                                        | 1.4, 3.20 |
-| `IWarningsIO`    | `Warnings<RT>`          | In memory: the batched warnings, drained by `FlushWarnings<RT>` and put back when the write fails                                                    | 3.20     |
-| `IIssueThrottleIO` | `IssueThrottles<RT>`    | In memory (an `Atom`): when each guild was last shown each issue, and the repeats since; claimed before a post, released when it fails               | 3.20     |
-| `IGatewayHealthIO` | `GatewayHealth<RT>`     | In memory: when the gateway last sent a frame (stamped by `TimedTransport`), the gap not yet reported, and whether a new session started             | 3.20     |
-| `IPluralKitIO`   | `PluralKit<RT>`         | PluralKit's message lookup, rate limited, with the error cases on failure                                                                          | 1.5      |
-| `ISettingsIO`    | `Settings<RT>`          | Guild settings documents, cached: read, write (a pure change), history                                                                             | 3.1      |
-| `IBanHandoffIO`  | `BanHandoff<RT>`        | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it                              | 3.3      |
-| `IThreadLockIO`  | `ThreadLocks<RT>`       | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer   | 3.5      |
-| `IBotDeletionIO` | `BotDeletions<RT>`      | In memory: messages the bot is about to delete and why (a `BotDeletion`: thread locked, spam, or purged by whom), so the delete and bulk delete logs record the bot as the deleter without PluralKit or the audit log (Q15); and reactions the bot is about to remove (`ExpectReaction`), which the reaction removal log skips | 3.5, 3.18b, 3.12 |
-| `IDeleteClaimIO` | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message               | 3.10     |
-| `IAttachmentIO`  | `Attachments<RT>`       | Downloads a stored message's images, all at once, for a log that uploads them again; never fails                                                   | 3.10     |
+| Capability         | Effect module           | What it does                                                                                                                                                                                                                                                                                                                   | Section          |
+|--------------------|-------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------|
+| `ITimeIO`          | `Clock<RT>`             | Wall-clock time and monotonic timestamps                                                                                                                                                                                                                                                                                       | 1.2              |
+| `ILogIO`           | `Log<RT>`               | Structured log lines (message templates, so Serilog keeps the properties)                                                                                                                                                                                                                                                      | 1.2              |
+| `IAlertIO`         | `Alerts<RT>`            | Alerts: urgent ones queued for `UrgentAlertPoster`, warnings merged into the in-memory batch at once                                                                                                                                                                                                                           | 1.2, 3.20        |
+| `IGuildLogIO`      | `GuildLogs<RT>`         | Guild log posts, through the `GuildLog` queue and its gate (1.4)                                                                                                                                                                                                                                                               | 1.2              |
+| `ITelemetryIO`     | `Telemetry<RT>`         | Spans, span events and counters; the error id quoted in the generic reply is the trace id                                                                                                                                                                                                                                      | 1.2, 1.6         |
+| `ICommandIO`       | `Command<RT>`           | Defer, reply, refuse and react, for one invocation                                                                                                                                                                                                                                                                             | 1.2              |
+| `IDatabaseIO`      | `Db<RT>`                | Dapper over Npgsql                                                                                                                                                                                                                                                                                                             | 1.3              |
+| `IDiscordIO`       | `Discord<RT>`           | Discord lookups and actions: ids in, snapshots out, the error cases on failure                                                                                                                                                                                                                                                 | 1.4              |
+| `IGuildIssueIO`    | `GuildIssues<RT>`       | Setup problems: recorded, counted and posted to the guild's mod log once a day by `ReportIssue<RT>`, detached                                                                                                                                                                                                                  | 1.4, 3.20        |
+| `IWarningsIO`      | `Warnings<RT>`          | In memory: the batched warnings, drained by `FlushWarnings<RT>` and put back when the write fails                                                                                                                                                                                                                              | 3.20             |
+| `IIssueThrottleIO` | `IssueThrottles<RT>`    | In memory (an `Atom`): when each guild was last shown each issue, and the repeats since; claimed before a post, released when it fails                                                                                                                                                                                         | 3.20             |
+| `IGatewayHealthIO` | `GatewayHealth<RT>`     | In memory: when the gateway last sent a frame (stamped by `TimedTransport`), the gap not yet reported, and whether a new session started                                                                                                                                                                                       | 3.20             |
+| `IPluralKitIO`     | `PluralKit<RT>`         | PluralKit's message lookup, rate limited, with the error cases on failure                                                                                                                                                                                                                                                      | 1.5              |
+| `ISettingsIO`      | `Settings<RT>`          | Guild settings documents, cached: read, write (a pure change), history                                                                                                                                                                                                                                                         | 3.1              |
+| `IBanHandoffIO`    | `BanHandoff<RT>`        | In memory: what `/Ban` and `/Unban` know that the ban events don't (who, why, when, the DM), until the event takes it                                                                                                                                                                                                          | 3.3              |
+| `IThreadLockIO`    | `ThreadLocks<RT>`       | In memory (C6): each guild's locked threads and when each lock ends, loaded from the database on a guild's first ask and updated by every writer                                                                                                                                                                               | 3.5              |
+| `IBotDeletionIO`   | `BotDeletions<RT>`      | In memory: messages the bot is about to delete and why (a `BotDeletion`: thread locked, spam, or purged by whom), so the delete and bulk delete logs record the bot as the deleter without PluralKit or the audit log (Q15); and reactions the bot is about to remove (`ExpectReaction`), which the reaction removal log skips | 3.5, 3.18b, 3.12 |
+| `IDeleteClaimIO`   | `DeleteAttribution<RT>` | In memory (an `Atom`): the units each message delete audit entry has given out, so one moderator's delete is credited to one message                                                                                                                                                                                           | 3.10             |
+| `IAttachmentIO`    | `Attachments<RT>`       | Downloads a stored message's images, all at once, for a log that uploads them again; never fails                                                                                                                                                                                                                               | 3.10             |
 
 Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and workers. **`CommandRuntime`** adds
 `ICommandIO`, so only a command can reply: an event handler that tries doesn't compile. Each runtime implements
@@ -261,7 +261,8 @@ member's cooldown in `IXpCooldownIO` (an `Atom` of `CoolingMembers`, claimed by 
 insert repeats the cooldown against the stored entries, so a restart doesn't let a member earn twice. A level crossed
 posts to the level-up log (`AnnounceLevel<RT>`); every gain then gives the member each reward due and not held
 (`GrantRewards<RT>`), so a reward role removed by hand comes back. A reward Discord refuses is a guild issue
-(`RewardRolesNotGrantable`), and one that can't be given never stops the others. The edit, delete and bulk delete logs are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
+(`RewardRolesNotGrantable`), and one that can't be given never stops the others. The edit, delete and bulk delete logs
+are their own handlers (`MessageEditEvents`, `MessageDeleteEvents`,
 `BulkDeleteEvents`), since those events aren't `MessageCreated`.
 
 **The user log** (spec 3.11, `Features/Logging/UserLogging`) compares a member's profile against what Grimoire
@@ -286,15 +287,18 @@ summary line is logged every five minutes. All the state is one immutable `Worke
 
 The workers: `MuteProcessor` and `LockProcessor` (outbox items, section 4.4), `SettingsScanService` (spec 3.8d),
 `StrandedItemsService` (spec 3.8d) and `LogRetention` (spec 3.13), which deletes saved messages after 31 days, at
-most 5,000 a tick, and trims profile history to the newest three once a day. `XpCompaction` (spec 3.14) starts a run when a day has
+most 5,000 a tick, and trims profile history to the newest three once a day. `XpCompaction` (spec 3.14) starts a run
+when a day has
 passed since its last finished run (`IntervalSchedule.IsDue`, which `LogRetention` uses too), and folds each member's
 earned XP older than 30 days into one `EarnedCompacted` entry, 200 members per transaction, one transaction a minute
 until one folds nobody. `WarningReports` (spec 3.20) writes the batched warnings every 30 s, then posts the day's report
 once its time has come, and writes the batch once more when the bot stops; `GatewayWatchdog` (spec 3.20) assesses the
 gateway's silence every 30 s. All the database workers are registered after `DiscordStartService`, so they start
 after migrations. Urgent alerts are posted by `UrgentAlertPoster`, a plain `BackgroundService` reading the alert
-queue, which never alerts about its own failures. A worker's tick, which is one trace, must end well within the collector's 30 s tail-sampling
-wait, so long work goes one piece per tick with the worker's place kept between ticks (`UsernameBackfill` too). The bot doesn't delete its own log posts.
+queue, which never alerts about its own failures. A worker's tick, which is one trace, must end well within the
+collector's 30 s tail-sampling
+wait, so long work goes one piece per tick with the worker's place kept between ticks (`UsernameBackfill` too). The bot
+doesn't delete its own log posts.
 
 ### 4.4 Outbox items (spec 3.4)
 
@@ -418,7 +422,8 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   exception**, an `integer`, so `SinSql` sends `(int)SinType`.
 - **Sins** (DD-4, spec 3.2): new code records a `NewSin` (no id) through `SinSql.Insert`, one statement that inserts the
   sin and its first reason and returns the id the database assigned. Only the database makes a `Sin`.
-- **Reading sins** (spec 3.6): a sin is read as a `Sin` (`Grimoire.Domain`; `SinRecord` until spec 5.4): its newest reason and its pardon
+- **Reading sins** (spec 3.6): a sin is read as a `Sin` (`Grimoire.Domain`; `SinRecord` until spec 5.4): its newest
+  reason and its pardon
   as one `Option<SinPardon>` (the first pardon's moderator and date, the newest pardon reason, Q8b). `SinSql.Find`
   gives one sin of a guild (with the newest username and whether its mute is in force), `SinSql.ForUser` a user's
   sins, `SinSql.CountsByModerator` a moderator's counts. **Where a sin stands comes only from `SinStanding.Of`**
@@ -497,9 +502,10 @@ converters by convention (`StronglyTypedIdConventions`). The legacy tables from 
   same `Cleanup<RT>.Many` the delete handlers use, and writes only after `Discord<RT>.ConfirmJoined` says, past the
   cache, that the bot is in the server. A document that names a channel or role is declared in `SettingReferences`,
   `Cleanup` and `Cleanup<RT>.Many`.
-- **Guild issues are kept per guild** (spec 3.8c, Part B): `ReportIssue<RT>` (spec 3.20) records each issue in `GuildIssues`
+- **Guild issues are kept per guild** (spec 3.8c, Part B): `ReportIssue<RT>` (spec 3.20) records each issue in
+  `GuildIssues`
   (one row per guild and code, kept seven days, pruned by the daily warning report) before posting it to the mod log
-itself, at most once a day per guild and issue, taking the throttle only when the post went out, with an
+  itself, at most once a day per guild and issue, taking the throttle only when the post went out, with an
   `IssueCheck` saying how to tell later whether it still holds and an `IssueFix` saying whether `/Diagnostics Fix` can
   likely fix it. `IssueChecks.StillHolds` rechecks one from the layout and the documents; `RecordedIssues<RT>` reads
   and clears them for Check and Fix. What a log channel needs is `LogChannelRules`.
@@ -706,8 +712,9 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   timeouts and forks included. Npgsql's and `HttpClient`'s own spans nest under it. A span can't be started by one
   `IO` and stopped by another, because `Activity.Current` is an `AsyncLocal`.
 - **Where spans open.** Root spans: `CommandBoundary.Run` (`command {name}`), `InteractionBoundary.Run`
-  (`interaction {route}`, tagged `grimoire.interaction.route`; spec 3.17), `EventBoundary.Run` (`event {handler}`), each worker tick (`worker {task}`), each guild log post
-  (`guildlog post`, linked to the span that queued it), each urgent alert post (`alert post`) and each guild issue
+  (`interaction {route}`, tagged `grimoire.interaction.route`; spec 3.17), `EventBoundary.Run` (`event {handler}`), each
+  worker tick (`worker {task}`), each guild log post (`guildlog post`, linked to the span that queued it), each urgent
+  alert post (`alert post`) and each guild issue
   report (`guild issue`, linked to the span that raised it; spec 3.20). Children: every `Db<RT>` call (`db {Sql.Name}`,
   `db transaction`), every `Discord<RT>` call (`discord Discord.{Method}`), `PluralKit<RT>.Lookup` when it asks
   (`pluralkit PluralKit.GetMessage`), every `Settings<RT>` call (`settings {Kind}.Read`, `.Write`, `.History`, with
@@ -740,11 +747,13 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
   `grimoire.call.duration` (by dependency, operation and outcome), and counters for retries, worker items, guild log
   posts and skips, guild issues and their posts (`grimoire.guild_issues.posts`), alerts and urgent posts
-  (`grimoire.alerts.posts`), gateway gaps (`grimoire.gateway.gaps`, by `grimoire.gateway.reconnection`), PluralKit's full queue, settings reads served by fail-safe
-  (`grimoire.settings.stale`, by document and `error.type`) and moderation actions (`grimoire.moderation.actions`, by
+  (`grimoire.alerts.posts`), gateway gaps (`grimoire.gateway.gaps`, by `grimoire.gateway.reconnection`), PluralKit's
+  full queue, settings reads served by fail-safe (`grimoire.settings.stale`, by document and `error.type`) and
+  moderation actions (`grimoire.moderation.actions`, by
   `grimoire.moderation.action` and `grimoire.moderation.dm`, spec 3.2, which also tags the command's root span with the
   DM's outcome); gauges for the guild log queue, the PluralKit
-  queue and the gateway's silence (seconds since its last frame, once that's a minute). Built in: `System.Runtime`, `Npgsql` (pool named `grimoire`), `System.Net.Http`,
+  queue and the gateway's silence (seconds since its last frame, once that's a minute). Built in: `System.Runtime`,
+  `Npgsql` (pool named `grimoire`), `System.Net.Http`,
   FusionCache.
 - **Logs** carry the trace and span ids of the span current when they're written (Serilog reads
   `Activity.Current`), on the console and over OTLP. A ported command's "finished" and "Slow command" lines (with the

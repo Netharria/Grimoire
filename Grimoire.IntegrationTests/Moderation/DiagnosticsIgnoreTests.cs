@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -47,7 +48,8 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         (await StoredAsync()).Single().ShouldBeOfType<DiagnosticsTarget.Member>();
         (await LastChangedByAsync()).ShouldBe(new ModeratorId(Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added {Guild.User1.Mention} to the diagnostics ignore list.");
+                                                     ==
+                                                     $"{Guild.Admin.Mention} added {Guild.User1.Mention} to the diagnostics ignore list.");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -239,14 +241,12 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         => this._bot.RunSlashCommandAndWaitAsync("diagnostics", Guild.Admin,
             SlashOption.Group("ignore", SlashOption.Subcommand(subcommand)));
 
-    private Task<System.Text.Json.Nodes.JsonObject> AddAsync(FakeUser[] users, params ulong[] roles)
+    private Task<JsonObject> AddAsync(FakeUser[] users, params ulong[] roles)
         => this._bot.DiagnosticsIgnoreAsync(Guild.Admin, "add", users, roles);
 
     /// <summary>The ignore list in the stored document, read past the cache.</summary>
-    private async Task<IReadOnlySet<DiagnosticsTarget>> StoredAsync()
-    {
-        return (await SettingsRows.LatestParsed<DiagnosticsIgnoreList>(database.Rows, GuildId)).Targets;
-    }
+    private async Task<IReadOnlySet<DiagnosticsTarget>> StoredAsync() =>
+        (await SettingsRows.LatestParsed<DiagnosticsIgnoreList>(database.Rows, GuildId)).Targets;
 
     /// <summary>Who wrote the latest version of the ignore list.</summary>
     private async Task<ModeratorId?> LastChangedByAsync()

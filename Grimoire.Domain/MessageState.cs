@@ -48,7 +48,7 @@ public closed record MessageState
         state switch
         {
             Deleted => state,
-            MessageState.Live => row.Kind switch
+            Live => row.Kind switch
             {
                 MessageHistoryKind.Created or MessageHistoryKind.Edited => new Live(row.Content),
                 MessageHistoryKind.Deleted => new Deleted(row.At, None),

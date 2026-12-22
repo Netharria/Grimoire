@@ -120,8 +120,8 @@ public static class NextReward
     [Pure]
     public static Option<RewardEntry> Of(LevelRewards rewards, Level level, GuildLayout layout) =>
         toSeq(rewards.Entries
-            .Where(reward => reward.RewardLevel > level && layout.Roles.Exists(role => role.Id == reward.RoleId))
-            .OrderBy(reward => reward.RewardLevel)
-            .ThenBy(reward => reward.RoleId.Value))
+                .Where(reward => reward.RewardLevel > level && layout.Roles.Exists(role => role.Id == reward.RoleId))
+                .OrderBy(reward => reward.RewardLevel)
+                .ThenBy(reward => reward.RoleId.Value))
             .Head;
 }

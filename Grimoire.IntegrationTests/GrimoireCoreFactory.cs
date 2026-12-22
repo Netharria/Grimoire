@@ -10,8 +10,8 @@ using Grimoire.Functional.Data;
 using Grimoire.IntegrationTests.Database.Dapper;
 using JetBrains.Annotations;
 using Npgsql;
-using Respawn.Graph;
 using Respawn;
+using Respawn.Graph;
 
 namespace Grimoire.IntegrationTests;
 

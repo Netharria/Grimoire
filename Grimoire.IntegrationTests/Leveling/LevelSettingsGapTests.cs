@@ -186,15 +186,16 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         ]);
 
     private async Task<ulong?> LogChannelAsync()
-        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value).ToNullable();
+        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value)
+            .ToNullable();
 
     private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
         => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user)
-    {
-        return [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
-    }
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
+    [
+        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)
+    ];
 
     private static string Field(JsonNode embed, string name)
         => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!

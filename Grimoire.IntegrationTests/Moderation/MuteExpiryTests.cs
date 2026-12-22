@@ -6,10 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation;
+using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Runtime;
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Moderation;

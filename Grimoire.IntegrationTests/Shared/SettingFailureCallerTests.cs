@@ -10,7 +10,6 @@ using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
 using Grimoire.IntegrationTests.Moderation;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -98,7 +97,7 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         var editor = await this._bot.OpenEditorAsync(Guild.Admin, "ignore", SlashOption.Subcommand("edit"));
         editor = await this._bot.AnswerOfAsync(this._bot.ClickButton(Guild.Admin, editor,
             GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")));
-        System.Text.Json.Nodes.JsonNode answer;
+        JsonNode answer;
         await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Documents))
         {
             var pick = this._bot.ChooseMentionables(Guild.Admin, editor,

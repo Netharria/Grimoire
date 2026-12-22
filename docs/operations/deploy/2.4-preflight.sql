@@ -145,7 +145,8 @@ $$
         FOR result_row IN
             SELECT (SELECT count(*)
                     FROM "XpHistory"
-                    WHERE "Type" = 1 AND "AwarderId" IS NULL)                              AS awarded_without_awarder,
+                    WHERE "Type" = 1
+                      AND "AwarderId" IS NULL)                                             AS awarded_without_awarder,
                    (SELECT count(*) FROM "Pardons" WHERE "ModeratorId" IS NULL)            AS pardons_without_moderator,
                    (SELECT count(*) FROM "XpHistory" WHERE "Type" NOT IN (0, 1, 2, 3, 4))  AS xp_type_unknown,
                    (SELECT count(*) FROM "MessageHistory" WHERE "Action" NOT IN (0, 1, 2)) AS message_action_unknown

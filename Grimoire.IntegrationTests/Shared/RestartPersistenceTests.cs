@@ -8,11 +8,9 @@
 using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Runtime;
-using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
 using Grimoire.IntegrationTests.Moderation;
-using Microsoft.Extensions.DependencyInjection;
 using ModuleArgument = Grimoire.Features.Shared.Modules.ModuleChoice;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -170,10 +168,8 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private Task<int> WaitForEarnedCountAsync(FakeUser user, Func<int, bool> isDone)
         => GrimoireTestBot.EventuallyAsync(() => EarnedCountAsync(user), isDone);
 
-    private async Task<int> EarnedCountAsync(FakeUser user)
-    {
-        return (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Count;
-    }
+    private async Task<int> EarnedCountAsync(FakeUser user) =>
+        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Count;
 
     private async Task SpamAsync()
     {

@@ -13,9 +13,9 @@ using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using LanguageExt;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Grimoire.IntegrationTests.Database.Migrations;
@@ -297,7 +297,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         rewards.SetBy.ShouldBe(new ModeratorId(0));
         rewards.Parse<LevelRewards>().ShouldBe(LevelRewards.Empty
             .Set(new RewardEntry(new RoleId(41), Level.FromDatabase(3), null)).Document
-            .Set(new RewardEntry(new RoleId(40), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done"))).Document);
+            .Set(new RewardEntry(new RoleId(40), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done")))
+            .Document);
         var exclusions = (await SettingsRows.LatestDocument(rows, new GuildId(Configured),
             SettingsDocument.XpExclusions)).ShouldBeSome();
         var written = XpExclusions.Empty.Add([

@@ -8,9 +8,9 @@
 
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Discord;
 using LanguageExt;
 using LanguageExt.Traits;
 using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;

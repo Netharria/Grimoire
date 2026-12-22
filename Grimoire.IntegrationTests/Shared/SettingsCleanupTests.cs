@@ -9,7 +9,6 @@ using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -49,7 +48,8 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
         issue["description"]!.GetValue<string>().ShouldStartWith(
             $"The delete log channel (#{Guild.Announcements.Name}) was deleted, so I turned off the delete log.\n"
             + "**Fix (by hand):** Choose another channel with `/Log Message Set`.");
-        var latest = (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.MessageLog)).ShouldBeSome();
+        var latest = (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.MessageLog))
+            .ShouldBeSome();
         latest.SetBy.ShouldBe(new ModeratorId(Guild.Bot.Id));
         latest.Parse<MessageLogConfig>().DeleteLogChannel.ShouldBeNull();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
@@ -59,7 +59,8 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     private async Task SetDeleteLogAsync(ChannelId channel)
     {
         await this._bot.SetModuleAsync(Module.MessageLog, true);
-        await this._bot.Settings.SetLogChannelAsync(GuildLogType.MessageDeleted, GuildId, new ModeratorId(Guild.Owner.Id),
+        await this._bot.Settings.SetLogChannelAsync(GuildLogType.MessageDeleted, GuildId,
+            new ModeratorId(Guild.Owner.Id),
             channel);
     }
 

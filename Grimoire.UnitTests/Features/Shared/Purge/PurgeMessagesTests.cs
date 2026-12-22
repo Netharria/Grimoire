@@ -8,12 +8,12 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Purge;
-using Grimoire.Structs;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -34,8 +34,10 @@ public sealed class PurgeMessagesTests
 
     private readonly TestEnv _env = new();
 
-    public PurgeMessagesTests() =>
+    public PurgeMessagesTests()
+    {
         this._env.Discord.Has(new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None));
+    }
 
     /// <summary><paramref name="count" /> recent messages, ids 1 (oldest) to count (newest).</summary>
     private ulong[] Seed(int count, Func<int, UserId>? author = null)
@@ -49,7 +51,7 @@ public sealed class PurgeMessagesTests
 
     private Task<Fin<Reply>> Purge(int count, PurgeTarget? target = null, Option<MessageId> commandMessage = default) =>
         this._env.Run(PurgeMessages<CommandRuntime>.Run(PurgeRequest.Validate(Slash("Purge All"),
-            new PurgeInput(Call(), Channel, target ?? new PurgeTarget.Everyone(), count, commandMessage))
+                new PurgeInput(Call(), Channel, target ?? new PurgeTarget.Everyone(), count, commandMessage))
             .ShouldSucceed()));
 
     private Seq<ulong> Remaining() =>
@@ -250,7 +252,7 @@ public sealed class PurgeMessagesTests
         Seed(3);
 
         await this._env.Run(Telemetry<CommandRuntime>.Span(Operation.Event("Probe", Guild),
-            PurgeMessages<CommandRuntime>.Run(PurgeRequest.Validate(Slash("Purge All"),
+                PurgeMessages<CommandRuntime>.Run(PurgeRequest.Validate(Slash("Purge All"),
                     new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 10, None)).ShouldSucceed())))
             .ShouldSucceed();
 

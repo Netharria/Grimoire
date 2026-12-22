@@ -369,19 +369,19 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 !string.IsNullOrWhiteSpace(found.VanityUrlCode));
     }
 
-    /// <summary>Fails <c>Forbidden</c> unless the bot's server permissions include Manage Server.</summary>
-    private static IO<Unit> ManagesServer(GuildId guild, DiscordMember bot) =>
-        bot.Permissions.HasPermission(DiscordPermission.ManageGuild)
-            ? IO.pure(unit)
-            : IO.fail<Unit>(new Forbidden("I need **Manage Server** to see this server's invites.",
-                new BotRefusal(guild, None, "Manage Server", "list this server's invites")));
-
     public IO<Unit> ShowStatus(string watching) =>
         Call(new DiscordOperation("Discord.ShowStatus", "set my status", "my status"), async _ =>
         {
             await Client.UpdateStatusAsync(new DiscordActivity(watching, DiscordActivityType.Watching));
             return unit;
         });
+
+    /// <summary>Fails <c>Forbidden</c> unless the bot's server permissions include Manage Server.</summary>
+    private static IO<Unit> ManagesServer(GuildId guild, DiscordMember bot) =>
+        bot.Permissions.HasPermission(DiscordPermission.ManageGuild)
+            ? IO.pure(unit)
+            : IO.fail<Unit>(new Forbidden("I need **Manage Server** to see this server's invites.",
+                new BotRefusal(guild, None, "Manage Server", "list this server's invites")));
 
     /// <summary>The bot in a guild already found, through <c>GetMemberAsync</c>: cache first.</summary>
     private IO<DiscordMember> BotMember(DiscordGuild guild, DiscordOperation operation) =>

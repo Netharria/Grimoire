@@ -7,8 +7,8 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Diagnostics;
-using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;

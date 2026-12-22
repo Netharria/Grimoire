@@ -5,8 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.CustomCommands;
-using Grimoire.Features.Leveling;
 using Grimoire.Functional.Data;
 using Grimoire.IntegrationTests.Database.Dapper;
 using LanguageExt;
@@ -19,6 +17,14 @@ namespace Grimoire.IntegrationTests.CustomCommands;
 /// </summary>
 internal static class CustomCommandRows
 {
+    /// <summary>A custom command table.</summary>
+    public enum CommandTable
+    {
+        CustomCommands,
+        CustomCommandsRole,
+        CustomCommandUsages
+    }
+
     /// <summary>Every version of the command, oldest first, with its roles, as the version picker reads them.</summary>
     public static async Task<Seq<LearnedCommand>> VersionsAsync(this DatabaseTestEnv rows, GuildId guild,
         string name)
@@ -71,12 +77,4 @@ internal static class CustomCommandRows
 
     /// <summary>A use row, as stored.</summary>
     public sealed record StoredUse(long UserId, string Name);
-
-    /// <summary>A custom command table.</summary>
-    public enum CommandTable
-    {
-        CustomCommands,
-        CustomCommandsRole,
-        CustomCommandUsages
-    }
 }

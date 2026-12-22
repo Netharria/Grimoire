@@ -191,8 +191,10 @@ public sealed class CollectionChangeTests
     [Fact]
     public void AParentLoop_EndsTheWalk()
     {
-        var loop = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(60)] = new ChannelId(61),
-            [new ChannelId(61)] = new ChannelId(60) };
+        var loop = new Dictionary<ChannelId, ChannelId?>
+        {
+            [new ChannelId(60)] = new ChannelId(61), [new ChannelId(61)] = new ChannelId(60)
+        };
 
         Excluding(new XpTarget.Channel(_channel)).ExcludesChannel(new ChannelId(60), loop).ShouldBeFalse();
     }

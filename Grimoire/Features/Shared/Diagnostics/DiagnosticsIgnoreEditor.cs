@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.EventArgs;
 using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
@@ -63,7 +62,7 @@ public static class DiagnosticsIgnoreEditor
     [System.Diagnostics.Contracts.Pure]
     public static Seq<ListTarget> Items(DiagnosticsIgnoreList ignores) =>
         toSeq(ignores.Roles.OrderBy(role => role.Value)
-                .Select(ListTarget (role) => new ListTarget.Role(role)).ToArray())
+            .Select(ListTarget (role) => new ListTarget.Role(role)).ToArray())
         + toSeq(ignores.Members.OrderBy(member => member.Value)
             .Select(ListTarget (member) => new ListTarget.Member(member)).ToArray());
 

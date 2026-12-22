@@ -5,10 +5,12 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using Grimoire.Features.Shared.Alerts;
-using LanguageExt;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
+using LanguageExt;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Grimoire.UnitTests.Features.Alerts;
@@ -146,7 +148,8 @@ public sealed class WarningBatchTests
         foreach (var i in Enumerable.Range(0, WarningBatch.MaxKinds + 1))
             await alerts.Send(AlertTestHelpers.Warning(discriminator: $"{i}")).RunAsync(linked.Env);
 
-        logger.Entries.ShouldHaveSingleItem().Message.ShouldBe("Dropped warning SlowCommand: the batch holds 200 kinds");
+        logger.Entries.ShouldHaveSingleItem().Message
+            .ShouldBe("Dropped warning SlowCommand: the batch holds 200 kinds");
         metrics.Dropped.ShouldBe([false, .. Enumerable.Repeat(false, WarningBatch.MaxKinds - 1), true]);
     }
 
@@ -160,7 +163,8 @@ public sealed class WarningBatchTests
         foreach (var i in Enumerable.Range(0, LiveAlertIO.QueueCapacity + 1))
             await alerts.Send(AlertTestHelpers.Urgent(discriminator: $"{i}")).RunAsync(linked.Env);
 
-        logger.Entries.ShouldHaveSingleItem().Message.ShouldBe("Dropped urgent alert UnhandledException: the queue is full");
+        logger.Entries.ShouldHaveSingleItem().Message
+            .ShouldBe("Dropped urgent alert UnhandledException: the queue is full");
     }
 
     [Fact]
@@ -179,9 +183,9 @@ public sealed class WarningBatchTests
 /// <summary>The alert counter of a <see cref="GrimoireMetrics" /> on a meter of its own, by its dropped tag.</summary>
 internal sealed class MeasuredAlerts : IDisposable
 {
-    private readonly System.Diagnostics.Metrics.MeterListener _listener = new();
+    private readonly ConcurrentQueue<bool> _dropped = new();
+    private readonly MeterListener _listener = new();
     private readonly string _name = $"Grimoire.Tests.{Guid.NewGuid():N}";
-    private readonly System.Collections.Concurrent.ConcurrentQueue<bool> _dropped = new();
 
     public MeasuredAlerts()
     {

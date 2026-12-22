@@ -8,7 +8,6 @@
 using Grimoire.Enums;
 using Grimoire.Features.Logging.Settings;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 using LogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
 
 namespace Grimoire.IntegrationTests.Logging;
@@ -42,8 +41,9 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Message log settings");
-        reply.Description.ShouldBe("**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off\n"
-                                   + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
+        reply.Description.ShouldBe(
+            "**Module Enabled:** True\n**Delete log:** Off\n**Bulk delete log:** Off\n**Edit log:** Off\n"
+            + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -75,7 +75,8 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
             .ShouldBe("Reactions removed within 45 seconds of being added are now logged.");
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"{Guild.Admin.Mention} set the reaction removal window to 45 seconds.");
+                                                     ==
+                                                     $"{Guild.Admin.Mention} set the reaction removal window to 45 seconds.");
         (await MessageAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
             .ShouldEndWith("**Reaction removal window:** 45 seconds");
     }
@@ -166,7 +167,8 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await RuleAsync("never", Guild.General);
 
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"{Guild.Admin.Mention} set ✖ Never log on {Guild.General.Mention}.");
+                                                     ==
+                                                     $"{Guild.Admin.Mention} set ✖ Never log on {Guild.General.Mention}.");
     }
 
     /// <summary>A forum can't hold messages, and can't be a log channel.</summary>
@@ -231,7 +233,8 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     }
 
     private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value, () => null);
+        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value,
+            () => null);
 
     private Task<bool> WaitForMessageSavedAsync(ulong messageId)
         => GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);

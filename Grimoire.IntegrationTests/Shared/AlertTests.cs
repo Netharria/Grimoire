@@ -10,7 +10,6 @@ using System.Text.Json.Nodes;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -139,7 +138,8 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         Send(Urgent("disc", "it broke"));
 
         (await this._bot.Logs.WaitForAsync(
-                logEvent => logEvent.MessageTemplate.Text == "Urgent alert channel {Channel} not found; {AlertType} lost",
+                logEvent => logEvent.MessageTemplate.Text ==
+                            "Urgent alert channel {Channel} not found; {AlertType} lost",
                 TimeSpan.FromSeconds(10)))
             .Level.ShouldBe(LogEventLevel.Warning);
         (await this._bot.SentAfterSettlingAsync(IsPost(null, "it broke"))).ShouldBeFalse();

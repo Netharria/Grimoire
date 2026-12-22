@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
-using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 
@@ -145,7 +144,8 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.SetLogChannelAsync(GuildLogType.Moderation, null);
 
-        var editor = await SubmitAsync(this._bot.ModalOf(await CommandsAsync("learn", "hello")).ShouldNotBeNull(), "hi");
+        var editor = await SubmitAsync(this._bot.ModalOf(await CommandsAsync("learn", "hello")).ShouldNotBeNull(),
+            "hi");
         await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
 
         (await VersionsAsync("hello")).ShouldHaveSingleItem();
@@ -162,7 +162,7 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task History_PickAnOlderVersion_AndRestoreIt()
     {
         var first = DateTimeOffset.UtcNow.AddHours(-2);
-        await this._bot.LearnCommandAsync("hello", "first", embed: true, colour: "ff0000", at: first);
+        await this._bot.LearnCommandAsync("hello", "first", true, "ff0000", at: first);
         await this._bot.LearnCommandAsync("hello", "second", at: first.AddHours(1));
 
         var picker = this._bot.ResponseMessageOf(await CommandsAsync("history", "hello")).ShouldNotBeNull();

@@ -7,8 +7,8 @@
 
 using Grimoire.Features.Logging.Retention;
 using Grimoire.IntegrationTests.FakeDiscord;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.IntegrationTests.Logging;
 

@@ -8,8 +8,6 @@
 using System.Text.Json.Nodes;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.IntegrationTests.FakeDiscord;
-using LanguageExt;
-
 
 namespace Grimoire.IntegrationTests.Moderation;
 

@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -18,8 +19,6 @@ using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
-
-using Grimoire.Features.Moderation.Mute;
 
 namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
@@ -166,7 +165,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_logs_what_it_changed_before_returning_and_nothing_when_it_changed_nothing()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
 
         await FixGuild.Apply(env).ShouldSucceed();
         await FixGuild.Apply(env).ShouldSucceed();
@@ -206,7 +205,7 @@ public sealed class ApplyFixTests
     [Fact]
     public async Task It_tags_the_root_span_and_counts_each_write()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
         env.Discord.FailsIn(new ChannelId(1000), FakeDiscord.MissingPermission(Guild, "Manage Roles"));
 
         await FixGuild.Apply(env).ShouldSucceed();
@@ -235,7 +234,7 @@ public sealed class FixDiagnosticsTests
     [Fact]
     public async Task It_reads_then_fixes_and_replies_with_the_report()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
 
         var reply = await Fix(env).ShouldSucceed();
 
@@ -249,7 +248,7 @@ public sealed class FixDiagnosticsTests
     [Fact]
     public async Task A_failed_read_fails_with_nothing_written()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
         env.Settings.Fails<DiagnosticsIgnoreList>(FakeDiscord.Outage());
 
         (await Fix(env).ShouldFail()).ShouldBeOfType<Unavailable>();
@@ -259,7 +258,7 @@ public sealed class FixDiagnosticsTests
     [Fact]
     public async Task Without_a_mute_role_only_the_bots_overwrite_is_written_and_the_setup_is_left_by_hand()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
         env.Settings.Has(Guild, new ModerationConfig());
 
         var reply = await Fix(env).ShouldSucceed();
@@ -307,7 +306,7 @@ public sealed class CreateMuteRoleTests
     [Fact]
     public async Task The_fix_uses_the_new_role_though_the_layout_doesnt_hold_it_yet()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
         env.Settings.Has(Guild, new ModerationConfig());
         env.Discord.HidesCreatedRoles = true;
 
@@ -324,7 +323,7 @@ public sealed class CreateMuteRoleTests
     [Fact]
     public async Task It_logs_the_role_before_fixes_writes_and_shows_three_steps_under_its_title()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
         env.Settings.Has(Guild, new ModerationConfig());
 
         await Create(env).ShouldSucceed();
@@ -344,7 +343,7 @@ public sealed class CreateMuteRoleTests
     [Fact]
     public async Task A_failed_save_says_so_with_no_log_and_no_writes()
     {
-        var env = FixGuild.Env(1);
+        var env = FixGuild.Env();
         env.Settings.Has(Guild, new ModerationConfig());
         env.Settings.WritesFail = FakeDiscord.Outage();
 

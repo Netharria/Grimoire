@@ -115,10 +115,7 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         reply.Description.ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 30");
     }
 
-    private async Task<long> XpOfUser1Async()
-    {
-        return await database.Rows.TotalAsync(GuildId, new UserId(Guild.User1.Id));
-    }
+    private async Task<long> XpOfUser1Async() => await database.Rows.TotalAsync(GuildId, new UserId(Guild.User1.Id));
 
     private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null)
         => this._bot.RunSlashCommandAndWaitAsync("leaderboard", Guild.User1,

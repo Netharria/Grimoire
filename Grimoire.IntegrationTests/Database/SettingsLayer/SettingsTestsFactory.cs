@@ -22,6 +22,9 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
     /// <summary>This fixture's own database on the <see cref="TestPostgres" /> server.</summary>
     public string ConnectionString { get; private set; } = null!;
 
+    /// <summary>Runs test and production <c>Sql</c> values against this fixture's database.</summary>
+    public DatabaseTestEnv Rows { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         ConnectionString = await TestPostgres.CreateDatabaseAsync();
@@ -41,7 +44,4 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
     }
 
     public Task ResetDatabase() => this._respawner.ResetAsync(this._dbConnection);
-
-    /// <summary>Runs test and production <c>Sql</c> values against this fixture's database.</summary>
-    public DatabaseTestEnv Rows { get; private set; } = null!;
 }

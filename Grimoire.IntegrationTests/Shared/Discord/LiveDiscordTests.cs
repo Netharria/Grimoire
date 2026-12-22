@@ -85,8 +85,8 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
         listing.Invites.Map(invite => (invite.Code.Value, invite.Url.Value, invite.Inviter.Map(name => name.Value),
                 invite.Uses, invite.Limit, invite.Expiry))
             .ShouldBe([
-                ("once", "https://discord.gg/once", Some("admin"), 0, (InviteLimit)new InviteLimit.UpTo(1),
-                    (InviteExpiry)new InviteExpiry.Never()),
+                ("once", "https://discord.gg/once", Some("admin"), 0, new InviteLimit.UpTo(1),
+                    new InviteExpiry.Never()),
                 ("open", "https://discord.gg/open", Option<string>.None, 4, new InviteLimit.Unlimited(),
                     new InviteExpiry.Never())
             ]);
@@ -97,7 +97,10 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         Guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission;
         this._bot.Gateway.Dispatch("GUILD_ROLE_UPDATE",
-            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["role"] = Guild.RoleJsonOf(Guild.BotRoleId) });
+            new JsonObject
+            {
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["role"] = Guild.RoleJsonOf(Guild.BotRoleId)
+            });
         await this._bot.SettleAsync();
         var before = Requests(HttpMethod.Get, $"guilds/{Guild.Id}/invites");
 

@@ -9,7 +9,6 @@ using DSharpPlus.Entities;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;

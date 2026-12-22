@@ -283,11 +283,11 @@ public sealed class InviteTrackingTests
                 InviteFixture.Invite("z", 2)), At);
 
         afterSecond.Leftover.ShouldBe(Some(new LeftoverJoins(
-            [
-                new InviteMatch.Found(InviteFixture.Invite("x", 2), 2),
-                new InviteMatch.Found(InviteFixture.Invite("y", 3), 3),
-                new InviteMatch.Found(InviteFixture.Invite("z", 2), 2)
-            ], 2, At)));
+        [
+            new InviteMatch.Found(InviteFixture.Invite("x", 2), 2),
+            new InviteMatch.Found(InviteFixture.Invite("y", 3), 3),
+            new InviteMatch.Found(InviteFixture.Invite("z", 2), 2)
+        ], 2, At)));
     }
 
     [Fact]
@@ -370,7 +370,8 @@ public sealed class InviteTrackingTests
     {
         InviteTracking.Created(None, InviteFixture.Invite("a")).IsNone.ShouldBeTrue();
         InviteTracking.Created(InviteFixture.Tracked(), InviteFixture.Invite("a")).ShouldBeSome().Invites
-            .Find(InviteCode.Create("a")).ShouldBe(Some<TrackedInvite>(new TrackedInvite.Live(InviteFixture.Invite("a"))));
+            .Find(InviteCode.Create("a"))
+            .ShouldBe(Some<TrackedInvite>(new TrackedInvite.Live(InviteFixture.Invite("a"))));
     }
 
     [Fact]

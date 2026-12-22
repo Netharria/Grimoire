@@ -60,10 +60,8 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
             await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp, at.AddMinutes(index));
     }
 
-    private async Task<int> RowsAsync(FakeUser user)
-    {
-        return (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id))).Count;
-    }
+    private async Task<int> RowsAsync(FakeUser user) =>
+        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id))).Count;
 
     private async Task<(string Xp, string Level, string Progress)> LevelAsync(FakeUser user)
     {

@@ -73,10 +73,7 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     private Func<RecordedRequest, bool> IsPostIn(FakeChannel channel)
         => request => request.Method == HttpMethod.Post && request.Path == $"channels/{channel.Id}/messages";
 
-    private async Task<bool> IsSavedAsync(ulong messageId)
-    {
-        return await database.Rows.IsSavedAsync(messageId);
-    }
+    private async Task<bool> IsSavedAsync(ulong messageId) => await database.Rows.IsSavedAsync(messageId);
 
     private async Task<int> EarnedAsync()
     {

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.EventArgs;
 using Grimoire.Features.CustomCommands.History;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
@@ -72,6 +71,7 @@ public static class EditorRoutes<RT>
 
     private static bool IsPageEntry(string value) => value is EditorIds.Older or EditorIds.Newer;
 
-    private static Option<InteractionRoute<RT>> Route(string name, Func<Interaction, ModeratorCall, Eff<RT, Answer>> act) =>
+    private static Option<InteractionRoute<RT>> Route(string name,
+        Func<Interaction, ModeratorCall, Eff<RT, Answer>> act) =>
         new InteractionRoute<RT>(name, Module.Commands, DiscordPermission.ManageGuild, act);
 }

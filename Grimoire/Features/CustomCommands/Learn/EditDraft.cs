@@ -22,7 +22,7 @@ public static class EditDraft<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
     /// <summary>Edit text: the text modal, filled with the draft's text.</summary>
     public static Eff<RT, Answer> Edit(Interaction interaction, ModeratorCall call) =>
         DraftOf(interaction, call).Map(found => found.Match(
-            draft => (Answer)new Answer.Modal(EditorView.Modal(draft)),
+            draft => new Answer.Modal(EditorView.Modal(draft)),
             () => Close(Expired)));
 
     /// <summary>
@@ -38,7 +38,7 @@ public static class EditDraft<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
     /// <summary>Embed colour: the colour modal, filled with the draft's colour.</summary>
     public static Eff<RT, Answer> Colour(Interaction interaction, ModeratorCall call) =>
         DraftOf(interaction, call).Map(found => found.Match(
-            draft => (Answer)new Answer.Modal(EditorView.ColourModal(draft)),
+            draft => new Answer.Modal(EditorView.ColourModal(draft)),
             () => Close(Expired)));
 
     /// <summary>The colour modal's submit: the colour as typed.</summary>

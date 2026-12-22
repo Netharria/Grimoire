@@ -8,7 +8,6 @@
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.IntegrationTests.Shared;
 
@@ -257,5 +256,6 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
                     : [SlashOption.Enum("option", option), SlashOption.Channel("channel", channel)]));
 
     private async Task<ulong?> ModLogSettingAsync()
-        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Moderation, GuildId)).Map(channel => channel.Value).ToNullable();
+        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Moderation, GuildId)).Map(channel => channel.Value)
+            .ToNullable();
 }

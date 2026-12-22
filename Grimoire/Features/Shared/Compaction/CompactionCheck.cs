@@ -13,12 +13,6 @@ namespace Grimoire.Features.Shared.Compaction;
 /// <summary>Whether a fold kept every key's total.</summary>
 public closed record CompactionCheck
 {
-    public sealed record Matched(int Keys) : CompactionCheck;
-
-    /// <param name="Keys">How many keys' totals differ, or are missing from one read.</param>
-    /// <param name="Difference">The sum of after minus before over those keys.</param>
-    public sealed record Mismatched(int Keys, long Difference) : CompactionCheck;
-
     /// <summary>Matched when every key has the same total in both reads, and no key is in only one.</summary>
     [Pure]
     public static CompactionCheck Of<K>(HashMap<K, long> before, HashMap<K, long> after)
@@ -31,6 +25,12 @@ public closed record CompactionCheck
             ? new Matched(before.Count)
             : new Mismatched(differing.Count, differing.Fold(0L, (sum, difference) => sum + difference));
     }
+
+    public sealed record Matched(int Keys) : CompactionCheck;
+
+    /// <param name="Keys">How many keys' totals differ, or are missing from one read.</param>
+    /// <param name="Difference">The sum of after minus before over those keys.</param>
+    public sealed record Mismatched(int Keys, long Difference) : CompactionCheck;
 }
 
 /// <summary>
@@ -58,7 +58,7 @@ public closed record CompactionState
     {
         Running running => running,
         Idle idle when IntervalSchedule.IsDue(idle.LastRun, now, every) => new Running(now - kept, now),
-        CompactionState.Idle => None
+        Idle => None
     };
 
     /// <summary>After one batch of <paramref name="run" />: still running while it folded anything, else idle. Pure.</summary>

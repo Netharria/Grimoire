@@ -4,6 +4,7 @@
 //
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
 using System.Globalization;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Commands;
@@ -17,7 +18,10 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.ModSettings;
 
-/// <summary><c>/ModSettings View</c>: whether the module is on, the auto pardon window, the public ban log and the mute role.</summary>
+/// <summary>
+///     <c>/ModSettings View</c>: whether the module is on, the auto pardon window, the public ban log and the mute
+///     role.
+/// </summary>
 public static class ViewModSettings<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
