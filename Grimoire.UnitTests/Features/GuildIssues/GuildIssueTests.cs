@@ -13,7 +13,6 @@ using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
-using Grimoire.UnitTests.SettingsLayer.Services;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.GuildIssues;

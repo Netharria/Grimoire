@@ -26,7 +26,7 @@ internal sealed class GuildSettingRowConfiguration : IEntityTypeConfiguration<Gu
         builder.Property(row => row.Value).HasColumnType("jsonb");
         builder.Property(row => row.SetBy);
 
-        builder.ToTable(table =>
+        builder.ToTable("GuildSettings", table =>
         {
             table.HasCheckConstraint("CK_GuildSettings_Version", "\"Version\" >= 1");
             table.HasCheckConstraint("CK_GuildSettings_Value", "jsonb_typeof(\"Value\") = 'object'");
@@ -47,6 +47,7 @@ internal static class ItemRowConfiguration
                                      OR ("State" = 'Removed' AND "EndedAt" IS NOT NULL AND "RemovedBy" IS NOT NULL)
                                      """;
 
+    /// <summary>Maps the row to <paramref name="table" /> with the columns, index and state rule every state table has.</summary>
     public static void ConfigureItem<T>(this EntityTypeBuilder<T> builder, string table) where T : ItemRow
     {
         builder.Property(row => row.GuildId);
@@ -60,7 +61,7 @@ internal static class ItemRowConfiguration
 
         builder.HasIndex(row => row.EndTime).HasDatabaseName($"IX_{table}_EndTime").HasFilter(InForce);
 
-        builder.ToTable(t => t.HasCheckConstraint($"CK_{table}_State", StateRule));
+        builder.ToTable(table, t => t.HasCheckConstraint($"CK_{table}_State", StateRule));
     }
 
     /// <summary>
@@ -152,6 +153,7 @@ internal sealed class SettingsScanRowConfiguration : IEntityTypeConfiguration<Se
 {
     public void Configure(EntityTypeBuilder<SettingsScanRow> builder)
     {
+        builder.ToTable("SettingsScans");
         builder.HasKey(row => row.GuildId);
         builder.Property(row => row.GuildId).ValueGeneratedNever();
     }

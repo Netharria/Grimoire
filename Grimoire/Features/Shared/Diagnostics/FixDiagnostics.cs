@@ -11,7 +11,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;

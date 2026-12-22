@@ -25,8 +25,6 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Settings;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Services;
-using Grimoire.Settings.Helpers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -47,13 +45,13 @@ internal static class FunctionalServiceRegistration
         ///     contexts share. <see cref="ITelemetryIO" /> takes the <c>ActivitySource</c> and
         ///     <see cref="GrimoireMetrics" /> that <c>AddTelemetry</c> registers. <see cref="IPluralKitIO" /> comes
         ///     from <c>AddPluralKit</c>, which reads its settings. <see cref="ISettingsIO" /> uses the <c>Settings</c>
-        ///     cache that <c>AddSettingsServices</c> registers; <see cref="ICommandCatalogIO" /> its own
-        ///     <c>CustomCommands</c> cache, registered here.
+        ///     cache and <see cref="ICommandCatalogIO" /> the <c>CustomCommands</c> cache, both registered here.
         /// </summary>
         public IServiceCollection AddEffectRuntime()
         {
             DapperTypeHandlers.Register();
             SettingsSql.RegisterDocuments();
+            services.AddSettingsCache();
             services.AddFusionCache(CommandCatalogCache.Name)
                 .WithDefaultEntryOptions(options =>
                 {

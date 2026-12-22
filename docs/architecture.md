@@ -64,9 +64,8 @@ Two runtimes hold the capabilities. **`GrimoireRuntime`** is for events and work
 `Has<Eff<RT>, Capability>` once per capability, and a function's `where RT : Has<…>` clause lists exactly the effects
 it can have. Both are built from one `GrimoireEnv`; `CommandRuntime` is built per invocation.
 
-`ISettingsIO` is the one capability whose interface lives outside `Grimoire/Functional/Capabilities`: it is in
-`Grimoire.Settings/Services`, because `SettingsModule`, the bridge for unported callers, depends on it and that project
-can't reference `Grimoire` (spec 3.1). Its live implementation, `LiveSettingsIO`, is in `Grimoire/Functional/Settings`.
+`ISettingsIO` is with the other capability interfaces in `Grimoire/Functional/Capabilities` (spec 5.3). Its live
+implementation, `LiveSettingsIO`, and its cache's settings, `SettingsCache`, are in `Grimoire/Functional/Settings`.
 `IBanHandoffIO` and `LiveBanHandoffIO` live with the feature that owns them, in `Features/Moderation/Ban/BanHandoff.cs`
 (spec 3.3), as `IThreadLockIO` does in `Features/Moderation/Lock/ThreadLockIndex.cs` and `IBotDeletionIO` in
 `Features/Shared/BotDeletions.cs` (spec 3.5). `IDeleteClaimIO` lives in
@@ -506,9 +505,6 @@ itself, at most once a day per guild and issue, taking the throttle only when th
   `IssueCheck` saying how to tell later whether it still holds and an `IssueFix` saying whether `/Diagnostics Fix` can
   likely fix it. `IssueChecks.StillHolds` rechecks one from the layout and the documents; `RecordedIssues<RT>` reads
   and clears them for Check and Fix. What a log channel needs is `LogChannelRules`.
-- **Unported callers** use `SettingsModule`, whose document methods are one-line bridges over `ISettingsIO`, so old
-  and new code share the cache. The bridge turns a defect (a document that doesn't parse) into `Unavailable` after
-  logging it, because the old reply helpers show an error's message; ported code sees the defect.
 - **Settings collections are documents too** (C14, spec 2.5): `Rewards`, `XpExclusions`, `MessageLogOverrides`,
   `SpamFilterOverrides` and `DiagnosticsIgnores` are five more kinds in `GuildSettings`, written the same way. Each
   collection is keyed in the JSON, a LanguageExt `Map` or `Set` keyed by snowflake, so a key can appear only once and
@@ -783,4 +779,4 @@ Stryker runs against the unit tests only.
 Integration tests seed and check rows as production writes and reads them: with the feature's own statements first,
 then settings through `ISettingsIO` (`GrimoireTestBot`'s settings helpers in harness tests), and only for what no
 statement does, the test area's rows file (`Moderation/ModerationRows`, `Logging/LoggingRows`, …), whose `Sql` values
-run through the fixture's `DatabaseTestEnv`. No integration test uses an EF context or `SettingsModule`.
+run through the fixture's `DatabaseTestEnv`. No integration test uses an EF context.

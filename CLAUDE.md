@@ -62,20 +62,21 @@ Seven projects in the solution:
   handlers (`Dapper/DapperTypeHandlers.cs`), which use the domain's internal `FromDatabase` factories.
 - **Grimoire.Domain** — Domain models only. Entity definitions, strongly-typed IDs, and the error cases (`Invalid`,
   `NotFound`, `Forbidden`, `Unavailable`, in `Errors.cs`). References `LanguageExt.Core` (pinned, `5.0.0-beta-78`):
-  results are `Fin<T>`, input checks `Validation<Error, T>`, absent values `Option<T>`. `Migration/` holds the
-  temporary, `[Obsolete]` bridge for `Task<Fin<T>>` chains (spec 1.1). Has `InternalsVisibleTo("Grimoire.Data")` so EF
+  results are `Fin<T>`, input checks `Validation<Error, T>`, absent values `Option<T>`. Has `InternalsVisibleTo("Grimoire.Data")` so EF
   value converters can use `internal` factory methods (`FromDatabase`, `ParseFromDatabase`).
-- **Grimoire.Settings** — Separate DbContext (`SettingsDbContext`, model built by `SettingsModel.Configure`) for
-  per-guild settings, in the `Settings` schema (ids `bigint`). Guild settings are versioned JSON documents, one per
+- **Grimoire.Settings** — The per-guild settings domain, and the EF configurations of the `Settings` schema (ids
+  `bigint`; model built by `SettingsModel.Configure`, for the migrations context only: there is no runtime settings
+  context). Guild settings are versioned JSON documents, one per
   module plus `Modules` for the on/off flags (`Domain/Documents`, C13), and the settings collections (rewards, XP
   exclusions, the two channel override lists, the diagnostics ignores) are documents too (C14, spec 2.5); mutes and locks are one state row each
   (`ItemState`, TD-1), mapped from internal rows in `Rows/` (spec 2.2). The documents are read and written through
-  `ISettingsIO` (`Services/ISettingsIO.cs`; live implementation `LiveSettingsIO` in `Grimoire/Functional/Settings`,
-  over Dapper), cached in the named FusionCache `Settings` (spec 3.1). `SettingsModule` is the bridge for unported
-  callers: its document methods are one-liners over `ISettingsIO`, and its mutes and locks stay on EF until 3.4/3.5.
-- **Grimoire.Migrations** — Migrations only (spec 2.0): `GrimoireMigrationsDbContext`, whose model is both runtime
-  models together, holds the one ordered chain for both schemas and the one snapshot. Startup applies it through
-  `MigrationRunner`. Never queried; the runtime contexts have no migrations of their own (a unit test checks).
+  `ISettingsIO` (in `Grimoire/Functional/Capabilities`; live implementation `LiveSettingsIO` in
+  `Grimoire/Functional/Settings`, over Dapper), cached in the named FusionCache `Settings` (`SettingsCache`, beside
+  it; spec 3.1).
+- **Grimoire.Migrations** — Migrations only (spec 2.0): `GrimoireMigrationsDbContext`, whose model is the runtime
+  model and the `Settings` model together, holds the one ordered chain for both schemas and the one snapshot. Startup applies it through
+  `MigrationRunner`. Never queried; the runtime context has no migrations of its own, and the model matches the snapshot (unit tests
+  check both).
 - **Grimoire.UnitTests** — xUnit v3 tests of pure logic: domain types, settings domain, embed builders, decisions. No Docker,
   no network; Testcontainers and Respawn are deliberately not referenced, so a database test here doesn't compile.
 - **Grimoire.IntegrationTests** — xUnit v3 tests against real Postgres (Testcontainers, Respawn) and the fake-Discord
@@ -94,10 +95,10 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
 - **DSharpPlus.Commands**: commands are plain classes with `[Command]` methods, gated by check attributes such as
   `[RequireGuild]` and `[RequireUserGuildPermissions]`. Most commands work both as slash commands and as `!` text commands.
   Event handlers implement `IEventHandler<TEventArgs>`. Grimoire is on a DSharpPlus 5 nightly (`5.0.0-nightly-02624`).
-- **EF Core with PostgreSQL**: two runtime DbContexts, `GrimoireDbContext` for main data and `SettingsDbContext` for
-  guild settings, and one migrations-only `GrimoireMigrationsDbContext` that migrates both schemas as one chain (spec
-  2.0). Change a model's configuration, then add the migration to `Grimoire.Migrations`; `MigrationModelTests` fails
-  if the runtime models and the migrations model drift apart. All of them run over the one `NpgsqlDataSource` the host
+- **EF Core with PostgreSQL**: one runtime DbContext, `GrimoireDbContext` for main data, and one migrations-only
+  `GrimoireMigrationsDbContext` that migrates both schemas as one chain (spec 2.0). Change a model's configuration,
+  then add the migration to `Grimoire.Migrations`; `MigrationModelTests` fails if the runtime model and the
+  migrations model drift apart, or the model and the snapshot. All of them run over the one `NpgsqlDataSource` the host
   registers, which Dapper shares (one connection pool). The language-ext migration (`docs/langext-migration/plan.md`) moves runtime
   queries to Dapper and keeps EF Core for migrations only.
 - **Data access (section 1.3)**: ported code reads and writes through `Db<RT>` with `Sql.Read`/`Sql.Write` values
@@ -202,7 +203,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
 - **Settings (section 3.1)**: ported code reads guild settings through `Settings<RT>`: `Read<T>`, `IsEnabled`,
   `WhenEnabled<T>` (a module's documents, in events and workers; it never loads a disabled module's document),
   `Update<T>` (a pure change; `Write<T>.Unchanged` carries no wording, the command words it, DD-10) and `History<T>`.
-  Never `SettingsModule`. A setting that names a channel or role is declared in `SettingReferences`, `Cleanup` and
+  A setting that names a channel or role is declared in `SettingReferences`, `Cleanup` and
   `Cleanup<RT>.Many` (`Features/Shared/SettingsCleanup`), which clear it when Discord deletes that channel or role
   (spec 3.8c) and at the weekly scan (`SettingsScan`, spec 3.8d), which writes only after
   `Discord<RT>.ConfirmJoined` says, past the cache, that the bot is still in the server. A guild issue

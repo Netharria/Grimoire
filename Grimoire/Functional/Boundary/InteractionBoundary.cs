@@ -9,7 +9,6 @@ using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;

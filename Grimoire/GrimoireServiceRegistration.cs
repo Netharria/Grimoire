@@ -98,7 +98,6 @@ internal static class GrimoireServiceRegistration
                     options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(),
                             npgsqlOptionsAction => npgsqlOptionsAction.EnableRetryOnFailure())
                         .UseExceptionProcessor())
-                .AddSettingsServices()
                 .AddMigrations()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<GuildDownload>()

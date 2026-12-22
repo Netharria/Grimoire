@@ -9,7 +9,6 @@ using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;

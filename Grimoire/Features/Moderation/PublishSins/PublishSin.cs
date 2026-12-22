@@ -16,7 +16,6 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;

@@ -7,33 +7,27 @@
 
 using Grimoire.Data.Conventions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Grimoire.Settings;
 
-/// <summary>
-///     The <c>Settings</c> schema's model, built the same way for <see cref="SettingsDbContext" /> and for the
-///     migrations context.
-/// </summary>
+/// <summary>The <c>Settings</c> schema's model, which the migrations context builds.</summary>
 public static class SettingsModel
 {
     public const string Schema = "Settings";
 
     /// <summary>
-    ///     Builds the settings entities and puts each of their tables in <see cref="Schema" /> explicitly, whatever the
-    ///     context's default schema.
+    ///     Builds the settings entities, each table named in its configuration, and puts each table in
+    ///     <see cref="Schema" /> explicitly, whatever the context's default schema.
     /// </summary>
     public static void Configure(ModelBuilder modelBuilder)
     {
-        modelBuilder.AddEntitySetsOf(typeof(SettingsDbContext))
-            .ApplyConfigurationsFromAssembly(typeof(SettingsDbContext).Assembly)
-            .NameTablesAfterEntitySetsOf(typeof(SettingsDbContext));
+        var assembly = typeof(SettingsModel).Assembly;
+        modelBuilder.ApplyConfigurationsFromAssembly(assembly);
 
-        foreach (var entityType in modelBuilder.Model.GetEntityTypes().Cast<IConventionEntityType>().ToList())
-            if (entityType.ClrType.Assembly == typeof(SettingsDbContext).Assembly &&
-                entityType.GetTableName() is not null)
-                entityType.Builder.ToSchema(Schema);
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            if (entityType.ClrType.Assembly == assembly && entityType.GetTableName() is not null)
+                entityType.SetSchema(Schema);
 
-        modelBuilder.FixConstraintNames(type => type.Assembly == typeof(SettingsDbContext).Assembly);
+        modelBuilder.FixConstraintNames(type => type.Assembly == assembly);
     }
 }

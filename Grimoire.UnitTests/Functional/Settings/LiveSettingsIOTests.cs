@@ -12,7 +12,6 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Settings;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Helpers;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.Extensions.DependencyInjection;

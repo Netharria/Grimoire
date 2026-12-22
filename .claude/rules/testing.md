@@ -26,15 +26,14 @@ runtime records built from recording fakes, each of which can be told to fail. `
 name (`Returns`, `Affects`, `Fails`). `FakeDiscord` is a small in-memory guild (`Has(snapshot)`; anything it doesn't
 hold is `NotFound`; `Fails(operation, error)`, with `FakeDiscord.Outage()` and `FakeDiscord.MissingPermission(…)`),
 and `FakeGuildIssues` records guild issue reports. `FakeSettings` holds settings documents as records with versions
-(`Has(guild, document)`, `Fails<T>(error)`, `Versions<T>(guild)`), and `BridgeModules.Create()` builds a
-`SettingsModule` over it for the bridge's rule tests. `FakeTelemetry` records spans (with their parents), events and
+(`Has(guild, document)`, `Fails<T>(error)`, `Versions<T>(guild)`). `FakeTelemetry` records spans (with their parents), events and
 counters in its own lists, not the `Journal`. `FakePluralKitIO` answers for the messages it `Knows` and can
 `Fail`; the integration tests' `FakePluralKit` stands behind the real HttpClient. Integration tests drive an `EffectBackgroundService` with
 `GrimoireTestBot.RunEffectTickAsync<T>()`. Telemetry tests export the host's spans to an in-memory exporter and pick
 them by trace id: other test hosts share the `Grimoire` source. SQL tests run the production `Sql` values through `DatabaseTestEnv`
 (`Grimoire.IntegrationTests/Database/Dapper`), which sends every `Sql.Read` to a read-only connection.
 
-Integration tests never use `GrimoireDbContext`, `SettingsDbContext` or `SettingsModule` (the project has no EF global
+Integration tests never use `GrimoireDbContext` (the project has no EF global
 using; only the migration tests and `PooledContextTests` import EF). A test seeds and checks rows, in this order of
 preference: with the production statement the feature uses (`SinSql`, `MuteSql`, `LockSql`, `XpSql`, `UserLogSql`,
 `MessageLogSql`, `CustomCommandSql`, `SettingsSql`); settings through `ISettingsIO`, in harness tests with

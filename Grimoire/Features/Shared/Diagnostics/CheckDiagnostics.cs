@@ -9,7 +9,6 @@ using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Services;
 using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;

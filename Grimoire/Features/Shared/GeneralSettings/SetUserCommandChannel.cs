@@ -10,7 +10,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 

@@ -14,7 +14,6 @@ global using DSharpPlus.Entities;
 global using DSharpPlus.EventArgs;
 global using DSharpPlus.Commands;
 global using Grimoire.Domain;
-global using Grimoire.Domain.Migration;
 global using Grimoire.Enums;
 global using Grimoire.Features.Shared.SharedDtos;
 global using Grimoire.Features.Shared.Attributes;

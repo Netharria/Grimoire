@@ -7,7 +7,7 @@
 
 using System.Threading.Channels;
 using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
+using Grimoire.Functional.Capabilities;
 using LanguageExt;
 using Channel = System.Threading.Channels.Channel;
 

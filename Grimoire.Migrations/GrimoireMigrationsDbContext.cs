@@ -13,7 +13,8 @@ namespace Grimoire.Migrations;
 
 /// <summary>
 ///     The one context that migrates the database: the <c>public</c> and <c>Settings</c> schemas as one ordered
-///     chain. Its model is the union of the two runtime contexts' models, built by the same code. Never queried.
+///     chain. Its model is the runtime context's model and the <c>Settings</c> model, built by the same code. Never
+///     queried.
 /// </summary>
 public sealed class GrimoireMigrationsDbContext(DbContextOptions<GrimoireMigrationsDbContext> options)
     : DbContext(options)

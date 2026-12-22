@@ -18,7 +18,6 @@ using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Attachments;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 

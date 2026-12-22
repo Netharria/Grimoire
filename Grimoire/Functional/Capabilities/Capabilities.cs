@@ -14,6 +14,8 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Domain;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using Microsoft.Extensions.Logging;
@@ -386,4 +388,26 @@ public interface IDatabaseSession
     IO<Option<A>> QueryOptional<A>(Sql sql);
     IO<A> QuerySingle<A>(Sql sql);
     IO<int> Execute(Sql sql);
+}
+
+/// <summary>
+///     Guild settings documents, cached. <c>Settings&lt;RT&gt;</c> is the API features use; the live implementation is
+///     <c>LiveSettingsIO</c>.
+/// </summary>
+public interface ISettingsIO
+{
+    /// <summary>The latest version, or <c>T.Empty</c> when the guild has none. Cached for an hour.</summary>
+    IO<T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T>;
+
+    /// <summary>
+    ///     Applies <paramref name="change" /> to the latest version and stores the result as the next version, by
+    ///     <paramref name="by" /> at <paramref name="at" />. Re-reads and re-applies after a lost race, up to three
+    ///     times. Leaves the cache holding the latest version on every path that doesn't fail.
+    /// </summary>
+    IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
+        Func<T, Fin<(T Document, R Result)>> change)
+        where T : class, ISettingsDocument<T>;
+
+    /// <summary>The newest <paramref name="limit" /> versions, newest first, and how many there are. Not cached.</summary>
+    IO<SettingsHistory<T>> History<T>(GuildId guild, int limit) where T : class, ISettingsDocument<T>;
 }

@@ -12,7 +12,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 

@@ -15,7 +15,6 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
-using Grimoire.Settings.Services;
 using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;

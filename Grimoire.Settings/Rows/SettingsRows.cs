@@ -10,10 +10,7 @@ using Grimoire.Settings.Domain.Documents;
 
 namespace Grimoire.Settings.Rows;
 
-/// <summary>
-///     The stored rows of the documents and the state tables. EF maps these, not the domain records; Dapper reads the
-///     same rows.
-/// </summary>
+/// <summary>The stored rows of the documents and the state tables, as the migrations model maps them.</summary>
 internal sealed class GuildSettingRow
 {
     public required GuildId GuildId { get; init; }
@@ -49,25 +46,6 @@ internal abstract class ItemRow
 
     /// <summary>An <see cref="ItemFailure" />'s name, or null.</summary>
     public string? LastFailure { get; init; }
-
-    public OutboxRetry ToRetry()
-        => new(Attempts, Optional(NextAttemptAt),
-            Optional(LastFailure).Map(failure => Enum.Parse<ItemFailure>(failure)));
-
-    public ItemState ToState()
-        => State switch
-        {
-            nameof(ItemState.Pending) => new ItemState.Pending(),
-            nameof(ItemState.Active) => new ItemState.Active(Required(ActivatedAt)),
-            nameof(ItemState.Expired) => new ItemState.Expired(Required(EndedAt)),
-            nameof(ItemState.Removed) => new ItemState.Removed(Required(EndedAt), Required(RemovedBy),
-                RemoveReason),
-            _ => throw new InvariantViolationException("A stored item has an unknown state.")
-        };
-
-    /// <summary>The value, or a throw for a field the state requires, which the check constraints rule out.</summary>
-    private static T Required<T>(T? value) where T : struct
-        => value ?? throw new InvariantViolationException("A stored item is missing a field its state requires.");
 }
 
 internal sealed class MuteRow : ItemRow
@@ -78,13 +56,6 @@ internal sealed class MuteRow : ItemRow
 
     /// <summary>Null for the system (a spam mute), as on <c>Sins</c>.</summary>
     public ModeratorId? ModeratorId { get; init; }
-
-    public Mute ToMute()
-        => new(GuildId, UserId, SinId, MuteRoleId,
-            ModeratorId is { } moderator
-                ? new ModerationActor.Moderator(moderator)
-                : new ModerationActor.System(), SetAt,
-            EndTime, ToState()) { Retry = ToRetry() };
 }
 
 internal sealed class ChannelLockRow : ItemRow
@@ -94,10 +65,6 @@ internal sealed class ChannelLockRow : ItemRow
     public ModerationReason? Reason { get; init; }
     public required PreviouslyAllowedPermissions PreviouslyAllowed { get; init; }
     public required PreviouslyDeniedPermissions PreviouslyDenied { get; init; }
-
-    public ChannelLock ToLock()
-        => new(GuildId, ChannelId, Reason, ModeratorId, SetAt, EndTime,
-            PreviouslyAllowed, PreviouslyDenied, ToState()) { Retry = ToRetry() };
 }
 
 internal sealed class ThreadLockRow : ItemRow
@@ -105,10 +72,6 @@ internal sealed class ThreadLockRow : ItemRow
     public required ChannelId ChannelId { get; init; }
     public required ModeratorId ModeratorId { get; init; }
     public ModerationReason? Reason { get; init; }
-
-    public ThreadLock ToLock()
-        => new(GuildId, ChannelId, Reason, ModeratorId, SetAt, EndTime,
-            ToState()) { Retry = ToRetry() };
 }
 
 /// <summary>When a guild's settings were last scanned for channels and roles that no longer exist.</summary>

@@ -56,17 +56,6 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 - `LinkedEnvIO` owns the registration on the parent and disposes it first. `CancellationTokenRegistration.Dispose` waits
   for a callback that is already running, so nothing cancels the `EnvIO` after it is gone.
 
-#### `FinTaskExtensions` (`Grimoire.Domain/Migration/FinTaskExtensions.cs`)
-
-- A bridge for the language-ext migration (spec 1.1, 3.4): the chain methods `Task<Result<T>>` had, moved onto
-  `Task<Fin<T>>` and `Fin<T>` so that callers of the `Task`-based settings services changed only their types.
-- Every member is `[Obsolete]` so each use is a build warning to burn down. The Phase 3 ports replace the uses with
-  `Eff` pipelines, and Phase 5 deletes the class.
-- `OrDefaultDuringMigration` replaces `GetOrElse`; `OrNullDuringMigration` replaces `GetOrElse(() => null)` for code
-  that still uses `null` for an absent id.
-- The `Task<Fin<T>>.Match(Func<T, Task>, Func<Error, Task>)` overload exists because without it the generic overload
-  returns a `Task<Task>`, and `await` would finish before the handler does.
-
 ### Domain: entities and values
 
 #### Value `Create`/`FromDatabase` factories (`Grimoire.Domain/Attachment.cs`, `Avatar.cs`, `Invite.cs`, `UsernameHistory.cs`, `CustomCommand.cs`, `XpHistory.cs`)
@@ -402,52 +391,22 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 ### Settings: services and cache
 
-#### `ISettingsIO` (`Grimoire.Settings/Services/ISettingsIO.cs`)
-
-- Spec 3.1. The interface lives in Grimoire.Settings, not with the other capabilities in Grimoire, because the bridge
-  (`SettingsModule`) depends on it and this project can't reference Grimoire.
-
-#### `SettingsModule` (`Grimoire.Settings/Services/SettingsModule*.cs`)
-
-- The settings API for unported code (spec 3.1, section 2.5). The mute methods the unported callers still need stay on
-  EF (spec 3.4); the lock methods went with section 3.5. Phase 5 deletes the bridge.
-- `UpdateDocument` is TD-6; the result-returning overload is spec 2.5.
-- `Bridge` turns a defect into `Unavailable` as before section 3.1, because the old reply helpers show an error's
-  message and a defect's message is an exception's (spec 3.1, section 2.5). Ported code reads through `Settings<RT>` and
-  sees the defect.
-- `ExecuteSafelyAsync` was the IO edge for the remaining EF code (mutes and locks, until 3.4 and 3.5); the exception is
-  kept for the log per Q1.
-- `IgnoreXpAsync` returning only newly excluded targets is X-12. When none are new, nothing is reported as changed.
-- `GetLevelingSettings` trusts stored values (S-1), so a legacy value outside today's limits keeps the guild's curve.
-- `SetRewardAsync` reporting which change it made is spec 2.5, UX change 1.
-- `IsLogChannelSet` counts a failed lookup as no because the publisher would make the same lookup and drop the log too.
-- `GetAllOverriddenChannels`, `GetAllSpamFilterOverrideAsync` and `GetAllIgnoredItems` return a failure, not an empty
-  collection, so a caller can't mistake an outage for "nothing set" (spec 2.5, OQ-4).
-- `GetSpamFilterOverrideAsync` and `GetAllSpamFilterOverrideAsync` are read only by tests since spec 3.7: the spam
-  filter and `/SpamFilter View` read the document through `Settings<RT>`.
-- `RemoveDiagnosticsIgnoredItemsAsync` returns `NotFound` when none were ignored, as before spec 2.5.
-- `RemoveDiagnosticsIgnoredRoleAsync` exists because a deleted role can't be picked in `/Diagnostics Ignore Remove`, so
-  it would stay on the list for good (KI-62). `setBy` is the bot because a version needs a who.
-- The `SettingsModule.Moderation.Items.cs` partial is TD-1 (spec 2.2, section 2.4). The state changes moved to the
-  ported SQL (specs 3.4, 3.5); the last one, the spam filter's `AddMute`, went in spec 3.7.
-- `SetModuleState` changes only the Modules document (C13).
-
-#### `SettingsCache` (`Grimoire.Settings/Helpers/SettingsCache.cs`)
+#### `SettingsCache` (`Grimoire/Functional/Settings/SettingsCache.cs`)
 
 - Spec 3.1, section 3.4. Thread locks keep their own in-memory index (spec 3.5), not this cache.
 - `Duration` is Q19. It bounded SET-9 (a fill that overlapped a write kept the old value) to an hour until KI-119's
   version check, below, closed it.
 - `FailSafeMaxDuration` is SET-10 (OQ-4).
 - `Document` keys one entry per guild and document (C13, C14), so a disabled module's document is never cached.
-
-#### `SettingsServiceRegistration` (`Grimoire.Settings/SettingsServiceRegistration.cs`)
-
-- Spec 3.1, section 3.4. The 1-hour expiry is Q19 and the 1-day fail-safe SET-10.
-- There is no distributed cache level because cached documents are immutable records shared by every reader.
+- `AddSettingsCache` (spec 3.1, section 3.4): the 1-hour expiry is Q19 and the 1-day fail-safe SET-10. There is no
+  distributed cache level because cached documents are immutable records shared by every reader. `AddEffectRuntime`
+  calls it; it moved from Grimoire.Settings with `ISettingsIO` in spec 5.3, when the bridge that kept both there went.
 
 #### `SettingsModel` (`Grimoire.Settings/SettingsModel.cs`)
 
-- The model is built in one place so `SettingsDbContext` and the migrations context can't drift apart (spec 2.0).
+- Each table is named in its configuration (spec 5.3, OQ-1): the names came from `SettingsDbContext`'s `DbSet`s until
+  that context went. `Configure` sets the schema with `SetSchema`, at explicit level, because an explicit `ToTable(name)`
+  also fixes the schema and would win over a convention-level `ToSchema`.
 - `Configure` puts each table in the `Settings` schema explicitly because the migrations context's default schema is
   `public`. Settings has no sequences or owned types, the other things a default schema would place.
 
@@ -1681,7 +1640,7 @@ Written 2026-12-03 from the comments removed that day. Where a note and the code
 
 - `View` has no module gate: it reports whether the module is enabled, so it has to run while the module is off.
 - `LevelSettingChange` (`Grimoire.Settings/Domain`) is LVL-11's union: `Set`'s option and value become one validated
-  change, so the old `SettingsModule.SetLevelingSettings` bridge and the command share the range checks. A value
+  change, so every writer shares the range checks. A value
   that's already stored is a yellow "already" with no log (spec 3.16, OQ-5); before 3.16 it replied and logged again.
 - `ViewLevelSettings` looks each log channel up through `Effect.OrNone(GetChannel)`, so a channel deleted while the
   bot didn't see it shows as "deleted channel (`id`)" (KI-78, OQ-4). The 3.8c delete event normally clears the
@@ -2996,10 +2955,10 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
 
 #### `MigrationModelTests` (`Grimoire.UnitTests/Database/MigrationModelTests.cs`)
 
-- Spec 2.0. The runtime contexts query the schemas until Phase 5. If the three models mapped different tables, a query
-  would run against a schema the migrations never built.
-- In the settings-model test, the allowed differences are the public schema's tables and its `fuzzystrmatch`
-  extension, which lives on the database (an `AlterDatabaseOperation`).
+- Spec 2.0. If the runtime model and the migrations model mapped different tables, a query would run against a schema
+  the migrations never built.
+- `TheMigrationsModel_MatchesTheSnapshot` (spec 5.3) is `has-pending-model-changes` on every test run: the snapshot is
+  compiled into `Grimoire.Migrations`, so it needs no database.
 
 #### Error and language-ext tests (`Grimoire.UnitTests/Domain/*.cs`)
 
@@ -3007,11 +2966,6 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   `Error.New(exception)` alone would drop it.
 - `ErrorTests.A_null_success_is_accepted`: language-ext v4 threw on a `null` success. Grimoire uses `Option` for absent
   values, so a stray `null` is a bug, but it fails in a known way.
-- `FinTaskExtensionsTests` covers the temporary bridge of spec 1.1 and 3.4. `CS0618` is disabled because the bridge is
-  obsolete on purpose; the tests pin its behaviour until it goes.
-- `FinTaskExtensionsTests.Match_with_Task_handlers_awaits_the_handler`: without the `Task` overload, `await` would
-  finish
-  before the handler does.
 - `LinkedEnvIOTests` covers spec 3.1 section 11. `DisposingWhileTheParentCancels_NeverThrows` is the race
   `EnvIO.New(token: …)` loses.
 - `NewSinTests`: DD-4, spec 3.2 section 3.1. `PardonTests.AReasonRow_IsTruncatedToTheMicrosecond`: a reason's time is
@@ -3189,19 +3143,13 @@ The test case ids (MOD-, SPAM-, DIAG-, ALRT-, LVL-, LOG-) and issue ids that wer
   whole seconds per spec 2.2.
 - `WriteTests`: spec 1.1 and 3.3.
 
-#### Settings bridge rules (`Grimoire.UnitTests/SettingsLayer/Services/*.cs`)
+#### `LevelCurveTests` (`Grimoire.UnitTests/SettingsLayer/Domain/LevelCurveTests.cs`)
 
-- `ChannelOverrideRulesTests`, `DiagnosticsIgnoresRulesTests`, `LevelingSettingsRulesTests`, `LogChannelRulesTests`,
-  `ModuleStateRulesTests`, `SpamFilterOverrideRulesTests` and `XpIgnoresRulesTests` moved from the integration project
-  in spec 3.1 (plan rule 3): they pin rules, not storage.
-- `LevelingSettingsRulesTests.LevelAt_IsExact_ForSmallBaseAndModifier`: X-9. A shortcut used to start past the
-  answer for small Base and Modifier, by 24 levels at Base 1 and Modifier 1.
-- `LevelingSettingsRulesTests.LevelAt_ForAnAbsurdAmount_ReturnsAtOnce`: a huge award once froze the old Python
-  bot
-  on every level check.
-- `SettingsModuleBridgeTests`: spec 3.1 section 2.5; `SettingsModule` is the bridge for unported callers.
-  `ADefect_BecomesUnavailable_WithTheBridgesMessage`: the old reply helpers show an error's message, and a defect's
-  message is an exception's.
+- `LevelAt_IsExact_ForSmallBaseAndModifier`: X-9. A shortcut used to start past the answer for small Base and
+  Modifier, by 24 levels at Base 1 and Modifier 1. It and `LevelAt_MatchesCountingUp` moved here from the bridge's
+  `LevelingSettingsRulesTests` in spec 5.3.
+- `AHugeTotal_IsAnsweredWithoutCountingUp`: a huge award once froze the old Python bot on every level check.
+
 - `FinShouldExtensions` (`Grimoire.UnitTests/FinShouldExtensions.cs`): spec 1.1; `ShouldBeUnchanged` carries no wording
   per DD-10.
 
@@ -3582,8 +3530,7 @@ Test case ids (MOD-, XC-, M-, UX) refer to the test catalogue in `docs/testing/`
 #### `LiveSettingsFactory`, `SettingsSqlTests` (`Grimoire.IntegrationTests/Database/SettingsLayer/`)
 
 - `LiveSettingsFactory` builds the live `ISettingsIO` over the test database, each with its own cache, so a
-  settings-layer test can read past another's cache. It replaced `SettingsModuleFactory` with spec 5.2: no test uses
-  `SettingsModule`.
+  settings-layer test can read past another's cache. It replaced `SettingsModuleFactory` with spec 5.2.
 - `SettingsSqlTests` covers spec 3.1, section 6.
 
 #### Settings layer feature tests (`Grimoire.IntegrationTests/Database/SettingsLayer/`)

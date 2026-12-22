@@ -17,7 +17,6 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Services;
 using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;

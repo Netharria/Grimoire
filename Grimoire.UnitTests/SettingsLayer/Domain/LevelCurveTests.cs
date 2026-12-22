@@ -24,6 +24,17 @@ public sealed class LevelCurveTests
 
     private static XpTotal Xp(long value) => XpTotal.FromSum(value);
 
+    private static LevelCurve Curve(int levelBase, int modifier)
+        => new(LevelScalingBase.Create(levelBase).ShouldSucceed(), LevelScalingModifier.Create(modifier).ShouldSucceed());
+
+    /// <summary>The definition: count thresholds one at a time. Only for amounts small enough to count.</summary>
+    private static int CountUp(int levelBase, int modifier, long xp)
+    {
+        for (var i = 0;; i++)
+            if (xp < levelBase + ((long)Math.Round(levelBase * (modifier / 100.0) * i) * i))
+                return i + 1;
+    }
+
     /// <summary>The thresholds the leveling docs list for the default curve.</summary>
     [Theory]
     [InlineData(1, 0)]
@@ -87,6 +98,43 @@ public sealed class LevelCurveTests
 
         _flattest.Threshold(level).Value.ShouldBeLessThanOrEqualTo(1_000_000_000_000);
         _flattest.Threshold(L(level.Value + 1)).Value.ShouldBeGreaterThan(1_000_000_000_000);
+    }
+
+    /// <summary>
+    ///     A level is the one whose threshold the XP has reached and whose next threshold it hasn't, on curves other than
+    ///     the default.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(10, 1)]
+    [InlineData(15, 1)]
+    [InlineData(15, 50)]
+    public void LevelAt_IsExact_ForSmallBaseAndModifier(int levelBase, int modifier)
+    {
+        var curve = Curve(levelBase, modifier);
+
+        foreach (var xp in new long[] { 0, 1, 999, 1_001, 5_000, 25_000, 100_000, 2_000_000 })
+        {
+            var level = curve.LevelAt(Xp(xp)).Value;
+            curve.Threshold(L(level)).Value.ShouldBeLessThanOrEqualTo(xp, $"level {level} at {xp} XP");
+            curve.Threshold(L(level + 1)).Value.ShouldBeGreaterThan(xp, $"level {level} at {xp} XP");
+        }
+    }
+
+    /// <summary>The search gives the same level as counting up one level at a time, which is the definition.</summary>
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 200)]
+    [InlineData(15, 50)]
+    [InlineData(37, 13)]
+    [InlineData(500, 1)]
+    [InlineData(500, 200)]
+    public void LevelAt_MatchesCountingUp(int levelBase, int modifier)
+    {
+        var curve = Curve(levelBase, modifier);
+
+        foreach (var xp in Enumerable.Range(0, 400).Select(i => (long)i * i * 7).Append(2_000_000))
+            curve.LevelAt(Xp(xp)).Value.ShouldBe(CountUp(levelBase, modifier, xp), $"at {xp} XP");
     }
 
     [Fact]

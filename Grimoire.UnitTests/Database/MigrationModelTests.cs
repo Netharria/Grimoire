@@ -15,8 +15,8 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 namespace Grimoire.UnitTests.Database;
 
 /// <summary>
-///     The migrations context covers both schemas, and the two runtime contexts query them: the three map the same
-///     tables. EF builds each model without a connection.
+///     The migrations context covers both schemas and matches its snapshot, and the runtime context maps the same
+///     <c>public</c> tables. EF builds each model without a connection.
 /// </summary>
 public sealed class MigrationModelTests
 {
@@ -36,26 +36,19 @@ public sealed class MigrationModelTests
     }
 
     [Fact]
-    public void TheSettingsModel_IsTheMergedModel_WithoutThePublicSchema()
+    public void TheRuntimeContext_HasNoMigrations()
     {
-        using var settings = new SettingsDbContext(Options<SettingsDbContext>());
+        using var main = new GrimoireDbContext(Options<GrimoireDbContext>());
 
-        var missing = DifferencesToMerged(settings);
-
-        missing.ShouldNotBeEmpty();
-        missing.Where(operation => !(operation is AlterDatabaseOperation
-                                     || (IsCreate(operation) && SchemaOf(operation) == null)))
-            .Select(Describe).ShouldBeEmpty();
+        main.Database.GetMigrations().ShouldBeEmpty();
     }
 
     [Fact]
-    public void TheRuntimeContexts_HaveNoMigrations()
+    public void TheMigrationsModel_MatchesTheSnapshot()
     {
-        using var main = new GrimoireDbContext(Options<GrimoireDbContext>());
-        using var settings = new SettingsDbContext(Options<SettingsDbContext>());
+        using var merged = new GrimoireMigrationsDbContext(Options<GrimoireMigrationsDbContext>());
 
-        main.Database.GetMigrations().ShouldBeEmpty();
-        settings.Database.GetMigrations().ShouldBeEmpty();
+        merged.Database.HasPendingModelChanges().ShouldBeFalse();
     }
 
     private static IReadOnlyList<MigrationOperation> DifferencesToMerged(DbContext runtime)

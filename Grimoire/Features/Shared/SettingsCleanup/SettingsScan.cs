@@ -11,7 +11,6 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Workers;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Services;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
