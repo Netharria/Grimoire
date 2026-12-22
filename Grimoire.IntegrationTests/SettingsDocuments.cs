@@ -15,7 +15,7 @@ namespace Grimoire.IntegrationTests;
 internal static class SettingsDocuments
 {
     /// <summary>Runs <paramref name="io" /> and returns its value, or its failure.</summary>
-    internal static async Task<Fin<T>> Run<T>(IO<T> io)
+    internal static async Task<Fin<T>> Run<T>(IO<T> io) where T : notnull
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         return await io.RunSafeAsync(linked.Env);
