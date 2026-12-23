@@ -45,7 +45,7 @@ public enum UserLogSetting
 }
 
 /// <summary>A log as a settings View lists it: its label and its kind.</summary>
-public sealed record LogEntry(string Label, LogChannelKind Kind);
+public sealed record LogListing(string Label, LogChannelKind Kind);
 
 /// <summary>The message log's three logs: each one's type, name, needs and colour, and their View order.</summary>
 public static class MessageLogs
@@ -64,7 +64,7 @@ public static class MessageLogs
     public static LogChannelKind Reaction { get; } =
         LogChannelKind.For(GuildLogType.ReactionRemoved, "the reaction removal log", GrimoireColor.Purple);
 
-    public static Seq<LogEntry> All { get; } =
+    public static Seq<LogListing> All { get; } =
     [
         new("Delete log", Delete), new("Bulk delete log", BulkDelete), new("Edit log", Edit),
         new("Reaction removal log", Reaction)
@@ -101,7 +101,7 @@ public static class UserLogs
     public static LogChannelKind Avatar { get; } =
         LogChannelKind.For(GuildLogType.AvatarUpdated, "the avatar log", GrimoireColor.Purple);
 
-    public static Seq<LogEntry> All { get; } =
+    public static Seq<LogListing> All { get; } =
     [
         new("Join log", Join), new("Leave log", Leave), new("Username log", Username),
         new("Nickname log", Nickname), new("Avatar log", Avatar)

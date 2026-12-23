@@ -35,7 +35,7 @@ using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Moderation.Warn;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.Gateway;

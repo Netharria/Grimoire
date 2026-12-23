@@ -7,7 +7,7 @@
 
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
@@ -23,8 +23,7 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.SpamFilter;
 
 /// <summary>
-///     The spam filter's shell: it skips what isn't a member's own message, copies what the core needs and hands the
-///     effect to the runner.
+///     The spam filter's input: a member's own message, with what the core needs copied from it.
 /// </summary>
 public sealed record SpamMessage(
     GuildId Guild,

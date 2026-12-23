@@ -11,7 +11,7 @@ using Grimoire.Settings.Enums;
 using LanguageExt;
 using Channel = System.Threading.Channels.Channel;
 
-namespace Grimoire.Features.Shared.Channels.GuildLog;
+namespace Grimoire.Features.Shared.GuildLog;
 
 /// <summary>
 ///     The queue features send guild log messages to. <see cref="GuildLogPublisher" /> reads it and posts each message

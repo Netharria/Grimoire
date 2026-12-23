@@ -7,7 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.SettingsCleanup;

@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.PluralKit;
 using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Boundary;

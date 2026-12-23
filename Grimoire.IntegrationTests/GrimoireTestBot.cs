@@ -23,7 +23,7 @@ using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Capabilities;

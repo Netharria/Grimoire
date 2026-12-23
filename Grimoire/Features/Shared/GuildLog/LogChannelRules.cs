@@ -10,7 +10,7 @@ using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
-namespace Grimoire.Features.Shared.Channels.GuildLog;
+namespace Grimoire.Features.Shared.GuildLog;
 
 /// <summary>What the bot needs in a log channel, and what it lacks in one. Pure.</summary>
 public static class LogChannelRules

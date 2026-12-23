@@ -568,7 +568,7 @@ on, and `/UserInfo`'s sections each check their own module.
   when read back. Its polymorphism is in the options' resolver; Stryker reports those mutants as surviving because the
   options are a static resolved once per process. The round-trip tests cover them.
 
-### Guild log (`Features/Shared/Channels/GuildLog`)
+### Guild log (`Features/Shared/GuildLog`)
 
 - The gated overload runs `build` on the caller: the publisher is the single reader and would otherwise wait on every
   avatar and image download.

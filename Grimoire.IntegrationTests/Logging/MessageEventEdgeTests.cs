@@ -8,7 +8,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Logging.MessageLogging;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Shared;

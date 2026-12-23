@@ -30,9 +30,5 @@ public static class WarnEmbeds
             .WithColor(GrimoireColor.Yellow)
             .Build();
 
-    /// <summary>Whether the member was told. The wording is shared: <see cref="ModerationEmbeds.Notified" />.</summary>
-    [Pure]
-    public static string Notified(DirectMessageOutcome dm) => ModerationEmbeds.Notified(dm);
-
     private static string Mention(ModeratorId moderator) => MentionText.Of(moderator);
 }

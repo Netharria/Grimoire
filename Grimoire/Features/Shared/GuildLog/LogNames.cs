@@ -7,7 +7,7 @@
 
 using Grimoire.Settings.Enums;
 
-namespace Grimoire.Features.Shared.Channels.GuildLog;
+namespace Grimoire.Features.Shared.GuildLog;
 
 /// <summary>Each guild log in words, and the command that sets its channel. Pure.</summary>
 public static class LogNames

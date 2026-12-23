@@ -19,11 +19,6 @@ public static class CommandContextExtension
             => ctx.Guild ?? throw new InvariantViolationException(
                 $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild].");
 
-        /// <summary>The member who ran the command. The same contract as <c>RequiredGuild</c>.</summary>
-        public DiscordMember RequiredMember
-            => ctx.Member ?? throw new InvariantViolationException(
-                $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild].");
-
         [Pure]
         public ChannelId GetChannelId() => new(ctx.Channel.Id);
     }

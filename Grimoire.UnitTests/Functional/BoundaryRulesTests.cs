@@ -7,7 +7,7 @@
 
 using System.Reflection;
 using DSharpPlus.Commands;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Structs;

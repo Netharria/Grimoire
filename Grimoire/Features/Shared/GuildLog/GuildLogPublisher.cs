@@ -17,7 +17,7 @@ using LanguageExt.Traits;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Grimoire.Features.Shared.Channels.GuildLog;
+namespace Grimoire.Features.Shared.GuildLog;
 
 /// <summary>Posts the messages queued on <see cref="GuildLog" /> to each guild's configured log channel.</summary>
 /// <remarks>
@@ -95,7 +95,7 @@ public static class PublishLog<RT>
     /// <summary>The module or the channel was turned off while the post waited.</summary>
     public const string Off = "Off";
 
-    private const string Category = "Grimoire.Features.Shared.Channels.GuildLog.GuildLogPublisher";
+    private const string Category = "Grimoire.Features.Shared.GuildLog.GuildLogPublisher";
 
     /// <returns>The post's outcome, for its span: "Success", "Off", or the error's case and tags.</returns>
     public static Eff<RT, SpanEnd> Post(GuildLogMessage message) =>

@@ -12,7 +12,7 @@ using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 
-namespace Grimoire.Features.Shared.Channels.GuildLog;
+namespace Grimoire.Features.Shared.GuildLog;
 
 /// <summary>A log's channel: set, and its module on. Each read is a settings span.</summary>
 public static class LogChannels<RT>

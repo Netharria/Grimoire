@@ -7,7 +7,7 @@
 
 using System.Text;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;

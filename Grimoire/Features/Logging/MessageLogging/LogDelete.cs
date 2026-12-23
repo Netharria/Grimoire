@@ -7,7 +7,7 @@
 
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Attachments;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.PluralKit;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;

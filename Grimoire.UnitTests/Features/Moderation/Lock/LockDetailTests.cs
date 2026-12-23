@@ -8,7 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;

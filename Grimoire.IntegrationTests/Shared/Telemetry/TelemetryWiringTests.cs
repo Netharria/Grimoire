@@ -8,7 +8,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using DSharpPlus.Entities;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;

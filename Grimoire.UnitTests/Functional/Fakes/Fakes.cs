@@ -8,7 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;

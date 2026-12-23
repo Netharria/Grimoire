@@ -27,9 +27,5 @@ public static class DiscordChannelExtensions
         [Pure]
         public ChannelId? GetParentChannelId() =>
             channel.ParentId is not null ? new ChannelId(channel.ParentId.Value) : null;
-
-        public Task<DiscordMessage> GetMessageAsync(MessageId id,
-            bool skipCache = false)
-            => channel.GetMessageAsync(id.Value, skipCache);
     }
 }

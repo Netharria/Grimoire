@@ -127,17 +127,51 @@ public Task WarnAsync(CommandContext ctx, DiscordUser user, [RemainingText] stri
 **The command template** (spec 3.2). `/Warn` (`Grimoire/Features/Moderation/Warn`) is the shape the other moderation
 commands follow as they're ported:
 
-- **Files (spec 3.5c): one file per action, read top to bottom in the order the code runs.** `WarnUser.cs` holds
-  the trigger (the shell: the attributes, and a method that copies what the core needs into an input record and calls
-  the runner; for an event, the handler class; for a worker, the service), then the bare input, then the request
-  with its pure, applicative `Validate` (and any pure decision type the action switches on, where it's first used),
-  then the action, `Run<RT>`. A feature's output is one file per kind, shared by its actions: `WarnEmbeds.cs`, and for
-  Lock also `LockSql.cs` and `LockTelemetry.cs`. Helpers live by how far they're shared: one feature's in its folder
+- **Files (spec 3.5c): one file per action, ordered as its call tree.** `WarnUser.cs` holds the trigger (the
+  shell: the attributes, and a method that copies what the core needs into an input record and calls the runner; for
+  an event, the handler class; for a worker, the service), then the bare input, then the request with its pure,
+  applicative `Validate` (and any pure decision type the action switches on, where it's first used), then the action,
+  `Run<RT>`, then the action's helpers. A worker and its core share one file, the worker on top
+  (`Lock/LockProcessor.cs`). A feature's output is one file per kind, shared by its actions: `WarnEmbeds.cs`, and for
+  Lock also `LockSql.cs` and `LockTelemetry.cs`; a reply only one action uses stays at the bottom of that action
+  file. Helpers live by how far they're shared: one feature's in its folder
   (`Lock/LockActions.cs`, `Lock/LockChecks.cs`), one module's at its top level (`Moderation/SinSql.cs`,
   `ModerationChecks.cs`, `OutboxBacklog.cs`), several modules' in `Features/Shared/`; a type `Functional/` needs lives
   there (`Functional/Boundary/ModeratorCall.cs`). A helper one file uses stays in it, marked `file`. `/Lock`
   (`Moderation/Lock`) shows every part: two commands, an event handler, a worker, feature helpers and all three output
   files.
+- **Order inside a file: the call tree, flattened depth first in pre-order.** The entry point is the root; after each
+  member come the members it calls, in the order it calls them, each followed by its own callees. A member called
+  again stays under the first caller that reached it, and a type goes just before the first member that uses it. A
+  file with several entry points (a capability, an SQL module) takes them in the order callers use them, each followed
+  by its own tree; in a capability file the `X<RT>` entry point comes first, then the interface, the live
+  implementation and the pure model. `MuteProcessing<RT>` (`Mute/MuteProcessor.cs`) reads `Process`, `Configured`,
+  `AfterApply`, `Log`, `Failed`, `ReportRefusal`, `Report`, `AfterLift`, `Expire`, `AfterRevoke`, `Expired`,
+  `GuildName`, `ReapplyNewer`, `NothingLifted`, `LiftFailed`:
+
+  ```
+  Process
+  ├─ Configured
+  ├─ AfterApply
+  │  ├─ Log
+  │  ├─ Failed
+  │  └─ ReportRefusal
+  │     └─ Report
+  └─ AfterLift
+     ├─ Expire
+     ├─ AfterRevoke
+     │  ├─ Expired
+     │  │  ├─ Log          (already placed)
+     │  │  └─ GuildName
+     │  └─ ReapplyNewer
+     ├─ NothingLifted      (calls Report, Log: already placed)
+     └─ LiftFailed         (calls Failed, Expire: already placed)
+  ```
+- **A command group's subcommands each open their own action file.** DSharpPlus registers a group's subcommands as
+  methods of one class, so the class is `partial`: the group's file holds only its attributes and constructor, and
+  each `[Command]` method is a slice at the top of its action file (`Mute/CreateMuteRole.cs`). A partial class can't
+  span namespaces, so an action file in a subfolder namespace puts the slice in a block-scoped namespace of the
+  group's, followed by a block for its own namespace.
 - **Lookups before writes.** `/Warn` looks the member up before it records the sin, so an outage refuses it with
   nothing recorded. Once something is recorded, nothing after it may fail the command except the reply itself.
 - **Every moderator command starts from a `ModeratorCall`** (spec 3.5b, `Functional/Boundary/ModeratorCall.cs`): the
@@ -162,10 +196,10 @@ commands follow as they're ported:
   mod log gets too. Closed DMs log only a debug line; an outage a warning; a defect an error and a Warning alert.
 - **A free-text parameter that ends the command takes `[RemainingText]`**, or a text command keeps only its first
   word.
-- **A text list of mixed targets is read by the first parameter's converter.** DSharpPlus's text processor stops at
-  the first argument that fails to convert, so `/Ignore`'s `IgnoreLeadConverter` (`Leveling/Ignores/IgnoreArguments.cs`)
-  takes its word and every one after it (mentions, links and bare ids of channels, roles and members), and the
-  variadic `items` parameter is left for slash. `Lock/LockArguments.cs` reorders text the same way.
+- **Text arguments DSharpPlus can't read in order are read by the first parameter's converter.** DSharpPlus's text
+  processor stops at the first argument that fails to convert, so `Lock/LockArguments.cs`'s converters read the
+  target first and reorder the rest. A command's converters live in a `<Feature>Arguments.cs` beside it
+  (`Leaderboard/LeaderboardArguments.cs`).
 - **A log channel is checked and set only through `LogChannelSetting<RT>`** (`Features/Shared/Commands`, spec 3.16):
   `LogChannelRequest.Validate` reads the option (off, this channel, a picked one), and `Set<T>` checks the channel
   (`LogChannelCheck.Of` over `PermissionsIn`: a channel that holds posts, View, Send, or Send in Threads for a thread,
@@ -722,6 +756,9 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   race is a `conflict` event, a fail-safe read a `fail-safe` event) and each worker item (`worker.item`). Features get
   these for free; a feature adds
   only counters of its own events, with bounded tags.
+- **Names.** `Counter` and `GrimoireMetrics` (`Functional/Telemetry`) are the meter registry: a new counter is a
+  `Counter` case and an instrument there. A tag name belongs to the code that writes it: the runtime's in
+  `TelemetryNames`, a feature's in its `<Feature>Telemetry.cs`.
 - **Retries** are `retry` events on the call's one span, one per retry, and `grimoire.call.retries`.
 - **Outcome and status** (`SpanResult`, pure): `grimoire.outcome` is the `CommandOutcome` name (or a value's own
   label, such as the `ProxyLookup` case). Only `Unavailable` and defects set status error; a refusal is not a fault.

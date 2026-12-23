@@ -33,7 +33,7 @@ public static class ModerationTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
     }
 }
 
-public static class ModerationTags
+file static class ModerationTags
 {
     /// <summary>The <c>grimoire.moderation.dm</c> value. Pure.</summary>
     [Pure]

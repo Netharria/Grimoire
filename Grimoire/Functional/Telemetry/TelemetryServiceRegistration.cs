@@ -10,7 +10,7 @@ using System.Reflection;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.SpamFilter;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.PluralKit;

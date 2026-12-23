@@ -10,7 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Grimoire.Features.Moderation.Lock;
-using Grimoire.Features.Shared.Channels.GuildLog;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Boundary;

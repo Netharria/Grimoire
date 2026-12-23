@@ -30,7 +30,7 @@ public static class ViewLogSettings<RT>
     public static Eff<RT, Reply> User(ModeratorCall call) =>
         Run<UserLogConfig>(call, Module.UserLog, UserLogs.Title, UserLogs.All, _ => []);
 
-    private static Eff<RT, Reply> Run<T>(ModeratorCall call, Module module, string title, Seq<LogEntry> logs,
+    private static Eff<RT, Reply> Run<T>(ModeratorCall call, Module module, string title, Seq<LogListing> logs,
         Func<T, Seq<string>> extra)
         where T : class, ILogChannelDocument<T> =>
         from enabled in Settings<RT>.IsEnabled(call.Guild, module)
@@ -39,7 +39,7 @@ public static class ViewLogSettings<RT>
         select ViewLogSettings.Render(title, enabled, logs.Zip(lines).Map(pair => (pair.First.Label, pair.Second)),
             extra(config));
 
-    private static Eff<RT, Seq<ChannelLine>> Lines<T>(T config, Seq<LogEntry> logs)
+    private static Eff<RT, Seq<ChannelLine>> Lines<T>(T config, Seq<LogListing> logs)
         where T : class, ILogChannelDocument<T> =>
         logs.Traverse(log => ChannelLine<RT>.Of(config.LogChannel(log.Kind.Type))).As();
 }
