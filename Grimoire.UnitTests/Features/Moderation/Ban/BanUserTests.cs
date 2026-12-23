@@ -189,8 +189,8 @@ public sealed class BanUserTests
 
         var (counter, tags) = this._env.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.ModerationActions);
-        (tags.Find(TelemetryNames.ModerationAction).ShouldBeSome(),
-                tags.Find(TelemetryNames.ModerationDm).ShouldBeSome())
+        (tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome(),
+                tags.Find(ModerationTelemetry.ModerationDm).ShouldBeSome())
             .ShouldBe(("ban", "not_in_server"));
     }
 
@@ -231,7 +231,7 @@ public sealed class BanUserTests
     {
         (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
-        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.HandoffResult)
+        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(ModerationTelemetry.HandoffResult)
             .ShouldBeSome().ShouldBe("timed_out");
     }
 
@@ -242,7 +242,7 @@ public sealed class BanUserTests
 
         (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
-        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.HandoffResult)
+        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(ModerationTelemetry.HandoffResult)
             .ShouldBeSome().ShouldBe("recorded");
     }
 }
@@ -307,8 +307,8 @@ public sealed class UnbanUserTests
         await Unban().ShouldSucceed();
 
         var tags = this._env.Telemetry.Counts.ShouldHaveSingleItem().Tags;
-        (tags.Find(TelemetryNames.ModerationAction).ShouldBeSome(),
-                tags.Find(TelemetryNames.ModerationDm).ShouldBeSome())
+        (tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome(),
+                tags.Find(ModerationTelemetry.ModerationDm).ShouldBeSome())
             .ShouldBe(("unban", "none"));
     }
 }

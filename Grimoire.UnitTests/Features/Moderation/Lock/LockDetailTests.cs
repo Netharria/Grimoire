@@ -6,11 +6,12 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.ChannelLocks;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Messages;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
@@ -38,7 +39,7 @@ public sealed class LockDetailTests
 
     private Seq<(Counter Counter, Tags Tags)> Transitions(string transition) =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.LockTransitions
-                                                   && count.Tags.Find(TelemetryNames.LockTransition)
+                                                   && count.Tags.Find(LockTelemetry.LockTransition)
                                                    == Some((object)transition));
 
     private Task<Fin<Unit>> Process(ChannelLock channelLock, DateTimeOffset now) =>
@@ -71,11 +72,11 @@ public sealed class LockDetailTests
 
         await Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
-        RootTag(TelemetryNames.LockApplication).ShouldBe(Some((object)"applied"));
-        RootTag(TelemetryNames.LockKind).ShouldBe(Some((object)"channel"));
+        RootTag(LockTelemetry.LockApplicationTag).ShouldBe(Some((object)"applied"));
+        RootTag(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
         var activated = Transitions("activated").ShouldHaveSingleItem();
-        activated.Tags.Find(TelemetryNames.LockVia).ShouldBe(Some((object)"command"));
-        activated.Tags.Find(TelemetryNames.LockKind).ShouldBe(Some((object)"channel"));
+        activated.Tags.Find(LockTelemetry.LockVia).ShouldBe(Some((object)"command"));
+        activated.Tags.Find(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public sealed class LockDetailTests
         await Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
         Transitions("activated").ShouldBeEmpty();
-        RootTag(TelemetryNames.LockApplication).ShouldBe(Some((object)"queued"));
+        RootTag(LockTelemetry.LockApplicationTag).ShouldBe(Some((object)"queued"));
     }
 
     /// <summary>A re-lock of an Active lock has nothing to activate: no update is sent.</summary>
@@ -135,7 +136,7 @@ public sealed class LockDetailTests
         await Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1)).ShouldSucceed();
 
         this._env.Discord.OverwriteChanges.ShouldHaveSingleItem().Reason.ShouldBe("Lock applied");
-        Transitions("activated").ShouldHaveSingleItem().Tags.Find(TelemetryNames.LockVia)
+        Transitions("activated").ShouldHaveSingleItem().Tags.Find(LockTelemetry.LockVia)
             .ShouldBe(Some((object)"processor"));
     }
 
@@ -160,8 +161,8 @@ public sealed class LockDetailTests
         Value(failed.Parameters!, "Failure").ShouldBe(nameof(ItemFailure.Defect));
         this._env.GuildIssues.Reported.ShouldBeEmpty();
         var failedEvent = this._env.Telemetry.Spans.SelectMany(span => span.Events)
-            .Single(e => e.Name == TelemetryNames.OutboxFailedEvent).Tags;
-        (failedEvent.Find(TelemetryNames.Attempt), failedEvent.Find(TelemetryNames.OutboxFailure))
+            .Single(e => e.Name == ModerationTelemetry.OutboxFailedEvent).Tags;
+        (failedEvent.Find(TelemetryNames.Attempt), failedEvent.Find(ModerationTelemetry.OutboxFailure))
             .ShouldBe((Some((object)"2"), Some((object)"Defect")));
     }
 
@@ -214,8 +215,8 @@ public sealed class LockDetailTests
         await Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
 
         var expired = Transitions("expired").ShouldHaveSingleItem();
-        expired.Tags.Find(TelemetryNames.LockVia).ShouldBe(Some((object)"processor"));
-        expired.Tags.Find(TelemetryNames.LockKind).ShouldBe(Some((object)"channel"));
+        expired.Tags.Find(LockTelemetry.LockVia).ShouldBe(Some((object)"processor"));
+        expired.Tags.Find(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
     }
 
     [Fact]
@@ -267,7 +268,7 @@ public sealed class LockDetailTests
 
         Value(this._env.Database.Calls.Single(call => call.Name == LockSql.ThreadExpireName).Parameters!, "GaveUp")
             .ShouldBeNull();
-        Transitions("expired").ShouldHaveSingleItem().Tags.Find(TelemetryNames.LockKind)
+        Transitions("expired").ShouldHaveSingleItem().Tags.Find(LockTelemetry.LockKind)
             .ShouldBe(Some((object)"thread"));
     }
 
@@ -295,7 +296,7 @@ public sealed class LockDetailTests
 
         this._env.Journal.Entries.ShouldNotContain($"db {LockSql.ChannelLatestName}");
         var removed = Transitions("removed").ShouldHaveSingleItem();
-        removed.Tags.Find(TelemetryNames.LockVia).ShouldBe(Some((object)"command"));
+        removed.Tags.Find(LockTelemetry.LockVia).ShouldBe(Some((object)"command"));
     }
 
     [Fact]
@@ -308,8 +309,8 @@ public sealed class LockDetailTests
             ReactionEmoji.Standard.Create("👍").ShouldSucceed(), PosterOf(Target, true))).ShouldSucceed();
 
         var count = this._env.Telemetry.Counts.Single(entry => entry.Counter == Counter.ThreadLockEnforced);
-        count.Tags.Find(TelemetryNames.ThreadLockWhat).ShouldBe(Some((object)"reaction"));
-        count.Tags.Find(TelemetryNames.ThreadLockAuthor).ShouldBe(Some((object)"bot"));
+        count.Tags.Find(LockTelemetry.ThreadLockWhat).ShouldBe(Some((object)"reaction"));
+        count.Tags.Find(LockTelemetry.ThreadLockAuthor).ShouldBe(Some((object)"bot"));
     }
 
     [Fact]
@@ -322,7 +323,7 @@ public sealed class LockDetailTests
             new Poster.Webhook())).ShouldSucceed();
 
         this._env.Telemetry.Counts.Single(entry => entry.Counter == Counter.ThreadLockEnforced).Tags
-            .Find(TelemetryNames.ThreadLockWhat).ShouldBe(Some((object)"message"));
+            .Find(LockTelemetry.ThreadLockWhat).ShouldBe(Some((object)"message"));
     }
 
     [Fact]

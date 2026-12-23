@@ -68,7 +68,7 @@ public static class StrandedItems<RT>
             from channels in session.Query<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedChannels(guild, now))
             from threads in session.Query<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedThreads(guild, now))
             select (Mutes: mutes, Channels: channels, Threads: threads))
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.StrandedExpired,
+        from _ in Telemetry<RT>.Tag(Tags.Of((ModerationTelemetry.StrandedExpired,
             expired.Mutes.Count + expired.Channels.Count + expired.Threads.Count)))
         from __ in expired.Mutes.Traverse(mute => Mute(guild, mute)).As()
         from ___ in expired.Channels.Traverse(channel => Lock(guild, channel, LockTelemetry.Channel)).As()

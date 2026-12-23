@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using LanguageExt;
 
-namespace Grimoire.Features.Shared.Alerts;
+namespace Grimoire.Functional.Capabilities;
 
 /// <summary>A problem for the bot's operators: posted at once when urgent, reported daily when a warning.</summary>
 public sealed record Alert

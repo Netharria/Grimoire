@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -109,7 +108,7 @@ public static class ReportIssue<RT>
     private const string Category = "Grimoire.Features.Shared.GuildIssues.ReportIssue";
 
     private static Eff<RT, Unit> Counted(string outcome) =>
-        Telemetry<RT>.Count(Counter.GuildIssuesRecorded, Tags.Of((TelemetryNames.GuildIssueOutcome, outcome)));
+        Telemetry<RT>.Count(Counter.GuildIssuesRecorded, Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, outcome)));
 
     private static Eff<RT, IssuePost> Claimed(GuildIssue issue, IssueClaim claim, DateTimeOffset now) =>
         claim switch

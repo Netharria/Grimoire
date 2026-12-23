@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Warn;
-using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -36,7 +36,7 @@ public sealed class WarnUserTests
     }
 
     private string DmTag => (string)this._env.Telemetry.Counts.ShouldHaveSingleItem().Tags
-        .Find(TelemetryNames.ModerationDm).ShouldBeSome();
+        .Find(ModerationTelemetry.ModerationDm).ShouldBeSome();
 
     private Task<Fin<Reply>> Warn(UserSnapshot target, string reason = "be nice") =>
         this._env.Run(WarnUser<CommandRuntime>.Run(Request(target, reason)));
@@ -200,7 +200,7 @@ public sealed class WarnUserTests
 
         var (counter, tags) = this._env.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.ModerationActions);
-        tags.Find(TelemetryNames.ModerationAction).ShouldBeSome().ShouldBe("warn");
+        tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome().ShouldBe("warn");
     }
 
     /// <summary>Runs /Warn through the boundary, with the real Validate and Run.</summary>
@@ -229,7 +229,7 @@ public sealed class WarnUserTests
             "guild log gate Moderation", "guild log"
         ]);
         var root = this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot);
-        root.Tagged.Find(TelemetryNames.ModerationDm).ShouldBeSome().ShouldBe("sent");
+        root.Tagged.Find(ModerationTelemetry.ModerationDm).ShouldBeSome().ShouldBe("sent");
     }
 
     /// <summary>Refused before the defer, so nothing is recorded.</summary>

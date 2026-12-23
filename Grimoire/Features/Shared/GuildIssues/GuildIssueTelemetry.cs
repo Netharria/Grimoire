@@ -12,6 +12,9 @@ namespace Grimoire.Features.Shared.GuildIssues;
 /// <summary>The guild issue tags. Pure.</summary>
 public static class GuildIssueTelemetry
 {
+    public const string IssuePostTag = "grimoire.issue.post";
+    public const string GuildIssueOutcome = "grimoire.guild_issues.outcome";
+
     /// <summary>The catalog's code without its id or name suffix: "log.cannot-post", "bot-missing-permissions".</summary>
     [Pure]
     public static string Code(string code) => code.Split(':', 2)[0];
@@ -28,5 +31,5 @@ public static class GuildIssueTelemetry
     };
 
     [Pure]
-    public static Tags Post(IssuePost post) => Tags.Of((TelemetryNames.IssuePost, Label(post)));
+    public static Tags Post(IssuePost post) => Tags.Of((GuildIssueTelemetry.IssuePostTag, Label(post)));
 }

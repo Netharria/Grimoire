@@ -211,8 +211,8 @@ public sealed class ApplyFixTests
         await FixGuild.Apply(env).ShouldSucceed();
 
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.DiagnosticsFixWrites)
-            .Map(count => $"{count.Tags.Find(TelemetryNames.DiagnosticsFixKind).IfNone("")}/"
-                          + $"{count.Tags.Find(TelemetryNames.DiagnosticsFixOutcome).IfNone("")}")
+            .Map(count => $"{count.Tags.Find(FixTelemetry.DiagnosticsFixKind).IfNone("")}/"
+                          + $"{count.Tags.Find(FixTelemetry.DiagnosticsFixOutcome).IfNone("")}")
             .ShouldBe(["bot_overwrite/forbidden", "mute_role_deny/not_tried"]);
     }
 
@@ -221,9 +221,9 @@ public sealed class ApplyFixTests
     {
         var tags = FixTelemetry.Tags(FixEmbedsTests.Outcome(2, 1));
 
-        tags.Find(TelemetryNames.DiagnosticsFixDone).ShouldBe(Some<object>(4));
-        tags.Find(TelemetryNames.DiagnosticsFixFailed).ShouldBe(Some<object>(1));
-        tags.Find(TelemetryNames.DiagnosticsFixStopped).ShouldBe(Some<object>(false));
+        tags.Find(FixTelemetry.DiagnosticsFixDone).ShouldBe(Some<object>(4));
+        tags.Find(FixTelemetry.DiagnosticsFixFailed).ShouldBe(Some<object>(1));
+        tags.Find(FixTelemetry.DiagnosticsFixStopped).ShouldBe(Some<object>(false));
     }
 }
 

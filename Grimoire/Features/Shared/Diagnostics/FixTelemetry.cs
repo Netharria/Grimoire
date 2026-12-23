@@ -29,23 +29,34 @@ public static class FixTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 /// <summary>Fix's tag values. Every value is bounded. Pure.</summary>
 public static class FixTelemetry
 {
+    public const string DiagnosticsFixSteps = "grimoire.diagnostics.fix.steps";
+    public const string DiagnosticsFixDone = "grimoire.diagnostics.fix.done";
+    public const string DiagnosticsFixFailed = "grimoire.diagnostics.fix.failed";
+    public const string DiagnosticsFixNotTried = "grimoire.diagnostics.fix.not_tried";
+    public const string DiagnosticsFixBlocked = "grimoire.diagnostics.fix.blocked";
+    public const string DiagnosticsFixStopped = "grimoire.diagnostics.fix.stopped";
+    public const string DiagnosticsProblemsBefore = "grimoire.diagnostics.problems_before";
+    public const string DiagnosticsProblemsAfter = "grimoire.diagnostics.problems_after";
+    public const string DiagnosticsFixKind = "grimoire.diagnostics.fix.kind";
+    public const string DiagnosticsFixOutcome = "grimoire.diagnostics.fix.outcome";
+
     /// <summary>One write's counter tags, one set per purpose: what it's for and what became of it.</summary>
     [Pure]
     public static Seq<Tags> Write(StepResult result) =>
         toSeq(result.Step.Purposes).Map(purpose => Functional.Telemetry.Tags.Of(
-            (TelemetryNames.DiagnosticsFixKind, purpose.Code),
-            (TelemetryNames.DiagnosticsFixOutcome, result.Outcome)));
+            (FixTelemetry.DiagnosticsFixKind, purpose.Code),
+            (FixTelemetry.DiagnosticsFixOutcome, result.Outcome)));
 
     /// <summary>The counts on the command's root span: the writes by what became of them, and the problems before and after.</summary>
     [Pure]
     public static Tags Tags(FixOutcome outcome) =>
         Functional.Telemetry.Tags.Of(
-            (TelemetryNames.DiagnosticsFixSteps, outcome.Results.Count),
-            (TelemetryNames.DiagnosticsFixDone, outcome.Results.Count(result => result is StepResult.Done)),
-            (TelemetryNames.DiagnosticsFixFailed, outcome.Results.Count(result => result is StepResult.Failed)),
-            (TelemetryNames.DiagnosticsFixNotTried, outcome.Results.Count(result => result is StepResult.NotTried)),
-            (TelemetryNames.DiagnosticsFixBlocked, outcome.Plan.Blocked.Count),
-            (TelemetryNames.DiagnosticsProblemsBefore, outcome.FoundProblems),
-            (TelemetryNames.DiagnosticsProblemsAfter, outcome.LeftProblems),
-            (TelemetryNames.DiagnosticsFixStopped, outcome.StoppedByOutage));
+            (FixTelemetry.DiagnosticsFixSteps, outcome.Results.Count),
+            (FixTelemetry.DiagnosticsFixDone, outcome.Results.Count(result => result is StepResult.Done)),
+            (FixTelemetry.DiagnosticsFixFailed, outcome.Results.Count(result => result is StepResult.Failed)),
+            (FixTelemetry.DiagnosticsFixNotTried, outcome.Results.Count(result => result is StepResult.NotTried)),
+            (FixTelemetry.DiagnosticsFixBlocked, outcome.Plan.Blocked.Count),
+            (FixTelemetry.DiagnosticsProblemsBefore, outcome.FoundProblems),
+            (FixTelemetry.DiagnosticsProblemsAfter, outcome.LeftProblems),
+            (FixTelemetry.DiagnosticsFixStopped, outcome.StoppedByOutage));
 }

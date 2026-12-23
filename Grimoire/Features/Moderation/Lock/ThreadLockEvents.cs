@@ -63,8 +63,8 @@ public static class ThreadLockEnforcement<RT>
         Eff<RT, Unit> remove) =>
         Boundary<RT>.Attempt(remove).Bind(result => result.Match(
             _ => Telemetry<RT>.Count(Counter.ThreadLockEnforced,
-                Tags.Of((TelemetryNames.ThreadLockWhat, what),
-                    (TelemetryNames.ThreadLockAuthor, ThreadLockRules.AuthorTag(poster)))),
+                Tags.Of((LockTelemetry.ThreadLockWhat, what),
+                    (LockTelemetry.ThreadLockAuthor, ThreadLockRules.AuthorTag(poster)))),
             error => error is Forbidden
                 ? Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotEnforceThreadLock(guild, thread)),
                     Category, "Could not report guild issue {Code}", "lock.cannot-enforce")

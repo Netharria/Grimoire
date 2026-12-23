@@ -29,7 +29,7 @@ public sealed class EarnXpTests
 
     private Seq<string> Outcomes =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpGains)
-            .Choose(count => count.Tags.Find(TelemetryNames.XpOutcome).Map(value => (string)value));
+            .Choose(count => count.Tags.Find(LevelingTelemetry.XpOutcomeTag).Map(value => (string)value));
 
     public static TheoryData<string> ExcludedTargets => ["channel", "thread's parent", "member", "role"];
 

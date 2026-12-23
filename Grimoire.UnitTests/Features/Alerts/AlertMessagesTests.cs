@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Utilities;
 
 namespace Grimoire.UnitTests.Features.Alerts;

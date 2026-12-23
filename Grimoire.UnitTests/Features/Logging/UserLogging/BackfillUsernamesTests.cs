@@ -21,7 +21,7 @@ public sealed class BackfillUsernamesTests
 
     private Seq<string> Outcomes =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.UsernameBackfill)
-            .Choose(count => count.Tags.Find(TelemetryNames.BackfillOutcome).Map(value => (string)value));
+            .Choose(count => count.Tags.Find(UserLogTelemetry.BackfillOutcomeTag).Map(value => (string)value));
 
     private static Seq<UserId> Ids(int first, int count) =>
         toSeq(Enumerable.Range(first, count).Select(id => new UserId((ulong)id)));

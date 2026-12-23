@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 
 namespace Grimoire.UnitTests.Features.Alerts;
 

@@ -22,9 +22,16 @@ public static class SettingsEditorTelemetry<RT> where RT : Has<Eff<RT>, ITelemet
     ///     anything.
     /// </summary>
     public static Eff<RT, Unit> Changed(string editor, string action, int picked, int changed) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.InteractionPicked, (long)picked)))
+        from _ in Telemetry<RT>.Tag(Tags.Of((SettingsEditorTelemetry.InteractionPicked, (long)picked)))
         from __ in Effect.When(changed > 0, Telemetry<RT>.Count(Counter.SettingsRuleChanges, Tags.Of(
-            (TelemetryNames.SettingsEditor, editor),
-            (TelemetryNames.SettingsEditorAction, action))))
+            (SettingsEditorTelemetry.SettingsEditor, editor),
+            (SettingsEditorTelemetry.SettingsEditorAction, action))))
         select unit;
+}
+
+public static class SettingsEditorTelemetry
+{
+    public const string SettingsEditor = "grimoire.settings.editor";
+    public const string InteractionPicked = "grimoire.interaction.picked";
+    public const string SettingsEditorAction = "grimoire.settings.editor.action";
 }

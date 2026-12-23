@@ -7,7 +7,7 @@
 
 using Grimoire.Settings.Enums;
 
-namespace Grimoire.Features.Shared.GuildLog;
+namespace Grimoire.Functional.Capabilities;
 
 /// <summary>
 ///     One guild log post. <see cref="At" /> is when the event happened, never when the post goes out.

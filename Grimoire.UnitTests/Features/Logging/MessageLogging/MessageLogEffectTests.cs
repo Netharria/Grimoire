@@ -74,7 +74,7 @@ public sealed class SaveMessageTests : MessageLogEffectTestBase
             SaveMessage<GrimoireRuntime>.Run(Context())));
 
         Entries.Count(entry => entry.StartsWith("db ", StringComparison.Ordinal)).ShouldBe(1);
-        Tag(TelemetryNames.MessageLogged).ShouldBe(Some((object)"saved"));
+        Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"saved"));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class SaveMessageTests : MessageLogEffectTestBase
         await Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild),
             SaveMessage<GrimoireRuntime>.Run(Context())));
 
-        Tag(TelemetryNames.MessageLogged).ShouldBe(Some((object)"replayed"));
+        Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"replayed"));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class LogEditTests : MessageLogEffectTestBase
         await Traced(LogEdit<GrimoireRuntime>.Run(_edit));
 
         Env.GuildLog.Sent.ShouldBeEmpty();
-        Tag(TelemetryNames.MessageLogged).ShouldBe(Some((object)"already_deleted"));
+        Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"already_deleted"));
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class LogEditTests : MessageLogEffectTestBase
 
         await Traced(LogEdit<GrimoireRuntime>.Run(_edit));
 
-        Tag(TelemetryNames.MessageLogged).ShouldBe(Some((object)"recorded"));
+        Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"recorded"));
     }
 
     [Fact]
@@ -230,9 +230,9 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Tag(TelemetryNames.MessageLogged).ShouldBe(Some((object)"recorded"));
-        Tag(TelemetryNames.MessageDeleter).ShouldBe(Some((object)"moderator"));
-        Tag(TelemetryNames.MessageAttribution).ShouldBe(Some((object)"claimed"));
+        Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"recorded"));
+        Tag(MessageLogTelemetry.MessageDeleter).ShouldBe(Some((object)"moderator"));
+        Tag(MessageLogTelemetry.MessageAttribution).ShouldBe(Some((object)"claimed"));
     }
 
     [Fact]
@@ -242,8 +242,8 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Tag(TelemetryNames.MessageAttribution).ShouldBe(Some((object)"none"));
-        Tag(TelemetryNames.MessageDeleter).ShouldBe(Some((object)"unknown"));
+        Tag(MessageLogTelemetry.MessageAttribution).ShouldBe(Some((object)"none"));
+        Tag(MessageLogTelemetry.MessageDeleter).ShouldBe(Some((object)"unknown"));
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
         Env.GuildLog.Sent.ShouldBeEmpty();
-        Tag(TelemetryNames.MessageLogged).ShouldBe(Some((object)"already_deleted"));
+        Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"already_deleted"));
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Tag(TelemetryNames.MessageAttribution).ShouldBe(Some((object)"forbidden"));
+        Tag(MessageLogTelemetry.MessageAttribution).ShouldBe(Some((object)"forbidden"));
         Env.GuildIssues.Reported.ShouldHaveSingleItem().ShouldBe(GuildIssueCatalog.CannotReadAuditLog(Guild));
         Env.GuildLog.Sent.ShouldHaveSingleItem();
         Recorded.ShouldNotBeNull();
@@ -339,7 +339,7 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Tag(TelemetryNames.MessageAttribution).ShouldBe(Some((object)"failed"));
+        Tag(MessageLogTelemetry.MessageAttribution).ShouldBe(Some((object)"failed"));
         Env.Telemetry.Counts.Find(count => count.Counter == Counter.AttributionFailures).ShouldBeSome()
             .Tags.Items.ShouldContain((TelemetryNames.Outcome, (object)"Unavailable"));
         Env.GuildLog.Sent.ShouldHaveSingleItem();

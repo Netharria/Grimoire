@@ -210,7 +210,7 @@ public sealed class UnmuteMemberTests
         await Unmute(Some(Muted()), Active()).ShouldSucceed();
 
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(TelemetryNames.MuteTransition) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
                                                           Some((object)"removed"));
         this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Author!.Name.ShouldBe("Unmuted");
     }

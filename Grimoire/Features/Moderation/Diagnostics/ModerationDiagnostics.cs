@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Diagnostics;
@@ -13,7 +14,6 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
-using System.Text;
 
 namespace Grimoire.Features.Moderation.Diagnostics;
 
@@ -166,9 +166,9 @@ public static class ModerationDiagnostics
     [Pure]
     public static Tags Tags(DiagnosticsResult result) =>
         Functional.Telemetry.Tags.Of(
-            (TelemetryNames.DiagnosticsSetup, result.Setup.Count),
-            (TelemetryNames.DiagnosticsMuteChannels, result.ChannelsAffected(Affects.Mutes)),
-            (TelemetryNames.DiagnosticsLockChannels, result.ChannelsAffected(Affects.Locks)));
+            (ModerationTelemetry.DiagnosticsSetup, result.Setup.Count),
+            (ModerationTelemetry.DiagnosticsMuteChannels, result.ChannelsAffected(Affects.Mutes)),
+            (ModerationTelemetry.DiagnosticsLockChannels, result.ChannelsAffected(Affects.Locks)));
 
     /// <summary>Text, forum, voice, stage and media channels: those a muted member could post or speak in.</summary>
     [Pure]

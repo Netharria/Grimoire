@@ -36,7 +36,7 @@ public sealed class RunTextCommandTests
 
     private Seq<string> Outcomes => this._env.Telemetry.Counts
         .Filter(count => count.Counter == Counter.CustomCommandUses)
-        .Choose(count => count.Tags.Find(TelemetryNames.CustomCommandOutcome).Map(value => (string)value!));
+        .Choose(count => count.Tags.Find(CustomCommandTelemetry.CustomCommandOutcome).Map(value => (string)value!));
 
     private static MemberSnapshot Poster(params RoleId[] roles) =>
         Member(Target, 5, false, [.. roles.Select(role => (role, 1))]);

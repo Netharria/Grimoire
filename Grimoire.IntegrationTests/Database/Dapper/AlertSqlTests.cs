@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.IntegrationTests.Shared;

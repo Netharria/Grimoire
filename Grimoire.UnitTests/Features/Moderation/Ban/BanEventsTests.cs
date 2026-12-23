@@ -42,7 +42,7 @@ public sealed class BanAddedTests
         this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem();
 
     private string Source => (string)this._env.Telemetry.Counts
-        .Single(count => count.Counter == Counter.BansRecorded).Tags.Find(TelemetryNames.BanSource).ShouldBeSome();
+        .Single(count => count.Counter == Counter.BansRecorded).Tags.Find(ModerationTelemetry.BanSource).ShouldBeSome();
 
     private Task<Fin<Unit>> Handle() => this._env.Run(BanAdded<GrimoireRuntime>.Handle(Guild, Target));
 

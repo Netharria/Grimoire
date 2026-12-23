@@ -38,7 +38,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
         await Traced(RecordReaction<GrimoireRuntime>.Run(new AddedReaction(Key())));
 
         Env.Database.Calls.ShouldHaveSingleItem().Name.ShouldBe(MessageLogSql.AddReactionName);
-        Tag(TelemetryNames.ReactionOutcome).ShouldBe(Some((object)"recorded"));
+        Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"recorded"));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
         await Traced(RecordReaction<GrimoireRuntime>.Run(new AddedReaction(Key())));
 
-        Tag(TelemetryNames.ReactionOutcome).ShouldBe(Some((object)"skipped"));
+        Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"skipped"));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
         post.Message.Embeds[0].Description!.ShouldContain("removed 2 s after it was added");
         var entries = Entries.ToList();
         entries.IndexOf("db " + MessageLogSql.RemoveReactionName).ShouldBeLessThan(entries.IndexOf("guild log"));
-        Tag(TelemetryNames.ReactionOutcome).ShouldBe(Some((object)"quick"));
+        Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"quick"));
         Env.Telemetry.Counts.ShouldContain(counter => counter.Counter == Counter.QuickRemovals);
     }
 
@@ -88,7 +88,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
         Env.GuildLog.Sent.ShouldBeEmpty();
         Ran(MessageLogSql.RemoveReactionName).ShouldBeTrue();
-        Tag(TelemetryNames.ReactionOutcome).ShouldBe(Some((object)"kept"));
+        Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"kept"));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
         Ran(MessageLogSql.RemoveReactionName).ShouldBeTrue();
         Env.GuildLog.Sent.ShouldBeEmpty();
-        Tag(TelemetryNames.ReactionOutcome).ShouldBe(Some((object)"bot_removed"));
+        Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"bot_removed"));
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
         await Traced(RemoveReaction<GrimoireRuntime>.Run(TheRemoval));
 
         Env.GuildLog.Sent.ShouldBeEmpty();
-        Tag(TelemetryNames.ReactionOutcome).ShouldBe(Some((object)"not_found"));
+        Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"not_found"));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
         Ran(MessageLogSql.ClearReactionsName).ShouldBeTrue();
         Env.GuildLog.Sent.ShouldBeEmpty();
-        Tag(TelemetryNames.ReactionsCleared).ShouldBe(Some((object)3));
+        Tag(MessageLogTelemetry.ReactionsCleared).ShouldBe(Some((object)3));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
         Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Fields!
             .ShouldContain(field => field.Name == "Reactions" && field.Value == "💀 1: <@5>");
-        Tag(TelemetryNames.MessageReactions).ShouldBe(Some((object)1));
+        Tag(MessageLogTelemetry.MessageReactions).ShouldBe(Some((object)1));
     }
 
     [Fact]

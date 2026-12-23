@@ -95,7 +95,7 @@ public static class BanUser<RT>
             new BanClaim(request.Call.Acting.Moderator, request.Reason, request.Call.At, dm))
         from __ in Banned(request)
         from sin in BanHandoff<RT>.AwaitRecorded(pending, RecordTimeout)
-        from ___ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.HandoffResult, sin.IsSome ? "recorded" : "timed_out")))
+        from ___ in Telemetry<RT>.Tag(Tags.Of((ModerationTelemetry.HandoffResult, sin.IsSome ? "recorded" : "timed_out")))
         from ____ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(BanEmbeds.Banned(request, sin, dm));
 

@@ -59,7 +59,7 @@ public sealed class MuteProcessorTests
         this._env.Discord.RoleChanges.Single().Reason.ShouldBe(Some("Mute applied"));
         Logged.ShouldBe("Mute on <@40> is now in force.");
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(TelemetryNames.MuteVia) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
                                                           Some((object)"processor"));
     }
 
@@ -138,7 +138,7 @@ public sealed class MuteProcessorTests
             .ShouldBe("Your mute in **Test Server** has ended.");
         Logged.ShouldBe("Mute on <@40> has expired.");
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(TelemetryNames.MuteTransition) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
                                                           Some((object)"expired"));
     }
 
@@ -191,7 +191,7 @@ public sealed class MuteProcessorTests
         this._env.Journal.Entries.ShouldNotContain(Expire);
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("mute.cannot-unmute:40");
         this._env.Telemetry.Spans.ShouldContain(span =>
-            span.Events.Exists(e => e.Name == TelemetryNames.OutboxFailedEvent));
+            span.Events.Exists(e => e.Name == ModerationTelemetry.OutboxFailedEvent));
     }
 
     /// <summary>After about 15 minutes, close it and say the role may still be on.</summary>
@@ -209,10 +209,10 @@ public sealed class MuteProcessorTests
                                  + "(Manage Roles, or the role order). Remove it by hand.");
         log.Color!.Value.ShouldBe(GrimoireColor.Red);
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(TelemetryNames.MuteTransition) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
                                                           Some((object)"gave_up"));
         this._env.Telemetry.Counts.ShouldNotContain(count => count.Counter == Counter.MuteTransitions
-                                                             && count.Tags.Find(TelemetryNames.MuteTransition) ==
+                                                             && count.Tags.Find(MuteTelemetry.MuteTransition) ==
                                                              Some((object)"expired"));
     }
 
@@ -306,7 +306,7 @@ public sealed class MuteProcessorEdgeTests
 
     private bool Counted(string transition) => this._env.Telemetry.Counts.Exists(count =>
         count.Counter == Counter.MuteTransitions &&
-        count.Tags.Find(TelemetryNames.MuteTransition) == Some((object)transition));
+        count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)transition));
 
     /// <summary>The member left between the lookup and the grant: parked like any absent member, no try used.</summary>
     [Fact]
@@ -341,8 +341,8 @@ public sealed class MuteProcessorEdgeTests
         await Process(Ended(attempts), Some(Muted())).ShouldSucceed();
 
         var failed = this._env.Telemetry.Spans.SelectMany(span => span.Events)
-            .Single(e => e.Name == TelemetryNames.OutboxFailedEvent).Tags;
-        (failed.Find(TelemetryNames.OutboxFailure), failed.Find(TelemetryNames.Attempt))
+            .Single(e => e.Name == ModerationTelemetry.OutboxFailedEvent).Tags;
+        (failed.Find(ModerationTelemetry.OutboxFailure), failed.Find(TelemetryNames.Attempt))
             .ShouldBe((Some((object)"Refused"), Some((object)attempt)));
     }
 

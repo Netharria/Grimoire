@@ -83,7 +83,7 @@ public sealed class SinAdminTests
                 Value(parameters, "Guild"))
             .ShouldBe((new ModeratorId(Moderator.Value), "they apologised", At, Guild));
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions
-                                                          && count.Tags.Find(TelemetryNames.ModerationAction) ==
+                                                          && count.Tags.Find(ModerationTelemetry.ModerationAction) ==
                                                           Some((object)"pardon"));
     }
 
@@ -240,7 +240,7 @@ public sealed class SinAdminTests
                 Pardon<CommandRuntime>.Run, Module.Moderation)))
             .ShouldSucceed();
 
-        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.PardonFirst)
+        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(ModerationTelemetry.PardonFirst)
             .ShouldBe(Some((object)tag));
     }
 }

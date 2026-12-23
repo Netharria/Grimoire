@@ -141,7 +141,7 @@ public sealed class LogRetentionTests
 
         this._env.Telemetry.Added
             .Map(added => (added.Counter, added.Amount,
-                added.Tags.Find(TelemetryNames.RetentionTable).Map(value => (string)value)))
+                added.Tags.Find(RetentionTelemetry.RetentionTable).Map(value => (string)value)))
             .ShouldBe([
                 (Counter.RetentionRows, 2L, Some("messages")),
                 (Counter.RetentionRows, 1L, Some("avatars")),

@@ -607,8 +607,23 @@ their own, with Shared adding the generic check for the rest?
 
 Status: step 1 (section 11 and the conventions) is committed (8d60aa0a), step 2 (sections 2 and 3, less what section
 12 covers) too (16834d82), and step 3 (section 12) as 3dc85ee8 (Diagnostics) and 178b2d02 (UserInfo). Step 4
-(sections 1 and 4 to 7) is committed (d307f372). Step 5 (section 8) is written, waiting for review. As built in
-step 5:
+(sections 1 and 4 to 7) is committed (d307f372). Step 5 (section 8) is committed (68df5e67). Step 6 (the moves deferred from
+sections 9 and 10) is written, waiting for review. As built in step 6:
+
+- Decision 10: 130 feature tag names moved from `TelemetryNames` to the feature telemetry file their users share
+  (the non-generic `<Feature>Telemetry` class). `TelemetryNames` keeps the 100 or so runtime names and
+  `GatewayReconnection` (the Gateway folder has no telemetry file). A tag name that matched an enum's name in the same
+  class (`IssuePost`, `SpamOutcome`, `XpOutcome` and ten more) is `…Tag` (`GuildIssueTelemetry.IssuePostTag`). No
+  string value changed.
+- Decision 11: `Alert` (with `AlertKey`, `AlertType`, `AlertSeverity`, `ExceptionTypeName`, `OccurrenceCount`) and
+  `GuildLogMessage` are in `Functional/Capabilities`. `GuildIssue` stays in
+  `Shared/GuildIssues` with `IssueCheck` and the catalog, written down in 4.1 as the one exception (owner, 2026-12-23):
+  `IssueCheck.SetAgain` holds a settings-cleanup `RemovedSetting`. `BotRefusals` still calls `GuildIssueCatalog`.
+- Decision 12: `InviteLimit` and `InviteExpiry` are in `Functional/Discord/Snapshots.cs`; `OrNull` was already in
+  `Grimoire/Extensions`.
+- `docs/architecture.md` 4.1's `MuteProcessing<RT>` example now shows what the file holds after step 2.
+
+As built in step 5:
 
 - Every file in `Grimoire`, `Grimoire.Domain`, `Grimoire.Settings` and `Grimoire.Data` is ordered by the same walk,
   not only the files listed: top-level types depth first from the types nothing in the file uses, each followed by

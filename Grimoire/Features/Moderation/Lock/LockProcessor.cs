@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -182,8 +181,8 @@ public static class LockProcessing<RT>
         select rows == 1;
 
     private static Eff<RT, Unit> Failed(ChannelLock channelLock, DateTimeOffset next, ItemFailure failure) =>
-        from _ in Telemetry<RT>.Event(TelemetryNames.OutboxFailedEvent,
-            Tags.Of((TelemetryNames.OutboxFailure, failure.ToString()),
+        from _ in Telemetry<RT>.Event(ModerationTelemetry.OutboxFailedEvent,
+            Tags.Of((ModerationTelemetry.OutboxFailure, failure.ToString()),
                 (TelemetryNames.Attempt, (channelLock.Retry.Attempts + 1).ToString(CultureInfo.InvariantCulture))))
         from __ in Db<RT>.Execute(LockSql.FailedChannel(channelLock, next, failure))
         select unit;

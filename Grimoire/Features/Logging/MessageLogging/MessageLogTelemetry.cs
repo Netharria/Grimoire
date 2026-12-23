@@ -17,25 +17,25 @@ namespace Grimoire.Features.Logging.MessageLogging;
 public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     public static Eff<RT, Unit> Logged(MessageLogged logged) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageLogged, TagOf(logged))));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.MessageLoggedTag, TagOf(logged))));
 
     public static Eff<RT, Unit> Deleter(Deleter deleter) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageDeleter, deleter.Tag)));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.MessageDeleter, deleter.Tag)));
 
     public static Eff<RT, Unit> Bulk(int count, int saved) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.BulkCount, count), (TelemetryNames.BulkSaved, saved)));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.BulkCount, count), (MessageLogTelemetry.BulkSaved, saved)));
 
     public static Eff<RT, Unit> Reaction(ReactionOutcome outcome) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.ReactionOutcome, TagOf(outcome))));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.ReactionOutcomeTag, TagOf(outcome))));
 
     /// <summary>Counts a reaction removed within the window, as the reaction removal log posts it.</summary>
     public static Eff<RT, Unit> QuickRemoval() => Telemetry<RT>.Count(Counter.QuickRemovals, Tags.Empty);
 
     public static Eff<RT, Unit> Cleared(int count) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.ReactionsCleared, count)));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.ReactionsCleared, count)));
 
     public static Eff<RT, Unit> Reactions(int count) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageReactions, count)));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.MessageReactions, count)));
 
     /// <summary>The reaction outcome's tag value, in snake case. Pure.</summary>
     [Pure]
@@ -110,4 +110,16 @@ public enum MessageLogged
 
     /// <summary>A delete PluralKit explains: the original replaced by its proxy.</summary>
     LinkedProxy
+}
+
+public static class MessageLogTelemetry
+{
+    public const string MessageLoggedTag = "grimoire.message.logged";
+    public const string MessageDeleter = "grimoire.message.deleter";
+    public const string MessageAttribution = "grimoire.message.attribution";
+    public const string BulkCount = "grimoire.message.bulk.count";
+    public const string BulkSaved = "grimoire.message.bulk.saved";
+    public const string MessageReactions = "grimoire.message.reactions";
+    public const string ReactionOutcomeTag = "grimoire.reaction.outcome";
+    public const string ReactionsCleared = "grimoire.reaction.cleared";
 }

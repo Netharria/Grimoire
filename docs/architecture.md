@@ -138,7 +138,10 @@ commands follow as they're ported:
   after its core, `LockProcessing.ExpiredLog`), so a feature whose wording isn't shared has no embeds file. Helpers live by how far they're shared: one feature's in its folder
   (`Lock/LockActions.cs`, `Lock/LockChecks.cs`), one module's at its top level (`Moderation/SinSql.cs`,
   `ModerationChecks.cs`, `OutboxBacklog.cs`), several modules' in `Features/Shared/`; a type `Functional/` needs lives
-  there (`Functional/Boundary/ModeratorCall.cs`). A helper one file uses stays in it, marked `file`. `/Lock`
+  there (`Functional/Boundary/ModeratorCall.cs`; a capability's payload beside its interface, `Functional/Capabilities/Alert.cs`),
+  while a capability's live implementation stays beside the feature logic it wraps (`Shared/Alerts/LiveAlertIO.cs`).
+  The one exception is `GuildIssue`, which stays in `Shared/GuildIssues` with its `IssueCheck` and
+  `GuildIssueCatalog`: its check names settings-cleanup and lock state, which the runtime doesn't hold. A helper one file uses stays in it, marked `file`. `/Lock`
   (`Moderation/Lock`) shows every part: two commands, an event handler, a worker, feature helpers and all three output
   files.
 - **Order inside a file: the call tree, flattened depth first in pre-order.** The entry point is the root; after each
@@ -146,27 +149,20 @@ commands follow as they're ported:
   again stays under the first caller that reached it, and a type goes just before the first member that uses it. A
   file with several entry points (a capability, an SQL module) takes them in the order callers use them, each followed
   by its own tree; in a capability file the `X<RT>` entry point comes first, then the interface, the live
-  implementation and the pure model. `MuteProcessing<RT>` (`Mute/MuteProcessor.cs`) reads `Process`, `Configured`,
-  `AfterApply`, `Log`, `Failed`, `ReportRefusal`, `Report`, `AfterLift`, `Expire`, `AfterRevoke`, `Expired`,
-  `GuildName`, `ReapplyNewer`, `NothingLifted`, `LiftFailed`:
+  implementation and the pure model. `MuteProcessing<RT>` (`Mute/MuteProcessor.cs`) reads `Process`, `AfterLift`,
+  `Expire`, `AfterRevoke`, `Expired`, `GuildName`, `ReapplyNewer`, `NothingLifted`, `LiftFailed`, the outcomes it
+  shares with `/Mute` coming from `MuteOutcomes<RT>`:
 
   ```
   Process
-  ├─ Configured
-  ├─ AfterApply
-  │  ├─ Log
-  │  ├─ Failed
-  │  └─ ReportRefusal
-  │     └─ Report
   └─ AfterLift
      ├─ Expire
      ├─ AfterRevoke
      │  ├─ Expired
-     │  │  ├─ Log          (already placed)
      │  │  └─ GuildName
      │  └─ ReapplyNewer
-     ├─ NothingLifted      (calls Report, Log: already placed)
-     └─ LiftFailed         (calls Failed, Expire: already placed)
+     ├─ NothingLifted
+     └─ LiftFailed         (calls Expire: already placed)
   ```
 - **A feature that spans modules is a contract in Shared and a part in each module.** `/Diagnostics` and
   `/UserInfo` live in `Features/Shared`, which defines the part's shape and builds the reply from the parts; each

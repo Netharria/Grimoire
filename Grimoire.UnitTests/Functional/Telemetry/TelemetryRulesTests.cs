@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Net;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.PluralKit;

@@ -73,8 +73,8 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
 
         DbCalls.ShouldBeEmpty();
         Posted.ShouldBeEmpty();
-        Tag(TelemetryNames.UserChanges).ShouldBe(Some((object)"none"));
-        Tag(TelemetryNames.UserCache).ShouldBe(Some((object)"hit"));
+        Tag(UserLogTelemetry.UserChanges).ShouldBe(Some((object)"none"));
+        Tag(UserLogTelemetry.UserCache).ShouldBe(Some((object)"hit"));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
 
         DbCalls.ShouldBe([$"db {UserLogSql.LatestName}"]);
         Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
-        Tag(TelemetryNames.UserCache).ShouldBe(Some((object)"miss"));
+        Tag(UserLogTelemetry.UserCache).ShouldBe(Some((object)"miss"));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
         Posted.ShouldBe([GuildLogType.NicknameUpdated]);
         Env.KnownProfiles.Peek(Guild, TheMember)
             .ShouldBe(Some(StoredProfile.Of(Profile(displayName: "nick", hasNickname: true))));
-        Tag(TelemetryNames.UserChanges).ShouldBe(Some((object)"display_name"));
+        Tag(UserLogTelemetry.UserChanges).ShouldBe(Some((object)"display_name"));
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
 
         DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
         Posted.ShouldBeEmpty();
-        Tag(TelemetryNames.UserSilent).ShouldBe(Some((object)"display_name"));
+        Tag(UserLogTelemetry.UserSilent).ShouldBe(Some((object)"display_name"));
     }
 }
 
@@ -210,7 +210,7 @@ public sealed class RecordJoinTests : UserLogEffectTestBase
         DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
         Posted.ShouldBe([GuildLogType.UserJoined]);
         Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(StoredProfile.Of(Profile())));
-        Tag(TelemetryNames.JoinInvite).ShouldBe(Some((object)"vanity"));
+        Tag(UserLogTelemetry.JoinInvite).ShouldBe(Some((object)"vanity"));
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
         Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
         Env.KnownProfiles.Peek(_second, TheMember).ShouldBe(Some(Stored()));
         Env.Log.Entries.ShouldContain(entry => entry.Template.StartsWith("Could not sync", StringComparison.Ordinal));
-        Tag(TelemetryNames.SyncUsernames).ShouldBe(Some((object)1));
+        Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)1));
         Posted.ShouldBeEmpty();
     }
 
@@ -292,10 +292,10 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
             new GuildMembers(Guild, [Profile()]), new GuildMembers(_second, [Profile(guild: _second)])
         ]));
 
-        Tag(TelemetryNames.SyncMembers).ShouldBe(Some((object)2));
-        Tag(TelemetryNames.SyncUsernames).ShouldBe(Some((object)2));
-        Tag(TelemetryNames.SyncDisplayNames).ShouldBe(Some((object)4));
-        Tag(TelemetryNames.SyncAvatars).ShouldBe(Some((object)6));
+        Tag(UserLogTelemetry.SyncMembers).ShouldBe(Some((object)2));
+        Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)2));
+        Tag(UserLogTelemetry.SyncDisplayNames).ShouldBe(Some((object)4));
+        Tag(UserLogTelemetry.SyncAvatars).ShouldBe(Some((object)6));
     }
 
     [Fact]

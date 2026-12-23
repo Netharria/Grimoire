@@ -241,10 +241,10 @@ public sealed class PublishSinTests
                 PublishSin<CommandRuntime>.Run, Module.Moderation)))
             .ShouldSucceed();
 
-        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(TelemetryNames.PublishPost)
+        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(ModerationTelemetry.PublishPostTag)
             .ShouldBe(Some((object)tag));
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions
-                                                          && count.Tags.Find(TelemetryNames.ModerationAction) ==
+                                                          && count.Tags.Find(ModerationTelemetry.ModerationAction) ==
                                                           Some((object)"publish_kick"));
     }
 }

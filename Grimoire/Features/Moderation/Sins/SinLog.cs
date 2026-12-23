@@ -164,8 +164,8 @@ public static class ShowSinLog<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(SinLogRequest request) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SinLogQuery, request.Query.Tag),
-            (TelemetryNames.SinLogShow, request.Range.ToString().ToLowerInvariant())))
+        from _ in Telemetry<RT>.Tag(Tags.Of((ModerationTelemetry.SinLogQueryTag, request.Query.Tag),
+            (ModerationTelemetry.SinLogShow, request.Range.ToString().ToLowerInvariant())))
         from reply in Show(request)
         select reply;
 
@@ -184,7 +184,7 @@ public static class ShowSinLog<RT>
         from config in Settings<RT>.Read<ModerationConfig>(request.Guild)
         from rows in Db<RT>.Query<SinSql.SinRow>(SinSql.ForUser(request.Guild, request.Target.Id, type))
         from view in ViewOf(request, config, rows)
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SinLogLines, view.Listed.Count)))
+        from _ in Telemetry<RT>.Tag(Tags.Of((ModerationTelemetry.SinLogLines, view.Listed.Count)))
         select SinLog.Log(request.Target, view);
 
     private static Eff<RT, SinLogView>

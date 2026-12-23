@@ -132,8 +132,8 @@ public sealed class ChannelDeletedTests
         await Run(env, Deleted(true)).ShouldSucceed();
 
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.SettingsCleanup)
-            .Map(count => $"{count.Tags.Find(TelemetryNames.SettingsCleanupSetting).IfNone("")}/"
-                          + count.Tags.Find(TelemetryNames.SettingsCleanupTrigger).IfNone(""))
+            .Map(count => $"{count.Tags.Find(SettingsCleanupTelemetry.SettingsCleanupSetting).IfNone("")}/"
+                          + count.Tags.Find(SettingsCleanupTelemetry.SettingsCleanupTrigger).IfNone(""))
             .ShouldBe(["log/thread", "xp_exclusion/thread"]);
     }
 }
@@ -255,6 +255,6 @@ public sealed class RoleDeletedTests
         await Run(env).ShouldSucceed();
 
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.SettingsCleanup).ShouldHaveSingleItem()
-            .Tags.Find(TelemetryNames.SettingsCleanupTrigger).Map(value => $"{value}").ShouldBe(Some("role"));
+            .Tags.Find(SettingsCleanupTelemetry.SettingsCleanupTrigger).Map(value => $"{value}").ShouldBe(Some("role"));
     }
 }

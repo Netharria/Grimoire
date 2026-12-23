@@ -26,7 +26,7 @@ public sealed class AwardXpTests
     private Seq<string> Adjusted =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpAdjusted)
             .Map(count =>
-                $"{count.Tags.Find(TelemetryNames.XpAdjustment)} {count.Tags.Find(TelemetryNames.XpLevelUp)}");
+                $"{count.Tags.Find(LevelingTelemetry.XpAdjustment)} {count.Tags.Find(LevelingTelemetry.XpLevelUp)}");
 
     private static AwardRequest Request(long xp) =>
         AwardRequest.Validate(Slash("Award"), new AwardInput(Call(), TheEarner, xp)).ShouldSucceed();

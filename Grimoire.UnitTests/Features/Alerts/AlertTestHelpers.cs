@@ -6,8 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
-using LanguageExt;
+using Grimoire.Functional.Capabilities;
 using static LanguageExt.Prelude;
+using LanguageExt;
 
 namespace Grimoire.TestShared;
 

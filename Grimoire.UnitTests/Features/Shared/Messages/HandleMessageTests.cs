@@ -271,8 +271,8 @@ public sealed class HandleMessageTests
             HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), NotBuiltIn)));
 
         var span = this._env.Telemetry.Single("event Probe");
-        span.Tagged.Find(TelemetryNames.MessageFate).ShouldBe(Some((object)fate));
-        span.Tagged.Find(TelemetryNames.MessagePoster).ShouldBe(Some((object)"member"));
+        span.Tagged.Find(MessageTelemetry.MessageFateTag).ShouldBe(Some((object)fate));
+        span.Tagged.Find(MessageTelemetry.MessagePoster).ShouldBe(Some((object)"member"));
     }
 }
 

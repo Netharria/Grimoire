@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -56,7 +55,7 @@ public static class BanAdded<RT>
         let newSin = NewSinOf(attribution, guild, user, now)
         from sin in Db<RT>.WriteReturning<SinId>(SinSql.Insert(newSin))
         from _ in WakeCommand(attribution, sin)
-        from __ in Telemetry<RT>.Count(Counter.BansRecorded, Tags.Of((TelemetryNames.BanSource, SourceOf(attribution))))
+        from __ in Telemetry<RT>.Count(Counter.BansRecorded, Tags.Of((ModerationTelemetry.BanSource, SourceOf(attribution))))
         from ___ in GuildLogs<RT>.Post(guild, GuildLogType.Moderation,
             Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Embed(guild, GuildLogType.Moderation, newSin.At,
                 BanAdded.Logged(user, sin, attribution, newSin.At))))
@@ -133,7 +132,7 @@ public static class BanAdded<RT>
     private static Eff<RT, Unit> WakeCommand(BanAttribution attribution, SinId sin) =>
         attribution is BanAttribution.ByCommand command
             ? BanHandoff<RT>.Recorded(command.Pending, sin)
-                .Bind(_ => Telemetry<RT>.Event(TelemetryNames.BanClaimedEvent, Tags.Empty))
+                .Bind(_ => Telemetry<RT>.Event(ModerationTelemetry.BanClaimedEvent, Tags.Empty))
             : Effect.Done<RT>();
 }
 

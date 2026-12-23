@@ -15,11 +15,10 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Features.Shared;
+using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Moderation.Mute;
 
@@ -80,13 +79,13 @@ public static class CreateMuteRole<RT>
     /// <summary>Once saved: the mod log line, then Fix with the new role. Not saved: the reply that says so.</summary>
     private static Eff<RT, Reply> Saved(ModeratorCall call, GuildLayout layout, RoleSnapshot role, bool saved) =>
         saved
-            ? from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, true)))
+            ? from _ in Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MutesCreateSaved, true)))
             from __ in GuildLogs<RT>.Post(CreateMuteRole.RoleCreated(call, role))
             from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
             from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role),
                 [ModerationDiagnostics.Rules(Some(role.Id), ignores)], _ => [], MuteEmbeds.Create)
             select CreateMuteRole.Created(role, outcome)
-            : Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, false))).Map(_ => CreateMuteRole.NotSaved(role));
+            : Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MutesCreateSaved, false))).Map(_ => CreateMuteRole.NotSaved(role));
 }
 
 public static class CreateMuteRole

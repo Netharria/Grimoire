@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;

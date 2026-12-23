@@ -289,9 +289,9 @@ public sealed class MuteMemberTests
         (await Mute(Some(Muted(false)))).ShouldSucceed();
 
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(TelemetryNames.MuteTransition) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
                                                           Some((object)"activated")
-                                                          && count.Tags.Find(TelemetryNames.MuteVia) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
                                                           Some((object)"command"));
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions);
     }
@@ -302,7 +302,7 @@ public sealed class MuteMemberDetailTests
 {
     private readonly TestEnv _env = Env();
 
-    private Option<object> RootTag => this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.MuteApplication);
+    private Option<object> RootTag => this._env.Telemetry.Spans.Last().Tagged.Find(MuteTelemetry.MuteApplicationTag);
 
     private Task<Fin<Reply>> Mute(Option<MemberSnapshot> target)
     {

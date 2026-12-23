@@ -10,7 +10,7 @@ using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;

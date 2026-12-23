@@ -12,6 +12,10 @@ namespace Grimoire.Features.Shared.Alerts;
 /// <summary>The alert tags. Pure.</summary>
 public static class AlertTelemetry
 {
+    public const string AlertPost = "grimoire.alert.post";
+    public const string AlertFlushed = "grimoire.alert.flushed";
+    public const string AlertReport = "grimoire.alert.report";
+
     [Pure]
     public static string Label(UrgentOutcome outcome) => outcome switch
     {
@@ -34,13 +38,13 @@ public static class AlertTelemetry
     };
 
     [Pure]
-    public static Tags Post(UrgentOutcome outcome) => Tags.Of((TelemetryNames.AlertPost, Label(outcome)));
+    public static Tags Post(UrgentOutcome outcome) => Tags.Of((AlertTelemetry.AlertPost, Label(outcome)));
 
     [Pure]
-    public static Tags Report(ReportOutcome outcome) => Tags.Of((TelemetryNames.AlertReport, Label(outcome)));
+    public static Tags Report(ReportOutcome outcome) => Tags.Of((AlertTelemetry.AlertReport, Label(outcome)));
 
     [Pure]
-    public static Tags Flushed(int kinds) => Tags.Of((TelemetryNames.AlertFlushed, kinds));
+    public static Tags Flushed(int kinds) => Tags.Of((AlertTelemetry.AlertFlushed, kinds));
 }
 
 /// <summary>What came of an urgent alert, for <c>grimoire.alert.post</c> and <c>grimoire.alerts.posts</c>.</summary>

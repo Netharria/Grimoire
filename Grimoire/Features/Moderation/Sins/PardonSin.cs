@@ -7,7 +7,6 @@
 
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -79,7 +78,7 @@ public static class Pardon<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
             request.Call.Acting.Moderator, request.Reason, request.Call.At))
         from _ in Effect.Unless(written.Found, Eff<RT, Unit>.Fail(new NotFound(SinLookup<RT>.NotFoundMessage)))
         from __ in ModerationTelemetry<RT>.Acted(Action)
-        from ___ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.PardonFirst, written.First ? "true" : "false")))
+        from ___ in Telemetry<RT>.Tag(Tags.Of((ModerationTelemetry.PardonFirst, written.First ? "true" : "false")))
         select ReplyOf(request, found, written.First);
 
     public const string Action = "pardon";

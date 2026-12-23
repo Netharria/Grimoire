@@ -53,7 +53,7 @@ public sealed class MuteRejoinedTests
         this._env.GuildLog.Sent.Single().Message.Embeds.Single().Description
             .ShouldBe("<@40> rejoined while muted; the mute role is back on.");
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MutesRestored
-                                                          && count.Tags.Find(TelemetryNames.MuteVia) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
                                                           Some((object)"rejoin"));
     }
 
@@ -160,7 +160,7 @@ public sealed class MuteRestoreTests
     private (Option<object> Checked, Option<object> Restored) Counts()
     {
         var root = this._env.Telemetry.Single(Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None).SpanName);
-        return (root.Tagged.Find(TelemetryNames.MutesChecked), root.Tagged.Find(TelemetryNames.MutesRestoredCount));
+        return (root.Tagged.Find(MuteTelemetry.MutesChecked), root.Tagged.Find(MuteTelemetry.MutesRestoredCount));
     }
 
     /// <summary>Every skip and failure counts as checked, not restored.</summary>
@@ -206,10 +206,10 @@ public sealed class MuteRestoreTests
         this._env.GuildLog.Sent.Single().Message.Embeds.Single().Description
             .ShouldBe("<@40> rejoined while I was offline; the mute role is back on.");
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MutesRestored
-                                                          && count.Tags.Find(TelemetryNames.MuteVia) ==
+                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
                                                           Some((object)"startup"));
         var root = this._env.Telemetry.Single(Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None).SpanName);
-        (root.Tagged.Find(TelemetryNames.MutesChecked), root.Tagged.Find(TelemetryNames.MutesRestoredCount))
+        (root.Tagged.Find(MuteTelemetry.MutesChecked), root.Tagged.Find(MuteTelemetry.MutesRestoredCount))
             .ShouldBe((Some((object)1), Some((object)1)));
     }
 

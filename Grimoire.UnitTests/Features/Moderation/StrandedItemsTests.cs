@@ -51,7 +51,7 @@ public sealed class StrandedItemsTests
         this._env.Journal.Entries.ShouldContain("commit");
         this._env.Log.Entries.Count.ShouldBe(3);
         this._env.Telemetry.Spans.Last().Tagged.Items
-            .Find(tag => tag.Name == TelemetryNames.StrandedExpired).Map(tag => tag.Value).ShouldBe(Some((object)3));
+            .Find(tag => tag.Name == ModerationTelemetry.StrandedExpired).Map(tag => tag.Value).ShouldBe(Some((object)3));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class StrandedItemsTests
         await Expire().ShouldSucceed();
 
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.MuteTransitions)
-            .ShouldHaveSingleItem().Tags.Find(TelemetryNames.MuteVia).ShouldBe(Some((object)"left_server"));
+            .ShouldHaveSingleItem().Tags.Find(MuteTelemetry.MuteVia).ShouldBe(Some((object)"left_server"));
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.LockTransitions).Count.ShouldBe(2);
     }
 

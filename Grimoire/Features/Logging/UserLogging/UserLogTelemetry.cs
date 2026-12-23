@@ -22,9 +22,9 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
         var logged = changes.Filter(change => change is not ProfileChange.Silent).Map(change => change.Field);
         var silent = changes.Filter(change => change is ProfileChange.Silent).Map(change => change.Field);
         var tags = silent.IsEmpty
-            ? Tags.Of((TelemetryNames.UserChanges, UserLogTelemetry.TagOf(logged)))
-            : Tags.Of((TelemetryNames.UserChanges, UserLogTelemetry.TagOf(logged)),
-                (TelemetryNames.UserSilent, UserLogTelemetry.TagOf(silent)));
+            ? Tags.Of((UserLogTelemetry.UserChanges, UserLogTelemetry.TagOf(logged)))
+            : Tags.Of((UserLogTelemetry.UserChanges, UserLogTelemetry.TagOf(logged)),
+                (UserLogTelemetry.UserSilent, UserLogTelemetry.TagOf(silent)));
         return Telemetry<RT>.Tag(tags);
     }
 
@@ -32,27 +32,27 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     public static Eff<RT, Unit> Cache(bool hit)
     {
         var value = hit ? "hit" : "miss";
-        return from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.UserCache, value)))
-            from __ in Telemetry<RT>.Count(Counter.UserProfileCache, Tags.Of((TelemetryNames.UserCache, value)))
+        return from _ in Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.UserCache, value)))
+            from __ in Telemetry<RT>.Count(Counter.UserProfileCache, Tags.Of((UserLogTelemetry.UserCache, value)))
             select unit;
     }
 
     /// <summary>Counts one user the username backfill asked Discord about, by what came of it.</summary>
     public static Eff<RT, Unit> Backfilled(BackfillOutcome outcome) =>
         Telemetry<RT>.Count(Counter.UsernameBackfill,
-            Tags.Of((TelemetryNames.BackfillOutcome, UserLogTelemetry.TagOf(outcome))));
+            Tags.Of((UserLogTelemetry.BackfillOutcomeTag, UserLogTelemetry.TagOf(outcome))));
 
     public static Eff<RT, Unit> Synced(int members, UserLogSql.RecordedCounts written) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SyncMembers, members),
-            (TelemetryNames.SyncUsernames, written.Usernames),
-            (TelemetryNames.SyncDisplayNames, written.DisplayNames),
-            (TelemetryNames.SyncAvatars, written.Avatars)));
+        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.SyncMembers, members),
+            (UserLogTelemetry.SyncUsernames, written.Usernames),
+            (UserLogTelemetry.SyncDisplayNames, written.DisplayNames),
+            (UserLogTelemetry.SyncAvatars, written.Avatars)));
 
     public static Eff<RT, Unit> Invite(InviteUsed invite) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.JoinInvite, invite.Tag)));
+        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.JoinInvite, invite.Tag)));
 
     public static Eff<RT, Unit> InviteSync(InviteSyncOutcome outcome) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.InviteSync, outcome switch
+        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.InviteSync, outcome switch
         {
             InviteSyncOutcome.Tracked => "tracked",
             InviteSyncOutcome.CannotSee => "cannot_see",
@@ -61,12 +61,24 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 
     /// <summary>Whether a tracked invite was marked gone.</summary>
     public static Eff<RT, Unit> InviteDeleted(bool marked) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.InviteDeleted, marked ? "tracked" : "untracked")));
+        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.InviteDeleted, marked ? "tracked" : "untracked")));
 }
 
 /// <summary>Tag values. Pure.</summary>
 public static class UserLogTelemetry
 {
+    public const string UserChanges = "grimoire.user.changes";
+    public const string UserCache = "grimoire.user.cache";
+    public const string BackfillOutcomeTag = "grimoire.user.backfill.outcome";
+    public const string UserSilent = "grimoire.user.silent";
+    public const string SyncMembers = "grimoire.user.sync.members";
+    public const string SyncUsernames = "grimoire.user.sync.usernames";
+    public const string SyncDisplayNames = "grimoire.user.sync.display_names";
+    public const string SyncAvatars = "grimoire.user.sync.avatars";
+    public const string JoinInvite = "grimoire.join.invite";
+    public const string InviteSync = "grimoire.invite.sync";
+    public const string InviteDeleted = "grimoire.invite.deleted";
+
     /// <summary>The fields in snake case, joined by commas; <c>none</c> for none.</summary>
     [Pure]
     public static string TagOf(Seq<ProfileField> fields) =>

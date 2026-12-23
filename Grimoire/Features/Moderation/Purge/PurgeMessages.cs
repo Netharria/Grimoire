@@ -18,7 +18,6 @@ using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using LanguageExt.Traits;
 using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Moderation.Purge;
@@ -116,9 +115,9 @@ public static class PurgeMessages<RT>
         let batches = PurgeBatches.Of(scan.Found, request.CommandMessage)
         from result in Delete(request, scan, batches, 0, true)
         from _ in Telemetry<RT>.Tag(Tags.Of(
-            (TelemetryNames.PurgeScanned, scan.Scanned),
-            (TelemetryNames.PurgeDeleted, result.DeletedCount),
-            (TelemetryNames.PurgeStop, result.StopTag)))
+            (ModerationTelemetry.PurgeScanned, scan.Scanned),
+            (ModerationTelemetry.PurgeDeleted, result.DeletedCount),
+            (ModerationTelemetry.PurgeStopTag, result.StopTag)))
         select Replied(request, result);
 
     /// <summary>Reads pages until the scan stops.</summary>

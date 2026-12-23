@@ -193,7 +193,7 @@ public sealed class ShowLeaderboardTests
 
     private Seq<string> NameKinds =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.LeaderboardNames)
-            .Choose(count => count.Tags.Find(TelemetryNames.LeaderboardName).Map(value => (string)value));
+            .Choose(count => count.Tags.Find(LevelingTelemetry.LeaderboardName).Map(value => (string)value));
 
     private static LeaderboardRequest Request(LeaderboardLead lead, Option<UserId> user = default) =>
         LeaderboardRequest.Validate(Slash("Leaderboard"), new LeaderboardInput(lead, user)).ShouldSucceed();

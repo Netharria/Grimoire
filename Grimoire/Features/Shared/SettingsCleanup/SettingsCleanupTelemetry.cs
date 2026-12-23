@@ -19,39 +19,49 @@ public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITeleme
 {
     /// <summary>How many settings went, on the root span, and each one counted by setting and trigger.</summary>
     public static Eff<RT, Unit> Removed(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsCleanupRemoved, removed.Count)))
+        from _ in Telemetry<RT>.Tag(Tags.Of((SettingsCleanupTelemetry.SettingsCleanupRemoved, removed.Count)))
         from __ in Counted(removed, trigger)
         select unit;
 
     private static Eff<RT, Unit> Counted(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
         removed.Fold(Effect.Done<RT>(), (counted, setting) => counted.Bind(_ =>
             Telemetry<RT>.Count(Counter.SettingsCleanup, Tags.Of(
-                (TelemetryNames.SettingsCleanupSetting, SettingsCleanupTelemetry.SettingOf(setting)),
-                (TelemetryNames.SettingsCleanupTrigger, trigger.ToString().ToLowerInvariant())))));
+                (SettingsCleanupTelemetry.SettingsCleanupSetting, SettingsCleanupTelemetry.SettingOf(setting)),
+                (SettingsCleanupTelemetry.SettingsCleanupTrigger, trigger.ToString().ToLowerInvariant())))));
 
     /// <summary>How a guild's scan ended, on its item span.</summary>
     public static Eff<RT, Unit> Scanned(ScanOutcome outcome) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsScanOutcome, SettingsCleanupTelemetry.OutcomeOf(outcome))));
+        Telemetry<RT>.Tag(Tags.Of((SettingsCleanupTelemetry.SettingsScanOutcome, SettingsCleanupTelemetry.OutcomeOf(outcome))));
 
     /// <summary>How many targets were missing from the layout, how many were looked up and how many were deleted.</summary>
     public static Eff<RT, Unit> Asked(int missing,
         Option<Seq<(SettingTarget Target, TargetExistence Answer)>> answers) =>
         Telemetry<RT>.Tag(Tags.Of(
-            (TelemetryNames.SettingsScanMissing, missing),
-            (TelemetryNames.SettingsScanLookups, answers.Map(found => found.Count).IfNone(0)),
-            (TelemetryNames.SettingsScanDeleted, answers
+            (SettingsCleanupTelemetry.SettingsScanMissing, missing),
+            (SettingsCleanupTelemetry.SettingsScanLookups, answers.Map(found => found.Count).IfNone(0)),
+            (SettingsCleanupTelemetry.SettingsScanDeleted, answers
                 .Map(found => found.Count(answer => answer.Answer is TargetExistence.Deleted)).IfNone(0))));
 
     /// <summary>One lookup's answer, counted by the answer and the kind of target.</summary>
     public static Eff<RT, Unit> Existence(SettingTarget target, TargetExistence answer) =>
         Telemetry<RT>.Count(Counter.SettingsScanExistence, Tags.Of(
-            (TelemetryNames.SettingsScanAnswer, SettingsCleanupTelemetry.AnswerOf(answer)),
-            (TelemetryNames.SettingsScanTarget, target is SettingTarget.Channel ? "channel" : "role")));
+            (SettingsCleanupTelemetry.SettingsScanAnswer, SettingsCleanupTelemetry.AnswerOf(answer)),
+            (SettingsCleanupTelemetry.SettingsScanTarget, target is SettingTarget.Channel ? "channel" : "role")));
 }
 
 /// <summary>The cleanup's tag values. Every value is bounded. Pure.</summary>
 public static class SettingsCleanupTelemetry
 {
+    public const string SettingsCleanupRemoved = "grimoire.settings.cleanup.removed";
+    public const string SettingsCleanupSetting = "grimoire.settings.cleanup.setting";
+    public const string SettingsCleanupTrigger = "grimoire.settings.cleanup.trigger";
+    public const string SettingsScanOutcome = "grimoire.settings.scan.outcome";
+    public const string SettingsScanMissing = "grimoire.settings.scan.missing";
+    public const string SettingsScanLookups = "grimoire.settings.scan.lookups";
+    public const string SettingsScanDeleted = "grimoire.settings.scan.deleted";
+    public const string SettingsScanAnswer = "grimoire.settings.scan.answer";
+    public const string SettingsScanTarget = "grimoire.settings.scan.target";
+
     /// <summary>The setting as the counter tags it.</summary>
     [Pure]
     public static string SettingOf(RemovedSetting removed) => removed switch

@@ -7,7 +7,6 @@
 
 using System.Globalization;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -68,8 +67,8 @@ public static class MuteOutcomes<RT>
 
     /// <summary>A try that failed: the failure stored and the next try scheduled.</summary>
     public static Eff<RT, Unit> Failed(Mute mute, DateTimeOffset next, ItemFailure failure) =>
-        from _ in Telemetry<RT>.Event(TelemetryNames.OutboxFailedEvent,
-            Tags.Of((TelemetryNames.OutboxFailure, failure.ToString()),
+        from _ in Telemetry<RT>.Event(ModerationTelemetry.OutboxFailedEvent,
+            Tags.Of((ModerationTelemetry.OutboxFailure, failure.ToString()),
                 (TelemetryNames.Attempt, (mute.Retry.Attempts + 1).ToString(CultureInfo.InvariantCulture))))
         from __ in Db<RT>.Execute(MuteSql.Failed(mute, next, failure))
         select unit;

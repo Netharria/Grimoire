@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -50,8 +49,8 @@ public static class MuteRestore<RT>
         from now in Clock<RT>.UtcNow
         from rows in Db<RT>.Query<MuteSql.MuteRecord>(MuteSql.ActiveInGuilds(guilds, now))
         from restored in RestoreEach(rows, now)
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesChecked, rows.Count),
-            (TelemetryNames.MutesRestoredCount, restored)))
+        from _ in Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MutesChecked, rows.Count),
+            (MuteTelemetry.MutesRestoredCount, restored)))
         from __ in Log<RT>.Information(Category, "The startup check looked at {Checked} mutes and restored {Restored}",
             rows.Count, restored)
         select unit;

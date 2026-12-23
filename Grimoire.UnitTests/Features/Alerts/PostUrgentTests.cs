@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -114,7 +115,7 @@ public sealed class PostUrgentTests
         channel.ShouldBe(_channel);
         message.Content.ShouldStartWith("**[URGENT]** UnhandledException\nit broke");
         this._env.Telemetry.Spans.ShouldContain(span => span.Operation.SpanName == "alert post");
-        this._env.Telemetry.Counts.ShouldBe([(Counter.AlertPosts, Tags.Of((TelemetryNames.AlertPost, "posted")))]);
+        this._env.Telemetry.Counts.ShouldBe([(Counter.AlertPosts, Tags.Of((AlertTelemetry.AlertPost, "posted")))]);
     }
 
     [Fact]

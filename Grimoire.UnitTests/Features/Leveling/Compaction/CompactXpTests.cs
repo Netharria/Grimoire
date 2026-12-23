@@ -7,9 +7,8 @@
 
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Compaction;
-using Grimoire.Features.Leveling.Gain;
-using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Compaction;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -81,7 +80,7 @@ public sealed class CompactXpTests
         this._env.Journal.Entries.Filter(entry =>
             entry.StartsWith("db ", StringComparison.Ordinal) || entry is "begin" or "commit" or "rollback");
 
-    private Option<object> CheckTag => this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpCompactionCheck);
+    private Option<object> CheckTag => this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpCompactionCheck);
 
     /// <summary><paramref name="batches" /> batches of two candidates, then none; every total is 100 unless changed.</summary>
     private void Ledger(int batches, Func<int, long>? totalAfterRead = null)
@@ -128,7 +127,7 @@ public sealed class CompactXpTests
         this._batches.ShouldBe(3);
         Commits.ShouldBe(3);
         this._env.Telemetry.Added.Filter(added => added.Counter == Counter.XpCompacted)
-            .Map(added => (added.Amount, (string)added.Tags.Find(TelemetryNames.XpCompactedKind).IfNone("")))
+            .Map(added => (added.Amount, (string)added.Tags.Find(LevelingTelemetry.XpCompactedKind).IfNone("")))
             .ShouldBe([(9L, "rows"), (2L, "members"), (9L, "rows"), (2L, "members")]);
     }
 

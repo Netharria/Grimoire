@@ -459,7 +459,7 @@ public sealed class LockProcessorTests
             .ShouldBe(nameof(ItemFailure.Refused));
         Logs.ShouldContain(text => text.Contains("Run `/Unlock` on it", StringComparison.Ordinal));
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.LockTransitions
-                                                          && count.Tags.Find(TelemetryNames.LockTransition) ==
+                                                          && count.Tags.Find(LockTelemetry.LockTransition) ==
                                                           Some((object)"gave_up"));
     }
 
@@ -537,7 +537,7 @@ public sealed class ThreadLockEnforcementTests
         entries.IndexOf("deletions Expect").ShouldBeLessThan(entries.IndexOf("discord Discord.DeleteMessage"));
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _post)]);
         this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ThreadLockEnforced
-                                                          && count.Tags.Find(TelemetryNames.ThreadLockAuthor) ==
+                                                          && count.Tags.Find(LockTelemetry.ThreadLockAuthor) ==
                                                           Some((object)"member"));
     }
 

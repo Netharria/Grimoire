@@ -54,7 +54,7 @@ public static class DeleteAttribution<RT>
     private static Eff<RT, IDeleteClaimIO> Claims => Has<Eff<RT>, RT, IDeleteClaimIO>.ask.As();
 
     private static Eff<RT, Unit> Tagged(string attribution) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageAttribution, attribution)));
+        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.MessageAttribution, attribution)));
 
     /// <summary>Shutdown gets through; anything else is logged, counted and answered as Unknown.</summary>
     private static Eff<RT, Deleter> Failed(GuildId guild, Error error) =>

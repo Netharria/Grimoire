@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Purge;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Boundary;
@@ -256,7 +257,7 @@ public sealed class PurgeMessagesTests
                     new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 10, None)).ShouldSucceed())))
             .ShouldSucceed();
 
-        (Tag(TelemetryNames.PurgeScanned), Tag(TelemetryNames.PurgeDeleted), Tag(TelemetryNames.PurgeStop))
+        (Tag(ModerationTelemetry.PurgeScanned), Tag(ModerationTelemetry.PurgeDeleted), Tag(ModerationTelemetry.PurgeStopTag))
             .ShouldBe((Some<object>(3), Some<object>(3), Some<object>("end")));
     }
 

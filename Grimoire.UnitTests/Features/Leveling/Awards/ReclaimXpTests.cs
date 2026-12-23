@@ -97,7 +97,7 @@ public sealed class ReclaimXpTests
         this._env.Database.Calls.Map(call => call.Name).ShouldBe([XpSql.ReclaimLockName, XpSql.ReclaimName]);
         this._env.Journal.Entries.ShouldContain("commit");
         this._env.Telemetry.Counts.Single(count => count.Counter == Counter.XpAdjusted)
-            .Tags.Find(TelemetryNames.XpAdjustment).ShouldBe(Some<object>("reclaim"));
+            .Tags.Find(LevelingTelemetry.XpAdjustment).ShouldBe(Some<object>("reclaim"));
     }
 
     [Fact]
@@ -119,6 +119,6 @@ public sealed class ReclaimXpTests
             .ShouldSucceed();
 
         this._env.Telemetry.Counts.Single(count => count.Counter == Counter.XpAdjusted)
-            .Tags.Find(TelemetryNames.XpLevelUp).ShouldBe(Some<object>(false));
+            .Tags.Find(LevelingTelemetry.XpLevelUp).ShouldBe(Some<object>(false));
     }
 }

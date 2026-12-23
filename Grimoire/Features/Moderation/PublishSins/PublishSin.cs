@@ -8,7 +8,6 @@
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -106,7 +105,7 @@ public static class PublishSin<RT>
         from post in Post(channel, stored, PublishSin.Public(found, request.What))
         from ___ in Remember(request, post)
         from ____ in ModerationTelemetry<RT>.Acted($"publish_{request.Noun}")
-        from _____ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.PublishPost, post.Tag)))
+        from _____ in Telemetry<RT>.Tag(Tags.Of((ModerationTelemetry.PublishPostTag, post.Tag)))
         select Reply.Of(GrimoireColor.Green, $"Successfully published {request.Noun} : {request.Sin}")
             .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
                 $"{MentionText.Of(request.Call.Acting.Moderator)} published {request.Noun} reason of sin "

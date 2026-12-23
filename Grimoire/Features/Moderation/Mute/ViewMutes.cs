@@ -11,11 +11,11 @@ using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Functional.Runtime;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
@@ -42,7 +42,7 @@ public static class ViewMutes<RT>
         from role in MuteRoleLookup<RT>.Of(call.Guild, moderation.MuteRole)
         from rows in Db<RT>.Query<MuteSql.Listed>(MuteSql.InForceIn(call.Guild, call.At))
         from listed in Present(call, rows)
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesViewListed, listed.Count)))
+        from _ in Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MutesViewListed, listed.Count)))
         select ViewMutes.Render(role, listed);
 
     /// <summary>Each row with whether the member is in the server, cache first.</summary>

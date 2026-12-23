@@ -19,11 +19,13 @@ public static class RetentionTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     /// <summary>Adds the deleted rows to <c>grimoire.retention.rows</c>; nothing when none were deleted.</summary>
     public static Eff<RT, Unit> Deleted(RetainedTable table, int rows) =>
         Effect.When(rows > 0, Telemetry<RT>.Add(Counter.RetentionRows, rows,
-            Tags.Of((TelemetryNames.RetentionTable, RetentionTelemetry.TagOf(table)))));
+            Tags.Of((RetentionTelemetry.RetentionTable, RetentionTelemetry.TagOf(table)))));
 }
 
 public static class RetentionTelemetry
 {
+    public const string RetentionTable = "grimoire.retention.table";
+
     /// <summary>The table as the counter tags it.</summary>
     [Pure]
     public static string TagOf(RetainedTable table) => table switch

@@ -10,7 +10,6 @@ using Grimoire.Features.Shared.GuildStatus;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using Microsoft.Extensions.Logging;
@@ -497,7 +496,7 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
         await Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
 
         Env.Invites.Of(Guild).ShouldBe(Some(InviteTracking.Track(None, Listed, At)));
-        Tag(TelemetryNames.InviteSync).ShouldBe(Some((object)"tracked"));
+        Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"tracked"));
     }
 
     [Fact]
@@ -509,7 +508,7 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
         await Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
 
         Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
-        Tag(TelemetryNames.InviteSync).ShouldBe(Some((object)"cannot_see"));
+        Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"cannot_see"));
     }
 
     [Fact]
@@ -518,7 +517,7 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
         await Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
 
         Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
-        Tag(TelemetryNames.InviteSync).ShouldBe(Some((object)"gone"));
+        Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"gone"));
     }
 
     [Fact]
@@ -540,7 +539,7 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
 
         Env.Invites.Of(Guild).ShouldBeSome().Invites.Find(InviteCode.FromDiscord("a"))
             .ShouldBe(Some<TrackedInvite>(new TrackedInvite.Gone(InviteFixture.Invite("a", 2), At)));
-        Tag(TelemetryNames.InviteDeleted).ShouldBe(Some((object)"tracked"));
+        Tag(UserLogTelemetry.InviteDeleted).ShouldBe(Some((object)"tracked"));
         Entries.ShouldNotContain(entry => entry.Contains("Audit", StringComparison.Ordinal));
     }
 
@@ -563,7 +562,7 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
         await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
 
         Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
-        Tag(TelemetryNames.InviteDeleted).ShouldBe(Some((object)"untracked"));
+        Tag(UserLogTelemetry.InviteDeleted).ShouldBe(Some((object)"untracked"));
     }
 }
 

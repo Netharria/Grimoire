@@ -18,7 +18,7 @@ public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Tags the root span with how the role went, and counts an activation.</summary>
     public static Eff<RT, Unit> Applied(MuteApplication application, string via) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MuteApplication, MuteTelemetry.Of(application))))
+        from _ in Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MuteApplicationTag, MuteTelemetry.Of(application))))
         from __ in Effect.When(application is MuteApplication.Applied { Activated: true },
             Transition("activated", via))
         select unit;
@@ -26,16 +26,24 @@ public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     /// <summary>A mute changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>
     public static Eff<RT, Unit> Transition(string transition, string via) =>
         Telemetry<RT>.Count(Counter.MuteTransitions,
-            Tags.Of((TelemetryNames.MuteTransition, transition), (TelemetryNames.MuteVia, via)));
+            Tags.Of((MuteTelemetry.MuteTransition, transition), (MuteTelemetry.MuteVia, via)));
 
     /// <summary>A role given back to someone who left during their mute.</summary>
     public static Eff<RT, Unit> Restored(string via) =>
-        Telemetry<RT>.Count(Counter.MutesRestored, Tags.Of((TelemetryNames.MuteVia, via)));
+        Telemetry<RT>.Count(Counter.MutesRestored, Tags.Of((MuteTelemetry.MuteVia, via)));
 }
 
 /// <summary>The telemetry the mute effects add. Every tag is bounded.</summary>
 public static class MuteTelemetry
 {
+    public const string MuteApplicationTag = "grimoire.mute.application";
+    public const string MuteTransition = "grimoire.mute.transition";
+    public const string MuteVia = "grimoire.mute.via";
+    public const string MutesChecked = "grimoire.mute.checked";
+    public const string MutesRestoredCount = "grimoire.mute.restored";
+    public const string MutesCreateSaved = "grimoire.mutes.create.saved";
+    public const string MutesViewListed = "grimoire.mutes.view.listed";
+
     public const string ViaCommand = "command";
     public const string ViaProcessor = "processor";
     public const string ViaRejoin = "rejoin";

@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -106,7 +107,7 @@ public static class AlertSql
         /// <summary>The warning it holds. A type this version doesn't know is a defect.</summary>
         public WarningOccurrence ToOccurrence() =>
             new(Id,
-                Alerts.AlertKey.FromDatabase(AlertKey),
+                Functional.Capabilities.AlertKey.FromDatabase(AlertKey),
                 Enum.TryParse<AlertType>(AlertType, out var type) && Enum.IsDefined(type)
                     ? type
                     : throw new InvariantViolationException($"Stored warning {Id} has an unknown type {AlertType}."),

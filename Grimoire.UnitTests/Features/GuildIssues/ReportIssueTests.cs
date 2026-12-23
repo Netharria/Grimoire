@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
@@ -119,7 +119,7 @@ public sealed class ReportIssueTests
         message.Embeds.ShouldHaveSingleItem().Description.ShouldStartWith(issue.Summary);
         this._env.Telemetry.Spans.ShouldContain(span => span.Operation.SpanName == "guild issue");
         this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuePosts,
-            Tags.Of((TelemetryNames.IssuePost, "posted"))));
+            Tags.Of((GuildIssueTelemetry.IssuePostTag, "posted"))));
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed class ReportIssueTests
         (await Report(GuildIssueCatalog.CannotReadAuditLog(_guild))).ShouldSucceed().ShouldBe(IssuePost.Posted);
 
         this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuesRecorded,
-            Tags.Of((TelemetryNames.GuildIssueOutcome, "failed"))));
+            Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, "failed"))));
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public sealed class ReportIssueTests
 
         this._env.Log.Entries.ShouldContain(entry => entry.Template == "Guild {GuildId} has a setup problem: {Code}");
         this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuesRecorded,
-            Tags.Of((TelemetryNames.GuildIssueOutcome, "recorded"))));
+            Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, "recorded"))));
     }
 
     [Fact]

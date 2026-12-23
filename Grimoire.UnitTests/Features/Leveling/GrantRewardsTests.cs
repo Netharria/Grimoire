@@ -28,7 +28,7 @@ public sealed class GrantRewardsTests
 
     private Seq<string> Results =>
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpRewardResults)
-            .Choose(count => count.Tags.Find(TelemetryNames.XpRewardResult).Map(value => (string)value));
+            .Choose(count => count.Tags.Find(LevelingTelemetry.XpRewardResult).Map(value => (string)value));
 
     private Task<Fin<Unit>> Run(int level, MemberSnapshot? member = null) =>
         this._env.Run(GrantRewards<GrimoireRuntime>.Run(member ?? TheEarner, GuildName, Level.FromDatabase(level),
@@ -113,7 +113,7 @@ public sealed class GrantRewardsTests
         var post = this._env.GuildLog.Sent.Single(sent => sent.Type == GuildLogType.LevelRewards).Message.Embeds
             .Single();
         post.Footer!.Text.ShouldBe($"{Earner.Value}");
-        this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpRewards).ShouldBe(Some((object)2L));
+        this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpRewards).ShouldBe(Some((object)2L));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class GrantRewardsTests
         await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
             GrantRewards<GrimoireRuntime>.Run(TheEarner, GuildName, Level.FromDatabase(3), At))).ShouldSucceed();
 
-        this._env.Telemetry.Spans.Last().Tagged.Find(TelemetryNames.XpRewards).IsNone.ShouldBeTrue();
+        this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpRewards).IsNone.ShouldBeTrue();
     }
 
     [Fact]

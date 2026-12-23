@@ -43,7 +43,7 @@ public sealed class SettingsScanTests
             SettingsScan<GrimoireRuntime>.Run(Guild)));
 
     private static object Outcome(TestEnv env) =>
-        env.Telemetry.Spans.Last().Tagged.Items.Find(tag => tag.Name == TelemetryNames.SettingsScanOutcome)
+        env.Telemetry.Spans.Last().Tagged.Items.Find(tag => tag.Name == SettingsCleanupTelemetry.SettingsScanOutcome)
             .Map(tag => tag.Value).IfNone("none");
 
     [Fact]

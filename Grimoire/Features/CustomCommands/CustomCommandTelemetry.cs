@@ -22,28 +22,28 @@ public static class CustomCommandTelemetry<RT> where RT : Has<Eff<RT>, ITelemetr
     /// </summary>
     public static Eff<RT, Unit> Used(CommandTrigger trigger, CommandUse use) =>
         from _ in Effect.When(trigger is CommandTrigger.Text,
-            Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageCommand, CustomCommandTelemetry.Of(use)))))
+            Telemetry<RT>.Tag(Tags.Of((CustomCommandTelemetry.MessageCommand, CustomCommandTelemetry.Of(use)))))
         from __ in Telemetry<RT>.Count(Counter.CustomCommandUses, Tags.Of(
-            (TelemetryNames.CustomCommandTrigger, CustomCommandTelemetry.Of(trigger)),
-            (TelemetryNames.CustomCommandOutcome, CustomCommandTelemetry.Of(use))))
+            (CustomCommandTelemetry.CustomCommandTrigger, CustomCommandTelemetry.Of(trigger)),
+            (CustomCommandTelemetry.CustomCommandOutcome, CustomCommandTelemetry.Of(use))))
         select unit;
 
     /// <summary>A save or a restore, by what came of it.</summary>
     public static Eff<RT, Unit> Saved(CommandSave save) =>
         Telemetry<RT>.Count(Counter.CustomCommandSaves,
-            Tags.Of((TelemetryNames.CustomCommandSave, CustomCommandTelemetry.Of(save))));
+            Tags.Of((CustomCommandTelemetry.CustomCommandSave, CustomCommandTelemetry.Of(save))));
 
     /// <summary>The rows and keys a committed batch folded.</summary>
     public static Eff<RT, Unit> Compacted(int keys, int rows) =>
         from _ in Effect.When(rows > 0, Telemetry<RT>.Add(Counter.CustomCommandUsageCompacted, rows,
-            Tags.Of((TelemetryNames.CustomCommandCompactedKind, "rows"))))
+            Tags.Of((CustomCommandTelemetry.CustomCommandCompactedKind, "rows"))))
         from __ in Effect.When(keys > 0, Telemetry<RT>.Add(Counter.CustomCommandUsageCompacted, keys,
-            Tags.Of((TelemetryNames.CustomCommandCompactedKind, "keys"))))
+            Tags.Of((CustomCommandTelemetry.CustomCommandCompactedKind, "keys"))))
         select unit;
 
     /// <summary>Whether the last batch's totals matched, on the item span.</summary>
     public static Eff<RT, Unit> Checked(bool matched) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.CustomCommandCompactionCheck,
+        Telemetry<RT>.Tag(Tags.Of((CustomCommandTelemetry.CustomCommandCompactionCheck,
             matched ? "matched" : "mismatched")));
 }
 
@@ -56,6 +56,13 @@ public enum CommandTrigger
 
 public static class CustomCommandTelemetry
 {
+    public const string MessageCommand = "grimoire.message.command";
+    public const string CustomCommandTrigger = "grimoire.custom_command.trigger";
+    public const string CustomCommandOutcome = "grimoire.custom_command.outcome";
+    public const string CustomCommandSave = "grimoire.custom_command.save";
+    public const string CustomCommandCompactedKind = "grimoire.custom_command.compacted.kind";
+    public const string CustomCommandCompactionCheck = "grimoire.custom_command.compaction.check";
+
     [Pure]
     public static string Of(CommandUse use) => use switch
     {

@@ -12,7 +12,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Domain;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -243,7 +242,7 @@ public sealed class SinLogTests
         this._env.Command.Calls.OfType<CommandCall.Replied>().ShouldHaveSingleItem().Delivery
             .ShouldBe(Delivery.DirectMessage);
         var root = this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged;
-        (root.Find(TelemetryNames.SinLogQuery), root.Find(TelemetryNames.SinLogShow))
+        (root.Find(ModerationTelemetry.SinLogQueryTag), root.Find(ModerationTelemetry.SinLogShow))
             .ShouldBe((Some((object)"all"), Some((object)"full")));
     }
 }
