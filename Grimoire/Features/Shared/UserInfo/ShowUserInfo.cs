@@ -6,14 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.ContextChecks;
-using Grimoire.Features.Moderation;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Domain.Documents;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
@@ -82,75 +79,21 @@ public sealed record Profile(
         string.IsNullOrEmpty(avatar) ? user.AvatarUrl : avatar;
 }
 
-/// <summary>The User Log section: the newest usernames and display names.</summary>
-public sealed record NameHistory(Seq<Username> Usernames, Seq<DisplayName> DisplayNames);
-
-/// <summary>
-///     The Leveling section. <c>CanGainXp</c> is None when the exclusions couldn't be read, and shows as "Unknown".
-/// </summary>
-public sealed record LevelSection(int Level, Option<bool> CanGainXp, Seq<RoleId> EarnedRewards);
-
+/// <summary>The profile, then each module's part while it's on, in the parts' order.</summary>
 public static class ShowUserInfo<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>,
     Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>
 {
-    /// <summary>How many usernames and display names the User Log section shows.</summary>
-    public const int NamesShown = 3;
-
     public static Eff<RT, Reply> Run(UserInfoRequest request) =>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
-        from names in Names(request)
-        from level in Level(request, member)
-        from sins in Sins(request)
-        select Reply.Of(UserInfoEmbeds.Info(Profile.Of(request.Target, request.BannerColour, member), names, level,
-            sins));
+        from fields in Parts(new UserInfoTarget(request.Call.Guild, request.Target, member, request.Call.At))
+        select Reply.Of(UserInfoEmbeds.Info(Profile.Of(request.Target, request.BannerColour, member), fields));
 
-    private static Eff<RT, Option<NameHistory>> Names(UserInfoRequest request) =>
-        Settings<RT>.IsEnabled(request.Call.Guild, Module.UserLog).Bind(enabled => enabled
-            ? from usernames in Db<RT>.Query<Username>(UserInfoSql.Usernames(request.Target.Id, NamesShown))
-            from displayNames in Db<RT>.Query<DisplayName>(UserInfoSql.DisplayNames(request.Call.Guild,
-                request.Target.Id,
-                NamesShown))
-            select Some(new NameHistory(usernames, displayNames))
-            : Eff<RT, Option<NameHistory>>.Pure(None));
+    private static Eff<RT, Seq<InfoField>> Parts(UserInfoTarget target) =>
+        UserInfoParts<RT>.All.Fold(Eff<RT, Seq<InfoField>>.Pure([]),
+            (sofar, part) => sofar.Bind(fields => Part(part, target).Map(more => fields + more)));
 
-    /// <summary>
-    ///     None with Leveling off, and when the rewards can't be read: a failed lookup leaves out only the level
-    ///     fields.
-    /// </summary>
-    private static Eff<RT, Option<LevelSection>> Level(UserInfoRequest request, Option<MemberSnapshot> member) =>
-        Settings<RT>.WhenEnabled<LevelingConfig>(request.Call.Guild).Bind(config => config.Match(
-            leveling =>
-                from xp in Db<RT>.QuerySingle<long>(UserInfoSql.TotalXp(request.Call.Guild, request.Target.Id))
-                from rewards in Boundary<RT>.Attempt(Settings<RT>.Read<LevelRewards>(request.Call.Guild))
-                from exclusions in Boundary<RT>.Attempt(Settings<RT>.Read<XpExclusions>(request.Call.Guild))
-                select LevelOf(request, member, leveling, xp, rewards, exclusions),
-            () => Eff<RT, Option<LevelSection>>.Pure(None)));
-
-    [Pure]
-    private static Option<LevelSection> LevelOf(UserInfoRequest request, Option<MemberSnapshot> member,
-        LevelingConfig leveling, long xp, Fin<LevelRewards> rewards, Fin<XpExclusions> exclusions)
-    {
-        var level = leveling.Resolve().Curve.LevelAt(XpTotal.FromSum(xp));
-        var roles = member.Map(found => found.Roles).IfNone([]).ToHashSet();
-        var canGainXp = exclusions.Match(
-            found => Some(!found.ExcludesMember(request.Target.Id, roles)),
-            _ => Option<bool>.None);
-        return rewards.Match(
-            found => Some(new LevelSection(level.Value, canGainXp,
-                toSeq(found.Entries.Where(reward => reward.RewardLevel <= level).Select(reward => reward.RoleId)))),
-            _ => Option<LevelSection>.None);
-    }
-
-    /// <summary>The sins the user received that still count: pardoned and lapsed ones are left out.</summary>
-    private static Eff<RT, Option<SinCounts>> Sins(UserInfoRequest request) =>
-        Settings<RT>.IsEnabled(request.Call.Guild, Module.Moderation).Bind(enabled => enabled
-            ? from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
-            from rows in Db<RT>.Query<SinSql.SinRow>(SinSql.ForUser(request.Call.Guild, request.Target.Id, None))
-            select Some(ActiveCounts(rows.Map(row => row.ToSin()), config.AutoPardon, request.Call.At))
-            : Eff<RT, Option<SinCounts>>.Pure(None));
-
-    [Pure]
-    public static SinCounts ActiveCounts(Seq<Sin> sins, AutoPardonWindow window, DateTimeOffset now) =>
-        SinCounts.Of(sins.Filter(sin => SinStanding.Of(sin, window, now).Counts).Map(sin => sin.Type));
+    private static Eff<RT, Seq<InfoField>> Part(UserInfoPart<RT> part, UserInfoTarget target) =>
+        Settings<RT>.IsEnabled(target.Guild, part.Module)
+            .Bind(enabled => enabled ? part.Fields(target) : Eff<RT, Seq<InfoField>>.Pure([]));
 }

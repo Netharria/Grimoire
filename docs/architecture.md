@@ -167,6 +167,16 @@ commands follow as they're ported:
      ├─ NothingLifted      (calls Report, Log: already placed)
      └─ LiftFailed         (calls Failed, Expire: already placed)
   ```
+- **A feature that spans modules is a contract in Shared and a part in each module.** `/Diagnostics` and
+  `/UserInfo` live in `Features/Shared`, which defines the part's shape and builds the reply from the parts; each
+  module returns its part in that shape, and one static list per feature names them, the only place Shared names a
+  module (`DiagnosticsParts.All`, `UserInfoParts<RT>.All`). A diagnostics part (`DiagnosticsPart`) opens the
+  module's `ModuleRules` over the guild's settings: the overwrite changes Fix writes, a `ModuleScan` the shared
+  `DiagnosticsScan<RT>` feeds in batches of channels, its `PartFindings` (problem counts, Check's section, Fix's
+  "Still to do") and Fix's lines for its writes, tagged with its own `FixReason`s. Only a module with rules of its
+  own has one (Moderation today); the generic settings check covers the rest. A `/UserInfo` part
+  (`UserInfoPart<RT>`, e.g. `Moderation/Sins/SinInfo.cs`) returns its `InfoField`s, asked only while its module is
+  on, and its queries stay in its module's SQL file.
 - **A command group's subcommands each open their own action file.** DSharpPlus registers a group's subcommands as
   methods of one class, so the class is `partial`: the group's file holds only its attributes and constructor, and
   each `[Command]` method is a slice at the top of its action file (`Mute/CreateMuteRole.cs`). A partial class can't
@@ -671,7 +681,7 @@ DSharpPlus's cache and makes no request; `GetGuild` gives a guild's name and own
 `GetOverwrites` gives a channel's overwrites as `OverwriteSnapshot`s. Discord lets a bot allow or deny only what it
 holds in the server or through its role's allow on the channel's category, unless a person granted it Manage
 Permissions (a Manage Roles allow) in the channel; a bot can't give itself that allow, and it can't edit a voice or
-stage channel at all without Connect there (spec 3.8b section 0). `BotNeeds.CanWrite` is that rule; `FixPlan.Of`
+stage channel at all without Connect there (spec 3.8b section 0). `BotWrites.CanWrite` is that rule; `FixPlan.Of`
 trims each edit to it and the diagnostics ask for the rest as server permissions. A write replaces the overwrite
 whole, so `BotOverwrite.Merge` keeps every bit it allowed, a person's Manage Roles grant included. A log channel's check
 (`LogChannelCheck.Of`, spec 3.16) reads the bot's permissions there through `PermissionsIn` too.

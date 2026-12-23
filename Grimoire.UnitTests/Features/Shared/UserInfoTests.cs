@@ -7,6 +7,9 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation;
+using Grimoire.Features.Leveling.MemberLevel;
+using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
@@ -72,8 +75,8 @@ public sealed class UserInfoTests
     public async Task UserLog_ShowsTheNewestNames_OrUnknown()
     {
         Modules(true);
-        this._env.Database.Returns("UserInfo.Usernames", Username.FromDiscord("new"), Username.FromDiscord("old"))
-            .Returns<DisplayName>("UserInfo.DisplayNames");
+        this._env.Database.Returns("UserLog.Usernames", Username.FromDiscord("new"), Username.FromDiscord("old"))
+            .Returns<DisplayName>("UserLog.DisplayNames");
 
         var reply = await Info().ShouldSucceed();
 
@@ -89,7 +92,7 @@ public sealed class UserInfoTests
         this._env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), None))
             .Document
             .Set(new RewardEntry(_laterRewardRole, Level.FromDatabase(500), None)).Document);
-        this._env.Database.Returns("UserInfo.TotalXp", 0L);
+        this._env.Database.Returns("Xp.Total", 0L);
 
         var reply = await Info().ShouldSucceed();
 
@@ -102,7 +105,7 @@ public sealed class UserInfoTests
     {
         Modules(leveling: true);
         this._env.Settings.Has(Guild, XpExclusions.Empty.Add([new XpTarget.Member(Target)]).Document);
-        this._env.Database.Returns("UserInfo.TotalXp", 0L);
+        this._env.Database.Returns("Xp.Total", 0L);
 
         Field((await Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("No");
     }
@@ -113,7 +116,7 @@ public sealed class UserInfoTests
     {
         Modules(leveling: true, moderation: true);
         this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
-        this._env.Database.Returns("UserInfo.TotalXp", 0L).Returns<SinSql.SinRow>(
+        this._env.Database.Returns("Xp.Total", 0L).Returns<SinSql.SinRow>(
             "Sins.ForUser");
 
         var reply = await Info().ShouldSucceed();
@@ -126,7 +129,7 @@ public sealed class UserInfoTests
     {
         Modules(leveling: true);
         this._env.Settings.Fails<XpExclusions>(new Unavailable("down"));
-        this._env.Database.Returns("UserInfo.TotalXp", 0L);
+        this._env.Database.Returns("Xp.Total", 0L);
 
         Field((await Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("Unknown");
     }
@@ -170,8 +173,9 @@ public sealed class UserInfoTests
     public void EveryField_IsInline()
     {
         var embed = UserInfoEmbeds.Info(Profile.Of(User(Target), None, None),
-            new NameHistory([Username.FromDiscord("a")], []), new LevelSection(2, Some(true), []),
-            new SinCounts(1, 2, 3, 4));
+            NamesInfo.Fields(new NameHistory([Username.FromDiscord("a")], []))
+            + LevelInfo.Fields(new LevelSection(2, Some(true), []))
+            + SinInfo.Fields(new SinCounts(1, 2, 3, 4)));
 
         embed.Fields!.Select(field => (field.Name, field.Inline)).ShouldBe([
             ("Joined On", true), ("Usernames", true), ("Display Names", true), ("Level", true), ("Can Gain Xp", true),
@@ -180,13 +184,9 @@ public sealed class UserInfoTests
         (Field(embed, "Usernames"), Field(embed, "Earned Rewards"), Field(embed, "Bans")).ShouldBe(("a", "None", "3"));
     }
 
-
     [Fact]
     public void NoKnownNames_SaySo()
-    {
-        var embed = UserInfoEmbeds.Info(Profile.Of(User(Target), None, None), new NameHistory([], []), None, None);
-
-        (Field(embed, "Usernames"), Field(embed, "Display Names")).ShouldBe(("Unknown Usernames",
-            "Unknown Display Names"));
-    }
+        => NamesInfo.Fields(new NameHistory([], [])).ShouldBe([
+            new InfoField("Usernames", "Unknown Usernames"), new InfoField("Display Names", "Unknown Display Names")
+        ]);
 }

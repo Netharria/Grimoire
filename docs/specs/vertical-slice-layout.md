@@ -605,8 +605,28 @@ their own, with Shared adding the generic check for the rest?
 
 ## Doing the work
 
-Status: step 1 (section 11 and the conventions) is committed (8d60aa0a). Step 2 (sections 2 and 3, less what section
-12 covers) is written, waiting for review. As built:
+Status: step 1 (section 11 and the conventions) is committed (8d60aa0a), step 2 (sections 2 and 3, less what section
+12 covers) too (16834d82). Step 3 (section 12, the Diagnostics and UserInfo parts) is written, waiting for review. As
+built in step 3:
+
+- The diagnostics contract is `DiagnosticsPart(Module, Func<GuildState, Option<ModuleRules>>)`, not the sketch's
+  generic `ModuleCheck`/`Finding`. `ModuleRules` holds the module's `Changes` and `Scan` over any layout, and Fix's
+  `Done` lines and `NothingToChange` wording; a `ModuleScan` takes channel batches and ends in `PartFindings`
+  (problem counts, Check's `Section`, Fix's `Still`). The batching and progress moved to Shared
+  (`DiagnosticsScan<RT>`), so the part isn't generic and the list is `DiagnosticsParts.All`.
+- `/Mutes Create` calls `ModerationDiagnostics.Rules(Some(role), ignores)` directly; `ModerationFix`,
+  `GuildState.Moderation` and `FixExtras.ModerationOn` are gone.
+- `FixReason` is a record with a code (telemetry), an order, a heading, the audit-log reason and what it keeps
+  working; Shared's are `FixReasons.LogChannel`/`RefusedPermission`, Moderation's `ModerationFixReasons`.
+- Moved to Shared: `BotWrites` (out of `BotNeeds`), `SyncGroups` and the `LayoutSync` extensions (out of
+  `GuildLayout`), Fix's telemetry (`FixTelemetry`), `DiagnosticsEmbeds.Named`. Moved to Moderation: `MuteRoleState`
+  (to `MuteRoleLookup.cs`), `Preventive`/`PreventiveChannels`, the mute and lock "done" lines.
+- `/UserInfo` parts are `NamesInfo<RT>` (`Logging/UserLogging`), `LevelInfo<RT>` (`Leveling/MemberLevel`) and
+  `SinInfo<RT>` (`Moderation/Sins`); Shared checks each part's module before asking it. `UserInfoSql` is gone: the
+  name queries are `UserLogSql.Usernames`/`DisplayNames` (statements renamed `UserLog.*`), and the XP total was the
+  same statement as `XpSql.Total`, which it now uses. `SinEmbeds.Plural` is public for the sin fields.
+
+As built in step 2:
 
 - `LocksInForce<RT>` is in `Moderation/Lock`, not `Shared/ChannelLocks`: it reads `LockSql` and `ThreadLocks<RT>`, so
   in Shared it would make Shared depend on Lock. Only the pure rules moved: `LockTarget`, `LockPermissions` (`SetFor`,

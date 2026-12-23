@@ -133,5 +133,6 @@ public static class SinEmbeds
     private static string Count(int count, SinType type) =>
         count == 1 ? $"1 {type.ToString().ToLowerInvariant()}" : $"{count} {Plural(type).ToLowerInvariant()}";
 
-    private static string Plural(SinType type) => $"{type}s";
+    /// <summary>"Warns", "Mutes", "Bans", "Kicks".</summary>
+    public static string Plural(SinType type) => $"{type}s";
 }

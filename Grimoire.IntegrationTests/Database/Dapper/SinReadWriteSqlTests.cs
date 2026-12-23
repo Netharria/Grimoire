@@ -10,7 +10,6 @@ using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.PublishSins;
-using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.IntegrationTests.Moderation;
@@ -274,11 +273,11 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         await this._env.Execute(XpSql.Earn(
             new XpEntry.Earned(_otherGuild, _user, _at, PositiveXpAmount.Create(5).ShouldSucceed()), _at));
 
-        (await this._env.Run(Db<DatabaseRuntime>.Query<Username>(UserInfoSql.Usernames(_user, 3)), Token))
+        (await this._env.Run(Db<DatabaseRuntime>.Query<Username>(UserLogSql.Usernames(_user, 3)), Token))
             .ShouldSucceed().Map(name => name.Value).ShouldBe(["name3", "name2", "name1"]);
-        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(UserInfoSql.TotalXp(_guild, _user)), Token))
+        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(XpSql.Total(_guild, _user)), Token))
             .ShouldSucceed().ShouldBe(30);
-        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(UserInfoSql.TotalXp(_guild, new UserId(5UL))),
+        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(XpSql.Total(_guild, new UserId(5UL))),
             Token)).ShouldSucceed().ShouldBe(0);
     }
 }

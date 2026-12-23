@@ -24,6 +24,8 @@ public static class UserLogSql
     public const string RecordManyName = "UserLog.RecordMany";
     public const string UnnamedName = "UserLog.Unnamed";
     public const string RecordUsernameName = "UserLog.RecordUsername";
+    public const string UsernamesName = "UserLog.Usernames";
+    public const string DisplayNamesName = "UserLog.DisplayNames";
 
     private const string LatestColumns = """
                                          (SELECT h."Username" FROM "UsernameHistory" h
@@ -227,4 +229,22 @@ public static class UserLogSql
 
     /// <summary>What <see cref="RecordMany" /> wrote.</summary>
     public sealed record RecordedCounts(int Usernames, int DisplayNames, int Avatars);
+
+    /// <summary>The user's newest usernames, newest first.</summary>
+    public static Sql Usernames(UserId user, int limit) =>
+        Sql.Read(UsernamesName, """
+                                SELECT "Username" FROM "UsernameHistory"
+                                WHERE "UserId" = @User
+                                ORDER BY "Timestamp" DESC
+                                LIMIT @Limit
+                                """, new { User = user, Limit = limit });
+
+    /// <summary>The member's newest display names in this guild, newest first, without rows that hold none.</summary>
+    public static Sql DisplayNames(GuildId guild, UserId user, int limit) =>
+        Sql.Read(DisplayNamesName, """
+                                   SELECT "DisplayName" FROM "ServerDisplayNameHistory"
+                                   WHERE "UserId" = @User AND "GuildId" = @Guild AND "DisplayName" IS NOT NULL
+                                   ORDER BY "Timestamp" DESC
+                                   LIMIT @Limit
+                                   """, new { User = user, Guild = guild, Limit = limit });
 }
