@@ -20,7 +20,16 @@ namespace Grimoire.Features.Shared.ChannelRules;
 /// <param name="Always">An Always rule's label: "✔ Always log".</param>
 /// <param name="Applies">What a channel the setting covers is: "logged".</param>
 /// <param name="Skipped">What a channel the setting leaves out is: "not logged".</param>
-public sealed record RuleWords(string Noun, string Never, string Always, string Applies, string Skipped)
+/// <param name="NeverMenu">The Never menu's placeholder: "✖ Never log these channels…".</param>
+/// <param name="AlwaysMenu">The Always menu's placeholder: "✔ Always log these channels…".</param>
+public sealed record RuleWords(
+    string Noun,
+    string Never,
+    string Always,
+    string Applies,
+    string Skipped,
+    string NeverMenu,
+    string AlwaysMenu)
 {
     [Pure]
     public string Label(ChannelRule option) => option is ChannelRule.Always ? Always : Never;

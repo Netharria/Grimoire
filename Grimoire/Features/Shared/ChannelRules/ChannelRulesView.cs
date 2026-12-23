@@ -47,9 +47,8 @@ public static class ChannelRulesView
         if (footer.Length > 0)
             builder.AddTextDisplayComponent(footer);
         builder
-            .AddActionRowComponent(Menu(set, ChannelRuleIds.Never, shown, drawn, $"{set.Words.Never} these channels…"))
-            .AddActionRowComponent(
-                Menu(set, ChannelRuleIds.Always, shown, drawn, $"{set.Words.Always} these channels…"))
+            .AddActionRowComponent(Menu(set, ChannelRuleIds.Never, shown, drawn, set.Words.NeverMenu))
+            .AddActionRowComponent(Menu(set, ChannelRuleIds.Always, shown, drawn, set.Words.AlwaysMenu))
             .AddActionRowComponent(Menu(set, ChannelRuleIds.Clear, shown, drawn, RemoveMenu));
         var buttons = Pager(set.Feature, shown, tree.Pages) + set.Tabs(shown);
         return buttons.IsEmpty ? builder : builder.AddActionRowComponent(new DiscordActionRowComponent(buttons));
