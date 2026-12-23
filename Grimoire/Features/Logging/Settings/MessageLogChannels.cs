@@ -8,6 +8,7 @@
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Features.Shared.Commands;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -65,7 +66,6 @@ public static class MessageLogChannels
         DiscordPermission.ManageGuild,
         overrides => overrides.Channels,
         (overrides, channel, rule) => overrides.With(channel, rule));
-
 
     /// <summary>The tree's lines, paged, or "None" without rules.</summary>
     [System.Diagnostics.Contracts.Pure]

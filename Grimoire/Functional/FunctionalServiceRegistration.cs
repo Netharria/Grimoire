@@ -8,6 +8,7 @@
 using Grimoire.Data.Dapper;
 using Grimoire.Features.CustomCommands;
 using Grimoire.Features.Leveling.Gain;
+using Grimoire.Features.Logging;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Moderation.Ban;
@@ -15,7 +16,6 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.Attachments;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Boundary;

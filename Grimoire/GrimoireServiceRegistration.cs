@@ -30,22 +30,23 @@ using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.ModSettings;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Moderation.PublishSins;
+using Grimoire.Features.Moderation.Purge;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Moderation.Warn;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GeneralSettings;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared.Modules;
-using Grimoire.Features.Shared.Purge;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional;
+using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Telemetry;
@@ -165,9 +166,9 @@ internal static class GrimoireServiceRegistration
 
                     extension.AddCheck<RequireUserGuildPermissionsCheck>();
                     extension.CommandErrored += (sender, eventArgs)
-                        => CommandHandler.HandleEventAsync(sender.Client, eventArgs);
+                        => CommandEvents.HandleEventAsync(sender.Client, eventArgs);
                     extension.CommandExecuted += (sender, eventArgs)
-                        => CommandHandler.HandleEventAsync(sender.Client, eventArgs);
+                        => CommandEvents.HandleEventAsync(sender.Client, eventArgs);
 
                     var textCommandProcessor = new TextCommandProcessor(new TextCommandConfiguration
                     {
@@ -202,7 +203,7 @@ internal static class GrimoireServiceRegistration
                 .AddStandardResilienceHandler();
             services.AddHttpClient();
 
-            services.Replace(ServiceDescriptor.Singleton<IClientErrorHandler, CommandHandler>());
+            services.Replace(ServiceDescriptor.Singleton<IClientErrorHandler, ClientErrors>());
             services.AddTimedTransport();
 
             services.AddFusionCache()

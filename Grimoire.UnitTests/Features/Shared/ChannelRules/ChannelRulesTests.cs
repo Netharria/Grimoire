@@ -8,6 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.Settings;
 using Grimoire.Features.Shared.ChannelRules;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
@@ -152,14 +153,14 @@ public sealed class ChannelRulesTests
     [Fact]
     public void EachRedraw_GivesTheMenusNewIds_ThatStillNameThePage()
     {
-        var before = ChannelRuleIds.Menu("mlog", "never", 2, At);
-        var after = ChannelRuleIds.Menu("mlog", "never", 2, At.AddMilliseconds(1));
+        var before = SettingsEditorIds.Menu("mlog", "never", 2, At);
+        var after = SettingsEditorIds.Menu("mlog", "never", 2, At.AddMilliseconds(1));
 
         before.ToString().ShouldBe("mlog:never:2.0");
         after.ShouldNotBe(before);
-        ChannelRuleIds.PageOf(after).ShouldBe(Some(2));
-        ChannelRuleIds.PageOf(new InteractionId("mlog", "never", "2.x")).IsNone.ShouldBeTrue();
-        ChannelRuleIds.PageOf(new InteractionId("mlog", "never", "2.1.1")).IsNone.ShouldBeTrue();
+        SettingsEditorIds.PageOf(after).ShouldBe(Some(2));
+        SettingsEditorIds.PageOf(new InteractionId("mlog", "never", "2.x")).IsNone.ShouldBeTrue();
+        SettingsEditorIds.PageOf(new InteractionId("mlog", "never", "2.1.1")).IsNone.ShouldBeTrue();
     }
 
     [Fact]

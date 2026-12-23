@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Net;
-using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.PluralKit;
 using LanguageExt;

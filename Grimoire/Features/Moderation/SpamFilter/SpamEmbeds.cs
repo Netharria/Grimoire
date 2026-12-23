@@ -45,7 +45,7 @@ public static class SpamEmbeds
 
     [Pure]
     private static string Deleted(UserId user, ChannelId channel) =>
-        $"Deleted spam from {MentionText.Of(user)} in {ChannelExtensions.Mention(channel)}.";
+        $"Deleted spam from {MentionText.Of(user)} in {MentionText.Of(channel)}.";
 
     [Pure]
     private static string Timestamp(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:f>";

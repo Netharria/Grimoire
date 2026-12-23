@@ -6,8 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -72,6 +72,27 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
         threadLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, threadLock) => done.Bind(_ =>
             Items.Item($"thread lock {threadLock.Channel.Value}",
                 LockProcessing<GrimoireRuntime>.Expire(threadLock, now))));
+}
+
+/// <summary>What the processor does with a due channel lock.</summary>
+public closed record LockWork
+{
+    [Pure]
+    public static LockWork Decide(ChannelLock channelLock, DateTimeOffset now) => channelLock.State switch
+    {
+        ItemState.Pending or ItemState.Active when channelLock.EndTime <= now => new Lift(channelLock),
+        ItemState.Pending => new Apply(channelLock),
+        ItemState.Expired or ItemState.Removed or ItemState.Active => new Nothing()
+    };
+
+    /// <summary>Pending, its end still ahead: lock the channel.</summary>
+    public sealed record Apply(ChannelLock Lock) : LockWork;
+
+    /// <summary>In force, its end reached: restore the channel and expire the lock.</summary>
+    public sealed record Lift(ChannelLock Lock) : LockWork;
+
+    /// <summary>Not due: the query shouldn't have returned it.</summary>
+    public sealed record Nothing : LockWork;
 }
 
 /// <summary>

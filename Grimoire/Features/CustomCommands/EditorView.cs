@@ -200,7 +200,7 @@ public static class EditorView
             BuiltMessage.Embed(var description, var colour, _) => builder.AddContainerComponent(
                 new DiscordContainerComponent(
                     [new DiscordTextDisplayComponent(CommandMessage.Truncate(description, room))],
-                    color: colour.Match(value => GrimoireColor.FromCustomCommandEmbedColor(value),
+                    color: colour.Match(value => CustomCommandEmbeds.Colour(value),
                         () => (DiscordColor?)null))),
             BuiltMessage.Empty => builder.AddTextDisplayComponent(NothingToShow)
         };

@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Shared.Diagnostics;
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Discord;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 

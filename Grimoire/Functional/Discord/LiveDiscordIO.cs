@@ -329,7 +329,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         from found in Guild(guild)
         from entry in Call(new DiscordOperation("Discord.FindAuditLogEntry", "read the audit log", "that entry", guild,
                 BotPermission: "View Audit Log"),
-            async _ => await found.GetRecentAuditLogAsync<DiscordAuditLogBanEntry>(action switch
+            async _ => await RecentAuditLog<DiscordAuditLogBanEntry>(found, action switch
             {
                 AuditLogAction.Ban => DiscordAuditLogActionType.Ban,
                 _ => DiscordAuditLogActionType.Unban
@@ -339,6 +339,13 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             .Map(value => new AuditLogSnapshot(target,
                 Optional(value.UserResponsible).Map(user => new UserId(user.Id)),
                 Optional(value.Reason).Filter(text => text.Length > 0)));
+
+    /// <summary>The newest audit log entry of the type, if it was made within <paramref name="window" /> ms.</summary>
+    private static ValueTask<T?> RecentAuditLog<T>(DiscordGuild guild, DiscordAuditLogActionType actionType, int window)
+        where T : DiscordAuditLogEntry =>
+        guild.GetAuditLogsAsync(1, actionType: actionType)
+            .OfType<T>()
+            .FirstOrDefaultAsync(entry => entry.CreationTimestamp + TimeSpan.FromMilliseconds(window) > DateTime.UtcNow);
 
     public IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
         from found in Guild(guild)

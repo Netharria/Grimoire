@@ -88,7 +88,7 @@ internal static class SettingsHistoryView
 
     public static Seq<string> Changes(LevelingConfig before, LevelingConfig after) =>
         Field("XP per message", before.XpGainAmount, after.XpGainAmount, value => Number(value.Value), "default")
-        + Field("XP timeout", before.XpTimeout, after.XpTimeout, value => Duration(value.Value), "default")
+        + Field("XP timeout", before.XpTimeout, after.XpTimeout, value => DurationText.Of(value.Value), "default")
         + Field("Level base", before.LevelScalingBase, after.LevelScalingBase, value => Number(value.Value), "default")
         + Field("Level modifier", before.LevelScalingModifier, after.LevelScalingModifier, value => Number(value.Value),
             "default")
@@ -99,13 +99,13 @@ internal static class SettingsHistoryView
         + Field("Bulk delete log", before.BulkDeleteLogChannel, after.BulkDeleteLogChannel, Channel, "off")
         + Field("Edit log", before.EditLogChannel, after.EditLogChannel, Channel, "off")
         + Field("Reaction removal log", before.ReactionLogChannel, after.ReactionLogChannel, Channel, "off")
-        + Field("Reaction removal window", before.QuickRemoval?.Value, after.QuickRemoval?.Value, Duration,
+        + Field("Reaction removal window", before.QuickRemoval?.Value, after.QuickRemoval?.Value, DurationText.Of,
             "default");
 
     public static Seq<string> Changes(ModerationConfig before, ModerationConfig after) =>
         Field("Public ban log", before.PublicModerationLogChannel, after.PublicModerationLogChannel, Channel, "off")
         + Field("Auto-pardon after", before.AutoPardonAfter, after.AutoPardonAfter,
-            window => Duration(window.Length), "never")
+            window => DurationText.Of(window.Length), "never")
         + Field("Mute role", before.MuteRole, after.MuteRole, Role, "none");
 
     public static Seq<string> Changes(UserLogConfig before, UserLogConfig after) =>
@@ -175,15 +175,4 @@ internal static class SettingsHistoryView
     private static string User(UserId id) => $"<@{id.Value}>";
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
-
-    internal static string Duration(TimeSpan span) => span switch
-    {
-        { TotalDays: >= 1 } when span.TotalDays % 1 == 0 => Unit((int)span.TotalDays, "day"),
-        { TotalHours: >= 1 } when span.TotalHours % 1 == 0 => Unit((int)span.TotalHours, "hour"),
-        { TotalMinutes: >= 1 } when span.TotalMinutes % 1 == 0 => Unit((int)span.TotalMinutes, "minute"),
-        _ => Unit((int)span.TotalSeconds, "second")
-    };
-
-    private static string Unit(int count, string unit) =>
-        $"{count.ToString(CultureInfo.InvariantCulture)} {unit}{(count == 1 ? "" : "s")}";
 }

@@ -149,5 +149,5 @@ public static class AwardXp
         }) is var roles && roles.IsEmpty
             ? []
             : Seq($"I couldn't give the reward {(roles.Count == 1 ? "role" : "roles")} "
-                  + $"{string.Join(' ', roles.Map(RoleExtensions.Mention))}.");
+                  + $"{string.Join(' ', roles.Map(MentionText.Of))}.");
 }

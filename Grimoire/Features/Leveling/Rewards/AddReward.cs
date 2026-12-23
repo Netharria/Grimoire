@@ -6,8 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -65,7 +65,7 @@ public sealed record AddRewardRequest
     {
         RewardRefusal.Everyone => "@everyone can't be a reward: every member already has it.",
         RewardRefusal.NoManageRoles =>
-            $"I can't give {RoleExtensions.Mention(role.Id)}: I don't have **Manage Roles**.",
+            $"I can't give {MentionText.Of(role.Id)}: I don't have **Manage Roles**.",
         RewardRefusal.Managed =>
             "That role is managed by an integration, such as a bot or Server Booster, so it can't be given out.",
         _ => $"{bot.DisplayName} will not be able to apply this reward role because the role has the same or a "
@@ -91,7 +91,7 @@ public static class AddReward
     [Pure]
     public static Reply Render(AddRewardRequest request, Write<RewardChange> write)
     {
-        var reply = Describe(write, RoleExtensions.Mention(request.Role.Id),
+        var reply = Describe(write, MentionText.Of(request.Role.Id),
             MentionText.Of(request.Call.Acting.Moderator), request.Reward.RewardLevel);
         return reply.Log.Match(
             log => Reply.Of(reply.Color, reply.Reply).Logged(GuildLogMessage.Text(request.Call.Guild,

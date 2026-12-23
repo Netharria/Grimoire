@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using Grimoire.Features.Shared.ChannelRules;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -132,7 +132,7 @@ public static class ListEditorRoutes<RT>
         where TDoc : class, ISettingsDocument<TDoc> =>
         id.Feature != set.Feature
             ? None
-            : from page in ChannelRuleIds.PageOf(id)
+            : from page in SettingsEditorIds.PageOf(id)
             from act in Act(set, id.Action, page)
             select new InteractionRoute<RT>($"{set.Editor}.{id.Action}", set.Module, set.Permission, act);
 
@@ -140,9 +140,9 @@ public static class ListEditorRoutes<RT>
         string action, int page) where TDoc : class, ISettingsDocument<TDoc> =>
         action switch
         {
-            ChannelRuleIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
+            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
                 ListEditor<RT>.View(set, call, 0, string.Empty).Map(Answer (view) => new Answer.Private(view))),
-            ChannelRuleIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
+            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
                 ListEditor<RT>.View(set, call, page, string.Empty)
                     .Map(Answer (view) => new Answer.Update(view))),
             ListEditorIds.Add => Change(set, ListChange.Add, page),

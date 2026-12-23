@@ -134,7 +134,7 @@ public static class CommandMessage
 
     private static DiscordEmbed EmbedOf(string description, Option<CustomCommandEmbedColor> colour) =>
         colour.Match(
-                value => new DiscordEmbedBuilder().WithColor(GrimoireColor.FromCustomCommandEmbedColor(value)),
+                value => new DiscordEmbedBuilder().WithColor(CustomCommandEmbeds.Colour(value)),
                 () => new DiscordEmbedBuilder())
             .WithDescription(description)
             .Build();

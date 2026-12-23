@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.ListEditor;
@@ -26,7 +27,7 @@ internal static class DiagnosticsGuild
 {
     public static readonly RoleId MuteRole = new(400);
     public static readonly RoleId Helpers = new(401);
-    public static readonly DiscordPermissions Speak = PermissionValues.LockPermissions;
+    public static readonly DiscordPermissions Speak = LockPermissions.TextSet;
 
     public static ModeratorCall TheCall => ModeratorCall.Of(Slash("Diagnostics Check"), Call()).ShouldSucceed();
 
@@ -191,7 +192,6 @@ public sealed class IgnoreListCommandsTests
         removed.ShouldBe(start);
         (set.Module, set.Permission).ShouldBe((Module.Moderation, DiscordPermission.ManageGuild));
     }
-
 
     [Fact]
     public async Task View_leaves_out_deleted_roles_and_keeps_members()

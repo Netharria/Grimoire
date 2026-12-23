@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using LanguageExt;
@@ -29,7 +30,7 @@ public static class MuteRoleLookup
     [Pure]
     public static string Text(MuteRoleState state) => state switch
     {
-        MuteRoleState.Present present => RoleExtensions.Mention(present.Role.Id),
+        MuteRoleState.Present present => MentionText.Of(present.Role.Id),
         MuteRoleState.Missing missing => $"deleted role (`{missing.Id.Value}`)",
         MuteRoleState.NotConfigured => "Off"
     };

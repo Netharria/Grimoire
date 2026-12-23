@@ -93,15 +93,9 @@ public static class CustomCommandPrivacy<RT>
             () => Eff<RT, Privacy>.Pure(Privacy.Public));
 
     private static Eff<RT, Privacy> In(GuildId guild, Invocation invocation) =>
-        from lockOn in LockOn(guild, invocation.Channel, invocation.CreatedAt)
+        from lockOn in LocksInForce<RT>.At(guild, invocation.Channel, invocation.CreatedAt)
         from privacy in Decided(guild, invocation, lockOn)
         select privacy;
-
-    private static Eff<RT, ChannelLockKind> LockOn(GuildId guild, ChannelId channel, DateTimeOffset now) =>
-        ThreadLocks<RT>.Enforces(guild, channel, now).Bind(threadLocked => threadLocked
-            ? Eff<RT, ChannelLockKind>.Pure(ChannelLockKind.Thread)
-            : Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(LockSql.ChannelInForce(guild, channel))
-                .Map(found => found.IsSome ? ChannelLockKind.Channel : ChannelLockKind.None));
 
     private static Eff<RT, Privacy> Decided(GuildId guild, Invocation invocation, ChannelLockKind lockOn) =>
         lockOn is ChannelLockKind.None
@@ -110,29 +104,13 @@ public static class CustomCommandPrivacy<RT>
                 .Map(permissions => CustomCommandPrivacy.Decide(lockOn, permissions));
 }
 
-/// <summary>Which lock is in force where a command runs.</summary>
-public enum ChannelLockKind
-{
-    None,
-    Thread,
-    Channel
-}
-
 /// <summary>The rule itself. Pure.</summary>
 public static class CustomCommandPrivacy
 {
-    /// <summary>
-    ///     A thread lock spares Manage Messages (or Administrator); a channel lock spares whoever can still send
-    ///     messages there.
-    /// </summary>
+    /// <summary>Private where the lock in force doesn't spare the invoker; public otherwise.</summary>
     [Pure]
-    public static Privacy Decide(ChannelLockKind lockOn, DiscordPermissions inChannel) => lockOn switch
-    {
-        ChannelLockKind.Thread when !ThreadLockRules.Exempt(inChannel) => Privacy.Private,
-        ChannelLockKind.Channel when !inChannel.HasPermission(DiscordPermission.SendMessages)
-                                     && !inChannel.HasPermission(DiscordPermission.Administrator) => Privacy.Private,
-        _ => Privacy.Public
-    };
+    public static Privacy Decide(ChannelLockKind lockOn, DiscordPermissions inChannel) =>
+        LocksInForce.Spares(lockOn, inChannel) ? Privacy.Public : Privacy.Private;
 }
 
 /// <summary><c>/Command</c>: the command the member may use, built, as the reply; then the use is counted.</summary>

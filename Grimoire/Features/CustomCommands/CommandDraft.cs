@@ -6,7 +6,10 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
 using LanguageExt;
+using LanguageExt.Traits;
 
 namespace Grimoire.Features.CustomCommands;
 
@@ -181,4 +184,18 @@ public sealed record CommandDraft(
 
     private static bool Same(LanguageExt.HashSet<RoleId> left, LanguageExt.HashSet<RoleId> right) =>
         left.Count == right.Count && left.ForAll(right.Contains);
+}
+
+/// <summary>Which of a command's roles still exist in the server.</summary>
+public static class ExistingRoles<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>
+    ///     A test for "this role is in the server". With no roles to check (<paramref name="access" /> None or empty),
+    ///     every role passes and Discord isn't asked.
+    /// </summary>
+    public static Eff<RT, Func<RoleId, bool>> Of(GuildId guild, Option<CommandAccess> access) =>
+        access.Exists(roles => !roles.Allow.IsEmpty || !roles.Deny.IsEmpty)
+            ? Discord<RT>.GetLayout(guild).Map(Func<RoleId, bool> (layout) =>
+                toHashSet(layout.Roles.Map(role => role.Id)).Contains)
+            : Eff<RT, Func<RoleId, bool>>.Pure(_ => true);
 }

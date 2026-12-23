@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
@@ -17,7 +18,15 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.ModSettings;
 
-public sealed record AutoPardonInput(ModeratorCallInput Call, Duration Unit, int Amount);
+/// <summary>The unit an auto pardon length is given in.</summary>
+public enum PardonUnit
+{
+    [ChoiceDisplayName("Days")] Days,
+    [ChoiceDisplayName("Months")] Months,
+    [ChoiceDisplayName("Years")] Years
+}
+
+public sealed record AutoPardonInput(ModeratorCallInput Call, PardonUnit Unit, int Amount);
 
 /// <summary>An auto pardon change: back to the default, or a window.</summary>
 public closed record AutoPardonChange
@@ -27,15 +36,29 @@ public closed record AutoPardonChange
 
     /// <summary>0 is the default; anything else is a window of that many units, within the window's limits.</summary>
     [Pure]
-    public static Validation<Error, AutoPardonChange> Of(Duration unit, int amount) =>
+    public static Validation<Error, AutoPardonChange> Of(PardonUnit unit, int amount) =>
         amount == 0 ? Success<Error, AutoPardonChange>(new Reset())
-        : unit.GetDays(amount) > AutoPardonWindow.MaxDays ? Fail<Error, AutoPardonChange>(
+        : PardonDays.Of(unit, amount) > AutoPardonWindow.MaxDays ? Fail<Error, AutoPardonChange>(
             new Invalid(AutoPardonWindow.TooLong))
-        : AutoPardonWindow.Create(unit.GetTimeSpan(amount)).Map(AutoPardonChange (window) => new To(window));
+        : AutoPardonWindow.Create(TimeSpan.FromDays(PardonDays.Of(unit, amount)))
+            .Map(AutoPardonChange (window) => new To(window));
 
     public sealed record Reset : AutoPardonChange;
 
     public sealed record To(AutoPardonWindow Window) : AutoPardonChange;
+}
+
+/// <summary>A length in days: a month is 30, a year 365.</summary>
+file static class PardonDays
+{
+    [Pure]
+    public static long Of(PardonUnit unit, long amount) => unit switch
+    {
+        PardonUnit.Days => amount,
+        PardonUnit.Months => amount * 30,
+        PardonUnit.Years => amount * 365,
+        _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, null)
+    };
 }
 
 /// <summary>An auto pardon change that may be made. Only <see cref="Validate" /> makes one.</summary>

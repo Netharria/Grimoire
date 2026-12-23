@@ -8,6 +8,7 @@
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -132,7 +133,7 @@ public static class LockChannel<RT>
         Seq<OverwriteSnapshot> overwrites)
     {
         var current = Overwrites.Everyone(overwrites, request.Call.Guild);
-        var captured = LockPermissions.Capture(current, target.LockSet);
+        var captured = LockRules.Capture(current, target.LockSet);
         return from channelLock in LockActions<RT>.Record(new NewChannelLock(Order(request, target),
                 captured.Allowed, captured.Denied))
             from application in LockActions<RT>.Set(channelLock, target.LockSet, current, request.AuditReason)

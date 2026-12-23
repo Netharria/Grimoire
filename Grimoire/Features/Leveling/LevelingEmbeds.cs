@@ -5,28 +5,18 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Features.Shared.Commands;
-using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
-using Grimoire.Settings.Domain;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.Features.Leveling;
 
-/// <summary>Leveling's posts, DMs and replies. Pure.</summary>
+/// <summary>Leveling's posts and DMs: the level-up and reward logs and the reward DM. Pure.</summary>
 public static class LevelingEmbeds
 {
-    public const string SettingsTitle = "Current Level System Settings";
-
-    public const string IgnoresTitle = "XP channel rules, ignored roles and users";
-    public const string NoIgnores = "This server has no XP channel rules, and ignores no roles or users.";
-
     /// <summary>The level-up log's post.</summary>
     [Pure]
     public static GuildLogMessage LevelUp(MemberSnapshot member, Level level, DateTimeOffset at) =>
@@ -43,7 +33,7 @@ public static class LevelingEmbeds
     public static GuildLogMessage Earned(MemberSnapshot member, Seq<RoleId> granted, DateTimeOffset at) =>
         GuildLogMessage.Text(member.Guild, GuildLogType.LevelRewards, at,
             $"{MentionText.Of(member.User.Id)} has earned "
-            + string.Join(' ', granted.Map(RoleExtensions.Mention)),
+            + string.Join(' ', granted.Map(MentionText.Of)),
             GrimoireColor.DarkPurple, member.User.Username.Value, $"{member.User.Id.Value}");
 
     /// <summary>The DM sent with a reward that has a message. A typed <c>\n</c> becomes a line break.</summary>
@@ -55,88 +45,4 @@ public static class LevelingEmbeds
             .WithFooter($"Message from the moderators of {guildName}.")
             .WithDescription(message.Value.Replace("\\n", "\n", StringComparison.Ordinal)));
 
-    /// <summary>One line per reward, by level, with the role as a mention.</summary>
-    [Pure]
-    public static Seq<string> RewardLines(LevelRewards rewards) =>
-        toSeq(rewards.Entries.OrderBy(reward => reward.RewardLevel).ThenBy(reward => reward.RoleId.Value)
-            .Select(reward => $"Level:{reward.RewardLevel} Role:{RoleExtensions.Mention(reward.RoleId)}"
-                              + reward.RewardMessage.Map(message => $" Reward Message: {message.Value}").IfNone("")
-                              + "\n"));
-
-    /// <summary><c>/LevelSettings View</c>: whether the module is on, each setting by what it does, and both logs.</summary>
-    [Pure]
-    public static Reply Settings(bool enabled, LevelingSettingEntry settings, ChannelLine levelUp,
-        ChannelLine rewards) =>
-        Reply.Of(GrimoireColor.DarkPurple,
-            $"**Module Enabled:** {enabled}\n"
-            + $"**XP per message:** {settings.Amount}\n"
-            + $"**XP cooldown:** {Minutes(settings.XpTimeoutPeriod)}\n"
-            + $"**Level base:** {settings.Base}\n"
-            + $"**Level modifier:** {settings.Modifier}\n"
-            + $"**Level-up log:** {ChannelLine.Text(levelUp)}\n"
-            + $"**Reward log:** {ChannelLine.Text(rewards)}",
-            SettingsTitle);
-
-    /// <summary>
-    ///     <c>/LevelSettings Set</c>'s reply: green and posted to the mod log with who set it when it changed; yellow,
-    ///     saying it's already so, when it didn't.
-    /// </summary>
-    [Pure]
-    public static Reply SettingSet(ModeratorCall call, LevelSettingChange change, bool changed)
-    {
-        var (subject, value) = Describe(change);
-        return changed
-            ? Reply.Of(GrimoireColor.Green, $"{Capitalized(subject)} is now {value}.").Logged(GuildLogMessage.Text(
-                call.Guild, GuildLogType.Moderation, call.At,
-                $"{MentionText.Of(call.Acting.Moderator)} set {subject} to {value}.",
-                GrimoireColor.DarkPurple))
-            : Reply.Of(GrimoireColor.Yellow, $"{Capitalized(subject)} is already {value}.");
-    }
-
-    /// <summary>The setting as <c>View</c> names it, and its value as a reader would say it.</summary>
-    [Pure]
-    public static (string Subject, string Value) Describe(LevelSettingChange change) => change switch
-    {
-        LevelSettingChange.Cooldown cooldown => ("the XP cooldown", Minutes(cooldown.Value)),
-        LevelSettingChange.Amount amount => ("XP per message", amount.Value.ToString()),
-        LevelSettingChange.Base levelBase => ("the level base", levelBase.Value.ToString()),
-        LevelSettingChange.Modifier modifier => ("the level modifier", modifier.Value.ToString())
-    };
-
-    [Pure]
-    private static string Minutes(XpTimeoutPeriod period)
-    {
-        var minutes = period.Value.TotalMinutes;
-        return $"{minutes.ToString("0.##", CultureInfo.InvariantCulture)} minute{(minutes == 1 ? "" : "s")}";
-    }
-
-    [Pure]
-    private static string Capitalized(string text) =>
-        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
-
-    /// <summary>
-    ///     <c>/Ignore View</c>: a section each for the channel rules (<paramref name="channelRules" />, as the editor's
-    ///     tree shows them), roles and users, by id, leaving out empty ones.
-    /// </summary>
-    [Pure]
-    public static Reply Ignores(XpExclusions exclusions, Seq<string> channelRules)
-    {
-        var sections = Seq(
-                Section("Channels", channelRules, line => line),
-                Section("Roles", exclusions.Roles.OrderBy(id => id.Value), RoleExtensions.Mention),
-                Section("Users", exclusions.Members.OrderBy(id => id.Value), id => MentionText.Of(id)))
-            .Filter(section => !section.IsEmpty);
-        return sections.IsEmpty
-            ? Reply.Of(GrimoireColor.DarkPurple, NoIgnores, IgnoresTitle)
-            : Reply.Pages(GrimoireColor.DarkPurple, IgnoresTitle,
-                TextPages.Of(toSeq(sections.SelectMany(section => section.Append("\n")).ToArray()))
-                    .Map(page => page.TrimEnd('\n')));
-    }
-
-    [Pure]
-    private static Seq<string> Section<T>(string heading, IEnumerable<T> ids, Func<T, string> mention)
-    {
-        var lines = toSeq(ids.Select(id => mention(id) + "\n").ToArray());
-        return lines.IsEmpty ? [] : toSeq(lines.Prepend($"**{heading}**\n").ToArray());
-    }
 }

@@ -201,7 +201,7 @@ public sealed class PickVersionTests
     {
         await Open();
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.Cancel, EditorIds.Cancel)).ShouldSucceed();
+        var answer = (await Press(SessionAnswers<GrimoireRuntime>.Cancel, EditorIds.Cancel)).ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Nothing was restored.");
         Session.IsNone.ShouldBeTrue();

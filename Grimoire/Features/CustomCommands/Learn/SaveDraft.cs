@@ -32,7 +32,7 @@ public static class SaveDraft<RT>
     private static Eff<RT, Answer> Run(Interaction interaction, ModeratorCall call, bool force) =>
         EditDraft<RT>.DraftOf(interaction, call).Bind(found => found.Match(
             draft => Saving(draft, call, force),
-            () => Eff<RT, Answer>.Pure(EditDraft<RT>.Close(EditDraft<RT>.Expired))));
+            () => Eff<RT, Answer>.Pure(SessionAnswers<RT>.Close(EditDraft<RT>.Expired))));
 
     /// <summary>
     ///     An invalid draft is only redrawn (its problems shown); an unchanged one closes with nothing saved, unless a
@@ -42,9 +42,9 @@ public static class SaveDraft<RT>
         draft.Validate(call).Match(
             Succ: version => !draft.Changed && draft.Conflict.IsNone
                 ? CommandDrafts<RT>.Drop(new EditorSession.Editing(draft))
-                    .Map(_ => EditDraft<RT>.Close(NothingToSave))
+                    .Map(_ => SessionAnswers<RT>.Close(NothingToSave))
                 : Write(draft, version, call, force),
-            Fail: _ => EditDraft<RT>.Redraw(draft, call));
+            Fail: _ => SessionAnswers<RT>.Redraw(draft, call));
 
     private static Eff<RT, Answer> Write(CommandDraft draft, LearnedCommand version, ModeratorCall call,
         bool force) =>
@@ -66,7 +66,7 @@ public static class SaveDraft<RT>
 
     private static Eff<RT, Answer> Refused(CommandDraft draft, CustomCommandSql.Saving saving, ModeratorCall call) =>
         from _ in CustomCommandTelemetry<RT>.Saved(CommandSave.Changed)
-        from answer in EditDraft<RT>.Redraw(
+        from answer in SessionAnswers<RT>.Redraw(
             draft.WithConflict(new SaveConflict(Optional(saving.Newest)), call.At), call)
         select answer;
 }

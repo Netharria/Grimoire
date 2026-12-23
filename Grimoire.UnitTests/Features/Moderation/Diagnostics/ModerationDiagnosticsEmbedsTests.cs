@@ -181,5 +181,5 @@ public sealed class ModerationDiagnosticsEmbedsTests
         section.FixChanges.Count.ShouldBeGreaterThan(0);
     }
 
-    private static DiscordPermissions BotOverwrite() => Grimoire.Features.Moderation.Lock.BotOverwrite.Allows;
+    private static DiscordPermissions BotOverwrite() => Grimoire.Features.Shared.Diagnostics.BotOverwrite.Allows;
 }

@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.ChannelRules;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -20,7 +20,7 @@ public closed record ListTarget
     public string Mention => this switch
     {
         Member member => MentionText.Of(member.Id),
-        Role role => RoleExtensions.Mention(role.Id)
+        Role role => MentionText.Of(role.Id)
     };
 
     public sealed record Member(UserId Id) : ListTarget;
@@ -60,7 +60,7 @@ public sealed record ListEditorSet<TDoc>(
 
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
-    public InteractionId Open => ChannelRuleIds.Of(Feature, ChannelRuleIds.Open, 0);
+    public InteractionId Open => SettingsEditorIds.Of(Feature, SettingsEditorIds.Open, 0);
 }
 
 public static class ListEditorIds

@@ -248,7 +248,7 @@ public sealed class GrimoireMetrics : IDisposable
 
     public void Dispose() => Meter.Dispose();
 
-    /// <summary>The metric a finished span records, by its kind. A command's comes from CommandHandler instead.</summary>
+    /// <summary>The metric a finished span records, by its kind. A command's comes from CommandEvents instead.</summary>
     internal void Record(Operation operation, SpanEnd end, TimeSpan elapsed)
     {
         var outcome = new KeyValuePair<string, object?>(TelemetryNames.Outcome, end.Outcome);

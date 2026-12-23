@@ -6,9 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Ignores;
-using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -39,15 +37,15 @@ public sealed class IgnoreTests
     {
         var exclusions = XpExclusions.Empty.Add([_user, new XpTarget.Member(new UserId(5))]).Document;
 
-        var reply = LevelingEmbeds.Ignores(exclusions, ["<#1> · ✖ Never earn"]);
+        var reply = ViewIgnores.Render(exclusions, ["<#1> · ✖ Never earn"]);
 
-        reply.Embed.Author!.Name.ShouldBe(LevelingEmbeds.IgnoresTitle);
+        reply.Embed.Author!.Name.ShouldBe(ViewIgnores.Title);
         reply.Embed.Description.ShouldBe($"**Channels**\n<#1> · ✖ Never earn\n\n**Users**\n<@5>\n<@{UserIdValue}>");
     }
 
     [Fact]
     public void TheView_WithNothing_SaysSo()
-        => LevelingEmbeds.Ignores(XpExclusions.Empty, []).Embed.Description.ShouldBe(LevelingEmbeds.NoIgnores);
+        => ViewIgnores.Render(XpExclusions.Empty, []).Embed.Description.ShouldBe(ViewIgnores.Empty);
 
     [Fact]
     public void TheView_WithHundredsOfItems_IsPaged()
@@ -55,7 +53,7 @@ public sealed class IgnoreTests
         var many = XpExclusions.Empty.Add(Enumerable.Range(1, 400)
             .Select(XpTarget (id) => new XpTarget.Member(new UserId(100_000_000_000_000_000UL + (ulong)id)))).Document;
 
-        LevelingEmbeds.Ignores(many, []).FollowUps.IsEmpty.ShouldBeFalse();
+        ViewIgnores.Render(many, []).FollowUps.IsEmpty.ShouldBeFalse();
     }
 
     [Fact]
@@ -65,7 +63,7 @@ public sealed class IgnoreTests
             new XpTarget.Role(new RoleId(7)), new XpTarget.Role(new RoleId(6))
         ]).Document;
 
-        LevelingEmbeds.Ignores(exclusions, []).Embed.Description.ShouldBe("**Roles**\n<@&6>\n<@&7>");
+        ViewIgnores.Render(exclusions, []).Embed.Description.ShouldBe("**Roles**\n<@&6>\n<@&7>");
     }
 
     [Fact]

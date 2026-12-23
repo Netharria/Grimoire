@@ -7,9 +7,9 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Structs;
 using LanguageExt;
 
 namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
@@ -30,8 +30,8 @@ internal static class DiagnosticsTestData
     public static readonly UserId BotUser = new(2);
     public static readonly ChannelId General = new(100);
 
-    public static readonly DiscordPermissions Speak = PermissionValues.LockPermissions;
-    public static readonly DiscordPermissions VoiceSpeak = PermissionValues.VoiceLockPermissions;
+    public static readonly DiscordPermissions Speak = LockPermissions.TextSet;
+    public static readonly DiscordPermissions VoiceSpeak = LockPermissions.VoiceSet;
     public static readonly DiscordPermissions See = new(DiscordPermission.ViewChannel);
 
     /// <summary>What a bot needs to lock and reply anywhere, short of Administrator.</summary>

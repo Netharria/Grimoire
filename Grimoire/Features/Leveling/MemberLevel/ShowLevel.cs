@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Commands.ContextChecks;
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -108,7 +109,7 @@ public static class ShowLevel
     private static string NextRewardText(Option<LevelRewards> rewards, Level level, GuildLayout layout) =>
         rewards.Match(
             read => NextReward.Of(read, level, layout).Match(
-                reward => $"{RoleExtensions.Mention(reward.RoleId)}\n at level {reward.RewardLevel}",
+                reward => $"{MentionText.Of(reward.RoleId)}\n at level {reward.RewardLevel}",
                 () => "None"),
             () => "Unavailable");
 }

@@ -24,5 +24,5 @@ public static class ViewLevelSettings<RT>
         from leveling in Settings<RT>.Read<LevelingConfig>(call.Guild)
         from levelUp in ChannelLine<RT>.Of(leveling.LogChannel)
         from rewards in ChannelLine<RT>.Of(leveling.RewardLogChannel)
-        select LevelingEmbeds.Settings(enabled, leveling.Resolve(), levelUp, rewards);
+        select LevelSettingsEmbeds.Settings(enabled, leveling.Resolve(), levelUp, rewards);
 }

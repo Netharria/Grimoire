@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -37,7 +36,7 @@ public static class PickVersion<RT>
     /// <summary>The picked version isn't there: forgotten meanwhile, or a value no menu holds. The picker closes.</summary>
     private static Eff<RT, Answer> Gone(VersionPick pick) =>
         CommandDrafts<RT>.Drop(new EditorSession.Browsing(pick))
-            .Map(_ => EditDraft<RT>.Close(Versions<RT>.NotFound(pick.Name).Message));
+            .Map(_ => SessionAnswers<RT>.Close(Versions<RT>.NotFound(pick.Name).Message));
 
     /// <summary>The menu's "Older versions…" or "Newer versions…": the next page loaded into it.</summary>
     public static Eff<RT, Answer> Page(Interaction interaction, ModeratorCall call) =>
@@ -59,13 +58,13 @@ public static class PickVersion<RT>
         Picking(interaction, call, pick =>
             from current in CommandCatalog<RT>.Find(call.Guild, pick.Name)
             from roles in ExistingRoles<RT>.Of(call.Guild, Some(pick.Picked.Command.Access))
-            from answer in EditDraft<RT>.Redraw(CommandDraft.From(pick, current, roles, call.At), call)
+            from answer in SessionAnswers<RT>.Redraw(CommandDraft.From(pick, current, roles, call.At), call)
             select answer);
 
     /// <summary>The picked version written as the newest, by this moderator now; never a copy of the current one.</summary>
     private static Eff<RT, Answer> Restoring(VersionPick pick, ModeratorCall call, bool force) =>
         pick.PickedIsCurrent && !force
-            ? Eff<RT, Answer>.Pure(EditDraft<RT>.Close(AlreadyCurrent))
+            ? Eff<RT, Answer>.Pure(SessionAnswers<RT>.Close(AlreadyCurrent))
             : Write(pick, pick.Picked.Command with { Author = call.Acting.Actor, CreatedAt = call.At }, call, force);
 
     private static Eff<RT, Answer> Write(VersionPick pick, LearnedCommand restored, ModeratorCall call, bool force) =>
@@ -94,7 +93,7 @@ public static class PickVersion<RT>
 
     private static Eff<RT, Answer> Picking(Interaction interaction, ModeratorCall call,
         Func<VersionPick, Eff<RT, Answer>> act) =>
-        CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, EditDraft<RT>.TokenOf(interaction), call.At)
+        CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, SessionAnswers<RT>.TokenOf(interaction), call.At)
             .Bind(found => found.Bind(session => session is EditorSession.Browsing(var pick) ? Some(pick) : None)
-                .Match(act, () => Eff<RT, Answer>.Pure(EditDraft<RT>.Close(Expired))));
+                .Match(act, () => Eff<RT, Answer>.Pure(SessionAnswers<RT>.Close(Expired))));
 }

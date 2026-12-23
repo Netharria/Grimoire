@@ -8,6 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.CustomCommands.History;
 using Grimoire.Features.CustomCommands.Learn;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;

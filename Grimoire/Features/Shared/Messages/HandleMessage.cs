@@ -102,7 +102,7 @@ public sealed record MessageContext(
             args.Guild.Name,
             args.Channel.GetChannelId(),
             args.Channel.IsThread,
-            args.Channel.BuildChannelTree().ToDictionary(),
+            ChannelTree(args.Channel).ToDictionary(),
             args.Message.GetMessageId(),
             args.Message.MessageType is DiscordMessageType.Default or DiscordMessageType.Reply
                 ? MessageKind.Regular
@@ -130,6 +130,16 @@ public sealed record MessageContext(
                     toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId())),
                     toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId())))
             });
+    }
+
+    /// <summary>The channel and each parent above it, with its parent's id.</summary>
+    private static IEnumerable<KeyValuePair<ChannelId, ChannelId?>> ChannelTree(DiscordChannel? channel)
+    {
+        while (channel is not null)
+        {
+            yield return new KeyValuePair<ChannelId, ChannelId?>(channel.GetChannelId(), channel.GetParentChannelId());
+            channel = channel.Parent;
+        }
     }
 }
 

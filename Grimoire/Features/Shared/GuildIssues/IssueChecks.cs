@@ -9,11 +9,9 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -84,7 +82,7 @@ public static class IssueChecks
         {
             IssueCheck.LogPostable(var type) => LogPostable(type, layout, settings),
             IssueCheck.PermissionsIn(var channel, var permissions) => layout.Channel(channel).Match(
-                found => Status(HoldsAll(BotIn(layout, found), permissions)),
+                found => Status(HoldsAll(EffectivePermissions.OfBot(layout, found), permissions)),
                 () => IssueStatus.Unknown),
             IssueCheck.PermissionInServer(var permission) =>
                 Status(HoldsAll(layout.Bot.Permissions, [permission])),
@@ -130,9 +128,9 @@ public static class IssueChecks
         var bot = layout.Bot;
         var inParent = channel.Channel.Parent.Bind(layout.Channel)
             .Filter(parent => parent.Channel.Type is DiscordChannelType.Category)
-            .Map(parent => BotIn(layout, parent));
+            .Map(parent => EffectivePermissions.OfBot(layout, parent));
         var target = new LockTarget.Channel(channel.Channel, LockPermissions.SetFor(channel.Channel.Type));
-        return LockPermissions.BotLacks(target, BotIn(layout, channel), bot.Permissions,
+        return LockPermissions.BotLacks(target, EffectivePermissions.OfBot(layout, channel), bot.Permissions,
             inParent, Overwrites.BotAllows(channel.Overwrites, bot));
     }
 
@@ -184,45 +182,8 @@ public static class IssueChecks
     private static bool HoldsAll(DiscordPermissions held, Seq<DiscordPermission> permissions) =>
         held.HasPermission(DiscordPermission.Administrator) || permissions.ForAll(held.HasPermission);
 
-    /// <summary>The bot's permissions in the channel: its server permissions, its roles' overwrites and its own.</summary>
-    [Pure]
-    private static DiscordPermissions BotIn(GuildLayout layout, ChannelLayout channel) =>
-        EffectivePermissions.In(channel, layout.Guild, layout.Bot.Permissions, layout.Bot.Roles,
-            Some(layout.Bot.User.Id));
-
     [Pure]
     private static IssueStatus Status(bool fine) => fine ? IssueStatus.Resolved : IssueStatus.Holds;
-}
-
-/// <summary>Why Discord refuses the bot a role. Checked in this order.</summary>
-public enum RewardRefusal
-{
-    /// <summary>The role is @everyone, which every member already has.</summary>
-    Everyone,
-    NoManageRoles,
-    Managed,
-    AtOrAboveBot,
-
-    /// <summary>None of the reasons holds now: something changed after the refusal.</summary>
-    Unknown
-}
-
-/// <summary>Why the bot can't give a role. Pure.</summary>
-public static class RewardRefusals
-{
-    /// <summary>In <see cref="RewardRefusal" />'s order; <c>Unknown</c> when none holds now.</summary>
-    [Pure]
-    public static RewardRefusal Of(MemberSnapshot bot, RoleSnapshot role) =>
-        role.Id.Value == role.Guild.Value
-            ? RewardRefusal.Everyone
-            : !bot.Permissions.HasPermission(DiscordPermission.Administrator)
-              && !bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
-                ? RewardRefusal.NoManageRoles
-                : role.IsManaged
-                    ? RewardRefusal.Managed
-                    : !BotRank.CanGive(bot, role)
-                        ? RewardRefusal.AtOrAboveBot
-                        : RewardRefusal.Unknown;
 }
 
 /// <summary>

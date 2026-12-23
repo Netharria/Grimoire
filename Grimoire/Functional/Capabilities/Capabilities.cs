@@ -7,12 +7,12 @@
 
 using System.Data;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.PluralKit.Models;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;

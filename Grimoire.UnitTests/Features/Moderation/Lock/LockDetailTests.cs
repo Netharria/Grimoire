@@ -8,6 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Discord;
@@ -399,7 +400,7 @@ public sealed class LockDetailTests
     /// <summary>A bit at 63 or above can't be a lock bit and doesn't fit a bigint: it's left out.</summary>
     [Fact]
     public void ToBits_LeavesOutBitsThatDontFit() =>
-        LockPermissions.ToBits(new DiscordPermissions((DiscordPermission)63) | DiscordPermission.SendMessages)
+        LockRules.ToBits(new DiscordPermissions((DiscordPermission)63) | DiscordPermission.SendMessages)
             .ShouldBe(1L << 11);
 
     [Fact]

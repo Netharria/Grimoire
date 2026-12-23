@@ -5,9 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Discord;
 using LanguageExt;
@@ -69,7 +68,7 @@ public static class Repairs
     private static Option<Repair> Lacking(GuildLayout layout, ChannelId channel, Seq<DiscordPermission> needs,
         FixPurpose purpose) =>
         layout.Channel(channel)
-            .Map(found => ModerationDiagnostics.BotIn(layout, found))
+            .Map(found => EffectivePermissions.OfBot(layout, found))
             .Filter(held => !held.HasPermission(DiscordPermission.Administrator))
             .Map(held => needs.Filter(bit => !held.HasPermission(bit)).Distinct())
             .Filter(missing => !missing.IsEmpty)

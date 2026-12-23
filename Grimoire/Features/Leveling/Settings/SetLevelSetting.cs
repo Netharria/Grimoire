@@ -60,6 +60,6 @@ public static class SetLevelSetting<RT>
 {
     public static Eff<RT, Reply> Run(SetLevelSettingRequest request) =>
         Settings<RT>.Update<LevelingConfig>(request.Call, config => Fin.Succ(request.Change.Apply(config)))
-            .Map(write => LevelingEmbeds.SettingSet(request.Call, request.Change,
+            .Map(write => LevelSettingsEmbeds.SettingSet(request.Call, request.Change,
                 write.Match(_ => true, () => false)));
 }

@@ -25,6 +25,10 @@ public static class CustomCommandEmbeds
 
     public const string NoneUsedYet = "No commands have been used yet.";
 
+    /// <summary>A command's stored embed colour as Discord's.</summary>
+    [Pure]
+    public static DiscordColor Colour(CustomCommandEmbedColor color) => new(color.Value);
+
     [Pure]
     public static string NotFound(CustomCommandName name) => $"No command named `{name}` exists.";
 

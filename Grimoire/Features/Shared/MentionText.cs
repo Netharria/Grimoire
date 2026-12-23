@@ -18,4 +18,15 @@ public static class MentionText
 
     [Pure]
     public static string Of(ChannelId channel) => $"<#{channel.Value}>";
+
+    [Pure]
+    public static string Of(RoleId role) => $"<@&{role.Value}>";
+
+    /// <summary>A moderator's mention, or "System" for the bot's own actions.</summary>
+    [Pure]
+    public static string Of(ModerationActor actor) => actor switch
+    {
+        ModerationActor.Moderator moderator => Of(moderator.Id),
+        ModerationActor.System => "System"
+    };
 }

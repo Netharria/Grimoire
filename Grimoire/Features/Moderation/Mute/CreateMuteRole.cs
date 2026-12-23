@@ -45,12 +45,12 @@ public static class CreateMuteRole<RT>
     private const string Category = "Grimoire.Moderation.Mute";
 
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
-        from _ in Command<RT>.Progress(FixEmbeds.CreateTitle, FixEmbeds.Creating)
+        from _ in Command<RT>.Progress(MuteEmbeds.CreateTitle, MuteEmbeds.Creating)
         from config in Settings<RT>.Read<ModerationConfig>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
         from __ in Unset(MuteRoleState.Of(Optional(config.MuteRole), layout))
-        from role in Discord<RT>.CreateRole(call.Guild, FixEmbeds.MuteRoleName, DiscordPermissions.None,
-            FixEmbeds.Reason(FixEmbeds.Create, call))
+        from role in Discord<RT>.CreateRole(call.Guild, MuteEmbeds.MuteRoleName, DiscordPermissions.None,
+            FixEmbeds.Reason(MuteEmbeds.Create, call))
         from saved in Save(call, role)
         from reply in Saved(call, layout, role, saved)
         select reply;
@@ -58,7 +58,7 @@ public static class CreateMuteRole<RT>
     /// <summary>Refused while a mute role is set and Discord still has it; a deleted one is replaced.</summary>
     private static Eff<RT, Unit> Unset(MuteRoleState state) =>
         state is MuteRoleState.Present(var role)
-            ? Eff<RT, Unit>.Fail(FixEmbeds.AlreadySet(role))
+            ? Eff<RT, Unit>.Fail(MuteEmbeds.AlreadySet(role))
             : Effect.Done<RT>();
 
     /// <summary>The role as the mute role, by the call's moderator. False when the settings couldn't be written.</summary>
@@ -78,10 +78,10 @@ public static class CreateMuteRole<RT>
     private static Eff<RT, Reply> Saved(ModeratorCall call, GuildLayout layout, RoleSnapshot role, bool saved) =>
         saved
             ? from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, true)))
-            from __ in GuildLogs<RT>.Post(FixEmbeds.RoleCreated(call, role))
+            from __ in GuildLogs<RT>.Post(MuteEmbeds.RoleCreated(call, role))
             from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
             from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role),
-                Some(new ModerationFix(Some(role.Id), ignores)), _ => [], FixEmbeds.Create)
-            select FixEmbeds.Created(role, outcome)
-            : Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, false))).Map(_ => FixEmbeds.NotSaved(role));
+                Some(new ModerationFix(Some(role.Id), ignores)), _ => [], MuteEmbeds.Create)
+            select MuteEmbeds.Created(role, outcome)
+            : Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, false))).Map(_ => MuteEmbeds.NotSaved(role));
 }

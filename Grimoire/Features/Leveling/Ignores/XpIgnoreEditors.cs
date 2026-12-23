@@ -7,6 +7,7 @@
 
 using System.Collections.Frozen;
 using Grimoire.Features.Shared.ChannelRules;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Features.Shared.ListEditor;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -55,7 +56,6 @@ public static class XpIgnoreEditors
         (exclusions, picked) => Changed(picked, exclusions.Add(picked.Map(ToXp))),
         (exclusions, picked) => Changed(picked, exclusions.Remove(picked.Map(ToXp)))) { Tabs = _ => Tabs(false) };
 
-
     /// <summary>The ignored roles, then the ignored members, each by id.</summary>
     [Pure]
     public static Seq<ListTarget> Items(XpExclusions exclusions) =>
@@ -81,10 +81,10 @@ public static class XpIgnoreEditors
     private static Seq<DiscordButtonComponent> Tabs(bool onChannels) =>
     [
         new(DiscordButtonStyle.Secondary,
-            ChannelRuleIds.Of(ChannelsFeature, onChannels ? Tab : ChannelRuleIds.Page, 0).ToString(), "Channels",
+            SettingsEditorIds.Of(ChannelsFeature, onChannels ? Tab : SettingsEditorIds.Page, 0).ToString(), "Channels",
             onChannels),
         new(DiscordButtonStyle.Secondary,
-            ChannelRuleIds.Of(MembersFeature, onChannels ? ChannelRuleIds.Page : Tab, 0).ToString(),
+            SettingsEditorIds.Of(MembersFeature, onChannels ? SettingsEditorIds.Page : Tab, 0).ToString(),
             "Members & roles", !onChannels)
     ];
 }

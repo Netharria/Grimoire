@@ -187,7 +187,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         && logEvent.Properties.TryGetValue("Command", out var name) && name.ToString() == $"\"{command}\"";
 
     /// <summary>
-    ///     Waits until <c>CommandHandler</c> has recorded the command's duration, which it does on DSharpPlus's
+    ///     Waits until <c>CommandEvents</c> has recorded the command's duration, which it does on DSharpPlus's
     ///     "executed" event, after the boundary's span has ended: any line it would write is written by then.
     /// </summary>
     private async Task WaitForTheHandler(string command) =>

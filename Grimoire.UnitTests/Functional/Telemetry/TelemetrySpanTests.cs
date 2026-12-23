@@ -7,11 +7,10 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Features.Shared.PluralKit;
-using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Structs;

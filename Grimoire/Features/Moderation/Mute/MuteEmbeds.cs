@@ -6,8 +6,10 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
@@ -35,6 +37,39 @@ public sealed record MuteNotice(
 /// <summary>The mute's embeds. Pure.</summary>
 public static class MuteEmbeds
 {
+    public const string CreateTitle = "Mute role";
+    public const string CreateCommand = "/Mutes Create";
+    public const string MuteRoleName = "Muted";
+    public const string Creating = "Step 1 of 3: creating the mute role…";
+
+    /// <summary>Who runs Fix: <c>/Mutes Create</c>, once the role is made.</summary>
+    public static FixCaller Create { get; } = new(CreateTitle, CreateCommand);
+
+    /// <summary><c>/Mutes Create</c>'s reply: the role made and saved, then Fix's summary, with Fix's report attached.</summary>
+    [Pure]
+    public static Reply Created(RoleSnapshot role, FixOutcome outcome) =>
+        FixEmbeds.After(CreateTitle, $"Created <@&{role.Id.Value}> and saved it as the mute role.", outcome);
+
+    /// <summary><c>/Mutes Create</c>'s refusal when the mute role is already set and present.</summary>
+    [Pure]
+    public static Invalid AlreadySet(RoleSnapshot role) =>
+        new($"<@&{role.Id.Value}> is already the mute role. Run `{FixEmbeds.FixCommand}` to update its permissions, or "
+            + "`/Mutes Set` to choose another.");
+
+    /// <summary><c>/Mutes Create</c>'s reply when the role was made but the setting couldn't be saved.</summary>
+    [Pure]
+    public static Reply NotSaved(RoleSnapshot role) =>
+        Reply.Of(GrimoireColor.Yellow,
+            $"I made <@&{role.Id.Value}> but couldn't save it as the mute role. Run `/Mutes Set` with it to try again.",
+            CreateTitle);
+
+    /// <summary>The mod log line for the new role.</summary>
+    [Pure]
+    public static GuildLogMessage RoleCreated(ModeratorCall call, RoleSnapshot role) =>
+        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+            $"<@{call.Acting.Moderator.Value}> created <@&{role.Id.Value}> to use as the mute role.",
+            GrimoireColor.Purple);
+
     /// <summary>
     ///     <c>/Mutes Set</c>'s reply: green and logged with who set it when it changed, pointing at
     ///     <c>/Diagnostics Fix</c>; yellow, saying it's already so, when it didn't.
@@ -42,7 +77,7 @@ public static class MuteEmbeds
     [Pure]
     public static Reply RoleSet(SetMuteRoleRequest request, bool changed)
     {
-        var role = RoleExtensions.Mention(request.Role.Id);
+        var role = MentionText.Of(request.Role.Id);
         return changed
             ? Reply.Of(GrimoireColor.Green,
                     $"Will now use {role} for muting members. Run `/Diagnostics Fix` so it's denied in every channel.")
@@ -71,7 +106,7 @@ public static class MuteEmbeds
                 GrimoireColor.Red, notice.At)
             .AddField("Length", notice.Duration.ToString(), true)
             .AddField("Notified", ModerationEmbeds.Notified(dm), true);
-        where.IfSome(channel => embed.AddField("Channel", ChannelExtensions.Mention(channel), true));
+        where.IfSome(channel => embed.AddField("Channel", MentionText.Of(channel), true));
         notice.Reason.IfSome(reason => embed.AddField("Reason", reason.Value));
         MuteRoles.Status(application).IfSome(status => embed.AddField("Status", status));
         return embed.Build();

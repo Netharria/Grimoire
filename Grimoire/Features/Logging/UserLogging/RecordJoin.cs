@@ -8,6 +8,7 @@
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
@@ -68,4 +69,33 @@ public static class RecordJoin<RT>
         from _ in UserLogTelemetry<RT>.Invite(invite)
         select GuildLogMessage.Embed(joined.Profile.Guild, GuildLogType.UserJoined, at,
             UserLogEmbeds.Joined(joined, invite, at));
+}
+
+/// <summary>Which invite a join used: the guild's invites listed now, compared with the tracked ones.</summary>
+public static class Invites<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>,
+    Has<Eff<RT>, IInviteTrackerIO>
+{
+    private const string Category = "Grimoire.UserLog";
+
+    /// <summary>
+    ///     Never fails: a refused listing forgets the guild's invites and is CannotSee; any other failure is logged
+    ///     and Unknown, with the state untouched.
+    /// </summary>
+    public static Eff<RT, InviteUsed> Used(GuildId guild) =>
+        from at in Clock<RT>.UtcNow
+        from read in Boundary<RT>.Attempt(Discord<RT>.GetInvites(guild))
+        from used in Compared(guild, read, at)
+        select used;
+
+    private static Eff<RT, InviteUsed> Compared(GuildId guild, Fin<InviteListing> read, DateTimeOffset at) =>
+        read.Match(
+            listing => InviteTracker<RT>.Listed(guild, listing, at)
+                .Map(match => InviteUsed.Of(match, listing.HasVanityUrl)),
+            error => error is Forbidden
+                ? InviteTracker<RT>.Forget(guild).Map(_ => InviteUsed.Of(error, false))
+                : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
+                        "Could not tell which invite a join used in guild {GuildId}: {Reason}", guild.Value,
+                        error.Message)
+                    .Map(_ => InviteUsed.Of(error, false)));
 }

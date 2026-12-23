@@ -10,9 +10,6 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Leveling.Gain;
 
-/// <summary>A member of a guild, as the XP cooldown knows them.</summary>
-public readonly record struct XpMember(GuildId Guild, UserId User);
-
 /// <summary>Each member's XP cooldown, in memory.</summary>
 public interface IXpCooldownIO
 {

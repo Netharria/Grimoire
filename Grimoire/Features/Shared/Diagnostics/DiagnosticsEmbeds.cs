@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Text;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Enums;
 using LanguageExt;
@@ -249,7 +250,7 @@ public static class DiagnosticsEmbeds
 
     [Pure]
     private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>
-        PagedReplyExtensions.Paginate(mentions, MaxFieldLength)
+        TextPages.Joined(mentions, MaxFieldLength)
             .DefaultIfEmpty("None")
             .Select((text, index) => (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' ')));
 

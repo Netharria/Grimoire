@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -29,7 +30,7 @@ public static class MuteRoleCheck
                 ? new Invalid("A role managed by an integration can't be the mute role.")
                 : !BotRank.CanGive(call.Acting, role)
                     ? new Invalid(
-                        $"{RoleExtensions.Mention(role.Id)} is at or above my highest role, so I couldn't give it to anyone.")
+                        $"{MentionText.Of(role.Id)} is at or above my highest role, so I couldn't give it to anyone.")
                     : Success<Error, RoleSnapshot>(role);
 }
 

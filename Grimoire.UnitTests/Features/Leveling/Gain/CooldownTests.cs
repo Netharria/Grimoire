@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Gain;
 
 namespace Grimoire.UnitTests.Features.Leveling.Gain;

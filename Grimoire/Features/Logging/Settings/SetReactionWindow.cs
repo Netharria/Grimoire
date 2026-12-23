@@ -7,7 +7,6 @@
 
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -56,7 +55,7 @@ public static class SetReactionWindow
     [Pure]
     public static Reply Render(ReactionWindowRequest request, bool changed)
     {
-        var length = SettingsHistoryView.Duration(request.Window.Value);
+        var length = DurationText.Of(request.Window.Value);
         return changed
             ? Reply.Of(GrimoireColor.Green,
                     $"Reactions removed within {length} of being added are now logged.")

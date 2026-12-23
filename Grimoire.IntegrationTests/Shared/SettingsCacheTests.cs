@@ -5,9 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Enums;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation.ModSettings;
 using Grimoire.Features.Moderation.Sins;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Logging;
@@ -122,7 +123,7 @@ public sealed class SettingsCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await SinLogAsync()).Description.ShouldNotBeNull().ShouldContain(" : Warn**");
 
         await this._bot.RunSlashCommandAndWaitAsync("mod_settings", Guild.Admin, SlashOption.Subcommand("auto_pardon",
-            SlashOption.Enum("duration_type", Duration.Days), SlashOption.Integer("duration_amount", 1)));
+            SlashOption.Enum("duration_type", PardonUnit.Days), SlashOption.Integer("duration_amount", 1)));
 
         (await SinLogAsync()).Description.ShouldBe("Nothing inside the auto-pardon window.\n\n"
                                                    + "**Older than the auto-pardon window:** 1 warn. Use `show: Full` to list them.");

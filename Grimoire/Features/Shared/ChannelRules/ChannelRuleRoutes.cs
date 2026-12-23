@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Settings.Domain.Documents;
@@ -27,7 +28,7 @@ public static class ChannelRuleRoutes<RT>
         where TDoc : class, ISettingsDocument<TDoc> =>
         id.Feature != set.Feature
             ? None
-            : from page in ChannelRuleIds.PageOf(id)
+            : from page in SettingsEditorIds.PageOf(id)
             from act in Act(set, id.Action, page)
             select new InteractionRoute<RT>($"{set.Editor}.{id.Action}", set.Module, set.Permission, act);
 
@@ -43,10 +44,10 @@ public static class ChannelRuleRoutes<RT>
         string action, int page) where TDoc : class, ISettingsDocument<TDoc> =>
         action switch
         {
-            ChannelRuleIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
+            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
                 OpenChannelRules<RT>.View(set, call, 0, string.Empty)
                     .Map(Answer (view) => new Answer.Private(view))),
-            ChannelRuleIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
+            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
                 OpenChannelRules<RT>.View(set, call, page, string.Empty)
                     .Map(Answer (view) => new Answer.Update(view))),
             ChannelRuleIds.Never => Change(set, page, picked => new ChannelRuleChange.Set(picked, ChannelRule.Never)),

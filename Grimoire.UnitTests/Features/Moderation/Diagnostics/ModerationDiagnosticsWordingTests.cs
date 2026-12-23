@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Settings.Domain.Documents;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;

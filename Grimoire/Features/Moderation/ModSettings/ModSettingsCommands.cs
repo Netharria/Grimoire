@@ -41,7 +41,7 @@ internal sealed class ModSettingsCommands(CommandRunner runner)
     public Task AutoPardonAsync(
         CommandContext ctx,
         [Parameter("duration_type")] [Description("Select whether the duration will be in days, months or years")]
-        Duration durationType,
+        PardonUnit durationType,
         [MinMaxValue(0, int.MaxValue)]
         [Parameter("duration_amount")]
         [Description("The amount of time before sins are auto pardoned, or 0 for the default (30 years).")]

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Settings.Enums;
@@ -102,20 +101,20 @@ public static class GuildIssueCatalog
     private static string RefusalLine(RoleId role, RewardRefusal reason) => reason switch
     {
         RewardRefusal.Everyone => "@everyone can't be given as a reward.",
-        RewardRefusal.NoManageRoles => $"{RoleExtensions.Mention(role)}: I don't have **Manage Roles**.",
+        RewardRefusal.NoManageRoles => $"{MentionText.Of(role)}: I don't have **Manage Roles**.",
         RewardRefusal.Managed =>
-            $"{RoleExtensions.Mention(role)} is managed by an integration, so nobody can give it.",
-        RewardRefusal.AtOrAboveBot => $"{RoleExtensions.Mention(role)} is at or above my highest role.",
-        _ => $"Discord refused {RoleExtensions.Mention(role)}, though nothing I can see stops it now."
+            $"{MentionText.Of(role)} is managed by an integration, so nobody can give it.",
+        RewardRefusal.AtOrAboveBot => $"{MentionText.Of(role)} is at or above my highest role.",
+        _ => $"Discord refused {MentionText.Of(role)}, though nothing I can see stops it now."
     };
 
     private static string RefusalFix(RoleId role, RewardRefusal reason) => reason switch
     {
         RewardRefusal.Everyone => "Remove it with `/Rewards Remove`.",
         RewardRefusal.NoManageRoles => "Give my role **Manage Roles**.",
-        RewardRefusal.Managed => $"Remove {RoleExtensions.Mention(role)} with `/Rewards Remove`.",
+        RewardRefusal.Managed => $"Remove {MentionText.Of(role)} with `/Rewards Remove`.",
         RewardRefusal.AtOrAboveBot =>
-            $"Drag my role above {RoleExtensions.Mention(role)} in Server Settings > Roles.",
+            $"Drag my role above {MentionText.Of(role)} in Server Settings > Roles.",
         _ => "Run `/Diagnostics Check` to see whether it's still a problem."
     };
 
@@ -241,14 +240,14 @@ public static class GuildIssueCatalog
 
     public static GuildIssue CannotGiveSpamMuteRole(GuildId guildId, RoleId roleId)
         => new(guildId, "spam.cannot-mute",
-            $"I caught spam but could not give the mute role {RoleExtensions.Mention(roleId)}, so nobody was muted.",
+            $"I caught spam but could not give the mute role {MentionText.Of(roleId)}, so nobody was muted.",
             "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.",
             new IssueCheck.MuteRoleUsable(), IssueFix.ByHand);
 
     /// <summary>The spam filter couldn't delete what it caught. Once a day per channel.</summary>
     public static GuildIssue CannotDeleteSpam(GuildId guildId, ChannelId channelId)
         => new(guildId, $"spam.cannot-delete:{channelId.Value}",
-            $"I caught spam in {ChannelExtensions.Mention(channelId)} but could not delete it.",
+            $"I caught spam in {MentionText.Of(channelId)} but could not delete it.",
             "Give my role **Manage Messages** in that channel.",
             new IssueCheck.PermissionsIn(channelId, [DiscordPermission.ManageMessages]), IssueFix.DiagnosticsFix);
 
@@ -267,12 +266,12 @@ public static class GuildIssueCatalog
     /// <summary>The permission whose name Discord's settings show as <paramref name="name" />.</summary>
     [Pure]
     public static Option<DiscordPermission> PermissionNamed(string name) =>
-        toSeq(Enum.GetValues<DiscordPermission>()).Find(permission => LockPermissions.NameOf(permission) == name);
+        toSeq(Enum.GetValues<DiscordPermission>()).Find(permission => PermissionNames.Of(permission) == name);
 
     /// <summary>"**View Channel**, **Send Messages** and **Embed Links**".</summary>
     [Pure]
     public static string Bold(Seq<DiscordPermission> permissions) =>
-        permissions.Map(permission => $"**{LockPermissions.NameOf(permission)}**") switch
+        permissions.Map(permission => $"**{PermissionNames.Of(permission)}**") switch
         {
             [] => string.Empty,
             [var one] => one,

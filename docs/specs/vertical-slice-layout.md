@@ -605,7 +605,25 @@ their own, with Shared adding the generic check for the rest?
 
 ## Doing the work
 
-Status: step 1 (section 11 and the conventions in architecture.md 4.1 and 8) is written, waiting for review.
+Status: step 1 (section 11 and the conventions) is committed (8d60aa0a). Step 2 (sections 2 and 3, less what section
+12 covers) is written, waiting for review. As built:
+
+- `LocksInForce<RT>` is in `Moderation/Lock`, not `Shared/ChannelLocks`: it reads `LockSql` and `ThreadLocks<RT>`, so
+  in Shared it would make Shared depend on Lock. Only the pure rules moved: `LockTarget`, `LockPermissions` (`SetFor`,
+  `Locked`, `BotLacks`, `TextSet`, `VoiceSet`) and `Overwrites` in `Shared/ChannelLocks`; `PermissionNames.Of` in
+  Shared. The lock-only members are `LockRules` in `Lock/LockRules.cs`, with `CapturedOverwrite`.
+- `Invites<RT>` is a public class in `RecordJoin.cs`, not `file`: a unit test calls `Used`.
+- `EditDraft`'s shared members are `SessionAnswers<RT>` in `CommandDrafts.cs`, with `Redraw` too (the picker's Edit).
+- `MuteProcessing`'s shared members are `MuteOutcomes<RT>` in `MuteActions.cs`, with the `Log`, `Failed` and `Report`
+  they call.
+- The shared editor id grammar is `SettingsEditorIds` (`CustomCommands` has its own `EditorIds`); `ChannelRuleIds`
+  keeps the rule editor's three actions.
+- `/Mutes Create`'s reply builds on a new `FixEmbeds.After(title, intro, outcome)`.
+- `LogChannelLookup` is gone; `LogChannels<RT>` and `GuildLog.IsLogged` share the document switch through
+  `LogChannelDocument.Read` and an `ILogChannelReader<R>`.
+- `PagedReplyExtensions.Paginate` is `TextPages.Joined`; the mention helpers are `MentionText.Of` (the "Unknown"
+  overloads had no null callers).
+- `CommandHandler` is `CommandEvents` and `ClientErrors` (+ `ErrorAlerts`) in `Functional/Boundary`.
 
 - One commit per section, after your answers. Section 11 and the rule text in 4.1 go first, then 2 and 3 (moves),
   then 12 (Diagnostics and UserInfo parts, one commit each), then 1 and 4 to 7 (splits), then 8 (reorders, done last

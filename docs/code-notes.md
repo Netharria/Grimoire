@@ -295,7 +295,7 @@ cache first. Reading the cache directly misses anything not cached, so each exce
 - `LockPermissions.Capture` keeps only the lock set's bits of @everyone's overwrite; every other bit stays as the
   server has it, and restoring puts back only those bits.
 - A category gets both the text and voice sets because its overwrite reaches the voice channels synced to it. Voice
-  and stage channels get the text set too, since they have a text chat (`PermissionValues.VoiceLockPermissions`);
+  and stage channels get the text set too, since they have a text chat (`LockPermissions.VoiceSet`);
   Send Thread Messages is left out because they have no threads.
 - `LockPermissions.ModeratorCan` (and `LockChecks`' moderator check) exist because Discord checks the moderator only
   in the channel the command was run in: without it a moderator of one channel could lock any other. It is
@@ -503,7 +503,7 @@ on, and `/UserInfo`'s sections each check their own module.
 - `LogRetention` purges at most 5,000 messages a tick, oldest first, so a backlog is cleared over a few ticks. The trim
   never deletes a member's newest row, which `UserLogSql.Record` compares against.
 
-### Attachments (`Features/Shared/Attachments`)
+### Attachments (`Features/Logging/Attachments.cs`)
 
 - A file over the unboosted upload limit isn't attached: Discord would refuse the whole post.
 - Images are downloaded whole into memory while the signed URL is fresh; the download stops one buffer past the
@@ -596,7 +596,7 @@ on, and `/UserInfo`'s sections each check their own module.
 - The rejoin notice runs on `GuildCreated`, which DSharpPlus raises only for a server it didn't have cached, so a
   restart's download doesn't repeat it.
 
-### Command handler (`Features/Shared/CommandHandler.cs`)
+### Command events (`Functional/Boundary/CommandEvents.cs`, `ClientErrors.cs`)
 
 - `IAlertIO` and `IGuildIssueIO` are resolved at each use, not injected: the handler is built while `DiscordClient` is.
 - On `UnauthorizedException` the guild issue and the alert go before the reply: the reply throws if the interaction was
@@ -607,7 +607,7 @@ on, and `/UserInfo`'s sections each check their own module.
 - `RequireUserGuildPermissionsAttribute` needs no case for the owner or Administrator: DSharpPlus's `Permissions`
   already counts them as having every permission.
 
-### `/Purge` (`Features/Shared/Purge`)
+### `/Purge` (`Features/Moderation/Purge`)
 
 - Every page is read before the first delete, so an outage while reading deletes nothing.
 - `PurgeWindow.Margin` keeps 5 minutes inside Discord's 14 days: Discord refuses a whole bulk delete for one message
@@ -618,7 +618,7 @@ on, and `/UserInfo`'s sections each check their own module.
 - `LiveDiscordIO.BulkDelete` goes by id through `DiscordRestApiClient`: `DeleteMessagesAsync` takes entities, which
   snapshots can't give back. It's the client `DiscordClient` uses, so rate limits are shared.
 
-### PluralKit (`Features/Shared/PluralKit`)
+### PluralKit (`Functional/PluralKit`, `Features/Logging/MessageLogging/DeletedMessageLookup.cs`)
 
 - `PluralKitWindow` is 60 s: PluralKit deletes an original within a second or two of the proxy, and answers for
   originals for 30 minutes.
@@ -635,7 +635,7 @@ on, and `/UserInfo`'s sections each check their own module.
 
 ## Host, migrations and deployment
 
-### Host (`Grimoire/Program.cs`, `GrimoireServiceRegistration.cs`, `Utilities/DiscordStartService.cs`)
+### Host (`Grimoire/Program.cs`, `GrimoireServiceRegistration.cs`, `DiscordStartService.cs`)
 
 - `Host.CreateDefaultBuilder` loads `appsettings.json`, then `appsettings.{Environment}.json`, user secrets (in
   Development), environment variables and the command line; later sources win. Don't add the file again after them.

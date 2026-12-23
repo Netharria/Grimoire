@@ -24,48 +24,39 @@ public static class LogChannels<RT>
             .Bind(enabled => enabled ? ChannelIn(guild, type) : Eff<RT, Option<ChannelId>>.Pure(None));
 
     private static Eff<RT, Option<ChannelId>> ChannelIn(GuildId guild, GuildLogType type) =>
-        type.Document() switch
-        {
-            SettingsDocument.General => Read<GeneralConfig>(guild, type),
-            SettingsDocument.Leveling => Read<LevelingConfig>(guild, type),
-            SettingsDocument.MessageLog => Read<MessageLogConfig>(guild, type),
-            SettingsDocument.Moderation => Read<ModerationConfig>(guild, type),
-            SettingsDocument.UserLog => Read<UserLogConfig>(guild, type),
-            var document => Eff<RT, Option<ChannelId>>.Fail(Error.New(
-                new InvariantViolationException($"The {type} log has no channel in the {document} document.")))
-        };
+        LogChannelDocument.Read(type, new SettingsReader(guild));
 
-    private static Eff<RT, Option<ChannelId>> Read<T>(GuildId guild, GuildLogType type)
-        where T : class, ILogChannelDocument<T> =>
-        Settings<RT>.Read<T>(guild).Map(document => Optional(document.LogChannel(type)));
+    private readonly struct SettingsReader(GuildId guild) : ILogChannelReader<Eff<RT, Option<ChannelId>>>
+    {
+        public Eff<RT, Option<ChannelId>> Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T> =>
+            Settings<RT>.Read<T>(guild).Map(document => Optional(document.LogChannel(type)));
+
+        public Eff<RT, Option<ChannelId>> Fail(Error error) => Eff<RT, Option<ChannelId>>.Fail(error);
+    }
 }
 
-/// <summary>A log's channel straight from <see cref="ISettingsIO" />, for the guild log queue's gate.</summary>
-public static class LogChannelLookup
+/// <summary>Reads a log's channel from one settings document type, in some effect.</summary>
+public interface ILogChannelReader<out R>
 {
-    /// <summary>The log's channel when its module is on and a channel is set; otherwise None.</summary>
-    public static IO<Option<ChannelId>> Of(ISettingsIO settings, GuildId guild, GuildLogType type) =>
-        IsEnabled(settings, guild, type.GetLogTypeModule())
-            .Bind(enabled => enabled ? ChannelIn(settings, guild, type) : IO.pure(Option<ChannelId>.None));
+    R Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T>;
 
-    private static IO<bool> IsEnabled(ISettingsIO settings, GuildId guild, Module module) =>
-        module is Module.General
-            ? IO.pure(true)
-            : settings.Read<ModuleStates>(guild).Map(modules => modules.IsEnabled(module));
+    R Fail(Error error);
+}
 
-    private static IO<Option<ChannelId>> ChannelIn(ISettingsIO settings, GuildId guild, GuildLogType type) =>
+/// <summary>Which settings document holds each log's channel.</summary>
+public static class LogChannelDocument
+{
+    /// <summary>The log's channel, read by <paramref name="reader" /> from the document that holds it.</summary>
+    [Pure]
+    public static R Read<R>(GuildLogType type, ILogChannelReader<R> reader) =>
         type.Document() switch
         {
-            SettingsDocument.General => Read<GeneralConfig>(settings, guild, type),
-            SettingsDocument.Leveling => Read<LevelingConfig>(settings, guild, type),
-            SettingsDocument.MessageLog => Read<MessageLogConfig>(settings, guild, type),
-            SettingsDocument.Moderation => Read<ModerationConfig>(settings, guild, type),
-            SettingsDocument.UserLog => Read<UserLogConfig>(settings, guild, type),
-            var document => IO.fail<Option<ChannelId>>(Error.New(
+            SettingsDocument.General => reader.Read<GeneralConfig>(type),
+            SettingsDocument.Leveling => reader.Read<LevelingConfig>(type),
+            SettingsDocument.MessageLog => reader.Read<MessageLogConfig>(type),
+            SettingsDocument.Moderation => reader.Read<ModerationConfig>(type),
+            SettingsDocument.UserLog => reader.Read<UserLogConfig>(type),
+            var document => reader.Fail(Error.New(
                 new InvariantViolationException($"The {type} log has no channel in the {document} document.")))
         };
-
-    private static IO<Option<ChannelId>> Read<T>(ISettingsIO settings, GuildId guild, GuildLogType type)
-        where T : class, ILogChannelDocument<T> =>
-        settings.Read<T>(guild).Map(document => Optional(document.LogChannel(type)));
 }

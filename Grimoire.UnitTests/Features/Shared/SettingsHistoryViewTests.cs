@@ -9,6 +9,7 @@ using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
+using Grimoire.Utilities;
 
 namespace Grimoire.UnitTests.Features.Shared;
 
@@ -118,9 +119,9 @@ public sealed class SettingsHistoryViewTests
         SettingsHistoryView.Changes(ModerationConfig.Empty,
                 new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) })
             .ShouldBe(["Auto-pardon after: never → 30 days"]);
-        SettingsHistoryView.Duration(TimeSpan.FromHours(1)).ShouldBe("1 hour");
-        SettingsHistoryView.Duration(TimeSpan.FromMinutes(3)).ShouldBe("3 minutes");
-        SettingsHistoryView.Duration(TimeSpan.FromSeconds(90)).ShouldBe("90 seconds");
+        DurationText.Of(TimeSpan.FromHours(1)).ShouldBe("1 hour");
+        DurationText.Of(TimeSpan.FromMinutes(3)).ShouldBe("3 minutes");
+        DurationText.Of(TimeSpan.FromSeconds(90)).ShouldBe("90 seconds");
     }
 
     [Fact]

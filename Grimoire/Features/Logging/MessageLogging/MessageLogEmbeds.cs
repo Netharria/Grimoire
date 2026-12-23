@@ -124,14 +124,14 @@ public static class MessageLogEmbeds
             return None;
         var lines = reactions.Present.Map(line => new FitLine(
                         $"{line.Emoji.Display} {line.Members.Count}:",
-                        line.Members.Map(member => UserExtensions.Mention(member.Id)),
+                        line.Members.Map(member => MentionText.Of(member.Id)),
                         " "))
                     + (reactions.Removed.IsEmpty
                         ? Seq<FitLine>()
                         :
                         [
                             new FitLine("Removed:", reactions.Removed.Map(removed =>
-                                    $"{removed.Emoji.Display} {UserExtensions.Mention(removed.Member.Id)} (up {UpTime(removed.Up)})"),
+                                    $"{removed.Emoji.Display} {MentionText.Of(removed.Member.Id)} (up {UpTime(removed.Up)})"),
                                 ", ")
                         ]);
         return Fit(lines, room);
@@ -154,14 +154,14 @@ public static class MessageLogEmbeds
     {
         var key = removed.Key;
         var title = $"Reaction removed in #{removed.ChannelName}";
-        var on = stored.Match(message => $"a message by {UserExtensions.Mention(message.ShownAuthor)}",
+        var on = stored.Match(message => $"a message by {MentionText.Of(message.ShownAuthor)}",
             () => "a message no longer in the log");
         var author = reactor.Username.Match(name => $"{name.Value} — {title}", () => title);
         var embed = reactor.Avatar.Match(
                 avatar => new DiscordEmbedBuilder().WithAuthor(author, null, avatar.Value),
                 () => new DiscordEmbedBuilder().WithAuthor(author))
             .WithDescription(
-                $"Reaction by {UserExtensions.Mention(key.User)}: {key.Emoji.Display} on {on}, "
+                $"Reaction by {MentionText.Of(key.User)}: {key.Emoji.Display} on {on}, "
                 + $"removed {UpTime(up)} after it was added.\n"
                 + $"**[Jump to message]({JumpLink(key.Guild, key.Channel, key.Message)})**")
             .WithFooter($"User ID: {key.User}")
@@ -236,7 +236,7 @@ public static class MessageLogEmbeds
         var text = new StringBuilder()
             .Append("**Messages deleted:** ").Append(bulk.Messages.Count)
             .Append(" · **Saved in the log:** ").Append(saved).Append('\n')
-            .Append("**Channel:** ").Append(ChannelExtensions.Mention(bulk.Channel.Value)).Append('\n');
+            .Append("**Channel:** ").Append(MentionText.Of(bulk.Channel)).Append('\n');
         DeletedBy(deleter, bot).IfSome(by => text.Append("**Deleted by:** ").Append(by).Append(deleter switch
         {
             Deleter.Moderator { Reason: { IsSome: true } reason } => $" — {reason.IfNone(string.Empty)}",
@@ -261,8 +261,8 @@ public static class MessageLogEmbeds
     [Pure]
     public static Option<string> DeletedBy(Deleter deleter, UserId bot) => deleter switch
     {
-        Deleter.Bot(var reason) => $"{UserExtensions.Mention(bot)} ({BotDeletionWording(reason)})",
-        Deleter.Moderator(var id, _) => UserExtensions.Mention(id),
+        Deleter.Bot(var reason) => $"{MentionText.Of(bot)} ({BotDeletionWording(reason)})",
+        Deleter.Moderator(var id, _) => MentionText.Of(id),
         Deleter.Unknown => None
     };
 
@@ -270,7 +270,7 @@ public static class MessageLogEmbeds
     {
         BotDeletion.ThreadLocked => "thread locked",
         BotDeletion.Spam => "spam",
-        BotDeletion.Purged(var by) => $"purged by {UserExtensions.Mention(by)}"
+        BotDeletion.Purged(var by) => $"purged by {MentionText.Of(by)}"
     };
 
     private static DiscordEmbedBuilder Lead(StoredMessage stored, string title, ChannelId channel, MessageId message,
@@ -278,15 +278,15 @@ public static class MessageLogEmbeds
     {
         var embed = new DiscordEmbedBuilder()
             .WithAuthor(title)
-            .AddField("Channel", ChannelExtensions.Mention(channel.Value), true)
+            .AddField("Channel", MentionText.Of(channel), true)
             .AddField("Message Id", message.ToString(), true)
             .WithTimestamp(at);
         stored.Avatar.IfSome(avatar => embed.WithThumbnail(avatar));
         return stored.Proxy.Match(
-            proxy => embed.AddField("Original Author", UserExtensions.Mention(proxy.OriginalUserId), true)
+            proxy => embed.AddField("Original Author", MentionText.Of(proxy.OriginalUserId), true)
                 .AddField("System Id", proxy.SystemId.Value, true)
                 .AddField("Member Id", proxy.MemberId.Value, true),
-            () => embed.AddField("Author", UserExtensions.Mention(stored.Author), true));
+            () => embed.AddField("Author", MentionText.Of(stored.Author), true));
     }
 
     private static DiscordEmbedBuilder Before(DiscordEmbedBuilder embed, string text) =>

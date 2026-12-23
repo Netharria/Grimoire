@@ -6,7 +6,8 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text;
-using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using LanguageExt;
@@ -71,7 +72,7 @@ public static class ModerationDiagnosticsEmbeds
     {
         var parts = toSeq(missing.GroupBy(entry => string.Join(',', entry.Channels.Map(channel => channel.Id.Value)))
             .Select(group => toSeq(group))
-            .Select(group => $"{And(group.Map(entry => style.Bold(LockPermissions.NameOf(entry.Permission))))} "
+            .Select(group => $"{And(group.Map(entry => style.Bold(PermissionNames.Of(entry.Permission))))} "
                              + $"({ChannelCount(group.Head.Map(entry => entry.Channels).IfNone([]))})"));
         var them = missing.Count == 1 ? "it" : "them";
         var denied = missing.ForAll(entry =>
@@ -111,7 +112,7 @@ public static class ModerationDiagnosticsEmbeds
             + "permissions.\n\n");
         foreach (var entry in missing)
         {
-            text.Append($"{style.Bold(LockPermissions.NameOf(entry.Permission))} ({ChannelCount(entry.Channels)})\n\n");
+            text.Append($"{style.Bold(PermissionNames.Of(entry.Permission))} ({ChannelCount(entry.Channels)})\n\n");
             text.Append(MarkdownText.Table(entry.Channels.Map(channel => Named(channel, style)), 3)).Append('\n');
         }
 
@@ -296,7 +297,7 @@ public static class ModerationDiagnosticsEmbeds
         Remedy.Automatic => $"{style.Italic("Fix (automatic):")} run {style.Code("/Diagnostics Fix")}.",
         Remedy.GrantIn(_, var permissions) => $"{style.Italic("Fix (by hand):")} {Grant(permissions)}.",
         Remedy.GrantInServer(_, var permission) =>
-            $"{style.Italic("Fix (by hand):")} give my role {style.Bold(LockPermissions.NameOf(permission))} in Server "
+            $"{style.Italic("Fix (by hand):")} give my role {style.Bold(PermissionNames.Of(permission))} in Server "
             + $"Settings > Roles, which covers every channel; or give my role {style.Bold("Manage Permissions")} in the "
             + "channel's permissions.",
         Remedy.AllowOrIgnore => kind is FindingKind.MembersLeakWhenMuted or FindingKind.MembersLeakWhenLocked
@@ -309,7 +310,7 @@ public static class ModerationDiagnosticsEmbeds
 
     [Pure]
     private static string Grant(Seq<DiscordPermission> permissions) =>
-        $"give my role {string.Join(" and ", permissions.Map(LockPermissions.NameOf))} in the channel's permissions, or "
+        $"give my role {string.Join(" and ", permissions.Map(PermissionNames.Of))} in the channel's permissions, or "
         + (permissions.Count == 1 ? "remove the deny that takes it away" : "remove the denies that take them away");
 
     /// <summary>
@@ -348,9 +349,9 @@ public static class ModerationDiagnosticsEmbeds
         ChannelFinding.MuteRoleNotDenied => string.Empty,
         ChannelFinding.RolesLeak(_, _, var roles, _) => $": {string.Join(", ", roles.Map(style.Role))}",
         ChannelFinding.MembersLeak(_, _, var members, _) => $": {string.Join(", ", members.Map(style.Member))}",
-        ChannelFinding.BotCannotLock(_, var missing, _) => $": needs {LockPermissions.NameOf(missing)}",
-        ChannelFinding.BotCannotLockThreads(_, var missing, _) => $": needs {LockPermissions.NameOf(missing)}",
-        ChannelFinding.CannotReplyWhenLocked(_, var missing, _) => $": would lose {LockPermissions.NameOf(missing)}"
+        ChannelFinding.BotCannotLock(_, var missing, _) => $": needs {PermissionNames.Of(missing)}",
+        ChannelFinding.BotCannotLockThreads(_, var missing, _) => $": needs {PermissionNames.Of(missing)}",
+        ChannelFinding.CannotReplyWhenLocked(_, var missing, _) => $": would lose {PermissionNames.Of(missing)}"
     };
 
     /// <summary>What Fix would change, by purpose, each with the places it would change.</summary>

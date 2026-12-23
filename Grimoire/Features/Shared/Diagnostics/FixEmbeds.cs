@@ -9,7 +9,6 @@ using System.Text;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
-using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
@@ -39,19 +38,15 @@ public sealed record FixExtras(
 }
 
 /// <summary>
-///     <c>/Diagnostics Fix</c>'s and <c>/Mutes Create</c>'s wording: the progress, the reply and its attached report,
-///     the audit log reason and the mod log line. Pure.
+///     <c>/Diagnostics Fix</c>'s wording: the progress, the reply and its attached report, the audit log reason and
+///     the mod log line. Pure.
 /// </summary>
 public static class FixEmbeds
 {
     public const string Title = "Diagnostics fix";
     public const string FileName = "diagnostics-fix.md";
     public const string FixCommand = "/Diagnostics Fix";
-    public const string CreateTitle = "Mute role";
-    public const string CreateCommand = "/Mutes Create";
-    public const string MuteRoleName = "Muted";
 
-    public const string Creating = "Step 1 of 3: creating the mute role…";
     public const string CheckingAgain = "Step 3 of 3: checking again…";
 
     public const string NothingToChange =
@@ -61,9 +56,6 @@ public static class FixEmbeds
 
     /// <summary>Who runs Fix: <c>/Diagnostics Fix</c>.</summary>
     public static FixCaller Fix { get; } = new(Title, FixCommand);
-
-    /// <summary>Who runs Fix: <c>/Mutes Create</c>, once the role is made.</summary>
-    public static FixCaller Create { get; } = new(CreateTitle, CreateCommand);
 
     [Pure]
     public static string Updating(int channels) =>
@@ -103,32 +95,13 @@ public static class FixEmbeds
             extras.StillToDo.Length > 0 ? $"{body}\n\n{extras.StillToDo}" : body), outcome, extras);
     }
 
-    /// <summary><c>/Mutes Create</c>'s reply: the role made and saved, then Fix's summary, with Fix's report attached.</summary>
+    /// <summary>
+    ///     Another command's reply that ends with Fix's summary: <paramref name="intro" />, then the summary, with Fix's
+    ///     report attached.
+    /// </summary>
     [Pure]
-    public static Reply Created(RoleSnapshot role, FixOutcome outcome) =>
-        WithReport(Embed(CreateTitle, Colour(outcome),
-                $"Created <@&{role.Id.Value}> and saved it as the mute role.\n\n{Body(outcome, TextStyle.Markdown)}"),
-            outcome);
-
-    /// <summary><c>/Mutes Create</c>'s refusal when the mute role is already set and present.</summary>
-    [Pure]
-    public static Invalid AlreadySet(RoleSnapshot role) =>
-        new($"<@&{role.Id.Value}> is already the mute role. Run `{FixCommand}` to update its permissions, or "
-            + "`/Mutes Set` to choose another.");
-
-    /// <summary><c>/Mutes Create</c>'s reply when the role was made but the setting couldn't be saved.</summary>
-    [Pure]
-    public static Reply NotSaved(RoleSnapshot role) =>
-        Functional.Boundary.Reply.Of(GrimoireColor.Yellow,
-            $"I made <@&{role.Id.Value}> but couldn't save it as the mute role. Run `/Mutes Set` with it to try again.",
-            CreateTitle);
-
-    /// <summary>The mod log line for the new role.</summary>
-    [Pure]
-    public static GuildLogMessage RoleCreated(ModeratorCall call, RoleSnapshot role) =>
-        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-            $"<@{call.Acting.Moderator.Value}> created <@&{role.Id.Value}> to use as the mute role.",
-            GrimoireColor.Purple);
+    public static Reply After(string title, string intro, FixOutcome outcome) =>
+        WithReport(Embed(title, Colour(outcome), $"{intro}\n\n{Body(outcome, TextStyle.Markdown)}"), outcome);
 
     /// <summary>
     ///     The mod log line, with no channel names: "@admin ran `/Diagnostics Fix`: updated 15 channels so mutes and

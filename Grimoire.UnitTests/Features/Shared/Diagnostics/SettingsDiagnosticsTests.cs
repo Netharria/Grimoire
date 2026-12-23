@@ -7,9 +7,10 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
-using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;

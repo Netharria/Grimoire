@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.ChannelLocks;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Lock;

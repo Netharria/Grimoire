@@ -292,7 +292,7 @@ public sealed class EditorRouteTests
     {
         await Open();
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.Cancel, Pressed(EditorIds.Cancel, First)))
+        var answer = (await Press(SessionAnswers<GrimoireRuntime>.Cancel, Pressed(EditorIds.Cancel, First)))
             .ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Nothing was saved.");

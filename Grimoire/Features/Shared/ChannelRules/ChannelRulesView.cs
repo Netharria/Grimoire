@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 
@@ -83,7 +84,7 @@ public static class ChannelRulesView
     private static DiscordActionRowComponent Menu<TDoc>(ChannelRuleSet<TDoc> set, string action, int page,
         DateTimeOffset drawn, string placeholder) where TDoc : class, ISettingsDocument<TDoc> =>
         new([
-            new DiscordChannelSelectComponent(ChannelRuleIds.Menu(set.Feature, action, page, drawn).ToString(),
+            new DiscordChannelSelectComponent(SettingsEditorIds.Menu(set.Feature, action, page, drawn).ToString(),
                 placeholder,
                 Kinds, minOptions: 1, maxOptions: 25)
         ]);
@@ -94,8 +95,8 @@ public static class ChannelRulesView
             :
             [
                 new DiscordButtonComponent(DiscordButtonStyle.Secondary,
-                    ChannelRuleIds.Of(feature, ChannelRuleIds.Page, page - 1).ToString(), "◀", page == 0),
+                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page - 1).ToString(), "◀", page == 0),
                 new DiscordButtonComponent(DiscordButtonStyle.Secondary,
-                    ChannelRuleIds.Of(feature, ChannelRuleIds.Page, page + 1).ToString(), "▶", page >= pages - 1)
+                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page + 1).ToString(), "▶", page >= pages - 1)
             ];
 }

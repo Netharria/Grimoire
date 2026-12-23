@@ -5,7 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Enums;
+using Grimoire.Features.Moderation.ModSettings;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LevelOption = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
 using MessageLogSetting = Grimoire.Features.Logging.Settings.MessageLogSetting;
@@ -116,7 +117,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
                 ChannelSetting("user_commands", "channel", general)),
             "mutes set" => Run("mutes", SlashOption.Subcommand("set", SlashOption.Role("role", muteRoleId))),
             "mod_settings auto_pardon" => Run("mod_settings", SlashOption.Subcommand("auto_pardon",
-                SlashOption.Enum("duration_type", Duration.Days), SlashOption.Integer("duration_amount", 3))),
+                SlashOption.Enum("duration_type", PardonUnit.Days), SlashOption.Integer("duration_amount", 3))),
             "mod_settings public_ban_log" => Run("mod_settings",
                 ChannelSetting("public_ban_log", "channel", general)),
             "level_settings set" => Run("level_settings", SlashOption.Subcommand("set",

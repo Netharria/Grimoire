@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
@@ -63,50 +63,15 @@ public sealed record ChannelRuleSet<TDoc>(
 
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
-    public InteractionId Open => ChannelRuleIds.Of(Feature, ChannelRuleIds.Open, 0);
+    public InteractionId Open => SettingsEditorIds.Of(Feature, SettingsEditorIds.Open, 0);
 }
 
+/// <summary>The channel rule editor's own actions; the rest of its ids are <see cref="SettingsEditorIds" />.</summary>
 public static class ChannelRuleIds
 {
-    public const string Open = "open";
-    public const string Page = "page";
     public const string Never = "never";
     public const string Always = "always";
     public const string Clear = "clear";
-
-    private const long StampModulus = 1_000_000;
-
-    /// <summary>"<paramref name="feature" />:<paramref name="action" />:<paramref name="page" />".</summary>
-    [Pure]
-    public static InteractionId Of(string feature, string action, int page) =>
-        new(feature, action, page.ToString(CultureInfo.InvariantCulture));
-
-    /// <summary>
-    ///     A select menu's id: "<paramref name="feature" />:<paramref name="action" />:page.stamp", with a stamp from
-    ///     <paramref name="drawn" /> that differs on each redraw.
-    /// </summary>
-    [Pure]
-    public static InteractionId Menu(string feature, string action, int page, DateTimeOffset drawn) =>
-        new(feature, action, string.Create(CultureInfo.InvariantCulture,
-            $"{page}.{drawn.ToUnixTimeMilliseconds() % StampModulus}"));
-
-    /// <summary>
-    ///     The page in an id's last part ("3", or a menu's "3.123456"), or None when it isn't a page number.
-    /// </summary>
-    [Pure]
-    public static Option<int> PageOf(InteractionId id) =>
-        id.Token.Split('.') switch
-        {
-            [var page] => Number(page),
-            [var page, var stamp] when Number(stamp).IsSome => Number(page),
-            _ => None
-        };
-
-    private static Option<int> Number(string text) =>
-        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture,
-            out var number)
-            ? Some(number)
-            : None;
 }
 
 /// <summary>What one menu choice does to each picked channel.</summary>

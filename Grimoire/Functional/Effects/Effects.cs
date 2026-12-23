@@ -7,10 +7,8 @@
 
 using System.Data;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
-using Grimoire.Features.Shared.PluralKit;
-using Grimoire.Features.Shared.PluralKit.Models;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;

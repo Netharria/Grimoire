@@ -5,10 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Effects;
 using System.Net;
-using Grimoire.Features.Shared.PluralKit.Models;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.PluralKit;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;

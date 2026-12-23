@@ -5,10 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Enums;
+using Grimoire.Features.Moderation.ModSettings;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
-using Duration = Grimoire.Enums.Duration;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -58,10 +58,10 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
 
     /// <summary>Each unit converts to days, and the change is logged.</summary>
     [Theory]
-    [InlineData(Duration.Days, 10, 10)]
-    [InlineData(Duration.Months, 3, 90)]
-    [InlineData(Duration.Years, 2, 730)]
-    public async Task AutoPardon_StoresTheDuration_AndLogsIt(Duration unit, int amount, int days)
+    [InlineData(PardonUnit.Days, 10, 10)]
+    [InlineData(PardonUnit.Months, 3, 90)]
+    [InlineData(PardonUnit.Years, 2, 730)]
+    public async Task AutoPardon_StoresTheDuration_AndLogsIt(PardonUnit unit, int amount, int days)
     {
         var length = $"{amount} {unit.ToString().ToLowerInvariant()}";
         (await AutoPardonAsync(unit, amount)).Description
@@ -77,9 +77,9 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AutoPardon_OfZero_FallsBackToTheDefault()
     {
-        await AutoPardonAsync(Duration.Days, 5);
+        await AutoPardonAsync(PardonUnit.Days, 5);
 
-        (await AutoPardonAsync(Duration.Days, 0)).Description
+        (await AutoPardonAsync(PardonUnit.Days, 0)).Description
             .ShouldBe("Auto pardon is back to its default, 30 years.");
 
         (await this._bot.ReadSettingAsync<ModerationConfig>()).AutoPardon.Length.ShouldBe(TimeSpan.FromDays(10950));
@@ -88,7 +88,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AutoPardon_TooLongToRepresent_IsRefusedClearly()
     {
-        var reply = await AutoPardonAsync(Duration.Years, 1_000_000);
+        var reply = await AutoPardonAsync(PardonUnit.Years, 1_000_000);
 
         reply.Description.ShouldBe("Auto pardon can't be longer than 100 years.");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -141,7 +141,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         var options = subcommand switch
         {
-            "auto_pardon" => SlashOption.Subcommand(subcommand, SlashOption.Enum("duration_type", Duration.Days),
+            "auto_pardon" => SlashOption.Subcommand(subcommand, SlashOption.Enum("duration_type", PardonUnit.Days),
                 SlashOption.Integer("duration_amount", 5)),
             "public_ban_log" => SlashOption.Subcommand(subcommand, SlashOption.Enum("option", ChannelOption.Off)),
             _ => SlashOption.Subcommand(subcommand)
@@ -160,7 +160,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
         (await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"))).Description
             .ShouldBe(
                 "**Module Enabled:** False\n**Auto pardon after:** 30 years\n**Public ban log:** Off\n**Mute role:** Off");
-        (await AutoPardonAsync(Duration.Days, 5)).Description.ShouldBe("This module is disabled in this server.");
+        (await AutoPardonAsync(PardonUnit.Days, 5)).Description.ShouldBe("This module is disabled in this server.");
         (await ModSettingsAsync(Guild.Admin,
                 SlashOption.Subcommand("public_ban_log", SlashOption.Enum("option", ChannelOption.CurrentChannel))))
             .Description.ShouldBe("This module is disabled in this server.");
@@ -178,7 +178,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     private Task<FakeReply> ModSettingsAsync(FakeUser user, SlashOption subcommand)
         => this._bot.RunSlashCommandAndWaitAsync("mod_settings", user, subcommand);
 
-    private Task<FakeReply> AutoPardonAsync(Duration unit, int amount)
+    private Task<FakeReply> AutoPardonAsync(PardonUnit unit, int amount)
         => ModSettingsAsync(Guild.Admin,
             SlashOption.Subcommand("auto_pardon", SlashOption.Enum("duration_type", unit),
                 SlashOption.Integer("duration_amount", amount)));

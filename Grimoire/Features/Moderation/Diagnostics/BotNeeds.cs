@@ -5,7 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Functional.Discord;
 using LanguageExt;
 
@@ -35,14 +36,14 @@ public static class BotNeeds
         if (bot.Permissions.HasPermission(DiscordPermission.Administrator))
             return DiscordPermissions.All;
         if (IsVoice(channel.Channel.Type)
-            && !ModerationDiagnostics.BotIn(layout, channel).HasPermission(DiscordPermission.Connect))
+            && !EffectivePermissions.OfBot(layout, channel).HasPermission(DiscordPermission.Connect))
             return DiscordPermissions.None;
         if (Overwrites.BotAllows(channel.Overwrites, bot).HasPermission(DiscordPermission.ManageRoles))
             return DiscordPermissions.All;
 
         var inCategory = channel.Channel.Parent.Bind(layout.Channel)
             .Filter(parent => parent.Channel.Type is DiscordChannelType.Category)
-            .Map(parent => ModerationDiagnostics.BotIn(layout, parent))
+            .Map(parent => EffectivePermissions.OfBot(layout, parent))
             .IfNone(DiscordPermissions.None);
         return bot.Permissions | inCategory;
     }

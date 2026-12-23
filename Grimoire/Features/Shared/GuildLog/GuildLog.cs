@@ -7,6 +7,7 @@
 
 using System.Threading.Channels;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using Channel = System.Threading.Channels.Channel;
@@ -67,16 +68,32 @@ public sealed class GuildLog(ISettingsIO settings)
     ///     failed settings lookup counts as no.
     /// </summary>
     public IO<bool> IsLogged(GuildId guildId, GuildLogType type) =>
-        LogChannelLookup.Of(settings, guildId, type)
-            .Map(channel => channel.IsSome)
+        IsEnabled(guildId, type.GetLogTypeModule())
+            .Bind(enabled => enabled
+                ? LogChannelDocument.Read(type, new SettingsReader(settings, guildId)).Map(channel => channel.IsSome)
+                : IO.pure(false))
             .Catch(error => !error.Is(Errors.Cancelled), _ => IO.pure(false))
             .As();
+
+    private IO<bool> IsEnabled(GuildId guild, Module module) =>
+        module is Module.General
+            ? IO.pure(true)
+            : settings.Read<ModuleStates>(guild).Map(modules => modules.IsEnabled(module));
 
     /// <summary>
     ///     Rejects further messages. The publisher calls this when the host stops. Messages still queued at that
     ///     point are not posted.
     /// </summary>
     internal void Complete() => this._channel.Writer.TryComplete();
+}
+
+/// <summary>A log's channel straight from <see cref="ISettingsIO" />, for the queue's gate.</summary>
+file readonly struct SettingsReader(ISettingsIO settings, GuildId guild) : ILogChannelReader<IO<Option<ChannelId>>>
+{
+    public IO<Option<ChannelId>> Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T> =>
+        settings.Read<T>(guild).Map(document => Optional(document.LogChannel(type)));
+
+    public IO<Option<ChannelId>> Fail(Error error) => IO.fail<Option<ChannelId>>(error);
 }
 
 /// <summary>A queued post and the span context it was queued from, if any.</summary>

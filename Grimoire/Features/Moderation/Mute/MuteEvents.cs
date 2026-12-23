@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -69,7 +69,7 @@ public static class MuteRejoined<RT>
         select unit;
 
     private static Eff<RT, Unit> Give(Mute mute, DateTimeOffset now) =>
-        from configured in MuteProcessing<RT>.Configured(mute.Guild)
+        from configured in MuteOutcomes<RT>.Configured(mute.Guild)
         from application in MuteActions<RT>.Apply(mute, configured, "Rejoined while muted")
         from _ in AfterGive(mute, application, now)
         select unit;
@@ -77,7 +77,7 @@ public static class MuteRejoined<RT>
     /// <summary>A Pending mute goes the processor's way (Active, or a retry); an Active one was given again.</summary>
     private static Eff<RT, Unit> AfterGive(Mute mute, MuteApplication application, DateTimeOffset now) =>
         mute.State is ItemState.Pending
-            ? MuteProcessing<RT>.AfterApply(mute, application, now, MuteTelemetry.ViaRejoin)
+            ? MuteOutcomes<RT>.AfterApply(mute, application, now, MuteTelemetry.ViaRejoin)
             : Reapplied(mute, application, now);
 
     /// <summary>An Active mute's role given again. A failure is reported, not stored: there's no try to count.</summary>

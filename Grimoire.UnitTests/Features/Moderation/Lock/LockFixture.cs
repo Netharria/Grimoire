@@ -7,13 +7,13 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Extensions;
-using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation;
+using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
-using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
@@ -50,8 +50,8 @@ internal static class LockFixture
 
     public static readonly ChannelSnapshot News = new(NewsId, Some(Guild), "news", DiscordChannelType.News, None);
 
-    public static readonly DiscordPermissions TextSet = PermissionValues.LockPermissions;
-    public static readonly DiscordPermissions VoiceSet = PermissionValues.VoiceLockPermissions;
+    public static readonly DiscordPermissions TextSet = LockPermissions.TextSet;
+    public static readonly DiscordPermissions VoiceSet = LockPermissions.VoiceSet;
 
     public static readonly ModerationDuration TwoHours = ModerationDuration.From(DurationType.Hours, 2).ShouldSucceed();
 

@@ -5,11 +5,11 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Effects;
 using System.Runtime.CompilerServices;
 using DSharpPlus.Commands.Processors.TextCommands;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
@@ -162,7 +162,7 @@ public sealed partial class CommandRunner(
 }
 
 /// <summary>
-///     The outcome of each run through <see cref="CommandRunner" />, for <c>CommandHandler</c>, which DSharpPlus calls
+///     The outcome of each run through <see cref="CommandRunner" />, for <c>CommandEvents</c>, which DSharpPlus calls
 ///     after the command method returns. Entries go with their context.
 /// </summary>
 public static class CommandOutcomes
@@ -172,7 +172,7 @@ public static class CommandOutcomes
 
     /// <summary>
     ///     <paramref name="finishedLogged" />: the boundary wrote the "finished" line inside the command's span, so
-    ///     <c>CommandHandler</c> doesn't.
+    ///     <c>CommandEvents</c> doesn't.
     /// </summary>
     internal static void Record(CommandContext ctx, CommandOutcome outcome, bool finishedLogged) =>
         _outcomes.AddOrUpdate(ctx, new StrongBox<(CommandOutcome, bool)>((outcome, finishedLogged)));

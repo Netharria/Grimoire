@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -47,27 +48,6 @@ public closed record RestoreOutcome
     public sealed record Failed(Error Error) : RestoreOutcome;
 }
 
-/// <summary>What the processor does with a due channel lock.</summary>
-public closed record LockWork
-{
-    [Pure]
-    public static LockWork Decide(ChannelLock channelLock, DateTimeOffset now) => channelLock.State switch
-    {
-        ItemState.Pending or ItemState.Active when channelLock.EndTime <= now => new Lift(channelLock),
-        ItemState.Pending => new Apply(channelLock),
-        ItemState.Expired or ItemState.Removed or ItemState.Active => new Nothing()
-    };
-
-    /// <summary>Pending, its end still ahead: lock the channel.</summary>
-    public sealed record Apply(ChannelLock Lock) : LockWork;
-
-    /// <summary>In force, its end reached: restore the channel and expire the lock.</summary>
-    public sealed record Lift(ChannelLock Lock) : LockWork;
-
-    /// <summary>Not due: the query shouldn't have returned it.</summary>
-    public sealed record Nothing : LockWork;
-}
-
 /// <summary>The words for a lock that isn't on yet, from the error's case. Pure.</summary>
 public static class LockWording
 {
@@ -86,28 +66,6 @@ public static class LockWording
         Forbidden => "I'm not allowed to change this channel's permissions",
         _ => "something went wrong"
     };
-}
-
-/// <summary>The overwrites' parts a lock reads. Pure.</summary>
-public static class Overwrites
-{
-    /// <summary>@everyone's overwrite (the role whose id is the guild's); None/None when the channel has none.</summary>
-    [Pure]
-    public static Overwrite Everyone(Seq<OverwriteSnapshot> overwrites, GuildId guild) =>
-        overwrites.Find(entry => entry.Target is OverwriteTarget.Role(var role) && role.Value == guild.Value)
-            .Map(entry => entry.Value)
-            .IfNone(Overwrite.None);
-
-    /// <summary>What the bot's own overwrites allow: its member's and its roles'.</summary>
-    [Pure]
-    public static DiscordPermissions BotAllows(Seq<OverwriteSnapshot> overwrites, MemberSnapshot bot) =>
-        overwrites
-            .Filter(entry => entry.Target switch
-            {
-                OverwriteTarget.Member(var user) => user == bot.User.Id,
-                OverwriteTarget.Role(var role) => bot.Roles.Exists(held => held == role)
-            })
-            .Fold(DiscordPermissions.None, (allows, entry) => allows | entry.Value.Allowed);
 }
 
 /// <summary>
@@ -145,7 +103,7 @@ public static class LockActions<RT>
     public static Eff<RT, LockApplication> Set(ChannelLock channelLock, DiscordPermissions lockSet, Overwrite current,
         string auditReason) =>
         OutboxSteps<RT>.Settled(
-            from _ in Effect.Unless(LockPermissions.IsLocked(current, lockSet),
+            from _ in Effect.Unless(LockRules.IsLocked(current, lockSet),
                 Discord<RT>.SetEveryoneOverwrite(channelLock.Guild, channelLock.Channel,
                     LockPermissions.Locked(current, lockSet), auditReason))
             from at in Clock<RT>.UtcNow
@@ -178,9 +136,9 @@ public static class LockActions<RT>
 
         return from current in EveryoneOf(channelLock.Guild, channelLock.Channel)
             from _ in Effect.Unless(
-                LockPermissions.IsRestored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
+                LockRules.IsRestored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
                 Discord<RT>.SetEveryoneOverwrite(channelLock.Guild, channelLock.Channel,
-                    LockPermissions.Restored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
+                    LockRules.Restored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
                     auditReason))
             select unit;
     }

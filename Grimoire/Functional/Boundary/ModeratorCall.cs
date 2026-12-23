@@ -111,15 +111,3 @@ public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, U
     /// <summary>The invoker's username, for an audit-log reason.</summary>
     public string ModeratorName => Invoker.User.Username.Value;
 }
-
-/// <summary>What Discord lets the bot do by its rank. Pure.</summary>
-public static class BotRank
-{
-    /// <summary>Discord refuses a role at or above the bot's highest role.</summary>
-    [Pure]
-    public static bool CanGive(ActingMembers acting, RoleSnapshot role) => CanGive(acting.Bot, role);
-
-    /// <summary>Discord refuses a role at or above the bot's highest role.</summary>
-    [Pure]
-    public static bool CanGive(MemberSnapshot bot, RoleSnapshot role) => role.Position < bot.TopRolePosition;
-}

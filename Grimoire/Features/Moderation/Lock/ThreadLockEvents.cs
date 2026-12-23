@@ -58,24 +58,6 @@ public closed record ThreadLockVerdict
     public sealed record Remove : ThreadLockVerdict;
 }
 
-public static class ThreadLockRules
-{
-    /// <summary>Staff keep posting: Manage Messages (or Administrator) in the thread. A webhook is never spared.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static bool Exempt(Poster poster, DiscordPermissions inThread) =>
-        poster is Poster.Member && Exempt(inThread);
-
-    /// <summary>Whether a member with these permissions in the thread keeps posting.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static bool Exempt(DiscordPermissions inThread) =>
-        inThread.HasPermission(DiscordPermission.ManageMessages)
-        || inThread.HasPermission(DiscordPermission.Administrator);
-
-    /// <summary>The <c>grimoire.thread_lock.author</c> tag.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static string AuthorTag(Poster poster) => poster.Tag;
-}
-
 public static class ThreadLockEnforcement<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IBotDeletionIO>,

@@ -18,8 +18,6 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.ModSettings;
 
-using Duration = Enums.Duration;
-
 /// <summary>/ModSettings: auto pardon, its wording, and the view.</summary>
 public sealed class ModSettingsTests
 {
@@ -30,16 +28,16 @@ public sealed class ModSettingsTests
             .Map(version => version.Document.AutoPardonAfter?.Length)
             .IfNone((TimeSpan?)null);
 
-    private static Validation<Error, AutoPardonRequest> Request(Duration unit, int amount) =>
+    private static Validation<Error, AutoPardonRequest> Request(PardonUnit unit, int amount) =>
         AutoPardonRequest.Validate(Slash("ModSettings AutoPardon"), new AutoPardonInput(Call(), unit, amount));
 
-    private Task<Fin<Reply>> Set(Duration unit, int amount) =>
+    private Task<Fin<Reply>> Set(PardonUnit unit, int amount) =>
         this._env.Run(SetAutoPardon<GrimoireRuntime>.Run(Request(unit, amount).ShouldSucceed()));
 
     [Fact]
     public async Task AWindow_IsStored_AndLogged()
     {
-        var reply = await Set(Duration.Months, 6).ShouldSucceed();
+        var reply = await Set(PardonUnit.Months, 6).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Sins are now pardoned automatically after 6 months.");
         reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
@@ -52,7 +50,7 @@ public sealed class ModSettingsTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
 
-        var reply = await Set(Duration.Days, 0).ShouldSucceed();
+        var reply = await Set(PardonUnit.Days, 0).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Auto pardon is back to its default, 30 years.");
         Stored.ShouldBeNull();
@@ -63,7 +61,7 @@ public sealed class ModSettingsTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(365)) });
 
-        var reply = await Set(Duration.Years, 1).ShouldSucceed();
+        var reply = await Set(PardonUnit.Years, 1).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Auto pardon is already 1 year.");
         reply.Embed.Color?.Value.ShouldBe(GrimoireColor.Yellow.Value);
@@ -72,11 +70,11 @@ public sealed class ModSettingsTests
 
     [Fact]
     public void OverAHundredYears_IsRefused_WithoutOverflowing()
-        => Request(Duration.Years, int.MaxValue).ShouldFail().Message.ShouldBe(AutoPardonWindow.TooLong);
+        => Request(PardonUnit.Years, int.MaxValue).ShouldFail().Message.ShouldBe(AutoPardonWindow.TooLong);
 
     [Fact]
     public void ANegativeAmount_IsRefused()
-        => Request(Duration.Days, -1).ShouldFail().Message.ShouldBe("Auto pardon must be at least a day.");
+        => Request(PardonUnit.Days, -1).ShouldFail().Message.ShouldBe("Auto pardon must be at least a day.");
 
     [Theory]
     [InlineData(1, "1 day")]

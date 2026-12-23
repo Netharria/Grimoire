@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Settings;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -43,7 +42,7 @@ public sealed class LevelSettingsTests
 
         var reply = await View().ShouldSucceed();
 
-        reply.Embed.Author!.Name.ShouldBe(LevelingEmbeds.SettingsTitle);
+        reply.Embed.Author!.Name.ShouldBe(LevelSettingsEmbeds.SettingsTitle);
         reply.Embed.Description.ShouldBe(
             "**Module Enabled:** True\n**XP per message:** 5\n**XP cooldown:** 3 minutes\n**Level base:** 15\n"
             + "**Level modifier:** 50\n**Level-up log:** Off\n**Reward log:** Off");

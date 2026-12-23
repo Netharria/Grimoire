@@ -8,7 +8,6 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
-using Grimoire.Features.Shared.PluralKit.Models;
 using LanguageExt;
 
 namespace Grimoire.Functional.PluralKit;

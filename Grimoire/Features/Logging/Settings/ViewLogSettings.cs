@@ -58,5 +58,5 @@ public static class ViewLogSettings
     /// <summary>The reaction removal window's line.</summary>
     [Pure]
     public static string WindowLine(QuickRemovalWindow window) =>
-        $"**Reaction removal window:** {SettingsHistoryView.Duration(window.Value)}";
+        $"**Reaction removal window:** {DurationText.Of(window.Value)}";
 }

@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
@@ -64,8 +65,8 @@ public static class LockChecks<RT>
     /// <summary>The moderator needs Manage Messages (or Administrator) in the target itself.</summary>
     public static Eff<RT, Unit> Moderator(GuildId guild, LockTarget target, UserId moderator) =>
         from permissions in Discord<RT>.PermissionsIn(guild, target.Snapshot.Id, moderator)
-        from _ in Effect.Unless(LockPermissions.ModeratorCan(permissions),
-            Eff<RT, Unit>.Fail(LockPermissions.ModeratorRefusal(target.Snapshot.Id)))
+        from _ in Effect.Unless(LockRules.ModeratorCan(permissions),
+            Eff<RT, Unit>.Fail(LockRules.ModeratorRefusal(target.Snapshot.Id)))
         select unit;
 
     /// <summary>
@@ -79,8 +80,8 @@ public static class LockChecks<RT>
         from _ in LockPermissions.BotLacks(target, inTarget, bot.Permissions, inParent,
                 Overwrites.BotAllows(overwrites, bot))
             .Match(
-                missing => Eff<RT, Unit>.Fail(LockPermissions.BotRefusal(guild, target.Snapshot, missing,
-                    LockPermissions.RemedyFor(target, missing, inTarget))),
+                missing => Eff<RT, Unit>.Fail(LockRules.BotRefusal(guild, target.Snapshot, missing,
+                    LockRules.RemedyFor(target, missing, inTarget))),
                 Effect.Done<RT>)
         select overwrites;
 

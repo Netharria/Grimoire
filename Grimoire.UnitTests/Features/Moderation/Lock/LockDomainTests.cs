@@ -9,6 +9,7 @@ using System.Globalization;
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Discord;
@@ -77,12 +78,12 @@ public sealed class LockPermissionsTests
         DiscordPermissions denied, DiscordPermissions lockSet)
     {
         var before = new Overwrite(allowed, denied);
-        var captured = LockPermissions.Capture(before, lockSet);
+        var captured = LockRules.Capture(before, lockSet);
         var locked = LockPermissions.Locked(before, lockSet);
 
-        LockPermissions.IsLocked(locked, lockSet).ShouldBeTrue();
-        LockPermissions.Restored(locked, captured, lockSet).ShouldBe(before);
-        LockPermissions.IsRestored(before, captured, lockSet).ShouldBeTrue();
+        LockRules.IsLocked(locked, lockSet).ShouldBeTrue();
+        LockRules.Restored(locked, captured, lockSet).ShouldBe(before);
+        LockRules.IsRestored(before, captured, lockSet).ShouldBeTrue();
     }
 
     /// <summary>A lock that stored every bit, not only the lock bits, restores the same.</summary>
@@ -92,10 +93,10 @@ public sealed class LockPermissionsTests
         DiscordPermissions lockSet)
     {
         var before = new Overwrite(allowed, denied);
-        var everyBit = new CapturedOverwrite(new PreviouslyAllowedPermissions(LockPermissions.ToBits(allowed)),
-            new PreviouslyDeniedPermissions(LockPermissions.ToBits(denied)));
+        var everyBit = new CapturedOverwrite(new PreviouslyAllowedPermissions(LockRules.ToBits(allowed)),
+            new PreviouslyDeniedPermissions(LockRules.ToBits(denied)));
 
-        LockPermissions.Restored(LockPermissions.Locked(before, lockSet), everyBit, lockSet).ShouldBe(before);
+        LockRules.Restored(LockPermissions.Locked(before, lockSet), everyBit, lockSet).ShouldBe(before);
     }
 
     /// <summary>A bit changed while locked stays; only the lock bits go back.</summary>
@@ -106,7 +107,7 @@ public sealed class LockPermissionsTests
         var locked = LockPermissions.Locked(before, TextSet);
         var changed = locked with { Allowed = locked.Allowed | DiscordPermission.AttachFiles };
 
-        LockPermissions.Restored(changed, LockPermissions.Capture(before, TextSet), TextSet).ShouldBe(new Overwrite(
+        LockRules.Restored(changed, LockRules.Capture(before, TextSet), TextSet).ShouldBe(new Overwrite(
             new DiscordPermissions(DiscordPermission.SendMessages, DiscordPermission.AttachFiles),
             DiscordPermissions.None));
     }
@@ -115,17 +116,17 @@ public sealed class LockPermissionsTests
     [Fact]
     public void ADeletedOverwrite_GetsTheCapturedBitsBack()
     {
-        var captured = LockPermissions.Capture(
+        var captured = LockRules.Capture(
             new Overwrite(new DiscordPermissions(DiscordPermission.SendMessages), DiscordPermissions.None), TextSet);
 
-        LockPermissions.Restored(Overwrite.None, captured, TextSet)
+        LockRules.Restored(Overwrite.None, captured, TextSet)
             .ShouldBe(new Overwrite(new DiscordPermissions(DiscordPermission.SendMessages), DiscordPermissions.None));
     }
 
     [Fact]
     public void Capture_KeepsOnlyTheLockBits()
     {
-        var captured = LockPermissions.Capture(new Overwrite(TextSet | _other, _other), TextSet);
+        var captured = LockRules.Capture(new Overwrite(TextSet | _other, _other), TextSet);
 
         captured.AllowedPermissions.ShouldBe(TextSet);
         captured.DeniedPermissions.ShouldBe(DiscordPermissions.None);
@@ -146,18 +147,18 @@ public sealed class LockPermissionsTests
     [Fact]
     public void ToBits_IsTheFlagsAsALong()
     {
-        LockPermissions.ToBits(DiscordPermissions.None).ShouldBe(0L);
-        LockPermissions.ToBits(new DiscordPermissions(DiscordPermission.SendMessages)).ShouldBe(1L << 11);
-        LockPermissions.ToBits(TextSet).ShouldBe((1L << 11) | (1L << 12) | (1L << 6) | (1L << 38));
-        LockPermissions.ToBits(TextSet).ShouldBe(long.Parse(TextSet.ToString(), CultureInfo.InvariantCulture));
+        LockRules.ToBits(DiscordPermissions.None).ShouldBe(0L);
+        LockRules.ToBits(new DiscordPermissions(DiscordPermission.SendMessages)).ShouldBe(1L << 11);
+        LockRules.ToBits(TextSet).ShouldBe((1L << 11) | (1L << 12) | (1L << 6) | (1L << 38));
+        LockRules.ToBits(TextSet).ShouldBe(long.Parse(TextSet.ToString(), CultureInfo.InvariantCulture));
     }
 
     [Fact]
     public void TheModerator_NeedsManageMessagesInTheTarget()
     {
-        LockPermissions.ModeratorCan(new DiscordPermissions(DiscordPermission.ManageMessages)).ShouldBeTrue();
-        LockPermissions.ModeratorCan(new DiscordPermissions(DiscordPermission.Administrator)).ShouldBeTrue();
-        LockPermissions.ModeratorCan(new DiscordPermissions(DiscordPermission.SendMessages)).ShouldBeFalse();
+        LockRules.ModeratorCan(new DiscordPermissions(DiscordPermission.ManageMessages)).ShouldBeTrue();
+        LockRules.ModeratorCan(new DiscordPermissions(DiscordPermission.Administrator)).ShouldBeTrue();
+        LockRules.ModeratorCan(new DiscordPermissions(DiscordPermission.SendMessages)).ShouldBeFalse();
     }
 
     [Theory]
@@ -172,7 +173,7 @@ public sealed class LockPermissionsTests
     [InlineData(DiscordPermission.Speak, "Speak")]
     [InlineData(DiscordPermission.EmbedLinks, "Embed Links")]
     public void APermission_IsNamedAsDiscordShowsIt(DiscordPermission permission, string name)
-        => LockPermissions.NameOf(permission).ShouldBe(name);
+        => PermissionNames.Of(permission).ShouldBe(name);
 }
 
 /// <summary>The bot's check before anything is recorded.</summary>
@@ -211,14 +212,14 @@ public sealed class BotLacksTests
     [Fact]
     public void ALockBitIsAServerGrant_ButConnectMissingThereIsTheChannels()
     {
-        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Speak, _seeing)
+        LockRules.RemedyFor(_voiceTarget, DiscordPermission.Speak, _seeing)
             .ShouldBe(new Remedy.GrantInServer(VoiceId, DiscordPermission.Speak));
-        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Connect, _seeing)
+        LockRules.RemedyFor(_voiceTarget, DiscordPermission.Connect, _seeing)
             .ShouldBe(new Remedy.GrantInServer(VoiceId, DiscordPermission.Connect));
-        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.Connect,
+        LockRules.RemedyFor(_voiceTarget, DiscordPermission.Connect,
                 new DiscordPermissions(DiscordPermission.ViewChannel))
             .ShouldBe(new Remedy.GrantIn(VoiceId, [DiscordPermission.Connect]));
-        LockPermissions.RemedyFor(_voiceTarget, DiscordPermission.ManageRoles,
+        LockRules.RemedyFor(_voiceTarget, DiscordPermission.ManageRoles,
                 new DiscordPermissions(DiscordPermission.ViewChannel, DiscordPermission.Connect))
             .ShouldBe(new Remedy.GrantIn(VoiceId, [DiscordPermission.ManageRoles]));
     }
@@ -259,7 +260,7 @@ public sealed class BotLacksTests
     [Fact]
     public void TheRefusal_NamesThePermission_AndDiagnosticsFix_WhenFixCanDoIt_AndCarriesTheBotRefusal()
     {
-        var refusal = LockPermissions.BotRefusal(Guild, Voice, DiscordPermission.Connect, new Remedy.Automatic());
+        var refusal = LockRules.BotRefusal(Guild, Voice, DiscordPermission.Connect, new Remedy.Automatic());
 
         refusal.Message.ShouldBe($"I can't lock or unlock <#{VoiceId.Value}>: I need **Connect** there. "
                                  + "Fix: run `/Diagnostics Fix`.");
@@ -269,7 +270,7 @@ public sealed class BotLacksTests
 
     [Fact]
     public void TheRefusal_SaysWhatToGrant_WhenFixCantDoIt()
-        => LockPermissions.BotRefusal(Guild, Voice, DiscordPermission.ManageRoles,
+        => LockRules.BotRefusal(Guild, Voice, DiscordPermission.ManageRoles,
                 new Remedy.GrantIn(VoiceId, [DiscordPermission.ManageRoles]))
             .Message.ShouldBe($"I can't lock or unlock <#{VoiceId.Value}>: I need **Manage Roles** there. Fix: give my "
                               + "role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");

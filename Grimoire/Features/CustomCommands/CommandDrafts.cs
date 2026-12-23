@@ -6,8 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Security.Cryptography;
-using Grimoire.Functional.Capabilities;
-using Grimoire.Functional.Effects;
+using Grimoire.Functional.Boundary;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -142,16 +141,26 @@ public static class CommandDrafts<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
         Trait.Bind(drafts => drafts.Drop(session.Guild, session.Editor, session.Token));
 }
 
-/// <summary>Which of a command's roles still exist in the server.</summary>
-public static class ExistingRoles<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+/// <summary>What the editor and the version picker answer alike: Cancel, and closing the message.</summary>
+public static class SessionAnswers<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
 {
-    /// <summary>
-    ///     A test for "this role is in the server". With no roles to check (<paramref name="access" /> None or empty),
-    ///     every role passes and Discord isn't asked.
-    /// </summary>
-    public static Eff<RT, Func<RoleId, bool>> Of(GuildId guild, Option<CommandAccess> access) =>
-        access.Exists(roles => !roles.Allow.IsEmpty || !roles.Deny.IsEmpty)
-            ? Discord<RT>.GetLayout(guild).Map(Func<RoleId, bool> (layout) =>
-                toHashSet(layout.Roles.Map(role => role.Id)).Contains)
-            : Eff<RT, Func<RoleId, bool>>.Pure(_ => true);
+    /// <summary>Cancel, on the editor or the version picker: the session dropped, the message closed.</summary>
+    public static Eff<RT, Answer> Cancel(Interaction interaction, ModeratorCall call) =>
+        CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, TokenOf(interaction), call.At)
+            .Bind(found => found.Match(
+                session => CommandDrafts<RT>.Drop(session).Map(_ => Close(session is EditorSession.Browsing
+                    ? "Nothing was restored."
+                    : "Nothing was saved.")),
+                () => Eff<RT, Answer>.Pure(Close("Nothing was saved."))));
+
+    /// <summary>Keeps <paramref name="draft" /> and redraws the editor with it.</summary>
+    public static Eff<RT, Answer> Redraw(CommandDraft draft, ModeratorCall call) =>
+        CommandDrafts<RT>.Put(new EditorSession.Editing(draft), call.At)
+            .Map(Answer (_) => new Answer.Update(EditorView.Of(draft)));
+
+    /// <summary>The session token in an interaction's custom id.</summary>
+    public static DraftToken TokenOf(Interaction interaction) => new(interaction.Id.Token);
+
+    /// <summary>The message closed with <paramref name="text" />.</summary>
+    public static Answer Close(string text) => new Answer.Update(EditorView.Closed(text));
 }

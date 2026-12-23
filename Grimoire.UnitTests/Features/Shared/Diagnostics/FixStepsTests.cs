@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Diagnostics;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using LanguageExt;

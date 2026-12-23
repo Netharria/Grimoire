@@ -7,6 +7,7 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Features.CustomCommands.Use;
+using Grimoire.Features.Moderation.Lock;
 using Grimoire.Functional.Boundary;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;

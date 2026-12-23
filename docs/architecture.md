@@ -69,7 +69,7 @@ implementation, `LiveSettingsIO`, and its cache's settings, `SettingsCache`, are
 (spec 3.3), as `IThreadLockIO` does in `Features/Moderation/Lock/ThreadLockIndex.cs` and `IBotDeletionIO` in
 `Features/Shared/BotDeletions.cs` (spec 3.5). `IDeleteClaimIO` lives in
 `Features/Logging/MessageLogging/DeleteAttribution.cs` and `IAttachmentIO` in
-`Features/Shared/Attachments/Attachments.cs`
+`Features/Logging/Attachments.cs`
 (spec 3.10).
 
 Helpers in `Effect`: `Done`, `ForSome`, `Validated` (a `Validation` into an effect), `Require`, which turns an
@@ -110,7 +110,7 @@ From spec 1.1, section 3.
 ## 4. Boundaries
 
 The boundaries are the only places a failure turns into a reply, a log line or an alert. None of them throws to
-DSharpPlus (plan C2): `CommandHandler` and `IClientErrorHandler` only see failures that happen before our code runs
+DSharpPlus (plan C2): `CommandEvents` and `ClientErrors` (the `IClientErrorHandler`) only see failures that happen before our code runs
 (checks, converters) and failures of code that hasn't been ported yet.
 
 ### 4.1 Commands
@@ -256,7 +256,7 @@ picker). What the opened message's buttons, menus and modal do is an interaction
 Text custom commands aren't commands to DSharpPlus. Their handler reacts ❓ for both "not found" and "not allowed",
 so a restricted command's existence isn't revealed (Q44, section 3.17).
 
-The runner records each run's outcome, and `CommandHandler`'s "Command … finished with {Outcome}" line reports it.
+The runner records each run's outcome, and `CommandEvents`'s "Command … finished with {Outcome}" line reports it.
 
 A `Forbidden` that carries a `BotRefusal` (Discord refused the bot a permission, section 6) also becomes a guild
 issue for the moderators, in all three boundaries: one report per distinct issue, posted at most once a day by
@@ -779,7 +779,7 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
   `{token}` on every `HttpClient` span before export.
 - **The error id** is the root's trace id (32 hex characters), in the generic reply, the log line and the alert.
   Outside any span it's 10 random hex characters, as before.
-- **Metrics** (meter `Grimoire`, seconds): `grimoire.command.duration` (recorded by `CommandHandler` for every
+- **Metrics** (meter `Grimoire`, seconds): `grimoire.command.duration` (recorded by `CommandEvents` for every
   command, ported or not, from Discord's timestamp), `grimoire.interaction.duration` (by route, from Discord's
   timestamp), `grimoire.event.duration`, `grimoire.worker.tick.duration`,
   `grimoire.call.duration` (by dependency, operation and outcome), and counters for retries, worker items, guild log
@@ -795,7 +795,7 @@ From spec 1.6. OpenTelemetry traces, metrics and logs, exported over OTLP/HTTP f
 - **Logs** carry the trace and span ids of the span current when they're written (Serilog reads
   `Activity.Current`), on the console and over OTLP. A ported command's "finished" and "Slow command" lines (with the
   `SlowCommand` alert, which quotes the trace id) are its boundary's last step inside the root span (spec 1.6b);
-  `CommandHandler` writes them only for unported commands, or a run whose boundary itself failed, and records
+  `CommandEvents` writes them only for unported commands, or a run whose boundary itself failed, and records
   `grimoire.command.duration` for every command. Unported commands and events, DSharpPlus's own logs and startup
   have no span, so their lines have no trace id.
 - **Export** is on only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The exporters send from background threads with

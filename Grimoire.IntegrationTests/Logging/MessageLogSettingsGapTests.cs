@@ -5,9 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Logging.MessageLogging;
 using System.Text.Json.Nodes;
-using Grimoire.Enums;
+using Grimoire.Features.Logging.MessageLogging;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;

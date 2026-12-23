@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.ChannelRules;
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 
@@ -54,7 +54,7 @@ public static class ListEditorView
     private static DiscordActionRowComponent Menu(string feature, string action, int page, DateTimeOffset drawn,
         string placeholder) =>
         new([
-            new DiscordMentionableSelectComponent(ChannelRuleIds.Menu(feature, action, page, drawn).ToString(),
+            new DiscordMentionableSelectComponent(SettingsEditorIds.Menu(feature, action, page, drawn).ToString(),
                 placeholder,
                 minOptions: 1, maxOptions: 25)
         ]);
@@ -65,8 +65,8 @@ public static class ListEditorView
             :
             [
                 new DiscordButtonComponent(DiscordButtonStyle.Secondary,
-                    ChannelRuleIds.Of(feature, ChannelRuleIds.Page, page - 1).ToString(), "◀", page == 0),
+                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page - 1).ToString(), "◀", page == 0),
                 new DiscordButtonComponent(DiscordButtonStyle.Secondary,
-                    ChannelRuleIds.Of(feature, ChannelRuleIds.Page, page + 1).ToString(), "▶", page >= pages - 1)
+                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page + 1).ToString(), "▶", page >= pages - 1)
             ];
 }

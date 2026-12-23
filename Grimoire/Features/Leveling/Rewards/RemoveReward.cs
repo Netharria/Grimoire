@@ -44,13 +44,13 @@ public static class RemoveReward<RT>
 public static class RemoveReward
 {
     [Pure]
-    public static string NotAReward(RoleId role) => $"Did not find a saved reward for {RoleExtensions.Mention(role)}.";
+    public static string NotAReward(RoleId role) => $"Did not find a saved reward for {MentionText.Of(role)}.";
 
     [Pure]
     public static Reply Removed(RemoveRewardRequest request)
     {
         var line = $"{MentionText.Of(request.Call.Acting.Moderator)} removed "
-                   + $"{RoleExtensions.Mention(request.Role)} reward";
+                   + $"{MentionText.Of(request.Role)} reward";
         return Reply.Of(GrimoireColor.DarkPurple, line).Logged(GuildLogMessage.Text(request.Call.Guild,
             GuildLogType.Moderation, request.Call.At, line, GrimoireColor.DarkPurple));
     }

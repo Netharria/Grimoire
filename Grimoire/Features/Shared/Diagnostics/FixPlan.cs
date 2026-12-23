@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Discord;
 using LanguageExt;
@@ -180,7 +179,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
             return ([], [], []);
 
         var remedy = Remedies.ForBot(group.Map(channel =>
-            (channel.Channel, ModerationDiagnostics.BotIn(layout, channel))));
+            (channel.Channel, EffectivePermissions.OfBot(layout, channel))));
         if (remedy is not Remedy.Automatic)
             return ([], group.Map(channel => new BlockedFix(channel.Channel, head.Channel.Id, remedy)), []);
 

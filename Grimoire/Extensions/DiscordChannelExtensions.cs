@@ -9,16 +9,6 @@ namespace Grimoire.Extensions;
 
 public static class DiscordChannelExtensions
 {
-    public static IEnumerable<KeyValuePair<ChannelId, ChannelId?>> BuildChannelTree(
-        this DiscordChannel? channel)
-    {
-        while (channel is not null)
-        {
-            yield return new KeyValuePair<ChannelId, ChannelId?>(channel.GetChannelId(), channel.GetParentChannelId());
-            channel = channel.Parent;
-        }
-    }
-
     extension(DiscordChannel channel)
     {
         [Pure]

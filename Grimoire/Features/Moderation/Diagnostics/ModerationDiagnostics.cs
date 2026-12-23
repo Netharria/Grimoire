@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
-using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -272,9 +272,9 @@ public static class ModerationDiagnostics
     {
         var type = channel.Channel.Type;
         var bot = scope.Layout.Bot;
-        var inTarget = BotIn(scope.Layout, channel);
+        var inTarget = EffectivePermissions.OfBot(scope.Layout, channel);
         var inParent = channel.Channel.Parent.Bind(scope.Groups.Categories.Find)
-            .Map(parent => BotIn(scope.Layout, parent));
+            .Map(parent => EffectivePermissions.OfBot(scope.Layout, parent));
         var allows = Overwrites.BotAllows(channel.Overwrites, bot);
 
         var cannotLock = IsLockable(type)
@@ -286,7 +286,7 @@ public static class ModerationDiagnostics
                 allows)
             : None;
         var reply = CanReply(type) && cannotLock.IsNone
-            ? NeededToReply.Find(permission => !BotIn(scope.Layout, Locked(scope.Layout.Guild, channel, set))
+            ? NeededToReply.Find(permission => !EffectivePermissions.OfBot(scope.Layout, Locked(scope.Layout.Guild, channel, set))
                 .HasPermission(permission))
             : None;
 
@@ -301,12 +301,6 @@ public static class ModerationDiagnostics
                        BotRemedy(scope, channel, new DiscordPermissions(missing)))).ToSeq();
     }
 
-    /// <summary>The bot's permissions in the channel: its server permissions, its roles' overwrites and its own.</summary>
-    [Pure]
-    public static DiscordPermissions BotIn(GuildLayout layout, ChannelLayout channel) =>
-        EffectivePermissions.In(channel, layout.Guild, layout.Bot.Permissions, layout.Bot.Roles,
-            Some(layout.Bot.User.Id));
-
     /// <summary>
     ///     Whether <c>/Diagnostics Fix</c> could resolve a finding by writing <paramref name="needed" /> in the channel,
     ///     with every channel fixed with it: what <c>Remedies.ForBot</c> says, then, when the bot may not write one of
@@ -316,7 +310,7 @@ public static class ModerationDiagnostics
     private static Remedy BotRemedy(DiagnosticsScope scope, ChannelLayout channel, DiscordPermissions needed)
     {
         var group = scope.Groups.For(channel);
-        var remedy = Remedies.ForBot(group.Map(member => (member.Channel, BotIn(scope.Layout, member))));
+        var remedy = Remedies.ForBot(group.Map(member => (member.Channel, EffectivePermissions.OfBot(scope.Layout, member))));
         if (remedy is not Remedy.Automatic)
             return remedy;
 
@@ -333,7 +327,7 @@ public static class ModerationDiagnostics
     [Pure]
     private static Remedy LockRemedy(DiagnosticsScope scope, ChannelLayout channel, DiscordPermission missing) =>
         missing is DiscordPermission.ViewChannel or DiscordPermission.ManageRoles
-        || (missing is DiscordPermission.Connect && !BotIn(scope.Layout, channel).HasPermission(missing))
+        || (missing is DiscordPermission.Connect && !EffectivePermissions.OfBot(scope.Layout, channel).HasPermission(missing))
             ? BotRemedy(scope, channel, DiscordPermissions.None)
             : new Remedy.GrantInServer(FixedAt(scope, channel), missing);
 

@@ -5,9 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Editors;
 using Grimoire.Functional.Capabilities;
-using Grimoire.Functional.Effects;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
@@ -34,18 +33,4 @@ public static class ChannelRuleTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryI
     /// </summary>
     public static Eff<RT, Unit> Changed(string editor, ChannelRuleChange change, int changed) =>
         SettingsEditorTelemetry<RT>.Changed(editor, ChannelRuleTelemetry.Of(change), change.Picked.Count, changed);
-}
-
-public static class SettingsEditorTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>
-    ///     How many items were picked, on the span, and the choice counted by editor and action when it changed
-    ///     anything.
-    /// </summary>
-    public static Eff<RT, Unit> Changed(string editor, string action, int picked, int changed) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.InteractionPicked, (long)picked)))
-        from __ in Effect.When(changed > 0, Telemetry<RT>.Count(Counter.SettingsRuleChanges, Tags.Of(
-            (TelemetryNames.SettingsEditor, editor),
-            (TelemetryNames.SettingsEditorAction, action))))
-        select unit;
 }

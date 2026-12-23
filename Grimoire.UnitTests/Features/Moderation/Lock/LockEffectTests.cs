@@ -8,6 +8,7 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;

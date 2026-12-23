@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -33,6 +34,14 @@ public static class ViewRewards
     public static Reply Render(LevelRewards rewards) =>
         rewards.Roles.IsEmpty
             ? Reply.Of(GrimoireColor.DarkPurple, Empty, Title)
-            : Reply.Pages(GrimoireColor.DarkPurple, Title, TextPages.Of(LevelingEmbeds.RewardLines(rewards))
+            : Reply.Pages(GrimoireColor.DarkPurple, Title, TextPages.Of(Lines(rewards))
                 .Map(page => page.TrimEnd('\n')));
+
+    /// <summary>One line per reward, by level, with the role as a mention.</summary>
+    [Pure]
+    public static Seq<string> Lines(LevelRewards rewards) =>
+        toSeq(rewards.Entries.OrderBy(reward => reward.RewardLevel).ThenBy(reward => reward.RoleId.Value)
+            .Select(reward => $"Level:{reward.RewardLevel} Role:{MentionText.Of(reward.RoleId)}"
+                              + reward.RewardMessage.Map(message => $" Reward Message: {message.Value}").IfNone("")
+                              + "\n"));
 }

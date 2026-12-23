@@ -16,6 +16,14 @@ using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Shared.Commands;
 
+/// <summary>Where a log goes: off, the current channel, or a channel picked with it.</summary>
+public enum ChannelOption
+{
+    [ChoiceDisplayName("Off")] Off,
+    [ChoiceDisplayName("Current Channel")] CurrentChannel,
+    [ChoiceDisplayName("Select Channel")] SelectChannel
+}
+
 /// <summary>
 ///     A channel setter's <c>option</c>: off, the current channel, or a channel to select. As text it is one word,
 ///     <c>off</c>, <c>here</c> or a channel (mention, link or id), which <see cref="Named" /> carries; the option's

@@ -56,7 +56,7 @@ public static class EditorRoutes<RT>
                 EditorIds.Format => Route(EditorIds.Format, EditDraft<RT>.Format),
                 EditorIds.Allow => Route(EditorIds.Allow, EditDraft<RT>.Allow),
                 EditorIds.Deny => Route(EditorIds.Deny, EditDraft<RT>.Deny),
-                EditorIds.Cancel => Route(EditorIds.Cancel, EditDraft<RT>.Cancel),
+                EditorIds.Cancel => Route(EditorIds.Cancel, SessionAnswers<RT>.Cancel),
                 EditorIds.Save => Route(EditorIds.Save, SaveDraft<RT>.Save),
                 EditorIds.SaveAnyway => Route(EditorIds.SaveAnyway, SaveDraft<RT>.SaveAnyway),
                 EditorIds.Pick when values.Head.Exists(IsPageEntry) => Route(EditorIds.Page, PickVersion<RT>.Page),

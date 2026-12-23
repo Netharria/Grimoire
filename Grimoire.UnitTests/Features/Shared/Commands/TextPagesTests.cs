@@ -39,4 +39,38 @@ public sealed class TextPagesTests
     [Fact]
     public void ALineLongerThanAPage_IsAPageOfItsOwn() =>
         TextPages.Of([new string('a', 3000)]).Map(page => page.Length).ShouldBe([3000]);
+
+    private const int Page = 4096;
+
+    [Fact]
+    public void Joined_AShortList_IsOnePage()
+        => TextPages.Joined(["one", "two"], Page).ShouldBe(["one\ntwo"]);
+
+    [Fact]
+    public void Joined_NoLines_IsNoPages()
+        => TextPages.Joined([], Page).ShouldBeEmpty();
+
+    [Fact]
+    public void Joined_BreaksOnlyBetweenLines_AndKeepsEveryLine()
+    {
+        var lines = Enumerable.Range(0, 500).Select(i => $"line {i:D3} " + new string('x', 40)).ToArray();
+
+        var pages = TextPages.Joined(toSeq(lines), Page);
+
+        pages.Count.ShouldBeGreaterThan(1);
+        pages.ShouldAllBe(page => page.Length <= Page);
+        pages.SelectMany(page => page.Split('\n')).ShouldBe(lines);
+    }
+
+    /// <summary>A line longer than a page, such as a 4,096-character reward message with its prefix, is split, not lost.</summary>
+    [Fact]
+    public void Joined_ALineLongerThanAPage_IsSplitAcrossPages()
+    {
+        var line = new string('a', 5000);
+
+        var pages = TextPages.Joined(["before", line, "after"], Page);
+
+        pages.ShouldAllBe(page => page.Length <= Page);
+        string.Concat(pages).Replace("\n", "").ShouldBe("before" + line + "after");
+    }
 }

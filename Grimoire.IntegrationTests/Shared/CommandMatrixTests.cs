@@ -5,12 +5,13 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Enums;
 using Grimoire.Features.Leveling.Awards;
 using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.Features.Leveling.Settings;
 using Grimoire.Features.Logging.Settings;
+using Grimoire.Features.Moderation.ModSettings;
 using Grimoire.Features.Moderation.Sins;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.IntegrationTests.FakeDiscord;
 
 namespace Grimoire.IntegrationTests.Shared;
@@ -171,7 +172,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "mod_settings auto_pardon" =>
             [
                 SlashOption.Subcommand("auto_pardon",
-                    SlashOption.Enum("duration_type", Duration.Days), SlashOption.Integer("duration_amount", 5))
+                    SlashOption.Enum("duration_type", PardonUnit.Days), SlashOption.Integer("duration_amount", 5))
             ],
             "level_settings set" =>
             [

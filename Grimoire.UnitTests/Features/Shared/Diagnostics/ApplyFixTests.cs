@@ -316,7 +316,7 @@ public sealed class CreateMuteRoleTests
         env.Discord.OverwriteChanges.Map(change => change.Target)
             .ShouldContain(new OverwriteTarget.Role(role.Id));
         reply.Embed.Description.ShouldStartWith($"Created <@&{role.Id.Value}> and saved it as the mute role.");
-        reply.Embed.Title.ShouldBe(FixEmbeds.CreateTitle);
+        reply.Embed.Title.ShouldBe(MuteEmbeds.CreateTitle);
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Green);
     }
 
@@ -334,9 +334,9 @@ public sealed class CreateMuteRoleTests
             .ShouldStartWith($"<@{Moderator.Value}> created <@&");
         env.GuildLog.Sent.Count.ShouldBe(2);
         env.Command.ProgressEdits.Map(embed => embed.Description).ShouldBe([
-            FixEmbeds.Creating, "Step 2 of 3: updating 1 channel…", FixEmbeds.CheckingAgain
+            MuteEmbeds.Creating, "Step 2 of 3: updating 1 channel…", FixEmbeds.CheckingAgain
         ]);
-        env.Command.ProgressEdits.ForAll(embed => embed.Title == FixEmbeds.CreateTitle).ShouldBeTrue();
+        env.Command.ProgressEdits.ForAll(embed => embed.Title == MuteEmbeds.CreateTitle).ShouldBeTrue();
         env.Discord.OverwriteChanges.Head.ShouldBeSome().Reason.ShouldStartWith("/Mutes Create, run by ");
     }
 
@@ -480,6 +480,6 @@ public sealed class FixEmbedsTests
 
     [Fact]
     public void The_audit_log_reason_names_the_command_and_who_ran_it()
-        => FixEmbeds.Reason(FixEmbeds.Create, FixGuild.TheCall)
+        => FixEmbeds.Reason(MuteEmbeds.Create, FixGuild.TheCall)
             .ShouldBe($"/Mutes Create, run by {TheModerator.User.Username.Value}: so mutes and locks work here.");
 }
