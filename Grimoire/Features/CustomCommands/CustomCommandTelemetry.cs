@@ -59,39 +59,6 @@ public enum CommandTrigger
     Slash
 }
 
-public static class CustomCommandTelemetry
-{
-    [Pure]
-    public static string Of(CommandUse use) => use switch
-    {
-        CommandUse.Ran => "ran",
-        CommandUse.Unknown => "unknown",
-        CommandUse.NotAllowed => "not_allowed",
-        CommandUse.Empty => "empty",
-        CommandUse.Refused => "refused",
-        _ => throw new ArgumentOutOfRangeException(nameof(use), use, null)
-    };
-
-    [Pure]
-    public static string Of(CommandSave save) => save switch
-    {
-        CommandSave.Added => "added",
-        CommandSave.Updated => "updated",
-        CommandSave.Changed => "changed",
-        CommandSave.Forced => "forced",
-        CommandSave.Restored => "restored",
-        _ => throw new ArgumentOutOfRangeException(nameof(save), save, null)
-    };
-
-    [Pure]
-    public static string Of(CommandTrigger trigger) => trigger switch
-    {
-        CommandTrigger.Text => "text",
-        CommandTrigger.Slash => "slash",
-        _ => throw new ArgumentOutOfRangeException(nameof(trigger), trigger, null)
-    };
-}
-
 public static class CustomCommandTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>
@@ -123,4 +90,37 @@ public static class CustomCommandTelemetry<RT> where RT : Has<Eff<RT>, ITelemetr
     public static Eff<RT, Unit> Checked(bool matched) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.CustomCommandCompactionCheck,
             matched ? "matched" : "mismatched")));
+}
+
+public static class CustomCommandTelemetry
+{
+    [Pure]
+    public static string Of(CommandUse use) => use switch
+    {
+        CommandUse.Ran => "ran",
+        CommandUse.Unknown => "unknown",
+        CommandUse.NotAllowed => "not_allowed",
+        CommandUse.Empty => "empty",
+        CommandUse.Refused => "refused",
+        _ => throw new ArgumentOutOfRangeException(nameof(use), use, null)
+    };
+
+    [Pure]
+    public static string Of(CommandSave save) => save switch
+    {
+        CommandSave.Added => "added",
+        CommandSave.Updated => "updated",
+        CommandSave.Changed => "changed",
+        CommandSave.Forced => "forced",
+        CommandSave.Restored => "restored",
+        _ => throw new ArgumentOutOfRangeException(nameof(save), save, null)
+    };
+
+    [Pure]
+    public static string Of(CommandTrigger trigger) => trigger switch
+    {
+        CommandTrigger.Text => "text",
+        CommandTrigger.Slash => "slash",
+        _ => throw new ArgumentOutOfRangeException(nameof(trigger), trigger, null)
+    };
 }

@@ -191,7 +191,7 @@ public static class CatchSpam<RT>
         let notice = new MuteNotice(message.Guild, message.GuildName, message.Author.User.Id, mute.Sin,
             mute.SetBy, duration, Some(Reason), mute.SetAt)
         from dm in ModerationDirectMessages<RT>.Send(Action, message.Guild, message.Author.User,
-            Some(message.Author), SpamEmbeds.DirectMessage(notice))
+            Some(message.Author), CatchSpam.DirectMessage(notice))
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
         from __ in MuteTelemetry<RT>.Applied(application, MuteTelemetry.ViaSpam)
         select (SpamOutcome)new SpamOutcome.Muted(notice, dm, application);
@@ -213,9 +213,9 @@ public static class CatchSpam<RT>
             SpamOutcome.Muted(var notice, var dm, var application) => GuildLogMessage.Embed(message.Guild,
                 GuildLogType.Moderation, at, MuteEmbeds.Muted(notice, dm, application, Some(message.Channel))),
             SpamOutcome.AlreadyMuted(var inForce) => GuildLogMessage.Text(message.Guild, GuildLogType.Moderation, at,
-                SpamEmbeds.AlreadyMuted(message.Author.User.Id, message.Channel, inForce), GrimoireColor.Yellow),
+                CatchSpam.AlreadyMuted(message.Author.User.Id, message.Channel, inForce), GrimoireColor.Yellow),
             SpamOutcome.NotMuted(var why) => GuildLogMessage.Text(message.Guild, GuildLogType.Moderation, at,
-                SpamEmbeds.NotMuted(message.Author.User.Id, message.Channel, why), GrimoireColor.Yellow)
+                CatchSpam.NotMuted(message.Author.User.Id, message.Channel, why), GrimoireColor.Yellow)
         };
 
     /// <summary>
@@ -238,4 +238,49 @@ public static class CatchSpam<RT>
                     GuildIssues<RT>.Report(GuildIssueCatalog.CannotDeleteSpam(message.Guild, message.Channel)),
                     Category, "Could not report guild issue {Code}", "spam.cannot-delete")
                 : Eff<RT, Unit>.Fail(error));
+}
+
+public static class CatchSpam
+{
+    /// <summary>
+    ///     Spam from a member who's already muted: one line for each state. Active: the role is on, but doesn't stop
+    ///     them in that channel. Pending: the role isn't on yet.
+    /// </summary>
+    [Pure]
+    public static string AlreadyMuted(UserId user, ChannelId channel, Domain.Mute inForce) =>
+        inForce.State is ItemState.Pending
+            ? $"{Deleted(user, channel)} Their mute until {Timestamp(inForce.EndTime)} isn't in force yet: I couldn't "
+              + "give the mute role, and I'm still trying."
+            : $"{Deleted(user, channel)} They're already muted until {Timestamp(inForce.EndTime)}, but the mute role "
+              + "doesn't stop them posting there. Check the channel's permissions, or run `/Diagnostics Fix`.";
+
+    [Pure]
+    private static string Deleted(UserId user, ChannelId channel) =>
+        $"Deleted spam from {MentionText.Of(user)} in {MentionText.Of(channel)}.";
+
+    /// <summary>What the muted member is sent: the server in bold, and why.</summary>
+    [Pure]
+    public static DiscordEmbed DirectMessage(MuteNotice notice) =>
+        ModerationEmbeds.DirectMessage("Muted",
+            $"You have been muted in **{notice.GuildName}** for {notice.Duration} by the spam filter: you sent too "
+            + "many messages too quickly.",
+            GrimoireColor.Red);
+
+    /// <summary>Spam deleted, but nobody muted, and why.</summary>
+    [Pure]
+    public static string NotMuted(UserId user, ChannelId channel, NotMutedBecause why) =>
+        $"{Deleted(user, channel)} Nobody was muted: {Why(why)}";
+
+    [Pure]
+    private static string Timestamp(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:f>";
+
+    [Pure]
+    private static string Why(NotMutedBecause why) => why switch
+    {
+        NotMutedBecause.ModerationOff => "the Moderation module is off.",
+        NotMutedBecause.NoMuteRole => "no mute role is set. Use `/Mutes Create` or `/Mutes Set`.",
+        NotMutedBecause.MuteRoleMissing => "the mute role no longer exists.",
+        NotMutedBecause.CannotGiveRole => "I can't give the mute role.",
+        _ => throw new UnreachableException($"Unhandled reason {why}.")
+    };
 }

@@ -165,6 +165,14 @@ public static class LogDelete<RT>
         select GuildLogMessage.Of(deleted.Guild, GuildLogType.MessageDeleted, at,
             AttachmentEmbeds.Build(
                 MessageLogEmbeds.Deleted(stored, deleted, deleter, deleted.Bot, at, reactions,
-                    AttachmentEmbeds.ListedLength(files)),
+                    LogDelete.ListedLength(files)),
                 stored.Author, files));
+}
+
+public static class LogDelete
+{
+    /// <summary>At most how many characters <see cref="AttachmentEmbeds.Build" /> adds to the lead embed for these files.</summary>
+    [Pure]
+    public static int ListedLength(Seq<AttachmentDownload> files) =>
+        files.IsEmpty ? 0 : 80 + files.Sum(file => file.Name.Length + 5);
 }

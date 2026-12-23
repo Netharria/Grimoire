@@ -16,22 +16,18 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.CustomCommands;
 
-/// <summary>A server's current commands, by name, as one load read them.</summary>
-/// <param name="Generation">How many writes the server had had in this process when the load began.</param>
-public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands, long Generation)
+public static class CommandCatalog<RT>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>
 {
-    public static Catalog Empty { get; } = new(HashMap<CustomCommandName, LearnedCommand>(), 0);
+    private static Eff<RT, ICommandCatalogIO> Trait => Has<Eff<RT>, RT, ICommandCatalogIO>.ask.As();
 
-    [Pure]
-    public Option<LearnedCommand> Find(CustomCommandName name) => Commands.Find(name);
+    public static Eff<RT, Catalog> Of(GuildId guild) => Trait.Bind(catalog => catalog.Get(guild).As());
 
-    /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
-    [Pure]
-    public static Catalog Of(Seq<LearnedCommand> commands, long generation) =>
-        new(commands.Fold(HashMap<CustomCommandName, LearnedCommand>(), (map, command) =>
-            map.Find(command.Name).Exists(known => known.CreatedAt >= command.CreatedAt)
-                ? map
-                : map.AddOrUpdate(command.Name, command)), generation);
+    public static Eff<RT, Option<LearnedCommand>> Find(GuildId guild, CustomCommandName name) =>
+        Of(guild).Map(catalog => catalog.Find(name));
+
+    /// <summary>After a write: the next read loads the server's commands again.</summary>
+    public static Eff<RT, Unit> Forget(GuildId guild) => Trait.Bind(catalog => catalog.Forget(guild).As());
 }
 
 /// <summary>Each server's current commands, cached; the only way custom commands are read for use.</summary>
@@ -42,19 +38,6 @@ public interface ICommandCatalogIO
 
     /// <summary>Drops the server's entry after a write: the next read loads the commands again.</summary>
     IO<Unit> Forget(GuildId guild);
-}
-
-public static class CommandCatalogCache
-{
-    public const string Name = "CustomCommands";
-
-    /// <summary>How long a server's commands stay cached without a write.</summary>
-    public static readonly TimeSpan Duration = TimeSpan.FromHours(1);
-
-    /// <summary>The longest an outage is covered with the last good catalog.</summary>
-    public static readonly TimeSpan FailSafeMaxDuration = TimeSpan.FromDays(1);
-
-    public static string Key(GuildId guild) => $"CustomCommands_{guild}";
 }
 
 internal sealed class LiveCommandCatalogIO(
@@ -125,16 +108,33 @@ internal sealed class LiveCommandCatalogIO(
         }, token: token);
 }
 
-public static class CommandCatalog<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>
+public static class CommandCatalogCache
 {
-    private static Eff<RT, ICommandCatalogIO> Trait => Has<Eff<RT>, RT, ICommandCatalogIO>.ask.As();
+    public const string Name = "CustomCommands";
 
-    public static Eff<RT, Catalog> Of(GuildId guild) => Trait.Bind(catalog => catalog.Get(guild).As());
+    /// <summary>How long a server's commands stay cached without a write.</summary>
+    public static readonly TimeSpan Duration = TimeSpan.FromHours(1);
 
-    public static Eff<RT, Option<LearnedCommand>> Find(GuildId guild, CustomCommandName name) =>
-        Of(guild).Map(catalog => catalog.Find(name));
+    /// <summary>The longest an outage is covered with the last good catalog.</summary>
+    public static readonly TimeSpan FailSafeMaxDuration = TimeSpan.FromDays(1);
 
-    /// <summary>After a write: the next read loads the server's commands again.</summary>
-    public static Eff<RT, Unit> Forget(GuildId guild) => Trait.Bind(catalog => catalog.Forget(guild).As());
+    public static string Key(GuildId guild) => $"CustomCommands_{guild}";
+}
+
+/// <summary>A server's current commands, by name, as one load read them.</summary>
+/// <param name="Generation">How many writes the server had had in this process when the load began.</param>
+public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands, long Generation)
+{
+    public static Catalog Empty { get; } = new(HashMap<CustomCommandName, LearnedCommand>(), 0);
+
+    [Pure]
+    public Option<LearnedCommand> Find(CustomCommandName name) => Commands.Find(name);
+
+    /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
+    [Pure]
+    public static Catalog Of(Seq<LearnedCommand> commands, long generation) =>
+        new(commands.Fold(HashMap<CustomCommandName, LearnedCommand>(), (map, command) =>
+            map.Find(command.Name).Exists(known => known.CreatedAt >= command.CreatedAt)
+                ? map
+                : map.AddOrUpdate(command.Name, command)), generation);
 }

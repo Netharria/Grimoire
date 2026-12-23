@@ -11,13 +11,53 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Shared.Modules;
+
+internal partial class ModuleCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("View the current states of the modules.")]
+    [PrivateReply]
+    public Task ViewAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewModules<CommandRuntime>.Run);
+}
 
 /// <summary><c>/Modules View</c>: each module, on or off.</summary>
 public static class ViewModules<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
-        Settings<RT>.Read<ModuleStates>(call.Guild).Map(ModuleEmbeds.View);
+        Settings<RT>.Read<ModuleStates>(call.Guild).Map(ViewModules.View);
+}
+
+public static class ViewModules
+{
+    /// <summary>The module as a list names it: "User log".</summary>
+    [Pure]
+    public static string Label(ToggleableModule module) => module switch
+    {
+        ToggleableModule.Leveling => "Leveling",
+        ToggleableModule.UserLog => "User log",
+        ToggleableModule.Moderation => "Moderation",
+        ToggleableModule.MessageLog => "Message log",
+        ToggleableModule.Commands => "Custom commands",
+        ToggleableModule.AntiSpam => "Spam filter",
+        _ => throw new InvariantViolationException($"Unknown module {module}.")
+    };
+
+    public const string Title = "Modules";
+
+    /// <summary>One line per module, "**Leveling:** On".</summary>
+    [Pure]
+    public static Reply View(ModuleStates states) =>
+        Reply.Of(GrimoireColor.Purple,
+            string.Join('\n', ModuleEmbeds.All.Map(module => $"**{Label(module)}:** {ModuleEmbeds.OnOff(states.IsEnabled(module.Module))}")),
+            Title);
 }

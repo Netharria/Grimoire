@@ -72,9 +72,6 @@ public static class MessageLogEmbeds
     /// <summary>Discord's limit on one field's value.</summary>
     public const int FieldLimit = 1024;
 
-    /// <summary>How much of the message the reaction removal log shows.</summary>
-    public const int PreviewLength = 200;
-
     /// <summary>The edit log: one embed, or two when the texts together reach <see cref="EditSplitLength" />.</summary>
     [Pure]
     public static Seq<DiscordEmbedBuilder> Edited(StoredMessage stored, EditedMessage edit,
@@ -147,45 +144,6 @@ public static class MessageLogEmbeds
         _ => $"{Math.Max(0, (int)up.TotalSeconds)} s"
     };
 
-    /// <summary>The reaction removal log's embed.</summary>
-    [Pure]
-    public static DiscordEmbedBuilder QuickRemoval(RemovedReaction removed, TimeSpan up, Option<StoredMessage> stored,
-        StoredReactor reactor, DateTimeOffset at)
-    {
-        var key = removed.Key;
-        var title = $"Reaction removed in #{removed.ChannelName}";
-        var on = stored.Match(message => $"a message by {MentionText.Of(message.ShownAuthor)}",
-            () => "a message no longer in the log");
-        var author = reactor.Username.Match(name => $"{name.Value} — {title}", () => title);
-        var embed = reactor.Avatar.Match(
-                avatar => new DiscordEmbedBuilder().WithAuthor(author, null, avatar.Value),
-                () => new DiscordEmbedBuilder().WithAuthor(author))
-            .WithDescription(
-                $"Reaction by {MentionText.Of(key.User)}: {key.Emoji.Display} on {on}, "
-                + $"removed {UpTime(up)} after it was added.\n"
-                + $"**[Jump to message]({JumpLink(key.Guild, key.Channel, key.Message)})**")
-            .WithFooter($"User ID: {key.User}")
-            .WithTimestamp(at)
-            .WithColor(GrimoireColor.Orange);
-        stored.IfSome(message => embed.AddField("Message", message.State is MessageState.Live(var text)
-                                                           && text.Map(found => found.Value).Filter(found =>
-                                                                   !string.IsNullOrWhiteSpace(found)) is
-                                                               { IsSome: true } shown
-            ? MarkdownText.Fence(Preview(shown.IfNone(string.Empty))).TrimEnd('\n')
-            : NoText));
-        return embed;
-    }
-
-    /// <summary>The first <see cref="PreviewLength" /> characters, cut at a word when one ends late enough, with "…".</summary>
-    [Pure]
-    public static string Preview(string text)
-    {
-        if (text.Length <= PreviewLength)
-            return text;
-        var cut = text.LastIndexOf(' ', PreviewLength - 1);
-        return text[..(cut >= PreviewLength / 2 ? cut : PreviewLength)].TrimEnd() + "…";
-    }
-
     /// <summary>The characters Discord counts against <see cref="EmbedTextLimit" />.</summary>
     [Pure]
     public static int TextLength(DiscordEmbedBuilder embed) =>
@@ -227,32 +185,6 @@ public static class MessageLogEmbeds
         return line.Head + (shown.Length > 0 ? " " + shown : string.Empty) +
                (more > 0 ? $" +{more} more" : string.Empty);
     }
-
-    /// <summary>The bulk delete log's embed. The dump goes with it as a file.</summary>
-    [Pure]
-    public static DiscordEmbedBuilder BulkDeleted(BulkDeletedMessages bulk, int saved, Deleter deleter, UserId bot,
-        DateTimeOffset at)
-    {
-        var text = new StringBuilder()
-            .Append("**Messages deleted:** ").Append(bulk.Messages.Count)
-            .Append(" · **Saved in the log:** ").Append(saved).Append('\n')
-            .Append("**Channel:** ").Append(MentionText.Of(bulk.Channel)).Append('\n');
-        DeletedBy(deleter, bot).IfSome(by => text.Append("**Deleted by:** ").Append(by).Append(deleter switch
-        {
-            Deleter.Moderator { Reason: { IsSome: true } reason } => $" — {reason.IfNone(string.Empty)}",
-            Deleter.Moderator or Deleter.Bot or Deleter.Unknown => string.Empty
-        }).Append('\n'));
-        text.Append("The saved messages are in the attached file.");
-        return new DiscordEmbedBuilder()
-            .WithTitle("Bulk message delete")
-            .WithDescription(text.ToString())
-            .WithTimestamp(at)
-            .WithColor(GrimoireColor.Red);
-    }
-
-    /// <summary>The dump's file name: UTC, without commas or colons.</summary>
-    [Pure]
-    public static string BulkFileName(DateTimeOffset at) => $"bulk-delete-{at.UtcDateTime:yyyyMMdd-HHmmss}.md";
 
     /// <summary>
     ///     The bot, with why it deleted; or the moderator the audit log named. None when nobody is named. A bot that
@@ -297,7 +229,7 @@ public static class MessageLogEmbeds
             ? embed.AddField("After", NoText)
             : embed.AddMessageTextToFields("After", text);
 
-    private static string JumpLink(GuildId guild, ChannelId channel, MessageId message) =>
+    public static string JumpLink(GuildId guild, ChannelId channel, MessageId message) =>
         $"https://discord.com/channels/{guild}/{channel}/{message}";
 
     private sealed record FitLine(string Head, Seq<string> Items, string Separator);

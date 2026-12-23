@@ -15,6 +15,23 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
+public static class LockTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>Tags the root span with how the lock went, and counts an activation.</summary>
+    public static Eff<RT, Unit> Applied(LockApplication application, string via, string kind) =>
+        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.LockApplication, LockTelemetry.Of(application)),
+            (TelemetryNames.LockKind, kind)))
+        from __ in Effect.When(application is LockApplication.Applied { Activated: true },
+            Transition("activated", via, kind))
+        select unit;
+
+    /// <summary>A lock changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>
+    public static Eff<RT, Unit> Transition(string transition, string via, string kind) =>
+        Telemetry<RT>.Count(Counter.LockTransitions,
+            Tags.Of((TelemetryNames.LockTransition, transition), (TelemetryNames.LockVia, via),
+                (TelemetryNames.LockKind, kind)));
+}
+
 /// <summary>The telemetry the lock effects add. Every tag is bounded.</summary>
 public static class LockTelemetry
 {
@@ -34,21 +51,4 @@ public static class LockTelemetry
         LockApplication.Queued => "queued",
         LockApplication.ChannelGone => "channel_gone"
     };
-}
-
-public static class LockTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>Tags the root span with how the lock went, and counts an activation.</summary>
-    public static Eff<RT, Unit> Applied(LockApplication application, string via, string kind) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.LockApplication, LockTelemetry.Of(application)),
-            (TelemetryNames.LockKind, kind)))
-        from __ in Effect.When(application is LockApplication.Applied { Activated: true },
-            Transition("activated", via, kind))
-        select unit;
-
-    /// <summary>A lock changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>
-    public static Eff<RT, Unit> Transition(string transition, string via, string kind) =>
-        Telemetry<RT>.Count(Counter.LockTransitions,
-            Tags.Of((TelemetryNames.LockTransition, transition), (TelemetryNames.LockVia, via),
-                (TelemetryNames.LockKind, kind)));
 }

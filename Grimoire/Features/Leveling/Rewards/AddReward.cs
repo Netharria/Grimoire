@@ -18,8 +18,35 @@ using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using DSharpPlus.Commands.ArgumentModifiers;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Leveling.Rewards;
+
+internal partial class RewardCommands
+{
+    [UsedImplicitly]
+    [Command("Add")]
+    [Description("Adds or updates rewards for the server.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    public Task AddAsync(CommandContext ctx,
+        [Parameter("role")] [Description("The role to be added as a reward.")]
+        DiscordRole role,
+        [MinMaxValue(RewardEntry.MinimumLevel, int.MaxValue)]
+        [Parameter("level")]
+        [Description("The level the reward is awarded at.")]
+        int level,
+        [MinMaxLength(maxLength: 4096)]
+        [RemainingText]
+        [Parameter("message")]
+        [Description("The message to send to users when they earn a reward. Discord Markdown applies.")]
+        string? message = null)
+        => runner.Run(ctx,
+            (invocation, call) => AddRewardRequest.Validate(invocation,
+                new AddRewardInput(call, RoleSnapshot.From(ctx.RequiredGuild.GetGuildId(), role), level, message)),
+            AddReward<CommandRuntime>.Run);
+}
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record AddRewardInput(ModeratorCallInput Call, RoleSnapshot Role, int Level, string? Message);

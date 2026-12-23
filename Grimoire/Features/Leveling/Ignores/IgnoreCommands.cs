@@ -24,7 +24,7 @@ namespace Grimoire.Features.Leveling.Ignores;
 [Description("Commands for updating and viewing where and by whom XP is earned.")]
 [RequireGuild]
 [ModuleGate(Module.Leveling)]
-internal sealed class IgnoreCommands(CommandRunner runner)
+internal sealed partial class IgnoreCommands(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("Edit")]
@@ -36,13 +36,4 @@ internal sealed class IgnoreCommands(CommandRunner runner)
             call => OpenChannelRules<CommandRuntime>.Run(XpIgnoreEditors.Channels, call),
             call => EditorLauncher.Of("XP ignores", $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
                 XpIgnoreEditors.Channels.Open, "✏️ Open the editor"));
-
-    [UsedImplicitly]
-    [Command("View")]
-    [Description("Displays the XP channel rules, and the ignored roles and users.")]
-    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
-    public Task ViewAsync(CommandContext ctx)
-        => runner.Run(ctx,
-            (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewIgnores<CommandRuntime>.Run);
 }

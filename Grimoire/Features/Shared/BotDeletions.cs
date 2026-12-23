@@ -11,17 +11,30 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared;
 
-/// <summary>Why the bot deleted a message. The delete log names it.</summary>
-public closed record BotDeletion
+public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
 {
-    /// <summary>Posted in a locked thread.</summary>
-    public sealed record ThreadLocked : BotDeletion;
+    private static Eff<RT, IBotDeletionIO> Trait => Has<Eff<RT>, RT, IBotDeletionIO>.ask.As();
 
-    /// <summary>Caught by the spam filter.</summary>
-    public sealed record Spam : BotDeletion;
+    public static Eff<RT, Unit> Expect(MessageId message, BotDeletion reason) => Expect([message], reason);
 
-    /// <summary>Deleted by <c>/Purge</c>, run by <paramref name="By" />.</summary>
-    public sealed record Purged(UserId By) : BotDeletion;
+    public static Eff<RT, Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
+        Trait.Bind(handoff => handoff.Expect(messages, reason).As());
+
+    /// <summary>Why the bot deleted the message, removed; None when the bot didn't say it would.</summary>
+    public static Eff<RT, Option<BotDeletion>> Take(MessageId message) =>
+        Trait.Bind(handoff => handoff.Take(message).As());
+
+    /// <summary>Why the bot deleted any of the messages, all of them removed; None when it announced none.</summary>
+    public static Eff<RT, Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
+        Trait.Bind(handoff => handoff.TakeAny(messages).As());
+
+    /// <summary>Announces a reaction the bot is about to remove, so its removal isn't logged as a member's.</summary>
+    public static Eff<RT, Unit> ExpectReaction(ReactionKey key) =>
+        Trait.Bind(handoff => handoff.ExpectReaction(key).As());
+
+    /// <summary>Whether the bot announced removing this reaction; the announcement is removed.</summary>
+    public static Eff<RT, bool> TakeReaction(ReactionKey key) =>
+        Trait.Bind(handoff => handoff.TakeReaction(key).As());
 }
 
 /// <summary>
@@ -99,28 +112,15 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
         });
 }
 
-public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
+/// <summary>Why the bot deleted a message. The delete log names it.</summary>
+public closed record BotDeletion
 {
-    private static Eff<RT, IBotDeletionIO> Trait => Has<Eff<RT>, RT, IBotDeletionIO>.ask.As();
+    /// <summary>Posted in a locked thread.</summary>
+    public sealed record ThreadLocked : BotDeletion;
 
-    public static Eff<RT, Unit> Expect(MessageId message, BotDeletion reason) => Expect([message], reason);
+    /// <summary>Caught by the spam filter.</summary>
+    public sealed record Spam : BotDeletion;
 
-    public static Eff<RT, Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
-        Trait.Bind(handoff => handoff.Expect(messages, reason).As());
-
-    /// <summary>Why the bot deleted the message, removed; None when the bot didn't say it would.</summary>
-    public static Eff<RT, Option<BotDeletion>> Take(MessageId message) =>
-        Trait.Bind(handoff => handoff.Take(message).As());
-
-    /// <summary>Why the bot deleted any of the messages, all of them removed; None when it announced none.</summary>
-    public static Eff<RT, Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
-        Trait.Bind(handoff => handoff.TakeAny(messages).As());
-
-    /// <summary>Announces a reaction the bot is about to remove, so its removal isn't logged as a member's.</summary>
-    public static Eff<RT, Unit> ExpectReaction(ReactionKey key) =>
-        Trait.Bind(handoff => handoff.ExpectReaction(key).As());
-
-    /// <summary>Whether the bot announced removing this reaction; the announcement is removed.</summary>
-    public static Eff<RT, bool> TakeReaction(ReactionKey key) =>
-        Trait.Bind(handoff => handoff.TakeReaction(key).As());
+    /// <summary>Deleted by <c>/Purge</c>, run by <paramref name="By" />.</summary>
+    public sealed record Purged(UserId By) : BotDeletion;
 }

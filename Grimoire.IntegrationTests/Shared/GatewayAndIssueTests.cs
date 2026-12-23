@@ -58,7 +58,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         var first = await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()?.StartsWith(issue.Summary, StringComparison.Ordinal) == true);
         first["author"]!["name"]!.GetValue<string>().ShouldBe("Setup problem");
-        first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n{GuildIssueEmbeds.FixLine(issue)}");
+        first["description"]!.GetValue<string>().ShouldBe($"{issue.Summary}\n{ReportIssue.FixLine(issue)}");
         (await ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.MemberNames;
@@ -16,8 +15,22 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
+
+public partial class MuteAdminCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("View the current configured mute role and any active mutes.")]
+    [PrivateReply]
+    public Task ViewMutesAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewMutes<CommandRuntime>.Run);
+}
 
 /// <summary>A mute in force as the list shows it: who, until when, whether it's on them yet, and whether they're here.</summary>
 public sealed record MuteListing(

@@ -7,10 +7,6 @@
 
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
-using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Functional.Boundary;
-using Grimoire.Functional.Discord;
-using Grimoire.Settings.Enums;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
@@ -39,53 +35,9 @@ public static class MuteEmbeds
 {
     public const string CreateTitle = "Mute role";
     public const string CreateCommand = "/Mutes Create";
-    public const string MuteRoleName = "Muted";
-    public const string Creating = "Step 1 of 3: creating the mute role…";
 
     /// <summary>Who runs Fix: <c>/Mutes Create</c>, once the role is made.</summary>
     public static FixCaller Create { get; } = new(CreateTitle, CreateCommand);
-
-    /// <summary><c>/Mutes Create</c>'s reply: the role made and saved, then Fix's summary, with Fix's report attached.</summary>
-    [Pure]
-    public static Reply Created(RoleSnapshot role, FixOutcome outcome) =>
-        FixEmbeds.After(CreateTitle, $"Created <@&{role.Id.Value}> and saved it as the mute role.", outcome);
-
-    /// <summary><c>/Mutes Create</c>'s refusal when the mute role is already set and present.</summary>
-    [Pure]
-    public static Invalid AlreadySet(RoleSnapshot role) =>
-        new($"<@&{role.Id.Value}> is already the mute role. Run `{FixEmbeds.FixCommand}` to update its permissions, or "
-            + "`/Mutes Set` to choose another.");
-
-    /// <summary><c>/Mutes Create</c>'s reply when the role was made but the setting couldn't be saved.</summary>
-    [Pure]
-    public static Reply NotSaved(RoleSnapshot role) =>
-        Reply.Of(GrimoireColor.Yellow,
-            $"I made <@&{role.Id.Value}> but couldn't save it as the mute role. Run `/Mutes Set` with it to try again.",
-            CreateTitle);
-
-    /// <summary>The mod log line for the new role.</summary>
-    [Pure]
-    public static GuildLogMessage RoleCreated(ModeratorCall call, RoleSnapshot role) =>
-        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-            $"<@{call.Acting.Moderator.Value}> created <@&{role.Id.Value}> to use as the mute role.",
-            GrimoireColor.Purple);
-
-    /// <summary>
-    ///     <c>/Mutes Set</c>'s reply: green and logged with who set it when it changed, pointing at
-    ///     <c>/Diagnostics Fix</c>; yellow, saying it's already so, when it didn't.
-    /// </summary>
-    [Pure]
-    public static Reply RoleSet(SetMuteRoleRequest request, bool changed)
-    {
-        var role = MentionText.Of(request.Role.Id);
-        return changed
-            ? Reply.Of(GrimoireColor.Green,
-                    $"Will now use {role} for muting members. Run `/Diagnostics Fix` so it's denied in every channel.")
-                .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                    $"{MentionText.Of(request.Call.Acting.Moderator)} set the mute role to {role}.",
-                    GrimoireColor.Purple))
-            : Reply.Of(GrimoireColor.Yellow, $"{role} is already the mute role.");
-    }
 
     /// <inheritdoc cref="Muted(MuteNotice, DirectMessageOutcome, MuteApplication, Option{ChannelId})" />
     [Pure]
@@ -119,50 +71,6 @@ public static class MuteEmbeds
             $"You have been muted in **{request.Call.GuildName}** for {request.Duration} by "
             + $"{MentionText.Of(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
             GrimoireColor.Red);
-
-    /// <summary>What the member is sent when the mute ends.</summary>
-    [Pure]
-    public static DiscordEmbed Ended(string guildName) =>
-        ModerationEmbeds.DirectMessage("Mute ended", $"Your mute in **{guildName}** has ended.", GrimoireColor.Green);
-
-    /// <summary>The mod log's line for an expiry.</summary>
-    [Pure]
-    public static string ExpiredLog(UserId user) => $"Mute on {MentionText.Of(user)} has expired.";
-
-    /// <summary>A queued or waiting mute that's now in force.</summary>
-    [Pure]
-    public static string NowInForceLog(UserId user) => $"Mute on {MentionText.Of(user)} is now in force.";
-
-    /// <summary>A Pending mute that ran out before it could be applied.</summary>
-    [Pure]
-    public static string EndedUnappliedLog(UserId user) =>
-        $"Mute on {MentionText.Of(user)} ended before it could be applied.";
-
-    /// <summary>An expiry that gave up: the role may still be on the member.</summary>
-    [Pure]
-    public static string GaveUpLog(UserId user, ItemFailure failure) =>
-        $"Mute on {MentionText.Of(user)} ended, but I couldn't take the mute role off: "
-        + $"{GaveUpWhy(failure)}. Remove it by hand.";
-
-    /// <summary>A member who rejoined during their mute.</summary>
-    [Pure]
-    public static string RejoinedLog(UserId user) =>
-        $"{MentionText.Of(user)} rejoined while muted; the mute role is back on.";
-
-    /// <summary>The startup check's restore.</summary>
-    [Pure]
-    public static string RestoredLog(UserId user) =>
-        $"{MentionText.Of(user)} rejoined while I was offline; the mute role is back on.";
-
-    [Pure]
-    private static string GaveUpWhy(ItemFailure failure) => failure switch
-    {
-        ItemFailure.Refused => "I'm not allowed to (Manage Roles, or the role order)",
-        ItemFailure.Defect => "something went wrong",
-        ItemFailure.TargetGone => "they weren't in the server",
-        ItemFailure.RoleGone => "the mute role no longer exists",
-        _ => throw new UnreachableException($"Unhandled failure {failure}.")
-    };
 }
 
 /// <summary>The unmute's embeds. Pure.</summary>

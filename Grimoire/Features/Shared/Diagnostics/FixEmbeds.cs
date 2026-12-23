@@ -45,19 +45,10 @@ public static class FixEmbeds
     public const string FileName = "diagnostics-fix.md";
     public const string FixCommand = "/Diagnostics Fix";
 
-    public const string CheckingAgain = "Step 3 of 3: checking again…";
-
     public const string NothingICanChange = "There's nothing I can change myself.";
 
     /// <summary>Who runs Fix: <c>/Diagnostics Fix</c>.</summary>
     public static FixCaller Fix { get; } = new(Title, FixCommand);
-
-    [Pure]
-    public static string Updating(int channels) =>
-        $"Step 2 of 3: updating {DiagnosticsEmbeds.Count(channels, "channel")}…";
-
-    [Pure]
-    public static string Updated(int done, int total) => $"Updated {done} of {total} channels…";
 
     /// <summary>
     ///     The audit log reason for a write with these purposes, worded by the first of them: "/Diagnostics Fix, run by
@@ -79,34 +70,6 @@ public static class FixEmbeds
         var body = Body(outcome, TextStyle.Markdown, extras);
         return WithReport(Embed(Title, Colour(outcome, extras),
             extras.StillToDo.Length > 0 ? $"{body}\n\n{extras.StillToDo}" : body), outcome, extras);
-    }
-
-    /// <summary>
-    ///     Another command's reply that ends with Fix's summary: <paramref name="intro" />, then the summary, with Fix's
-    ///     report attached.
-    /// </summary>
-    [Pure]
-    public static Reply After(string title, string intro, FixOutcome outcome) =>
-        WithReport(Embed(title, Colour(outcome), $"{intro}\n\n{Body(outcome, TextStyle.Markdown)}"), outcome);
-
-    /// <summary>
-    ///     The mod log line, with no channel names: "@admin ran `/Diagnostics Fix`: updated 15 channels so mutes and
-    ///     locks keep working; 2 channels couldn't be updated. 1 problem is left to fix by hand."
-    /// </summary>
-    [Pure]
-    public static GuildLogMessage Logged(ModeratorCall call, FixCaller caller, FixOutcome outcome)
-    {
-        var failed = outcome.Failures.Count;
-        var byHand = ByHand(outcome);
-        var text = $"<@{call.Acting.Moderator.Value}> ran `{caller.Command}`: updated "
-                   + $"{DiagnosticsEmbeds.Count(outcome.ChannelsChanged, "channel")}{SoThat(outcome)}"
-                   + (failed > 0
-                       ? $"; {DiagnosticsEmbeds.Count(failed, "channel")} couldn't be updated."
-                       : ".")
-                   + (byHand > 0
-                       ? $" {DiagnosticsEmbeds.Count(byHand, "problem")} {(byHand == 1 ? "is" : "are")} left to fix by hand."
-                       : string.Empty);
-        return GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At, text, GrimoireColor.Purple);
     }
 
     /// <summary>The attached Markdown report: the reply's text, what changed, what couldn't, and what's still to do.</summary>
@@ -138,15 +101,15 @@ public static class FixEmbeds
     public static int ByHand(FixOutcome outcome) => outcome.LeftProblems - outcome.LeftAutomatic;
 
     [Pure]
-    private static Reply WithReport(DiscordEmbed embed, FixOutcome outcome) =>
+    public static Reply WithReport(DiscordEmbed embed, FixOutcome outcome) =>
         WithReport(embed, outcome, FixExtras.None);
 
     [Pure]
-    private static Reply WithReport(DiscordEmbed embed, FixOutcome outcome, FixExtras extras) =>
+    public static Reply WithReport(DiscordEmbed embed, FixOutcome outcome, FixExtras extras) =>
         Functional.Boundary.Reply.Of(embed).WithFile(FileName, Text(outcome, extras));
 
     [Pure]
-    private static DiscordEmbed Embed(string title, DiscordColor colour, string description) =>
+    public static DiscordEmbed Embed(string title, DiscordColor colour, string description) =>
         new DiscordEmbedBuilder()
             .WithColor(colour)
             .WithTitle(title)
@@ -157,10 +120,10 @@ public static class FixEmbeds
 
     /// <summary>Green when nothing is left and nothing failed; yellow otherwise.</summary>
     [Pure]
-    private static DiscordColor Colour(FixOutcome outcome) => Colour(outcome, FixExtras.None);
+    public static DiscordColor Colour(FixOutcome outcome) => Colour(outcome, FixExtras.None);
 
     [Pure]
-    private static DiscordColor Colour(FixOutcome outcome, FixExtras extras) =>
+    public static DiscordColor Colour(FixOutcome outcome, FixExtras extras) =>
         outcome.LeftProblems + extras.LeftAfter == 0 && outcome.Failures.IsEmpty && !outcome.StoppedByOutage
             ? GrimoireColor.Green
             : GrimoireColor.Yellow;
@@ -197,7 +160,7 @@ public static class FixEmbeds
     ///     nothing.
     /// </summary>
     [Pure]
-    private static string SoThat(FixOutcome outcome)
+    public static string SoThat(FixOutcome outcome)
     {
         var phrases = outcome.Results.Filter(result => result is StepResult.Done)
             .Map(result => toSeq(result.Step.Purposes).Choose(purpose => purpose.KeepsWorking).Head);

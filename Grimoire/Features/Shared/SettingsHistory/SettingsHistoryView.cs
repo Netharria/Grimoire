@@ -11,7 +11,7 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 
-namespace Grimoire.Features.Shared.Commands;
+namespace Grimoire.Features.Shared.SettingsHistory;
 
 /// <summary>
 ///     The page <c>/settings history</c> shows. Pure. Each describer compares a version with the one before it.

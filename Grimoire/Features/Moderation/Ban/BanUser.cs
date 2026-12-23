@@ -15,7 +15,7 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
-using JetBrains.Annotations;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -95,7 +95,7 @@ public static class BanUser<RT>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from _ in Effect.ForSome(member, found => Ranked(request, found))
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
-            BanEmbeds.DirectMessage(request))
+            BanUser.DirectMessage(request))
         from pending in BanHandoff<RT>.ExpectBan(request.Call.Guild, request.Target.Id,
             new BanClaim(request.Call.Acting.Moderator, request.Reason, request.Call.At, dm))
         from __ in Banned(request)
@@ -117,4 +117,14 @@ public static class BanUser<RT>
                 Eff<RT, Unit>.Pure,
                 error => BanHandoff<RT>.CancelBan(request.Call.Guild, request.Target.Id)
                     .Bind(_ => Eff<RT, Unit>.Fail(error))));
+}
+
+public static class BanUser
+{
+    /// <summary>What the banned member is sent, before the ban, while the bot can still reach them.</summary>
+    [Pure]
+    public static DiscordEmbed DirectMessage(BanRequest request) =>
+        ModerationEmbeds.DirectMessage("Banned",
+            $"You have been banned from **{request.Call.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
+            GrimoireColor.Red);
 }

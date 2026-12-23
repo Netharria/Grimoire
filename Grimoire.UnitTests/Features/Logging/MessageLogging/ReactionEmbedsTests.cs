@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using DSharpPlus.Entities;
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Structs;
@@ -118,7 +117,7 @@ public sealed class ReactionEmbedsTests
     [Fact]
     public void TheRemovalLog_NamesTheReactorTheEmojiAndTheAuthor_WithoutSayingWhoRemovedIt()
     {
-        var embed = MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored("honestly fine"),
+        var embed = RemoveReaction.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored("honestly fine"),
             Reactor(), At);
 
         embed.Author!.Name.ShouldBe("eve — Reaction removed in #general");
@@ -133,13 +132,13 @@ public sealed class ReactionEmbedsTests
 
     [Fact]
     public void TheRemovalLog_NamesTheMemberBehindAProxy()
-        => MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(proxy: Proxy), Reactor(), At)
+        => RemoveReaction.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(proxy: Proxy), Reactor(), At)
             .Description!.ShouldContain($"on a message by <@{Original}>");
 
     [Fact]
     public void TheRemovalLog_OfAPurgedMessage_SaysSo_WithoutAMessageField()
     {
-        var embed = MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), None, Reactor(), At);
+        var embed = RemoveReaction.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), None, Reactor(), At);
 
         embed.Description!.ShouldContain("on a message no longer in the log,");
         embed.Fields.ShouldBeEmpty();
@@ -147,13 +146,13 @@ public sealed class ReactionEmbedsTests
 
     [Fact]
     public void TheRemovalLog_OfAMessageWithoutText_SaysNoText()
-        => Field(MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(" "), Reactor(), At),
+        => Field(RemoveReaction.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(" "), Reactor(), At),
             "Message").ShouldBe(MessageLogEmbeds.NoText);
 
     [Fact]
     public void TheRemovalLog_WithNoStoredProfile_HasOnlyTheTitle()
     {
-        var embed = MessageLogEmbeds.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(), Reactor(null, null),
+        var embed = RemoveReaction.QuickRemoval(Removal(), TimeSpan.FromSeconds(2), Stored(), Reactor(null, null),
             At);
 
         embed.Author!.Name.ShouldBe("Reaction removed in #general");
@@ -165,18 +164,18 @@ public sealed class ReactionEmbedsTests
     {
         var text = string.Join(' ', Enumerable.Repeat("word", 60));
 
-        var preview = MessageLogEmbeds.Preview(text);
+        var preview = RemoveReaction.Preview(text);
 
         preview.ShouldEndWith("word…");
-        preview.Length.ShouldBeLessThanOrEqualTo(MessageLogEmbeds.PreviewLength + 1);
+        preview.Length.ShouldBeLessThanOrEqualTo(RemoveReaction.PreviewLength + 1);
     }
 
     [Fact]
     public void APreview_WithoutSpaces_IsCutAtTheLength()
-        => MessageLogEmbeds.Preview(new string('x', 300)).ShouldBe(new string('x', 200) + "…");
+        => RemoveReaction.Preview(new string('x', 300)).ShouldBe(new string('x', 200) + "…");
 
     [Fact]
-    public void AShortText_IsShownWhole() => MessageLogEmbeds.Preview("short").ShouldBe("short");
+    public void AShortText_IsShownWhole() => RemoveReaction.Preview("short").ShouldBe("short");
 
     [Fact]
     public void TheBulkDump_ListsEachMessagesReactions_ByName()
@@ -249,16 +248,16 @@ public sealed class ReactionEmbedsTests
 
     [Fact]
     public void APreviewOfExactlyTheLength_IsWhole()
-        => MessageLogEmbeds.Preview(new string('x', 200)).ShouldBe(new string('x', 200));
+        => RemoveReaction.Preview(new string('x', 200)).ShouldBe(new string('x', 200));
 
     [Fact]
     public void APreview_CutsAtTheLastSpaceBeforeTheLength()
-        => MessageLogEmbeds.Preview(new string('a', 120) + " " + new string('b', 79) + " " + new string('c', 50))
+        => RemoveReaction.Preview(new string('a', 120) + " " + new string('b', 79) + " " + new string('c', 50))
             .ShouldBe(new string('a', 120) + "…");
 
     [Fact]
     public void APreview_CutsAtASpaceHalfwayIn()
-        => MessageLogEmbeds.Preview(new string('a', 100) + " " + new string('b', 150))
+        => RemoveReaction.Preview(new string('a', 100) + " " + new string('b', 150))
             .ShouldBe(new string('a', 100) + "…");
 
     [Fact]

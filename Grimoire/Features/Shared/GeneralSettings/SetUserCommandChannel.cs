@@ -13,8 +13,30 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.GeneralSettings;
+
+internal partial class GeneralSettingsCommands
+{
+    [UsedImplicitly]
+    [Command("UserCommands")]
+    [Description("Set the channel where some commands are visible for non moderators.")]
+    public Task SetUserCommandChannelAsync(
+        CommandContext ctx,
+        [Parameter("option")]
+        [Description("Select whether to turn it off, use the current channel, or specify a channel.")]
+        [SlashChoiceProvider<ChannelPickChoices>]
+        ChannelPick option,
+        [Parameter("channel")] [Description("The channel where members' commands are answered publicly.")]
+        DiscordChannel? channel = null)
+        => runner.Run(ctx,
+            (invocation, call) => UserCommandChannelRequest.Validate(invocation,
+                new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From))),
+            SetUserCommandChannel<CommandRuntime>.Run);
+}
 
 /// <summary>A user command channel change that may be made. Only <see cref="Validate" /> makes one.</summary>
 public sealed record UserCommandChannelRequest

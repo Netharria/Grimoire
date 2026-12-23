@@ -76,6 +76,9 @@ public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
     public static Eff<RT, Unit> Reaction(ReactionOutcome outcome) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.ReactionOutcome, TagOf(outcome))));
 
+    /// <summary>Counts a reaction removed within the window, as the reaction removal log posts it.</summary>
+    public static Eff<RT, Unit> QuickRemoval() => Telemetry<RT>.Count(Counter.QuickRemovals, Tags.Empty);
+
     public static Eff<RT, Unit> Cleared(int count) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.ReactionsCleared, count)));
 

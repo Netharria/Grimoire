@@ -184,7 +184,7 @@ public sealed class ApplyFixTests
 
         env.Command.ProgressEdits.Map(embed => embed.Description).ShouldBe([
             "Step 2 of 3: updating 2 channels…", "Updated 1 of 2 channels…", "Updated 2 of 2 channels…",
-            FixEmbeds.CheckingAgain
+            ApplyFix.CheckingAgain
         ]);
     }
 
@@ -195,7 +195,7 @@ public sealed class ApplyFixTests
 
         await FixGuild.Apply(env).ShouldSucceed();
         env.Command.ProgressEdits.Map(embed => embed.Description)
-            .ShouldBe(["Step 2 of 3: updating 2 channels…", FixEmbeds.CheckingAgain]);
+            .ShouldBe(["Step 2 of 3: updating 2 channels…", ApplyFix.CheckingAgain]);
 
         var again = await FixGuild.Apply(env).ShouldSucceed();
         again.Results.ShouldBeEmpty();
@@ -334,7 +334,7 @@ public sealed class CreateMuteRoleTests
             .ShouldStartWith($"<@{Moderator.Value}> created <@&");
         env.GuildLog.Sent.Count.ShouldBe(2);
         env.Command.ProgressEdits.Map(embed => embed.Description).ShouldBe([
-            MuteEmbeds.Creating, "Step 2 of 3: updating 1 channel…", FixEmbeds.CheckingAgain
+            CreateMuteRole.Creating, "Step 2 of 3: updating 1 channel…", ApplyFix.CheckingAgain
         ]);
         env.Command.ProgressEdits.ForAll(embed => embed.Title == MuteEmbeds.CreateTitle).ShouldBeTrue();
         env.Discord.OverwriteChanges.Head.ShouldBeSome().Reason.ShouldStartWith("/Mutes Create, run by ");
@@ -417,10 +417,10 @@ public sealed class FixEmbedsTests
     [Fact]
     public void The_progress_wording()
     {
-        FixEmbeds.Updating(120).ShouldBe("Step 2 of 3: updating 120 channels…");
-        FixEmbeds.Updating(1).ShouldBe("Step 2 of 3: updating 1 channel…");
-        FixEmbeds.Updated(40, 120).ShouldBe("Updated 40 of 120 channels…");
-        FixEmbeds.CheckingAgain.ShouldBe("Step 3 of 3: checking again…");
+        ApplyFix.Updating(120).ShouldBe("Step 2 of 3: updating 120 channels…");
+        ApplyFix.Updating(1).ShouldBe("Step 2 of 3: updating 1 channel…");
+        ApplyFix.Updated(40, 120).ShouldBe("Updated 40 of 120 channels…");
+        ApplyFix.CheckingAgain.ShouldBe("Step 3 of 3: checking again…");
     }
 
     [Fact]
@@ -454,9 +454,9 @@ public sealed class FixEmbedsTests
     {
         var outcome = Outcome(0, before: 0) with { Plan = FixPlan.Empty };
 
-        FixEmbeds.Reply(outcome).Embed.Description.ShouldBe(ModerationDiagnosticsEmbeds.NothingToChange);
+        FixEmbeds.Reply(outcome).Embed.Description.ShouldBe(ModerationDiagnostics.NothingToChange);
         FixEmbeds.Reply(outcome with { Left = Found(1) }).Embed.Description
-            .ShouldBe(ModerationDiagnosticsEmbeds.NothingToChange + "\n\n1 problem needs you. It's in the attached report.");
+            .ShouldBe(ModerationDiagnostics.NothingToChange + "\n\n1 problem needs you. It's in the attached report.");
     }
 
     [Fact]
@@ -475,10 +475,10 @@ public sealed class FixEmbedsTests
     {
         var call = FixGuild.TheCall;
 
-        FixEmbeds.Logged(call, FixEmbeds.Fix, Outcome(15, after: 1)).Message.Embeds.Single().Description
+        ApplyFix.Logged(call, FixEmbeds.Fix, Outcome(15, after: 1)).Message.Embeds.Single().Description
             .ShouldBe($"<@{Moderator.Value}> ran `/Diagnostics Fix`: updated 15 channels so mutes and locks keep "
                       + "working. 1 problem is left to fix by hand.");
-        FixEmbeds.Logged(call, FixEmbeds.Fix, Outcome(1, 2, after: 2)).Message.Embeds.Single().Description
+        ApplyFix.Logged(call, FixEmbeds.Fix, Outcome(1, 2, after: 2)).Message.Embeds.Single().Description
             .ShouldBe(
                 $"<@{Moderator.Value}> ran `/Diagnostics Fix`: updated 1 channel so mutes and locks keep working; "
                 + "2 channels couldn't be updated. 2 problems are left to fix by hand.");

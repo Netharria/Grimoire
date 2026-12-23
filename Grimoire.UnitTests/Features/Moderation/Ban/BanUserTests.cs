@@ -166,7 +166,7 @@ public sealed class BanUserTests
     {
         var reply = await Ban(User(Target)).ShouldSucceed();
 
-        Field(reply.Embed, "Sin Id").ShouldBe(ModerationEmbeds.NotRecordedYet);
+        Field(reply.Embed, "Sin Id").ShouldBe(BanEmbeds.NotRecordedYet);
     }
 
     [Fact]

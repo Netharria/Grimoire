@@ -13,6 +13,19 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
+public static class FixTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>The run's tags on the root span, and each write counted.</summary>
+    public static Eff<RT, Unit> Fixed(FixOutcome outcome) =>
+        from _ in Telemetry<RT>.Tag(FixTelemetry.Tags(outcome))
+        from __ in Counted(outcome.Results)
+        select unit;
+
+    private static Eff<RT, Unit> Counted(Seq<StepResult> results) =>
+        results.Bind(FixTelemetry.Write).Fold(Effect.Done<RT>(), (counted, tags) => counted.Bind(_ =>
+            Telemetry<RT>.Count(Counter.DiagnosticsFixWrites, tags)));
+}
+
 /// <summary>Fix's tag values. Every value is bounded. Pure.</summary>
 public static class FixTelemetry
 {
@@ -35,17 +48,4 @@ public static class FixTelemetry
         toSeq(result.Step.Purposes).Map(purpose => Functional.Telemetry.Tags.Of(
             (TelemetryNames.DiagnosticsFixKind, purpose.Code),
             (TelemetryNames.DiagnosticsFixOutcome, result.Outcome)));
-}
-
-public static class FixTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>The run's tags on the root span, and each write counted.</summary>
-    public static Eff<RT, Unit> Fixed(FixOutcome outcome) =>
-        from _ in Telemetry<RT>.Tag(FixTelemetry.Tags(outcome))
-        from __ in Counted(outcome.Results)
-        select unit;
-
-    private static Eff<RT, Unit> Counted(Seq<StepResult> results) =>
-        results.Bind(FixTelemetry.Write).Fold(Effect.Done<RT>(), (counted, tags) => counted.Bind(_ =>
-            Telemetry<RT>.Count(Counter.DiagnosticsFixWrites, tags)));
 }

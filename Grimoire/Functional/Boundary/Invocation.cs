@@ -72,16 +72,3 @@ public static class DeliveryRules
             (Privacy.PrivateReplyByDirectMessage, _) => Delivery.DirectMessage
         };
 }
-
-/// <summary>
-///     The command's replies are private: a 🔒 reaction when run as text, or a DM when
-///     <see cref="DirectMessageOnText" /> is set. Without the attribute, replies are public. A command whose privacy
-///     depends on data passes a privacy function to the runner instead, and doesn't carry this attribute.
-/// </summary>
-[AttributeUsage(AttributeTargets.Method)]
-public sealed class PrivateReplyAttribute : Attribute
-{
-    public bool DirectMessageOnText { get; init; }
-
-    public Privacy Privacy => DirectMessageOnText ? Privacy.PrivateByDirectMessage : Privacy.Private;
-}

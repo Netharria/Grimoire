@@ -17,6 +17,9 @@ using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using System.Globalization;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.Commands;
 
 namespace Grimoire.Features.Moderation.Sins;
 
@@ -47,7 +50,7 @@ public enum SinLogRange
 /// </summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
-internal sealed class SinLog(CommandRunner runner)
+internal sealed class SinLogCommand(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("SinLog")]
@@ -195,7 +198,7 @@ public static class ShowSinLog<RT>
 
     private static Eff<RT, Reply> Counts(SinLogRequest request) =>
         Db<RT>.Query<SinSql.CountRow>(SinSql.CountsByModerator(request.Guild, new ModeratorId(request.Target.Id.Value)))
-            .Map(rows => Reply.Of(SinEmbeds.ModeratorCounts(request.Target,
+            .Map(rows => Reply.Of(SinLog.ModeratorCounts(request.Target,
                 SinCounts.Of(rows.Map(row => row.ToCount())))));
 
     private static Eff<RT, Reply> Log(SinLogRequest request, Option<SinType> type) =>
@@ -203,10 +206,88 @@ public static class ShowSinLog<RT>
         from rows in Db<RT>.Query<SinSql.SinRow>(SinSql.ForUser(request.Guild, request.Target.Id, type))
         from view in ViewOf(request, config, rows)
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SinLogLines, view.Listed.Count)))
-        select SinEmbeds.Log(request.Target, view);
+        select SinLog.Log(request.Target, view);
 
     private static Eff<RT, SinLogView>
         ViewOf(SinLogRequest request, ModerationConfig config, Seq<SinSql.SinRow> rows) =>
         Eff<RT, SinLogView>.Pure(SinLogView.Of(rows.Map(row => row.ToSin()), config.AutoPardon, request.At,
             request.Range));
+}
+
+public static class SinLog
+{
+    /// <summary>One inline field per type, in the order given: "Bans", "Mutes", "Warns", "Kicks".</summary>
+    [Pure]
+    public static DiscordEmbedBuilder AddCounts(DiscordEmbedBuilder embed, SinCounts counts, params SinType[] shown)
+    {
+        foreach (var type in shown)
+            embed.AddField(SinEmbeds.Plural(type), counts[type].ToString(CultureInfo.InvariantCulture), true);
+        return embed;
+    }
+
+    private static string Count(int count, SinType type) =>
+        count == 1 ? $"1 {type.ToString().ToLowerInvariant()}" : $"{count} {SinEmbeds.Plural(type).ToLowerInvariant()}";
+
+    /// <summary>One sin, struck through with a note when it no longer counts.</summary>
+    [Pure]
+    public static string Line(SinLogEntry entry)
+    {
+        var sin = entry.Sin;
+        var line = $"**{sin.Id} : {sin.Type}** : {Timestamp(sin.At)}\n"
+                   + $"\tReason: {ModerationEmbeds.ReasonText(sin.Reason)}\n"
+                   + $"\tModerator: {ModeratorText(sin.Actor)}\n";
+        return entry.Standing switch
+        {
+            SinStanding.Active => line,
+            SinStanding.Pardoned pardoned =>
+                $"~~{line}~~**Pardoned by: {MentionText.Of(pardoned.By)} on {Timestamp(pardoned.At)}**\n"
+                + pardoned.Reason.Match(reason => $"\tPardon reason: {reason.Value}\n", () => string.Empty),
+            SinStanding.Lapsed lapsed => $"~~{line}~~*Lapsed on {Timestamp(lapsed.At)}*\n"
+        };
+    }
+
+    /// <summary>Each listed sin, then the summary of the older ones, if any.</summary>
+    [Pure]
+    public static Seq<string> Lines(SinLogView view)
+    {
+        var listed = view.Listed.Map(Line);
+        var lines = listed.IsEmpty ? Seq(NothingRecent + "\n") : listed;
+        return view.Older.IsEmpty ? lines : lines.Add("\n" + OlderSummary(view.Older));
+    }
+
+    /// <summary>The reply: the pages, or one of the two empty messages.</summary>
+    [Pure]
+    public static Reply Log(UserSnapshot target, SinLogView view) =>
+        view.HasAny
+            ? Reply.Pages(GrimoireColor.Green, Title(target), TextPages.Of(Lines(view)))
+            : Reply.Of(GrimoireColor.Green, NoLogs, Title(target));
+
+    /// <summary>/SinLog type:Mod: the sins a moderator issued, all time: bans, mutes, warns, kicks.</summary>
+    [Pure]
+    public static DiscordEmbed ModeratorCounts(UserSnapshot moderator, SinCounts counts) =>
+        AddCounts(new DiscordEmbedBuilder().WithAuthor($"Moderation log for {moderator.Username.Value}"), counts,
+                SinType.Ban, SinType.Mute, SinType.Warn, SinType.Kick)
+            .WithColor(GrimoireColor.Purple)
+            .Build();
+
+    private static string ModeratorText(ModerationActor actor) =>
+        ModerationEmbeds.MentionOf(actor).IfNone("System");
+
+    public const string NoLogs = "That user does not have any logs";
+    public const string NothingRecent = "Nothing inside the auto-pardon window.";
+
+    /// <summary>"**Older than the auto-pardon window:** 212 mutes, 4 warns. Use `show: Full` to list them."</summary>
+    [Pure]
+    public static string OlderSummary(SinCounts older) =>
+        "**Older than the auto-pardon window:** "
+        + string.Join(", ", _summaryOrder.Where(type => older[type] > 0).Select(type => Count(older[type], type)))
+        + ". Use `show: Full` to list them.";
+
+    private static string Timestamp(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:f>";
+
+    [Pure]
+    public static string Title(UserSnapshot target) => $"Sin log for {target.Username.Value}";
+
+    /// <summary>The order the summary line counts types in.</summary>
+    private static readonly SinType[] _summaryOrder = [SinType.Warn, SinType.Mute, SinType.Ban, SinType.Kick];
 }

@@ -65,6 +65,26 @@ public static class LogLeave<RT>
         from at in Clock<RT>.UtcNow
         from _ in KnownProfiles<RT>.Forget(left.Guild, left.User)
         from __ in GuildLogs<RT>.Post(GuildLogMessage.Embed(left.Guild, GuildLogType.UserLeft, at,
-            UserLogEmbeds.Left(left, at)))
+            LogLeave.Left(left, at)))
         select unit;
+}
+
+public static class LogLeave
+{
+    [Pure]
+    public static DiscordEmbed Left(LeftMember left, DateTimeOffset at)
+    {
+        var roles = left.Roles.Map(role => $"<@&{role.Value}>");
+        return new DiscordEmbedBuilder()
+            .WithAuthor("User Left")
+            .AddField("Name", UserLogEmbeds.Mention(left.User), true)
+            .AddField("Created", Formatter.Timestamp(left.Created), true)
+            .AddField("Joined", left.Joined.Map(joined => Formatter.Timestamp(joined)).IfNone("Unknown"), true)
+            .WithColor(GrimoireColor.Red)
+            .WithThumbnail(left.Avatar)
+            .WithFooter($"Total Members: {left.MemberCount}")
+            .WithTimestamp(at)
+            .AddMessageTextToFields($"Roles[{roles.Count}]", roles.IsEmpty ? "None" : string.Join(' ', roles))
+            .Build();
+    }
 }

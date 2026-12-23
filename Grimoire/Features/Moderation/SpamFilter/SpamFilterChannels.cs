@@ -27,7 +27,7 @@ namespace Grimoire.Features.Moderation.SpamFilter;
 [Command("SpamFilter")]
 [RequireGuild]
 [ModuleGate(Module.AntiSpam)]
-internal sealed class SpamFilterCommands(CommandRunner runner)
+internal sealed partial class SpamFilterCommands(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("Channels")]
@@ -40,15 +40,6 @@ internal sealed class SpamFilterCommands(CommandRunner runner)
             call => EditorLauncher.Of("Spam filter channels",
                 $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.", SpamFilterChannels.Rules.Open,
                 "✏️ Open the editor"));
-
-    [UsedImplicitly]
-    [Command("View")]
-    [Description("Views the spam filter's channel rules.")]
-    [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
-    public Task ViewAsync(CommandContext ctx)
-        => runner.Run(ctx,
-            (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewSpamFilterOverrides<CommandRuntime>.Run);
 }
 
 /// <summary>The spam filter's channel rules: Never filter and Always filter.</summary>

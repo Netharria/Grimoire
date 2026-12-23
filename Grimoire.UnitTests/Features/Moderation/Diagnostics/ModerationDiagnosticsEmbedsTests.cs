@@ -28,7 +28,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
     private static ModuleDiagnosis Module(GuildLayout layout, DiagnosticsIgnoreList? ignores = null)
     {
         var result = Analyze(layout, ignores);
-        return ModerationDiagnosticsEmbeds.Module(layout, result,
+        return ModerationDiagnostics.ModuleSection(layout, result,
             FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))));
     }
 
@@ -163,7 +163,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
             ],
             bot: Lockable);
 
-        ModerationDiagnosticsEmbeds.Module(layout, Analyze(layout), FixPlan.Empty).File.Details
+        ModerationDiagnostics.ModuleSection(layout, Analyze(layout), FixPlan.Empty).File.Details
             .ShouldContain(@"#a\|b\*c");
     }
 

@@ -16,7 +16,7 @@ using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 
-namespace Grimoire.Features.Shared.Commands;
+namespace Grimoire.Features.Shared.SettingsHistory;
 
 /// <summary>
 ///     <c>/settings</c>. Not gated on a module: a disabled module's history is shown too.
@@ -35,7 +35,7 @@ internal sealed class SettingsCommands(CommandRunner runner)
         SettingsHistoryChoice setting)
         => runner.Run(ctx,
             (invocation, call) => SettingsHistoryRequest.Validate(invocation, call, setting),
-            SettingsHistory.Run<CommandRuntime>);
+            ShowSettingsHistory.Run<CommandRuntime>);
 }
 
 /// <summary>The settings documents, named as the commands that change them name them.</summary>
@@ -86,7 +86,7 @@ public sealed record SettingsHistoryRequest
 }
 
 /// <summary>The history command's core: pure validation, then one read and a pure render.</summary>
-public static class SettingsHistory
+public static class ShowSettingsHistory
 {
     /// <summary>The newest versions shown, plus one to describe the oldest shown against.</summary>
     internal const int Read = SettingsHistoryView.Shown + 1;

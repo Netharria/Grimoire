@@ -179,7 +179,7 @@ public sealed class MissingServerPermissionsTests
         var layout = Guild([Channel()], bot: Lockable & ~Only(DiscordPermission.SendTtsMessages));
         var result = Analyze(layout);
 
-        var details = ModerationDiagnosticsEmbeds.Section(result,
+        var details = ModerationDiagnostics.Section(result,
             FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout))),
             TextStyle.File(layout)).Details;
 

@@ -26,7 +26,7 @@ internal static class ModuleWording
 
     /// <summary>The View's line for <paramref name="module" />: "**Leveling:** On".</summary>
     public static string Line(ModuleChoice module, bool on) =>
-        $"**{ModuleEmbeds.Label(SetModuleRequest.ModuleOf(module))}:** {(on ? "On" : "Off")}";
+        $"**{ViewModules.Label(SetModuleRequest.ModuleOf(module))}:** {(on ? "On" : "Off")}";
 
     /// <summary>The whole View with only <paramref name="on" /> turned on.</summary>
     public static string View(params ModuleChoice[] on) =>
@@ -34,7 +34,7 @@ internal static class ModuleWording
             .OrderBy(module => (int)SetModuleRequest.ModuleOf(module))
             .Select(module => Line(module, on.Contains(module))));
 
-    private static string Name(ModuleChoice module) => ModuleEmbeds.Name(SetModuleRequest.ModuleOf(module));
+    private static string Name(ModuleChoice module) => SetModule.Name(SetModuleRequest.ModuleOf(module));
 
     private static string State(bool on) => on ? "on" : "off";
 }

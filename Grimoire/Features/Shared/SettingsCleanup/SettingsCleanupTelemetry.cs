@@ -24,6 +24,40 @@ public enum CleanupTrigger
     Scan
 }
 
+public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>How many settings went, on the root span, and each one counted by setting and trigger.</summary>
+    public static Eff<RT, Unit> Removed(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
+        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsCleanupRemoved, removed.Count)))
+        from __ in Counted(removed, trigger)
+        select unit;
+
+    /// <summary>How a guild's scan ended, on its item span.</summary>
+    public static Eff<RT, Unit> Scanned(ScanOutcome outcome) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsScanOutcome, SettingsCleanupTelemetry.OutcomeOf(outcome))));
+
+    /// <summary>How many targets were missing from the layout, how many were looked up and how many were deleted.</summary>
+    public static Eff<RT, Unit> Asked(int missing,
+        Option<Seq<(SettingTarget Target, TargetExistence Answer)>> answers) =>
+        Telemetry<RT>.Tag(Tags.Of(
+            (TelemetryNames.SettingsScanMissing, missing),
+            (TelemetryNames.SettingsScanLookups, answers.Map(found => found.Count).IfNone(0)),
+            (TelemetryNames.SettingsScanDeleted, answers
+                .Map(found => found.Count(answer => answer.Answer is TargetExistence.Deleted)).IfNone(0))));
+
+    /// <summary>One lookup's answer, counted by the answer and the kind of target.</summary>
+    public static Eff<RT, Unit> Existence(SettingTarget target, TargetExistence answer) =>
+        Telemetry<RT>.Count(Counter.SettingsScanExistence, Tags.Of(
+            (TelemetryNames.SettingsScanAnswer, SettingsCleanupTelemetry.AnswerOf(answer)),
+            (TelemetryNames.SettingsScanTarget, target is SettingTarget.Channel ? "channel" : "role")));
+
+    private static Eff<RT, Unit> Counted(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
+        removed.Fold(Effect.Done<RT>(), (counted, setting) => counted.Bind(_ =>
+            Telemetry<RT>.Count(Counter.SettingsCleanup, Tags.Of(
+                (TelemetryNames.SettingsCleanupSetting, SettingsCleanupTelemetry.SettingOf(setting)),
+                (TelemetryNames.SettingsCleanupTrigger, trigger.ToString().ToLowerInvariant())))));
+}
+
 /// <summary>The cleanup's tag values. Every value is bounded. Pure.</summary>
 public static class SettingsCleanupTelemetry
 {
@@ -64,38 +98,4 @@ public static class SettingsCleanupTelemetry
         TargetExistence.OtherGuild => "other_guild",
         TargetExistence.GuildUnreachable => "guild_unreachable"
     };
-}
-
-public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>How many settings went, on the root span, and each one counted by setting and trigger.</summary>
-    public static Eff<RT, Unit> Removed(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsCleanupRemoved, removed.Count)))
-        from __ in Counted(removed, trigger)
-        select unit;
-
-    /// <summary>How a guild's scan ended, on its item span.</summary>
-    public static Eff<RT, Unit> Scanned(ScanOutcome outcome) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsScanOutcome, SettingsCleanupTelemetry.OutcomeOf(outcome))));
-
-    /// <summary>How many targets were missing from the layout, how many were looked up and how many were deleted.</summary>
-    public static Eff<RT, Unit> Asked(int missing,
-        Option<Seq<(SettingTarget Target, TargetExistence Answer)>> answers) =>
-        Telemetry<RT>.Tag(Tags.Of(
-            (TelemetryNames.SettingsScanMissing, missing),
-            (TelemetryNames.SettingsScanLookups, answers.Map(found => found.Count).IfNone(0)),
-            (TelemetryNames.SettingsScanDeleted, answers
-                .Map(found => found.Count(answer => answer.Answer is TargetExistence.Deleted)).IfNone(0))));
-
-    /// <summary>One lookup's answer, counted by the answer and the kind of target.</summary>
-    public static Eff<RT, Unit> Existence(SettingTarget target, TargetExistence answer) =>
-        Telemetry<RT>.Count(Counter.SettingsScanExistence, Tags.Of(
-            (TelemetryNames.SettingsScanAnswer, SettingsCleanupTelemetry.AnswerOf(answer)),
-            (TelemetryNames.SettingsScanTarget, target is SettingTarget.Channel ? "channel" : "role")));
-
-    private static Eff<RT, Unit> Counted(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
-        removed.Fold(Effect.Done<RT>(), (counted, setting) => counted.Bind(_ =>
-            Telemetry<RT>.Count(Counter.SettingsCleanup, Tags.Of(
-                (TelemetryNames.SettingsCleanupSetting, SettingsCleanupTelemetry.SettingOf(setting)),
-                (TelemetryNames.SettingsCleanupTrigger, trigger.ToString().ToLowerInvariant())))));
 }

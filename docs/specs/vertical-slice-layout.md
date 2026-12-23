@@ -606,8 +606,31 @@ their own, with Shared adding the generic check for the rest?
 ## Doing the work
 
 Status: step 1 (section 11 and the conventions) is committed (8d60aa0a), step 2 (sections 2 and 3, less what section
-12 covers) too (16834d82). Step 3 (section 12, the Diagnostics and UserInfo parts) is written, waiting for review. As
-built in step 3:
+12 covers) too (16834d82), and step 3 (section 12) as 3dc85ee8 (Diagnostics) and 178b2d02 (UserInfo). Step 4
+(sections 1 and 4 to 7) is written, waiting for review. As built in step 4:
+
+- Each event in `BanEvents.cs` and `MuteEvents.cs` has its own handler class in its own file (`BanAddedHandler`,
+  `BanRemovedHandler`, `MuteRejoinedHandler`, `MuteRestoreHandler`), registered one by one; the handlers are listed
+  explicitly, so a partial class over two files bought nothing.
+- `ListEditor<RT>` is `OpenListEditor<RT>` (`Run`, `View`) and `ApplyListChange<RT>.Run`, with the pure helpers in
+  `ApplyListChange`. `IssueTelemetry` is `GuildIssueTelemetry`. `/Settings History`'s action is
+  `ShowSettingsHistory`, and `GuildStatus` is `ShowGuildStatus`, since a class can't share its folder's namespace
+  name. `DeletedTargets` and `RemovedSetting` went to `Cleanup.cs` with the code that takes and returns them.
+- Section 6 also covers the telemetry files whose pure tag builder came first (CustomCommand, Leveling, Spam, Lock,
+  Mute, SettingsCleanup, Fix).
+- Section 7: the two inline telemetry calls are `MessageLogTelemetry<RT>.QuickRemoval` and
+  `UserLogTelemetry<RT>.Backfilled` (the tag builder is `UserLogTelemetry.TagOf(BackfillOutcome)`). Decision 9 is
+  followed literally (owner, 2026-12-23): every embeds member one file uses, with the private helpers only it calls,
+  is in that file's pure companion class (`WarnUser.Warned`; a worker's is named after its core,
+  `MuteProcessing.ExpiredLog`). The Kick, Warn, Spam, Purge, Publish, Leveling, GuildIssue and UserInfo embeds files
+  are gone. For the companion's name, the Sins shells are `ForgetSinCommand`, `PardonSinCommand`, `SinLogCommand`
+  and `UpdateSinReasonCommand`, and the moved `ModerationDiagnosticsEmbeds.Module` is
+  `ModerationDiagnostics.ModuleSection` (a `Module` method hid the enum). The test files keep their names.
+- Section 1: shells that call a shared action (`LogChannelSetting`, `OpenChannelRules`) stay in the group file, as
+  `/ModSettings PublicBanLog` and `/GeneralSettings ModLogChannel` do with their one-property log classes as `file`
+  classes. The two LevelSettings log shells and their helper are in `SetLevelLog.cs`.
+
+As built in step 3:
 
 - The diagnostics contract is `DiagnosticsPart(Module, Func<GuildState, Option<ModuleRules>>)`, not the sketch's
   generic `ModuleCheck`/`Finding`. `ModuleRules` holds the module's `Changes` and `Scan` over any layout, and Fix's

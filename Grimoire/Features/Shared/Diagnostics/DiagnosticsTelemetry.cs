@@ -16,6 +16,27 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
+public static class DiagnosticsTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>The root span's tags, each problem counted by its module and kind, and each issue checked again.</summary>
+    public static Eff<RT, Unit> Diagnosed(GuildState state, Diagnosis diagnosis) =>
+        from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Tags(state, diagnosis))
+        from __ in Counted(Counter.DiagnosticsFindings, diagnosis.Modules.Bind(module => module.Embed.Kinds.Map(kind =>
+            Tags.Of((TelemetryNames.DiagnosticsModule, DiagnosticsTelemetry.KindOf(module.Embed.Module)),
+                (TelemetryNames.DiagnosticsKind, kind)))))
+        from ___ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(diagnosis.Recent))
+        select unit;
+
+    /// <summary>Fix's part: what it read, and each issue checked again over the layout it left.</summary>
+    public static Eff<RT, Unit> Rechecked(GuildState state, SettingsResult settings, RecentProblems recent) =>
+        from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Read(state, settings, recent))
+        from __ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(recent))
+        select unit;
+
+    private static Eff<RT, Unit> Counted(Counter counter, Seq<Tags> tags) =>
+        tags.Fold(Effect.Done<RT>(), (counted, each) => counted.Bind(_ => Telemetry<RT>.Count(counter, each)));
+}
+
 /// <summary>The diagnostics' tag values. Every value is bounded. Pure.</summary>
 public static partial class DiagnosticsTelemetry
 {
@@ -66,25 +87,4 @@ public static partial class DiagnosticsTelemetry
 
     [GeneratedRegex("(?<=[a-z])([A-Z])", RegexOptions.CultureInvariant)]
     private static partial Regex Words();
-}
-
-public static class DiagnosticsTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>The root span's tags, each problem counted by its module and kind, and each issue checked again.</summary>
-    public static Eff<RT, Unit> Diagnosed(GuildState state, Diagnosis diagnosis) =>
-        from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Tags(state, diagnosis))
-        from __ in Counted(Counter.DiagnosticsFindings, diagnosis.Modules.Bind(module => module.Embed.Kinds.Map(kind =>
-            Tags.Of((TelemetryNames.DiagnosticsModule, DiagnosticsTelemetry.KindOf(module.Embed.Module)),
-                (TelemetryNames.DiagnosticsKind, kind)))))
-        from ___ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(diagnosis.Recent))
-        select unit;
-
-    /// <summary>Fix's part: what it read, and each issue checked again over the layout it left.</summary>
-    public static Eff<RT, Unit> Rechecked(GuildState state, SettingsResult settings, RecentProblems recent) =>
-        from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Read(state, settings, recent))
-        from __ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(recent))
-        select unit;
-
-    private static Eff<RT, Unit> Counted(Counter counter, Seq<Tags> tags) =>
-        tags.Fold(Effect.Done<RT>(), (counted, each) => counted.Bind(_ => Telemetry<RT>.Count(counter, each)));
 }

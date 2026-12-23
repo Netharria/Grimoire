@@ -62,7 +62,7 @@ public sealed class CheckDiagnosticsTests
         var reply = await Check(env).ShouldSucceed();
 
         env.Command.ProgressEdits.Map(embed => embed.Description).ShouldBe([
-            DiagnosticsEmbeds.Reading, "Step 2 of 3: checking 1 channel and 2 roles…", DiagnosticsEmbeds.Planning
+            DiagnosticsEmbeds.Reading, "Step 2 of 3: checking 1 channel and 2 roles…", GuildDiagnostics.Planning
         ]);
         reply.File.ShouldBeSome().Name.ShouldBe("server-diagnostics.md");
         reply.Embed.Description.ShouldStartWith("### Moderation\n");
@@ -119,7 +119,7 @@ public sealed class CheckDiagnosticsTests
         env.Command.ProgressEdits.Map(embed => embed.Description)
             .ShouldBe([
                 DiagnosticsEmbeds.Reading, "Step 2 of 3: checking 250 channels and 2 roles…",
-                "Checked 100 of 250 channels…", "Checked 200 of 250 channels…", DiagnosticsEmbeds.Planning
+                "Checked 100 of 250 channels…", "Checked 200 of 250 channels…", GuildDiagnostics.Planning
             ]);
     }
 

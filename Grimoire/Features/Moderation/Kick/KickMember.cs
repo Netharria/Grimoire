@@ -14,7 +14,7 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
-using JetBrains.Annotations;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -82,13 +82,30 @@ public static class KickMember<RT>
         from _ in ModerationRank.Check(request.Call.Acting, request.Target, Optional(config.MuteRole), Action)
             .Match(Eff<RT, Unit>.Pure, Eff<RT, Unit>.Fail)
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target.User,
-            Some(request.Target), KickEmbeds.DirectMessage(request))
+            Some(request.Target), KickMember.DirectMessage(request))
         from __ in Discord<RT>.Kick(request.Call.Guild, request.Target.User.Id,
             request.Reason.Map(reason => reason.Value))
         from sin in Db<RT>.WriteReturning<SinId>(SinSql.Insert(NewSin.Kick(
             request.Call.Acting.Actor, request.Target.User.Id, request.Call.Guild, request.Call.At,
             request.Reason)))
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
-        select Reply.Of(KickEmbeds.Kicked(request, sin, dm))
+        select Reply.Of(KickMember.Kicked(request, sin, dm))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+}
+
+public static class KickMember
+{
+    /// <summary>What the kicked member is sent, before the kick.</summary>
+    [Pure]
+    public static DiscordEmbed DirectMessage(KickRequest request) =>
+        ModerationEmbeds.DirectMessage("Kicked",
+            $"You have been kicked from **{request.Call.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
+            GrimoireColor.Yellow);
+
+    /// <summary>The reply, and the mod log post.</summary>
+    [Pure]
+    public static DiscordEmbed Kicked(KickRequest request, SinId sin, DirectMessageOutcome dm) =>
+        ModerationEmbeds.Action("Kick", request.Target.User.Id, sin, request.Call.Acting.Actor,
+                request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
+            .Build();
 }

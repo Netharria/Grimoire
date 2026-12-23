@@ -83,12 +83,12 @@ public static class ReportIssue<RT>
     /// <summary>The report in its root span, counted by what came of the post.</summary>
     public static Eff<RT, IssuePost> Traced(GuildIssue issue, Option<ActivityContext> origin) =>
         Telemetry<RT>.Span(
-            Operation.GuildIssue(issue.GuildId, IssueTelemetry.Code(issue.Code)) with { LinkedTo = origin },
+            Operation.GuildIssue(issue.GuildId, GuildIssueTelemetry.Code(issue.Code)) with { LinkedTo = origin },
             from post in Run(issue)
-            from _ in Telemetry<RT>.Tag(IssueTelemetry.Post(post))
-            from __ in Telemetry<RT>.Count(Counter.GuildIssuePosts, IssueTelemetry.Post(post))
+            from _ in Telemetry<RT>.Tag(GuildIssueTelemetry.Post(post))
+            from __ in Telemetry<RT>.Count(Counter.GuildIssuePosts, GuildIssueTelemetry.Post(post))
             select post,
-            IssueTelemetry.Label);
+            GuildIssueTelemetry.Label);
 
     public static Eff<RT, IssuePost> Run(GuildIssue issue) =>
         from _ in RecordOnly(issue)
@@ -148,7 +148,7 @@ public static class ReportIssue<RT>
 
     private static Eff<RT, IssuePost> Send(GuildIssue issue, ChannelId modLog, int repeats, DateTimeOffset now) =>
         from result in Boundary<RT>.Attempt(Discord<RT>.SendMessage(modLog,
-            GuildIssueEmbeds.Post(issue, repeats, now)))
+            ReportIssue.Post(issue, repeats, now)))
         from post in result.Match(_ => Eff<RT, IssuePost>.Pure(IssuePost.Posted),
             error => Refused(issue, modLog, error))
         select post;
@@ -179,135 +179,46 @@ public static class ReportIssue<RT>
             .Map(_ => IssuePost.Failed);
 }
 
-/// <summary>Whether a guild issue is posted now, and how many unposted repeats it reports.</summary>
-public closed record IssueClaim
+public static class ReportIssue
 {
-    public sealed record Post(int Repeats) : IssueClaim;
-
-    public sealed record Hold : IssueClaim;
-}
-
-/// <summary>When an issue was last posted, its repeats since, and whether a post of it is in flight.</summary>
-public sealed record IssueShown(Option<DateTimeOffset> LastShown, int Repeats, bool Posting);
-
-/// <summary>
-///     Each guild's problems as posted to its moderation log: each at most once a day. A claim marks a post in flight,
-///     which holds every other report of the problem until it's shown or released. Immutable.
-/// </summary>
-public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueShown> Entries)
-{
-    public const int PruneThreshold = 1000;
-    public static readonly TimeSpan Window = TimeSpan.FromDays(1);
-
-    public static IssueThrottle Empty { get; } = new(HashMap<(GuildId, string), IssueShown>());
-
     /// <summary>
-    ///     Post when the problem wasn't shown in the last day and no post of it is in flight, claiming it; otherwise
-    ///     hold, counting one more repeat.
+    ///     Who fixes it: <c>/Diagnostics Fix</c>, likely, with the hand fix kept; or the hand fix alone.
     /// </summary>
     [Pure]
-    public (IssueThrottle Throttle, IssueClaim Claim) Claim(GuildId guild, string code, DateTimeOffset now)
+    public static string FixLine(GuildIssue issue) => issue.Fix switch
     {
-        var key = (guild, code);
-        var entry = Entries.Find(key).IfNone(new IssueShown(None, 0, false));
-        var held = entry.Posting || entry.LastShown.Exists(shown => now - shown < Window);
-        return held
-            ? (new IssueThrottle(Entries.AddOrUpdate(key, entry with { Repeats = entry.Repeats + 1 })),
-                new IssueClaim.Hold())
-            : (new IssueThrottle(Entries.AddOrUpdate(key, entry with { Posting = true })),
-                new IssueClaim.Post(entry.Repeats));
-    }
-
-    /// <summary>The claimed post went out: its day starts and its repeats are shown. Past 1,000, idle ones go.</summary>
-    [Pure]
-    public IssueThrottle Shown(GuildId guild, string code, DateTimeOffset now)
-    {
-        var kept = Entries.Count >= PruneThreshold
-            ? Entries.Filter(entry => entry.Posting || entry.LastShown.Exists(shown => now - shown < Window))
-            : Entries;
-        return new IssueThrottle(kept.AddOrUpdate((guild, code), new IssueShown(now, 0, false)));
-    }
-
-    /// <summary>The claimed post didn't go out: the claim is given back, and the report counts as a repeat.</summary>
-    [Pure]
-    public IssueThrottle Release(GuildId guild, string code) =>
-        new(Entries.Find((guild, code)).Match(
-            entry => Entries.SetItem((guild, code), entry with { Posting = false, Repeats = entry.Repeats + 1 }),
-            () => Entries));
-}
-
-/// <summary>The issue throttle, in memory.</summary>
-public interface IIssueThrottleIO
-{
-    IO<IssueClaim> Claim(GuildId guild, string code, DateTimeOffset now);
-    IO<Unit> Shown(GuildId guild, string code, DateTimeOffset now);
-    IO<Unit> Release(GuildId guild, string code);
-}
-
-public sealed class LiveIssueThrottleIO : IIssueThrottleIO
-{
-    private readonly Atom<IssueThrottle> _throttle = Atom(IssueThrottle.Empty);
-
-    public IO<IssueClaim> Claim(GuildId guild, string code, DateTimeOffset now) =>
-        IO.lift(() =>
-        {
-            IssueClaim claim = new IssueClaim.Hold();
-            this._throttle.Swap(throttle =>
-            {
-                (var next, claim) = throttle.Claim(guild, code, now);
-                return next;
-            });
-            return claim;
-        });
-
-    public IO<Unit> Shown(GuildId guild, string code, DateTimeOffset now) =>
-        IO.lift(() =>
-        {
-            this._throttle.Swap(throttle => throttle.Shown(guild, code, now));
-            return unit;
-        });
-
-    public IO<Unit> Release(GuildId guild, string code) =>
-        IO.lift(() =>
-        {
-            this._throttle.Swap(throttle => throttle.Release(guild, code));
-            return unit;
-        });
-}
-
-/// <summary>The issue throttle, as effects.</summary>
-public static class IssueThrottles<RT> where RT : Has<Eff<RT>, IIssueThrottleIO>
-{
-    private static Eff<RT, IIssueThrottleIO> Trait => Has<Eff<RT>, RT, IIssueThrottleIO>.ask.As();
-
-    public static Eff<RT, IssueClaim> Claim(GuildId guild, string code, DateTimeOffset now) =>
-        Trait.Bind(throttle => throttle.Claim(guild, code, now));
-
-    public static Eff<RT, Unit> Shown(GuildId guild, string code, DateTimeOffset now) =>
-        Trait.Bind(throttle => throttle.Shown(guild, code, now));
-
-    public static Eff<RT, Unit> Release(GuildId guild, string code) =>
-        Trait.Bind(throttle => throttle.Release(guild, code));
-}
-
-/// <summary>The guild issue tags. Pure.</summary>
-public static class IssueTelemetry
-{
-    /// <summary>The catalog's code without its id or name suffix: "log.cannot-post", "bot-missing-permissions".</summary>
-    [Pure]
-    public static string Code(string code) => code.Split(':', 2)[0];
-
-    [Pure]
-    public static string Label(IssuePost post) => post switch
-    {
-        IssuePost.Posted => "posted",
-        IssuePost.Held => "held",
-        IssuePost.NoLog => "no_log",
-        IssuePost.NotFound => "not_found",
-        IssuePost.Refused => "refused",
-        _ => "failed"
+        IssueFix.DiagnosticsFix =>
+            "**Fix:** run `/Diagnostics Fix`, which can likely do this for you. If it can't, it'll say what's left, "
+            + $"or do it by hand: {Uncapitalised(issue.SuggestedFix)}",
+        IssueFix.ByHand => $"**Fix (by hand):** {issue.SuggestedFix}",
+        _ => throw new UnreachableException($"Unhandled issue fix {issue.Fix}.")
     };
 
+    /// <summary>The post's footer, for every issue.</summary>
+    public const string Footer =
+        "Shown at most once a day for each problem. /Diagnostics Check lists every problem; /Diagnostics Fix fixes "
+        + "what I can.";
+
+    /// <summary>The problem, who fixes it, how often it happened since it was last shown, and the footer.</summary>
     [Pure]
-    public static Tags Post(IssuePost post) => Tags.Of((TelemetryNames.IssuePost, Label(post)));
+    public static DiscordMessageBuilder Post(GuildIssue issue, int repeats, DateTimeOffset at) =>
+        new DiscordMessageBuilder().AddEmbed(new DiscordEmbedBuilder()
+            .WithAuthor("Setup problem")
+            .WithColor(GrimoireColor.Yellow)
+            .WithDescription($"{issue.Summary}\n{FixLine(issue)}{RepeatLine(repeats)}")
+            .WithFooter(Footer)
+            .WithTimestamp(at));
+
+    /// <summary>"This happened 1 more time since it was last shown", or nothing for none.</summary>
+    [Pure]
+    public static string RepeatLine(int repeats) =>
+        repeats > 0
+            ? $"\nThis happened {repeats} more {(repeats == 1 ? "time" : "times")} since it was last shown."
+            : string.Empty;
+
+    [Pure]
+    private static string Uncapitalised(string text) =>
+        text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1])
+            ? char.ToLowerInvariant(text[0]) + text[1..]
+            : text;
 }

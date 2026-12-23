@@ -37,6 +37,11 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
             select unit;
     }
 
+    /// <summary>Counts one user the username backfill asked Discord about, by what came of it.</summary>
+    public static Eff<RT, Unit> Backfilled(BackfillOutcome outcome) =>
+        Telemetry<RT>.Count(Counter.UsernameBackfill,
+            Tags.Of((TelemetryNames.BackfillOutcome, UserLogTelemetry.TagOf(outcome))));
+
     public static Eff<RT, Unit> Synced(int members, UserLogSql.RecordedCounts written) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SyncMembers, members),
             (TelemetryNames.SyncUsernames, written.Usernames),
@@ -73,5 +78,16 @@ public static class UserLogTelemetry
         ProfileField.Username => "username",
         ProfileField.DisplayName => "display_name",
         _ => "avatar"
+    };
+
+    /// <summary>The backfill outcome's tag value, in snake case.</summary>
+    [Pure]
+    public static string TagOf(BackfillOutcome outcome) => outcome switch
+    {
+        BackfillOutcome.Recorded => "recorded",
+        BackfillOutcome.Deleted => "deleted",
+        BackfillOutcome.Unchanged => "unchanged",
+        BackfillOutcome.Unknown => "unknown",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
     };
 }

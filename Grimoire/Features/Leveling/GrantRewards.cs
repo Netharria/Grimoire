@@ -16,6 +16,9 @@ using Grimoire.Settings.Domain.Values;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Leveling;
 
@@ -176,7 +179,7 @@ public static class GrantRewards<RT>
     private static Eff<RT, Option<RewardResult>> DirectMessage(MemberSnapshot member, string guildName,
         Option<string> guildIcon, RewardGiven.Granted granted, RewardMessage message) =>
         Boundary<RT>.Attempt(Discord<RT>.SendDirectMessage(member.User.Id,
-                LevelingEmbeds.RewardDm(guildName, guildIcon, granted.Role.Name, message)))
+                GrantRewards.RewardDm(guildName, guildIcon, granted.Role.Name, message)))
             .Bind(sent => sent.Match(
                 _ => Eff<RT, Option<RewardResult>>.Pure(None),
                 error => Log<RT>.Information(nameof(GrantRewards<RT>),
@@ -188,10 +191,30 @@ public static class GrantRewards<RT>
         given.Choose(result => result is RewardGiven.Granted granted ? Some(granted.Role.Id) : None) is var roles
         && roles.IsEmpty
             ? Effect.Done<RT>()
-            : GuildLogs<RT>.Post(LevelingEmbeds.Earned(member, roles, at));
+            : GuildLogs<RT>.Post(GrantRewards.Earned(member, roles, at));
 
     private static Eff<RT, Unit> FirstFailure(Seq<RewardGiven> given) =>
         given.Choose(result => result is RewardGiven.Failed failed ? Some(failed.Error) : None).Head.Match(
             Eff<RT, Unit>.Fail,
             () => Effect.Done<RT>());
+}
+
+public static class GrantRewards
+{
+    /// <summary>The reward log's post: every role granted at once, in one line.</summary>
+    [Pure]
+    public static GuildLogMessage Earned(MemberSnapshot member, Seq<RoleId> granted, DateTimeOffset at) =>
+        GuildLogMessage.Text(member.Guild, GuildLogType.LevelRewards, at,
+            $"{MentionText.Of(member.User.Id)} has earned "
+            + string.Join(' ', granted.Map(MentionText.Of)),
+            GrimoireColor.DarkPurple, member.User.Username.Value, $"{member.User.Id.Value}");
+
+    /// <summary>The DM sent with a reward that has a message. A typed <c>\n</c> becomes a line break.</summary>
+    [Pure]
+    public static DiscordMessageBuilder RewardDm(string guildName, Option<string> guildIcon, string roleName,
+        RewardMessage message) =>
+        new DiscordMessageBuilder().AddEmbed(new DiscordEmbedBuilder()
+            .WithAuthor($"Congratulations on earning {roleName}!", iconUrl: guildIcon.Match(url => url, () => (string?)null))
+            .WithFooter($"Message from the moderators of {guildName}.")
+            .WithDescription(message.Value.Replace("\\n", "\n", StringComparison.Ordinal)));
 }

@@ -21,7 +21,7 @@ namespace Grimoire.Features.Moderation.Sins;
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
-internal sealed class ForgetSin(CommandRunner runner)
+internal sealed class ForgetSinCommand(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("Forget")]
@@ -67,6 +67,21 @@ public static class Forget<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
         from deleted in Db<RT>.Execute(SinSql.Forget(request.Call.Guild, request.Sin))
         from __ in Effect.When(deleted == 0, Eff<RT, Unit>.Fail(new NotFound(SinLookup<RT>.NotFoundMessage)))
         from ___ in ModerationTelemetry<RT>.Acted(Action)
-        select Reply.Of(SinEmbeds.Forgotten(found, request.Call))
+        select Reply.Of(ForgetSin.Forgotten(found, request.Call))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+}
+
+public static class ForgetSin
+{
+    /// <summary>Says the public post stays when the sin was published.</summary>
+    [Pure]
+    public static DiscordEmbed Forgotten(FoundSin found, ModeratorCall call)
+    {
+        var embed = ModerationEmbeds.Action("Sin forgotten", found.Sin.User, found.Sin.Id,
+            Some<ModerationActor>(call.Acting.Actor), None, None, GrimoireColor.Green, call.At);
+        return (found.Published ? embed.WithDescription(PublishedPostStays) : embed).Build();
+    }
+
+    public const string PublishedPostStays =
+        "Its post in the public ban log stays; delete it there if needed.";
 }

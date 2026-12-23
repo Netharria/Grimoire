@@ -82,8 +82,37 @@ public static class LogBulkDelete<RT>
     private static GuildLogMessage Build(BulkDeletedMessages bulk, Seq<StoredMessage> live, Deleter deleter,
         DateTimeOffset at, Seq<StoredReaction> reactions) =>
         GuildLogMessage.Of(bulk.Guild, GuildLogType.BulkMessageDeleted, at, new DiscordMessageBuilder()
-            .AddEmbed(MessageLogEmbeds.BulkDeleted(bulk, live.Count, deleter, bulk.Bot, at))
-            .AddFile(MessageLogEmbeds.BulkFileName(at),
+            .AddEmbed(LogBulkDelete.BulkDeleted(bulk, live.Count, deleter, bulk.Bot, at))
+            .AddFile(LogBulkDelete.BulkFileName(at),
                 new MemoryStream(Encoding.UTF8.GetBytes(BulkDump.Markdown(live, reactions: reactions)), false),
                 AddFileOptions.ResetStream));
+}
+
+public static class LogBulkDelete
+{
+    /// <summary>The bulk delete log's embed. The dump goes with it as a file.</summary>
+    [Pure]
+    public static DiscordEmbedBuilder BulkDeleted(BulkDeletedMessages bulk, int saved, Deleter deleter, UserId bot,
+        DateTimeOffset at)
+    {
+        var text = new StringBuilder()
+            .Append("**Messages deleted:** ").Append(bulk.Messages.Count)
+            .Append(" · **Saved in the log:** ").Append(saved).Append('\n')
+            .Append("**Channel:** ").Append(MentionText.Of(bulk.Channel)).Append('\n');
+        MessageLogEmbeds.DeletedBy(deleter, bot).IfSome(by => text.Append("**Deleted by:** ").Append(by).Append(deleter switch
+        {
+            Deleter.Moderator { Reason: { IsSome: true } reason } => $" — {reason.IfNone(string.Empty)}",
+            Deleter.Moderator or Deleter.Bot or Deleter.Unknown => string.Empty
+        }).Append('\n'));
+        text.Append("The saved messages are in the attached file.");
+        return new DiscordEmbedBuilder()
+            .WithTitle("Bulk message delete")
+            .WithDescription(text.ToString())
+            .WithTimestamp(at)
+            .WithColor(GrimoireColor.Red);
+    }
+
+    /// <summary>The dump's file name: UTC, without commas or colons.</summary>
+    [Pure]
+    public static string BulkFileName(DateTimeOffset at) => $"bulk-delete-{at.UtcDateTime:yyyyMMdd-HHmmss}.md";
 }

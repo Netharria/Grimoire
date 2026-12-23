@@ -13,8 +13,22 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
+
+internal partial class SpamFilterCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("Views the spam filter's channel rules.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
+    public Task ViewAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewSpamFilterOverrides<CommandRuntime>.Run);
+}
 
 /// <summary><c>/SpamFilter View</c>: the channel rules as the editor's tree.</summary>
 public static class ViewSpamFilterOverrides<RT>

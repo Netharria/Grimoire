@@ -13,8 +13,22 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using JetBrains.Annotations;
 
 namespace Grimoire.Features.Leveling.Settings;
+
+internal partial class LevelSettingsCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("View the current settings for the leveling module.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    public Task ViewAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewLevelSettings<CommandRuntime>.Run);
+}
 
 public static class ViewLevelSettings<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>

@@ -21,7 +21,7 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void Username_ShowsBeforeAndAfter_WithTheUsersOwnAvatar()
     {
-        var embed = UserLogEmbeds.UsernameChanged(Profile(), Username.FromDiscord("old"), Username.FromDiscord("new"), At);
+        var embed = LogProfileChange.UsernameChanged(Profile(), Username.FromDiscord("old"), Username.FromDiscord("new"), At);
 
         embed.Author!.Name.ShouldBe("Username Updated");
         Field(embed, "User").ShouldBe("<@40>");
@@ -34,7 +34,7 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void DisplayName_IsWordedAsADisplayName_AndNoneShowsNone()
     {
-        var embed = UserLogEmbeds.DisplayNameChanged(Profile(), None, DisplayName.FromDiscord("nick"), At);
+        var embed = LogProfileChange.DisplayNameChanged(Profile(), None, DisplayName.FromDiscord("nick"), At);
 
         embed.Author!.Name.ShouldBe("Display Name Updated");
         Field(embed, "Before").ShouldBe("`None`");
@@ -44,7 +44,7 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void Avatar_ShowsTheOldOneAsThumbnail()
     {
-        var embed = UserLogEmbeds.AvatarChanged(Profile(),
+        var embed = LogProfileChange.AvatarChanged(Profile(),
             AvatarUrl.FromDiscord("https://cdn.discordapp.com/avatars/40/old.png?size=128"), At).Build();
 
         embed.Author!.Name.ShouldBe("Avatar Updated");
@@ -56,7 +56,7 @@ public sealed class UserLogEmbedsTests
     public void AJoin_OfAnOldAccount_IsGreen_WithTheInvite()
     {
         var joined = new JoinedMember(Profile(), At.AddYears(-1), 42);
-        var embed = UserLogEmbeds.Joined(joined,
+        var embed = RecordJoin.Joined(joined,
             new InviteUsed.Invite(InviteUrl.FromDiscord("https://discord.gg/abc"), 3, Username.FromDiscord("inviter")), At);
 
         embed.Color.ShouldBe(GrimoireColor.Green);
@@ -68,7 +68,7 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void AJoin_OfANewAccount_IsYellow_WithANewAccountField()
     {
-        var embed = UserLogEmbeds.Joined(new JoinedMember(Profile(), At.AddDays(-6), 2), new InviteUsed.Unknown(), At);
+        var embed = RecordJoin.Joined(new JoinedMember(Profile(), At.AddDays(-6), 2), new InviteUsed.Unknown(), At);
 
         embed.Color.ShouldBe(GrimoireColor.Yellow);
         embed.Fields!.ShouldContain(field => field.Name == "New Account");
@@ -76,16 +76,16 @@ public sealed class UserLogEmbedsTests
 
     [Fact]
     public void AnAccountExactlySevenDaysOld_IsNotNew() =>
-        UserLogEmbeds.Joined(new JoinedMember(Profile(), At.AddDays(-7), 2), new InviteUsed.Unknown(), At)
+        RecordJoin.Joined(new JoinedMember(Profile(), At.AddDays(-7), 2), new InviteUsed.Unknown(), At)
             .Color.ShouldBe(GrimoireColor.Green);
 
     [Fact]
     public void TheInviteText_SaysWhyItIsUnknown()
     {
-        UserLogEmbeds.InviteText(new InviteUsed.CannotSee()).ShouldBe("Unknown (I need Manage Server to see invites)");
-        UserLogEmbeds.InviteText(new InviteUsed.Unknown()).ShouldBe("Unknown Invite");
-        UserLogEmbeds.InviteText(new InviteUsed.Vanity()).ShouldBe("Vanity Invite");
-        UserLogEmbeds.InviteText(new InviteUsed.Invite(InviteUrl.FromDiscord("u"), 1, None))
+        RecordJoin.InviteText(new InviteUsed.CannotSee()).ShouldBe("Unknown (I need Manage Server to see invites)");
+        RecordJoin.InviteText(new InviteUsed.Unknown()).ShouldBe("Unknown Invite");
+        RecordJoin.InviteText(new InviteUsed.Vanity()).ShouldBe("Vanity Invite");
+        RecordJoin.InviteText(new InviteUsed.Invite(InviteUrl.FromDiscord("u"), 1, None))
             .ShouldBe("u (1 uses)\n**Created By:** Unknown");
     }
 
@@ -94,7 +94,7 @@ public sealed class UserLogEmbedsTests
     {
         var left = new LeftMember(Guild, TheMember, UserAvatar("abc"), At.AddYears(-1), At.AddDays(-3),
             [new RoleId(7), new RoleId(8)], 41);
-        var embed = UserLogEmbeds.Left(left, At);
+        var embed = LogLeave.Left(left, At);
 
         embed.Color.ShouldBe(GrimoireColor.Red);
         Field(embed, "Roles[2]").ShouldBe("<@&7> <@&8>");
@@ -104,7 +104,7 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void ALeave_OfAnUncachedMember_ShowsNoRolesAndAnUnknownJoin()
     {
-        var embed = UserLogEmbeds.Left(new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, [], 1), At);
+        var embed = LogLeave.Left(new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, [], 1), At);
 
         Field(embed, "Roles[0]").ShouldBe("None");
         Field(embed, "Joined").ShouldBe("Unknown");
@@ -115,7 +115,7 @@ public sealed class UserLogEmbedsTests
     {
         var roles = toSeq(Enumerable.Range(1, 120).Select(id => new RoleId((ulong)id + 1_000_000_000_000_000L))
             .ToArray());
-        var embed = UserLogEmbeds.Left(new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, roles, 1), At);
+        var embed = LogLeave.Left(new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, roles, 1), At);
 
         embed.Fields!.Count.ShouldBeGreaterThan(4);
         embed.Fields!.ShouldAllBe(field => field.Value!.Length <= 1024);
@@ -124,10 +124,10 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void SeveralInvites_AreListed()
     {
-        UserLogEmbeds.InviteText(new InviteUsed.Several(
+        RecordJoin.InviteText(new InviteUsed.Several(
                 [InviteUrl.FromDiscord("https://discord.gg/a"), InviteUrl.FromDiscord("https://discord.gg/b")], 2))
             .ShouldBe("Unknown Invite (one of https://discord.gg/a, https://discord.gg/b)");
-        UserLogEmbeds.InviteText(new InviteUsed.Several(
+        RecordJoin.InviteText(new InviteUsed.Several(
             [
                 InviteUrl.FromDiscord("https://discord.gg/a"), InviteUrl.FromDiscord("https://discord.gg/b"),
                 InviteUrl.FromDiscord("https://discord.gg/c")

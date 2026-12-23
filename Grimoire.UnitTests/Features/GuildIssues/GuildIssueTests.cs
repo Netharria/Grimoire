@@ -297,18 +297,18 @@ public sealed class GuildIssuePostTests
 
     [Fact]
     public void An_issue_fix_can_likely_repair_says_to_run_it_and_keeps_the_hand_fix()
-        => GuildIssueEmbeds.FixLine(GuildIssueCatalog.CannotDeleteSpam(_guild, new ChannelId(7)))
+        => ReportIssue.FixLine(GuildIssueCatalog.CannotDeleteSpam(_guild, new ChannelId(7)))
             .ShouldBe("**Fix:** run `/Diagnostics Fix`, which can likely do this for you. If it can't, it'll say "
                       + "what's left, or do it by hand: give my role **Manage Messages** in that channel.");
 
     [Fact]
     public void An_issue_only_a_person_can_fix_says_so()
-        => GuildIssueEmbeds.FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild))
+        => ReportIssue.FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild))
             .ShouldBe("**Fix (by hand):** Give my role the **View Audit Log** permission.");
 
     [Fact]
     public void The_footer_points_at_check_and_fix()
-        => GuildIssueEmbeds.Footer.ShouldBe("Shown at most once a day for each problem. /Diagnostics Check lists "
+        => ReportIssue.Footer.ShouldBe("Shown at most once a day for each problem. /Diagnostics Check lists "
                                             + "every problem; /Diagnostics Fix fixes what I can.");
 
     [Fact]
@@ -317,11 +317,11 @@ public sealed class GuildIssuePostTests
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
         var at = new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.Zero);
 
-        var embed = GuildIssueEmbeds.Post(issue, 0, at).Embeds.ShouldHaveSingleItem();
+        var embed = ReportIssue.Post(issue, 0, at).Embeds.ShouldHaveSingleItem();
 
         embed.Author!.Name.ShouldBe("Setup problem");
-        embed.Description.ShouldBe($"{issue.Summary}\n{GuildIssueEmbeds.FixLine(issue)}");
-        embed.Footer!.Text.ShouldBe(GuildIssueEmbeds.Footer);
+        embed.Description.ShouldBe($"{issue.Summary}\n{ReportIssue.FixLine(issue)}");
+        embed.Footer!.Text.ShouldBe(ReportIssue.Footer);
         embed.Color.ShouldBe(GrimoireColor.Yellow);
         embed.Timestamp.ShouldBe(at);
     }
@@ -331,7 +331,7 @@ public sealed class GuildIssuePostTests
     [InlineData(3, "\nThis happened 3 more times since it was last shown.")]
     [InlineData(0, "")]
     public void Repeats_are_counted_in_words(int repeats, string line)
-        => GuildIssueEmbeds.RepeatLine(repeats).ShouldBe(line);
+        => ReportIssue.RepeatLine(repeats).ShouldBe(line);
 
     [Fact]
     public void Outside_a_server_the_refusal_text_is_the_same_as_the_issue()

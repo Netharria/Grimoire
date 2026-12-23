@@ -19,38 +19,27 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Shared.ListEditor;
 
 /// <summary>
-///     The list editor's effects: drawn from the document (a cache read), and a menu choice as one settings write,
-///     then the editor redrawn in place, with a moderation log line when anything changed.
+///     A menu choice as one settings write, then the editor redrawn in place, with a moderation log line when anything
+///     changed.
 /// </summary>
-public static class ListEditor<RT>
+public static class ApplyListChange<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
-    /// <summary>A slash command's opening: the editor on its first page.</summary>
-    public static Eff<RT, Opening> Run<TDoc>(ListEditorSet<TDoc> set, ModeratorCall call)
-        where TDoc : class, ISettingsDocument<TDoc> =>
-        View(set, call, 0, string.Empty).Map(Opening (view) => new Opening.Message(view));
-
-    /// <summary>The editor on <paramref name="page" />, with <paramref name="status" /> under the list.</summary>
-    public static Eff<RT, DiscordInteractionResponseBuilder> View<TDoc>(ListEditorSet<TDoc> set, ModeratorCall call,
-        int page, string status) where TDoc : class, ISettingsDocument<TDoc> =>
-        Settings<RT>.Read<TDoc>(call.Guild)
-            .Map(document => ListEditorView.Of(set, set.Items(document), page, status, call.At));
-
     /// <summary>Adds or removes the picked members and roles, and redraws.</summary>
-    public static Eff<RT, Answer> Apply<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> picked,
+    public static Eff<RT, Answer> Run<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> picked,
         int page, ModeratorCall call) where TDoc : class, ISettingsDocument<TDoc> =>
         from write in Settings<RT>.Update<TDoc, Seq<ListTarget>>(call,
             document => Fin.Succ(change is ListChange.Add ? set.Add(document, picked) : set.Remove(document, picked)))
         from document in Settings<RT>.Read<TDoc>(call.Guild)
         let changed = write.Match(targets => targets, () => Seq<ListTarget>())
         from _ in SettingsEditorTelemetry<RT>.Changed(set.Editor, Action(change), picked.Count, changed.Count)
-        select ListEditor.Redrawn(set, change, picked, changed, set.Items(document), page, call);
+        select ApplyListChange.Redrawn(set, change, picked, changed, set.Items(document), page, call);
 
     private static string Action(ListChange change) =>
         change is ListChange.Add ? ListEditorIds.Add : ListEditorIds.Remove;
 }
 
-public static class ListEditor
+public static class ApplyListChange
 {
     /// <summary>At most this many members and roles are named in the status, then "and N more".</summary>
     public const int Named = 5;
@@ -117,41 +106,4 @@ public static class ListEditor
         + (targets.Count > Named ? $" and {targets.Count - Named} more" : string.Empty);
 
     private static string AllOf(Seq<ListTarget> targets) => string.Join(", ", targets.Map(target => target.Mention));
-}
-
-/// <summary>
-///     The list editor's routes for one list: <c>open</c> (the launcher's button, a new private editor), <c>page</c>,
-///     <c>add</c> and <c>remove</c>. Each carries the list's module and permission.
-/// </summary>
-public static class ListEditorRoutes<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
-{
-    /// <summary>The route for <paramref name="id" /> when it's one of <paramref name="set" />'s. Pure.</summary>
-    [Pure]
-    public static Option<InteractionRoute<RT>> Of<TDoc>(ListEditorSet<TDoc> set, InteractionId id)
-        where TDoc : class, ISettingsDocument<TDoc> =>
-        id.Feature != set.Feature
-            ? None
-            : from page in SettingsEditorIds.PageOf(id)
-            from act in Act(set, id.Action, page)
-            select new InteractionRoute<RT>($"{set.Editor}.{id.Action}", set.Module, set.Permission, act);
-
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(ListEditorSet<TDoc> set,
-        string action, int page) where TDoc : class, ISettingsDocument<TDoc> =>
-        action switch
-        {
-            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
-                ListEditor<RT>.View(set, call, 0, string.Empty).Map(Answer (view) => new Answer.Private(view))),
-            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
-                ListEditor<RT>.View(set, call, page, string.Empty)
-                    .Map(Answer (view) => new Answer.Update(view))),
-            ListEditorIds.Add => Change(set, ListChange.Add, page),
-            ListEditorIds.Remove => Change(set, ListChange.Remove, page),
-            _ => None
-        };
-
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Change<TDoc>(ListEditorSet<TDoc> set,
-        ListChange change, int page) where TDoc : class, ISettingsDocument<TDoc> =>
-        Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((interaction, call) =>
-            ListEditor<RT>.Apply(set, change, ListEditor.Picked(interaction, call.Guild), page, call));
 }

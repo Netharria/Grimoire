@@ -117,7 +117,7 @@ public sealed class PurgeMessagesTests
     {
         var reply = await Purge(10).ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe(PurgeEmbeds.NothingToPurge);
+        reply.Embed.Description.ShouldBe(PurgeMessages.NothingToPurge);
         reply.Embed.Color.ShouldBe(GrimoireColor.Yellow);
         reply.Log.ShouldBe(None);
         this._env.Journal.Entries.ShouldNotContain(Bulk);
@@ -136,7 +136,7 @@ public sealed class PurgeMessagesTests
 
         var reply = await Purge(10).ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe($"Purged 2 messages.\n{PurgeEmbeds.OlderMessagesStay}");
+        reply.Embed.Description.ShouldBe($"Purged 2 messages.\n{PurgeMessages.OlderMessagesStay}");
         Remaining().ShouldBe([1UL]);
     }
 
@@ -225,7 +225,7 @@ public sealed class PurgeMessagesTests
         var reply = await Purge(3, new PurgeTarget.Author(User(Author2)), new MessageId(1)).ShouldSucceed();
 
         this._env.Discord.Deleted.ShouldBe([(Channel, new MessageId(1))]);
-        reply.Embed.Description.ShouldBe(PurgeEmbeds.NothingToPurge);
+        reply.Embed.Description.ShouldBe(PurgeMessages.NothingToPurge);
     }
 
     [Fact]

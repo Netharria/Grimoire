@@ -11,7 +11,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
@@ -100,7 +99,7 @@ public static class RemoveReaction<RT>
 
     private static Eff<RT, Unit> Posted(RemovedReaction removed, TimeSpan up, DateTimeOffset now) =>
         from _ in MessageLogTelemetry<RT>.Reaction(ReactionOutcome.Quick)
-        from __ in Telemetry<RT>.Count(Counter.QuickRemovals, Tags.Empty)
+        from __ in MessageLogTelemetry<RT>.QuickRemoval()
         from ___ in GuildLogs<RT>.Post(removed.Key.Guild, GuildLogType.ReactionRemoved, Build(removed, up, now))
         select unit;
 
@@ -109,5 +108,50 @@ public static class RemoveReaction<RT>
             MessageLogSql.ForEdit(removed.Key.Guild, removed.Key.Message))
         from reactor in Db<RT>.QuerySingle<StoredReactor>(MessageLogSql.Reactor(removed.Key.Guild, removed.Key.User))
         select GuildLogMessage.Embed(removed.Key.Guild, GuildLogType.ReactionRemoved, now,
-            MessageLogEmbeds.QuickRemoval(removed, up, stored.Map(row => row.ToStored()), reactor, now).Build());
+            RemoveReaction.QuickRemoval(removed, up, stored.Map(row => row.ToStored()), reactor, now).Build());
+}
+
+public static class RemoveReaction
+{
+    /// <summary>The first <see cref="PreviewLength" /> characters, cut at a word when one ends late enough, with "…".</summary>
+    [Pure]
+    public static string Preview(string text)
+    {
+        if (text.Length <= PreviewLength)
+            return text;
+        var cut = text.LastIndexOf(' ', PreviewLength - 1);
+        return text[..(cut >= PreviewLength / 2 ? cut : PreviewLength)].TrimEnd() + "…";
+    }
+
+    /// <summary>How much of the message the reaction removal log shows.</summary>
+    public const int PreviewLength = 200;
+
+    /// <summary>The reaction removal log's embed.</summary>
+    [Pure]
+    public static DiscordEmbedBuilder QuickRemoval(RemovedReaction removed, TimeSpan up, Option<StoredMessage> stored,
+        StoredReactor reactor, DateTimeOffset at)
+    {
+        var key = removed.Key;
+        var title = $"Reaction removed in #{removed.ChannelName}";
+        var on = stored.Match(message => $"a message by {MentionText.Of(message.ShownAuthor)}",
+            () => "a message no longer in the log");
+        var author = reactor.Username.Match(name => $"{name.Value} — {title}", () => title);
+        var embed = reactor.Avatar.Match(
+                avatar => new DiscordEmbedBuilder().WithAuthor(author, null, avatar.Value),
+                () => new DiscordEmbedBuilder().WithAuthor(author))
+            .WithDescription(
+                $"Reaction by {MentionText.Of(key.User)}: {key.Emoji.Display} on {on}, "
+                + $"removed {MessageLogEmbeds.UpTime(up)} after it was added.\n"
+                + $"**[Jump to message]({MessageLogEmbeds.JumpLink(key.Guild, key.Channel, key.Message)})**")
+            .WithFooter($"User ID: {key.User}")
+            .WithTimestamp(at)
+            .WithColor(GrimoireColor.Orange);
+        stored.IfSome(message => embed.AddField("Message", message.State is MessageState.Live(var text)
+                                                           && text.Map(found => found.Value).Filter(found =>
+                                                                   !string.IsNullOrWhiteSpace(found)) is
+                                                               { IsSome: true } shown
+            ? MarkdownText.Fence(Preview(shown.IfNone(string.Empty))).TrimEnd('\n')
+            : MessageLogEmbeds.NoText));
+        return embed;
+    }
 }

@@ -36,22 +36,6 @@ public static class SettingsDiagnosticsEmbeds
             Section(module, mine, anything, TextStyle.File(state.Layout)));
     }
 
-    /// <summary>
-    ///     A module's own section with its settings' part appended: for Moderation, the public ban log and the ignore
-    ///     list's leftovers.
-    /// </summary>
-    [Pure]
-    public static ModuleDiagnosis WithPart(Module module, ModuleDiagnosis section, GuildState state,
-        SettingsResult settings)
-    {
-        var mine = settings.For(module);
-        return mine.Problems == 0 && mine.Leftovers.IsEmpty
-            ? section
-            : new ModuleDiagnosis(
-                section.Embed.Append(Part(module, mine, TextStyle.Markdown)),
-                section.File.Append(Part(module, mine, TextStyle.File(state.Layout))));
-    }
-
     [Pure]
     private static DiagnosticsSection Section(Module module, SettingsResult result, bool anything, TextStyle style)
     {
@@ -61,7 +45,7 @@ public static class SettingsDiagnosticsEmbeds
 
     /// <summary>The problems and leftovers alone: an empty summary when there are none.</summary>
     [Pure]
-    private static DiagnosticsSection Part(Module module, SettingsResult result, TextStyle style)
+    public static DiagnosticsSection Part(Module module, SettingsResult result, TextStyle style)
     {
         var lines = Lines(result, style);
         var leftovers = LeftoverLine(result.Leftovers);
@@ -78,15 +62,8 @@ public static class SettingsDiagnosticsEmbeds
     public static Seq<string> Lines(SettingsResult result, TextStyle style) =>
         result.Setup.Map(finding => Setup(finding, style)) + result.Findings.Map(finding => Line(finding, style));
 
-    /// <summary>The lines only people can act on: every setup problem and each finding that isn't automatic.</summary>
     [Pure]
-    public static Seq<string> ByHand(SettingsResult result, TextStyle style) =>
-        result.Setup.Map(finding => Setup(finding, style))
-        + result.Findings.Filter(finding => finding.Remedy is not Remedy.Automatic)
-            .Map(finding => Line(finding, style));
-
-    [Pure]
-    private static string Setup(SettingsSetupFinding finding, TextStyle style) => finding switch
+    public static string Setup(SettingsSetupFinding finding, TextStyle style) => finding switch
     {
         SettingsSetupFinding.LevelingBotMissingManageRoles =>
             $"I don't have {style.Bold("Manage Roles")}, so I can't give the level rewards. {style.Italic("By hand:")} "

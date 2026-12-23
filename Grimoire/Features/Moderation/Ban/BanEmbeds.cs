@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Ban;
@@ -17,29 +16,8 @@ public static class BanEmbeds
     [Pure]
     public static DiscordEmbed Banned(BanRequest request, Option<SinId> sin, DirectMessageOutcome dm) =>
         ModerationEmbeds.Action("Banned", request.Target.Id, sin, request.Call.Acting.Actor,
-                request.Reason, dm, GrimoireColor.Red, request.Call.At, ModerationEmbeds.NotRecordedYet)
+                request.Reason, dm, GrimoireColor.Red, request.Call.At, BanEmbeds.NotRecordedYet)
             .Build();
-
-    /// <summary>What the banned member is sent, before the ban, while the bot can still reach them.</summary>
-    [Pure]
-    public static DiscordEmbed DirectMessage(BanRequest request) =>
-        ModerationEmbeds.DirectMessage("Banned",
-            $"You have been banned from **{request.Call.GuildName}**{ModerationEmbeds.ForReason(request.Reason)}",
-            GrimoireColor.Red);
-
-    /// <summary>The ban's mod log post, from the event, however the ban was made.</summary>
-    [Pure]
-    public static DiscordEmbed Logged(UserId user, SinId sin, BanAttribution attribution, DateTimeOffset at) =>
-        (attribution switch
-        {
-            BanAttribution.ByCommand(var pending) => ModerationEmbeds.Action("Banned", user, sin,
-                new ModerationActor.Moderator(pending.Claim.Moderator), pending.Claim.Reason, pending.Claim.Dm,
-                GrimoireColor.Red, pending.Claim.At),
-            BanAttribution.FromAuditLog(var actor, var reason) => ModerationEmbeds.Action("Banned", user, sin, actor,
-                reason, None, GrimoireColor.Red, at),
-            BanAttribution.Unattributed(var reason) => ModerationEmbeds.Action("Banned", user, sin, None, reason,
-                None, GrimoireColor.Red, at)
-        }).Build();
 
     /// <summary>The <c>/Unban</c> reply. The event posts the log, with the ban's sin.</summary>
     [Pure]
@@ -48,17 +26,6 @@ public static class BanEmbeds
                 None, None, GrimoireColor.Green, request.Call.At)
             .Build();
 
-    /// <summary>The unban's mod log post: the ban's sin, who banned and who unbanned, each when known.</summary>
-    [Pure]
-    public static DiscordEmbed UnbanLogged(UserId user, LatestBan ban, Option<ModeratorId> unbannedBy,
-        DateTimeOffset at)
-    {
-        var embed = new DiscordEmbedBuilder()
-            .WithAuthor("Unbanned")
-            .AddField("User", MentionText.Of(user), true)
-            .AddField("Sin Id", $"**{ban.Sin}**", true);
-        ModerationEmbeds.MentionOf(ban.BannedBy).IfSome(value => embed.AddField("Banned by", value, true));
-        unbannedBy.IfSome(value => embed.AddField("Unbanned by", MentionText.Of(value), true));
-        return embed.WithColor(GrimoireColor.Green).WithTimestamp(at).Build();
-    }
+    /// <summary>What the reply shows for a ban whose event hasn't recorded it yet.</summary>
+    public const string NotRecordedYet = "Not recorded yet: it will appear in the mod log.";
 }

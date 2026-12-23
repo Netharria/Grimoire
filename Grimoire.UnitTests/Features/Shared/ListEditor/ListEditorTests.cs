@@ -17,7 +17,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared.ListEditor;
 
-using Editor = Grimoire.Features.Shared.ListEditor.ListEditor;
+using Editor = Grimoire.Features.Shared.ListEditor.ApplyListChange;
 
 /// <summary>The shared list editor, through the diagnostics ignore list's description.</summary>
 public sealed class ListEditorTests
@@ -86,7 +86,7 @@ public sealed class ListEditorTests
         this._env.Settings.Has(Guild,
             DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Member(new UserId(77))]).Document);
 
-        var answer = await this._env.Run(ListEditor<GrimoireRuntime>.Apply(Set, ListChange.Add, [Helpers, Someone], 0,
+        var answer = await this._env.Run(ApplyListChange<GrimoireRuntime>.Run(Set, ListChange.Add, [Helpers, Someone], 0,
             TheCall)).ShouldSucceed();
 
         this._env.Settings.Versions<DiagnosticsIgnoreList>(Guild).Last.ShouldBeSome().Document.Roles
@@ -99,7 +99,7 @@ public sealed class ListEditorTests
     [Fact]
     public async Task ARemoveThatChangesNothing_LogsNothing()
     {
-        var answer = await this._env.Run(ListEditor<GrimoireRuntime>.Apply(Set, ListChange.Remove, [Helpers], 0,
+        var answer = await this._env.Run(ApplyListChange<GrimoireRuntime>.Run(Set, ListChange.Remove, [Helpers], 0,
             TheCall)).ShouldSucceed();
 
         answer.Log.IsNone.ShouldBeTrue();

@@ -28,13 +28,13 @@ public sealed class SinEmbedsTests
 
     [Fact]
     public void AnActiveSin_IsOneLine() =>
-        SinEmbeds.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Active())).ShouldBe(Base());
+        SinLog.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Active())).ShouldBe(Base());
 
     /// <summary>The pardon's reason is shown under the pardon.</summary>
     [Fact]
     public void APardonedSin_IsStruckThrough_WithWhoAndWhen_AndThePardonReason()
     {
-        var line = SinEmbeds.Line(new SinLogEntry(Sin(Reason("rude")),
+        var line = SinLog.Line(new SinLogEntry(Sin(Reason("rude")),
             new SinStanding.Pardoned(Pardoner, _at, Reason("sorry"))));
 
         line.ShouldBe($"~~{Base()}~~**Pardoned by: <@31> on <t:{_unix}:f>**\n\tPardon reason: sorry\n");
@@ -43,14 +43,14 @@ public sealed class SinEmbedsTests
     [Fact]
     public void ALegacyPardonWithNoReason_ShowsNoPardonReasonLine()
     {
-        SinEmbeds.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Pardoned(Pardoner, _at, None)))
+        SinLog.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Pardoned(Pardoner, _at, None)))
             .ShouldBe($"~~{Base()}~~**Pardoned by: <@31> on <t:{_unix}:f>**\n");
     }
 
     [Fact]
     public void ALapsedSin_IsStruckThrough_WithWhenItLapsed()
     {
-        SinEmbeds.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Lapsed(_at)))
+        SinLog.Line(new SinLogEntry(Sin(Reason("rude")), new SinStanding.Lapsed(_at)))
             .ShouldBe($"~~{Base()}~~*Lapsed on <t:{_unix}:f>*\n");
     }
 
@@ -58,21 +58,21 @@ public sealed class SinEmbedsTests
     [Fact]
     public void NoReason_AndNoModerator_AreSaid()
     {
-        SinEmbeds.Line(new SinLogEntry(Sin(actor: new ModerationActor.System()), new SinStanding.Active()))
+        SinLog.Line(new SinLogEntry(Sin(actor: new ModerationActor.System()), new SinStanding.Active()))
             .ShouldBe(Base("No reason given", "System"));
     }
 
     [Fact]
     public void TheSummary_CountsInAFixedOrder_WithSingulars()
     {
-        SinEmbeds.OlderSummary(new SinCounts(1, 212, 0, 2)).ShouldBe(
+        SinLog.OlderSummary(new SinCounts(1, 212, 0, 2)).ShouldBe(
             "**Older than the auto-pardon window:** 1 warn, 212 mutes, 2 kicks. Use `show: Full` to list them.");
     }
 
     [Fact]
     public void TheModeratorCounts_AreInlineFields_InTodaysOrder_InPurple()
     {
-        var embed = SinEmbeds.ModeratorCounts(User(Moderator), new SinCounts(1, 2, 3, 4));
+        var embed = SinLog.ModeratorCounts(User(Moderator), new SinCounts(1, 2, 3, 4));
 
         embed.Fields!.Select(field => (field.Name, field.Value, field.Inline))
             .ShouldBe([("Bans", "3", true), ("Mutes", "2", true), ("Warns", "1", true), ("Kicks", "4", true)]);

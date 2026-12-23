@@ -12,6 +12,100 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;
 
+public static class InviteTracker<RT> where RT : Has<Eff<RT>, IInviteTrackerIO>
+{
+    private static Eff<RT, IInviteTrackerIO> Trait => Has<Eff<RT>, RT, IInviteTrackerIO>.ask.As();
+
+    public static Eff<RT, Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at) =>
+        Trait.Bind(tracker => tracker.Track(guild, listing, at).As());
+
+    public static Eff<RT, InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at) =>
+        Trait.Bind(tracker => tracker.Listed(guild, listing, at).As());
+
+    public static Eff<RT, Unit> Created(GuildId guild, InviteSnapshot invite) =>
+        Trait.Bind(tracker => tracker.Created(guild, invite).As());
+
+    public static Eff<RT, bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at) =>
+        Trait.Bind(tracker => tracker.Deleted(guild, code, at).As());
+
+    public static Eff<RT, Unit> Forget(GuildId guild) => Trait.Bind(tracker => tracker.Forget(guild).As());
+}
+
+/// <summary>Every tracked guild's invites, in memory. Each call applies one pure transition atomically.</summary>
+public interface IInviteTrackerIO
+{
+    IO<Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at);
+
+    IO<InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at);
+
+    IO<Unit> Created(GuildId guild, InviteSnapshot invite);
+
+    /// <summary>True when a tracked invite was marked gone.</summary>
+    IO<bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at);
+
+    IO<Unit> Forget(GuildId guild);
+}
+
+/// <summary>
+///     One <see cref="AtomHashMap{K,V}" /> of each tracked guild's invites, changed by <see cref="InviteTracking" />
+///     in <c>SwapKey</c>. <c>SwapKey</c> may run the function more than once; the result of the run that's kept is
+///     returned.
+/// </summary>
+public sealed class LiveInviteTrackerIO : IInviteTrackerIO
+{
+    private readonly AtomHashMap<GuildId, GuildInvites> _guilds = AtomHashMap<GuildId, GuildInvites>();
+
+    public IO<Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at) =>
+        IO.lift(() =>
+        {
+            this._guilds.SwapKey(guild, before => Some(InviteTracking.Track(before, listing, at)));
+            return unit;
+        });
+
+    public IO<InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at) =>
+        IO.lift(() =>
+        {
+            InviteMatch match = new InviteMatch.Untracked();
+            this._guilds.SwapKey(guild, before =>
+            {
+                var (found, after) = InviteTracking.Listed(before, listing, at);
+                match = found;
+                return Some(after);
+            });
+            return match;
+        });
+
+    public IO<Unit> Created(GuildId guild, InviteSnapshot invite) =>
+        IO.lift(() =>
+        {
+            this._guilds.SwapKey(guild, before => InviteTracking.Created(before, invite));
+            return unit;
+        });
+
+    public IO<bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at) =>
+        IO.lift(() =>
+        {
+            var marked = false;
+            this._guilds.SwapKey(guild, before =>
+            {
+                var (changed, after) = InviteTracking.Deleted(before, code, at);
+                marked = changed;
+                return after;
+            });
+            return marked;
+        });
+
+    public IO<Unit> Forget(GuildId guild) =>
+        IO.lift(() =>
+        {
+            this._guilds.Remove(guild);
+            return unit;
+        });
+
+    /// <summary>The guild's state as it is now; None when it's untracked.</summary>
+    public Option<GuildInvites> Of(GuildId guild) => this._guilds.Find(guild);
+}
+
 /// <summary>One invite as the bot last knew it.</summary>
 public closed record TrackedInvite
 {
@@ -197,98 +291,4 @@ public static class InviteTracking
             tracked is TrackedInvite.Gone && !listed.ContainsKey(code) && matched != Some(code));
         return new GuildInvites(gone + listed, leftover);
     }
-}
-
-/// <summary>Every tracked guild's invites, in memory. Each call applies one pure transition atomically.</summary>
-public interface IInviteTrackerIO
-{
-    IO<Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at);
-
-    IO<InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at);
-
-    IO<Unit> Created(GuildId guild, InviteSnapshot invite);
-
-    /// <summary>True when a tracked invite was marked gone.</summary>
-    IO<bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at);
-
-    IO<Unit> Forget(GuildId guild);
-}
-
-/// <summary>
-///     One <see cref="AtomHashMap{K,V}" /> of each tracked guild's invites, changed by <see cref="InviteTracking" />
-///     in <c>SwapKey</c>. <c>SwapKey</c> may run the function more than once; the result of the run that's kept is
-///     returned.
-/// </summary>
-public sealed class LiveInviteTrackerIO : IInviteTrackerIO
-{
-    private readonly AtomHashMap<GuildId, GuildInvites> _guilds = AtomHashMap<GuildId, GuildInvites>();
-
-    public IO<Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at) =>
-        IO.lift(() =>
-        {
-            this._guilds.SwapKey(guild, before => Some(InviteTracking.Track(before, listing, at)));
-            return unit;
-        });
-
-    public IO<InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at) =>
-        IO.lift(() =>
-        {
-            InviteMatch match = new InviteMatch.Untracked();
-            this._guilds.SwapKey(guild, before =>
-            {
-                var (found, after) = InviteTracking.Listed(before, listing, at);
-                match = found;
-                return Some(after);
-            });
-            return match;
-        });
-
-    public IO<Unit> Created(GuildId guild, InviteSnapshot invite) =>
-        IO.lift(() =>
-        {
-            this._guilds.SwapKey(guild, before => InviteTracking.Created(before, invite));
-            return unit;
-        });
-
-    public IO<bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at) =>
-        IO.lift(() =>
-        {
-            var marked = false;
-            this._guilds.SwapKey(guild, before =>
-            {
-                var (changed, after) = InviteTracking.Deleted(before, code, at);
-                marked = changed;
-                return after;
-            });
-            return marked;
-        });
-
-    public IO<Unit> Forget(GuildId guild) =>
-        IO.lift(() =>
-        {
-            this._guilds.Remove(guild);
-            return unit;
-        });
-
-    /// <summary>The guild's state as it is now; None when it's untracked.</summary>
-    public Option<GuildInvites> Of(GuildId guild) => this._guilds.Find(guild);
-}
-
-public static class InviteTracker<RT> where RT : Has<Eff<RT>, IInviteTrackerIO>
-{
-    private static Eff<RT, IInviteTrackerIO> Trait => Has<Eff<RT>, RT, IInviteTrackerIO>.ask.As();
-
-    public static Eff<RT, Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at) =>
-        Trait.Bind(tracker => tracker.Track(guild, listing, at).As());
-
-    public static Eff<RT, InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at) =>
-        Trait.Bind(tracker => tracker.Listed(guild, listing, at).As());
-
-    public static Eff<RT, Unit> Created(GuildId guild, InviteSnapshot invite) =>
-        Trait.Bind(tracker => tracker.Created(guild, invite).As());
-
-    public static Eff<RT, bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at) =>
-        Trait.Bind(tracker => tracker.Deleted(guild, code, at).As());
-
-    public static Eff<RT, Unit> Forget(GuildId guild) => Trait.Bind(tracker => tracker.Forget(guild).As());
 }

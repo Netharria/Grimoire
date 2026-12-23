@@ -17,6 +17,9 @@ namespace Grimoire.Features.Shared.Diagnostics;
 public static class DiagnosticsParts
 {
     public static Seq<DiagnosticsPart> All { get; } = [ModerationDiagnostics.Part];
+
+    [Pure]
+    public static string Checked(int done, int total) => $"Checked {done} of {total} channels…";
 }
 
 /// <summary>The modules' scans as an effect, with the command's progress between batches.</summary>
@@ -45,7 +48,7 @@ public static class DiagnosticsScan<RT>
     {
         var done = state.Done + batch.Count;
         return Effect.When(!state.Scans.IsEmpty && total > BatchSize && done < total,
-                Command<RT>.Progress(title, DiagnosticsEmbeds.Checked(done, total), done, total))
+                Command<RT>.Progress(title, DiagnosticsParts.Checked(done, total), done, total))
             .Map(_ => (state.Scans.Map(scan => scan.Add(batch)), done));
     }
 }

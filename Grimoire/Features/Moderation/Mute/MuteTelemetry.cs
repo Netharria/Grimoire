@@ -14,25 +14,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-/// <summary>The telemetry the mute effects add. Every tag is bounded.</summary>
-public static class MuteTelemetry
-{
-    public const string ViaCommand = "command";
-    public const string ViaProcessor = "processor";
-    public const string ViaRejoin = "rejoin";
-    public const string ViaStartup = "startup";
-    public const string ViaSpam = "spam";
-    public const string ViaLeftServer = "left_server";
-
-    [Pure]
-    public static string Of(MuteApplication application) => application switch
-    {
-        MuteApplication.Applied => "applied",
-        MuteApplication.AwaitingRejoin => "awaiting_rejoin",
-        MuteApplication.Queued => "queued"
-    };
-}
-
 public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Tags the root span with how the role went, and counts an activation.</summary>
@@ -50,4 +31,23 @@ public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     /// <summary>A role given back to someone who left during their mute.</summary>
     public static Eff<RT, Unit> Restored(string via) =>
         Telemetry<RT>.Count(Counter.MutesRestored, Tags.Of((TelemetryNames.MuteVia, via)));
+}
+
+/// <summary>The telemetry the mute effects add. Every tag is bounded.</summary>
+public static class MuteTelemetry
+{
+    public const string ViaCommand = "command";
+    public const string ViaProcessor = "processor";
+    public const string ViaRejoin = "rejoin";
+    public const string ViaStartup = "startup";
+    public const string ViaSpam = "spam";
+    public const string ViaLeftServer = "left_server";
+
+    [Pure]
+    public static string Of(MuteApplication application) => application switch
+    {
+        MuteApplication.Applied => "applied",
+        MuteApplication.AwaitingRejoin => "awaiting_rejoin",
+        MuteApplication.Queued => "queued"
+    };
 }

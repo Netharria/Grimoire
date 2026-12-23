@@ -534,8 +534,8 @@ public sealed class RecentProblemsWordingTests
         var section = new DiagnosticsSection(Module.General, 0, 0, [], "- 1 setting names …", string.Empty);
         var report = new Diagnosis(Guild([]), [new ModuleDiagnosis(section, section)], [], FixPlan.Empty);
 
-        DiagnosticsEmbeds.Summary(report).Color!.Value.ShouldBe(GrimoireColor.Green);
-        DiagnosticsEmbeds.Summary(report with { Recent = new RecentProblems([Problem(false)], []) }).Color!.Value
+        CheckDiagnostics.Summary(report).Color!.Value.ShouldBe(GrimoireColor.Green);
+        CheckDiagnostics.Summary(report with { Recent = new RecentProblems([Problem(false)], []) }).Color!.Value
             .ShouldBe(GrimoireColor.Yellow);
     }
 }
@@ -672,8 +672,8 @@ public sealed class SettingsReportTests
         var ignored = new SettingReference.Entry(SettingsCollection.DiagnosticsIgnores,
             new EntryTarget.Role(new RoleId(999)));
 
-        SettingsDiagnosticsEmbeds.WithPart(Module.Moderation, diagnosis, State(Off), SettingsResult.Empty).ShouldBeSameAs(diagnosis);
-        SettingsDiagnosticsEmbeds.WithPart(Module.Moderation, diagnosis, State(Off, ignored), new SettingsResult([], [], [ignored]))
+        GuildDiagnostics.WithPart(Module.Moderation, diagnosis, State(Off), SettingsResult.Empty).ShouldBeSameAs(diagnosis);
+        GuildDiagnostics.WithPart(Module.Moderation, diagnosis, State(Off, ignored), new SettingsResult([], [], [ignored]))
             .Embed.Summary.ShouldBe("Mute role fine.\n\n- 1 setting names a channel or role that no longer exists: 1 "
                                     + "ignored role. It does nothing.");
     }

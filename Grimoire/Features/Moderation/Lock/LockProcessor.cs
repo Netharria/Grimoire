@@ -135,7 +135,7 @@ public static class LockProcessing<RT>
         {
             LockApplication.Applied applied =>
                 from _ in Effect.When(applied.Activated, LockTelemetry<RT>.Transition("activated", Via, Channel))
-                from __ in Log(channelLock.Guild, now, LockEmbeds.NowInForceLog(channelLock.Channel))
+                from __ in Log(channelLock.Guild, now, LockProcessing.NowInForceLog(channelLock.Channel))
                 select unit,
             LockApplication.ChannelGone =>
                 Expire(channelLock, now, Some(ItemFailure.TargetGone)).Map(_ => unit),
@@ -158,7 +158,7 @@ public static class LockProcessing<RT>
         DateTimeOffset now) =>
         expired
             ? channelLock.State is ItemState.Pending
-                ? Log(channelLock.Guild, now, LockEmbeds.EndedUnappliedLog(channelLock.Channel))
+                ? Log(channelLock.Guild, now, LockProcessing.EndedUnappliedLog(channelLock.Channel))
                 : Announce(channelLock.Guild, channel, now)
             : ReapplyNewer(channelLock, now);
 
@@ -185,7 +185,7 @@ public static class LockProcessing<RT>
                 from __ in Effect.When(expired,
                     GuildLogs<RT>.Post(channelLock.Guild, GuildLogType.Moderation,
                         Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(channelLock.Guild,
-                            GuildLogType.Moderation, now, LockEmbeds.GaveUpLog(channelLock.Channel, failure),
+                            GuildLogType.Moderation, now, LockProcessing.GaveUpLog(channelLock.Channel, failure),
                             GrimoireColor.Red, "Lock ended"))))
                 select unit)
         from __ in Effect.When(failure is ItemFailure.Refused,
@@ -233,10 +233,10 @@ public static class LockProcessing<RT>
                 or DiscordChannelType.GuildMedia,
             Boundary<RT>.Quietly(
                 Discord<RT>.SendMessage(channel.Id, new DiscordMessageBuilder()
-                        .AddEmbed(new DiscordEmbedBuilder().WithDescription(LockEmbeds.ExpiredLog(channel.Id))))
+                        .AddEmbed(new DiscordEmbedBuilder().WithDescription(LockProcessing.ExpiredLog(channel.Id))))
                     .Map(_ => unit),
                 Category, "Could not announce the end of the lock in channel {ChannelId}", channel.Id.Value))
-        from __ in Log(guild, now, LockEmbeds.ExpiredLog(channel.Id))
+        from __ in Log(guild, now, LockProcessing.ExpiredLog(channel.Id))
         select unit;
 
     private static Eff<RT, Unit> Report(GuildIssue issue) =>
@@ -246,4 +246,36 @@ public static class LockProcessing<RT>
     private static Eff<RT, Unit> Log(GuildId guild, DateTimeOffset now, string text) =>
         GuildLogs<RT>.Post(guild, GuildLogType.Moderation,
             Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(guild, GuildLogType.Moderation, now, text)));
+}
+
+public static class LockProcessing
+{
+    /// <summary>A Pending lock that ran out before it could be applied.</summary>
+    [Pure]
+    public static string EndedUnappliedLog(ChannelId channel) =>
+        $"Lock on {LockEmbeds.Mention(channel)} ended before it could be applied.";
+
+    /// <summary>The expiry's announcement in the channel and its log line.</summary>
+    [Pure]
+    public static string ExpiredLog(ChannelId channel) => $"Lock on {LockEmbeds.Mention(channel)} has expired.";
+
+    /// <summary>An expiry that gave up: the channel may still be locked.</summary>
+    [Pure]
+    public static string GaveUpLog(ChannelId channel, ItemFailure failure) =>
+        $"Lock on {LockEmbeds.Mention(channel)} ended, but I couldn't restore its permissions: {GaveUpWhy(failure)}. "
+        + $"Run `/Unlock` on it once I have **Manage Roles** there.";
+
+    [Pure]
+    private static string GaveUpWhy(ItemFailure failure) => failure switch
+    {
+        ItemFailure.Refused => "I'm not allowed to (Manage Roles in that channel)",
+        ItemFailure.Defect => "something went wrong",
+        ItemFailure.TargetGone => "the channel no longer exists",
+        ItemFailure.RoleGone => "something went wrong",
+        _ => throw new UnreachableException($"Unhandled failure {failure}.")
+    };
+
+    /// <summary>A queued lock that's now in force.</summary>
+    [Pure]
+    public static string NowInForceLog(ChannelId channel) => $"Lock on {LockEmbeds.Mention(channel)} is now in force.";
 }

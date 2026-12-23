@@ -11,7 +11,7 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using JetBrains.Annotations;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -69,7 +69,7 @@ public sealed record FixReport(
         var problemsAfter = state.Problems(outcome.After);
         var modules = DiagnosticsEmbeds.Order.Filter(state.IsOn);
         var lines = modules.Map(module =>
-            (Module: module, Lines: SettingsDiagnosticsEmbeds.ByHand(settingsAfter.For(module), TextStyle.Markdown)));
+            (Module: module, Lines: FixDiagnostics.ByHand(settingsAfter.For(module), TextStyle.Markdown)));
         var embed = lines.Bind(entry => entry.Lines)
                     + problemsAfter.Shown.Map(problem =>
                         DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false));
@@ -116,4 +116,14 @@ public sealed record FixReport(
                 .Append('\n');
         return text.ToString();
     }
+}
+
+public static class FixDiagnostics
+{
+    /// <summary>The lines only people can act on: every setup problem and each finding that isn't automatic.</summary>
+    [Pure]
+    public static Seq<string> ByHand(SettingsResult result, TextStyle style) =>
+        result.Setup.Map(finding => SettingsDiagnosticsEmbeds.Setup(finding, style))
+        + result.Findings.Filter(finding => finding.Remedy is not Remedy.Automatic)
+            .Map(finding => SettingsDiagnosticsEmbeds.Line(finding, style));
 }

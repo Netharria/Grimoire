@@ -15,9 +15,10 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using JetBrains.Annotations;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Features.Shared;
 
 namespace Grimoire.Features.Moderation.Lock;
 
@@ -113,7 +114,7 @@ public static class LockChannel<RT>
         from application in LockTheTarget(request, target, overwrites)
         from __ in ModerationTelemetry<RT>.Acted(Action)
         from ___ in LockTelemetry<RT>.Applied(application, LockTelemetry.ViaCommand, LockTelemetry.KindOf(target))
-        select Reply.Of(LockEmbeds.Locked(request, target, application))
+        select Reply.Of(LockChannel.Locked(request, target, application))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>A channel's lock sets its overwrite; a thread's is enforced from the index.</summary>
@@ -155,4 +156,25 @@ public static class LockChannel<RT>
     private static LockOrder Order(LockRequest request, LockTarget target) =>
         new(request.Call.Guild, target.Snapshot.Id, request.Call.Acting.Moderator, request.Call.At, request.Duration,
             request.Reason);
+}
+
+public static class LockChannel
+{
+    /// <summary>
+    ///     The reply, and the mod log post: Channel, Moderator and Length, then Reason, and Status when not on.
+    /// </summary>
+    [Pure]
+    public static DiscordEmbed Locked(LockRequest request, LockTarget target, LockApplication application)
+    {
+        var embed = new DiscordEmbedBuilder()
+            .WithAuthor("Lock")
+            .AddField("Channel", LockEmbeds.Mention(target.Snapshot.Id), true)
+            .AddField("Moderator", MentionText.Of(request.Call.Acting.Moderator), true)
+            .AddField("Length", request.Duration.ToString(), true)
+            .WithColor(GrimoireColor.Purple)
+            .WithTimestamp(request.Call.At);
+        request.Reason.IfSome(reason => embed.AddField("Reason", reason.Value));
+        LockWording.Status(application).IfSome(status => embed.AddField("Status", status));
+        return embed.Build();
+    }
 }

@@ -11,41 +11,34 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Ban;
 
-/// <summary>
-///     What <c>/Ban</c> knew that Discord's ban event doesn't: who asked, why, when, and whether the DM arrived. The
-///     event takes it and records the sin with it.
-/// </summary>
-public sealed record BanClaim(
-    ModeratorId Moderator,
-    Option<ModerationReason> Reason,
-    DateTimeOffset At,
-    DirectMessageOutcome Dm);
-
-/// <summary>A claim the command is waiting on. Only the handoff makes one.</summary>
-public sealed class PendingBan
+/// <summary>The handoff as effects, for any runtime that has it.</summary>
+public static class BanHandoff<RT> where RT : Has<Eff<RT>, IBanHandoffIO>
 {
-    private readonly TaskCompletionSource<SinId> _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private static Eff<RT, IBanHandoffIO> Trait => Has<Eff<RT>, RT, IBanHandoffIO>.ask.As();
 
-    internal PendingBan(BanClaim claim)
-    {
-        Claim = claim;
-    }
+    public static Eff<RT, PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim) =>
+        Trait.Bind(handoff => handoff.ExpectBan(guild, user, claim));
 
-    public BanClaim Claim { get; }
+    public static Eff<RT, Option<PendingBan>> TakeBan(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.TakeBan(guild, user));
 
-    internal void MarkRecorded(SinId sin) => this._recorded.TrySetResult(sin);
+    public static Eff<RT, Unit> CancelBan(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.CancelBan(guild, user));
 
-    internal async Task<Option<SinId>> WaitAsync(TimeSpan timeout, CancellationToken token)
-    {
-        try
-        {
-            return await this._recorded.Task.WaitAsync(timeout, token);
-        }
-        catch (TimeoutException)
-        {
-            return None;
-        }
-    }
+    public static Eff<RT, Unit> Recorded(PendingBan pending, SinId sin) =>
+        Trait.Bind(handoff => handoff.Recorded(pending, sin));
+
+    public static Eff<RT, Option<SinId>> AwaitRecorded(PendingBan pending, TimeSpan timeout) =>
+        Trait.Bind(handoff => handoff.AwaitRecorded(pending, timeout));
+
+    public static Eff<RT, Unit> ExpectUnban(GuildId guild, UserId user, ModeratorId moderator) =>
+        Trait.Bind(handoff => handoff.ExpectUnban(guild, user, moderator));
+
+    public static Eff<RT, Option<ModeratorId>> TakeUnban(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.TakeUnban(guild, user));
+
+    public static Eff<RT, Unit> CancelUnban(GuildId guild, UserId user) =>
+        Trait.Bind(handoff => handoff.CancelUnban(guild, user));
 }
 
 /// <summary>
@@ -146,32 +139,39 @@ internal sealed class HandoffTable<T>(TimeProvider time)
     }
 }
 
-/// <summary>The handoff as effects, for any runtime that has it.</summary>
-public static class BanHandoff<RT> where RT : Has<Eff<RT>, IBanHandoffIO>
+/// <summary>A claim the command is waiting on. Only the handoff makes one.</summary>
+public sealed class PendingBan
 {
-    private static Eff<RT, IBanHandoffIO> Trait => Has<Eff<RT>, RT, IBanHandoffIO>.ask.As();
+    private readonly TaskCompletionSource<SinId> _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public static Eff<RT, PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim) =>
-        Trait.Bind(handoff => handoff.ExpectBan(guild, user, claim));
+    internal PendingBan(BanClaim claim)
+    {
+        Claim = claim;
+    }
 
-    public static Eff<RT, Option<PendingBan>> TakeBan(GuildId guild, UserId user) =>
-        Trait.Bind(handoff => handoff.TakeBan(guild, user));
+    public BanClaim Claim { get; }
 
-    public static Eff<RT, Unit> CancelBan(GuildId guild, UserId user) =>
-        Trait.Bind(handoff => handoff.CancelBan(guild, user));
+    internal void MarkRecorded(SinId sin) => this._recorded.TrySetResult(sin);
 
-    public static Eff<RT, Unit> Recorded(PendingBan pending, SinId sin) =>
-        Trait.Bind(handoff => handoff.Recorded(pending, sin));
-
-    public static Eff<RT, Option<SinId>> AwaitRecorded(PendingBan pending, TimeSpan timeout) =>
-        Trait.Bind(handoff => handoff.AwaitRecorded(pending, timeout));
-
-    public static Eff<RT, Unit> ExpectUnban(GuildId guild, UserId user, ModeratorId moderator) =>
-        Trait.Bind(handoff => handoff.ExpectUnban(guild, user, moderator));
-
-    public static Eff<RT, Option<ModeratorId>> TakeUnban(GuildId guild, UserId user) =>
-        Trait.Bind(handoff => handoff.TakeUnban(guild, user));
-
-    public static Eff<RT, Unit> CancelUnban(GuildId guild, UserId user) =>
-        Trait.Bind(handoff => handoff.CancelUnban(guild, user));
+    internal async Task<Option<SinId>> WaitAsync(TimeSpan timeout, CancellationToken token)
+    {
+        try
+        {
+            return await this._recorded.Task.WaitAsync(timeout, token);
+        }
+        catch (TimeoutException)
+        {
+            return None;
+        }
+    }
 }
+
+/// <summary>
+///     What <c>/Ban</c> knew that Discord's ban event doesn't: who asked, why, when, and whether the DM arrived. The
+///     event takes it and records the sin with it.
+/// </summary>
+public sealed record BanClaim(
+    ModeratorId Moderator,
+    Option<ModerationReason> Reason,
+    DateTimeOffset At,
+    DirectMessageOutcome Dm);

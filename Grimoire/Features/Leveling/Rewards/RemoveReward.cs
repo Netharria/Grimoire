@@ -15,8 +15,25 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Leveling.Rewards;
+
+internal partial class RewardCommands
+{
+    [UsedImplicitly]
+    [Command("Remove")]
+    [Description("Removes a reward from the server.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    public Task RemoveAsync(CommandContext ctx,
+        [Parameter("role")] [Description("The role to be removed as a reward.")]
+        DiscordRole role)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call)
+                .Map(validated => new RemoveRewardRequest(validated, role.GetRoleId())),
+            RemoveReward<CommandRuntime>.Run);
+}
 
 /// <summary>The reward to remove: a role, which may already be deleted.</summary>
 public sealed record RemoveRewardRequest(ModeratorCall Call, RoleId Role);

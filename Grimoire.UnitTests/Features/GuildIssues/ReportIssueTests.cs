@@ -233,17 +233,17 @@ public sealed class ReportIssueTests
     [InlineData("log.cannot-post:Moderation", "log.cannot-post")]
     [InlineData("audit-log.forbidden", "audit-log.forbidden")]
     public void The_code_tag_drops_the_suffix(string code, string tag)
-        => IssueTelemetry.Code(code).ShouldBe(tag);
+        => GuildIssueTelemetry.Code(code).ShouldBe(tag);
 
     [Fact]
     public void Each_issue_post_has_its_label()
     {
-        IssueTelemetry.Label(IssuePost.Posted).ShouldBe("posted");
-        IssueTelemetry.Label(IssuePost.Held).ShouldBe("held");
-        IssueTelemetry.Label(IssuePost.NoLog).ShouldBe("no_log");
-        IssueTelemetry.Label(IssuePost.NotFound).ShouldBe("not_found");
-        IssueTelemetry.Label(IssuePost.Refused).ShouldBe("refused");
-        IssueTelemetry.Label(IssuePost.Failed).ShouldBe("failed");
+        GuildIssueTelemetry.Label(IssuePost.Posted).ShouldBe("posted");
+        GuildIssueTelemetry.Label(IssuePost.Held).ShouldBe("held");
+        GuildIssueTelemetry.Label(IssuePost.NoLog).ShouldBe("no_log");
+        GuildIssueTelemetry.Label(IssuePost.NotFound).ShouldBe("not_found");
+        GuildIssueTelemetry.Label(IssuePost.Refused).ShouldBe("refused");
+        GuildIssueTelemetry.Label(IssuePost.Failed).ShouldBe("failed");
     }
 
     [Fact]
@@ -276,7 +276,7 @@ public sealed class ReportIssueTests
     [InlineData("G", "G")]
     [InlineData("already lower.", "already lower.")]
     public void The_diagnostics_fix_line_lowercases_only_a_capitalised_word(string fix, string shown)
-        => GuildIssueEmbeds.FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild) with
+        => ReportIssue.FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild) with
             {
                 Fix = IssueFix.DiagnosticsFix, SuggestedFix = fix
             })

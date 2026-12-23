@@ -14,8 +14,39 @@ using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Logging.Settings;
+
+public partial class LogSettingsCommands
+{
+    public partial class Message
+    {
+        /// <summary><c>/Log Message View</c>: runs with the module off, and says whether it is on.</summary>
+        [UsedImplicitly]
+        [Command("View")]
+        [Description("View the current settings for the Message Log Module.")]
+        [PrivateReply]
+        public Task ViewAsync(CommandContext ctx)
+            => runner.Run(ctx,
+                (invocation, call) => ModeratorCall.Of(invocation, call),
+                ViewLogSettings<CommandRuntime>.Message);
+    }
+
+    public partial class User
+    {
+        /// <summary><c>/Log User View</c>: runs with the module off, and says whether it is on.</summary>
+        [UsedImplicitly]
+        [Command("View")]
+        [Description("View the current settings for the User Log module.")]
+        [PrivateReply]
+        public Task ViewAsync(CommandContext ctx)
+            => runner.Run(ctx,
+                (invocation, call) => ModeratorCall.Of(invocation, call),
+                ViewLogSettings<CommandRuntime>.User);
+    }
+}
 
 /// <summary>
 ///     A log module's View: whether the module is on, and each log's channel. Runs with the module off too.

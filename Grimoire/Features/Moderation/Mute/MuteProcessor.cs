@@ -17,6 +17,7 @@ using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using Grimoire.Features.Shared;
 
 namespace Grimoire.Features.Moderation.Mute;
 
@@ -132,11 +133,11 @@ public static class MuteProcessing<RT>
     /// <summary>The role is off: the DM and the log, unless the mute was never applied.</summary>
     private static Eff<RT, Unit> Expired(Mute mute, MemberSnapshot member, DateTimeOffset now) =>
         mute.State is ItemState.Pending
-            ? MuteOutcomes<RT>.Log(mute.Guild, now, MuteEmbeds.EndedUnappliedLog(mute.User))
+            ? MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.EndedUnappliedLog(mute.User))
             : from name in GuildName(mute.Guild)
             from _ in ModerationDirectMessages<RT>.Send("mute expiry", mute.Guild, member.User, Some(member),
-                MuteEmbeds.Ended(name))
-            from __ in MuteOutcomes<RT>.Log(mute.Guild, now, MuteEmbeds.ExpiredLog(mute.User))
+                MuteProcessing.Ended(name))
+            from __ in MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.ExpiredLog(mute.User))
             select unit;
 
     /// <summary>
@@ -148,7 +149,7 @@ public static class MuteProcessing<RT>
         from _ in Effect.When(why is ItemFailure.RoleGone && configured.IsSome,
             MuteOutcomes<RT>.Report(GuildIssueCatalog.MuteRoleMissing(mute.Guild)))
         from __ in Effect.When(mute.State is ItemState.Pending,
-            MuteOutcomes<RT>.Log(mute.Guild, now, MuteEmbeds.EndedUnappliedLog(mute.User)))
+            MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.EndedUnappliedLog(mute.User)))
         select unit;
 
     /// <summary>A refused or failed lift: try again at about 1, 5 and 15 minutes, then give up.</summary>
@@ -161,7 +162,7 @@ public static class MuteProcessing<RT>
                     from counted in MuteTelemetry<RT>.Transition("gave_up", MuteTelemetry.ViaProcessor)
                     from logged in GuildLogs<RT>.Post(mute.Guild, GuildLogType.Moderation,
                         Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(mute.Guild, GuildLogType.Moderation,
-                            now, MuteEmbeds.GaveUpLog(mute.User, failure), GrimoireColor.Red, "Mute ended")))
+                            now, MuteProcessing.GaveUpLog(mute.User, failure), GrimoireColor.Red, "Mute ended")))
                     select logged)
                 select unit)
         from __ in Effect.When(failure is ItemFailure.Refused,
@@ -193,4 +194,37 @@ public static class MuteProcessing<RT>
     private static Eff<RT, string> GuildName(GuildId guild) =>
         Boundary<RT>.Attempt(Discord<RT>.GetGuild(guild))
             .Map(result => result.Match(found => found.Name, _ => "the server"));
+}
+
+public static class MuteProcessing
+{
+    /// <summary>What the member is sent when the mute ends.</summary>
+    [Pure]
+    public static DiscordEmbed Ended(string guildName) =>
+        ModerationEmbeds.DirectMessage("Mute ended", $"Your mute in **{guildName}** has ended.", GrimoireColor.Green);
+
+    /// <summary>A Pending mute that ran out before it could be applied.</summary>
+    [Pure]
+    public static string EndedUnappliedLog(UserId user) =>
+        $"Mute on {MentionText.Of(user)} ended before it could be applied.";
+
+    /// <summary>The mod log's line for an expiry.</summary>
+    [Pure]
+    public static string ExpiredLog(UserId user) => $"Mute on {MentionText.Of(user)} has expired.";
+
+    /// <summary>An expiry that gave up: the role may still be on the member.</summary>
+    [Pure]
+    public static string GaveUpLog(UserId user, ItemFailure failure) =>
+        $"Mute on {MentionText.Of(user)} ended, but I couldn't take the mute role off: "
+        + $"{GaveUpWhy(failure)}. Remove it by hand.";
+
+    [Pure]
+    private static string GaveUpWhy(ItemFailure failure) => failure switch
+    {
+        ItemFailure.Refused => "I'm not allowed to (Manage Roles, or the role order)",
+        ItemFailure.Defect => "something went wrong",
+        ItemFailure.TargetGone => "they weren't in the server",
+        ItemFailure.RoleGone => "the mute role no longer exists",
+        _ => throw new UnreachableException($"Unhandled failure {failure}.")
+    };
 }

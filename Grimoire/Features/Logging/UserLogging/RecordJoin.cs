@@ -68,7 +68,7 @@ public static class RecordJoin<RT>
         from invite in Invites<RT>.Used(joined.Profile.Guild)
         from _ in UserLogTelemetry<RT>.Invite(invite)
         select GuildLogMessage.Embed(joined.Profile.Guild, GuildLogType.UserJoined, at,
-            UserLogEmbeds.Joined(joined, invite, at));
+            RecordJoin.Joined(joined, invite, at));
 }
 
 /// <summary>Which invite a join used: the guild's invites listed now, compared with the tracked ones.</summary>
@@ -98,4 +98,48 @@ public static class Invites<RT>
                         "Could not tell which invite a join used in guild {GuildId}: {Reason}", guild.Value,
                         error.Message)
                     .Map(_ => InviteUsed.Of(error, false)));
+}
+
+public static class RecordJoin
+{
+    /// <summary>The join log's invite field.</summary>
+    [Pure]
+    public static string InviteText(InviteUsed invite) => invite switch
+    {
+        InviteUsed.Invite(var url, var uses, var creator) =>
+            $"{url.Value} ({uses} uses)\n**Created By:** {creator.Map(name => name.Value).IfNone("Unknown")}",
+        InviteUsed.Several(var urls, var count) => SeveralText(urls, count),
+        InviteUsed.Vanity => "Vanity Invite",
+        InviteUsed.CannotSee => "Unknown (I need Manage Server to see invites)",
+        InviteUsed.Unknown => "Unknown Invite"
+    };
+
+    [Pure]
+    public static DiscordEmbed Joined(JoinedMember joined, InviteUsed invite, DateTimeOffset at)
+    {
+        var isNew = joined.Created > at - NewAccount;
+        var embed = new DiscordEmbedBuilder()
+            .WithAuthor("User Joined")
+            .AddField("Name", UserLogEmbeds.Mention(joined.Profile.User), true)
+            .AddField("Created", Formatter.Timestamp(joined.Created), true)
+            .AddField("Invite Used", InviteText(invite))
+            .WithColor(isNew ? GrimoireColor.Yellow : GrimoireColor.Green)
+            .WithThumbnail(joined.Profile.Avatar.Value)
+            .WithFooter($"Total Members: {joined.MemberCount}")
+            .WithTimestamp(at);
+        return (isNew ? embed.AddField("New Account", $"Created {Formatter.Timestamp(joined.Created)}") : embed)
+            .Build();
+    }
+
+    /// <summary>An account younger than this is flagged on its join.</summary>
+    public static readonly TimeSpan NewAccount = TimeSpan.FromDays(7);
+
+    /// <summary>"Unknown Invite (one of a, b, c)", with "and N more" past the URLs shown.</summary>
+    private static string SeveralText(Seq<InviteUrl> urls, int count)
+    {
+        var shown = string.Join(", ", urls.Map(url => url.Value));
+        return count > urls.Count
+            ? $"Unknown Invite (one of {shown} and {count - urls.Count} more)"
+            : $"Unknown Invite (one of {shown})";
+    }
 }

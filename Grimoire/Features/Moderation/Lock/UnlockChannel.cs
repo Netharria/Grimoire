@@ -18,6 +18,7 @@ using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Features.Shared;
 
 namespace Grimoire.Features.Moderation.Lock;
 
@@ -132,7 +133,7 @@ public static class UnlockChannel<RT>
         from found in Find(request.Call.Guild, target)
         from __ in Unlock(request, target, found)
         from ___ in ModerationTelemetry<RT>.Acted(Action)
-        select Reply.Of(LockEmbeds.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
+        select Reply.Of(UnlockChannel.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
                 request.Call.At))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
@@ -180,4 +181,22 @@ public static class UnlockChannel<RT>
     /// <summary>A Remove that updated no row lost a race with the processor's expiry: done, and not counted.</summary>
     private static Eff<RT, Unit> Counted(int removed, string kind) =>
         removed > 0 ? LockTelemetry<RT>.Transition("removed", LockTelemetry.ViaCommand, kind) : Effect.Done<RT>();
+}
+
+public static class UnlockChannel
+{
+    /// <summary>The <c>/Unlock</c> reply and log.</summary>
+    [Pure]
+    public static DiscordEmbed Unlocked(ChannelId channel, ModeratorId moderator, Option<ModerationReason> reason,
+        DateTimeOffset at)
+    {
+        var embed = new DiscordEmbedBuilder()
+            .WithAuthor("Unlock")
+            .AddField("Channel", LockEmbeds.Mention(channel), true)
+            .AddField("Moderator", MentionText.Of(moderator), true)
+            .WithColor(GrimoireColor.Purple)
+            .WithTimestamp(at);
+        reason.IfSome(value => embed.AddField("Reason", value.Value));
+        return embed.Build();
+    }
 }

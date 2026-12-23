@@ -5,11 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
-using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
-using Grimoire.Functional.Discord;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Sins;
@@ -20,76 +16,6 @@ namespace Grimoire.Features.Moderation.Sins;
 /// </summary>
 public static class SinEmbeds
 {
-    public const string NoLogs = "That user does not have any logs";
-    public const string NothingRecent = "Nothing inside the auto-pardon window.";
-
-    public const string PublishedPostStays =
-        "Its post in the public ban log stays; delete it there if needed.";
-
-    /// <summary>The order the summary line counts types in.</summary>
-    private static readonly SinType[] _summaryOrder = [SinType.Warn, SinType.Mute, SinType.Ban, SinType.Kick];
-
-    [Pure]
-    public static string Title(UserSnapshot target) => $"Sin log for {target.Username.Value}";
-
-    /// <summary>The reply: the pages, or one of the two empty messages.</summary>
-    [Pure]
-    public static Reply Log(UserSnapshot target, SinLogView view) =>
-        view.HasAny
-            ? Reply.Pages(GrimoireColor.Green, Title(target), TextPages.Of(Lines(view)))
-            : Reply.Of(GrimoireColor.Green, NoLogs, Title(target));
-
-    /// <summary>Each listed sin, then the summary of the older ones, if any.</summary>
-    [Pure]
-    public static Seq<string> Lines(SinLogView view)
-    {
-        var listed = view.Listed.Map(Line);
-        var lines = listed.IsEmpty ? Seq(NothingRecent + "\n") : listed;
-        return view.Older.IsEmpty ? lines : lines.Add("\n" + OlderSummary(view.Older));
-    }
-
-    /// <summary>One sin, struck through with a note when it no longer counts.</summary>
-    [Pure]
-    public static string Line(SinLogEntry entry)
-    {
-        var sin = entry.Sin;
-        var line = $"**{sin.Id} : {sin.Type}** : {Timestamp(sin.At)}\n"
-                   + $"\tReason: {ModerationEmbeds.ReasonText(sin.Reason)}\n"
-                   + $"\tModerator: {ModeratorText(sin.Actor)}\n";
-        return entry.Standing switch
-        {
-            SinStanding.Active => line,
-            SinStanding.Pardoned pardoned =>
-                $"~~{line}~~**Pardoned by: {MentionText.Of(pardoned.By)} on {Timestamp(pardoned.At)}**\n"
-                + pardoned.Reason.Match(reason => $"\tPardon reason: {reason.Value}\n", () => string.Empty),
-            SinStanding.Lapsed lapsed => $"~~{line}~~*Lapsed on {Timestamp(lapsed.At)}*\n"
-        };
-    }
-
-    /// <summary>"**Older than the auto-pardon window:** 212 mutes, 4 warns. Use `show: Full` to list them."</summary>
-    [Pure]
-    public static string OlderSummary(SinCounts older) =>
-        "**Older than the auto-pardon window:** "
-        + string.Join(", ", _summaryOrder.Where(type => older[type] > 0).Select(type => Count(older[type], type)))
-        + ". Use `show: Full` to list them.";
-
-    /// <summary>/SinLog type:Mod: the sins a moderator issued, all time: bans, mutes, warns, kicks.</summary>
-    [Pure]
-    public static DiscordEmbed ModeratorCounts(UserSnapshot moderator, SinCounts counts) =>
-        AddCounts(new DiscordEmbedBuilder().WithAuthor($"Moderation log for {moderator.Username.Value}"), counts,
-                SinType.Ban, SinType.Mute, SinType.Warn, SinType.Kick)
-            .WithColor(GrimoireColor.Purple)
-            .Build();
-
-    /// <summary>One inline field per type, in the order given: "Bans", "Mutes", "Warns", "Kicks".</summary>
-    [Pure]
-    public static DiscordEmbedBuilder AddCounts(DiscordEmbedBuilder embed, SinCounts counts, params SinType[] shown)
-    {
-        foreach (var type in shown)
-            embed.AddField(Plural(type), counts[type].ToString(CultureInfo.InvariantCulture), true);
-        return embed;
-    }
-
     /// <summary>A first pardon, or a reason added to an existing one.</summary>
     [Pure]
     public static DiscordEmbed Pardoned(FoundSin found, ModeratorCall call, ModerationReason reason, bool first) =>
@@ -98,40 +24,13 @@ public static class SinEmbeds
             : WithPrevious(Action("Pardon reason updated", found, call, reason), found.Sin.Pardon.Bind(p => p.Reason))
                 .Build();
 
-    /// <summary>The re-pardon's log: headed "Pardon reason changed", with the old reason and the new.</summary>
-    [Pure]
-    public static DiscordEmbed PardonChanged(FoundSin found, ModeratorCall call, ModerationReason reason) =>
-        WithPrevious(Action("Pardon reason changed", found, call, reason), found.Sin.Pardon.Bind(p => p.Reason))
-            .Build();
-
-    [Pure]
-    public static DiscordEmbed ReasonUpdated(FoundSin found, ModeratorCall call, ModerationReason reason) =>
-        WithPrevious(Action("Reason updated", found, call, reason), found.Sin.Reason).Build();
-
-    /// <summary>Says the public post stays when the sin was published.</summary>
-    [Pure]
-    public static DiscordEmbed Forgotten(FoundSin found, ModeratorCall call)
-    {
-        var embed = ModerationEmbeds.Action("Sin forgotten", found.Sin.User, found.Sin.Id,
-            Some<ModerationActor>(call.Acting.Actor), None, None, GrimoireColor.Green, call.At);
-        return (found.Published ? embed.WithDescription(PublishedPostStays) : embed).Build();
-    }
-
-    private static DiscordEmbedBuilder Action(string title, FoundSin found, ModeratorCall call,
+    public static DiscordEmbedBuilder Action(string title, FoundSin found, ModeratorCall call,
         ModerationReason reason) =>
         ModerationEmbeds.Action(title, found.Sin.User, found.Sin.Id, Some<ModerationActor>(call.Acting.Actor),
             Some(reason), None, GrimoireColor.Green, call.At);
 
-    private static DiscordEmbedBuilder WithPrevious(DiscordEmbedBuilder embed, Option<ModerationReason> previous) =>
+    public static DiscordEmbedBuilder WithPrevious(DiscordEmbedBuilder embed, Option<ModerationReason> previous) =>
         embed.AddField("Previous reason", ModerationEmbeds.ReasonText(previous));
-
-    private static string ModeratorText(ModerationActor actor) =>
-        ModerationEmbeds.MentionOf(actor).IfNone("System");
-
-    private static string Timestamp(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:f>";
-
-    private static string Count(int count, SinType type) =>
-        count == 1 ? $"1 {type.ToString().ToLowerInvariant()}" : $"{count} {Plural(type).ToLowerInvariant()}";
 
     /// <summary>"Warns", "Mutes", "Bans", "Kicks".</summary>
     public static string Plural(SinType type) => $"{type}s";

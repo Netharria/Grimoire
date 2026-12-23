@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -14,8 +13,23 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.ModSettings;
+
+internal partial class ModSettingsCommands
+{
+    /// <summary>Shows the moderation settings, including whether the module is on. Runs while the module is off.</summary>
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("View the current moderation settings for this server.")]
+    [PrivateReply]
+    public Task ViewSettingsAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewModSettings<CommandRuntime>.Run);
+}
 
 /// <summary>
 ///     <c>/ModSettings View</c>: whether the module is on, the auto pardon window, the public ban log and the mute

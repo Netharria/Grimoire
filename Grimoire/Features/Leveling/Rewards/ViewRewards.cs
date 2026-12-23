@@ -13,8 +13,22 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Leveling.Rewards;
+
+internal partial class RewardCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("Displays all rewards on this server.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    public Task ViewAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewRewards<CommandRuntime>.Run);
+}
 
 /// <summary><c>/Rewards View</c>: the cached document as pages, one line per reward by level.</summary>
 public static class ViewRewards<RT>

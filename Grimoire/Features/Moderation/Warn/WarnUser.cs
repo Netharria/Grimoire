@@ -13,9 +13,10 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using JetBrains.Annotations;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Features.Shared;
 
 namespace Grimoire.Features.Moderation.Warn;
 
@@ -89,9 +90,9 @@ public static class WarnUser<RT>
             request.Call.Acting.Actor, request.Target.Id, request.Call.Guild,
             request.Call.At, request.Reason)))
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
-            WarnEmbeds.DirectMessage(request, sin))
+            WarnUser.DirectMessage(request, sin))
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
-        select Reply.Of(WarnEmbeds.Warned(request, sin, dm))
+        select Reply.Of(WarnUser.Warned(request, sin, dm))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>
@@ -102,4 +103,27 @@ public static class WarnUser<RT>
         request.Target.IsBot
             ? Eff<RT, Option<MemberSnapshot>>.Pure(None)
             : Discord<RT>.FindMember(request.Call.Guild, request.Target.Id);
+}
+
+public static class WarnUser
+{
+    /// <summary>What the warned member is sent. It names the server.</summary>
+    [Pure]
+    public static DiscordEmbed DirectMessage(WarnRequest request, SinId sin) =>
+        new DiscordEmbedBuilder()
+            .WithAuthor($"Warning Id {sin}")
+            .WithDescription(
+                $"You have been warned in **{request.Call.GuildName}** by {Mention(request.Call.Acting.Moderator)} "
+                + $"for {request.Reason}")
+            .WithColor(GrimoireColor.Yellow)
+            .Build();
+
+    private static string Mention(ModeratorId moderator) => MentionText.Of(moderator);
+
+    /// <summary>The reply, and the mod log post: the shared action embed, always with a reason.</summary>
+    [Pure]
+    public static DiscordEmbed Warned(WarnRequest request, SinId sin, DirectMessageOutcome dm) =>
+        ModerationEmbeds.Action("Warn", request.Target.Id, sin, request.Call.Acting.Actor,
+                request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
+            .Build();
 }

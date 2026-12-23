@@ -21,10 +21,9 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Ban;
 
-/// <summary>The two ban events' shells: they copy the ids and hand the effect to the runner.</summary>
+/// <summary>The ban event's shell: it copies the ids and hands the effect to the runner.</summary>
 [UsedImplicitly]
-internal sealed class BanEventHandlers(EventRunner runner)
-    : IEventHandler<GuildBanAddedEventArgs>, IEventHandler<GuildBanRemovedEventArgs>
+internal sealed class BanAddedHandler(EventRunner runner) : IEventHandler<GuildBanAddedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, GuildBanAddedEventArgs args)
     {
@@ -32,14 +31,6 @@ internal sealed class BanEventHandlers(EventRunner runner)
         var user = args.Member.GetUserId();
         return runner.Run(BanAdded<GrimoireRuntime>.Handler, guild,
             () => BanAdded<GrimoireRuntime>.Handle(guild, user));
-    }
-
-    public Task HandleEventAsync(DiscordClient sender, GuildBanRemovedEventArgs args)
-    {
-        var guild = args.Guild.GetGuildId();
-        var user = args.Member.GetUserId();
-        return runner.Run(BanRemoved<GrimoireRuntime>.Handler, guild,
-            () => BanRemoved<GrimoireRuntime>.Handle(guild, user));
     }
 }
 
@@ -85,7 +76,7 @@ public static class BanAdded<RT>
         from __ in Telemetry<RT>.Count(Counter.BansRecorded, Tags.Of((TelemetryNames.BanSource, SourceOf(attribution))))
         from ___ in GuildLogs<RT>.Post(guild, GuildLogType.Moderation,
             Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Embed(guild, GuildLogType.Moderation, newSin.At,
-                BanEmbeds.Logged(user, sin, attribution, newSin.At))))
+                BanAdded.Logged(user, sin, attribution, newSin.At))))
         select unit;
 
     /// <summary>Wakes the waiting <c>/Ban</c>, when the ban came from it.</summary>
@@ -160,39 +151,19 @@ public static class BanAdded<RT>
                 .Map(_ => Option<ModerationReason>.None));
 }
 
-/// <summary>
-///     <c>GUILD_BAN_REMOVE</c>: logs the newest ban sin of the user, who banned them and who unbanned them. An unban
-///     with no ban on record logs nothing.
-/// </summary>
-public static class BanRemoved<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IDatabaseIO>,
-    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IBanHandoffIO>, Has<Eff<RT>, IGuildLogIO>
+public static class BanAdded
 {
-    public const string Handler = "BanRemoved";
-
-    public static Eff<RT, Unit> Handle(GuildId guild, UserId user) =>
-        Settings<RT>.IsEnabled(guild, Module.Moderation)
-            .Bind(enabled => enabled ? Log(guild, user) : Effect.Done<RT>());
-
-    /// <summary>Takes <c>/Unban</c>'s claim first, so an unban with no ban sin still clears it, then logs.</summary>
-    private static Eff<RT, Unit> Log(GuildId guild, UserId user) =>
-        from claim in BanHandoff<RT>.TakeUnban(guild, user)
-        from latest in Db<RT>.QueryOptional<SinSql.LatestBanRow>(SinSql.LatestBan(guild, user))
-        from _ in Effect.ForSome(latest, row =>
-            from unbannedBy in claim.Match(
-                moderator => Eff<RT, Option<ModeratorId>>.Pure(Some(moderator)),
-                () => WhoUnbanned(guild, user))
-            from now in Clock<RT>.UtcNow
-            from posted in GuildLogs<RT>.Post(guild, GuildLogType.Moderation,
-                Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Embed(guild, GuildLogType.Moderation, now,
-                    BanEmbeds.UnbanLogged(user, row.ToLatestBan(), unbannedBy, now))))
-            select posted)
-        select unit;
-
-    /// <summary>An unban made outside the bot: who did it, from the audit log. Any failure leaves it out.</summary>
-    private static Eff<RT, Option<ModeratorId>> WhoUnbanned(GuildId guild, UserId user) =>
-        Boundary<RT>.Attempt(Discord<RT>.FindAuditLogEntry(guild, AuditLogAction.Unban, user))
-            .Map(found => found.Match(
-                entry => entry.Bind(value => value.Responsible).Map(id => new ModeratorId(id.Value)),
-                _ => Option<ModeratorId>.None));
+    /// <summary>The ban's mod log post, from the event, however the ban was made.</summary>
+    [Pure]
+    public static DiscordEmbed Logged(UserId user, SinId sin, BanAttribution attribution, DateTimeOffset at) =>
+        (attribution switch
+        {
+            BanAttribution.ByCommand(var pending) => ModerationEmbeds.Action("Banned", user, sin,
+                new ModerationActor.Moderator(pending.Claim.Moderator), pending.Claim.Reason, pending.Claim.Dm,
+                GrimoireColor.Red, pending.Claim.At),
+            BanAttribution.FromAuditLog(var actor, var reason) => ModerationEmbeds.Action("Banned", user, sin, actor,
+                reason, None, GrimoireColor.Red, at),
+            BanAttribution.Unattributed(var reason) => ModerationEmbeds.Action("Banned", user, sin, None, reason,
+                None, GrimoireColor.Red, at)
+        }).Build();
 }

@@ -16,9 +16,6 @@ namespace Grimoire.Features.Moderation;
 /// </summary>
 public static class ModerationEmbeds
 {
-    /// <summary>What the reply shows for a ban whose event hasn't recorded it yet.</summary>
-    public const string NotRecordedYet = "Not recorded yet: it will appear in the mod log.";
-
     public const string NoReason = "No reason given";
 
     /// <summary>

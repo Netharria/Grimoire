@@ -11,9 +11,10 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using JetBrains.Annotations;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Features.Shared.Commands;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
@@ -50,7 +51,64 @@ public static class ViewDiagnosticsIgnores
     /// <summary>The ignored roles that still exist, in the server's order, and every ignored member, by id.</summary>
     [System.Diagnostics.Contracts.Pure]
     public static Reply Render(DiagnosticsIgnoreList ignores, GuildLayout layout) =>
-        DiagnosticsEmbeds.View(
+        ViewDiagnosticsIgnores.View(
             layout.Roles.Map(role => role.Id).Filter(role => ignores.Roles.Contains(role)),
             toSeq(ignores.Members.OrderBy(member => member.Value)));
+
+    private const int MaxFieldLength = 1024;
+    private const int MaxFieldsPerPage = 25;
+
+    /// <summary>Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.</summary>
+    private const int MaxFieldTextPerPage = 5500;
+
+    [Pure]
+    private static IEnumerable<IReadOnlyList<(string Name, string Value)>> PackFields(
+        IEnumerable<(string Name, string Value)> fields)
+    {
+        List<(string Name, string Value)> page = [];
+        var length = 0;
+        foreach (var field in fields)
+        {
+            var size = field.Name.Length + field.Value.Length;
+            if (page.Count > 0 && (page.Count == MaxFieldsPerPage || length + size > MaxFieldTextPerPage))
+            {
+                yield return page;
+                page = [];
+                length = 0;
+            }
+
+            page.Add(field);
+            length += size;
+        }
+
+        if (page.Count > 0)
+            yield return page;
+    }
+
+    [Pure]
+    private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>
+        TextPages.Joined(mentions, MaxFieldLength)
+            .DefaultIfEmpty("None")
+            .Select((text, index) => (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' ')));
+
+    /// <summary>
+    ///     The ignore list as embed fields: Roles, then Members, each split between mentions into "(continued)"
+    ///     fields, and the fields split into as many pages as they need.
+    /// </summary>
+    [Pure]
+    public static Reply View(Seq<RoleId> roles, Seq<UserId> members)
+    {
+        var pages = toSeq(PackFields([
+                .. Section("Roles", roles.Map(role => $"<@&{role.Value}>")),
+                .. Section("Members", members.Map(member => $"<@{member.Value}>"))
+            ])
+            .Select(fields => fields.Aggregate(
+                    new DiscordEmbedBuilder().WithTitle(ViewDiagnosticsIgnores.IgnoreTitle).WithColor(GrimoireColor.Purple),
+                    (embed, field) => embed.AddField(field.Name, field.Value))
+                .Build()));
+        return new Reply(pages.Head.IfNone(() => new DiscordEmbedBuilder().WithTitle(ViewDiagnosticsIgnores.IgnoreTitle).Build()),
+            pages.Tail, None);
+    }
+
+    public const string IgnoreTitle = "Ignored by the diagnostics";
 }

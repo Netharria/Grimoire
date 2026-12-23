@@ -6,7 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Shared.Commands;
+using Grimoire.Features.Shared.SettingsHistory;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
@@ -73,7 +73,7 @@ public sealed class SettingsHistoryCommandTests
     {
         var env = new TestEnv();
 
-        await env.Run(SettingsHistory.Run<CommandRuntime>(
+        await env.Run(ShowSettingsHistory.Run<CommandRuntime>(
             Request(choice)));
 
         env.Journal.Entries.ShouldBe([read]);
@@ -86,7 +86,7 @@ public sealed class SettingsHistoryCommandTests
         for (var i = 0; i < 12; i++)
             env.Settings.Has(Guild, new ModuleStates { Leveling = i % 2 == 0 });
 
-        var reply = (await env.Run(SettingsHistory.Run<CommandRuntime>(
+        var reply = (await env.Run(ShowSettingsHistory.Run<CommandRuntime>(
             Request(SettingsHistoryChoice.Modules)))).ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Module settings: 12 versions");

@@ -14,8 +14,22 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Leveling.Ignores;
+
+internal partial class IgnoreCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("Displays the XP channel rules, and the ignored roles and users.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    public Task ViewAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewIgnores<CommandRuntime>.Run);
+}
 
 /// <summary><c>/Ignore View</c>: the channel rules as the editor's tree, then the ignored roles and users.</summary>
 public static class ViewIgnores<RT>

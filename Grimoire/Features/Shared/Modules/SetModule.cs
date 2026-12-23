@@ -12,8 +12,38 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Features.Shared.GuildLog;
 
 namespace Grimoire.Features.Shared.Modules;
+
+internal partial class ModuleCommands
+{
+    [UsedImplicitly]
+    [Command("Set")]
+    [Description("Enable or Disable a module.")]
+    public Task SetAsync(CommandContext ctx,
+        [Parameter("module")] [Description("The module to enable or disable.")]
+        ModuleChoice module,
+        [Parameter("enable")] [Description("Whether to enable or disable the module.")]
+        bool enable)
+        => runner.Run(ctx,
+            (invocation, call) => SetModuleRequest.Validate(invocation, new SetModuleInput(call, module, enable)),
+            SetModule<CommandRuntime>.Run);
+}
+
+/// <summary><c>/Modules Set</c>'s choices: every module but General, which is always on.</summary>
+public enum ModuleChoice
+{
+    [ChoiceDisplayName("Leveling")] Leveling,
+    [ChoiceDisplayName("User log")] UserLog,
+    [ChoiceDisplayName("Moderation")] Moderation,
+    [ChoiceDisplayName("Message log")] MessageLog,
+    [ChoiceDisplayName("Custom commands")] Commands,
+    [ChoiceDisplayName("Spam filter")] AntiSpam
+}
 
 public sealed record SetModuleInput(ModeratorCallInput Call, ModuleChoice Module, bool Enable);
 
@@ -56,5 +86,38 @@ public static class SetModule<RT>
     public static Eff<RT, Reply> Run(SetModuleRequest request) =>
         Settings<RT>.Update<ModuleStates>(request.Call,
                 states => Fin.Succ(states.With(request.Module, request.Enable)))
-            .Map(write => ModuleEmbeds.Set(request, write.Match(_ => true, () => false)));
+            .Map(write => SetModule.Set(request, write.Match(_ => true, () => false)));
+}
+
+public static class SetModule
+{
+    [Pure]
+    private static string Capitalized(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    /// <summary>The module as a sentence names it: "the user log".</summary>
+    [Pure]
+    public static string Name(ToggleableModule module) => module switch
+    {
+        ToggleableModule.Leveling => "leveling",
+        ToggleableModule.UserLog => "the user log",
+        ToggleableModule.Moderation => "moderation",
+        ToggleableModule.MessageLog => "the message log",
+        ToggleableModule.Commands => "custom commands",
+        ToggleableModule.AntiSpam => "the spam filter",
+        _ => throw new InvariantViolationException($"Unknown module {module}.")
+    };
+
+    /// <summary>Green and logged when the module changed; yellow, saying it's already so, when it didn't.</summary>
+    [Pure]
+    public static Reply Set(SetModuleRequest request, bool changed)
+    {
+        var name = Name(request.Module);
+        var state = ModuleEmbeds.OnOff(request.Enable).ToLowerInvariant();
+        return changed
+            ? Reply.Of(GrimoireColor.Green, $"{Capitalized(name)} is now {state}.").Logged(GuildLogMessage.Text(
+                request.Call.Guild, GuildLogType.Moderation, request.Call.At,
+                $"{MentionText.Of(request.Call.Acting.Moderator)} turned {name} {state}.", GrimoireColor.Purple))
+            : Reply.Of(GrimoireColor.Yellow, $"{Capitalized(name)} is already {state}.");
+    }
 }

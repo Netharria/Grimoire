@@ -49,11 +49,6 @@ public static class AttachmentEmbeds
         return message;
     }
 
-    /// <summary>At most how many characters <see cref="Build" /> adds to the lead embed for these files.</summary>
-    [Pure]
-    public static int ListedLength(Seq<AttachmentDownload> files) =>
-        files.IsEmpty ? 0 : 80 + files.Sum(file => file.Name.Length + 5);
-
     private static string NameList(Seq<AttachmentDownload> files) =>
         string.Join("\n", files.Map(file => $"**{file.Name}**"));
 }

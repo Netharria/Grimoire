@@ -118,15 +118,15 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void The_progress_wording()
     {
-        DiagnosticsEmbeds.Checking(512, 87).ShouldBe("Step 2 of 3: checking 512 channels and 87 roles…");
-        DiagnosticsEmbeds.Checking(1, 1).ShouldBe("Step 2 of 3: checking 1 channel and 1 role…");
-        DiagnosticsEmbeds.Checked(200, 512).ShouldBe("Checked 200 of 512 channels…");
+        GuildDiagnostics.Checking(512, 87).ShouldBe("Step 2 of 3: checking 512 channels and 87 roles…");
+        GuildDiagnostics.Checking(1, 1).ShouldBe("Step 2 of 3: checking 1 channel and 1 role…");
+        DiagnosticsParts.Checked(200, 512).ShouldBe("Checked 200 of 512 channels…");
     }
 
     [Fact]
     public void A_healthy_report_is_green_with_each_section_under_its_heading()
     {
-        var embed = DiagnosticsEmbeds.Summary(Of(Section(0, 0)));
+        var embed = CheckDiagnostics.Summary(Of(Section(0, 0)));
 
         embed.Title.ShouldBe("Server diagnostics");
         embed.Color!.Value.ShouldBe(GrimoireColor.Green);
@@ -135,7 +135,7 @@ public sealed class DiagnosticsEmbedsTests
 
     [Fact]
     public void A_healthy_report_says_what_fix_would_still_update_as_a_list()
-        => DiagnosticsEmbeds.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, 15))
+        => CheckDiagnostics.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, 15))
             .Description.ShouldBe("### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
                                   + "channels, so mutes and locks keep working if permissions change later:\n"
                                   + "- block muted members from posting in 7 channels\n"
@@ -144,7 +144,7 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void Problems_make_it_yellow_and_say_what_fix_fixes_then_what_it_would_update_then_what_is_left()
     {
-        var embed = DiagnosticsEmbeds.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, 15));
+        var embed = CheckDiagnostics.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, 15));
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
         embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 3 problems.** It would "
@@ -156,24 +156,24 @@ public sealed class DiagnosticsEmbedsTests
 
     [Fact]
     public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
-        => DiagnosticsEmbeds.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, 15))
+        => CheckDiagnostics.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, 15))
             .Description.ShouldEndWith("\nThe attached report lists every channel.");
 
     [Fact]
     public void Problems_fix_cant_resolve_still_list_what_it_would_update()
-        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, 15))
+        => CheckDiagnostics.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, 15))
             .Description.ShouldStartWith(
                 "### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
                 + "update 15 channels so mutes and locks keep working:\n");
 
     [Fact]
     public void Problems_only_by_hand_with_nothing_for_fix_say_so()
-        => DiagnosticsEmbeds.Summary(Of(Section(2, 0, "lines"))).Description
+        => CheckDiagnostics.Summary(Of(Section(2, 0, "lines"))).Description
             .ShouldBe("### Moderation\nlines\n\nThey need you: see the attached report.");
 
     [Fact]
     public void A_summary_of_exactly_the_limit_is_not_cut()
-        => DiagnosticsEmbeds.Summary(Of(Section(0, 0, new string('x', 4000 - "### Moderation\n".Length))))
+        => CheckDiagnostics.Summary(Of(Section(0, 0, new string('x', 4000 - "### Moderation\n".Length))))
             .Description!.ShouldNotEndWith("...");
 
     [Fact]
@@ -181,24 +181,24 @@ public sealed class DiagnosticsEmbedsTests
     {
         var diagnosis = new Diagnosis(Guild([]), [], [Module.Moderation], FixPlan.Empty);
 
-        DiagnosticsEmbeds.Summary(diagnosis).Description!.ShouldBe("Moderation is off, so its checks were skipped.");
-        DiagnosticsEmbeds.Summary(diagnosis).Color!.Value.ShouldBe(GrimoireColor.Green);
+        CheckDiagnostics.Summary(diagnosis).Description!.ShouldBe("Moderation is off, so its checks were skipped.");
+        CheckDiagnostics.Summary(diagnosis).Color!.Value.ShouldBe(GrimoireColor.Green);
     }
 
     [Fact]
     public void The_markdown_file_has_the_summary_then_the_details()
-        => DiagnosticsEmbeds.Report(Of(Section(1, 0, "lines"))).File.ShouldBeSome()
+        => CheckDiagnostics.Report(Of(Section(1, 0, "lines"))).File.ShouldBeSome()
             .ShouldBe(new ReplyFile("server-diagnostics.md",
                 "# Server diagnostics\n\n## Moderation\nlines\n\nThey need you: see the attached report.\n\nDetails\n"));
 
     [Fact]
     public void A_long_summary_is_cut()
-        => DiagnosticsEmbeds.Summary(Of(Section(1, 0, new string('x', 5000)))).Description!.Length.ShouldBe(4000);
+        => CheckDiagnostics.Summary(Of(Section(1, 0, new string('x', 5000)))).Description!.Length.ShouldBe(4000);
 
     [Fact]
     public void An_empty_list_shows_none_for_both()
     {
-        var embed = DiagnosticsEmbeds.View([], []).Embed;
+        var embed = ViewDiagnosticsIgnores.View([], []).Embed;
 
         embed.Fields!.Select(field => (field.Name, field.Value)).ShouldBe([("Roles", "None"), ("Members", "None")]);
     }
@@ -206,7 +206,7 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void A_long_list_splits_between_mentions_into_continued_fields_and_pages()
     {
-        var reply = DiagnosticsEmbeds.View(
+        var reply = ViewDiagnosticsIgnores.View(
             toSeq(Enumerable.Range(0, 400).Select(index => new RoleId(100_000_000_000_000_000 + (ulong)index))), []);
         var fields = reply.Embed.Cons(reply.FollowUps).Bind(embed => toSeq(embed.Fields!)).ToSeq();
 

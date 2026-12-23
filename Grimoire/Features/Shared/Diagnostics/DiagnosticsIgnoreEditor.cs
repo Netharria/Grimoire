@@ -33,7 +33,7 @@ internal sealed partial class DiagnosticsCommands
         public Task EditAsync(CommandContext ctx)
             => runner.Open(ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
-                call => ListEditor<CommandRuntime>.Run(DiagnosticsIgnoreEditor.List, call),
+                call => OpenListEditor<CommandRuntime>.Run(DiagnosticsIgnoreEditor.List, call),
                 call => EditorLauncher.Of("Diagnostics ignore list",
                     $"{MentionText.Of(call.Acting.Moderator)} asked to edit it.", DiagnosticsIgnoreEditor.List.Open,
                     "✏️ Open the editor"));

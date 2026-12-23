@@ -62,7 +62,7 @@ public sealed class SpamEmbedsTests
 {
     [Fact]
     public void TheDm_IsFromMuted()
-        => SpamEmbeds.DirectMessage(new MuteNotice(Guild, GuildName, Target, SinNumber, new ModerationActor.System(),
+        => CatchSpam.DirectMessage(new MuteNotice(Guild, GuildName, Target, SinNumber, new ModerationActor.System(),
                 SpamEscalation.Length(1), None, At))
             .Author!.Name.ShouldBe("Muted");
 
@@ -72,6 +72,6 @@ public sealed class SpamEmbedsTests
     [InlineData(NotMutedBecause.MuteRoleMissing, "the mute role no longer exists.")]
     [InlineData(NotMutedBecause.CannotGiveRole, "I can't give the mute role.")]
     public void EachReason_IsWorded(NotMutedBecause why, string ending)
-        => SpamEmbeds.NotMuted(Target, new ChannelId(20), why)
+        => CatchSpam.NotMuted(Target, new ChannelId(20), why)
             .ShouldBe($"Deleted spam from <@{Target.Value}> in <#20>. Nobody was muted: {ending}");
 }

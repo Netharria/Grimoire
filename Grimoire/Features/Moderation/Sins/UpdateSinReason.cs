@@ -21,7 +21,7 @@ namespace Grimoire.Features.Moderation.Sins;
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
-internal sealed class UpdateSinReason(CommandRunner runner)
+internal sealed class UpdateSinReasonCommand(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("Reason")]
@@ -74,6 +74,13 @@ public static class UpdateReason<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<E
             request.Call.Acting.Actor, request.Reason, request.Call.At))
         from _ in Effect.Unless(written, Eff<RT, Unit>.Fail(new NotFound(SinLookup<RT>.NotFoundMessage)))
         from __ in ModerationTelemetry<RT>.Acted(Action)
-        select Reply.Of(SinEmbeds.ReasonUpdated(found, request.Call, request.Reason))
+        select Reply.Of(UpdateSinReason.ReasonUpdated(found, request.Call, request.Reason))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+}
+
+public static class UpdateSinReason
+{
+    [Pure]
+    public static DiscordEmbed ReasonUpdated(FoundSin found, ModeratorCall call, ModerationReason reason) =>
+        SinEmbeds.WithPrevious(SinEmbeds.Action("Reason updated", found, call, reason), found.Sin.Reason).Build();
 }

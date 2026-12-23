@@ -10,6 +10,14 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Leveling.Gain;
 
+public static class XpCooldowns<RT> where RT : Has<Eff<RT>, IXpCooldownIO>
+{
+    private static Eff<RT, IXpCooldownIO> Trait => Has<Eff<RT>, RT, IXpCooldownIO>.ask.As();
+
+    public static Eff<RT, bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until) =>
+        Trait.Bind(cooldowns => cooldowns.Claim(member, now, until).As());
+}
+
 /// <summary>Each member's XP cooldown, in memory.</summary>
 public interface IXpCooldownIO
 {
@@ -18,6 +26,33 @@ public interface IXpCooldownIO
     ///     <paramref name="until" />, atomically. False while the member is still cooling down.
     /// </summary>
     IO<bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until);
+}
+
+/// <summary>
+///     The live cooldowns: one <see cref="Atom{A}" /> over every member, updated by the pure
+///     <see cref="Cooldown.Claim" />. Of two messages from one member handled at once, only one claims.
+/// </summary>
+public sealed class LiveXpCooldownIO : IXpCooldownIO
+{
+    private readonly Atom<CoolingMembers> _cooling = Atom(CoolingMembers.Empty);
+
+    /// <summary>How many members are in the map, for the <c>grimoire.xp.cooling</c> gauge.</summary>
+    public int Cooling => this._cooling.Value.Until.Count;
+
+    /// <inheritdoc />
+    /// <remarks><c>Swap</c> may run the function more than once; the answer of the run that's kept is returned.</remarks>
+    public IO<bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until) =>
+        IO.lift(() =>
+        {
+            var claimed = false;
+            this._cooling.Swap(cooling =>
+            {
+                var (next, won) = Cooldown.Claim(cooling, member, now, until);
+                claimed = won;
+                return next;
+            });
+            return claimed;
+        });
 }
 
 /// <summary>The members cooling down, and when the map was last pruned.</summary>
@@ -49,39 +84,4 @@ public static class Cooldown
         now - cooling.PrunedAt < PruneEvery
             ? cooling
             : new CoolingMembers(cooling.Until.Filter(ends => ends > now), now);
-}
-
-/// <summary>
-///     The live cooldowns: one <see cref="Atom{A}" /> over every member, updated by the pure
-///     <see cref="Cooldown.Claim" />. Of two messages from one member handled at once, only one claims.
-/// </summary>
-public sealed class LiveXpCooldownIO : IXpCooldownIO
-{
-    private readonly Atom<CoolingMembers> _cooling = Atom(CoolingMembers.Empty);
-
-    /// <summary>How many members are in the map, for the <c>grimoire.xp.cooling</c> gauge.</summary>
-    public int Cooling => this._cooling.Value.Until.Count;
-
-    /// <inheritdoc />
-    /// <remarks><c>Swap</c> may run the function more than once; the answer of the run that's kept is returned.</remarks>
-    public IO<bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until) =>
-        IO.lift(() =>
-        {
-            var claimed = false;
-            this._cooling.Swap(cooling =>
-            {
-                var (next, won) = Cooldown.Claim(cooling, member, now, until);
-                claimed = won;
-                return next;
-            });
-            return claimed;
-        });
-}
-
-public static class XpCooldowns<RT> where RT : Has<Eff<RT>, IXpCooldownIO>
-{
-    private static Eff<RT, IXpCooldownIO> Trait => Has<Eff<RT>, RT, IXpCooldownIO>.ask.As();
-
-    public static Eff<RT, bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until) =>
-        Trait.Bind(cooldowns => cooldowns.Claim(member, now, until).As());
 }

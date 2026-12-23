@@ -10,6 +10,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.CustomCommands.History;
 
@@ -80,7 +83,7 @@ public static class PickVersion<RT>
         from __ in CommandDrafts<RT>.Drop(new EditorSession.Browsing(pick))
         from ___ in CustomCommandTelemetry<RT>.Saved(force ? CommandSave.Forced : CommandSave.Restored)
         select new Answer.Update(VersionPicker.Restored(pick, restored))
-            .Logged(CustomCommandEmbeds.Restored(call, pick.Name, pick.Picked.Command.CreatedAt));
+            .Logged(PickVersion.Restored(call, pick.Name, pick.Picked.Command.CreatedAt));
 
     private static Eff<RT, Answer> Refused(VersionPick pick, CustomCommandSql.Saving saving, ModeratorCall call) =>
         from _ in CustomCommandTelemetry<RT>.Saved(CommandSave.Changed)
@@ -96,4 +99,15 @@ public static class PickVersion<RT>
         CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, SessionAnswers<RT>.TokenOf(interaction), call.At)
             .Bind(found => found.Bind(session => session is EditorSession.Browsing(var pick) ? Some(pick) : None)
                 .Match(act, () => Eff<RT, Answer>.Pure(SessionAnswers<RT>.Close(Expired))));
+}
+
+public static class PickVersion
+{
+    /// <summary>The mod-log line for a restore from the version picker.</summary>
+    [Pure]
+    public static GuildLogMessage Restored(ModeratorCall call, CustomCommandName name, DateTimeOffset version) =>
+        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+            $"{MentionText.Of(call.Acting.Moderator)} reverted command `{name}` to the version from "
+            + $"<t:{version.ToUnixTimeSeconds()}:f>.",
+            GrimoireColor.Purple);
 }

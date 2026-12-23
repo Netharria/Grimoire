@@ -10,8 +10,13 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
-/// <summary>Points are kept per guild and member.</summary>
-public readonly record struct SpamKey(GuildId Guild, UserId User);
+public static class SpamTracker<RT> where RT : Has<Eff<RT>, ISpamTrackerIO>
+{
+    private static Eff<RT, ISpamTrackerIO> Trait => Has<Eff<RT>, RT, ISpamTrackerIO>.ask.As();
+
+    public static Eff<RT, SpamVerdict> Score(SpamKey key, MessageFacts facts) =>
+        Trait.Bind(tracker => tracker.Score(key, facts).As());
+}
 
 /// <summary>
 ///     The spam filter's points: in memory only, so a restart forgets them. Never in a cache.
@@ -70,10 +75,5 @@ public sealed class LiveSpamTrackerIO : ISpamTrackerIO
     internal sealed record TrackedStates(HashMap<SpamKey, SpamState> States, DateTimeOffset PrunedAt);
 }
 
-public static class SpamTracker<RT> where RT : Has<Eff<RT>, ISpamTrackerIO>
-{
-    private static Eff<RT, ISpamTrackerIO> Trait => Has<Eff<RT>, RT, ISpamTrackerIO>.ask.As();
-
-    public static Eff<RT, SpamVerdict> Score(SpamKey key, MessageFacts facts) =>
-        Trait.Bind(tracker => tracker.Score(key, facts).As());
-}
+/// <summary>Points are kept per guild and member.</summary>
+public readonly record struct SpamKey(GuildId Guild, UserId User);

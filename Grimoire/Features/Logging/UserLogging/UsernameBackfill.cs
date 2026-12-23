@@ -9,7 +9,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Workers;
 using LanguageExt;
 using LanguageExt.Traits;
@@ -76,8 +75,7 @@ public static class BackfillUsernames<RT>
     private static Eff<RT, BackfillOutcome> Ask(UserId user) =>
         from found in Effect.OrNone(Discord<RT>.GetUser(user))
         from outcome in Recorded(found)
-        from _ in Telemetry<RT>.Count(Counter.UsernameBackfill,
-            Tags.Of((TelemetryNames.BackfillOutcome, BackfillUsernames.Tag(outcome))))
+        from _ in UserLogTelemetry<RT>.Backfilled(outcome)
         select outcome;
 
     private static Eff<RT, BackfillOutcome> Recorded(Option<UserSnapshot> found) =>
@@ -105,14 +103,4 @@ public static class BackfillUsernames
     [Pure]
     public static Option<UserId> Next(Seq<UserId> page, int batch) =>
         page.Count < batch ? None : page.Last;
-
-    [Pure]
-    public static string Tag(BackfillOutcome outcome) => outcome switch
-    {
-        BackfillOutcome.Recorded => "recorded",
-        BackfillOutcome.Deleted => "deleted",
-        BackfillOutcome.Unchanged => "unchanged",
-        BackfillOutcome.Unknown => "unknown",
-        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
-    };
 }

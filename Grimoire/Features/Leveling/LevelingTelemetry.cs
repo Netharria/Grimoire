@@ -41,42 +41,6 @@ public enum RewardResult
     DmFailed
 }
 
-/// <summary>Leveling's tags. Every value is bounded.</summary>
-public static class LevelingTelemetry
-{
-    [Pure]
-    public static string Of(XpOutcome outcome) => outcome switch
-    {
-        XpOutcome.Excluded => "excluded",
-        XpOutcome.Cooling => "cooling",
-        XpOutcome.Earned => "earned",
-        XpOutcome.LevelUp => "level_up",
-        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
-    };
-
-    [Pure]
-    public static string Of(RewardResult result) => result switch
-    {
-        RewardResult.Granted => "granted",
-        RewardResult.Refused => "refused",
-        RewardResult.Missing => "missing",
-        RewardResult.Failed => "failed",
-        RewardResult.DmFailed => "dm_failed",
-        _ => throw new ArgumentOutOfRangeException(nameof(result), result, null)
-    };
-
-    [Pure]
-    public static string Of(MemberNameKind kind) => kind switch
-    {
-        MemberNameKind.DisplayAndUsername => "display_and_username",
-        MemberNameKind.Display => "display",
-        MemberNameKind.Username => "username",
-        MemberNameKind.Deleted => "deleted",
-        MemberNameKind.Mention => "mention",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
-    };
-}
-
 public static class LevelingTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>The outcome on the root span, and counted.</summary>
@@ -121,4 +85,40 @@ public static class LevelingTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     /// <summary>Whether the last batch's totals matched, on the item span.</summary>
     public static Eff<RT, Unit> Checked(bool matched) =>
         Telemetry<RT>.Tag(Tags.Of((TelemetryNames.XpCompactionCheck, matched ? "matched" : "mismatched")));
+}
+
+/// <summary>Leveling's tags. Every value is bounded.</summary>
+public static class LevelingTelemetry
+{
+    [Pure]
+    public static string Of(XpOutcome outcome) => outcome switch
+    {
+        XpOutcome.Excluded => "excluded",
+        XpOutcome.Cooling => "cooling",
+        XpOutcome.Earned => "earned",
+        XpOutcome.LevelUp => "level_up",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
+    };
+
+    [Pure]
+    public static string Of(RewardResult result) => result switch
+    {
+        RewardResult.Granted => "granted",
+        RewardResult.Refused => "refused",
+        RewardResult.Missing => "missing",
+        RewardResult.Failed => "failed",
+        RewardResult.DmFailed => "dm_failed",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, null)
+    };
+
+    [Pure]
+    public static string Of(MemberNameKind kind) => kind switch
+    {
+        MemberNameKind.DisplayAndUsername => "display_and_username",
+        MemberNameKind.Display => "display",
+        MemberNameKind.Username => "username",
+        MemberNameKind.Deleted => "deleted",
+        MemberNameKind.Mention => "mention",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+    };
 }

@@ -13,6 +13,7 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using JetBrains.Annotations;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Shared.GeneralSettings;
 
@@ -20,17 +21,8 @@ namespace Grimoire.Features.Shared.GeneralSettings;
 [Description("Change the settings of the General Module.")]
 [RequireGuild]
 [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
-internal sealed class GeneralSettingsCommands(CommandRunner runner)
+internal sealed partial class GeneralSettingsCommands(CommandRunner runner)
 {
-    [UsedImplicitly]
-    [Command("View")]
-    [Description("View the current general settings for this server.")]
-    [PrivateReply]
-    public Task ViewAsync(CommandContext ctx)
-        => runner.Run(ctx,
-            (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewGeneralSettings<CommandRuntime>.Run);
-
     [UsedImplicitly]
     [Command("ModLogChannel")]
     [Description("Set the moderation log channel.")]
@@ -47,20 +39,10 @@ internal sealed class GeneralSettingsCommands(CommandRunner runner)
                 new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
                 GeneralLogs.Moderation),
             LogChannelSetting<CommandRuntime>.Set<GeneralConfig>);
+}
 
-    [UsedImplicitly]
-    [Command("UserCommands")]
-    [Description("Set the channel where some commands are visible for non moderators.")]
-    public Task SetUserCommandChannelAsync(
-        CommandContext ctx,
-        [Parameter("option")]
-        [Description("Select whether to turn it off, use the current channel, or specify a channel.")]
-        [SlashChoiceProvider<ChannelPickChoices>]
-        ChannelPick option,
-        [Parameter("channel")] [Description("The channel where members' commands are answered publicly.")]
-        DiscordChannel? channel = null)
-        => runner.Run(ctx,
-            (invocation, call) => UserCommandChannelRequest.Validate(invocation,
-                new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From))),
-            SetUserCommandChannel<CommandRuntime>.Run);
+file static class GeneralLogs
+{
+    public static LogChannelKind Moderation { get; } =
+        LogChannelKind.For(GuildLogType.Moderation, "the moderation log", GrimoireColor.Purple);
 }

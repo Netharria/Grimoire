@@ -13,6 +13,34 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
+/// <summary>"Is this thread locked?" for the enforcement, and the writers' updates.</summary>
+public static class ThreadLocks<RT>
+    where RT : Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    private static Eff<RT, IThreadLockIO> Trait => Has<Eff<RT>, RT, IThreadLockIO>.ask.As();
+
+    /// <summary>
+    ///     Answers from memory; the guild's first ask since startup loads its locks once. A failed load is
+    ///     <c>Unavailable</c>, and the next message tries again.
+    /// </summary>
+    public static Eff<RT, bool> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
+        from known in Trait.Bind(index => index.Enforces(guild, thread, now).As())
+        from answer in known.Match(
+            Eff<RT, bool>.Pure,
+            () =>
+                from rows in Db<RT>.Query<LockSql.LockedThreadRecord>(LockSql.ThreadsInForce(guild, now))
+                from _ in Trait.Bind(index => index.Load(guild, rows.Map(row => (row.Channel, row.EndTime))).As())
+                from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())
+                select loaded.IfNone(false))
+        select answer;
+
+    public static Eff<RT, Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
+        Trait.Bind(index => index.Add(guild, thread, end).As());
+
+    public static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread) =>
+        Trait.Bind(index => index.Remove(guild, thread).As());
+}
+
 /// <summary>
 ///     The locked threads of each guild and when each lock ends. In memory; the database is the record. Every writer
 ///     (<c>/Lock</c>, <c>/Unlock</c>, the processor) updates it.
@@ -28,6 +56,31 @@ public interface IThreadLockIO
     IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end);
 
     IO<Unit> Remove(GuildId guild, ChannelId thread);
+}
+
+/// <summary>The live index: one <see cref="AtomHashMap{K,V}" /> of guilds.</summary>
+public sealed class LiveThreadLockIO : IThreadLockIO
+{
+    private readonly AtomHashMap<GuildId, GuildThreadLocks> _guilds = AtomHashMap<GuildId, GuildThreadLocks>();
+
+    public IO<Option<bool>> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
+        IO.lift(() => GuildThreadLocks.Enforces(this._guilds.Find(guild), thread, now));
+
+    public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
+        Change(guild, entry => GuildThreadLocks.Load(entry, locks));
+
+    public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
+        Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
+
+    public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
+        Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
+
+    private IO<Unit> Change(GuildId guild, Func<Option<GuildThreadLocks>, GuildThreadLocks> change) =>
+        IO.lift(() =>
+        {
+            this._guilds.AddOrUpdate(guild, existing => change(Some(existing)), () => change(None));
+            return unit;
+        });
 }
 
 /// <summary>
@@ -81,57 +134,4 @@ public closed record GuildThreadLocks
         public static Loading Empty { get; } =
             new(HashMap<ChannelId, DateTimeOffset>(), LanguageExt.HashSet<ChannelId>.Empty);
     }
-}
-
-/// <summary>The live index: one <see cref="AtomHashMap{K,V}" /> of guilds.</summary>
-public sealed class LiveThreadLockIO : IThreadLockIO
-{
-    private readonly AtomHashMap<GuildId, GuildThreadLocks> _guilds = AtomHashMap<GuildId, GuildThreadLocks>();
-
-    public IO<Option<bool>> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
-        IO.lift(() => GuildThreadLocks.Enforces(this._guilds.Find(guild), thread, now));
-
-    public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
-        Change(guild, entry => GuildThreadLocks.Load(entry, locks));
-
-    public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
-
-    public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
-        Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
-
-    private IO<Unit> Change(GuildId guild, Func<Option<GuildThreadLocks>, GuildThreadLocks> change) =>
-        IO.lift(() =>
-        {
-            this._guilds.AddOrUpdate(guild, existing => change(Some(existing)), () => change(None));
-            return unit;
-        });
-}
-
-/// <summary>"Is this thread locked?" for the enforcement, and the writers' updates.</summary>
-public static class ThreadLocks<RT>
-    where RT : Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
-{
-    private static Eff<RT, IThreadLockIO> Trait => Has<Eff<RT>, RT, IThreadLockIO>.ask.As();
-
-    /// <summary>
-    ///     Answers from memory; the guild's first ask since startup loads its locks once. A failed load is
-    ///     <c>Unavailable</c>, and the next message tries again.
-    /// </summary>
-    public static Eff<RT, bool> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
-        from known in Trait.Bind(index => index.Enforces(guild, thread, now).As())
-        from answer in known.Match(
-            Eff<RT, bool>.Pure,
-            () =>
-                from rows in Db<RT>.Query<LockSql.LockedThreadRecord>(LockSql.ThreadsInForce(guild, now))
-                from _ in Trait.Bind(index => index.Load(guild, rows.Map(row => (row.Channel, row.EndTime))).As())
-                from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())
-                select loaded.IfNone(false))
-        select answer;
-
-    public static Eff<RT, Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        Trait.Bind(index => index.Add(guild, thread, end).As());
-
-    public static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread) =>
-        Trait.Bind(index => index.Remove(guild, thread).As());
 }

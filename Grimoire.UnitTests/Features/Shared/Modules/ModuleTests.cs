@@ -54,7 +54,7 @@ public sealed class ModuleTests
 
     [Fact]
     public void TheView_ListsEveryModule_OnOrOff()
-        => ModuleEmbeds.View(ModuleStates.Empty.With(ToggleableModule.AntiSpam, true)).Embed.Description.ShouldBe(
+        => ViewModules.View(ModuleStates.Empty.With(ToggleableModule.AntiSpam, true)).Embed.Description.ShouldBe(
             "**Leveling:** Off\n**User log:** Off\n**Moderation:** Off\n**Message log:** Off\n"
             + "**Custom commands:** Off\n**Spam filter:** On");
 }

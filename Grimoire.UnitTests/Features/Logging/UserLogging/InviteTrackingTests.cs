@@ -5,9 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using Grimoire.Features.Logging.UserLogging;
-using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildStatus;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
@@ -574,7 +573,7 @@ public sealed class GuildStatusTests
     [InlineData(0, "0 servers.")]
     [InlineData(1, "1 server.")]
     [InlineData(2, "2 servers.")]
-    public void TheText_CountsServers(int servers, string text) => GuildStatus.Text(servers).ShouldBe(text);
+    public void TheText_CountsServers(int servers, string text) => ShowGuildStatus.Text(servers).ShouldBe(text);
 
     [Fact]
     public async Task Show_ShowsTheNumberOfJoinedGuilds()
@@ -583,7 +582,7 @@ public sealed class GuildStatusTests
         env.Discord.Guilds = Some(Seq(Guild, new GuildId(11)));
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
 
-        (await GuildStatus<GrimoireRuntime>.Show.RunAsync(env.Runtime, linked.Env)).ShouldSucceed();
+        (await ShowGuildStatus<GrimoireRuntime>.Show.RunAsync(env.Runtime, linked.Env)).ShouldSucceed();
 
         env.Discord.Statuses.ShouldBe(["2 servers."]);
     }

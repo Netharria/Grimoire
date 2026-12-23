@@ -15,6 +15,21 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
+public static class SpamTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>The verdict on the root span, and the points for a spam one (a span tag, never a metric tag).</summary>
+    public static Eff<RT, Unit> Scored(SpamVerdict verdict) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SpamVerdict, SpamTelemetry.Of(verdict)),
+            (TelemetryNames.SpamPoints, verdict is SpamVerdict.Spam(var points) ? (long)Math.Round(points) : null)));
+
+    /// <summary>What was done about caught spam: on the root span, and counted.</summary>
+    public static Eff<RT, Unit> Caught(SpamOutcome outcome) =>
+        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SpamOutcome, SpamTelemetry.Of(outcome))))
+        from __ in Telemetry<RT>.Count(Counter.SpamCaught,
+            Tags.Of((TelemetryNames.SpamOutcome, SpamTelemetry.Of(outcome))))
+        select unit;
+}
+
 /// <summary>The spam filter's tags. Every value is bounded.</summary>
 public static class SpamTelemetry
 {
@@ -33,19 +48,4 @@ public static class SpamTelemetry
         SpamOutcome.NotMuted(NotMutedBecause.CannotGiveRole) => "cannot_give_role",
         _ => throw new UnreachableException($"Unhandled spam outcome {outcome}.")
     };
-}
-
-public static class SpamTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>The verdict on the root span, and the points for a spam one (a span tag, never a metric tag).</summary>
-    public static Eff<RT, Unit> Scored(SpamVerdict verdict) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SpamVerdict, SpamTelemetry.Of(verdict)),
-            (TelemetryNames.SpamPoints, verdict is SpamVerdict.Spam(var points) ? (long)Math.Round(points) : null)));
-
-    /// <summary>What was done about caught spam: on the root span, and counted.</summary>
-    public static Eff<RT, Unit> Caught(SpamOutcome outcome) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SpamOutcome, SpamTelemetry.Of(outcome))))
-        from __ in Telemetry<RT>.Count(Counter.SpamCaught,
-            Tags.Of((TelemetryNames.SpamOutcome, SpamTelemetry.Of(outcome))))
-        select unit;
 }

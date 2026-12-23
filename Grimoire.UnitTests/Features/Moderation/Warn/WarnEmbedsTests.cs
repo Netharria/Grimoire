@@ -27,7 +27,7 @@ public sealed class WarnEmbedsTests
     [Fact]
     public void TheReply_HasItsFieldsInOrder()
     {
-        var embed = WarnEmbeds.Warned(Request(User(Target)), SinNumber, new DirectMessageOutcome.Sent());
+        var embed = WarnUser.Warned(Request(User(Target)), SinNumber, new DirectMessageOutcome.Sent());
 
         embed.Author!.Name.ShouldBe("Warn");
         embed.Fields!.Select(field => (field.Name, field.Value, field.Inline)).ShouldBe([
@@ -44,7 +44,7 @@ public sealed class WarnEmbedsTests
     [Theory]
     [MemberData(nameof(Outcomes))]
     public void Notified_SaysWhatHappenedToTheDm(DirectMessageOutcome dm, string wording)
-        => Field(WarnEmbeds.Warned(Request(User(Target)), SinNumber, dm), "Notified").ShouldBe(wording);
+        => Field(WarnUser.Warned(Request(User(Target)), SinNumber, dm), "Notified").ShouldBe(wording);
 
     /// <summary>Shown verbatim, and only in an embed, which never pings.</summary>
     [Fact]
@@ -52,14 +52,14 @@ public sealed class WarnEmbedsTests
     {
         const string reason = "@everyone **hi** `code`";
 
-        Field(WarnEmbeds.Warned(Request(User(Target), reason), SinNumber, new DirectMessageOutcome.Sent()), "Reason")
+        Field(WarnUser.Warned(Request(User(Target), reason), SinNumber, new DirectMessageOutcome.Sent()), "Reason")
             .ShouldBe(reason);
     }
 
     [Fact]
     public void TheDm_NamesTheServer_TheModerator_AndTheReason()
     {
-        var dm = WarnEmbeds.DirectMessage(Request(User(Target)), SinNumber);
+        var dm = WarnUser.DirectMessage(Request(User(Target)), SinNumber);
 
         dm.Author!.Name.ShouldBe("Warning Id 7");
         dm.Description.ShouldBe("You have been warned in **Test Server** by <@30> for be nice");

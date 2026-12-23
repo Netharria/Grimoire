@@ -13,8 +13,27 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Moderation.Mute;
+
+public partial class MuteAdminCommands
+{
+    [UsedImplicitly]
+    [Command("Set")]
+    [Description("Sets the role that is used for muting users.")]
+    public Task SetMuteRoleAsync(
+        CommandContext ctx,
+        [Parameter("role")] [Description("The role to use for muting users.")]
+        DiscordRole role)
+        => runner.Run(ctx,
+            (invocation, call) => SetMuteRoleRequest.Validate(invocation,
+                new SetMuteRoleInput(call, RoleSnapshot.From(ctx.RequiredGuild.GetGuildId(), role))),
+            SetMuteRole<CommandRuntime>.Run);
+}
 
 public sealed record SetMuteRoleInput(ModeratorCallInput Call, RoleSnapshot Role);
 
@@ -59,5 +78,25 @@ public static class SetMuteRole<RT>
     public static Eff<RT, Reply> Run(SetMuteRoleRequest request) =>
         Settings<RT>.Update<ModerationConfig>(request.Call,
                 moderation => Fin.Succ(moderation with { MuteRole = request.Role.Id }))
-            .Map(write => MuteEmbeds.RoleSet(request, write.Match(_ => true, () => false)));
+            .Map(write => SetMuteRole.RoleSet(request, write.Match(_ => true, () => false)));
+}
+
+public static class SetMuteRole
+{
+    /// <summary>
+    ///     <c>/Mutes Set</c>'s reply: green and logged with who set it when it changed, pointing at
+    ///     <c>/Diagnostics Fix</c>; yellow, saying it's already so, when it didn't.
+    /// </summary>
+    [Pure]
+    public static Reply RoleSet(SetMuteRoleRequest request, bool changed)
+    {
+        var role = MentionText.Of(request.Role.Id);
+        return changed
+            ? Reply.Of(GrimoireColor.Green,
+                    $"Will now use {role} for muting members. Run `/Diagnostics Fix` so it's denied in every channel.")
+                .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
+                    $"{MentionText.Of(request.Call.Acting.Moderator)} set the mute role to {role}.",
+                    GrimoireColor.Purple))
+            : Reply.Of(GrimoireColor.Yellow, $"{role} is already the mute role.");
+    }
 }

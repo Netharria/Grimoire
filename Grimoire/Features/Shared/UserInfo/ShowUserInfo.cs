@@ -87,7 +87,7 @@ public static class ShowUserInfo<RT>
     public static Eff<RT, Reply> Run(UserInfoRequest request) =>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from fields in Parts(new UserInfoTarget(request.Call.Guild, request.Target, member, request.Call.At))
-        select Reply.Of(UserInfoEmbeds.Info(Profile.Of(request.Target, request.BannerColour, member), fields));
+        select Reply.Of(ShowUserInfo.Info(Profile.Of(request.Target, request.BannerColour, member), fields));
 
     private static Eff<RT, Seq<InfoField>> Parts(UserInfoTarget target) =>
         UserInfoParts<RT>.All.Fold(Eff<RT, Seq<InfoField>>.Pure([]),
@@ -96,4 +96,23 @@ public static class ShowUserInfo<RT>
     private static Eff<RT, Seq<InfoField>> Part(UserInfoPart<RT> part, UserInfoTarget target) =>
         Settings<RT>.IsEnabled(target.Guild, part.Module)
             .Bind(enabled => enabled ? part.Fields(target) : Eff<RT, Seq<InfoField>>.Pure([]));
+}
+
+public static class ShowUserInfo
+{
+    /// <summary>The profile, then the modules' fields.</summary>
+    [Pure]
+    public static DiscordEmbed Info(Profile profile, Seq<InfoField> fields)
+    {
+        var embed = new DiscordEmbedBuilder()
+            .WithColor(profile.Colour)
+            .WithAuthor($"User info for {profile.Name}")
+            .AddField("Joined On", profile.JoinedAt.Match(at => Formatter.Timestamp(at), () => NotOnServer), true)
+            .WithThumbnail(profile.AvatarUrl);
+        foreach (var field in fields)
+            embed.AddField(field.Name, field.Value, true);
+        return embed.Build();
+    }
+
+    public const string NotOnServer = "Not On Server";
 }

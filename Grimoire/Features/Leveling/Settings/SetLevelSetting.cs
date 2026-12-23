@@ -13,8 +13,48 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using DSharpPlus.Commands.ArgumentModifiers;
+using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildLog;
 
 namespace Grimoire.Features.Leveling.Settings;
+
+internal partial class LevelSettingsCommands
+{
+    [UsedImplicitly]
+    [Command("Set")]
+    [Description("Set a leveling setting.")]
+    [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
+    [ModuleGate(Module.Leveling)]
+    public Task SetAsync(CommandContext ctx,
+        [Parameter("setting")] [Description("The setting to change.")]
+        LevelSettingsOptions setting,
+        [MinMaxValue(1, int.MaxValue)] [Parameter("value")] [Description("The value to change the setting to.")]
+        int value)
+        => runner.Run(ctx,
+            (invocation, call) => SetLevelSettingRequest.Validate(invocation,
+                new SetLevelSettingInput(call, setting, value)),
+            SetLevelSetting<CommandRuntime>.Run);
+}
+
+/// <summary>The setting <c>/LevelSettings Set</c> changes: the slash choices, by display name.</summary>
+public enum LevelSettingsOptions
+{
+    [ChoiceDisplayName("Timeout between xp gains in minutes")]
+    TextTime,
+
+    [ChoiceDisplayName("Base - linear xp per level modifier")]
+    Base,
+
+    [ChoiceDisplayName("Modifier - exponential xp per level modifier")]
+    Modifier,
+
+    [ChoiceDisplayName("Amount per xp gain.")]
+    Amount
+}
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record SetLevelSettingInput(ModeratorCallInput Call, LevelSettingsOptions Setting, int Value);
@@ -60,6 +100,39 @@ public static class SetLevelSetting<RT>
 {
     public static Eff<RT, Reply> Run(SetLevelSettingRequest request) =>
         Settings<RT>.Update<LevelingConfig>(request.Call, config => Fin.Succ(request.Change.Apply(config)))
-            .Map(write => LevelSettingsEmbeds.SettingSet(request.Call, request.Change,
+            .Map(write => SetLevelSetting.SettingSet(request.Call, request.Change,
                 write.Match(_ => true, () => false)));
+}
+
+public static class SetLevelSetting
+{
+    [Pure]
+    private static string Capitalized(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    /// <summary>The setting as <c>View</c> names it, and its value as a reader would say it.</summary>
+    [Pure]
+    public static (string Subject, string Value) Describe(LevelSettingChange change) => change switch
+    {
+        LevelSettingChange.Cooldown cooldown => ("the XP cooldown", LevelSettingsEmbeds.Minutes(cooldown.Value)),
+        LevelSettingChange.Amount amount => ("XP per message", amount.Value.ToString()),
+        LevelSettingChange.Base levelBase => ("the level base", levelBase.Value.ToString()),
+        LevelSettingChange.Modifier modifier => ("the level modifier", modifier.Value.ToString())
+    };
+
+    /// <summary>
+    ///     <c>/LevelSettings Set</c>'s reply: green and posted to the mod log with who set it when it changed; yellow,
+    ///     saying it's already so, when it didn't.
+    /// </summary>
+    [Pure]
+    public static Reply SettingSet(ModeratorCall call, LevelSettingChange change, bool changed)
+    {
+        var (subject, value) = Describe(change);
+        return changed
+            ? Reply.Of(GrimoireColor.Green, $"{Capitalized(subject)} is now {value}.").Logged(GuildLogMessage.Text(
+                call.Guild, GuildLogType.Moderation, call.At,
+                $"{MentionText.Of(call.Acting.Moderator)} set {subject} to {value}.",
+                GrimoireColor.DarkPurple))
+            : Reply.Of(GrimoireColor.Yellow, $"{Capitalized(subject)} is already {value}.");
+    }
 }

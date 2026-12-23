@@ -191,7 +191,7 @@ public sealed class LockDetailTests
         Transitions("expired").ShouldBeEmpty();
         var log = Logs.ShouldHaveSingleItem().Message.Embeds[0];
         (log.Author!.Name, log.Description, log.Color!.Value.Value)
-            .ShouldBe(("Lock ended", LockEmbeds.GaveUpLog(TextId, ItemFailure.Defect), GrimoireColor.Red.Value));
+            .ShouldBe(("Lock ended", LockProcessing.GaveUpLog(TextId, ItemFailure.Defect), GrimoireColor.Red.Value));
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class LockDetailTests
         var request = LockRequest.Validate(Slash("lock"),
             new LockInput(CallWith(AdminBot), new TargetInput.Known(Text), "2h", "raid")).ShouldSucceed();
 
-        var embed = LockEmbeds.Locked(request, LockTarget.Of(Text).ShouldSucceed(), new LockApplication.Applied(At));
+        var embed = LockChannel.Locked(request, LockTarget.Of(Text).ShouldSucceed(), new LockApplication.Applied(At));
 
         embed.Author!.Name.ShouldBe("Lock");
         embed.Fields!.Select(field => (field.Name, field.Inline)).ShouldBe([
@@ -367,7 +367,7 @@ public sealed class LockDetailTests
     [Fact]
     public void TheUnlockEmbed_PutsChannelAndModeratorOnOneRow()
     {
-        var embed = LockEmbeds.Unlocked(TextId, new ModeratorId(Moderator.Value),
+        var embed = UnlockChannel.Unlocked(TextId, new ModeratorId(Moderator.Value),
             ModerationReason.FromDatabase("all clear"), At);
 
         embed.Author!.Name.ShouldBe("Unlock");
@@ -376,7 +376,7 @@ public sealed class LockDetailTests
             ("Reason", "all clear", false)
         ]);
         (embed.Color!.Value.Value, embed.Timestamp).ShouldBe((GrimoireColor.Purple.Value, (DateTimeOffset?)At));
-        LockEmbeds.Unlocked(TextId, new ModeratorId(Moderator.Value), None, At).Fields!.Count.ShouldBe(2);
+        UnlockChannel.Unlocked(TextId, new ModeratorId(Moderator.Value), None, At).Fields!.Count.ShouldBe(2);
     }
 
     [Theory]
@@ -385,16 +385,16 @@ public sealed class LockDetailTests
     [InlineData(ItemFailure.TargetGone, "the channel no longer exists")]
     [InlineData(ItemFailure.RoleGone, "something went wrong")]
     public void TheGiveUpLog_SaysWhy_AndWhatToDo(ItemFailure failure, string why) =>
-        LockEmbeds.GaveUpLog(TextId, failure).ShouldBe(
+        LockProcessing.GaveUpLog(TextId, failure).ShouldBe(
             $"Lock on <#{TextId.Value}> ended, but I couldn't restore its permissions: {why}. "
             + "Run `/Unlock` on it once I have **Manage Roles** there.");
 
     [Fact]
     public void TheLogLines_NameTheChannel()
     {
-        LockEmbeds.ExpiredLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> has expired.");
-        LockEmbeds.NowInForceLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> is now in force.");
-        LockEmbeds.EndedUnappliedLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> ended before it could be applied.");
+        LockProcessing.ExpiredLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> has expired.");
+        LockProcessing.NowInForceLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> is now in force.");
+        LockProcessing.EndedUnappliedLog(TextId).ShouldBe($"Lock on <#{TextId.Value}> ended before it could be applied.");
     }
 
     /// <summary>A bit at 63 or above can't be a lock bit and doesn't fit a bigint: it's left out.</summary>

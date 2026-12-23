@@ -52,7 +52,7 @@ public sealed class ModerationEmbedsTests
     public void AMissingSin_ShowsWhatItIsGiven()
     {
         var embed = ModerationEmbeds.Action("Banned", Target, None, _byModerator, None, None, GrimoireColor.Red, At,
-            ModerationEmbeds.NotRecordedYet).Build();
+            BanEmbeds.NotRecordedYet).Build();
 
         Field(embed, "Sin Id").ShouldBe("Not recorded yet: it will appear in the mod log.");
     }
@@ -98,7 +98,7 @@ public sealed class ModerationEmbedsTests
     [Fact]
     public void TheUnbanLog_NamesBothModerators_WhenKnown()
     {
-        var embed = BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, _byModerator), new ModeratorId(31), At);
+        var embed = BanRemoved.UnbanLogged(Target, new LatestBan(SinNumber, _byModerator), new ModeratorId(31), At);
 
         FieldNames(embed).ShouldBe(["User", "Sin Id", "Banned by", "Unbanned by"]);
         (Field(embed, "Banned by"), Field(embed, "Unbanned by")).ShouldBe(("<@30>", "<@31>"));
@@ -107,13 +107,13 @@ public sealed class ModerationEmbedsTests
 
     [Fact]
     public void TheUnbanLog_LeavesOutWhatIsntKnown() =>
-        FieldNames(BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, new ModerationActor.System()), None, At))
+        FieldNames(BanRemoved.UnbanLogged(Target, new LatestBan(SinNumber, new ModerationActor.System()), None, At))
             .ShouldBe(["User", "Sin Id"]);
 
     [Fact]
     public void TheUnbanLog_IsTitled_AndItsFieldsAreInline()
     {
-        var embed = BanEmbeds.UnbanLogged(Target, new LatestBan(SinNumber, _byModerator), new ModeratorId(31), At);
+        var embed = BanRemoved.UnbanLogged(Target, new LatestBan(SinNumber, _byModerator), new ModeratorId(31), At);
 
         embed.Author!.Name.ShouldBe("Unbanned");
         embed.Fields!.ShouldAllBe(field => field.Inline);
@@ -132,7 +132,7 @@ public sealed class ModerationEmbedsTests
             new BanAttribution.Unattributed(None)
         ];
 
-        attributions.Select(attribution => BanEmbeds.Logged(Target, SinNumber, attribution, At).Author!.Name)
+        attributions.Select(attribution => BanAdded.Logged(Target, SinNumber, attribution, At).Author!.Name)
             .ShouldAllBe(name => name == "Banned");
     }
 }

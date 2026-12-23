@@ -14,6 +14,8 @@ using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Features.Shared.GuildIssues;
 
 namespace Grimoire.Features.Shared.SettingsCleanup;
 
@@ -175,8 +177,8 @@ public static class SettingsScan<RT>
         DeletedTargets deleted) =>
         from removed in Cleanup<RT>.Many(guild, bot, modules, deleted)
         from _ in SettingsCleanupTelemetry<RT>.Removed(removed, CleanupTrigger.Scan)
-        from __ in Cleanup<RT>.Tell(guild, removed, () => SettingsCleanupEmbeds.ScanIssue(guild, removed),
-            () => SettingsCleanupEmbeds.ScanLine(removed))
+        from __ in Cleanup<RT>.Tell(guild, removed, () => SettingsScan.ScanIssue(guild, removed),
+            () => SettingsScan.ScanLine(removed))
         from outcome in Recorded(guild, removed.IsEmpty ? ScanOutcome.Clean : ScanOutcome.Removed)
         select outcome;
 
@@ -184,4 +186,64 @@ public static class SettingsScan<RT>
         from now in Clock<RT>.UtcNow
         from _ in Db<RT>.Execute(SettingsScanSql.Record(guild, now))
         select outcome;
+}
+
+public static class SettingsScan
+{
+    /// <summary>"2 XP exclusions", "1 role ignored by the diagnostics".</summary>
+    private static string Counted(SettingsCollection collection, int count) => collection switch
+    {
+        SettingsCollection.MessageLogOverrides => $"{count} message log {Plural("override", count)}",
+        SettingsCollection.SpamFilterOverrides => $"{count} spam filter {Plural("override", count)}",
+        SettingsCollection.XpExclusions => $"{count} XP {Plural("exclusion", count)}",
+        SettingsCollection.DiagnosticsIgnores => $"{count} {Plural("role", count)} ignored by the diagnostics",
+        _ => throw new ArgumentOutOfRangeException(nameof(collection), collection, null)
+    };
+
+    private static readonly Seq<SettingsCollection> EntryOrder =
+    [
+        SettingsCollection.MessageLogOverrides, SettingsCollection.SpamFilterOverrides,
+        SettingsCollection.XpExclusions, SettingsCollection.DiagnosticsIgnores
+    ];
+
+    private static string Plural(string noun, int count) => count == 1 ? noun : $"{noun}s";
+
+    /// <summary>The guild issue for what a scan removed that must be set again.</summary>
+    [Pure]
+    public static GuildIssue ScanIssue(GuildId guild, Seq<RemovedSetting> removed) =>
+        GuildIssueCatalog.SettingsRemovedByScan(guild, ScanLine(removed), SettingsCleanupEmbeds.Fix(removed), removed);
+
+    /// <summary>
+    ///     What a scan removed: "Some channels and roles my settings named were deleted while I was offline or their
+    ///     module was off, so I …", the logs turned off, the settings cleared, then the rewards by level and the entries
+    ///     counted.
+    /// </summary>
+    [Pure]
+    public static string ScanLine(Seq<RemovedSetting> removed)
+    {
+        var logs = removed.Choose(setting => setting is RemovedSetting.Log log ? Some(log.Type) : None);
+        var levels = toSeq(removed.Choose(setting => setting is RemovedSetting.Reward found ? Some(found.Level) : None)
+            .Distinct().OrderBy(level => level));
+        var entries = removed.Choose(setting => setting is RemovedSetting.Entry entry ? Some(entry.Collection) : None);
+        Seq<string> gone =
+        [
+            .. levels.IsEmpty
+                ? Seq<string>()
+                : [$"the {SettingsCleanupEmbeds.And(levels.Map(level => $"level {level}"))} {(levels.Count == 1 ? "reward" : "rewards")}"],
+            .. EntryOrder.Choose(collection => entries.Count(entry => entry == collection) is var count and > 0
+                ? Some(Counted(collection, count))
+                : None)
+        ];
+        Seq<string> actions =
+        [
+            .. logs.IsEmpty ? Seq<string>() : [$"turned off {SettingsCleanupEmbeds.And(logs.Map(LogNames.Of))}"],
+            .. removed.Exists(setting => setting is RemovedSetting.UserCommandChannel)
+                ? Seq("cleared the user command channel")
+                : [],
+            .. removed.Exists(setting => setting is RemovedSetting.MuteRole) ? Seq("cleared the mute role") : [],
+            .. gone.IsEmpty ? Seq<string>() : [$"removed {SettingsCleanupEmbeds.And(gone)}"]
+        ];
+        return "Some channels and roles my settings named were deleted while I was offline or their module was off, "
+               + $"so I {SettingsCleanupEmbeds.Clauses(actions)}.";
+    }
 }

@@ -15,8 +15,31 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using DSharpPlus.Commands.ArgumentModifiers;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.ModSettings;
+
+internal partial class ModSettingsCommands
+{
+    [UsedImplicitly]
+    [Command("AutoPardon")]
+    [ModuleGate(Module.Moderation)]
+    [Description("Updates how long till sins are automatically pardoned. 0 goes back to the default.")]
+    public Task AutoPardonAsync(
+        CommandContext ctx,
+        [Parameter("duration_type")] [Description("Select whether the duration will be in days, months or years")]
+        PardonUnit durationType,
+        [MinMaxValue(0, int.MaxValue)]
+        [Parameter("duration_amount")]
+        [Description("The amount of time before sins are auto pardoned, or 0 for the default (30 years).")]
+        int durationAmount)
+        => runner.Run(ctx,
+            (invocation, call) => AutoPardonRequest.Validate(invocation,
+                new AutoPardonInput(call, durationType, durationAmount)),
+            SetAutoPardon<CommandRuntime>.Run);
+}
 
 /// <summary>The unit an auto pardon length is given in.</summary>
 public enum PardonUnit

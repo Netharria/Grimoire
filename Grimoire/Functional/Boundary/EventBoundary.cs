@@ -8,11 +8,9 @@
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
-using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using LanguageExt.Traits;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Unit = LanguageExt.Unit;
 
@@ -127,28 +125,3 @@ public static class EventBoundary<RT>
 /// </summary>
 /// <summary>A step of a handler that failed: its name, bounded, and its error.</summary>
 public sealed record StepFailure(string Step, Error Error);
-
-public sealed partial class EventRunner(GrimoireEnv env, IHostApplicationLifetime lifetime, ILogger<EventRunner> logger)
-{
-    public Task Run(string handler, Option<GuildId> guild, Func<Eff<GrimoireRuntime, Unit>> effect) =>
-        Execute(handler, EventBoundary<GrimoireRuntime>.Run(handler, guild,
-            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => effect())));
-
-    /// <summary>A handler made of steps, each reported by its name (<see cref="EventBoundary{RT}.RunSteps" />).</summary>
-    public Task RunSteps(string handler, Option<GuildId> guild, Func<Eff<GrimoireRuntime, Seq<StepFailure>>> steps) =>
-        Execute(handler, EventBoundary<GrimoireRuntime>.RunSteps(handler, guild,
-            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => steps())));
-
-    private async Task Execute(string handler, Eff<GrimoireRuntime, CommandOutcome> boundary)
-    {
-        using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
-        var envIO = linkedEnvIO.Env;
-        var result = await boundary.RunAsync(new GrimoireRuntime(env), envIO);
-        if (result is Fin<CommandOutcome>.Fail(var error))
-            LogBoundaryFailed(logger, Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(), handler, error.Message);
-    }
-
-    [LoggerMessage(LogLevel.Error, "The event boundary for {HandlerName} failed without reporting: {Reason}")]
-    private static partial void LogBoundaryFailed(ILogger logger, Exception? exception, string handlerName,
-        string reason);
-}

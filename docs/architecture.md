@@ -68,7 +68,7 @@ implementation, `LiveSettingsIO`, and its cache's settings, `SettingsCache`, are
 `IBanHandoffIO` and `LiveBanHandoffIO` live with the feature that owns them, in `Features/Moderation/Ban/BanHandoff.cs`
 (spec 3.3), as `IThreadLockIO` does in `Features/Moderation/Lock/ThreadLockIndex.cs` and `IBotDeletionIO` in
 `Features/Shared/BotDeletions.cs` (spec 3.5). `IDeleteClaimIO` lives in
-`Features/Logging/MessageLogging/DeleteAttribution.cs` and `IAttachmentIO` in
+`Features/Logging/MessageLogging/DeleteClaims.cs` and `IAttachmentIO` in
 `Features/Logging/Attachments.cs`
 (spec 3.10).
 
@@ -132,9 +132,10 @@ commands follow as they're ported:
   an event, the handler class; for a worker, the service), then the bare input, then the request with its pure,
   applicative `Validate` (and any pure decision type the action switches on, where it's first used), then the action,
   `Run<RT>`, then the action's helpers. A worker and its core share one file, the worker on top
-  (`Lock/LockProcessor.cs`). A feature's output is one file per kind, shared by its actions: `WarnEmbeds.cs`, and for
-  Lock also `LockSql.cs` and `LockTelemetry.cs`; a reply only one action uses stays at the bottom of that action
-  file. Helpers live by how far they're shared: one feature's in its folder
+  (`Lock/LockProcessor.cs`). A feature's output is one file per kind, shared by its actions: `LockSql.cs`,
+  `LockTelemetry.cs`, and `LockEmbeds.cs` for the wording two or more files use. Wording only one file uses is at
+  its bottom, in the action's pure companion class (`WarnUser.Warned`, beside `WarnUser<RT>`; a worker's is named
+  after its core, `LockProcessing.ExpiredLog`), so a feature whose wording isn't shared has no embeds file. Helpers live by how far they're shared: one feature's in its folder
   (`Lock/LockActions.cs`, `Lock/LockChecks.cs`), one module's at its top level (`Moderation/SinSql.cs`,
   `ModerationChecks.cs`, `OutboxBacklog.cs`), several modules' in `Features/Shared/`; a type `Functional/` needs lives
   there (`Functional/Boundary/ModeratorCall.cs`). A helper one file uses stays in it, marked `file`. `/Lock`

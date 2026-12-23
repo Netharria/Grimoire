@@ -11,6 +11,9 @@ using Grimoire.Functional.Effects;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Leveling;
 
@@ -19,5 +22,19 @@ public static class AnnounceLevel<RT>
     where RT : Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, ITelemetryIO>
 {
     public static Eff<RT, Unit> Run(MemberSnapshot member, Level level, DateTimeOffset at) =>
-        GuildLogs<RT>.Post(LevelingEmbeds.LevelUp(member, level, at));
+        GuildLogs<RT>.Post(AnnounceLevel.LevelUp(member, level, at));
+}
+
+public static class AnnounceLevel
+{
+    /// <summary>The level-up log's post.</summary>
+    [Pure]
+    public static GuildLogMessage LevelUp(MemberSnapshot member, Level level, DateTimeOffset at) =>
+        GuildLogMessage.Embed(member.Guild, GuildLogType.Leveling, at, new DiscordEmbedBuilder()
+            .WithColor(GrimoireColor.Purple)
+            .WithAuthor(member.User.Username.Value)
+            .WithDescription($"{MentionText.Of(member.User.Id)} has leveled to level {level}.")
+            .WithFooter($"{member.User.Id.Value}")
+            .WithTimestamp(at)
+            .Build());
 }

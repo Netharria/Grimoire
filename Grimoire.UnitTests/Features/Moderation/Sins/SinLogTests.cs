@@ -215,7 +215,7 @@ public sealed class SinLogTests
         var view = SinLogView.Of([SinStandingTests.Sin(At)], _tenDays, At,
             SinLogRange.Recent);
 
-        SinEmbeds.Lines(view).ShouldHaveSingleItem().ShouldStartWith("**1 : Warn**");
+        SinLog.Lines(view).ShouldHaveSingleItem().ShouldStartWith("**1 : Warn**");
     }
 
     [Theory]

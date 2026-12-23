@@ -125,7 +125,7 @@ public sealed class MessageLogEmbedsTests
         var bulk = new BulkDeletedMessages(Guild, Channel, [new MessageId(1), new MessageId(2), new MessageId(3)],
             BotId);
 
-        var embed = MessageLogEmbeds.BulkDeleted(bulk, 2,
+        var embed = LogBulkDelete.BulkDeleted(bulk, 2,
             new Deleter.Moderator(BotId, "ModName purged these messages."),
             BotId, At);
 
@@ -137,12 +137,12 @@ public sealed class MessageLogEmbedsTests
 
     [Fact]
     public void TheBulkEmbed_WithoutADeleter_HasNoDeleterLine() =>
-        MessageLogEmbeds.BulkDeleted(new BulkDeletedMessages(Guild, Channel, [new MessageId(1)], BotId), 1,
+        LogBulkDelete.BulkDeleted(new BulkDeletedMessages(Guild, Channel, [new MessageId(1)], BotId), 1,
             new Deleter.Unknown(), BotId, At).Description!.ShouldNotContain("Deleted by");
 
     [Fact]
     public void TheDumpsName_IsUtcWithoutColons() =>
-        MessageLogEmbeds.BulkFileName(new DateTimeOffset(2026, 12, 15, 11, 30, 0, TimeSpan.FromHours(1)))
+        LogBulkDelete.BulkFileName(new DateTimeOffset(2026, 12, 15, 11, 30, 0, TimeSpan.FromHours(1)))
             .ShouldBe("bulk-delete-20261215-103000.md");
 }
 

@@ -34,16 +34,16 @@ using Grimoire.Features.Moderation.Purge;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Moderation.SpamFilter;
 using Grimoire.Features.Moderation.Warn;
-using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GeneralSettings;
 using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Features.Shared.GuildStatus;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Features.Shared.Modules;
 using Grimoire.Features.Shared.SettingsCleanup;
+using Grimoire.Features.Shared.SettingsHistory;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional;
 using Grimoire.Functional.Boundary;
@@ -114,8 +114,10 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<MemberJoinEvents>()
                         .AddEventHandlers<MemberLeaveEvents>()
                         .AddEventHandlers<ProfileSyncEvents>()
-                        .AddEventHandlers<BanEventHandlers>()
-                        .AddEventHandlers<MuteEventHandlers>()
+                        .AddEventHandlers<BanAddedHandler>()
+                        .AddEventHandlers<BanRemovedHandler>()
+                        .AddEventHandlers<MuteRejoinedHandler>()
+                        .AddEventHandlers<MuteRestoreHandler>()
                         .AddEventHandlers<ThreadLockEvents>()
                         .AddEventHandlers<ChannelDeletedHandler>()
                         .AddEventHandlers<RoleDeletedHandler>()
@@ -153,11 +155,11 @@ internal static class GrimoireServiceRegistration
                     extension.AddCommands<UnmuteCommand>();
                     extension.AddCommands<Kick>();
                     extension.AddCommands<PublishCommands>();
-                    extension.AddCommands<ForgetSin>();
+                    extension.AddCommands<ForgetSinCommand>();
                     extension.AddCommands<ModSettingsCommands>();
-                    extension.AddCommands<PardonSin>();
-                    extension.AddCommands<SinLog>();
-                    extension.AddCommands<UpdateSinReason>();
+                    extension.AddCommands<PardonSinCommand>();
+                    extension.AddCommands<SinLogCommand>();
+                    extension.AddCommands<UpdateSinReasonCommand>();
                     extension.AddCommands<SpamFilterCommands>();
                     extension.AddCommands<Warn>();
 

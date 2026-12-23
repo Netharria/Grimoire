@@ -12,8 +12,22 @@ using Grimoire.Functional.Effects;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.GeneralSettings;
+
+internal partial class GeneralSettingsCommands
+{
+    [UsedImplicitly]
+    [Command("View")]
+    [Description("View the current general settings for this server.")]
+    [PrivateReply]
+    public Task ViewAsync(CommandContext ctx)
+        => runner.Run(ctx,
+            (invocation, call) => ModeratorCall.Of(invocation, call),
+            ViewGeneralSettings<CommandRuntime>.Run);
+}
 
 /// <summary><c>/GeneralSettings View</c>: the moderation log and the user command channel.</summary>
 public static class ViewGeneralSettings<RT>

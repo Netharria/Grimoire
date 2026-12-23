@@ -39,7 +39,7 @@ public sealed class BackfillUsernamesTests
 
     [Fact]
     public void EveryOutcome_HasATag()
-        => Enum.GetValues<BackfillOutcome>().Select(BackfillUsernames.Tag)
+        => Enum.GetValues<BackfillOutcome>().Select(UserLogTelemetry.TagOf)
             .ShouldBe(["recorded", "deleted", "unchanged", "unknown"]);
 
     [Fact]

@@ -11,6 +11,8 @@ using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
@@ -61,12 +63,12 @@ public static class ApplyFix<RT>
     {
         var total = FixSteps.Channels(groups);
         var channels = groups.Bind(group => group.Channels.Map(channel => (Group: group, channel.Steps)));
-        return Effect.When(total > 0, Command<RT>.Progress(caller.Title, FixEmbeds.Updating(total)))
+        return Effect.When(total > 0, Command<RT>.Progress(caller.Title, ApplyFix.Updating(total)))
             .Bind(_ => channels.Fold(Eff<RT, (Seq<StepResult> Results, int Done)>.Pure(([], 0)),
                 (sofar, channel) => sofar.Bind(state =>
                     Channel(call, caller, state.Results, channel.Group, channel.Steps)
                         .Bind(results => Command<RT>.Progress(caller.Title,
-                                FixEmbeds.Updated(state.Done + 1, total), state.Done + 1, total)
+                                ApplyFix.Updated(state.Done + 1, total), state.Done + 1, total)
                             .Map(_ => (results, state.Done + 1))))))
             .Map(state => state.Results);
     }
@@ -94,10 +96,42 @@ public static class ApplyFix<RT>
         Seq<ModuleRules> modules, FixCaller caller, Seq<PartFindings> found) =>
         groups.IsEmpty
             ? Eff<RT, Seq<PartFindings>>.Pure(found)
-            : Command<RT>.Progress(caller.Title, FixEmbeds.CheckingAgain)
+            : Command<RT>.Progress(caller.Title, ApplyFix.CheckingAgain)
                 .Bind(_ => DiagnosticsScan<RT>.Run(after, modules, caller.Title));
 
     /// <summary>The mod log line, when a write succeeded.</summary>
     private static Eff<RT, Unit> Logged(ModeratorCall call, FixCaller caller, FixOutcome outcome) =>
-        Effect.When(outcome.ChannelsChanged > 0, GuildLogs<RT>.Post(FixEmbeds.Logged(call, caller, outcome)));
+        Effect.When(outcome.ChannelsChanged > 0, GuildLogs<RT>.Post(ApplyFix.Logged(call, caller, outcome)));
+}
+
+public static class ApplyFix
+{
+    public const string CheckingAgain = "Step 3 of 3: checking again…";
+
+    /// <summary>
+    ///     The mod log line, with no channel names: "@admin ran `/Diagnostics Fix`: updated 15 channels so mutes and
+    ///     locks keep working; 2 channels couldn't be updated. 1 problem is left to fix by hand."
+    /// </summary>
+    [Pure]
+    public static GuildLogMessage Logged(ModeratorCall call, FixCaller caller, FixOutcome outcome)
+    {
+        var failed = outcome.Failures.Count;
+        var byHand = FixEmbeds.ByHand(outcome);
+        var text = $"<@{call.Acting.Moderator.Value}> ran `{caller.Command}`: updated "
+                   + $"{DiagnosticsEmbeds.Count(outcome.ChannelsChanged, "channel")}{FixEmbeds.SoThat(outcome)}"
+                   + (failed > 0
+                       ? $"; {DiagnosticsEmbeds.Count(failed, "channel")} couldn't be updated."
+                       : ".")
+                   + (byHand > 0
+                       ? $" {DiagnosticsEmbeds.Count(byHand, "problem")} {(byHand == 1 ? "is" : "are")} left to fix by hand."
+                       : string.Empty);
+        return GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At, text, GrimoireColor.Purple);
+    }
+
+    [Pure]
+    public static string Updated(int done, int total) => $"Updated {done} of {total} channels…";
+
+    [Pure]
+    public static string Updating(int channels) =>
+        $"Step 2 of 3: updating {DiagnosticsEmbeds.Count(channels, "channel")}…";
 }

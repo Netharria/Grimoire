@@ -10,6 +10,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using LanguageExt;
 using LanguageExt.Traits;
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.CustomCommands.Learn;
 
@@ -62,11 +65,37 @@ public static class SaveDraft<RT>
             : existed ? CommandSave.Updated
             : CommandSave.Added)
         select new Answer.Update(EditorView.Saved(version, call.Acting.Invoker.User.Id, call.Guild))
-            .Logged(CustomCommandEmbeds.Saved(call, version, existed));
+            .Logged(SaveDraft.Saved(call, version, existed));
 
     private static Eff<RT, Answer> Refused(CommandDraft draft, CustomCommandSql.Saving saving, ModeratorCall call) =>
         from _ in CustomCommandTelemetry<RT>.Saved(CommandSave.Changed)
         from answer in SessionAnswers<RT>.Redraw(
             draft.WithConflict(new SaveConflict(Optional(saving.Newest)), call.At), call)
         select answer;
+}
+
+public static class SaveDraft
+{
+    /// <summary>How much of a saved command's text the mod log shows.</summary>
+    public const int LoggedTextLength = 300;
+
+    /// <summary>The text cut to <see cref="LoggedTextLength" />, in a code block that it can't close.</summary>
+    private static string Quoted(string text) =>
+        $"```\n{CommandMessage.Truncate(text.Replace("```", "`\u200b``", StringComparison.Ordinal), LoggedTextLength)}\n```";
+
+    /// <summary>
+    ///     The mod-log line for a save from the editor, naming the moderator and the bot, with the start of the text.
+    /// </summary>
+    [Pure]
+    public static GuildLogMessage Saved(ModeratorCall call, LearnedCommand command, bool existed)
+    {
+        var bot = MentionText.Of(call.Acting.Bot.User.Id);
+        var moderator = MentionText.Of(call.Acting.Moderator);
+        return GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+            (existed
+                ? $"{moderator} asked {bot} to update the command: {command.Name}"
+                : $"{moderator} asked {bot} to learn a new command: {command.Name}")
+            + $"\n{Quoted(command.Content.Value)}",
+            GrimoireColor.Purple);
+    }
 }

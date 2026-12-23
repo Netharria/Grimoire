@@ -143,7 +143,7 @@ public static class PublishSin<RT>
             Eff<RT, Unit>.Fail(new Invalid(NotPardonedMessage)))
         from __ in ChannelExists(channel)
         from stored in Db<RT>.QueryOptional<MessageId>(PublishSql.Stored(request.Sin, request.What))
-        from post in Post(channel, stored, PublishEmbeds.Public(found, request.What))
+        from post in Post(channel, stored, PublishSin.Public(found, request.What))
         from ___ in Remember(request, post)
         from ____ in ModerationTelemetry<RT>.Acted($"publish_{request.Noun}")
         from _____ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.PublishPost, post.Tag)))
@@ -195,4 +195,26 @@ public static class PublishSin<RT>
             : Db<RT>.WriteReturning<bool>(PublishSql.Remember(request.Sin, request.What, post.Message))
                 .Bind(found => Effect.Unless(found, Log<RT>.Debug(Category,
                     "Published sin {SinId} was forgotten before its post could be remembered", request.Sin.Value)));
+}
+
+public static class PublishSin
+{
+    /// <summary>
+    ///     The public entry. A ban or kick shows the sin's date and newest reason; an unban the pardon's date and
+    ///     newest reason. The user is shown by name and id, never as a mention.
+    /// </summary>
+    [Pure]
+    public static DiscordEmbed Public(FoundSin found, PublishType what)
+    {
+        var (at, reason) = what is PublishType.Unban
+            ? found.Sin.Pardon.Match(pardon => (pardon.At, pardon.Reason), () => (found.Sin.At, found.Sin.Reason))
+            : (found.Sin.At, found.Sin.Reason);
+        return new DiscordEmbedBuilder()
+            .WithTitle(what.ToString())
+            .WithDescription($"**Date:** {Formatter.Timestamp(at, TimestampFormat.ShortDateTime)}\n"
+                             + $"**User:** {found.ShownName} ({found.Sin.User})\n"
+                             + $"**Reason:** {ModerationEmbeds.ReasonText(reason)}")
+            .WithColor(GrimoireColor.Purple)
+            .Build();
+    }
 }

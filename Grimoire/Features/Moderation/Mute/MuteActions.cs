@@ -18,6 +18,7 @@ using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using Grimoire.Features.Shared;
 
 namespace Grimoire.Features.Moderation.Mute;
 
@@ -250,7 +251,7 @@ public static class MuteOutcomes<RT>
         {
             MuteApplication.Applied applied =>
                 from _ in MuteTelemetry<RT>.Applied(applied, via)
-                from __ in Log(mute.Guild, now, MuteEmbeds.NowInForceLog(mute.User))
+                from __ in Log(mute.Guild, now, MuteActions.NowInForceLog(mute.User))
                 select unit,
             MuteApplication.AwaitingRejoin
                 or MuteApplication.Queued(_, { IsSome: true, Case: ItemFailure.TargetGone }) =>
@@ -291,4 +292,11 @@ public static class MuteOutcomes<RT>
     public static Eff<RT, Unit> Report(GuildIssue issue) =>
         Boundary<RT>.Quietly(GuildIssues<RT>.Report(issue), Category, "Could not report guild issue {Code}",
             issue.Code);
+}
+
+public static class MuteActions
+{
+    /// <summary>A queued or waiting mute that's now in force.</summary>
+    [Pure]
+    public static string NowInForceLog(UserId user) => $"Mute on {MentionText.Of(user)} is now in force.";
 }

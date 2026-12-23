@@ -6,9 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
-using Grimoire.Features.Moderation;
 using Grimoire.Features.Leveling.MemberLevel;
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Sins;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional.Boundary;
@@ -172,7 +172,7 @@ public sealed class UserInfoTests
     [Fact]
     public void EveryField_IsInline()
     {
-        var embed = UserInfoEmbeds.Info(Profile.Of(User(Target), None, None),
+        var embed = ShowUserInfo.Info(Profile.Of(User(Target), None, None),
             NamesInfo.Fields(new NameHistory([Username.FromDiscord("a")], []))
             + LevelInfo.Fields(new LevelSection(2, Some(true), []))
             + SinInfo.Fields(new SinCounts(1, 2, 3, 4)));

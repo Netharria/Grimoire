@@ -13,76 +13,21 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.CustomCommands;
 
-/// <summary>Names one editor or version picker in its components' custom ids: eight base-36 characters.</summary>
-public readonly record struct DraftToken(string Value)
+public static class CommandDrafts<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
 {
-    public const int Length = 8;
-    private const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
+    private static Eff<RT, ICommandDraftsIO> Trait => Has<Eff<RT>, RT, ICommandDraftsIO>.ask.As();
 
-    /// <summary>A new random token.</summary>
-    public static DraftToken New() => new(RandomNumberGenerator.GetString(Characters, Length));
+    public static Eff<RT, DraftToken> NewToken => Trait.Bind(drafts => drafts.NewToken);
 
-    public override string ToString() => Value;
-}
+    public static Eff<RT, Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token,
+        DateTimeOffset now) =>
+        Trait.Bind(drafts => drafts.Get(guild, editor, token, now));
 
-/// <summary>What a moderator has open for a server: an editor or a version picker, at most one of the two.</summary>
-public closed record EditorSession
-{
-    public abstract DraftToken Token { get; }
-    public abstract GuildId Guild { get; }
-    public abstract UserId Editor { get; }
+    public static Eff<RT, Unit> Put(EditorSession session, DateTimeOffset now) =>
+        Trait.Bind(drafts => drafts.Put(session, now));
 
-    /// <summary>When the moderator last changed it.</summary>
-    public abstract DateTimeOffset TouchedAt { get; }
-
-    public sealed record Editing(CommandDraft Draft) : EditorSession
-    {
-        public override DraftToken Token => Draft.Token;
-        public override GuildId Guild => Draft.Guild;
-        public override UserId Editor => Draft.Editor;
-        public override DateTimeOffset TouchedAt => Draft.TouchedAt;
-    }
-
-    public sealed record Browsing(VersionPick Pick) : EditorSession
-    {
-        public override DraftToken Token => Pick.Token;
-        public override GuildId Guild => Pick.Guild;
-        public override UserId Editor => Pick.Editor;
-        public override DateTimeOffset TouchedAt => Pick.TouchedAt;
-    }
-}
-
-/// <summary>The open sessions, one per moderator per server. Pure.</summary>
-public static class EditorSessions
-{
-    /// <summary>How long a session lasts after its last change.</summary>
-    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
-
-    [Pure]
-    public static bool Expired(EditorSession session, DateTimeOffset now) => now - session.TouchedAt >= Lifetime;
-
-    /// <summary>
-    ///     The moderator's session, when it's the one <paramref name="token" /> names and it hasn't expired. The token
-    ///     of a session replaced by a newer one finds nothing.
-    /// </summary>
-    [Pure]
-    public static Option<EditorSession> Find(HashMap<(GuildId, UserId), EditorSession> sessions, GuildId guild,
-        UserId editor, DraftToken token, DateTimeOffset now) =>
-        sessions.Find((guild, editor)).Filter(session => session.Token == token && !Expired(session, now));
-
-    /// <summary>Keeps <paramref name="session" /> in place of the moderator's older one, and drops expired ones.</summary>
-    [Pure]
-    public static HashMap<(GuildId, UserId), EditorSession> Put(HashMap<(GuildId, UserId), EditorSession> sessions,
-        EditorSession session, DateTimeOffset now) =>
-        sessions.Filter(open => !Expired(open, now)).AddOrUpdate((session.Guild, session.Editor), session);
-
-    /// <summary>Removes the moderator's session if it's still the one <paramref name="token" /> names.</summary>
-    [Pure]
-    public static HashMap<(GuildId, UserId), EditorSession> Drop(HashMap<(GuildId, UserId), EditorSession> sessions,
-        GuildId guild, UserId editor, DraftToken token) =>
-        sessions.Find((guild, editor)).Exists(session => session.Token == token)
-            ? sessions.Remove((guild, editor))
-            : sessions;
+    public static Eff<RT, Unit> Drop(EditorSession session) =>
+        Trait.Bind(drafts => drafts.Drop(session.Guild, session.Editor, session.Token));
 }
 
 /// <summary>The editors and version pickers open now, in memory: a restart loses them.</summary>
@@ -124,21 +69,76 @@ public sealed class LiveCommandDraftsIO : ICommandDraftsIO
         });
 }
 
-public static class CommandDrafts<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
+/// <summary>The open sessions, one per moderator per server. Pure.</summary>
+public static class EditorSessions
 {
-    private static Eff<RT, ICommandDraftsIO> Trait => Has<Eff<RT>, RT, ICommandDraftsIO>.ask.As();
+    /// <summary>How long a session lasts after its last change.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
 
-    public static Eff<RT, DraftToken> NewToken => Trait.Bind(drafts => drafts.NewToken);
+    [Pure]
+    public static bool Expired(EditorSession session, DateTimeOffset now) => now - session.TouchedAt >= Lifetime;
 
-    public static Eff<RT, Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token,
-        DateTimeOffset now) =>
-        Trait.Bind(drafts => drafts.Get(guild, editor, token, now));
+    /// <summary>
+    ///     The moderator's session, when it's the one <paramref name="token" /> names and it hasn't expired. The token
+    ///     of a session replaced by a newer one finds nothing.
+    /// </summary>
+    [Pure]
+    public static Option<EditorSession> Find(HashMap<(GuildId, UserId), EditorSession> sessions, GuildId guild,
+        UserId editor, DraftToken token, DateTimeOffset now) =>
+        sessions.Find((guild, editor)).Filter(session => session.Token == token && !Expired(session, now));
 
-    public static Eff<RT, Unit> Put(EditorSession session, DateTimeOffset now) =>
-        Trait.Bind(drafts => drafts.Put(session, now));
+    /// <summary>Keeps <paramref name="session" /> in place of the moderator's older one, and drops expired ones.</summary>
+    [Pure]
+    public static HashMap<(GuildId, UserId), EditorSession> Put(HashMap<(GuildId, UserId), EditorSession> sessions,
+        EditorSession session, DateTimeOffset now) =>
+        sessions.Filter(open => !Expired(open, now)).AddOrUpdate((session.Guild, session.Editor), session);
 
-    public static Eff<RT, Unit> Drop(EditorSession session) =>
-        Trait.Bind(drafts => drafts.Drop(session.Guild, session.Editor, session.Token));
+    /// <summary>Removes the moderator's session if it's still the one <paramref name="token" /> names.</summary>
+    [Pure]
+    public static HashMap<(GuildId, UserId), EditorSession> Drop(HashMap<(GuildId, UserId), EditorSession> sessions,
+        GuildId guild, UserId editor, DraftToken token) =>
+        sessions.Find((guild, editor)).Exists(session => session.Token == token)
+            ? sessions.Remove((guild, editor))
+            : sessions;
+}
+
+/// <summary>What a moderator has open for a server: an editor or a version picker, at most one of the two.</summary>
+public closed record EditorSession
+{
+    public abstract DraftToken Token { get; }
+    public abstract GuildId Guild { get; }
+    public abstract UserId Editor { get; }
+
+    /// <summary>When the moderator last changed it.</summary>
+    public abstract DateTimeOffset TouchedAt { get; }
+
+    public sealed record Editing(CommandDraft Draft) : EditorSession
+    {
+        public override DraftToken Token => Draft.Token;
+        public override GuildId Guild => Draft.Guild;
+        public override UserId Editor => Draft.Editor;
+        public override DateTimeOffset TouchedAt => Draft.TouchedAt;
+    }
+
+    public sealed record Browsing(VersionPick Pick) : EditorSession
+    {
+        public override DraftToken Token => Pick.Token;
+        public override GuildId Guild => Pick.Guild;
+        public override UserId Editor => Pick.Editor;
+        public override DateTimeOffset TouchedAt => Pick.TouchedAt;
+    }
+}
+
+/// <summary>Names one editor or version picker in its components' custom ids: eight base-36 characters.</summary>
+public readonly record struct DraftToken(string Value)
+{
+    public const int Length = 8;
+    private const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+    /// <summary>A new random token.</summary>
+    public static DraftToken New() => new(RandomNumberGenerator.GetString(Characters, Length));
+
+    public override string ToString() => Value;
 }
 
 /// <summary>What the editor and the version picker answer alike: Cancel, and closing the message.</summary>

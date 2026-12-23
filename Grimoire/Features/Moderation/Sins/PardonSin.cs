@@ -23,7 +23,7 @@ namespace Grimoire.Features.Moderation.Sins;
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
 [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
-internal sealed class PardonSin(CommandRunner runner)
+internal sealed class PardonSinCommand(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("Pardon")]
@@ -91,5 +91,14 @@ public static class Pardon<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
                 .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At)
             : Reply.Of(SinEmbeds.Pardoned(found, request.Call, request.Reason, false))
                 .Logged(GuildLogMessage.Embed(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                    SinEmbeds.PardonChanged(found, request.Call, request.Reason)));
+                    PardonSin.PardonChanged(found, request.Call, request.Reason)));
+}
+
+public static class PardonSin
+{
+    /// <summary>The re-pardon's log: headed "Pardon reason changed", with the old reason and the new.</summary>
+    [Pure]
+    public static DiscordEmbed PardonChanged(FoundSin found, ModeratorCall call, ModerationReason reason) =>
+        SinEmbeds.WithPrevious(SinEmbeds.Action("Pardon reason changed", found, call, reason), found.Sin.Pardon.Bind(p => p.Reason))
+            .Build();
 }

@@ -11,27 +11,60 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Gateway;
 
-/// <summary>How the gateway came back after a gap.</summary>
-public enum Reconnection
+/// <summary>The gateway's health, as effects.</summary>
+public static class GatewayHealth<RT> where RT : Has<Eff<RT>, IGatewayHealthIO>
 {
-    Resumed,
-    NewSession
+    private static Eff<RT, IGatewayHealthIO> Trait => Has<Eff<RT>, RT, IGatewayHealthIO>.ask.As();
+
+    public static Eff<RT, Unit> SessionCreated => Trait.Bind(health => health.SessionCreated());
+
+    public static Eff<RT, GatewayVerdict> Assess(DateTimeOffset now) => Trait.Bind(health => health.Assess(now));
 }
 
-/// <summary>A time without frames from the gateway.</summary>
-public sealed record GatewayGap(DateTimeOffset From, DateTimeOffset To)
+/// <summary>The gateway's health, fed by the timed transport and the session events.</summary>
+public interface IGatewayHealthIO
 {
-    public TimeSpan Length => To - From;
+    IO<Unit> Frame(DateTimeOffset now);
+    IO<Unit> SessionCreated();
+    IO<GatewayVerdict> Assess(DateTimeOffset now);
 }
 
-/// <summary>What the watchdog makes of the gateway now.</summary>
-public closed record GatewayVerdict
+/// <summary>The gateway's state in an <see cref="Atom{A}" />, watched from when it's built.</summary>
+public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHealthIO
 {
-    public sealed record Healthy : GatewayVerdict;
+    private readonly Atom<GatewayState> _state = Atom(GatewayState.Watching(timeProvider.GetUtcNow()));
 
-    public sealed record Silent(DateTimeOffset Since, TimeSpan For) : GatewayVerdict;
+    public IO<Unit> Frame(DateTimeOffset now) =>
+        IO.lift(() =>
+        {
+            Saw(now);
+            return unit;
+        });
 
-    public sealed record Recovered(GatewayGap Gap, Reconnection How) : GatewayVerdict;
+    public IO<Unit> SessionCreated() =>
+        IO.lift(() =>
+        {
+            this._state.Swap(state => state.SessionCreated());
+            return unit;
+        });
+
+    public IO<GatewayVerdict> Assess(DateTimeOffset now) =>
+        IO.lift(() =>
+        {
+            GatewayVerdict verdict = new GatewayVerdict.Healthy();
+            this._state.Swap(state =>
+            {
+                (var next, verdict) = state.Assess(now);
+                return next;
+            });
+            return verdict;
+        });
+
+    /// <summary>A frame arrived now: one swap, called by the transport for every frame.</summary>
+    internal void Saw(DateTimeOffset now) => this._state.Swap(state => state.Frame(now));
+
+    /// <summary>The silence past a minute, for the <c>grimoire.gateway.disconnected</c> gauge.</summary>
+    internal TimeSpan SilentFor() => this._state.Value.SilentFor(timeProvider.GetUtcNow());
 }
 
 /// <summary>
@@ -81,58 +114,25 @@ public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<Gat
     public TimeSpan SilentFor(DateTimeOffset now) => now - LastSign >= GapAfter ? now - LastSign : TimeSpan.Zero;
 }
 
-/// <summary>The gateway's health, fed by the timed transport and the session events.</summary>
-public interface IGatewayHealthIO
+/// <summary>What the watchdog makes of the gateway now.</summary>
+public closed record GatewayVerdict
 {
-    IO<Unit> Frame(DateTimeOffset now);
-    IO<Unit> SessionCreated();
-    IO<GatewayVerdict> Assess(DateTimeOffset now);
+    public sealed record Healthy : GatewayVerdict;
+
+    public sealed record Silent(DateTimeOffset Since, TimeSpan For) : GatewayVerdict;
+
+    public sealed record Recovered(GatewayGap Gap, Reconnection How) : GatewayVerdict;
 }
 
-/// <summary>The gateway's state in an <see cref="Atom{A}" />, watched from when it's built.</summary>
-public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHealthIO
+/// <summary>A time without frames from the gateway.</summary>
+public sealed record GatewayGap(DateTimeOffset From, DateTimeOffset To)
 {
-    private readonly Atom<GatewayState> _state = Atom(GatewayState.Watching(timeProvider.GetUtcNow()));
-
-    public IO<Unit> Frame(DateTimeOffset now) =>
-        IO.lift(() =>
-        {
-            Saw(now);
-            return unit;
-        });
-
-    public IO<Unit> SessionCreated() =>
-        IO.lift(() =>
-        {
-            this._state.Swap(state => state.SessionCreated());
-            return unit;
-        });
-
-    public IO<GatewayVerdict> Assess(DateTimeOffset now) =>
-        IO.lift(() =>
-        {
-            GatewayVerdict verdict = new GatewayVerdict.Healthy();
-            this._state.Swap(state =>
-            {
-                (var next, verdict) = state.Assess(now);
-                return next;
-            });
-            return verdict;
-        });
-
-    /// <summary>A frame arrived now: one swap, called by the transport for every frame.</summary>
-    internal void Saw(DateTimeOffset now) => this._state.Swap(state => state.Frame(now));
-
-    /// <summary>The silence past a minute, for the <c>grimoire.gateway.disconnected</c> gauge.</summary>
-    internal TimeSpan SilentFor() => this._state.Value.SilentFor(timeProvider.GetUtcNow());
+    public TimeSpan Length => To - From;
 }
 
-/// <summary>The gateway's health, as effects.</summary>
-public static class GatewayHealth<RT> where RT : Has<Eff<RT>, IGatewayHealthIO>
+/// <summary>How the gateway came back after a gap.</summary>
+public enum Reconnection
 {
-    private static Eff<RT, IGatewayHealthIO> Trait => Has<Eff<RT>, RT, IGatewayHealthIO>.ask.As();
-
-    public static Eff<RT, Unit> SessionCreated => Trait.Bind(health => health.SessionCreated());
-
-    public static Eff<RT, GatewayVerdict> Assess(DateTimeOffset now) => Trait.Bind(health => health.Assess(now));
+    Resumed,
+    NewSession
 }

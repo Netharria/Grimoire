@@ -143,7 +143,7 @@ public sealed class SettingsCleanupEmbedsTests
 
     [Fact]
     public void A_scan_line_lists_logs_cleared_settings_rewards_and_counted_entries_in_order()
-        => SettingsCleanupEmbeds.ScanLine(
+        => SettingsScan.ScanLine(
             [
                 new RemovedSetting.Entry(SettingsCollection.XpExclusions),
                 new RemovedSetting.Reward(10),
@@ -159,6 +159,6 @@ public sealed class SettingsCleanupEmbedsTests
 
     [Fact]
     public void A_scan_line_with_one_entry_is_singular()
-        => SettingsCleanupEmbeds.ScanLine([new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides)])
+        => SettingsScan.ScanLine([new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides)])
             .ShouldEndWith("so I removed 1 spam filter override.");
 }

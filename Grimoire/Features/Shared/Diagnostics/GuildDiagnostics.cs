@@ -192,9 +192,9 @@ public static class GuildDiagnostics<RT>
         from _ in Command<RT>.Progress(DiagnosticsEmbeds.Title, DiagnosticsEmbeds.Reading)
         from state in Read(guild)
         from __ in Command<RT>.Progress(DiagnosticsEmbeds.Title,
-            DiagnosticsEmbeds.Checking(state.Layout.Channels.Count, state.Layout.Roles.Count - 1))
+            GuildDiagnostics.Checking(state.Layout.Channels.Count, state.Layout.Roles.Count - 1))
         from found in DiagnosticsScan<RT>.Run(state.Layout, state.Rules, DiagnosticsEmbeds.Title)
-        from ___ in Command<RT>.Progress(DiagnosticsEmbeds.Title, DiagnosticsEmbeds.Planning)
+        from ___ in Command<RT>.Progress(DiagnosticsEmbeds.Title, GuildDiagnostics.Planning)
         let diagnosis = Diagnosed(state, found)
         from ____ in Resolve(guild, diagnosis.Recent.Cleared)
         from _____ in DiagnosticsTelemetry<RT>.Diagnosed(state, diagnosis)
@@ -236,7 +236,7 @@ public static class GuildDiagnostics<RT>
         var recent = state.Problems(layout);
         var sections = DiagnosticsEmbeds.Order.Filter(state.IsOn).Map(module =>
             found.Find(part => part.Module == module).Match(
-                part => SettingsDiagnosticsEmbeds.WithPart(module, part.Section(plan), state, settings),
+                part => GuildDiagnostics.WithPart(module, part.Section(plan), state, settings),
                 () => SettingsDiagnosticsEmbeds.Module(module, state, settings)));
         return new Diagnosis(layout, sections, DiagnosticsEmbeds.Order.Filter(module => !state.IsOn(module)), plan)
         {
@@ -246,4 +246,29 @@ public static class GuildDiagnostics<RT>
             Settings = settings
         };
     }
+}
+
+public static class GuildDiagnostics
+{
+    [Pure]
+    public static string Checking(int channels, int roles) =>
+        $"Step 2 of 3: checking {DiagnosticsEmbeds.Count(channels, "channel")} and {DiagnosticsEmbeds.Count(roles, "role")}…";
+
+    /// <summary>
+    ///     A module's own section with its settings' part appended: for Moderation, the public ban log and the ignore
+    ///     list's leftovers.
+    /// </summary>
+    [Pure]
+    public static ModuleDiagnosis WithPart(Module module, ModuleDiagnosis section, GuildState state,
+        SettingsResult settings)
+    {
+        var mine = settings.For(module);
+        return mine.Problems == 0 && mine.Leftovers.IsEmpty
+            ? section
+            : new ModuleDiagnosis(
+                section.Embed.Append(SettingsDiagnosticsEmbeds.Part(module, mine, TextStyle.Markdown)),
+                section.File.Append(SettingsDiagnosticsEmbeds.Part(module, mine, TextStyle.File(state.Layout))));
+    }
+
+    public const string Planning = "Step 3 of 3: working out what /Diagnostics Fix can do…";
 }

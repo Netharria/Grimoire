@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -15,7 +14,7 @@ using LanguageExt.Traits;
 using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
 
-namespace Grimoire.Features.Shared;
+namespace Grimoire.Features.Shared.GuildStatus;
 
 /// <summary>Shows how many servers the bot is in, when the download finishes and when it joins or leaves one.</summary>
 [UsedImplicitly]
@@ -29,23 +28,23 @@ internal sealed class GuildStatusEvents(EventRunner runner)
     public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args) => Show(None);
 
     private Task Show(Option<GuildId> guild) =>
-        runner.Run(GuildStatus<GrimoireRuntime>.Handler, guild, () => GuildStatus<GrimoireRuntime>.Show);
+        runner.Run(ShowGuildStatus<GrimoireRuntime>.Handler, guild, () => ShowGuildStatus<GrimoireRuntime>.Show);
 }
 
-public static class GuildStatus
+public static class ShowGuildStatus
 {
     /// <summary>The "Watching …" text for <paramref name="servers" /> servers.</summary>
     [Pure]
     public static string Text(int servers) => servers == 1 ? "1 server." : $"{servers} servers.";
 }
 
-public static class GuildStatus<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+public static class ShowGuildStatus<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
     public const string Handler = "GuildStatus";
 
     /// <summary>Counts the guilds in DSharpPlus's cache and shows the count.</summary>
     public static Eff<RT, Unit> Show =>
         from guilds in Discord<RT>.JoinedGuilds
-        from _ in Discord<RT>.ShowStatus(GuildStatus.Text(guilds.Count))
+        from _ in Discord<RT>.ShowStatus(ShowGuildStatus.Text(guilds.Count))
         select unit;
 }

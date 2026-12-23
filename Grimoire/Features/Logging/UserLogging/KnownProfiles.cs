@@ -11,6 +11,27 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;
 
+public static class KnownProfiles<RT> where RT : Has<Eff<RT>, IKnownProfilesIO>
+{
+    private static Eff<RT, IKnownProfilesIO> Trait => Has<Eff<RT>, RT, IKnownProfilesIO>.ask.As();
+
+    public static Eff<RT, Option<StoredProfile>> Find(GuildId guild, UserId user) =>
+        Trait.Bind(profiles => profiles.Find(guild, user).As());
+
+    public static Eff<RT, bool> Claim(GuildId guild, UserId user, Option<StoredProfile> expected,
+        StoredProfile recorded) =>
+        Trait.Bind(profiles => profiles.Claim(guild, user, expected, recorded).As());
+
+    public static Eff<RT, Unit> Fill(GuildId guild, Seq<(UserId User, StoredProfile Profile)> recorded) =>
+        Trait.Bind(profiles => profiles.Fill(guild, recorded).As());
+
+    public static Eff<RT, Unit> Forget(GuildId guild, UserId user) =>
+        Trait.Bind(profiles => profiles.Forget(guild, user).As());
+
+    public static Eff<RT, Unit> ForgetGuild(GuildId guild) =>
+        Trait.Bind(profiles => profiles.ForgetGuild(guild).As());
+}
+
 /// <summary>
 ///     Each member's values as last recorded, in memory: what a member update is compared against. An entry is set only
 ///     after its values are stored.
@@ -80,25 +101,4 @@ public sealed class LiveKnownProfilesIO : IKnownProfilesIO
             this._profiles.FilterInPlace((key, _) => key.Item1 != guild);
             return unit;
         });
-}
-
-public static class KnownProfiles<RT> where RT : Has<Eff<RT>, IKnownProfilesIO>
-{
-    private static Eff<RT, IKnownProfilesIO> Trait => Has<Eff<RT>, RT, IKnownProfilesIO>.ask.As();
-
-    public static Eff<RT, Option<StoredProfile>> Find(GuildId guild, UserId user) =>
-        Trait.Bind(profiles => profiles.Find(guild, user).As());
-
-    public static Eff<RT, bool> Claim(GuildId guild, UserId user, Option<StoredProfile> expected,
-        StoredProfile recorded) =>
-        Trait.Bind(profiles => profiles.Claim(guild, user, expected, recorded).As());
-
-    public static Eff<RT, Unit> Fill(GuildId guild, Seq<(UserId User, StoredProfile Profile)> recorded) =>
-        Trait.Bind(profiles => profiles.Fill(guild, recorded).As());
-
-    public static Eff<RT, Unit> Forget(GuildId guild, UserId user) =>
-        Trait.Bind(profiles => profiles.Forget(guild, user).As());
-
-    public static Eff<RT, Unit> ForgetGuild(GuildId guild) =>
-        Trait.Bind(profiles => profiles.ForgetGuild(guild).As());
 }

@@ -81,10 +81,10 @@ public static class LogProfileChange<RT>
         {
             ProfileChange.UsernameChanged(var before, var after) => GuildLogs<RT>.Post(GuildLogMessage.Embed(
                 profile.Guild, GuildLogType.UsernameUpdated, at,
-                UserLogEmbeds.UsernameChanged(profile, before, after, at))),
+                LogProfileChange.UsernameChanged(profile, before, after, at))),
             ProfileChange.DisplayNameChanged(var before, var after) => GuildLogs<RT>.Post(GuildLogMessage.Embed(
                 profile.Guild, GuildLogType.NicknameUpdated, at,
-                UserLogEmbeds.DisplayNameChanged(profile, before, after, at))),
+                LogProfileChange.DisplayNameChanged(profile, before, after, at))),
             ProfileChange.AvatarChanged(var before, var after) => GuildLogs<RT>.Post(profile.Guild,
                 GuildLogType.AvatarUpdated, AvatarLog(profile, before, after, at)),
             ProfileChange.Silent => Effect.Done<RT>()
@@ -95,5 +95,46 @@ public static class LogProfileChange<RT>
         AvatarUrl after, DateTimeOffset at) =>
         Attachments<RT>.Download([after.Value]).Map(files => GuildLogMessage.Of(profile.Guild,
             GuildLogType.AvatarUpdated, at,
-            AttachmentEmbeds.Build(UserLogEmbeds.AvatarChanged(profile, before, at), profile.User, files, false)));
+            AttachmentEmbeds.Build(LogProfileChange.AvatarChanged(profile, before, at), profile.User, files, false)));
+}
+
+public static class LogProfileChange
+{
+    /// <summary>The avatar log's lead embed: the old avatar as thumbnail; the new one is attached below it.</summary>
+    [Pure]
+    public static DiscordEmbedBuilder AvatarChanged(MemberProfile member, AvatarUrl before, DateTimeOffset at) =>
+        new DiscordEmbedBuilder()
+            .WithAuthor("Avatar Updated")
+            .WithDescription($"**User:** {UserLogEmbeds.Mention(member.User)}\n\nOld avatar in thumbnail. New avatar down below")
+            .WithThumbnail(before.Value)
+            .WithColor(GrimoireColor.Purple)
+            .WithTimestamp(at);
+
+    [Pure]
+    public static DiscordEmbed DisplayNameChanged(MemberProfile member, Option<DisplayName> before,
+        DisplayName after, DateTimeOffset at) =>
+        new DiscordEmbedBuilder()
+            .WithAuthor("Display Name Updated")
+            .AddField("User", UserLogEmbeds.Mention(member.User))
+            .AddField("Before", before.Map(name => name.Value).IfNone(LogProfileChange.None), true)
+            .AddField("After", after.Value, true)
+            .WithThumbnail(member.Avatar.Value)
+            .WithTimestamp(at)
+            .WithColor(GrimoireColor.Mint)
+            .Build();
+
+    [Pure]
+    public static DiscordEmbed UsernameChanged(MemberProfile member, Username before, Username after,
+        DateTimeOffset at) =>
+        new DiscordEmbedBuilder()
+            .WithAuthor("Username Updated")
+            .AddField("User", UserLogEmbeds.Mention(member.User))
+            .AddField("Before", before.Value, true)
+            .AddField("After", after.Value, true)
+            .WithThumbnail(member.UserAvatarUrl)
+            .WithTimestamp(at)
+            .WithColor(GrimoireColor.Mint)
+            .Build();
+
+    public const string None = "`None`";
 }

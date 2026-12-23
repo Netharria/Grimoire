@@ -18,6 +18,8 @@ using Grimoire.Functional.Telemetry;
 using LanguageExt;
 using LanguageExt.Traits;
 using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
+using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Moderation.Purge;
 
@@ -147,8 +149,8 @@ public static class PurgeMessages<RT>
 
     private static Reply Replied(PurgeRequest request, PurgeResult result) =>
         result.DeletedCount > 0
-            ? PurgeEmbeds.Reply(result).Logged(PurgeEmbeds.Log(request, result.DeletedCount))
-            : PurgeEmbeds.Reply(result);
+            ? PurgeMessages.Reply(result).Logged(PurgeMessages.Log(request, result.DeletedCount))
+            : PurgeMessages.Reply(result);
 
     /// <summary>Reads pages until the scan stops.</summary>
     private static Eff<RT, PurgeScan> Scan(PurgeRequest request, PurgeScan scan, DateTimeOffset cutoff) =>
@@ -171,8 +173,8 @@ public static class PurgeMessages<RT>
     /// <summary>The progress, while batches are left, then the next batch.</summary>
     private static Eff<RT, PurgeResult> Deleted(PurgeRequest request, PurgeScan scan, Seq<PurgeBatch> left,
         int deleted) =>
-        from _ in Effect.When(!left.IsEmpty, Command<RT>.Progress(PurgeEmbeds.ProgressTitle,
-            PurgeEmbeds.Progress(deleted, scan.Found.Count), deleted, scan.Found.Count))
+        from _ in Effect.When(!left.IsEmpty, Command<RT>.Progress(PurgeMessages.ProgressTitle,
+            PurgeMessages.Progress(deleted, scan.Found.Count), deleted, scan.Found.Count))
         from result in Delete(request, scan, left, deleted, false)
         select result;
 
@@ -201,6 +203,62 @@ public static class PurgeMessages<RT>
 
     private static Eff<RT, Unit> Remove(PurgeRequest request, PurgeBatch batch) =>
         batch is PurgeBatch.Single single
-            ? Discord<RT>.DeleteMessage(request.Channel, single.Message, PurgeEmbeds.Reason(request))
-            : Discord<RT>.BulkDelete(request.Call.Guild, request.Channel, batch.Messages, PurgeEmbeds.Reason(request));
+            ? Discord<RT>.DeleteMessage(request.Channel, single.Message, PurgeMessages.Reason(request))
+            : Discord<RT>.BulkDelete(request.Call.Guild, request.Channel, batch.Messages, PurgeMessages.Reason(request));
+}
+
+public static class PurgeMessages
+{
+    /// <summary>The mod log line: who purged how many, whose, and where.</summary>
+    [Pure]
+    public static GuildLogMessage Log(PurgeRequest request, int deleted) =>
+        GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
+            $"{MentionText.Of(request.Call.Acting.Invoker.User.Id)} purged {Messages(deleted)}"
+            + (request.Target is PurgeTarget.Author(var user) ? $" from {MentionText.Of(user.Id)}" : "")
+            + $" in {MentionText.Of(request.Channel)}",
+            GrimoireColor.Purple);
+
+    public const string LookedThroughLimit = "Looked through the newest 1000 messages in this channel.";
+
+    /// <summary>"1 message", "3 messages".</summary>
+    [Pure]
+    public static string Messages(int count) => $"{count} {(count == 1 ? "message" : "messages")}";
+
+    public const string OlderMessagesStay =
+        "Older messages stay: Discord bulk deletes only messages under 14 days old.";
+
+    /// <summary>The counted progress: "Deleted 200 of 1000 messages…".</summary>
+    [Pure]
+    public static string Progress(int deleted, int total) => $"Deleted {deleted} of {Messages(total)}…";
+
+    public const string ProgressTitle = "Purging messages";
+    public const string NothingToPurge = "No messages to purge.";
+
+    /// <summary>The audit log's reason, in plain text, without mentions.</summary>
+    [Pure]
+    public static string Reason(PurgeRequest request) => request.Target switch
+    {
+        PurgeTarget.Author(var user) =>
+            $"/Purge of {user.Username.Value}'s messages by {request.Call.Acting.ModeratorName}",
+        PurgeTarget.Everyone => $"/Purge by {request.Call.Acting.ModeratorName}"
+    };
+
+    /// <summary>The reply: green when every batch went, yellow when nothing was purged or a batch failed.</summary>
+    [Pure]
+    public static Reply Reply(PurgeResult result) => result switch
+    {
+        PurgeResult.Done { Deleted: 0 } done => Functional.Boundary.Reply.Of(GrimoireColor.Yellow,
+            WithStop(NothingToPurge, done.Stop)),
+        PurgeResult.Done done => Functional.Boundary.Reply.Of(GrimoireColor.Green,
+            WithStop($"Purged {Messages(done.Deleted)}.", done.Stop)),
+        PurgeResult.Stopped stopped => Functional.Boundary.Reply.Of(GrimoireColor.Yellow,
+            $"Purged {stopped.Deleted} of {Messages(stopped.Asked)}. Then Discord refused: {stopped.Error.Message}")
+    };
+
+    private static string WithStop(string text, PurgeStop stop) => stop switch
+    {
+        PurgeStop.Age => $"{text}\n{OlderMessagesStay}",
+        PurgeStop.ScanLimit => $"{text}\n{LookedThroughLimit}",
+        _ => text
+    };
 }

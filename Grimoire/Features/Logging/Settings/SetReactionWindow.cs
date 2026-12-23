@@ -15,8 +15,33 @@ using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
+using DSharpPlus.Commands.ArgumentModifiers;
+using Grimoire.Functional.Runtime;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Logging.Settings;
+
+public partial class LogSettingsCommands
+{
+    public partial class Message
+    {
+        /// <summary><c>/Log Message ReactionWindow</c>: how soon after its add a removed reaction is logged.</summary>
+        [UsedImplicitly]
+        [Command("ReactionWindow")]
+        [ModuleGate(Module.MessageLog)]
+        [Description("Set how soon after it was added a removed reaction is logged.")]
+        public Task ReactionWindowAsync(
+            CommandContext ctx,
+            [MinMaxValue(QuickRemovalWindow.MinSeconds, QuickRemovalWindow.MaxSeconds)]
+            [Parameter("seconds")]
+            [Description("Removals within this many seconds of the reaction being added are logged (1 to 300).")]
+            int seconds)
+            => runner.Run(ctx,
+                (invocation, call) =>
+                    ReactionWindowRequest.Validate(invocation, new ReactionWindowInput(call, seconds)),
+                SetReactionWindow<CommandRuntime>.Run);
+    }
+}
 
 public sealed record ReactionWindowInput(ModeratorCallInput Call, int Seconds);
 
