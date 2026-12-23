@@ -176,7 +176,10 @@ public closed record ReactionState
     /// <summary>The state the <c>RemovedAt</c> column holds: none is present.</summary>
     [Pure]
     public static ReactionState Of(DateTimeOffset? removedAt) =>
-        removedAt is { } at ? new Removed(at) : new Present();
+        removedAt is { } at ? new Removed(at).As() : PresentState;
+
+    /// <summary>The one <see cref="Present" /> state.</summary>
+    private static readonly ReactionState PresentState = new Present();
 
     public sealed record Present : ReactionState;
 

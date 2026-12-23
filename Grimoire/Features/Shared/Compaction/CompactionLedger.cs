@@ -18,7 +18,10 @@ namespace Grimoire.Features.Shared.Compaction;
 /// <param name="What">What the mismatch alert calls the ledger, at the start of a sentence: "XP".</param>
 /// <param name="KeyNoun">What the mismatch alert calls one key: "member".</param>
 /// <param name="Kept">How long entries stay one row each: the cutoff is this long before a run starts.</param>
-/// <param name="Candidates">The keys with entries older than the cutoff, at most a batch of them.</param>
+/// <param name="Candidates">
+///     The keys with entries older than the cutoff, in key order after the given key (or from the first), at most a
+///     batch of them.
+/// </param>
 /// <param name="Totals">Each key's total, read before and after the fold.</param>
 /// <param name="Fold">The fold, returning a <see cref="CompactionSql.Folded" />.</param>
 public sealed record CompactionLedger<TKey, TCandidate, TTotal>(
@@ -26,7 +29,7 @@ public sealed record CompactionLedger<TKey, TCandidate, TTotal>(
     string What,
     string KeyNoun,
     TimeSpan Kept,
-    Func<DateTimeOffset, int, Sql> Candidates,
+    Func<DateTimeOffset, Option<TKey>, int, Sql> Candidates,
     Func<TCandidate, TKey> KeyOf,
     Func<Seq<TKey>, Sql> Totals,
     Func<TTotal, (TKey Key, long Total)> TotalOf,

@@ -33,3 +33,10 @@ internal sealed record ReclaimedXp : XpHistoryEntry
 internal sealed record MigratedXp : XpHistoryEntry;
 
 internal sealed record CompactedXp : XpHistoryEntry;
+
+/// <summary>When the leaderboard view was last refreshed: the table's one row, whose <c>Id</c> is always true.</summary>
+internal sealed record LeaderboardRefresh
+{
+    public required bool Id { get; init; }
+    public required DateTimeOffset RefreshedAt { get; init; }
+}

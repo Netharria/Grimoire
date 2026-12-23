@@ -19,10 +19,10 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Shared.Compaction;
 
 /// <summary>
-///     A ledger's compaction worker. Each minute it folds one batch of the run under way; when none is, it starts one
-///     if a day has passed since the last finished run (or none has finished since startup), folding entries older
-///     than the ledger's <see cref="CompactionLedger{TKey,TCandidate,TTotal}.Kept" />. A batch that folds nothing
-///     ends the run.
+///     A ledger's compaction worker. Each minute it folds batches of the run under way, in key order, for up to
+///     <see cref="TickBudget" />; when none is under way, it starts one if a day has passed since the last finished run
+///     (or none has finished since startup), folding entries older than the ledger's
+///     <see cref="CompactionLedger{TKey,TCandidate,TTotal}.Kept" />. A batch that reads no key ends the run.
 /// </summary>
 internal abstract class CompactionWorker<TKey, TCandidate, TTotal>(
     GrimoireEnv env,
@@ -33,23 +33,53 @@ internal abstract class CompactionWorker<TKey, TCandidate, TTotal>(
     /// <summary>How often compaction runs after the first.</summary>
     public static readonly TimeSpan Every = TimeSpan.FromDays(1);
 
-    private readonly Atom<CompactionState> _state = Atom(CompactionState.Initial);
+    /// <summary>How long one tick starts new batches for.</summary>
+    public static readonly TimeSpan TickBudget = TimeSpan.FromSeconds(10);
+
+    private readonly Atom<CompactionState<TKey>> _state = Atom(CompactionState<TKey>.Initial);
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from now in Clock<GrimoireRuntime>.UtcNow
-        from _ in Effect.ForSome(this._state.Value.Current(now, Every, ledger.Kept), Batch)
+        from _ in Effect.ForSome(this._state.Value.Current(now, Every, ledger.Kept), run =>
+            Batches(run, now + TickBudget)
+        )
+        select unit;
+
+    /// <summary>
+    ///     Batches until the run ends, a batch fails or is held back (the state isn't replaced), or
+    ///     <paramref name="until" /> passes.
+    /// </summary>
+    private Eff<GrimoireRuntime, Unit> Batches(
+        CompactionState<TKey>.Running run,
+        DateTimeOffset until
+    ) =>
+        from _ in Batch(run)
+        from now in Clock<GrimoireRuntime>.UtcNow
+        from __ in Next(run, this._state.Value, now, until)
         select unit;
 
     /// <summary>One batch as the tick's item; the state moves only when the batch succeeds.</summary>
-    private Eff<GrimoireRuntime, Unit> Batch(CompactionState.Running run) =>
+    private Eff<GrimoireRuntime, Unit> Batch(CompactionState<TKey>.Running run) =>
         Items.Item(
             ledger.Item,
-            from folded in Compact<GrimoireRuntime>.Batch(ledger, run.Cutoff)
-            from _ in Moved(CompactionState.After(run, folded))
+            from batch in Compact<GrimoireRuntime>.Batch(ledger, run.Cutoff, run.Cursor)
+            from _ in Moved(CompactionState<TKey>.After(run, batch))
             select unit
         );
 
-    private Eff<GrimoireRuntime, Unit> Moved(CompactionState next) =>
+    private Eff<GrimoireRuntime, Unit> Next(
+        CompactionState<TKey>.Running previous,
+        CompactionState<TKey> state,
+        DateTimeOffset now,
+        DateTimeOffset until
+    ) =>
+        state is CompactionState<TKey>.Running running
+        && !ReferenceEquals(running, previous)
+        && now < until
+            ? Batches(running, until)
+            : Effect.Done<GrimoireRuntime>();
+
+    private Eff<GrimoireRuntime, Unit> Moved(CompactionState<TKey> next) =>
         Eff<GrimoireRuntime, Unit>.Lift(() =>
         {
             this._state.Swap(_ => next);
@@ -68,36 +98,42 @@ public static class Compact<RT>
         Has<Eff<RT>, IAlertIO>,
         Has<Eff<RT>, ILogIO>
 {
-    /// <summary>One batch: how many keys it folded, 0 when none were left.</summary>
-    public static Eff<RT, int> Batch<TKey, TCandidate, TTotal>(
+    /// <summary>
+    ///     One batch of the keys after <paramref name="after" />: how many it folded, and the last key it read (None
+    ///     when none were left).
+    /// </summary>
+    public static Eff<RT, CompactionBatch<TKey>> Batch<TKey, TCandidate, TTotal>(
         CompactionLedger<TKey, TCandidate, TTotal> ledger,
-        DateTimeOffset cutoff
+        DateTimeOffset cutoff,
+        Option<TKey> after
     )
         where TKey : notnull =>
         from result in Boundary<RT>.Attempt(
             Db<RT>.Transaction(
-                session => Fold(ledger, session, cutoff),
+                session => Fold(ledger, session, cutoff, after),
                 IsolationLevel.RepeatableRead
             )
         )
-        from keys in Reported(ledger, result)
-        select keys;
+        from keys in Reported(ledger, result.Map(batch => (batch.Folded, batch.Check)))
+        select new CompactionBatch<TKey>(keys, result.Map(batch => batch.Last).IfFail(None));
 
-    private static IO<(CompactionSql.Folded Folded, CompactionCheck Check)> Fold<
+    private static IO<(CompactionSql.Folded Folded, CompactionCheck Check, Option<TKey> Last)> Fold<
         TKey,
         TCandidate,
         TTotal
     >(
         CompactionLedger<TKey, TCandidate, TTotal> ledger,
         IDatabaseSession session,
-        DateTimeOffset cutoff
+        DateTimeOffset cutoff,
+        Option<TKey> after
     )
         where TKey : notnull =>
         from candidates in session.Query<TCandidate>(
-            ledger.Candidates(cutoff, CompactionSql.BatchSize)
+            ledger.Candidates(cutoff, after, CompactionSql.BatchSize)
         )
-        from result in Fold(ledger, session, candidates.Map(ledger.KeyOf), cutoff)
-        select result;
+        let keys = candidates.Map(ledger.KeyOf)
+        from result in Fold(ledger, session, keys, cutoff)
+        select (result.Folded, result.Check, keys.Last);
 
     /// <summary>Nothing to fold without candidates.</summary>
     private static IO<(CompactionSql.Folded Folded, CompactionCheck Check)> Fold<

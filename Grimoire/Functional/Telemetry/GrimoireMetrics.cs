@@ -42,10 +42,12 @@ public sealed class GrimoireMetrics : IDisposable
     private readonly Counter<long> _mutesRestored;
     private readonly Counter<long> _pluralKitQueueFull;
     private readonly Histogram<double> _pluralKitQueueWait;
+    private readonly Counter<long> _messagesSkipped;
     private readonly Counter<long> _quickRemovals;
     private readonly Counter<long> _retentionRows;
     private readonly Counter<long> _retries;
     private readonly Counter<long> _settingsCleanup;
+    private readonly Counter<long> _settingsReads;
     private readonly Counter<long> _settingsRuleChanges;
     private readonly Counter<long> _settingsScanExistence;
     private readonly Counter<long> _settingsStale;
@@ -244,6 +246,16 @@ public sealed class GrimoireMetrics : IDisposable
             "{gap}",
             "A minute or more without a frame from the Discord gateway, tagged with how it reconnected"
         );
+        this._settingsReads = Meter.CreateCounter<long>(
+            TelemetryNames.SettingsReads,
+            "{read}",
+            "A settings read, by document and whether the cache had it"
+        );
+        this._messagesSkipped = Meter.CreateCounter<long>(
+            TelemetryNames.MessagesSkipped,
+            "{message}",
+            "A guild message no step acts on, skipped before any work"
+        );
         this._quickRemovals = Meter.CreateCounter<long>(
             TelemetryNames.QuickRemovals,
             "{reaction}",
@@ -365,6 +377,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.GuildLogSkipped => this._guildLogSkipped,
             Counter.GuildIssues => this._guildIssues,
             Counter.SettingsStale => this._settingsStale,
+            Counter.SettingsReads => this._settingsReads,
             Counter.ModerationActions => this._moderationActions,
             Counter.BansRecorded => this._bansRecorded,
             Counter.MuteTransitions => this._muteTransitions,
@@ -396,6 +409,7 @@ public sealed class GrimoireMetrics : IDisposable
             Counter.GuildIssuePosts => this._guildIssuePosts,
             Counter.GatewayGaps => this._gatewayGaps,
             Counter.QuickRemovals => this._quickRemovals,
+            Counter.MessagesSkipped => this._messagesSkipped,
             _ => null,
         };
         instrument?.Add(amount, pairs);

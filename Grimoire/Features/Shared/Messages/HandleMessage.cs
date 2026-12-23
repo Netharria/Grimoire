@@ -16,6 +16,7 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
+using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using JetBrains.Annotations;
 using LanguageExt;
@@ -26,12 +27,29 @@ namespace Grimoire.Features.Shared.Messages;
 
 /// <summary>The one <c>MessageCreated</c> handler: it copies the message and hands the steps to the runner.</summary>
 [UsedImplicitly]
-internal sealed class MessageEvents(EventRunner runner, CommandsExtension commands)
-    : IEventHandler<MessageCreatedEventArgs>
+internal sealed class MessageEvents(
+    EventRunner runner,
+    CommandsExtension commands,
+    GrimoireMetrics metrics
+) : IEventHandler<MessageCreatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
+        MessageSkip
+            .Of(args, sender.CurrentUser.Id)
+            .Match(this.Skipped, () => this.Handle(args, sender.CurrentUser.Id));
+
+    private Task Skipped(SkipReason reason)
+    {
+        metrics.Count(
+            Counter.MessagesSkipped,
+            Tags.Of((MessageTelemetry.SkipReasonTag, reason.ToString()))
+        );
+        return Task.CompletedTask;
+    }
+
+    private Task Handle(MessageCreatedEventArgs args, ulong botId) =>
         MessageContext
-            .From(args, sender.CurrentUser.Id)
+            .From(args, botId)
             .Match(
                 message =>
                     runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild, () =>
@@ -39,6 +57,53 @@ internal sealed class MessageEvents(EventRunner runner, CommandsExtension comman
                     ),
                 () => Task.CompletedTask
             );
+}
+
+/// <summary>Why a guild message is skipped before any work.</summary>
+public enum SkipReason
+{
+    /// <summary>Another bot's message, outside a thread. Webhooks aren't skipped.</summary>
+    Bot,
+
+    /// <summary>A system message (a join, a boost, a pin), outside a thread.</summary>
+    System,
+}
+
+/// <summary>The gate before <see cref="MessageContext.From" />: messages no step acts on.</summary>
+public static class MessageSkip
+{
+    /// <summary>
+    ///     Why the message is skipped; None for a message a step may act on, and for a DM or the bot's own message,
+    ///     which <see cref="MessageContext.From" /> drops uncounted.
+    /// </summary>
+    public static Option<SkipReason> Of(MessageCreatedEventArgs args, ulong botId) =>
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        args.Guild
+            is null
+        || args.Author.Id == botId
+            ? None
+            : Of(
+                args.Channel.IsThread,
+                args.Message.MessageType,
+                args.Message.WebhookId is not null,
+                args.Author.IsBot
+            );
+
+    /// <summary>
+    ///     Only the thread lock acts in threads on any message. Elsewhere every step needs a regular message (a default
+    ///     message or a reply) from a member who isn't a bot, or from a webhook. Pure.
+    /// </summary>
+    public static Option<SkipReason> Of(
+        bool inThread,
+        DiscordMessageType? type,
+        bool webhook,
+        bool authorIsBot
+    ) =>
+        inThread ? None
+        : type is not (DiscordMessageType.Default or DiscordMessageType.Reply)
+            ? Some(SkipReason.System)
+        : !webhook && authorIsBot ? Some(SkipReason.Bot)
+        : None;
 }
 
 /// <summary>What the steps need of a message, copied once.</summary>
@@ -90,7 +155,7 @@ public sealed record MessageContext(
                 args.Message.Timestamp,
                 content.Length,
                 content.GetHashCode(StringComparison.Ordinal),
-                content.Count(character => character == '\n'),
+                content.AsSpan().Count('\n'),
                 args.Message.Attachments.Count > 0,
                 args.Message.Embeds.Count,
                 args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count
@@ -110,12 +175,13 @@ public sealed record MessageContext(
                                 AttachmentUrl.FromDiscord(attachment.Url!)
                             )
                         )
+                        .ToArray()
                 )
             )
             {
                 Mentions = new MessageMentions(
-                    toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId())),
-                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId()))
+                    toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId()).ToArray()),
+                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId()).ToArray())
                 ),
             }
         );

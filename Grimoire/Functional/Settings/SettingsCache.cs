@@ -35,7 +35,7 @@ public static class SettingsCache
 
     /// <summary>One entry per guild and document.</summary>
     public static string Document(SettingsDocument document, GuildId guildId) =>
-        $"Settings_{document}_{guildId}";
+        $"Settings_{document}_{guildId.Value}";
 
     extension(IServiceCollection services)
     {

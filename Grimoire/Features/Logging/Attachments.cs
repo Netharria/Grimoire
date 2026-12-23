@@ -124,7 +124,9 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
                 return new AttachmentDownload.Failed(file.Name);
 
             await using var body = await response.Content.ReadAsStreamAsync(token);
-            using var content = new MemoryStream();
+            using var content = new MemoryStream(
+                InitialCapacity(response.Content.Headers.ContentLength)
+            );
             var buffer = new byte[81920];
             int read;
             while (
@@ -133,7 +135,10 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
                 content.Write(buffer, 0, read);
             return content.Length > MaxFileSize
                 ? new AttachmentDownload.Failed(file.Name)
-                : new AttachmentDownload.Downloaded(file.Name, content.ToArray());
+                : new AttachmentDownload.Downloaded(
+                    file.Name,
+                    content.GetBuffer().AsMemory(0, (int)content.Length)
+                );
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {
@@ -141,6 +146,10 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
             return new AttachmentDownload.Failed(file.Name);
         }
     }
+
+    /// <summary>The download buffer's starting size: the announced length, else empty.</summary>
+    private static int InitialCapacity(long? contentLength) =>
+        contentLength is { } length and > 0 and <= MaxFileSize ? (int)length : 0;
 
     [LoggerMessage(LogLevel.Warning, "Could not download the image {FileName} from {Host}")]
     static partial void LogDownloadFailed(

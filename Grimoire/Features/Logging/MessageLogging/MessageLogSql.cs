@@ -93,15 +93,17 @@ public static class MessageLogSql
                avatar."FileName" AS "Avatar", username."Username",
                ARRAY(SELECT a."AttachmentUrl" FROM "Attachments" a
                      WHERE a."MessageId" = m."Id" ORDER BY a."Id") AS "Attachments",
-               ARRAY(SELECT h."TimeStamp" FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryAt",
-               ARRAY(SELECT h."Discriminator" FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryKind",
-               ARRAY(SELECT h."Content" FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryContent",
-               ARRAY(SELECT COALESCE(h."ModeratorId", 0) FROM "MessageHistory" h
-                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryModerator"
+               history."HistoryAt", history."HistoryKind", history."HistoryContent",
+               history."HistoryModerator"
         FROM "Messages" m
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(array_agg(h."TimeStamp" ORDER BY h."TimeStamp"), '{}') AS "HistoryAt",
+                   COALESCE(array_agg(h."Discriminator" ORDER BY h."TimeStamp"), '{}') AS "HistoryKind",
+                   COALESCE(array_agg(h."Content" ORDER BY h."TimeStamp"), '{}') AS "HistoryContent",
+                   COALESCE(array_agg(COALESCE(h."ModeratorId", 0) ORDER BY h."TimeStamp"), '{}')
+                       AS "HistoryModerator"
+            FROM "MessageHistory" h
+            WHERE h."MessageId" = m."Id") history
         LEFT JOIN "ProxiedMessages" link ON link."ProxyMessageId" = m."Id"
         LEFT JOIN "Messages" original ON original."Id" = link."OriginalMessageId"
         LEFT JOIN LATERAL (SELECT "FileName" FROM "Avatars"
@@ -475,7 +477,8 @@ public sealed record StoredMessage(
     Seq<MessageHistoryRow> History
 )
 {
-    public MessageState State => MessageState.Of(History);
+    /// <summary>Whether the message is live or deleted, and its text, from its history.</summary>
+    public MessageState State { get; } = MessageState.Of(History);
 
     /// <summary>The account the logs name: the member behind a proxy, else the poster.</summary>
     public UserId ShownAuthor => Proxy.Map(proxy => proxy.OriginalUserId).IfNone(Author);

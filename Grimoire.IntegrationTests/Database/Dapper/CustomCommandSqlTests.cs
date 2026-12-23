@@ -324,7 +324,7 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         var candidates = await this
             ._env.Run(
                 Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
-                    CustomCommandSql.CompactionCandidates(cutoff, 200)
+                    CustomCommandSql.CompactionCandidates(cutoff, None, 200)
                 ),
                 Token
             )
@@ -359,7 +359,7 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
             await this
                 ._env.Run(
                     Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
-                        CustomCommandSql.CompactionCandidates(cutoff, 200)
+                        CustomCommandSql.CompactionCandidates(cutoff, None, 200)
                     ),
                     Token
                 )

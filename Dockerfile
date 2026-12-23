@@ -15,7 +15,7 @@ WORKDIR "/src/Grimoire"
 RUN dotnet build "Grimoire.csproj" -c Release -o /app/build
 
 FROM build AS publish
-RUN dotnet publish "Grimoire.csproj" -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "Grimoire.csproj" -c Release -r linux-x64 --self-contained false -p:PublishReadyToRun=true -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app

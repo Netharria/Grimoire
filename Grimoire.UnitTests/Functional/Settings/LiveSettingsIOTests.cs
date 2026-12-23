@@ -61,8 +61,17 @@ public sealed class LiveSettingsIOTests : IDisposable
     private int Loads =>
         this._env.Journal.Entries.Count(entry => entry == $"db {SettingsSql.LatestDocumentName}");
 
-    private RecordedSpan ReadSpan =>
-        this._env.Telemetry.Spans.Last(span => span.Name == "settings Modules.Read");
+    private Seq<RecordedSpan> ReadSpans =>
+        this._env.Telemetry.Spans.Filter(span => span.Name == "settings Modules.Read");
+
+    /// <summary>What the cache did on each read, from the reads counter.</summary>
+    private Seq<object> CacheOutcomes =>
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.SettingsReads)
+            .Map(count => count.Tags.Find(TelemetryNames.SettingsCache).IfNone("none"));
+
+    private Seq<(Counter Counter, Tags Tags)> StaleCounts =>
+        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.SettingsStale);
 
     public void Dispose() => this._services.Dispose();
 
@@ -74,6 +83,14 @@ public sealed class LiveSettingsIOTests : IDisposable
 
     private Task<Fin<ModuleStates>> Read() =>
         Run(Settings<GrimoireRuntime>.Read<ModuleStates>(_guild));
+
+    private Task<Fin<ModuleStates>> ReadInASpan() =>
+        Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event("probe", None),
+                Settings<GrimoireRuntime>.Read<ModuleStates>(_guild)
+            )
+        );
 
     private Task<Fin<Write<bool>>> TurnOnLeveling() =>
         Run(
@@ -95,11 +112,23 @@ public sealed class LiveSettingsIOTests : IDisposable
         );
 
         (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
-        ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("miss"));
         (await Read()).ShouldSucceed().Leveling.ShouldBeTrue();
 
         Loads.ShouldBe(1);
-        ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("hit"));
+        CacheOutcomes.ShouldBe(["miss", "hit"]);
+        ReadSpans.Count.ShouldBe(1, "a hit opens no span");
+    }
+
+    [Fact]
+    public async Task EachRead_IsCountedByDocument()
+    {
+        this._env.Database.Returns<Row>(SettingsSql.LatestDocumentName);
+
+        await Read();
+
+        this._env.Telemetry.Counts.Single(count => count.Counter == Counter.SettingsReads)
+            .Tags.Find(TelemetryNames.SettingsDocument)
+            .ShouldBe(Some<object>("Modules"));
     }
 
     [Fact]
@@ -151,16 +180,15 @@ public sealed class LiveSettingsIOTests : IDisposable
         await this._cache.ExpireAsync(_key, token: TestContext.Current.CancellationToken);
         this._env.Database.Fails(SettingsSql.LatestDocumentName, Outage());
 
-        (await Read()).ShouldSucceed().Moderation.ShouldBeTrue();
+        (await ReadInASpan()).ShouldSucceed().Moderation.ShouldBeTrue();
 
-        var span = ReadSpan;
-        span.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("stale"));
-        span.Events.ShouldContain(e => e.Name == TelemetryNames.FailSafeEvent);
-        span.Events.Single(e => e.Name == TelemetryNames.FailSafeEvent)
-            .Tags.Find(TelemetryNames.Outcome)
-            .ShouldBe(Some<object>("Unavailable"));
-        var (counter, tags) = this._env.Telemetry.Counts.ShouldHaveSingleItem();
-        counter.ShouldBe(Counter.SettingsStale);
+        CacheOutcomes.Last.ShouldBe(Some<object>("stale"));
+        var failSafe = this
+            ._env.Telemetry.Single("event probe")
+            .Events.Single(e => e.Name == TelemetryNames.FailSafeEvent);
+        failSafe.Tags.Find(TelemetryNames.Outcome).ShouldBe(Some<object>("Unavailable"));
+        failSafe.Tags.Find(TelemetryNames.SettingsDocument).ShouldBe(Some<object>("Modules"));
+        var (_, tags) = StaleCounts.ShouldHaveSingleItem();
         tags.Find(TelemetryNames.SettingsDocument).ShouldBe(Some<object>("Modules"));
         tags.Find(TelemetryNames.ErrorType)
             .ShouldBe(Some<object>("Unavailable"), "the load failed: it wasn't slow");
@@ -179,8 +207,9 @@ public sealed class LiveSettingsIOTests : IDisposable
         this._env.Database.Fails(SettingsSql.LatestDocumentName, Unparsable());
 
         (await Read()).ShouldSucceed().Moderation.ShouldBeTrue();
-        ReadSpan.Tagged.Find(TelemetryNames.SettingsCache).ShouldBe(Some<object>("stale"));
-        this._env.Telemetry.Counts.ShouldHaveSingleItem()
+        CacheOutcomes.Last.ShouldBe(Some<object>("stale"));
+        StaleCounts
+            .ShouldHaveSingleItem()
             .Tags.Find(TelemetryNames.ErrorType)
             .ShouldBe(Some<object>("Defect"));
         var (level, _, exception) = this._logger.Entries.ShouldHaveSingleItem();

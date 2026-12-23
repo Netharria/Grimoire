@@ -156,13 +156,12 @@ public sealed class CommandBoundaryGateTests
     }
 
     [Fact]
-    public async Task TheGatesRead_IsASettingsSpan_UnderTheCommandsRootSpan()
+    public async Task TheGatesRead_OpensNoSpanOfItsOwn()
     {
         this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
         await Run(Slash, Module.Leveling);
 
-        var gate = this._env.Telemetry.Single("settings Modules.Read");
-        gate.Parent.ShouldBe(Some("command Probe"));
+        this._env.Telemetry.Spans.ShouldNotContain(span => span.Name == "settings Modules.Read");
     }
 }

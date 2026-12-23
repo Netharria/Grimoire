@@ -281,21 +281,34 @@ public static class CustomCommandSql
         );
 
     /// <summary>
-    ///     Up to <paramref name="batch" /> keys with at least two rows before <paramref name="cutoff" />, in key order.
+    ///     Up to <paramref name="batch" /> keys with at least two rows before <paramref name="cutoff" />, in key order
+    ///     (name, guild, then user) after <paramref name="after" />, or from the first.
     /// </summary>
-    public static Sql CompactionCandidates(DateTimeOffset cutoff, int batch) =>
+    public static Sql CompactionCandidates(
+        DateTimeOffset cutoff,
+        Option<UsageKey> after,
+        int batch
+    ) =>
         Sql.Read(
             CompactionCandidatesName,
             """
             SELECT "GuildId" AS "Guild", "Name", "UserId" AS "User"
             FROM "CustomCommandUsages"
             WHERE "UsedAt" < @Cutoff
-            GROUP BY "GuildId", "Name", "UserId"
+              AND ("Name", "GuildId", "UserId") > (@AfterName, @AfterGuild, @AfterUser)
+            GROUP BY "Name", "GuildId", "UserId"
             HAVING count(*) > 1
-            ORDER BY "GuildId", "Name", "UserId"
+            ORDER BY "Name", "GuildId", "UserId"
             LIMIT @Batch
             """,
-            new { Cutoff = cutoff, Batch = batch }
+            new
+            {
+                Cutoff = cutoff,
+                AfterName = after.Map(key => key.Name.Value).IfNone(string.Empty),
+                AfterGuild = after.Map(key => unchecked((long)key.Guild.Value)).IfNone(-1L),
+                AfterUser = after.Map(key => unchecked((long)key.User.Value)).IfNone(-1L),
+                Batch = batch,
+            }
         );
 
     /// <summary>Each key's uses in all, over every row of any age. A key with no rows isn't returned.</summary>

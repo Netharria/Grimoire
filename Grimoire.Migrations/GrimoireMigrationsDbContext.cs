@@ -36,6 +36,8 @@ public sealed class GrimoireMigrationsDbContext(
 
     internal DbSet<GuildIssueRow> GuildIssues { get; init; }
 
+    internal DbSet<LeaderboardRefresh> LeaderboardRefresh { get; init; }
+
     internal DbSet<Message> Messages { get; init; }
 
     internal DbSet<MessageHistoryEntry> MessageHistory { get; init; }

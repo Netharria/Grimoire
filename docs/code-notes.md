@@ -189,6 +189,8 @@ which aren't retried.
   an ambiguous `SelectMany` although the compiler picks the `Eff` overload.
 - `Effect.Require` exists because binding an `Option` directly in a `from` clause fails with language-ext's
   `Errors.None`, which the boundary treats as a defect.
+- `Traverse` over `Eff` is applicative: it runs every item at once, with no limit, and fails with the first error.
+  `TraverseM` runs them one after another. `Effect.InGroups` runs a few at a time, for Discord lookups over a list.
 - `PluralKit<RT>.Ask`: the timeout cancels the call, so a capped lookup ends as `Cancelled` too. Only the run's own
   token means shutdown; anything else was the cap.
 
@@ -225,6 +227,8 @@ which aren't retried.
 - `DiscordFailureKind.LibraryFault` is the `NullReferenceException` inside DSharpPlus's REST client (DSP-4).
 - `LiveDiscordIO` resolves `DiscordClient` on first use: it depends on the error handler, so resolving it at
   construction would be a dependency cycle.
+- `DeleteMessage`, `AddReaction`, `DeleteReaction` and `BulkDelete` call the bot's REST client by id: going through a
+  `DiscordMessage` would fetch the message first when it isn't cached.
 - `LiveDiscordIO.PermissionsIn` calls `GetPermissionsForMemberAsync` with the default `skipCache: false`, which
   computes from DSharpPlus's cache and makes no request: thread-lock enforcement asks for every message in a locked
   thread.
@@ -286,6 +290,9 @@ cache first. Reading the cache directly misses anything not cached, so each exce
   proxy can route.
 - The Serilog OTLP sink suppresses instrumentation for its own requests.
 - The gauges are registered once the host starts because their sources are singletons resolved on first use.
+- A settings read opens a span only when it loads from the database; every read is counted on
+  `grimoire.settings.reads` by document and cache outcome. A span per read was most of the spans recorded.
+- Npgsql's meter is recorded but not its spans: each `db` span already names its statement.
 - `LiveTelemetryIO` runs a span's body inside one async method because `Activity.Current` is an `AsyncLocal`.
 - Ids go on tags as text: an exporter would send a `ulong` past `long`'s range as a double.
 - An item's key goes in a tag, never the span name, so span names stay bounded.
@@ -484,6 +491,8 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
   to grant it.
 - `LeaderboardSql.Page` casts `TotalXp` to `bigint`: it's `numeric` in the view (a `sum` of `bigint`).
 - `idx_leaderboard_view_guild_user` must stay: `REFRESH MATERIALIZED VIEW CONCURRENTLY` needs a unique index.
+- The leaderboard's refresh time is the one row of `LeaderboardRefresh`, written by the refresh, not a column of the
+  view: a `now()` column changed every row, so each concurrent refresh rewrote the whole view.
 
 ### Message logging (`Features/Logging/MessageLogging`)
 
@@ -662,6 +671,16 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
 - `Host.CreateDefaultBuilder` loads `appsettings.json`, then `appsettings.{Environment}.json`, user secrets (in
   Development), environment variables and the command line; later sources win. Don't add the file again after them.
 - The `NpgsqlDataSource` is named `grimoire` so Npgsql's pool metrics are tagged with that, not the connection string.
+- Production connects to Postgres directly (port 25060, not the PgBouncer port), with a limit of 22 connections. The
+  pool is 10: during a deploy the old and new instance both hold one, and migrations and the console need the rest.
+  Auto-prepare (50 statements, after 2 uses) needs a direct connection; `NoResetOnClose` skips the reset on each
+  return to the pool. A connection string that sets the pool size or auto-prepare keeps its own values.
+- The gateway intents are listed one by one, for the events the bot handles: `AllUnprivileged` also brought typing,
+  voice states, polls and others that were parsed and cached for nothing. A new event handler may need its intent
+  added.
+- DSharpPlus's message cache keeps a message 5 minutes after its last use and at most an hour. Edits and deletes of
+  older messages come from the database.
+- `InvariantGlobalization` is on: nothing formats by culture. The image is published ReadyToRun for startup.
 - `GatewayClientOptions.ZombiedThreshold` is 1, Discord's documented rule: DSharpPlus's default of 5 is about 3.5
   minutes, past the watchdog's two-minute `DownAfter`; with 1 a zombied connection resumes within about 83 s and shows
   as a gap warning, not an urgent alert.
@@ -702,8 +721,8 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
 ### Telemetry config (`deploy/otel-lgtm/tail-sampling.yaml`)
 
 - `decision_wait` is 30 s. A worker tick's root span must end well within it, or Tempo shows the trace as "root span
-  not yet received": that's why `XpCompaction` folds one batch per tick and `UsernameBackfill` reads one page of 50 per
-  tick.
+  not yet received": that's why a compaction tick stops starting batches after 10 s and `UsernameBackfill` reads one
+  page of 50 per tick.
 - `ottl_condition` and the `drop` policy need a recent contrib collector.
 
 ### Project files

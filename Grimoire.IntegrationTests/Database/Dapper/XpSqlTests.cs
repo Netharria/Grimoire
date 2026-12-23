@@ -116,11 +116,11 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
             .ShouldSucceed();
 
-    private Task<Seq<XpSql.Candidate>> Candidates(int batch = 200) =>
+    private Task<Seq<XpSql.Candidate>> Candidates(int batch = 200, XpMember? after = null) =>
         this
             ._env.Run(
                 Db<DatabaseRuntime>.Query<XpSql.Candidate>(
-                    XpSql.CompactionCandidates(_cutoff, batch)
+                    XpSql.CompactionCandidates(_cutoff, Optional(after), batch)
                 ),
                 Token
             )
@@ -227,6 +227,23 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         }
 
         (await Candidates(3)).Map(candidate => candidate.User.Value).ShouldBe([50UL, 51UL, 52UL]);
+    }
+
+    [Fact]
+    public async Task CompactionCandidates_StartAfterTheCursor_InKeyOrder()
+    {
+        var otherGuild = new GuildId(_guild.Value + 1);
+        foreach (var user in Enumerable.Range(50, 3).Select(id => new UserId((ulong)id)))
+        {
+            await Insert("Earned", _cutoff.AddDays(-2), 5, user);
+            await Insert("Earned", _cutoff.AddDays(-3), 5, user);
+            await Insert("Earned", _cutoff.AddDays(-2), 5, user, guild: otherGuild);
+            await Insert("Earned", _cutoff.AddDays(-3), 5, user, guild: otherGuild);
+        }
+
+        (await Candidates(after: new XpMember(_guild, new UserId(51))))
+            .Map(candidate => (candidate.User.Value, candidate.Guild))
+            .ShouldBe([(51UL, otherGuild), (52UL, _guild), (52UL, otherGuild)]);
     }
 
     [Fact]

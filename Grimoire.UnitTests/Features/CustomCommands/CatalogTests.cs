@@ -52,6 +52,33 @@ public sealed class CatalogTests
     }
 
     [Fact]
+    public void Rank_TheRest_ByEditDistance()
+    {
+        Seq<LearnedCommand> commands =
+        [
+            Plain("sitting", "a"),
+            Plain("kitchen", "a"),
+            Plain("mitten", "a"),
+        ];
+
+        CommandNameChoices
+            .Rank(commands, "kitten")
+            .Map(command => command.Name.Value)
+            .ShouldBe(["mitten", "kitchen", "sitting"]);
+    }
+
+    [Fact]
+    public void Rank_ALongInput_StillRanksByDistance()
+    {
+        Seq<LearnedCommand> commands = [Plain("far", "a"), Plain("bb", "a")];
+
+        CommandNameChoices
+            .Rank(commands, new string('b', 200))
+            .Map(command => command.Name.Value)
+            .ShouldBe(["bb", "far"]);
+    }
+
+    [Fact]
     public void Rank_NoInput_IsByName_AtMostFive()
     {
         Seq<LearnedCommand> commands =

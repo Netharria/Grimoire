@@ -74,7 +74,15 @@ internal static class LevelingFixture
         MemberSnapshot? earner = null
     )
     {
-        env.Discord.Has(new GuildSnapshot(Guild, GuildName, Owner))
+        env.Discord.Has(
+                new GuildSnapshot(
+                    Guild,
+                    GuildName,
+                    Owner,
+                    Some("https://cdn.test/icon.png"),
+                    Roles.Map(role => role.Id)
+                )
+            )
             .HasBot(bot ?? Bot)
             .Has(earner ?? TheEarner);
         foreach (var role in Roles)

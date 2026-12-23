@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Frozen;
 using System.Text.Json.Serialization;
 using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
@@ -17,11 +16,10 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
 {
     public Map<RoleId, Reward> Roles { get; init; }
 
+    /// <summary>Each reward with its role, in role id order.</summary>
     [JsonIgnore]
-    public IReadOnlySet<RewardEntry> Entries =>
-        Roles
-            .Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message))
-            .ToFrozenSet();
+    public IEnumerable<RewardEntry> Entries =>
+        Roles.Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message));
 
     public static SettingsDocument Kind => SettingsDocument.Rewards;
     public static LevelRewards Empty { get; } = new();

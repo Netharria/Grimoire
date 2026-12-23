@@ -92,11 +92,12 @@ public static class ProfileDiff
     /// <summary>Whether two avatar URLs show the same avatar: by key when both have one, else by text.</summary>
     [Pure]
     public static bool SameAvatar(AvatarUrl before, AvatarUrl after) =>
-        (
+        before.Value == after.Value
+        || (
             from first in AvatarKey.Of(before)
             from second in AvatarKey.Of(after)
             select first == second
-        ).IfNone(() => before.Value == after.Value);
+        ).IfNone(false);
 }
 
 /// <summary>One value to record, and whether it's logged.</summary>

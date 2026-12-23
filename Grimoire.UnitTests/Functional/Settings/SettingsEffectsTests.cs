@@ -150,7 +150,7 @@ public sealed class SettingsEffectsTests
     }
 
     [Fact]
-    public async Task EachOperation_IsItsOwnSpan_WithTheDocumentAndGuild()
+    public async Task EachWriteAndHistory_IsItsOwnSpan_WithTheDocumentAndGuild_AndAReadOpensNone()
     {
         await this._env.Run(Settings<GrimoireRuntime>.Read<UserLogConfig>(_guild));
         await this._env.Run(
@@ -164,14 +164,10 @@ public sealed class SettingsEffectsTests
         await this._env.Run(Settings<GrimoireRuntime>.History<UserLogConfig>(_guild, 11));
 
         this._env.Telemetry.Spans.Map(span => span.Name)
-            .ShouldBe([
-                "settings UserLog.Read",
-                "settings UserLog.Write",
-                "settings UserLog.History",
-            ]);
-        var read = this._env.Telemetry.Single("settings UserLog.Read");
-        read.Operation.Tags.Find("grimoire.settings.document").ShouldBe(Some<object>("UserLog"));
-        read.Operation.Tags.Find("grimoire.guild.id").ShouldBe(Some<object>("10"));
+            .ShouldBe(["settings UserLog.Write", "settings UserLog.History"]);
+        var write = this._env.Telemetry.Single("settings UserLog.Write");
+        write.Operation.Tags.Find("grimoire.settings.document").ShouldBe(Some<object>("UserLog"));
+        write.Operation.Tags.Find("grimoire.guild.id").ShouldBe(Some<object>("10"));
     }
 
     [Fact]

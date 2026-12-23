@@ -21,21 +21,29 @@ namespace Grimoire.Features.Moderation.Lock;
 public static class LockSql
 {
     /// <summary>
-    ///     The processor's channel work: Pending locks past their lease or retry time, and locks in force past their
-    ///     end, in the bot's guilds, by end time.
+    ///     The processor's work, each row tagged with its kind: Pending channel locks past their lease or retry time and
+    ///     channel locks in force past their end, then thread locks past their end, in the bot's guilds, each kind by
+    ///     end time and at most <paramref name="limit" /> of it.
     /// </summary>
-    public static Sql ChannelDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
+    public static Sql Due(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
         Sql.Read(
-            ChannelDueName,
+            DueName,
             $"""
-            SELECT {ChannelColumns}
-            FROM "Settings"."ChannelLocks"
-            WHERE "State" IN ('Pending', 'Active')
-              AND ("State" = 'Pending' OR "EndTime" <= @Now)
-              AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= @Now)
-              AND "GuildId" = ANY(@Guilds)
-            ORDER BY "EndTime"
-            LIMIT @Limit
+            (SELECT 'Channel' AS "Kind", {ChannelColumns}
+             FROM "Settings"."ChannelLocks"
+             WHERE "State" IN ('Pending', 'Active')
+               AND ("State" = 'Pending' OR "EndTime" <= @Now)
+               AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= @Now)
+               AND "GuildId" = ANY(@Guilds)
+             ORDER BY "EndTime"
+             LIMIT @Limit)
+            UNION ALL
+            (SELECT 'Thread' AS "Kind", {ItemColumns},
+                    NULL::bigint AS "PreviouslyAllowed", NULL::bigint AS "PreviouslyDenied"
+             FROM "Settings"."ThreadLocks"
+             WHERE "State" IN ('Pending', 'Active') AND "EndTime" <= @Now AND "GuildId" = ANY(@Guilds)
+             ORDER BY "EndTime"
+             LIMIT @Limit)
             """,
             new
             {
@@ -45,8 +53,7 @@ public static class LockSql
             }
         );
 
-    public const string ChannelDueName = "ChannelLocks.Due";
-    public const string ThreadDueName = "ThreadLocks.Due";
+    public const string DueName = "Locks.Due";
     public const string ChannelInForceName = "ChannelLocks.InForce";
     public const string ThreadInForceName = "ThreadLocks.InForce";
     public const string ChannelLatestName = "ChannelLocks.Latest";
@@ -76,25 +83,6 @@ public static class LockSql
         "GuildId", "ChannelId", "SetAt", "Reason", "ModeratorId", "EndTime", "State", "ActivatedAt", "EndedAt",
         "RemovedBy", "RemoveReason", "Attempts", "NextAttemptAt", "LastFailure"
         """;
-
-    /// <summary>Thread locks past their end, in the bot's guilds. A thread lock is never Pending.</summary>
-    public static Sql ThreadDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
-        Sql.Read(
-            ThreadDueName,
-            $"""
-            SELECT {ItemColumns}
-            FROM "Settings"."ThreadLocks"
-            WHERE "State" IN ('Pending', 'Active') AND "EndTime" <= @Now AND "GuildId" = ANY(@Guilds)
-            ORDER BY "EndTime"
-            LIMIT @Limit
-            """,
-            new
-            {
-                Now = now,
-                Guilds = DatabaseColumns.Ids(guilds),
-                Limit = limit,
-            }
-        );
 
     /// <summary>The channel's lock in force, if any.</summary>
     public static Sql ChannelInForce(GuildId guild, ChannelId channel) =>
@@ -561,6 +549,72 @@ public static class LockSql
     }
 
     /// <summary>A thread lock row as Dapper reads it.</summary>
+    /// <summary>A row of <see cref="Due" />: a channel lock or a thread lock, by <see cref="Kind" />.</summary>
+    public sealed record DueRecord(
+        string Kind,
+        GuildId GuildId,
+        ChannelId ChannelId,
+        DateTimeOffset SetAt,
+        string? Reason,
+        ModeratorId ModeratorId,
+        DateTimeOffset EndTime,
+        string State,
+        DateTimeOffset? ActivatedAt,
+        DateTimeOffset? EndedAt,
+        Option<ModeratorId> RemovedBy,
+        string? RemoveReason,
+        int Attempts,
+        DateTimeOffset? NextAttemptAt,
+        string? LastFailure,
+        long? PreviouslyAllowed,
+        long? PreviouslyDenied
+    )
+    {
+        /// <summary>The channel lock, when the row is one.</summary>
+        public Option<ChannelLock> ChannelLock =>
+            Kind == "Channel"
+                ? new ChannelLockRecord(
+                    GuildId,
+                    ChannelId,
+                    SetAt,
+                    Reason,
+                    ModeratorId,
+                    EndTime,
+                    State,
+                    ActivatedAt,
+                    EndedAt,
+                    RemovedBy,
+                    RemoveReason,
+                    Attempts,
+                    NextAttemptAt,
+                    LastFailure,
+                    PreviouslyAllowed ?? 0,
+                    PreviouslyDenied ?? 0
+                ).ToLock()
+                : None;
+
+        /// <summary>The thread lock, when the row is one.</summary>
+        public Option<ThreadLock> ThreadLock =>
+            Kind == "Thread"
+                ? new ThreadLockRecord(
+                    GuildId,
+                    ChannelId,
+                    SetAt,
+                    Reason,
+                    ModeratorId,
+                    EndTime,
+                    State,
+                    ActivatedAt,
+                    EndedAt,
+                    RemovedBy,
+                    RemoveReason,
+                    Attempts,
+                    NextAttemptAt,
+                    LastFailure
+                ).ToLock()
+                : None;
+    }
+
     public sealed record ThreadLockRecord(
         GuildId GuildId,
         ChannelId ChannelId,

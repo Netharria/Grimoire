@@ -56,7 +56,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Serilog;
-using ZiggyCreatures.Caching.Fusion;
 
 namespace Grimoire;
 
@@ -87,16 +86,14 @@ internal static class GrimoireServiceRegistration
                 .AddSerilog(x =>
                     x.ReadFrom.Configuration(configuration).WithTelemetry(configuration)
                 )
-                .AddDiscordClient(
-                    token,
-                    DiscordIntents.AllUnprivileged
-                        | DiscordIntents.GuildMembers
-                        | DiscordIntents.MessageContents
-                )
+                .AddDiscordClient(token, Intents)
                 .Configure<GatewayClientOptions>(options => options.ZombiedThreshold = 1)
-                .AddSingleton(_ =>
-                    new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" }.Build()
-                )
+                .Configure<DiscordConfiguration>(options =>
+                {
+                    options.SlidingMessageCacheExpiration = MessageCacheSliding;
+                    options.AbsoluteMessageCacheExpiration = MessageCacheAbsolute;
+                })
+                .AddSingleton(_ => DataSource(connectionString))
                 .AddMigrations()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<GuildDownload>()
@@ -227,9 +224,54 @@ internal static class GrimoireServiceRegistration
             services.Replace(ServiceDescriptor.Singleton<IClientErrorHandler, ClientErrors>());
             services.AddTimedTransport();
 
-            services.AddFusionCache().AsHybridCache();
-
             return services;
         }
+    }
+
+    /// <summary>The gateway events the bot handles: guilds, bans, invites, messages, reactions, members and DMs.</summary>
+    private const DiscordIntents Intents =
+        DiscordIntents.Guilds
+        | DiscordIntents.GuildModeration
+        | DiscordIntents.GuildInvites
+        | DiscordIntents.GuildMessages
+        | DiscordIntents.GuildMessageReactions
+        | DiscordIntents.GuildMembers
+        | DiscordIntents.MessageContents
+        | DiscordIntents.DirectMessages;
+
+    /// <summary>How long a message stays in DSharpPlus's message cache after it was last read.</summary>
+    private static readonly TimeSpan MessageCacheSliding = TimeSpan.FromMinutes(5);
+
+    /// <summary>The longest a message stays in DSharpPlus's message cache.</summary>
+    private static readonly TimeSpan MessageCacheAbsolute = TimeSpan.FromHours(1);
+
+    /// <summary>The pool's largest size when the connection string leaves it at Npgsql's default.</summary>
+    internal const int MaxPoolSize = 10;
+
+    /// <summary>How many statements each connection prepares when the connection string leaves it unset.</summary>
+    internal const int MaxAutoPrepare = 50;
+
+    /// <summary>How many runs make a statement worth preparing, with <see cref="MaxAutoPrepare" />.</summary>
+    internal const int AutoPrepareMinUsages = 2;
+
+    /// <summary>
+    ///     The one data source, named <c>grimoire</c>. Connections aren't reset when returned to the pool. The pool
+    ///     holds at most <see cref="MaxPoolSize" /> and statements are prepared automatically, each unless the
+    ///     connection string sets its own value.
+    /// </summary>
+    internal static NpgsqlDataSource DataSource(string connectionString)
+    {
+        var builder = new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" };
+        var settings = builder.ConnectionStringBuilder;
+        var defaults = new NpgsqlConnectionStringBuilder();
+        settings.NoResetOnClose = true;
+        if (settings.MaxPoolSize == defaults.MaxPoolSize)
+            settings.MaxPoolSize = MaxPoolSize;
+        if (settings.MaxAutoPrepare == defaults.MaxAutoPrepare)
+        {
+            settings.MaxAutoPrepare = MaxAutoPrepare;
+            settings.AutoPrepareMinUsages = AutoPrepareMinUsages;
+        }
+        return builder.Build();
     }
 }

@@ -106,14 +106,17 @@ public static class LogDelete<RT>
             .IsEnabled(deleted.Guild, Module.MessageLog)
             .Bind(enabled => enabled ? Read(deleted) : Effect.Done<RT>());
 
+    /// <summary>Reads the stored message, unless the cache knew another bot wrote it.</summary>
     private static Eff<RT, Unit> Read(DeletedMessage deleted) =>
-        Db<RT>
-            .QueryOptional<MessageLogSql.StoredRow>(
-                MessageLogSql.ForDelete(deleted.Guild, deleted.Message)
-            )
-            .Bind(row =>
-                row.Match(found => Decide(deleted, found.ToStored()), () => Unsaved(deleted))
-            );
+        deleted.CachedAuthor.Exists(author => author is CachedAuthor.Bot)
+            ? Unsaved(deleted)
+            : Db<RT>
+                .QueryOptional<MessageLogSql.StoredRow>(
+                    MessageLogSql.ForDelete(deleted.Guild, deleted.Message)
+                )
+                .Bind(row =>
+                    row.Match(found => Decide(deleted, found.ToStored()), () => Unsaved(deleted))
+                );
 
     private static Eff<RT, Unit> Decide(DeletedMessage deleted, StoredMessage stored) =>
         DeleteDecision.ShouldLog(stored, deleted.Bot)

@@ -56,10 +56,13 @@ public closed record CompactionCheck
     public CompactionCheck As() => this;
 }
 
-/// <summary>Where a daily compaction stands between ticks: idle since its last run, or folding one batch per tick.</summary>
-public closed record CompactionState
+/// <summary>
+///     Where a daily compaction stands between ticks: idle since its last run, or folding batches of keys in key order,
+///     each after the last key the previous batch read.
+/// </summary>
+public closed record CompactionState<TKey>
 {
-    public static CompactionState Initial => new Idle(None);
+    public static CompactionState<TKey> Initial => new Idle(None);
 
     /// <summary>
     ///     The run this tick works on: the one under way, or a new one when a run is due, folding entries older than
@@ -72,22 +75,36 @@ public closed record CompactionState
             Running running => running,
             Idle idle when IntervalSchedule.IsDue(idle.LastRun, now, every) => new Running(
                 now - kept,
-                now
+                now,
+                None
             ),
             Idle => None,
         };
 
-    /// <summary>After one batch of <paramref name="run" />: still running while it folded anything, else idle. Pure.</summary>
+    /// <summary>
+    ///     After one batch of <paramref name="run" />: running on after the batch's last key, or idle when the batch
+    ///     read none. Pure.
+    /// </summary>
     [Pure]
-    public static CompactionState After(Running run, int folded) =>
-        folded == 0 ? new Idle(Some(run.Started)) : run;
+    public static CompactionState<TKey> After(Running run, CompactionBatch<TKey> batch) =>
+        batch.Last.Match(
+            last => (run with { Cursor = Some(last) }).As(),
+            () => new Idle(Some(run.Started)).As()
+        );
 
     /// <summary>No run under way; the last finished run started at <see cref="LastRun" />.</summary>
-    public sealed record Idle(Option<DateTimeOffset> LastRun) : CompactionState;
+    public sealed record Idle(Option<DateTimeOffset> LastRun) : CompactionState<TKey>;
 
-    /// <summary>A run under way since <see cref="Started" />, folding entries older than <see cref="Cutoff" />.</summary>
-    public sealed record Running(DateTimeOffset Cutoff, DateTimeOffset Started) : CompactionState;
+    /// <summary>
+    ///     A run under way since <see cref="Started" />, folding entries older than <see cref="Cutoff" />, for the keys
+    ///     after <see cref="Cursor" /> (from the first when None).
+    /// </summary>
+    public sealed record Running(DateTimeOffset Cutoff, DateTimeOffset Started, Option<TKey> Cursor)
+        : CompactionState<TKey>;
 
-    /// <summary>This case as a <see cref="CompactionState" />.</summary>
-    public CompactionState As() => this;
+    /// <summary>This case as a <see cref="CompactionState{TKey}" />.</summary>
+    public CompactionState<TKey> As() => this;
 }
+
+/// <summary>One batch: how many keys it folded, and the last key it read (None when it read none).</summary>
+public sealed record CompactionBatch<TKey>(int Folded, Option<TKey> Last);

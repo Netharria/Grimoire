@@ -173,18 +173,23 @@ public static class XpSql
 
     /// <summary>
     ///     Up to <paramref name="batch" /> members with two or more earned or compacted entries before
-    ///     <paramref name="cutoff" />, in id order.
+    ///     <paramref name="cutoff" />, in key order (user, then guild) after <paramref name="after" />, or from the first.
     /// </summary>
-    public static Sql CompactionCandidates(DateTimeOffset cutoff, int batch) =>
+    public static Sql CompactionCandidates(
+        DateTimeOffset cutoff,
+        Option<XpMember> after,
+        int batch
+    ) =>
         Sql.Read(
             CompactionCandidatesName,
             """
             SELECT "GuildId" AS "Guild", "UserId" AS "User"
             FROM "XpHistory"
             WHERE "Type" IN (@Earned, @Compacted) AND "At" < @Cutoff
-            GROUP BY "GuildId", "UserId"
+              AND ("UserId", "GuildId") > (@AfterUser, @AfterGuild)
+            GROUP BY "UserId", "GuildId"
             HAVING count(*) > 1
-            ORDER BY "GuildId", "UserId"
+            ORDER BY "UserId", "GuildId"
             LIMIT @Batch
             """,
             new
@@ -192,6 +197,8 @@ public static class XpSql
                 Earned = Types.Earned,
                 Compacted = Types.EarnedCompacted,
                 Cutoff = cutoff,
+                AfterUser = after.Map(member => unchecked((long)member.User.Value)).IfNone(-1L),
+                AfterGuild = after.Map(member => unchecked((long)member.Guild.Value)).IfNone(-1L),
                 Batch = batch,
             }
         );

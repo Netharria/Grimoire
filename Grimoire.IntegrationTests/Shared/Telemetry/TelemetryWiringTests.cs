@@ -103,7 +103,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     [Fact]
-    public async Task AWorkerTick_NestsTheItem_TheDbSpan_AndNpgsqlsSpan()
+    public async Task AWorkerTick_NestsTheItem_AndTheDbSpan_WithoutNpgsqlsSpan()
     {
         await this._bot.RunEffectTickAsync<TelemetryProbeWorker>();
 
@@ -116,10 +116,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         item.ParentSpanId.ShouldBe(tick.SpanId);
         var db = spans.Single(span => span.DisplayName == "db Probe.Select");
         db.ParentSpanId.ShouldBe(item.SpanId);
-        spans
-            .Where(span => span.Source.Name == "Npgsql" && span.ParentSpanId == db.SpanId)
-            .Select(span => span.DisplayName)
-            .ShouldContain("postgresql", Describe(spans));
+        spans.ShouldNotContain(span => span.Source.Name == "Npgsql", Describe(spans));
     }
 
     /// <summary>
@@ -164,7 +161,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     }
 
     [Fact]
-    public async Task NpgsqlsSpans_AreNeverRoots()
+    public async Task LibrarySpans_AreNeverRoots()
     {
         await this._bot.RunEffectTickAsync<TelemetryProbeWorker>();
         await WaitFor(() =>

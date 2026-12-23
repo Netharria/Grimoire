@@ -37,7 +37,7 @@ internal static class LevelingSettings
 
     /// <summary>The guild's rewards.</summary>
     public static async Task<IReadOnlySet<RewardEntry>> RewardsAsync(this GrimoireTestBot bot) =>
-        (await bot.ReadSettingAsync<LevelRewards>()).Entries;
+        (await bot.ReadSettingAsync<LevelRewards>()).Entries.ToHashSet();
 
     /// <summary>Leaves the targets out of XP gain.</summary>
     public static Task IgnoreXpAsync(

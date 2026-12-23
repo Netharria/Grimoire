@@ -24,7 +24,9 @@ public static class LeaderboardSql
             """
             SELECT count(*)::bigint AS "Total",
                    max("Rank") FILTER (WHERE "UserId" = @User)::bigint AS "Rank",
-                   max("RefreshedAt") AS "RefreshedAt"
+                   CASE WHEN count(*) > 0
+                        THEN (SELECT "RefreshedAt" FROM "LeaderboardRefresh")
+                   END AS "RefreshedAt"
             FROM leaderboard_view
             WHERE "GuildId" = @Guild
             """,
@@ -57,9 +59,19 @@ public static class LeaderboardSql
             }
         );
 
-    /// <summary>Recomputes the ranks from the ledger; readers keep the old ranks until it commits.</summary>
+    /// <summary>
+    ///     Recomputes the ranks from the ledger, writing only the rows that changed, and records when. Readers keep the
+    ///     old ranks until it commits.
+    /// </summary>
     public static Sql Refresh() =>
-        Sql.Write(RefreshName, "REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view");
+        Sql.Write(
+            RefreshName,
+            """
+            REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view;
+            INSERT INTO "LeaderboardRefresh" ("Id", "RefreshedAt") VALUES (true, now())
+            ON CONFLICT ("Id") DO UPDATE SET "RefreshedAt" = excluded."RefreshedAt"
+            """
+        );
 
     /// <summary>What <see cref="Find" /> returns.</summary>
     public sealed record Position(long Total, long? Rank, DateTimeOffset? RefreshedAt);

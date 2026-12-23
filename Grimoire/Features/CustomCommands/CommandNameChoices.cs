@@ -95,19 +95,27 @@ internal sealed class CommandNameChoices(GrimoireEnv env) : IAutoCompleteProvide
 
     private static int Levenshtein(string a, string b)
     {
-        var previous = Enumerable.Range(0, b.Length + 1).ToArray();
+        var width = b.Length + 1;
+        Span<int> previous = width <= StackRow ? stackalloc int[width] : new int[width];
+        Span<int> current = width <= StackRow ? stackalloc int[width] : new int[width];
+        for (var j = 0; j < width; j++)
+            previous[j] = j;
         for (var i = 1; i <= a.Length; i++)
         {
-            var current = new int[b.Length + 1];
             current[0] = i;
-            for (var j = 1; j <= b.Length; j++)
+            for (var j = 1; j < width; j++)
                 current[j] = Math.Min(
                     Math.Min(current[j - 1] + 1, previous[j] + 1),
                     previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)
                 );
+            var done = previous;
             previous = current;
+            current = done;
         }
 
         return previous[b.Length];
     }
+
+    /// <summary>The longest row of the edit distance kept on the stack.</summary>
+    private const int StackRow = 128;
 }

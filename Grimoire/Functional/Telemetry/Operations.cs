@@ -216,8 +216,15 @@ public sealed record Tags(Seq<(string Name, object Value)> Items)
     public static readonly Tags Empty = new(Seq<(string, object)>());
 
     /// <summary>The tags whose value isn't null, in order.</summary>
-    public static Tags Of(params (string Name, object? Value)[] tags) =>
-        new(toSeq(tags.Where(tag => tag.Value is not null).Select(tag => (tag.Name, tag.Value!))));
+    public static Tags Of(params (string Name, object? Value)[] tags)
+    {
+        var kept = new (string Name, object Value)[tags.Length];
+        var count = 0;
+        foreach (var (name, value) in tags)
+            if (value is not null)
+                kept[count++] = (name, value);
+        return new Tags(toSeq(count == kept.Length ? kept : kept[..count]));
+    }
 
     public Tags Add(Tags more) => new(Items + more.Items);
 
@@ -305,6 +312,7 @@ public static class TelemetryNames
     public const string Alerts = "grimoire.alerts";
     public const string GatewayDisconnected = "grimoire.gateway.disconnected";
     public const string SettingsStale = "grimoire.settings.stale";
+    public const string SettingsReads = "grimoire.settings.reads";
     public const string ModerationActions = "grimoire.moderation.actions";
     public const string BansRecorded = "grimoire.moderation.bans.recorded";
     public const string MuteTransitions = "grimoire.moderation.mute.transitions";
@@ -339,6 +347,7 @@ public static class TelemetryNames
     public const string GuildIssuePosts = "grimoire.guild_issues.posts";
     public const string GatewayGaps = "grimoire.gateway.gaps";
     public const string QuickRemovals = "grimoire.message_log.quick_removals";
+    public const string MessagesSkipped = "grimoire.messages.skipped";
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets =
@@ -383,6 +392,9 @@ public enum Counter
 
     /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe.</summary>
     SettingsStale,
+
+    /// <summary><c>grimoire.settings.reads</c>: a settings read, by document and what the cache did.</summary>
+    SettingsReads,
 
     /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome.</summary>
     ModerationActions,
@@ -498,4 +510,7 @@ public enum Counter
 
     /// <summary><c>grimoire.message_log.quick_removals</c>: a reaction removed within the window, posted or not.</summary>
     QuickRemovals,
+
+    /// <summary><c>grimoire.messages.skipped</c>: a guild message no step acts on, tagged with why.</summary>
+    MessagesSkipped,
 }

@@ -146,6 +146,21 @@ public sealed class ProfileDiffTests
             .ShouldBeTrue();
 
     [Fact]
+    public void SameAvatar_WithoutKeys_DifferentText_IsNotTheSame() =>
+        ProfileDiff
+            .SameAvatar(AvatarUrl.FromDiscord("x"), AvatarUrl.FromDiscord("y"))
+            .ShouldBeFalse();
+
+    [Fact]
+    public void SameAvatar_SameUrl_IsTheSame() =>
+        ProfileDiff
+            .SameAvatar(
+                AvatarUrl.FromDiscord(UserAvatar("abc")),
+                AvatarUrl.FromDiscord(UserAvatar("abc"))
+            )
+            .ShouldBeTrue();
+
+    [Fact]
     public void StoredProfileOf_HoldsTheMembersValues() =>
         StoredProfile.Of(Profile()).ShouldBe(Stored());
 }

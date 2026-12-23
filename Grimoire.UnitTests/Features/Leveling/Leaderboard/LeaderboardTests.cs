@@ -377,7 +377,7 @@ public sealed class LeaderboardRefreshTests
     public void TheRefresh_LetsReadersKeepTheOldRanksMeanwhile() =>
         LeaderboardSql
             .Refresh()
-            .Text.ShouldBe("REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view");
+            .Text.ShouldStartWith("REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view;");
 
     [Fact]
     public async Task EachTick_RefreshesTheView()

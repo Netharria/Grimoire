@@ -47,7 +47,7 @@ internal sealed class UsernameBackfill(GrimoireEnv env)
 }
 
 /// <summary>
-///     The backfill, one page at a time: unnamed users in id order after a cursor, each asked for in turn. A user
+///     The backfill, one page at a time: unnamed users in id order after a cursor, asked for a few at a time. A user
 ///     Discord doesn't know is skipped; any other failure fails the page, which the next tick starts again.
 /// </summary>
 public static class BackfillUsernames<RT>
@@ -59,10 +59,13 @@ public static class BackfillUsernames<RT>
     /// <summary>The page of users after <paramref name="after" />; the cursor for the next page, or None after the last.</summary>
     public static Eff<RT, Option<UserId>> Page(UserId after) =>
         from users in Db<RT>.Query<UserId>(UserLogSql.Unnamed(after, Batch))
-        from _ in users.Traverse(Ask).As()
+        from _ in Effect.InGroups(users, LookupWidth, Ask)
         select BackfillUsernames.Next(users, Batch);
 
     public const int Batch = 50;
+
+    /// <summary>How many users are asked for at once.</summary>
+    private const int LookupWidth = 4;
 
     private static Eff<RT, BackfillOutcome> Ask(UserId user) =>
         from found in Effect.OrNone(Discord<RT>.GetUser(user))

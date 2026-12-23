@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Runtime.InteropServices;
 using LanguageExt;
 
 namespace Grimoire.Features.Logging;
@@ -55,15 +56,17 @@ public static class AttachmentEmbeds
                     )
                     .WithImageUrl($"attachment://{fileName}")
             );
-            message.AddFile(
-                fileName,
-                new MemoryStream(image.Bytes.ToArray(), false),
-                AddFileOptions.ResetStream
-            );
+            message.AddFile(fileName, ReadOnlyStream(image.Bytes), AddFileOptions.ResetStream);
         }
 
         return message;
     }
+
+    /// <summary>A read-only stream over the bytes, sharing their array when they have one.</summary>
+    private static MemoryStream ReadOnlyStream(ReadOnlyMemory<byte> bytes) =>
+        MemoryMarshal.TryGetArray(bytes, out var segment)
+            ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, false)
+            : new MemoryStream(bytes.ToArray(), false);
 
     private static string NameList(Seq<AttachmentDownload> files) =>
         string.Join("\n", files.Map(file => $"**{file.Name}**"));

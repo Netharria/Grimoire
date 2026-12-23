@@ -43,6 +43,16 @@ public static class GuildLogs<RT>
         GuildId guild,
         GuildLogType type,
         Eff<RT, GuildLogMessage> build
+    ) => PostEach(guild, type, build.Map(message => Seq(message)));
+
+    /// <summary>
+    ///     <see cref="Post(GuildId, GuildLogType, Eff{RT, GuildLogMessage})" /> for a log of several messages, queued in
+    ///     order; none when the build gives none.
+    /// </summary>
+    public static Eff<RT, Unit> PostEach(
+        GuildId guild,
+        GuildLogType type,
+        Eff<RT, Seq<GuildLogMessage>> build
     ) =>
         from logged in Trait.Bind(log => log.IsLogged(guild, type))
         from _ in EnqueueOrSkip(logged, type, build)
@@ -54,14 +64,19 @@ public static class GuildLogs<RT>
     private static Eff<RT, Unit> EnqueueOrSkip(
         bool logged,
         GuildLogType type,
-        Eff<RT, GuildLogMessage> build
+        Eff<RT, Seq<GuildLogMessage>> build
     ) =>
         logged
-            ? build.Bind(message => Trait.Bind(log => log.Enqueue(message)))
+            ? build.Bind(Enqueue)
             : Telemetry<RT>.Count(
                 Counter.GuildLogSkipped,
                 Tags.Of((TelemetryNames.GuildLogType, type.ToString()))
             );
+
+    private static Eff<RT, Unit> Enqueue(Seq<GuildLogMessage> messages) =>
+        messages.Fold(Eff<RT, Unit>.Pure(unit), (queued, message) =>
+            queued.Bind(_ => Trait.Bind(log => log.Enqueue(message)))
+        );
 
     /// <summary>A message that's already built.</summary>
     public static Eff<RT, Unit> Post(GuildLogMessage message) =>
@@ -468,6 +483,21 @@ public static class Effect
             .Bind(result => result.Match(Eff<RT, Option<A>>.Pure, Eff<RT, Option<A>>.Fail));
 
     /// <summary>
+    ///     Runs <paramref name="effect" /> on each item, <paramref name="width" /> at a time, and returns the results in
+    ///     the items' order. A failure fails the whole with the first failed item's error, after its group finishes.
+    /// </summary>
+    public static Eff<RT, Seq<B>> InGroups<RT, A, B>(
+        Seq<A> items,
+        int width,
+        Func<A, Eff<RT, B>> effect
+    )
+        where RT : notnull =>
+        toSeq(items.Chunk(width))
+            .TraverseM(group => toSeq(group).Traverse(effect).As())
+            .As()
+            .Map(groups => groups.Bind(results => results));
+
+    /// <summary>
     ///     Turns an absent value into an error case. Bind an <c>Option</c> through this, never directly in a
     ///     <c>from</c> clause, where language-ext fails with its own <c>Errors.None</c>, a defect.
     /// </summary>
@@ -791,13 +821,12 @@ public static class Settings<RT>
             ? Eff<RT, bool>.Pure(true)
             : Read<ModuleStates>(guild).Map(modules => modules.IsEnabled(module));
 
-    /// <summary>The latest version, or <c>T.Empty</c> when the guild has none. Usually a cache hit.</summary>
+    /// <summary>
+    ///     The latest version, or <c>T.Empty</c> when the guild has none. Usually a cache hit, which opens no span; a
+    ///     load from the database has a span of its own.
+    /// </summary>
     public static Eff<RT, T> Read<T>(GuildId guild)
-        where T : class, ISettingsDocument<T> =>
-        Telemetry<RT>.Span(
-            Operation.Settings(T.Kind, SettingsAction.Read, guild),
-            Trait.Bind(settings => settings.Read<T>(guild))
-        );
+        where T : class, ISettingsDocument<T> => Trait.Bind(settings => settings.Read<T>(guild));
 
     private static Eff<RT, ISettingsIO> Trait => Has<Eff<RT>, RT, ISettingsIO>.ask.As();
 

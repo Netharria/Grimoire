@@ -36,14 +36,9 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
 
     private Eff<GrimoireRuntime, Unit> Process(Seq<GuildId> guilds) =>
         from now in Clock<GrimoireRuntime>.UtcNow
-        from channelRows in Db<GrimoireRuntime>.Query<LockSql.ChannelLockRecord>(
-            LockSql.ChannelDue(now, guilds, Limit)
-        )
-        from threadRows in Db<GrimoireRuntime>.Query<LockSql.ThreadLockRecord>(
-            LockSql.ThreadDue(now, guilds, Limit)
-        )
-        let channelLocks = channelRows.Map(row => row.ToLock())
-        let threadLocks = threadRows.Map(row => row.ToLock())
+        from rows in Db<GrimoireRuntime>.Query<LockSql.DueRecord>(LockSql.Due(now, guilds, Limit))
+        let channelLocks = rows.Choose(row => row.ChannelLock)
+        let threadLocks = rows.Choose(row => row.ThreadLock)
         from _ in RecordBacklog(channelLocks, threadLocks, now)
         from __ in ProcessChannels(channelLocks, now)
         from ___ in ExpireThreads(threadLocks, now)

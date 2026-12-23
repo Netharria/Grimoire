@@ -84,7 +84,6 @@ public static class ShowLevel<RT>
         from total in Db<RT>.QuerySingle<long>(XpSql.Total(request.Guild, request.Target.Id))
         from member in Discord<RT>.FindMember(request.Guild, request.Target.Id)
         from guild in Discord<RT>.GetGuild(request.Guild)
-        from layout in Discord<RT>.GetLayout(request.Guild)
         from leveling in Settings<RT>.Read<LevelingConfig>(request.Guild)
         from rewards in Boundary<RT>.Attempt(Settings<RT>.Read<LevelRewards>(request.Guild))
         select Reply.Of(
@@ -92,7 +91,6 @@ public static class ShowLevel<RT>
                 request.Target,
                 member,
                 guild,
-                layout,
                 XpTotal.FromSum(total),
                 leveling.Resolve().Curve,
                 rewards.ToOption()
@@ -112,7 +110,6 @@ public static class ShowLevel
         UserSnapshot target,
         Option<MemberSnapshot> member,
         GuildSnapshot guild,
-        GuildLayout layout,
         XpTotal total,
         LevelCurve curve,
         Option<LevelRewards> rewards
@@ -134,9 +131,9 @@ public static class ShowLevel
             .AddField("XP", $"{total.Value}", true)
             .AddField("Level", $"{progress.Level}", true)
             .AddField("Progress", $"{progress.Into}/{progress.Span}", true)
-            .AddField("Next Reward", NextRewardText(rewards, progress.Level, layout), true)
+            .AddField("Next Reward", NextRewardText(rewards, progress.Level, guild.Roles), true)
             .WithThumbnail(avatar)
-            .WithFooter(guild.Name, layout.IconUrl.Match(url => url, () => (string?)null))
+            .WithFooter(guild.Name, guild.IconUrl.Match(url => url, () => (string?)null))
             .Build();
     }
 
@@ -144,12 +141,12 @@ public static class ShowLevel
     private static string NextRewardText(
         Option<LevelRewards> rewards,
         Level level,
-        GuildLayout layout
+        Seq<RoleId> roles
     ) =>
         rewards.Match(
             read =>
                 NextReward
-                    .Of(read, level, layout)
+                    .Of(read, level, roles)
                     .Match(
                         reward =>
                             $"{MentionText.Of(reward.RoleId)}\n at level {reward.RewardLevel}",
@@ -164,12 +161,11 @@ public static class NextReward
 {
     /// <summary>The lowest reward above <paramref name="level" /> whose role still exists; None when there's none.</summary>
     [Pure]
-    public static Option<RewardEntry> Of(LevelRewards rewards, Level level, GuildLayout layout) =>
+    public static Option<RewardEntry> Of(LevelRewards rewards, Level level, Seq<RoleId> roles) =>
         toSeq(
             rewards
                 .Entries.Where(reward =>
-                    reward.RewardLevel > level
-                    && layout.Roles.Exists(role => role.Id == reward.RoleId)
+                    reward.RewardLevel > level && roles.Exists(role => role == reward.RoleId)
                 )
                 .OrderBy(reward => reward.RewardLevel)
                 .ThenBy(reward => reward.RoleId.Value)

@@ -58,11 +58,13 @@ internal static class TelemetryServiceRegistration
         Optional(configuration[EndpointVariable])
             .Filter(value => !string.IsNullOrWhiteSpace(value));
 
-    /// <summary>The sources whose spans are recorded: ours, and the libraries' that nest under them.</summary>
+    /// <summary>
+    ///     The sources whose spans are recorded: ours, and HttpClient's, which nests under them. Npgsql's spans aren't:
+    ///     each <c>db</c> span already names its statement.
+    /// </summary>
     internal static readonly string[] _sources =
     [
         TelemetryNames.Source,
-        "Npgsql",
         RedactingProcessor.HttpSource,
     ];
 

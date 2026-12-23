@@ -96,33 +96,28 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     private async Task<int> Execute(Sql sql) =>
         (await this._env.Run(Db<DatabaseRuntime>.Execute(sql), Token)).ShouldSucceed();
 
-    private async Task<Seq<ChannelLock>> ChannelDue(
+    private async Task<Seq<LockSql.DueRecord>> Due(
         DateTimeOffset now,
         int limit = 50,
         params GuildId[] guilds
     ) =>
         (
             await this._env.Run(
-                Db<DatabaseRuntime>.Query<LockSql.ChannelLockRecord>(
-                    LockSql.ChannelDue(now, guilds.Length == 0 ? [_guild] : toSeq(guilds), limit)
+                Db<DatabaseRuntime>.Query<LockSql.DueRecord>(
+                    LockSql.Due(now, guilds.Length == 0 ? [_guild] : toSeq(guilds), limit)
                 ),
                 Token
             )
-        )
-            .ShouldSucceed()
-            .Map(row => row.ToLock());
+        ).ShouldSucceed();
+
+    private async Task<Seq<ChannelLock>> ChannelDue(
+        DateTimeOffset now,
+        int limit = 50,
+        params GuildId[] guilds
+    ) => (await Due(now, limit, guilds)).Choose(row => row.ChannelLock);
 
     private async Task<Seq<ThreadLock>> ThreadDue(DateTimeOffset now) =>
-        (
-            await this._env.Run(
-                Db<DatabaseRuntime>.Query<LockSql.ThreadLockRecord>(
-                    LockSql.ThreadDue(now, [_guild], 50)
-                ),
-                Token
-            )
-        )
-            .ShouldSucceed()
-            .Map(row => row.ToLock());
+        (await Due(now)).Choose(row => row.ThreadLock);
 
     private Task<Seq<ChannelLock>> AllChannelLocks() => this._env.AllChannelLocks();
 
@@ -280,6 +275,19 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         (await ThreadDue(_at.AddMinutes(9))).ShouldBeEmpty();
         (await ThreadDue(_at.AddMinutes(10))).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Due_ReadsBothKinds_EachUpToTheLimit()
+    {
+        await RecordChannel(Order(channel: new ChannelId(1))).ShouldSucceed();
+        await RecordChannel(Order(channel: new ChannelId(2))).ShouldSucceed();
+        await RecordThread(Order(channel: new ChannelId(3))).ShouldSucceed();
+
+        var due = await Due(_at.AddHours(1), 1);
+
+        due.Map(row => row.Kind).ShouldBe(["Channel", "Thread"]);
+        due.Choose(row => row.ThreadLock).ShouldHaveSingleItem().Channel.Value.ShouldBe(3UL);
     }
 
     [Fact]

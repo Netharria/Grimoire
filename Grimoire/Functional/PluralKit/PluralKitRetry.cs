@@ -19,7 +19,7 @@ public static class PluralKitRetry
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>Two retries, about 0.5 and 1 s with jitter. Each attempt takes its own token from the bucket.</summary>
-    public static Schedule Reads =>
+    public static readonly Schedule Reads =
         (Schedule.exponential(new LanguageExt.Duration(500)) & Schedule.recurs(2))
         | Schedule.jitter(0.1);
 }

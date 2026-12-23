@@ -31,4 +31,5 @@ public static class MessageTelemetry
 {
     public const string MessageFateTag = "grimoire.message.fate";
     public const string MessagePoster = "grimoire.message.poster";
+    public const string SkipReasonTag = "grimoire.message.skip_reason";
 }

@@ -10,11 +10,24 @@ using LanguageExt;
 namespace Grimoire.Functional.Discord;
 
 /// <summary>A guild's name and owner.</summary>
-public sealed record GuildSnapshot(GuildId Id, string Name, UserId Owner)
+/// <summary>A guild: its name, owner, icon and the ids of its roles.</summary>
+public sealed record GuildSnapshot(
+    GuildId Id,
+    string Name,
+    UserId Owner,
+    Option<string> IconUrl = default,
+    Seq<RoleId> Roles = default
+)
 {
     [Pure]
     public static GuildSnapshot From(DiscordGuild guild) =>
-        new(new GuildId(guild.Id), guild.Name, new UserId(guild.OwnerId));
+        new(
+            new GuildId(guild.Id),
+            guild.Name,
+            new UserId(guild.OwnerId),
+            Optional(guild.IconUrl),
+            toSeq(guild.Roles.Keys.Select(id => new RoleId(id)).ToArray())
+        );
 }
 
 public sealed record MessageSnapshot(
@@ -42,6 +55,7 @@ public sealed record MessageSnapshot(
                 message
                     .Attachments.Select(attachment => attachment.Url ?? string.Empty)
                     .Where(url => url.Length > 0)
+                    .ToArray()
             )
         );
 }
@@ -348,35 +362,35 @@ public sealed record MemberSnapshot(
             .Filter((role, _) => !ignoring.Exists(ignored => ignored == role))
             .Values.Fold(0, Math.Max);
 
+    /// <summary>The member as it is now, with its cached roles read once.</summary>
     [Pure]
-    public static MemberSnapshot From(DiscordMember member) =>
-        new(
+    public static MemberSnapshot From(DiscordMember member)
+    {
+        var roles = member.Roles.ToArray();
+        return new MemberSnapshot(
             new GuildId(member.Guild.Id),
             UserSnapshot.From(member),
             Optional(member.Nickname),
             member.GuildAvatarUrl ?? member.AvatarUrl,
-            toSeq(member.Roles.Select(role => new RoleId(role.Id))),
-            TopPositionOf(member),
+            toSeq(roles.Select(role => new RoleId(role.Id)).ToArray()),
+            TopPositionOf(member, roles),
             member.Permissions,
             member.JoinedAt,
             Optional(member.CommunicationDisabledUntil)
         )
         {
-            RolePositions = toHashMap(
-                member.Roles.Select(role => (new RoleId(role.Id), role.Position))
-            ),
+            RolePositions = toHashMap(roles.Select(role => (new RoleId(role.Id), role.Position))),
             Colour = member.Color.PrimaryColor,
         };
+    }
 
     /// <summary>
     ///     <c>DiscordMember.Hierarchy</c> without its throw: the owner is top, and a role the guild cache doesn't
     ///     hold counts for nothing, so a member whose roles are all uncached is at 0, like a member with none.
     /// </summary>
     [Pure]
-    private static int TopPositionOf(DiscordMember member) =>
-        member.IsOwner
-            ? int.MaxValue
-            : member.Roles.Select(role => role.Position).DefaultIfEmpty(0).Max();
+    private static int TopPositionOf(DiscordMember member, DiscordRole[] roles) =>
+        member.IsOwner ? int.MaxValue : roles.Select(role => role.Position).DefaultIfEmpty(0).Max();
 }
 
 public sealed record UserSnapshot(

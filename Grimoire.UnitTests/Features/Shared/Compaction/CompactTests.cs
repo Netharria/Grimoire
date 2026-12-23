@@ -11,6 +11,7 @@ using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Compaction;
 using Grimoire.Features.Shared.Compaction;
 using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
@@ -96,12 +97,21 @@ public sealed class CompactTests
     private Option<object> CheckTag =>
         this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpCompactionCheck);
 
-    /// <summary><paramref name="batches" /> batches of two candidates, then none; every total is 100 unless changed.</summary>
-    private void Ledger(int batches, Func<int, long>? totalAfterRead = null)
+    /// <summary>
+    ///     <paramref name="batches" /> batches of two candidates, then none; every total is 100 unless changed. Each
+    ///     candidates read moves the clock on by <paramref name="readTakes" />.
+    /// </summary>
+    private void Ledger(
+        int batches,
+        Func<int, long>? totalAfterRead = null,
+        TimeSpan readTakes = default
+    )
     {
         this._env.Database.Returns(XpSql.CompactionCandidatesName, _ =>
-                this._batches++ < batches ? Seq(_first, _second) : Seq<XpSql.Candidate>()
-            )
+            {
+                this._env.Clock.Advance(readTakes);
+                return this._batches++ < batches ? Seq(_first, _second) : Seq<XpSql.Candidate>();
+            })
             .Returns(XpSql.TotalsName, _ =>
             {
                 var read = ++this._totalsRead;
@@ -116,7 +126,9 @@ public sealed class CompactTests
 
     private Task<Fin<int>> Batch() =>
         this._env.Run(
-            Compact<GrimoireRuntime>.Batch(XpLedger.Value, TestEnv.Start - XpLedger.Value.Kept)
+            Compact<GrimoireRuntime>
+                .Batch(XpLedger.Value, TestEnv.Start - XpLedger.Value.Kept, None)
+                .Map(batch => batch.Folded)
         );
 
     [Fact]
@@ -176,7 +188,9 @@ public sealed class CompactTests
         this._env.Run(
             Telemetry<GrimoireRuntime>.Span(
                 Operation.Event("probe", None),
-                Compact<GrimoireRuntime>.Batch(XpLedger.Value, TestEnv.Start - XpLedger.Value.Kept)
+                Compact<GrimoireRuntime>
+                    .Batch(XpLedger.Value, TestEnv.Start - XpLedger.Value.Kept, None)
+                    .Map(batch => batch.Folded)
             )
         );
 
@@ -300,17 +314,53 @@ public sealed class CompactTests
     [Fact]
     public async Task ARun_KeepsItsCutoff_AcrossTicks()
     {
-        Ledger(2);
+        Ledger(2, readTakes: TimeSpan.FromSeconds(11));
         var worker = new XpCompaction(this._env.Env);
 
         await worker.RunTickAsync(CancellationToken.None);
         this._env.Clock.Advance(TimeSpan.FromHours(2));
         await worker.RunTickAsync(CancellationToken.None);
 
-        this._env.Database.Calls.Filter(call => call.Name == XpSql.CompactionCandidatesName)
-            .Map(call => ModerationFixture.Value(call.Parameters!, "Cutoff"))
+        CandidateReads(call => ModerationFixture.Value(call.Parameters!, "Cutoff"))
             .ShouldBe([TestEnv.Start.AddDays(-30), TestEnv.Start.AddDays(-30)]);
     }
+
+    [Fact]
+    public async Task ATick_FoldsBatches_UntilNoneAreLeft()
+    {
+        Ledger(2);
+
+        await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
+
+        this._batches.ShouldBe(3);
+        Commits.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task ATick_StopsStartingBatches_AfterItsBudget()
+    {
+        Ledger(5, readTakes: TimeSpan.FromSeconds(4));
+
+        await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
+
+        this._batches.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task EachBatch_StartsAfterThePreviousBatchsLastKey()
+    {
+        Ledger(2);
+
+        await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
+
+        CandidateReads(call => ModerationFixture.Value(call.Parameters!, "AfterUser"))
+            .ShouldBe([-1L, (long)_second.User.Value, (long)_second.User.Value]);
+    }
+
+    private Seq<object?> CandidateReads(Func<Sql, object?> value) =>
+        this
+            ._env.Database.Calls.Filter(call => call.Name == XpSql.CompactionCandidatesName)
+            .Map(value);
 }
 
 /// <summary>The command usage ledger's own names and cutoff, through the shared compaction.</summary>
@@ -346,10 +396,9 @@ public sealed class CompactUsageTests
         this._env.Run(
             Telemetry<GrimoireRuntime>.Span(
                 Operation.Event("probe", None),
-                Compact<GrimoireRuntime>.Batch(
-                    UsageLedger.Value,
-                    TestEnv.Start - UsageLedger.Value.Kept
-                )
+                Compact<GrimoireRuntime>
+                    .Batch(UsageLedger.Value, TestEnv.Start - UsageLedger.Value.Kept, None)
+                    .Map(batch => batch.Folded)
             )
         );
 
@@ -416,26 +465,27 @@ public sealed class CompactionStateTests
     private static readonly DateTimeOffset _now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan _day = TimeSpan.FromDays(1);
     private static readonly TimeSpan _kept = TimeSpan.FromDays(30);
-    private static readonly CompactionState.Running _run = new(
+    private static readonly CompactionState<int>.Running _run = new(
         _now.AddDays(-31),
-        _now.AddHours(-3)
+        _now.AddHours(-3),
+        None
     );
 
     [Fact]
-    public void NeverRun_StartsARun_AtNowMinusKept() =>
-        CompactionState
+    public void NeverRun_StartsARun_AtNowMinusKept_FromTheFirstKey() =>
+        CompactionState<int>
             .Initial.Current(_now, _day, _kept)
-            .ShouldBe(Some(new CompactionState.Running(_now - _kept, _now)));
+            .ShouldBe(Some(new CompactionState<int>.Running(_now - _kept, _now, None)));
 
     [Fact]
     public void RunWithinTheDay_StartsNothing() =>
-        new CompactionState.Idle(Some(_now.AddHours(-23)))
+        new CompactionState<int>.Idle(Some(_now.AddHours(-23)))
             .Current(_now, _day, _kept)
             .ShouldBe(None);
 
     [Fact]
     public void RunADayAgo_StartsARun() =>
-        new CompactionState.Idle(Some(_now - _day))
+        new CompactionState<int>.Idle(Some(_now - _day))
             .Current(_now, _day, _kept)
             .IsSome.ShouldBeTrue();
 
@@ -444,10 +494,14 @@ public sealed class CompactionStateTests
         _run.Current(_now, _day, _kept).ShouldBe(Some(_run));
 
     [Fact]
-    public void ABatchThatFoldedSomeone_KeepsTheRun() =>
-        CompactionState.After(_run, 5).ShouldBe(_run);
+    public void ABatchThatReadKeys_GoesOnAfterItsLastKey() =>
+        CompactionState<int>
+            .After(_run, new CompactionBatch<int>(5, Some(42)))
+            .ShouldBe(_run with { Cursor = Some(42) });
 
     [Fact]
-    public void ABatchThatFoldedNobody_EndsTheRun_AtItsStart() =>
-        CompactionState.After(_run, 0).ShouldBe(new CompactionState.Idle(Some(_run.Started)));
+    public void ABatchThatReadNoKey_EndsTheRun_AtItsStart() =>
+        CompactionState<int>
+            .After(_run, new CompactionBatch<int>(0, None))
+            .ShouldBe(new CompactionState<int>.Idle(Some(_run.Started)));
 }

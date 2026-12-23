@@ -22,9 +22,12 @@ public closed record SinStanding
             pardon => new Pardoned(pardon.By, pardon.At, pardon.Reason).As(),
             () =>
                 window.Covers(sin.At, now)
-                    ? new Active().As()
+                    ? ActiveStanding
                     : new Lapsed(window.LapsesAt(sin.At)).As()
         );
+
+    /// <summary>The one <see cref="Active" /> standing.</summary>
+    private static readonly SinStanding ActiveStanding = new Active();
 
     /// <summary>Counts: inside the window and not pardoned.</summary>
     public sealed record Active : SinStanding;

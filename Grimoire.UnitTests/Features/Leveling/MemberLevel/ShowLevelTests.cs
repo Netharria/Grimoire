@@ -29,7 +29,7 @@ public sealed class ShowLevelTests
         Seq<RoleSnapshot>? roles = null
     ) =>
         NextReward
-            .Of(rewards, Level.FromDatabase(level), Layout(roles: roles))
+            .Of(rewards, Level.FromDatabase(level), (roles ?? Roles).Map(role => role.Id))
             .Map(reward => reward.RoleId);
 
     private async Task<DiscordEmbed> EmbedAsync(long total, UserSnapshot? target = null)
@@ -88,8 +88,7 @@ public sealed class ShowLevelTests
         var embed = ShowLevel.Embed(
             TheEarner.User,
             Some(TheEarner),
-            new GuildSnapshot(Guild, GuildName, Owner),
-            Layout(),
+            new GuildSnapshot(Guild, GuildName, Owner, Some("https://cdn.test/icon.png")),
             XpTotal.FromSum(0),
             LevelingConfig.Empty.Resolve().Curve,
             Some(LevelRewards.Empty)

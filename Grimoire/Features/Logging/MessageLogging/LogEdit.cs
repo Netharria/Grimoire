@@ -45,12 +45,13 @@ public sealed record EditedMessage(
 )
 {
     /// <summary>
-    ///     None for a DM, the bot's own message, an update that isn't an edit (no edit time), or one whose cached text
-    ///     is the same.
+    ///     None for a DM, the bot's own message, another bot's message (a webhook's is kept), an update that isn't an
+    ///     edit (no edit time), or one whose cached text is the same.
     /// </summary>
     public static Option<EditedMessage> From(MessageUpdatedEventArgs args, ulong botId) =>
         args.Guild is null
         || args.Message.Author?.Id == botId
+        || (args.Message.WebhookId is null && args.Message.Author is { IsBot: true })
         || args.Message.EditedTimestamp is null
         || (
             args.MessageBefore is { } before
@@ -127,19 +128,22 @@ public static class LogEdit<RT>
         Option<MessageContent> before,
         MessageContent after
     ) =>
-        MessageLogEmbeds
-            .Edited(stored, edit, before, after)
-            .Map(embed =>
-                GuildLogs<RT>.Post(
-                    GuildLogMessage.Embed(
-                        edit.Guild,
-                        GuildLogType.MessageEdited,
-                        edit.At,
-                        embed.Build()
+        GuildLogs<RT>.PostEach(
+            edit.Guild,
+            GuildLogType.MessageEdited,
+            Eff<RT, Seq<GuildLogMessage>>.Lift(() =>
+                MessageLogEmbeds
+                    .Edited(stored, edit, before, after)
+                    .Map(embed =>
+                        GuildLogMessage.Embed(
+                            edit.Guild,
+                            GuildLogType.MessageEdited,
+                            edit.At,
+                            embed.Build()
+                        )
                     )
-                )
             )
-            .Fold(Effect.Done<RT>(), (posted, next) => posted.Bind(_ => next));
+        );
 }
 
 /// <summary>What an edit does to the log.</summary>

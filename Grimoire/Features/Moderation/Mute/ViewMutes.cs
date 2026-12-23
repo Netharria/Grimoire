@@ -50,17 +50,19 @@ public static class ViewMutes<RT>
         from _ in Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MutesViewListed, listed.Count)))
         select ViewMutes.Render(role, listed);
 
-    /// <summary>Each row with whether the member is in the server, cache first.</summary>
+    /// <summary>Each row with whether the member is in the server, cache first, a few lookups at a time.</summary>
     private static Eff<RT, Seq<MuteListing>> Present(
         ModeratorCall call,
         Seq<MuteSql.Listed> rows
     ) =>
-        rows.Traverse(row =>
-                Discord<RT>
-                    .FindMember(call.Guild, row.User)
-                    .Map(member => MuteListing.Of(row, member.IsSome))
-            )
-            .As();
+        Effect.InGroups(rows, LookupWidth, row =>
+            Discord<RT>
+                .FindMember(call.Guild, row.User)
+                .Map(member => MuteListing.Of(row, member.IsSome))
+        );
+
+    /// <summary>How many member lookups run at once.</summary>
+    private const int LookupWidth = 4;
 }
 
 public static class ViewMutes

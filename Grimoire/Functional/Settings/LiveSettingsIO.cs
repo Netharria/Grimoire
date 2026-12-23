@@ -228,7 +228,13 @@ internal sealed partial class LiveSettingsIO(
                 var envIO = linkedEnvIO.Env;
                 try
                 {
-                    var loaded = await Latest<T>(guild).RunAsync(envIO);
+                    var loaded = await telemetry
+                        .Span(
+                            Operation.Settings(T.Kind, SettingsAction.Read, guild),
+                            Latest<T>(guild),
+                            _ => SpanResult.Succeeded()
+                        )
+                        .RunAsync(envIO);
                     load.Completed();
                     return loaded.IfNone(() => new StoredDocument<T>(0, T.Empty));
                 }
@@ -244,15 +250,20 @@ internal sealed partial class LiveSettingsIO(
     }
 
     /// <summary>
-    ///     Tags the span with what the cache did; a stale read is also an event, a count and a log line. A stale read
+    ///     Counts the read by what the cache did; a stale read is also an event on the current span, a count and a log
+    ///     line. A stale read
     ///     with no error was cut short by the soft timeout, and its error type is <c>slow</c>. The count's error type
     ///     is a typed exception's error type when there is one, otherwise the outcome case.
     /// </summary>
     private IO<Unit> Describe<T>(CacheOutcome outcome, Option<Error> failure)
         where T : class, ISettingsDocument<T>
     {
-        var tagged = telemetry.Tag(
-            Tags.Of((TelemetryNames.SettingsCache, outcome.ToString().ToLowerInvariant()))
+        var tagged = telemetry.Count(
+            Counter.SettingsReads,
+            Tags.Of(
+                (TelemetryNames.SettingsDocument, T.Kind.ToString()),
+                (TelemetryNames.SettingsCache, Label(outcome))
+            )
         );
         if (outcome is not CacheOutcome.Stale)
             return tagged;
@@ -263,7 +274,12 @@ internal sealed partial class LiveSettingsIO(
             .Find(TelemetryNames.ErrorType)
             .IfNone(() => failed.Find(TelemetryNames.Outcome).IfNone(nameof(Unavailable)));
         return tagged
-            .Bind(_ => telemetry.Event(TelemetryNames.FailSafeEvent, failed))
+            .Bind(_ =>
+                telemetry.Event(
+                    TelemetryNames.FailSafeEvent,
+                    failed.Add(TelemetryNames.SettingsDocument, T.Kind.ToString())
+                )
+            )
             .Bind(_ =>
                 telemetry.Count(
                     Counter.SettingsStale,
@@ -288,6 +304,15 @@ internal sealed partial class LiveSettingsIO(
                 })
             );
     }
+
+    private static string Label(CacheOutcome outcome) =>
+        outcome switch
+        {
+            CacheOutcome.Hit => "hit",
+            CacheOutcome.Miss => "miss",
+            CacheOutcome.Stale => "stale",
+            _ => "unknown",
+        };
 
     internal static Error ToError(Exception exception, CancellationToken token) =>
         exception switch

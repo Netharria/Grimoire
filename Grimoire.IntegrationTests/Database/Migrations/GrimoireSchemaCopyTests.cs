@@ -197,7 +197,6 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             ).ShouldBe([
                 ["GuildId"],
                 ["Rank"],
-                ["RefreshedAt"],
                 ["TotalXp"],
                 ["UserId"],
             ]);
