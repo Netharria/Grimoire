@@ -30,10 +30,10 @@ public static class ModerationChanges
             {
                 var id = channel.Channel.Id;
                 var botChange = new ChannelChange(id, bot, BotOverwrite.Allows, DiscordPermissions.None,
-                    FixPurpose.BotOverwrite);
+                    ModerationFixReasons.BotOverwrite);
                 return muteRole is MuteRoleState.Present(var role)
                     ? Seq(botChange, new ChannelChange(id, new OverwriteTarget.Role(role.Id), DiscordPermissions.None,
-                        LockPermissions.SetFor(channel.Channel.Type), FixPurpose.MuteRoleDeny))
+                        LockPermissions.SetFor(channel.Channel.Type), ModerationFixReasons.MuteRoleDeny))
                     : Seq(botChange);
             });
     }
@@ -43,4 +43,23 @@ public static class ModerationChanges
     public static bool IsCovered(DiscordChannelType type) =>
         type is DiscordChannelType.Text or DiscordChannelType.Category or DiscordChannelType.GuildForum
             or DiscordChannelType.GuildMedia or DiscordChannelType.Voice or DiscordChannelType.Stage;
+}
+
+/// <summary>The reasons Moderation's part of Fix changes an overwrite.</summary>
+public static class ModerationFixReasons
+{
+    /// <summary>The mute role's overwrite, denying what a muted member mustn't do in the channel.</summary>
+    public static FixReason MuteRoleDeny { get; } =
+        new("mute_role_deny", 0, "Block muted members from posting", "so mutes and locks work here.")
+        {
+            KeepsWorking = "mutes and locks"
+        };
+
+    /// <summary>The bot's own member overwrite, allowing what it needs to lock and to reply.</summary>
+    public static FixReason BotOverwrite { get; } =
+        new("bot_overwrite", 10, "Make sure I can lock channels and still reply in them once they're locked",
+            "so mutes and locks work here.")
+        {
+            KeepsWorking = "mutes and locks"
+        };
 }

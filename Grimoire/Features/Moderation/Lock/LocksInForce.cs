@@ -47,7 +47,8 @@ public static class LocksInForce
         ChannelLockKind.None => true,
         ChannelLockKind.Thread => ThreadLockRules.Exempt(inChannel),
         ChannelLockKind.Channel => inChannel.HasPermission(DiscordPermission.SendMessages)
-                                   || inChannel.HasPermission(DiscordPermission.Administrator)
+                                   || inChannel.HasPermission(DiscordPermission.Administrator),
+        _ => throw new ArgumentOutOfRangeException(nameof(lockOn), lockOn, null)
     };
 }
 

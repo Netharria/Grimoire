@@ -11,26 +11,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Diagnostics;
 
-/// <summary>The configured mute role, as the guild has it now.</summary>
-public closed record MuteRoleState
-{
-    [Pure]
-    public static MuteRoleState Of(Option<RoleId> setting, GuildLayout layout) =>
-        setting.Match(
-            id => layout.Roles.Find(role => role.Id == id).Match(
-                MuteRoleState (role) => new Present(role),
-                () => new Missing(id)),
-            () => new NotConfigured());
-
-    /// <summary>No mute role is set.</summary>
-    public sealed record NotConfigured : MuteRoleState;
-
-    /// <summary>A mute role is set, but Discord no longer has it.</summary>
-    public sealed record Missing(RoleId Id) : MuteRoleState;
-
-    public sealed record Present(RoleSnapshot Role) : MuteRoleState;
-}
-
 /// <summary>A server-wide setup problem.</summary>
 public closed record GuildFinding
 {

@@ -7,7 +7,6 @@
 
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
-using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;

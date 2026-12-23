@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
@@ -69,7 +70,7 @@ public sealed class FixPlanTests
             ]))
             .Edits.ShouldHaveSingleItem();
 
-        edit.Purposes.ShouldBe([FixPurpose.BotOverwrite]);
+        edit.Purposes.ShouldBe([ModerationFixReasons.BotOverwrite]);
         edit.After.ShouldBe(new Overwrite(Only(DiscordPermission.Connect) | BotOverwrite.Allows,
             DiscordPermissions.None));
     }
@@ -77,7 +78,7 @@ public sealed class FixPlanTests
     [Fact]
     public void Without_a_mute_role_only_the_bots_overwrite_is_planned()
         => Plan(Guild([Channel()]), false).Edits.Map(edit => toSeq(edit.Purposes))
-            .ShouldBe([[FixPurpose.BotOverwrite]]);
+            .ShouldBe([[ModerationFixReasons.BotOverwrite]]);
 
     [Fact]
     public void Nothing_to_change_is_an_empty_plan()
@@ -129,8 +130,8 @@ public sealed class FixPlanTests
 
         var leaking = Guild([Channel()], bot: Lockable);
 
-        plan.Preventive(Analyze(layout)).ShouldBe(2);
-        Plan(leaking).Preventive(Analyze(leaking)).ShouldBe(0);
+        ModerationDiagnostics.Preventive(plan, Analyze(layout)).ShouldBe(2);
+        ModerationDiagnostics.Preventive(Plan(leaking), Analyze(leaking)).ShouldBe(0);
     }
 
     /// <summary>
@@ -157,10 +158,10 @@ public sealed class FixPlanTests
             var groups = layout.Groups();
             plan.Edits.Filter(edit =>
                 {
-                    var writable = BotNeeds.CanWriteAll(plan.CategoriesApplied(layout), groups.For(layout
+                    var writable = BotWrites.CanWriteAll(plan.CategoriesApplied(layout), groups.For(layout
                         .Channel(edit.Channel.Id)
                         .IfNone(() => throw new InvalidOperationException("A planned channel is in the layout."))));
-                    return (BotNeeds.Changed(edit.Before, edit.After) & ~writable) != DiscordPermissions.None;
+                    return (BotWrites.Changed(edit.Before, edit.After) & ~writable) != DiscordPermissions.None;
                 })
                 .ShouldBeEmpty($"seed {seed}: every planned bit is writable");
         }

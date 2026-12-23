@@ -383,7 +383,7 @@ What Discord allows, checked on real Discord: a bot can't allow Manage Roles in 
 once a person grants it (Manage Permissions), it may write any bit there (D-2); without that, only bits it holds
 in the server or through its role's allow on the category (D-3); nothing on a voice or stage channel without Connect
 (D-4); and a write replaces the overwrite whole, so leaving Manage Roles out takes a person's grant away (D-5).
-`BotNeeds.CanWrite` is that rule, and `BotOverwrite.Merge` keeps every bit the overwrite allowed.
+`BotWrites.CanWrite` is that rule, and `BotOverwrite.Merge` keeps every bit the overwrite allowed.
 
 - An API edit of a category changes only the category; only Discord's client keeps synced channels in step. So a
   synced channel is fixed at its category and every channel synced with it, and a refused category stops its group
@@ -415,7 +415,7 @@ resolve to the namespace), and `MentionText` (DSharpPlus has `DSharpPlus.Entitie
 ### Module gates
 
 `/ModSettings View`, `/LevelSettings View` and `/UserInfo` have no module gate: the views report whether the module is
-on, and `/UserInfo`'s sections each check their own module.
+on, and `/UserInfo` checks each part's module before asking it for its fields.
 
 ### Custom commands (`Features/CustomCommands`)
 

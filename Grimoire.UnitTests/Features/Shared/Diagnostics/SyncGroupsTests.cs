@@ -6,10 +6,11 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using static Grimoire.UnitTests.Features.Moderation.Diagnostics.DiagnosticsTestData;
 
-namespace Grimoire.UnitTests.Functional.Discord;
+namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class SyncGroupsTests
 {

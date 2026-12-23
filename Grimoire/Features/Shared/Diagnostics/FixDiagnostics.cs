@@ -31,7 +31,7 @@ internal sealed partial class DiagnosticsCommands
 
 /// <summary>
 ///     <c>/Diagnostics Fix</c>: reads the server again, then carries out the plan <c>/Diagnostics Check</c> reports
-///     (Moderation's edits while it's on, and the repairs whatever modules are on), clears the recorded issues it
+///     (each module's edits, and the repairs whatever modules are on), clears the recorded issues it
 ///     fixed, and replies with what it did and what's still to do by hand. A failed read fails the command before
 ///     anything is written.
 /// </summary>
@@ -42,7 +42,7 @@ public static class FixDiagnostics<RT>
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from _ in Command<RT>.Progress(FixEmbeds.Title, DiagnosticsEmbeds.Reading)
         from state in GuildDiagnostics<RT>.Read(call.Guild)
-        from outcome in ApplyFix<RT>.Run(call, state.Layout, state.Moderation, state.RepairChanges, FixEmbeds.Fix)
+        from outcome in ApplyFix<RT>.Run(call, state.Layout, state.Rules, state.RepairChanges, FixEmbeds.Fix)
         let report = FixReport.Of(state, outcome)
         from __ in GuildDiagnostics<RT>.Resolve(call.Guild, report.ProblemsAfter.Cleared)
         from ___ in DiagnosticsTelemetry<RT>.Rechecked(state, report.SettingsAfter, report.ProblemsAfter)
@@ -73,8 +73,8 @@ public sealed record FixReport(
         var embed = lines.Bind(entry => entry.Lines)
                     + problemsAfter.Shown.Map(problem =>
                         DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false));
+        var parts = state.Rules.Map(rules => rules.Module);
         var extras = new FixExtras(
-            state.Moderation.IsSome,
             settingsBefore.Problems + problemsBefore.Shown.Count,
             settingsAfter.Problems + problemsAfter.Shown.Count,
             settingsAfter.Problems - settingsAfter.Automatic + problemsAfter.Shown.Count,
@@ -82,17 +82,17 @@ public sealed record FixReport(
             embed.IsEmpty
                 ? string.Empty
                 : "**Still to do by hand:**\n" + string.Join("\n", embed.Map(line => $"- {line}")),
-            File(settingsAfter, problemsAfter, modules, TextStyle.File(outcome.After)));
+            File(settingsAfter, problemsAfter, modules, parts, TextStyle.File(outcome.After)));
         return new FixReport(settingsBefore, settingsAfter, problemsBefore, problemsAfter, extras);
     }
 
     /// <summary>
-    ///     The attached report's "Still to do" past Moderation's: each module's lines and leftovers, then the recent
-    ///     problems.
+    ///     The attached report's "Still to do" past the modules' own: each module's lines and leftovers, then the recent
+    ///     problems. A module with a part of its own heads its lines as its settings.
     /// </summary>
     [System.Diagnostics.Contracts.Pure]
     private static string File(SettingsResult settings, RecentProblems problems, Seq<Module> modules,
-        TextStyle style)
+        Seq<Module> parts, TextStyle style)
     {
         var text = new StringBuilder();
         foreach (var module in modules)
@@ -103,8 +103,8 @@ public sealed record FixReport(
             if (lines.IsEmpty)
                 continue;
 
-            text.Append(DiagnosticsEmbeds.Heading(module is Module.Moderation
-                    ? "Moderation settings"
+            text.Append(DiagnosticsEmbeds.Heading(parts.Exists(part => part == module)
+                    ? $"{DiagnosticsEmbeds.Name(module)} settings"
                     : DiagnosticsEmbeds.Name(module)))
                 .Append(string.Concat(lines.Map(line => $"- {line}\n"))).Append('\n');
         }

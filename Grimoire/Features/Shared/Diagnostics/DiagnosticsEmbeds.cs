@@ -7,9 +7,9 @@
 
 using System.Globalization;
 using System.Text;
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 
@@ -148,23 +148,28 @@ public static class DiagnosticsEmbeds
     private static string RepairSection(FixPlan plan, TextStyle style)
     {
         var text = new StringBuilder();
-        foreach (var purpose in Seq(FixPurpose.LogChannel, FixPurpose.RefusedPermission))
+        foreach (var purpose in Seq(FixReasons.LogChannel, FixReasons.RefusedPermission))
         {
             var channels = toSeq(plan.Edits.Filter(edit => edit.Purposes.Contains(purpose)).Map(edit => edit.Channel)
                 .DistinctBy(channel => channel.Id));
             if (channels.IsEmpty)
                 continue;
 
-            text.Append($"{style.Bold(ModerationDiagnosticsEmbeds.Purpose(purpose))} "
+            text.Append($"{style.Bold(purpose.Heading)} "
                         + $"({Count(channels.Count, "channel")})\n\n");
             text.Append(MarkdownText.Table(channels.Map(channel =>
-                ModerationDiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
+                Named(channel, style)), 3)).Append('\n');
         }
 
         return text.Length == 0
             ? string.Empty
             : Heading("What /Diagnostics Fix would change for the logs and refused permissions") + text;
     }
+
+    /// <summary>The channel as the report names it, a category marked as one.</summary>
+    [Pure]
+    public static string Named(ChannelSnapshot channel, TextStyle style) =>
+        style.Channel(channel.Id) + (channel.Type is DiscordChannelType.Category ? " (category)" : string.Empty);
 
     /// <summary>"1 channel", "12 channels".</summary>
     [Pure]

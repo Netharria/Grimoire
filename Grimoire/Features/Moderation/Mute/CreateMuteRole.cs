@@ -50,7 +50,7 @@ public static class CreateMuteRole<RT>
         from layout in Discord<RT>.GetLayout(call.Guild)
         from __ in Unset(MuteRoleState.Of(Optional(config.MuteRole), layout))
         from role in Discord<RT>.CreateRole(call.Guild, MuteEmbeds.MuteRoleName, DiscordPermissions.None,
-            FixEmbeds.Reason(MuteEmbeds.Create, call))
+            FixEmbeds.Reason(MuteEmbeds.Create, call, [ModerationFixReasons.BotOverwrite]))
         from saved in Save(call, role)
         from reply in Saved(call, layout, role, saved)
         select reply;
@@ -81,7 +81,7 @@ public static class CreateMuteRole<RT>
             from __ in GuildLogs<RT>.Post(MuteEmbeds.RoleCreated(call, role))
             from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
             from outcome in ApplyFix<RT>.Run(call, layout.WithRole(role),
-                Some(new ModerationFix(Some(role.Id), ignores)), _ => [], MuteEmbeds.Create)
+                [ModerationDiagnostics.Rules(Some(role.Id), ignores)], _ => [], MuteEmbeds.Create)
             select MuteEmbeds.Created(role, outcome)
             : Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MutesCreateSaved, false))).Map(_ => MuteEmbeds.NotSaved(role));
 }

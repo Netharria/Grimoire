@@ -23,7 +23,7 @@ public static class SettingsDiagnosticsEmbeds
     public const string NoProblems = "No problems found.";
 
     /// <summary>
-    ///     A module's section other than Moderation's: its problems and leftovers, "No problems found." when it has
+    ///     A module's section when it has no part of its own: its problems and leftovers, "No problems found." when it has
     ///     settings and none is wrong, "Nothing set up to check." when it has none.
     /// </summary>
     [Pure]
@@ -36,16 +36,20 @@ public static class SettingsDiagnosticsEmbeds
             Section(module, mine, anything, TextStyle.File(state.Layout)));
     }
 
-    /// <summary>Moderation's section with its settings' part appended: the public ban log and the ignore list's leftovers.</summary>
+    /// <summary>
+    ///     A module's own section with its settings' part appended: for Moderation, the public ban log and the ignore
+    ///     list's leftovers.
+    /// </summary>
     [Pure]
-    public static ModuleDiagnosis WithModeration(ModuleDiagnosis moderation, GuildState state, SettingsResult settings)
+    public static ModuleDiagnosis WithPart(Module module, ModuleDiagnosis section, GuildState state,
+        SettingsResult settings)
     {
-        var mine = settings.For(Settings.Enums.Module.Moderation);
+        var mine = settings.For(module);
         return mine.Problems == 0 && mine.Leftovers.IsEmpty
-            ? moderation
+            ? section
             : new ModuleDiagnosis(
-                moderation.Embed.Append(Part(Settings.Enums.Module.Moderation, mine, TextStyle.Markdown)),
-                moderation.File.Append(Part(Settings.Enums.Module.Moderation, mine, TextStyle.File(state.Layout))));
+                section.Embed.Append(Part(module, mine, TextStyle.Markdown)),
+                section.File.Append(Part(module, mine, TextStyle.File(state.Layout))));
     }
 
     [Pure]

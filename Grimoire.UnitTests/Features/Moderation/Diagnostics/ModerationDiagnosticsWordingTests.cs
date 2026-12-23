@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
@@ -70,11 +71,13 @@ public sealed class ModerationDiagnosticsWordingTests
             .ShouldBe("*Fix (by hand):* remove their overwrite in the channel, or ignore them.");
     }
 
-    [Theory]
-    [InlineData(FixPurpose.MuteRoleDeny, "Block muted members from posting")]
-    [InlineData(FixPurpose.BotOverwrite, "Make sure I can lock channels and still reply in them once they're locked")]
-    public void Each_change_is_named_by_what_it_is_for(FixPurpose purpose, string name)
-        => ModerationDiagnosticsEmbeds.Purpose(purpose).ShouldBe(name);
+    [Fact]
+    public void Each_change_is_named_by_what_it_is_for()
+    {
+        ModerationFixReasons.MuteRoleDeny.Heading.ShouldBe("Block muted members from posting");
+        ModerationFixReasons.BotOverwrite.Heading
+            .ShouldBe("Make sure I can lock channels and still reply in them once they're locked");
+    }
 
     [Fact]
     public void Every_kind_has_its_summary_line()
@@ -184,8 +187,8 @@ public sealed class ModerationDiagnosticsWordingTests
             Roles(See));
         var plan = FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
-        plan.ChannelsFor(FixPurpose.BotOverwrite).ShouldBe(2);
-        plan.ChannelsFor(FixPurpose.MuteRoleDeny).ShouldBe(1);
-        plan.PreventiveChannels(Analyze(layout)).ShouldBe([new ChannelId(101)]);
+        plan.ChannelsFor(ModerationFixReasons.BotOverwrite).ShouldBe(2);
+        plan.ChannelsFor(ModerationFixReasons.MuteRoleDeny).ShouldBe(1);
+        ModerationDiagnostics.PreventiveChannels(plan, Analyze(layout)).ShouldBe([new ChannelId(101)]);
     }
 }

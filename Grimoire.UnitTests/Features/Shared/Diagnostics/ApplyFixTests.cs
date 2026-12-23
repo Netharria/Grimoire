@@ -46,7 +46,7 @@ internal static class FixGuild
     public static Task<Fin<FixOutcome>> Apply(TestEnv env) =>
         env.Run(Discord<CommandRuntime>.GetLayout(Guild).Bind(layout =>
             ApplyFix<CommandRuntime>.Run(TheCall, layout,
-                Some(new ModerationFix(Some(DiagnosticsGuild.MuteRole), DiagnosticsIgnoreList.Empty)), _ => [],
+                [ModerationDiagnostics.Rules(Some(DiagnosticsGuild.MuteRole), DiagnosticsIgnoreList.Empty)], _ => [],
                 FixEmbeds.Fix)));
 }
 
@@ -157,8 +157,8 @@ public sealed class ApplyFixTests
         var outcome = await FixGuild.Apply(env).ShouldSucceed();
 
         env.Journal.Entries.Count(entry => entry == "discord Discord.GetLayout").ShouldBe(1);
-        outcome.Found.Problems.ShouldBe(2);
-        outcome.Left.Problems.ShouldBe(0);
+        outcome.FoundProblems.ShouldBe(2);
+        outcome.LeftProblems.ShouldBe(0);
         outcome.Fixed.ShouldBe(2);
     }
 
@@ -219,7 +219,7 @@ public sealed class ApplyFixTests
     [Fact]
     public void The_tags_count_the_writes_and_the_problems()
     {
-        var tags = ModerationDiagnosticsTelemetry.Tags(FixEmbedsTests.Outcome(2, 1));
+        var tags = FixTelemetry.Tags(FixEmbedsTests.Outcome(2, 1));
 
         tags.Find(TelemetryNames.DiagnosticsFixDone).ShouldBe(Some<object>(4));
         tags.Find(TelemetryNames.DiagnosticsFixFailed).ShouldBe(Some<object>(1));
@@ -379,16 +379,21 @@ public sealed class FixEmbedsTests
     private static readonly ChannelSnapshot Second = new(new ChannelId(1001), Guild, "chat", DiscordChannelType.Text,
         None);
 
-    private static DiagnosticsResult Found(int setup) =>
-        new([], [], [], [], toSeq(Enumerable.Repeat<GuildFinding>(new GuildFinding.MuteRoleMissing(), setup)), []);
+    private static readonly GuildLayout EmptyLayout = new(Guild, [], [], TheBot);
+
+    private static Seq<PartFindings> Found(int setup) =>
+    [
+        ModerationDiagnostics.Findings(EmptyLayout, new DiagnosticsResult([], [], [], [],
+            toSeq(Enumerable.Repeat<GuildFinding>(new GuildFinding.MuteRoleMissing(), setup)), []))
+    ];
 
     /// <summary>An outcome with <paramref name="done" /> channels written and <paramref name="failed" /> refused.</summary>
     internal static FixOutcome Outcome(int done = 1, int failed = 0, int before = 2, int after = 0,
         bool outage = false)
     {
-        var layout = new GuildLayout(Guild, [], [], TheBot);
+        var layout = EmptyLayout;
 
-        FixStep Step(ChannelSnapshot channel, FixPurpose purpose) =>
+        FixStep Step(ChannelSnapshot channel, FixReason purpose) =>
             new(channel, channel.Id, new OverwriteTarget.Member(BotId), Overwrite.None, [purpose]);
 
         var channels = Enumerable.Range(0, done + failed)
@@ -396,15 +401,16 @@ public sealed class FixEmbedsTests
                 DiscordChannelType.Text, None)).ToArray();
         var results = toSeq(channels.Take(done).SelectMany(channel => new StepResult[]
                       {
-                          new StepResult.Done(Step(channel, FixPurpose.BotOverwrite)),
-                          new StepResult.Done(Step(channel, FixPurpose.MuteRoleDeny))
+                          new StepResult.Done(Step(channel, ModerationFixReasons.BotOverwrite)),
+                          new StepResult.Done(Step(channel, ModerationFixReasons.MuteRoleDeny))
                       }))
                       + toSeq(channels.Skip(done).Select(StepResult (channel) => new StepResult.Failed(
-                          Step(channel, FixPurpose.BotOverwrite),
+                          Step(channel, ModerationFixReasons.BotOverwrite),
                           outage ? FakeDiscord.Outage() : FakeDiscord.MissingPermission(Guild, "Manage Roles"))));
-        return new FixOutcome(layout, Found(before), new FixPlan(
+        return new FixOutcome(layout, [ModerationDiagnostics.Rules(None, DiagnosticsIgnoreList.Empty)],
+            Found(before), new FixPlan(
                 toSeq(channels.Select(channel => new PlannedEdit(channel, channel.Id, new OverwriteTarget.Member(BotId),
-                    Overwrite.None, Overwrite.None, [FixPurpose.BotOverwrite]))), []),
+                    Overwrite.None, Overwrite.None, [ModerationFixReasons.BotOverwrite]))), []),
             results, layout, Found(after), FixPlan.Empty);
     }
 
@@ -448,9 +454,9 @@ public sealed class FixEmbedsTests
     {
         var outcome = Outcome(0, before: 0) with { Plan = FixPlan.Empty };
 
-        FixEmbeds.Reply(outcome).Embed.Description.ShouldBe(FixEmbeds.NothingToChange);
+        FixEmbeds.Reply(outcome).Embed.Description.ShouldBe(ModerationDiagnosticsEmbeds.NothingToChange);
         FixEmbeds.Reply(outcome with { Left = Found(1) }).Embed.Description
-            .ShouldBe(FixEmbeds.NothingToChange + "\n\n1 problem needs you. It's in the attached report.");
+            .ShouldBe(ModerationDiagnosticsEmbeds.NothingToChange + "\n\n1 problem needs you. It's in the attached report.");
     }
 
     [Fact]
@@ -480,6 +486,6 @@ public sealed class FixEmbedsTests
 
     [Fact]
     public void The_audit_log_reason_names_the_command_and_who_ran_it()
-        => FixEmbeds.Reason(MuteEmbeds.Create, FixGuild.TheCall)
+        => FixEmbeds.Reason(MuteEmbeds.Create, FixGuild.TheCall, [ModerationFixReasons.BotOverwrite])
             .ShouldBe($"/Mutes Create, run by {TheModerator.User.Username.Value}: so mutes and locks work here.");
 }

@@ -21,6 +21,9 @@ namespace Grimoire.Features.Moderation.Diagnostics;
 /// </summary>
 public static class ModerationDiagnosticsEmbeds
 {
+    public const string NothingToChange =
+        "Nothing to change: every channel already has what mutes and locks need.";
+
     /// <summary>The section for the embed and for the file.</summary>
     [Pure]
     public static ModuleDiagnosis Module(GuildLayout layout, DiagnosticsResult result, FixPlan plan) =>
@@ -39,6 +42,29 @@ public static class ModerationDiagnosticsEmbeds
         {
             FixChanges = Changes(result, plan), Tags = ModerationDiagnostics.Tags(result)
         };
+    }
+
+    /// <summary>
+    ///     Fix's reply's lines for Moderation's writes that succeeded: "blocked muted members from posting in 3
+    ///     channels", "made sure I can lock all 12 channels and still reply in them once they're locked".
+    /// </summary>
+    [Pure]
+    public static Seq<string> Done(FixOutcome outcome)
+    {
+        var mute = outcome.DoneFor(ModerationFixReasons.MuteRoleDeny).Count;
+        var bot = outcome.DoneFor(ModerationFixReasons.BotOverwrite).Count;
+        var which = bot == outcome.ChannelsChanged && bot == 2 ? "both channels"
+            : bot == outcome.ChannelsChanged && bot > 2 ? $"all {bot} channels"
+            : DiagnosticsEmbeds.Count(bot, "channel");
+        var lockable = bot == 1
+            ? "made sure I can lock 1 channel and still reply in it once it's locked"
+            : $"made sure I can lock {which} and still reply in them once they're locked";
+        return Seq(
+                mute > 0
+                    ? Some($"blocked muted members from posting in {DiagnosticsEmbeds.Count(mute, "channel")}")
+                    : None,
+                bot > 0 ? Some(lockable) : Option<string>.None)
+            .Somes();
     }
 
     /// <summary>A setup problem and its fix, which is always by hand.</summary>
@@ -86,7 +112,7 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     private static string ChannelCount(Seq<ChannelSnapshot> channels) =>
         DiagnosticsEmbeds.Count(channels.Count,
-            channels.ForAll(channel => BotNeeds.IsVoice(channel.Type)) ? "voice channel" : "channel");
+            channels.ForAll(channel => BotWrites.IsVoice(channel.Type)) ? "voice channel" : "channel");
 
     /// <summary>"a", "a and b", "a, b and c".</summary>
     [Pure]
@@ -113,7 +139,7 @@ public static class ModerationDiagnosticsEmbeds
         foreach (var entry in missing)
         {
             text.Append($"{style.Bold(PermissionNames.Of(entry.Permission))} ({ChannelCount(entry.Channels)})\n\n");
-            text.Append(MarkdownText.Table(entry.Channels.Map(channel => Named(channel, style)), 3)).Append('\n');
+            text.Append(MarkdownText.Table(entry.Channels.Map(channel => DiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
         }
 
         return text.ToString();
@@ -201,9 +227,9 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     private static Seq<string> Changes(DiagnosticsResult result, FixPlan plan)
     {
-        var mute = plan.ChannelsFor(FixPurpose.MuteRoleDeny);
-        var bot = plan.ChannelsFor(FixPurpose.BotOverwrite);
-        var already = plan.Preventive(result);
+        var mute = plan.ChannelsFor(ModerationFixReasons.MuteRoleDeny);
+        var bot = plan.ChannelsFor(ModerationFixReasons.BotOverwrite);
+        var already = ModerationDiagnostics.Preventive(plan, result);
         var block = $"block muted members from posting in {DiagnosticsEmbeds.Count(mute, "channel")}"
                     + (already > 0 && already < mute
                         ? $" (in {already} of them they already can't, and this keeps it that way if permissions change "
@@ -337,7 +363,7 @@ public static class ModerationDiagnosticsEmbeds
             Remedy.Automatic or Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove or Remedy.RemoveReward =>
                 Option<ChannelId>.None
         };
-        return Named(finding.Channel, style)
+        return DiagnosticsEmbeds.Named(finding.Channel, style)
                + fixedAt.Filter(where => where != finding.Channel.Id)
                    .Match(where => $" (fixed at {style.Channel(where)})", () => string.Empty);
     }
@@ -362,19 +388,19 @@ public static class ModerationDiagnosticsEmbeds
             return string.Empty;
 
         var text = new StringBuilder(DiagnosticsEmbeds.Heading("What /Diagnostics Fix would change"));
-        foreach (var purpose in Seq(FixPurpose.MuteRoleDeny, FixPurpose.BotOverwrite))
+        foreach (var purpose in Seq(ModerationFixReasons.MuteRoleDeny, ModerationFixReasons.BotOverwrite))
         {
             var edits = plan.Edits.Filter(edit => edit.Purposes.Contains(purpose));
             if (edits.IsEmpty)
                 continue;
 
             text.Append(
-                $"{style.Bold(Purpose(purpose))} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n\n");
+                $"{style.Bold(purpose.Heading)} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n\n");
             text.Append(MarkdownText.Table(edits.GroupBy(edit => edit.FixedAt)
                 .SelectMany(group => group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id))
-                .Select(channel => Named(channel, style)), 3)).Append('\n');
-            var preventive = plan.Preventive(result);
-            if (purpose is FixPurpose.MuteRoleDeny && preventive > 0)
+                .Select(channel => DiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
+            var preventive = ModerationDiagnostics.Preventive(plan, result);
+            if (purpose == ModerationFixReasons.MuteRoleDeny && preventive > 0)
                 text.Append(
                     $"In {preventive} of these, muted members already can't post; the deny keeps it that way if "
                     + "permissions change later.\n\n");
@@ -382,17 +408,6 @@ public static class ModerationDiagnosticsEmbeds
 
         return text.ToString();
     }
-
-    /// <summary>Why Fix changes an overwrite, as the attached report heads it.</summary>
-    [Pure]
-    public static string Purpose(FixPurpose purpose) => purpose switch
-    {
-        FixPurpose.MuteRoleDeny => "Block muted members from posting",
-        FixPurpose.BotOverwrite => "Make sure I can lock channels and still reply in them once they're locked",
-        FixPurpose.LogChannel => "Make sure I can post the logs",
-        FixPurpose.RefusedPermission => "Give myself what Discord refused me",
-        _ => throw new UnreachableException($"Unhandled fix purpose {purpose}.")
-    };
 
     /// <summary>The places Fix can't change, by what the moderators must grant first.</summary>
     [Pure]
@@ -411,14 +426,9 @@ public static class ModerationDiagnosticsEmbeds
             text.Append(style.Bold(char.ToUpperInvariant(grant[0]) + grant[1..])).Append("\n\n");
             text.Append(MarkdownText.Table(blocked.GroupBy(entry => entry.FixedAt)
                 .SelectMany(group => group.Select(entry => entry.Channel))
-                .Select(channel => Named(channel, style)), 3)).Append('\n');
+                .Select(channel => DiagnosticsEmbeds.Named(channel, style)), 3)).Append('\n');
         }
 
         return text.ToString();
     }
-
-    /// <summary>The channel as the report names it, a category marked as one.</summary>
-    [Pure]
-    public static string Named(ChannelSnapshot channel, TextStyle style) =>
-        style.Channel(channel.Id) + (channel.Type is DiscordChannelType.Category ? " (category)" : string.Empty);
 }

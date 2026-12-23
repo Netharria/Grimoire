@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
@@ -17,84 +18,12 @@ namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
 
 public sealed class BotNeedsTests
 {
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
-
-    private static readonly DiscordPermissions Edits = Only(DiscordPermission.ViewChannel,
-        DiscordPermission.ManageRoles);
-
-    private static DiscordPermissions CanWrite(GuildLayout layout, int index = 0) =>
-        BotNeeds.CanWrite(layout, layout.Channels[index]);
-
     [Fact]
     public void The_server_set_is_the_lock_sets_the_bots_own_allows_and_connect()
         => BotNeeds.Server.ShouldBe(Only(DiscordPermission.ViewChannel, DiscordPermission.SendMessages,
             DiscordPermission.SendThreadMessages, DiscordPermission.SendTtsMessages, DiscordPermission.EmbedLinks,
             DiscordPermission.AddReactions, DiscordPermission.ManageMessages, DiscordPermission.Connect,
             DiscordPermission.Speak));
-
-    [Fact]
-    public void An_administrator_may_write_everything()
-        => CanWrite(Guild([Channel(DiscordChannelType.Voice)])).ShouldBe(DiscordPermissions.All);
-
-    [Fact]
-    public void A_manage_roles_allow_on_its_member_or_one_of_its_roles_is_everything()
-    {
-        CanWrite(Guild([Channel(overwrites: BotMember(Only(DiscordPermission.ManageRoles)))], bot: Edits))
-            .ShouldBe(DiscordPermissions.All);
-        CanWrite(Guild([Channel(overwrites: Role(BotRole, Only(DiscordPermission.ManageRoles)))], bot: Edits))
-            .ShouldBe(DiscordPermissions.All);
-    }
-
-    [Fact]
-    public void Otherwise_only_what_it_holds_in_the_server()
-        => CanWrite(Guild([Channel()], bot: Edits | Only(DiscordPermission.SendMessages)))
-            .ShouldBe(Edits | Only(DiscordPermission.SendMessages));
-
-    [Fact]
-    public void A_bit_allowed_in_the_category_counts_but_not_one_in_the_channel_itself()
-    {
-        var inCategory = Role(BotRole, Only(DiscordPermission.Speak));
-        var layout = Guild([
-            Channel(Category, DiscordChannelType.Category, None, inCategory),
-            Channel(Inside, DiscordChannelType.Text, Some(Category), inCategory)
-        ], bot: Edits);
-
-        CanWrite(layout, 1).HasPermission(DiscordPermission.Speak).ShouldBeTrue();
-        CanWrite(layout).HasPermission(DiscordPermission.Speak).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void Nothing_on_a_voice_channel_without_connect_there()
-    {
-        CanWrite(Guild([Channel(DiscordChannelType.Voice)], bot: Edits)).ShouldBe(DiscordPermissions.None);
-        CanWrite(Guild([Channel(DiscordChannelType.Stage)], bot: Edits | Only(DiscordPermission.Connect)))
-            .HasPermission(DiscordPermission.Connect).ShouldBeTrue();
-    }
-
-    [Fact]
-    public void A_group_may_write_only_what_every_channel_in_it_may()
-    {
-        var inCategory = Role(BotRole, Only(DiscordPermission.Speak));
-        var layout = Guild([
-            Channel(Category, DiscordChannelType.Category, None, inCategory),
-            Channel(Inside, DiscordChannelType.Text, Some(Category), inCategory)
-        ], bot: Edits);
-
-        BotNeeds.CanWriteAll(layout, layout.Channels).HasPermission(DiscordPermission.Speak).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void Trim_keeps_the_unwritable_bits_as_they_were()
-    {
-        var before = new Overwrite(Only(DiscordPermission.Speak), DiscordPermissions.None);
-        var after = new Overwrite(DiscordPermissions.None,
-            Only(DiscordPermission.Speak, DiscordPermission.SendMessages));
-
-        BotNeeds.Trim(before, after, Only(DiscordPermission.SendMessages))
-            .ShouldBe(new Overwrite(Only(DiscordPermission.Speak), Only(DiscordPermission.SendMessages)));
-        BotNeeds.Changed(before, after).ShouldBe(Only(DiscordPermission.Speak, DiscordPermission.SendMessages));
-    }
 }
 
 public sealed class TrimmedPlanTests

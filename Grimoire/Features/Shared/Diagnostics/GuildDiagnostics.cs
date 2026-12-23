@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.SettingsCleanup;
@@ -14,7 +13,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
-using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
@@ -82,7 +80,7 @@ public sealed record Diagnosis(GuildLayout Layout, Seq<ModuleDiagnosis> Modules,
     /// <summary>The recorded issues checked again.</summary>
     public RecentProblems Recent { get; init; } = RecentProblems.None;
 
-    /// <summary>What Fix would do outside Moderation's edits: "make sure I can post the delete log in 1 channel".</summary>
+    /// <summary>What Fix would do outside the modules' edits: "make sure I can post the delete log in 1 channel".</summary>
     public Seq<string> RepairChanges { get; init; }
 
     /// <summary>The settings check, for the telemetry.</summary>
@@ -108,10 +106,8 @@ public sealed record GuildState(
     HashMap<ChannelId, ChannelLookup> Lookups,
     Seq<RecordedIssue> Recent)
 {
-    /// <summary>What Moderation's part of Fix needs, while Moderation is on.</summary>
-    public Option<ModerationFix> Moderation =>
-        Settings.Moderation.Map(config => new ModerationFix(Optional(config.MuteRole),
-            Settings.Ignores.IfNone(DiagnosticsIgnoreList.Empty)));
+    /// <summary>The rules of each module with a part of the diagnostics, while it has any here.</summary>
+    public Seq<ModuleRules> Rules => DiagnosticsParts.All.Choose(part => part.Rules(this));
 
     /// <summary>Each logged log that's on, with the channel whose overwrites it uses: a thread's parent.</summary>
     public Seq<(GuildLogType Type, ChannelId At)> Logs =>
@@ -134,10 +130,10 @@ public sealed record GuildState(
         Repairs.Changes(layout, Repairs.Of(layout, References, Lookups,
             Rechecked(layout).Filter(entry => entry.Status is IssueStatus.Holds).Map(entry => entry.Issue)));
 
-    /// <summary>Everything Fix would change over <paramref name="layout" />: Moderation's while it's on, and the repairs.</summary>
+    /// <summary>Everything Fix would change over <paramref name="layout" />: each module's, and the repairs.</summary>
     [Pure]
     public FixPlan Plan(GuildLayout layout) =>
-        FixPlan.Of(layout, FixChanges.Of(layout, Moderation, RepairChanges));
+        FixPlan.Of(layout, FixChanges.Of(layout, Rules, RepairChanges));
 
     /// <summary>The settings check over <paramref name="layout" />, with Fix's plan over it for the automatic findings.</summary>
     [Pure]
@@ -181,8 +177,8 @@ public sealed record GuildState(
 }
 
 /// <summary>
-///     The diagnostics as an effect: the guild's state, then Moderation's checks while it's on, with the command's
-///     progress between the steps, then the settings check, the recent issues checked again (the fixed ones
+///     The diagnostics as an effect: the guild's state, then each module's checks, with the command's progress between
+///     the steps, then the settings check, the recent issues checked again (the fixed ones
 ///     cleared), Fix's plan and the telemetry. <c>/Diagnostics Check</c> reports it; <c>/Diagnostics Fix</c> reads the
 ///     same state.
 /// </summary>
@@ -197,9 +193,9 @@ public static class GuildDiagnostics<RT>
         from state in Read(guild)
         from __ in Command<RT>.Progress(DiagnosticsEmbeds.Title,
             DiagnosticsEmbeds.Checking(state.Layout.Channels.Count, state.Layout.Roles.Count - 1))
-        from result in Moderation(state)
+        from found in DiagnosticsScan<RT>.Run(state.Layout, state.Rules, DiagnosticsEmbeds.Title)
         from ___ in Command<RT>.Progress(DiagnosticsEmbeds.Title, DiagnosticsEmbeds.Planning)
-        let diagnosis = Diagnosed(state, result)
+        let diagnosis = Diagnosed(state, found)
         from ____ in Resolve(guild, diagnosis.Recent.Cleared)
         from _____ in DiagnosticsTelemetry<RT>.Diagnosed(state, diagnosis)
         select diagnosis;
@@ -230,29 +226,23 @@ public static class GuildDiagnostics<RT>
                     Effect.Done<RT>),
                 Eff<RT, Unit>.Fail));
 
-    private static Eff<RT, Option<DiagnosticsResult>> Moderation(GuildState state) =>
-        state.Moderation.Match(
-            on => ModerationDiagnostics<RT>.Check(state.Layout, on.MuteRole, on.Ignores, DiagnosticsEmbeds.Title)
-                .Map(Some),
-            () => Eff<RT, Option<DiagnosticsResult>>.Pure(None));
-
-    /// <summary>The sections, in the report's order, from the state, Moderation's result and Fix's plan.</summary>
+    /// <summary>The sections, in the report's order, from the state, what each module found and Fix's plan.</summary>
     [Pure]
-    public static Diagnosis Diagnosed(GuildState state, Option<DiagnosticsResult> moderation)
+    public static Diagnosis Diagnosed(GuildState state, Seq<PartFindings> found)
     {
         var layout = state.Layout;
         var plan = state.Plan(layout);
         var settings = state.Check(layout);
         var recent = state.Problems(layout);
-        var sections = DiagnosticsEmbeds.Order.Filter(state.IsOn).Bind(module => module is Module.Moderation
-            ? moderation.Map(result => SettingsDiagnosticsEmbeds.WithModeration(
-                ModerationDiagnosticsEmbeds.Module(layout, result, plan), state, settings)).ToSeq()
-            : Seq(SettingsDiagnosticsEmbeds.Module(module, state, settings)));
+        var sections = DiagnosticsEmbeds.Order.Filter(state.IsOn).Map(module =>
+            found.Find(part => part.Module == module).Match(
+                part => SettingsDiagnosticsEmbeds.WithPart(module, part.Section(plan), state, settings),
+                () => SettingsDiagnosticsEmbeds.Module(module, state, settings)));
         return new Diagnosis(layout, sections, DiagnosticsEmbeds.Order.Filter(module => !state.IsOn(module)), plan)
         {
             Recent = recent,
-            RepairChanges = FixEmbeds.Repaired(state.Logs, plan.ChannelIdsFor(FixPurpose.LogChannel),
-                plan.ChannelsFor(FixPurpose.RefusedPermission), "make sure I can post", "give myself"),
+            RepairChanges = FixEmbeds.Repaired(state.Logs, plan.ChannelIdsFor(FixReasons.LogChannel),
+                plan.ChannelsFor(FixReasons.RefusedPermission), "make sure I can post", "give myself"),
             Settings = settings
         };
     }

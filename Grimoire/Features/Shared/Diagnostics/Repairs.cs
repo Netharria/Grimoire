@@ -14,7 +14,7 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.Diagnostics;
 
 /// <summary>Bits the bot needs in a channel, and why: a change to the bot's own member overwrite there.</summary>
-public sealed record Repair(ChannelId Channel, Seq<DiscordPermission> Needs, FixPurpose Purpose);
+public sealed record Repair(ChannelId Channel, Seq<DiscordPermission> Needs, FixReason Purpose);
 
 /// <summary>What <c>/Diagnostics Fix</c> gives the bot outside Moderation's edits. Pure.</summary>
 public static class Repairs
@@ -34,10 +34,10 @@ public static class Repairs
         var fromIssues = stillHolding.Bind(issue => issue.Check switch
         {
             IssueCheck.PermissionsIn(var channel, var permissions) =>
-                Lacking(layout, channel, permissions, FixPurpose.RefusedPermission).ToSeq(),
+                Lacking(layout, channel, permissions, FixReasons.RefusedPermission).ToSeq(),
             IssueCheck.CanLock(var channel) => layout.Channel(channel)
                 .Bind(found => IssueChecks.LockLacks(layout, found))
-                .Bind(missing => Lacking(layout, channel, [missing], FixPurpose.RefusedPermission))
+                .Bind(missing => Lacking(layout, channel, [missing], FixReasons.RefusedPermission))
                 .ToSeq(),
             IssueCheck.LogPostable or IssueCheck.PermissionInServer or IssueCheck.MuteRoleUsable
                 or IssueCheck.RewardsGiveable or IssueCheck.SetAgain or IssueCheck.None => []
@@ -62,11 +62,11 @@ public static class Repairs
             .Filter(channel => LogChannelRules.HoldsMessages(channel.Type))
             .Bind(channel => Lacking(layout,
                 LogChannelRules.IsThread(channel.Type) ? channel.Parent.IfNone(channel.Id) : channel.Id,
-                LogChannelRules.Needs(log.Type, channel.Type), FixPurpose.LogChannel));
+                LogChannelRules.Needs(log.Type, channel.Type), FixReasons.LogChannel));
 
     [Pure]
     private static Option<Repair> Lacking(GuildLayout layout, ChannelId channel, Seq<DiscordPermission> needs,
-        FixPurpose purpose) =>
+        FixReason purpose) =>
         layout.Channel(channel)
             .Map(found => EffectivePermissions.OfBot(layout, found))
             .Filter(held => !held.HasPermission(DiscordPermission.Administrator))

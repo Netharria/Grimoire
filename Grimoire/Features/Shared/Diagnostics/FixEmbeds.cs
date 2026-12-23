@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text;
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Enums;
@@ -25,7 +24,6 @@ namespace Grimoire.Features.Shared.Diagnostics;
 /// <param name="StillToDo">The embed's "Still to do by hand" list, or empty.</param>
 /// <param name="StillToDoFile">The same for the attached report, a section per module, or empty.</param>
 public sealed record FixExtras(
-    bool ModerationOn,
     int FoundBefore,
     int LeftAfter,
     int ByHandAfter,
@@ -33,8 +31,8 @@ public sealed record FixExtras(
     string StillToDo,
     string StillToDoFile)
 {
-    /// <summary><c>/Mutes Create</c>'s: Moderation alone.</summary>
-    public static FixExtras None { get; } = new(true, 0, 0, 0, [], string.Empty, string.Empty);
+    /// <summary><c>/Mutes Create</c>'s: the modules' own findings alone.</summary>
+    public static FixExtras None { get; } = new(0, 0, 0, [], string.Empty, string.Empty);
 }
 
 /// <summary>
@@ -49,9 +47,6 @@ public static class FixEmbeds
 
     public const string CheckingAgain = "Step 3 of 3: checking again…";
 
-    public const string NothingToChange =
-        "Nothing to change: every channel already has what mutes and locks need.";
-
     public const string NothingICanChange = "There's nothing I can change myself.";
 
     /// <summary>Who runs Fix: <c>/Diagnostics Fix</c>.</summary>
@@ -64,23 +59,14 @@ public static class FixEmbeds
     [Pure]
     public static string Updated(int done, int total) => $"Updated {done} of {total} channels…";
 
-    /// <summary>The audit log reason on each write: "/Diagnostics Fix, run by admin: so mutes and locks work here."</summary>
-    [Pure]
-    public static string Reason(FixCaller caller, ModeratorCall call) =>
-        Reason(caller, call, [FixPurpose.BotOverwrite]);
-
     /// <summary>
-    ///     The audit log reason for a write with these purposes: mutes and locks when it's for them, else the logs, else
-    ///     what Discord refused.
+    ///     The audit log reason for a write with these purposes, worded by the first of them: "/Diagnostics Fix, run by
+    ///     admin: so mutes and locks work here."
     /// </summary>
     [Pure]
-    public static string Reason(FixCaller caller, ModeratorCall call, Set<FixPurpose> purposes) =>
+    public static string Reason(FixCaller caller, ModeratorCall call, Set<FixReason> purposes) =>
         $"{caller.Command}, run by {call.Acting.ModeratorName}: "
-        + (purposes.Contains(FixPurpose.MuteRoleDeny) || purposes.Contains(FixPurpose.BotOverwrite)
-            ? "so mutes and locks work here."
-            : purposes.Contains(FixPurpose.LogChannel)
-                ? "so I can post the logs here."
-                : "so I can do what Discord refused here.");
+        + purposes.Min.Map(purpose => purpose.AuditReason).IfNone(FixReasons.RefusedPermission.AuditReason);
 
     /// <summary><c>/Diagnostics Fix</c>'s reply: the summary embed, with the whole report attached.</summary>
     [Pure]
@@ -136,11 +122,11 @@ public static class FixEmbeds
         text.Append(Changed(outcome, style));
         text.Append(CouldNot(outcome, style));
         text.Append("## Still to do\n\n");
-        if (extras.ModerationOn)
+        foreach (var part in outcome.Left)
         {
-            var still = ModerationDiagnosticsEmbeds.Section(outcome.Left, outcome.Still, TextStyle.File(outcome.After));
-            text.Append(DiagnosticsEmbeds.Heading("Moderation")).Append(still.Summary).Append("\n\n")
-                .Append(still.Details);
+            var still = part.Still(outcome.Still, TextStyle.File(outcome.After));
+            text.Append(DiagnosticsEmbeds.Heading(DiagnosticsEmbeds.Name(part.Module))).Append(still.Summary)
+                .Append("\n\n").Append(still.Details);
         }
 
         text.Append(extras.StillToDoFile);
@@ -149,7 +135,7 @@ public static class FixEmbeds
 
     /// <summary>The problems left that only people can fix: those the checks find after the run, less those Fix could.</summary>
     [Pure]
-    public static int ByHand(FixOutcome outcome) => outcome.Left.Problems - outcome.Left.Automatic;
+    public static int ByHand(FixOutcome outcome) => outcome.LeftProblems - outcome.LeftAutomatic;
 
     [Pure]
     private static Reply WithReport(DiscordEmbed embed, FixOutcome outcome) =>
@@ -175,7 +161,7 @@ public static class FixEmbeds
 
     [Pure]
     private static DiscordColor Colour(FixOutcome outcome, FixExtras extras) =>
-        outcome.Left.Problems + extras.LeftAfter == 0 && outcome.Failures.IsEmpty && !outcome.StoppedByOutage
+        outcome.LeftProblems + extras.LeftAfter == 0 && outcome.Failures.IsEmpty && !outcome.StoppedByOutage
             ? GrimoireColor.Green
             : GrimoireColor.Yellow;
 
@@ -186,15 +172,15 @@ public static class FixEmbeds
     [Pure]
     public static string Body(FixOutcome outcome, TextStyle style) => Body(outcome, style, FixExtras.None);
 
-    /// <summary>The summary, counting the rest of the diagnostics' problems with Moderation's.</summary>
+    /// <summary>The summary, counting the rest of the diagnostics' problems with the modules'.</summary>
     [Pure]
     public static string Body(FixOutcome outcome, TextStyle style, FixExtras extras)
     {
         var done = Done(outcome, extras);
-        var found = outcome.Found.Problems + extras.FoundBefore;
-        var fixedCount = Math.Max(0, found - outcome.Left.Problems - extras.LeftAfter);
+        var found = outcome.FoundProblems + extras.FoundBefore;
+        var fixedCount = Math.Max(0, found - outcome.LeftProblems - extras.LeftAfter);
         var head = outcome.Results.IsEmpty
-            ? extras.ModerationOn ? NothingToChange : NothingICanChange
+            ? outcome.Modules.Head.Map(module => module.NothingToChange).IfNone(NothingICanChange)
             : outcome.ChannelsChanged == 0
                 ? "I couldn't update any channel."
                 : (found > 0
@@ -206,14 +192,19 @@ public static class FixEmbeds
         return (head.TrimEnd('\n') + (tail.Length > 0 ? "\n\n" + tail : string.Empty)).Trim();
     }
 
-    /// <summary>" so mutes and locks keep working" when every write that succeeded was for them; otherwise nothing.</summary>
+    /// <summary>
+    ///     " so mutes and locks keep working" when every write that succeeded was for what one phrase names; otherwise
+    ///     nothing.
+    /// </summary>
     [Pure]
-    private static string SoThat(FixOutcome outcome) =>
-        outcome.Results.Filter(result => result is StepResult.Done)
-            .ForAll(result => result.Step.Purposes.Contains(FixPurpose.MuteRoleDeny)
-                              || result.Step.Purposes.Contains(FixPurpose.BotOverwrite))
-            ? " so mutes and locks keep working"
+    private static string SoThat(FixOutcome outcome)
+    {
+        var phrases = outcome.Results.Filter(result => result is StepResult.Done)
+            .Map(result => toSeq(result.Step.Purposes).Choose(purpose => purpose.KeepsWorking).Head);
+        return phrases.ForAll(phrase => phrase.IsSome) && phrases.Somes().Distinct().Count == 1
+            ? $" so {phrases.Somes().Head.IfNone(string.Empty)} keep working"
             : string.Empty;
+    }
 
     /// <summary>What stopped or failed, and what's left to people.</summary>
     [Pure]
@@ -240,33 +231,12 @@ public static class FixEmbeds
         return string.Join(" ", parts) + $" {where} in the attached report.";
     }
 
-    /// <summary>What was done, from the writes that succeeded, by purpose.</summary>
+    /// <summary>What was done, from the writes that succeeded: each module's lines, then the repairs'.</summary>
     [Pure]
-    private static Seq<string> Done(FixOutcome outcome, FixExtras extras)
-    {
-        Seq<ChannelId> ChannelsOf(FixPurpose purpose) =>
-            outcome.Results.Filter(result => result is StepResult.Done && result.Step.Purposes.Contains(purpose))
-                .Map(result => result.Step.Channel.Id).Distinct();
-
-        int ChannelsFor(FixPurpose purpose) => ChannelsOf(purpose).Count;
-
-        var mute = ChannelsFor(FixPurpose.MuteRoleDeny);
-        var bot = ChannelsFor(FixPurpose.BotOverwrite);
-        var which = bot == outcome.ChannelsChanged && bot == 2 ? "both channels"
-            : bot == outcome.ChannelsChanged && bot > 2 ? $"all {bot} channels"
-            : DiagnosticsEmbeds.Count(bot, "channel");
-        var lockable = bot == 1
-            ? "made sure I can lock 1 channel and still reply in it once it's locked"
-            : $"made sure I can lock {which} and still reply in them once they're locked";
-        return Seq(
-                       mute > 0
-                           ? Some($"blocked muted members from posting in {DiagnosticsEmbeds.Count(mute, "channel")}")
-                           : None,
-                       bot > 0 ? Some(lockable) : Option<string>.None)
-                   .Somes()
-               + Repaired(extras.Logs, ChannelsOf(FixPurpose.LogChannel), ChannelsFor(FixPurpose.RefusedPermission),
-                   "make sure I can post", "give myself");
-    }
+    private static Seq<string> Done(FixOutcome outcome, FixExtras extras) =>
+        outcome.Modules.Bind(module => module.Done(outcome))
+        + Repaired(extras.Logs, outcome.DoneFor(FixReasons.LogChannel),
+            outcome.DoneFor(FixReasons.RefusedPermission).Count, "make sure I can post", "give myself");
 
     /// <summary>
     ///     The repairs' lines: "make sure I can post the delete log and the edit log in 2 channels", "give myself what
@@ -298,7 +268,7 @@ public static class FixEmbeds
             return string.Empty;
 
         var text = new StringBuilder("## What I changed\n\n");
-        foreach (var purpose in Enum.GetValues<FixPurpose>())
+        foreach (var purpose in done.Bind(result => toSeq(result.Step.Purposes)).Distinct().OrderBy(purpose => purpose.Order))
         {
             var channels = toSeq(done.Filter(result => result.Step.Purposes.Contains(purpose))
                 .Map(result => result.Step.Channel)
@@ -306,9 +276,9 @@ public static class FixEmbeds
             if (channels.IsEmpty)
                 continue;
 
-            text.Append($"{style.Bold(ModerationDiagnosticsEmbeds.Purpose(purpose))} "
+            text.Append($"{style.Bold(purpose.Heading)} "
                         + $"({DiagnosticsEmbeds.Count(channels.Count, "channel")})\n\n");
-            text.Append(MarkdownText.Table(channels.Map(channel => ModerationDiagnosticsEmbeds.Named(channel, style)),
+            text.Append(MarkdownText.Table(channels.Map(channel => DiagnosticsEmbeds.Named(channel, style)),
                     3))
                 .Append('\n');
         }
@@ -321,9 +291,9 @@ public static class FixEmbeds
     private static string CouldNot(FixOutcome outcome, TextStyle style)
     {
         var failed = outcome.Failures.Map(failure =>
-            $"- {ModerationDiagnosticsEmbeds.Named(failure.Step.Channel, style)}: {Why(failure.Error, style)}");
+            $"- {DiagnosticsEmbeds.Named(failure.Step.Channel, style)}: {Why(failure.Error, style)}");
         var untried = outcome.Untried.Map(notTried =>
-            $"- {ModerationDiagnosticsEmbeds.Named(notTried.Step.Channel, style)}: {WhyNot(notTried, style)}");
+            $"- {DiagnosticsEmbeds.Named(notTried.Step.Channel, style)}: {WhyNot(notTried, style)}");
         var unsynced = outcome.Unsynced.Map(channel => channel.Parent.Match(
             parent => $"- {style.Channel(channel.Id)} is no longer synced with {style.Channel(parent)}.",
             () => string.Empty));

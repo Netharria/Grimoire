@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
@@ -269,7 +270,7 @@ public sealed class RepairsTests
                 [DeleteLog], [], [])
             .ShouldBe([
                 new Repair(SettingsData.Logs, [DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles],
-                    FixPurpose.LogChannel)
+                    FixReasons.LogChannel)
             ]);
 
     [Fact]
@@ -295,7 +296,7 @@ public sealed class RepairsTests
         Repairs.Of(SettingsData.Layout(SettingsData.PostsLogs & ~Only(DiscordPermission.SendThreadMessages)),
                 [SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread)],
                 HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread))), [])
-            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.SendThreadMessages], FixPurpose.LogChannel)]);
+            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.SendThreadMessages], FixReasons.LogChannel)]);
     }
 
     [Fact]
@@ -309,7 +310,7 @@ public sealed class RepairsTests
                         [DiscordPermission.ManageMessages]))
                 ])
             .ShouldBe([
-                new Repair(SettingsData.Logs, [DiscordPermission.ManageMessages], FixPurpose.RefusedPermission)
+                new Repair(SettingsData.Logs, [DiscordPermission.ManageMessages], FixReasons.RefusedPermission)
             ]);
 
     [Fact]
@@ -329,7 +330,7 @@ public sealed class RepairsTests
         => Repairs.Of(
                 SettingsData.Layout(SettingsData.PostsLogs, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks))),
                 [DeleteLog], [], [SettingsData.Recorded(new IssueCheck.LogPostable(GuildLogType.MessageDeleted))])
-            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.EmbedLinks], FixPurpose.LogChannel)]);
+            .ShouldBe([new Repair(SettingsData.Logs, [DiscordPermission.EmbedLinks], FixReasons.LogChannel)]);
 
     [Theory]
     [MemberData(nameof(GuildIssueCatalogTests.Entries), MemberType = typeof(GuildIssueCatalogTests))]
@@ -361,7 +362,7 @@ public sealed class FixPlanMergeTests
     private static readonly OverwriteTarget MuteTarget = new OverwriteTarget.Role(MuteRole);
 
     private static ChannelChange Change(OverwriteTarget target, DiscordPermissions allow, DiscordPermissions deny,
-        FixPurpose purpose) =>
+        FixReason purpose) =>
         new(General, target, allow, deny, purpose);
 
     [Fact]
@@ -369,22 +370,22 @@ public sealed class FixPlanMergeTests
     {
         var plan = FixPlan.Of(Guild([Channel()], bot: Lockable),
         [
-            Change(BotTarget, Only(DiscordPermission.SendMessages), DiscordPermissions.None, FixPurpose.BotOverwrite),
-            Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel)
+            Change(BotTarget, Only(DiscordPermission.SendMessages), DiscordPermissions.None, ModerationFixReasons.BotOverwrite),
+            Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixReasons.LogChannel)
         ]);
 
         var edit = plan.Edits.ShouldHaveSingleItem();
         edit.After.Allowed.ShouldBe(Only(DiscordPermission.SendMessages, DiscordPermission.EmbedLinks));
-        edit.Purposes.ShouldBe([FixPurpose.BotOverwrite, FixPurpose.LogChannel]);
+        edit.Purposes.ShouldBe([ModerationFixReasons.BotOverwrite, FixReasons.LogChannel]);
     }
 
     [Fact]
     public void A_bit_one_change_allows_and_another_denies_is_allowed()
         => FixPlan.Of(Guild([Channel()], bot: Lockable),
             [
-                Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel),
+                Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixReasons.LogChannel),
                 Change(BotTarget, DiscordPermissions.None, Only(DiscordPermission.EmbedLinks),
-                    FixPurpose.RefusedPermission)
+                    FixReasons.RefusedPermission)
             ]).Edits.ShouldHaveSingleItem().After
             .ShouldBe(new Overwrite(Only(DiscordPermission.EmbedLinks), DiscordPermissions.None));
 
@@ -392,14 +393,14 @@ public sealed class FixPlanMergeTests
     public void The_bots_overwrite_comes_before_the_mute_roles_in_a_channel()
         => FixPlan.Of(Guild([Channel()], bot: Lockable),
         [
-            Change(MuteTarget, DiscordPermissions.None, Speak, FixPurpose.MuteRoleDeny),
-            Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel)
+            Change(MuteTarget, DiscordPermissions.None, Speak, ModerationFixReasons.MuteRoleDeny),
+            Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixReasons.LogChannel)
         ]).Edits.Map(edit => edit.Target).ShouldBe([BotTarget, MuteTarget]);
 
     [Fact]
     public void A_change_for_a_channel_outside_the_layout_is_dropped()
         => FixPlan.Of(Guild([Channel()], bot: Lockable),
-                [new ChannelChange(new ChannelId(999), BotTarget, See, DiscordPermissions.None, FixPurpose.LogChannel)])
+                [new ChannelChange(new ChannelId(999), BotTarget, See, DiscordPermissions.None, FixReasons.LogChannel)])
             .Edits.ShouldBeEmpty();
 
     [Fact]
@@ -416,7 +417,7 @@ public sealed class FixPlanMergeTests
         [
             new ChannelChange(new ChannelId(502), BotTarget, Only(DiscordPermission.EmbedLinks),
                 DiscordPermissions.None,
-                FixPurpose.LogChannel)
+                FixReasons.LogChannel)
         ]);
 
         plan.Edits.Map(edit => (edit.Channel.Id.Value, edit.FixedAt.Value))
@@ -427,14 +428,14 @@ public sealed class FixPlanMergeTests
     public void A_channel_the_bot_cannot_edit_is_blocked()
         => FixPlan.Of(
                 Guild([Channel(overwrites: Role(BotRole, deny: Only(DiscordPermission.ManageRoles)))], bot: Lockable),
-                [Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixPurpose.LogChannel)])
+                [Change(BotTarget, Only(DiscordPermission.EmbedLinks), DiscordPermissions.None, FixReasons.LogChannel)])
             .Blocked.ShouldHaveSingleItem().Channel.Id.ShouldBe(General);
 
     [Fact]
     public void A_bit_the_bot_lacks_in_the_server_is_trimmed()
     {
         var plan = FixPlan.Of(Guild([Channel()], bot: Lockable),
-            [Change(BotTarget, Only(DiscordPermission.AttachFiles), DiscordPermissions.None, FixPurpose.LogChannel)]);
+            [Change(BotTarget, Only(DiscordPermission.AttachFiles), DiscordPermissions.None, FixReasons.LogChannel)]);
 
         plan.Edits.ShouldBeEmpty();
         plan.Trimmed.ShouldHaveSingleItem().Permission.ShouldBe(DiscordPermission.AttachFiles);
@@ -671,8 +672,8 @@ public sealed class SettingsReportTests
         var ignored = new SettingReference.Entry(SettingsCollection.DiagnosticsIgnores,
             new EntryTarget.Role(new RoleId(999)));
 
-        SettingsDiagnosticsEmbeds.WithModeration(diagnosis, State(Off), SettingsResult.Empty).ShouldBeSameAs(diagnosis);
-        SettingsDiagnosticsEmbeds.WithModeration(diagnosis, State(Off, ignored), new SettingsResult([], [], [ignored]))
+        SettingsDiagnosticsEmbeds.WithPart(Module.Moderation, diagnosis, State(Off), SettingsResult.Empty).ShouldBeSameAs(diagnosis);
+        SettingsDiagnosticsEmbeds.WithPart(Module.Moderation, diagnosis, State(Off, ignored), new SettingsResult([], [], [ignored]))
             .Embed.Summary.ShouldBe("Mute role fine.\n\n- 1 setting names a channel or role that no longer exists: 1 "
                                     + "ignored role. It does nothing.");
     }

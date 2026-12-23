@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
@@ -39,8 +40,8 @@ public sealed class FixStepsTests
         groups.Map(group => group.FixedAt).ShouldBe([Category, Alone]);
         groups[0].Channels.Map(channel => channel.Channel.Id).ShouldBe([Category, Inside]);
         groups.Bind(group => group.Channels).ForAll(channel =>
-                channel.Steps.Map(step => step.Purposes.Head.IfNone(FixPurpose.BotOverwrite))
-                    .SequenceEqual([FixPurpose.BotOverwrite, FixPurpose.MuteRoleDeny]))
+                channel.Steps.Map(step => step.Purposes.Head.IfNone(ModerationFixReasons.BotOverwrite))
+                    .SequenceEqual([ModerationFixReasons.BotOverwrite, ModerationFixReasons.MuteRoleDeny]))
             .ShouldBeTrue();
         FixSteps.Channels(groups).ShouldBe(3);
     }

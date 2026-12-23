@@ -8,13 +8,11 @@
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.ChannelLocks;
 using Grimoire.Features.Shared.Diagnostics;
-using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
-using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Enums;
 using LanguageExt;
-using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.Diagnostics;
 
@@ -45,8 +43,8 @@ public sealed record DiagnosticsScope(
 /// <summary>
 ///     Where the mute role and channel locks would fail to stop someone, and where the bot couldn't lock or reply.
 ///     Pure. <see cref="Analyze" /> is <see cref="Scope" />, then <see cref="Check" /> on each channel (nothing for a
-///     channel without checks), then <see cref="Result" />; the effect runs the channels in batches between progress
-///     updates.
+///     channel without checks), then <see cref="Result" />; <see cref="Part" /> hands the same steps to the shared
+///     diagnostics, which run the channels in batches between progress updates.
 /// </summary>
 public static class ModerationDiagnostics
 {
@@ -55,6 +53,39 @@ public static class ModerationDiagnostics
         DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
         DiscordPermission.AddReactions
     ];
+
+    /// <summary>Moderation's part of the diagnostics: its rules while Moderation is on.</summary>
+    public static DiagnosticsPart Part { get; } = new(Module.Moderation, state =>
+        state.Settings.Moderation.Map(config =>
+            Rules(Optional(config.MuteRole), state.Settings.Ignores.IfNone(DiagnosticsIgnoreList.Empty))));
+
+    /// <summary>
+    ///     Moderation's rules with this mute role and ignore list: the mute role's denies and the bot's overwrites for
+    ///     Fix, and every channel's checks.
+    /// </summary>
+    [Pure]
+    public static ModuleRules Rules(Option<RoleId> muteRole, DiagnosticsIgnoreList ignores) =>
+        new(Module.Moderation,
+            layout => ModerationChanges.Of(layout, MuteRoleState.Of(muteRole, layout)),
+            layout => Scanning(Scope(layout, muteRole, ignores), []))
+        {
+            Done = ModerationDiagnosticsEmbeds.Done,
+            NothingToChange = ModerationDiagnosticsEmbeds.NothingToChange
+        };
+
+    [Pure]
+    private static ModuleScan Scanning(DiagnosticsScope scope, Seq<ChannelFinding> found) =>
+        new(batch => Scanning(scope, found + batch.Bind(channel => Check(scope, channel))),
+            () => Findings(scope.Layout, Result(scope, found)));
+
+    /// <summary>The result in the report's terms: Check's section with Fix's plan, and Fix's "Still to do".</summary>
+    [Pure]
+    public static PartFindings Findings(GuildLayout layout, DiagnosticsResult result) =>
+        new(Module.Moderation, result.Problems, result.Automatic)
+        {
+            Section = plan => ModerationDiagnosticsEmbeds.Module(layout, result, plan),
+            Still = (still, style) => ModerationDiagnosticsEmbeds.Section(result, still, style)
+        };
 
     [Pure]
     public static DiagnosticsResult Analyze(GuildLayout layout, Option<RoleId> muteRole, DiagnosticsIgnoreList ignores)
@@ -314,7 +345,7 @@ public static class ModerationDiagnostics
         if (remedy is not Remedy.Automatic)
             return remedy;
 
-        var writable = BotNeeds.CanWriteAll(scope.Writable, group);
+        var writable = BotWrites.CanWriteAll(scope.Writable, group);
         return toSeq(needed).Find(bit => !writable.HasPermission(bit)).Match(
             Remedy (bit) => new Remedy.GrantInServer(FixedAt(scope, channel), bit),
             () => remedy);
@@ -348,37 +379,26 @@ public static class ModerationDiagnostics
                 .Add(new OverwriteSnapshot(everyone, locked))
         };
     }
-}
 
-/// <summary>
-///     Moderation's checks as an effect: the analysis over every channel in batches, with a counted progress update
-///     after each batch on a server with more channels than one batch.
-/// </summary>
-public static class ModerationDiagnostics<RT>
-    where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>The channels checked between two counted updates.</summary>
-    public const int BatchSize = 100;
+    /// <summary>
+    ///     The mute role's deny on channels a muted member could post in but where nobody muted can post today, which
+    ///     Fix adds.
+    /// </summary>
+    [Pure]
+    public static int Preventive(FixPlan plan, DiagnosticsResult result) => PreventiveChannels(plan, result).Count;
 
-    /// <param name="title">The progress title: the command's whose step this is.</param>
-    public static Eff<RT, DiagnosticsResult> Check(GuildLayout layout, Option<RoleId> muteRole,
-        DiagnosticsIgnoreList ignores, string title)
+    /// <summary>The channels <see cref="Preventive" /> counts.</summary>
+    [Pure]
+    public static Seq<ChannelId> PreventiveChannels(FixPlan plan, DiagnosticsResult result)
     {
-        var scope = ModerationDiagnostics.Scope(layout, muteRole, ignores);
-        return toSeq(layout.Channels.Chunk(BatchSize))
-            .Fold(Eff<RT, (Seq<ChannelFinding> Found, int Done)>.Pure(([], 0)),
-                (sofar, batch) => sofar.Bind(state => Batch(scope, state, toSeq(batch), title)))
-            .Map(state => ModerationDiagnostics.Result(scope, state.Found));
-    }
-
-    private static Eff<RT, (Seq<ChannelFinding> Found, int Done)> Batch(DiagnosticsScope scope,
-        (Seq<ChannelFinding> Found, int Done) state, Seq<ChannelLayout> batch, string title)
-    {
-        var found = state.Found + batch.Bind(channel => ModerationDiagnostics.Check(scope, channel));
-        var done = state.Done + batch.Count;
-        var total = scope.Layout.Channels.Count;
-        return Effect.When(total > BatchSize && done < total,
-                Command<RT>.Progress(title, DiagnosticsEmbeds.Checked(done, total), done, total))
-            .Map(_ => (found, done));
+        var leaking = toSet(result.Channels
+            .Filter(finding => finding is ChannelFinding.MuteRoleNotDenied)
+            .Map(finding => finding.Channel.Id));
+        return plan.Edits
+            .Filter(edit => edit.Purposes.Contains(ModerationFixReasons.MuteRoleDeny)
+                            && IsMuteChecked(edit.Channel.Type)
+                            && !leaking.Contains(edit.Channel.Id))
+            .Map(edit => edit.Channel.Id)
+            .Distinct();
     }
 }

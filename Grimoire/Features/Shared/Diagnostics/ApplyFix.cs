@@ -5,12 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -19,23 +17,19 @@ namespace Grimoire.Features.Shared.Diagnostics;
 /// <summary>The command that runs Fix: its progress title and its name in the audit log and the mod log.</summary>
 public sealed record FixCaller(string Title, string Command);
 
-/// <summary>What Moderation's part of Fix reads while Moderation is on: the mute role and the ignore list.</summary>
-public sealed record ModerationFix(Option<RoleId> MuteRole, DiagnosticsIgnoreList Ignores);
-
 /// <summary>Every change Fix makes over a layout. Pure.</summary>
 public static class FixChanges
 {
-    /// <summary>Moderation's while it's on, then the repairs.</summary>
+    /// <summary>Every change Fix makes over a layout: each module's, then the repairs.</summary>
     [Pure]
-    public static Seq<ChannelChange> Of(GuildLayout layout, Option<ModerationFix> moderation,
+    public static Seq<ChannelChange> Of(GuildLayout layout, Seq<ModuleRules> modules,
         Func<GuildLayout, Seq<ChannelChange>> repairs) =>
-        moderation.Map(on => ModerationChanges.Of(layout, MuteRoleState.Of(on.MuteRole, layout))).IfNone([])
-        + repairs(layout);
+        modules.Bind(module => module.Changes(layout)) + repairs(layout);
 }
 
 /// <summary>
-///     Fix's work, shared by <c>/Diagnostics Fix</c> and <c>/Mutes Create</c>: plan from the layout (Moderation's
-///     changes while it's on, and the repairs), write the plan's overwrites one at a time with the command's progress
+///     Fix's work, shared by <c>/Diagnostics Fix</c> and <c>/Mutes Create</c>: plan from the layout (each module's
+///     changes, and the repairs), write the plan's overwrites one at a time with the command's progress
 ///     shown, work out what's left from what was written, post the mod log line and the telemetry. Its milestones are
 ///     steps 2 and 3 of 3; the caller's step 1 is the reading.
 /// </summary>
@@ -43,22 +37,22 @@ public static class ApplyFix<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildLogIO>
 {
+    /// <param name="modules">The rules of the modules Fix runs for.</param>
     /// <param name="repairs">The repairs' changes over a layout: over the layout read, then over the one Fix left.</param>
-    public static Eff<RT, FixOutcome> Run(ModeratorCall call, GuildLayout layout, Option<ModerationFix> moderation,
+    public static Eff<RT, FixOutcome> Run(ModeratorCall call, GuildLayout layout, Seq<ModuleRules> modules,
         Func<GuildLayout, Seq<ChannelChange>> repairs, FixCaller caller)
     {
-        var found = moderation.Map(on => ModerationDiagnostics.Analyze(layout, on.MuteRole, on.Ignores))
-            .IfNone(DiagnosticsResult.Empty);
-        var plan = FixPlan.Of(layout, FixChanges.Of(layout, moderation, repairs));
+        var found = modules.Map(module => module.Analyze(layout));
+        var plan = FixPlan.Of(layout, FixChanges.Of(layout, modules, repairs));
         var groups = FixSteps.Of(plan);
         return
             from results in Write(call, groups, caller)
             let after = layout.Apply(FixOutcome.Written(results))
-            from left in CheckAgain(groups, after, moderation, caller, found)
-            let outcome = new FixOutcome(layout, found, plan, results, after, left,
-                FixPlan.Of(after, FixChanges.Of(after, moderation, repairs)))
+            from left in CheckAgain(groups, after, modules, caller, found)
+            let outcome = new FixOutcome(layout, modules, found, plan, results, after, left,
+                FixPlan.Of(after, FixChanges.Of(after, modules, repairs)))
             from _ in Logged(call, caller, outcome)
-            from __ in ModerationDiagnosticsTelemetry<RT>.Fixed(outcome)
+            from __ in FixTelemetry<RT>.Fixed(outcome)
             select outcome;
     }
 
@@ -96,13 +90,12 @@ public static class ApplyFix<RT>
                     : Eff<RT, StepResult>.Fail(error)));
 
     /// <summary>The checks again over the layout as the writes left it; with nothing written, what was found.</summary>
-    private static Eff<RT, DiagnosticsResult> CheckAgain(Seq<FixGroup> groups, GuildLayout after,
-        Option<ModerationFix> moderation, FixCaller caller, DiagnosticsResult found) =>
+    private static Eff<RT, Seq<PartFindings>> CheckAgain(Seq<FixGroup> groups, GuildLayout after,
+        Seq<ModuleRules> modules, FixCaller caller, Seq<PartFindings> found) =>
         groups.IsEmpty
-            ? Eff<RT, DiagnosticsResult>.Pure(found)
-            : Command<RT>.Progress(caller.Title, FixEmbeds.CheckingAgain).Bind(_ => moderation.Match(
-                on => ModerationDiagnostics<RT>.Check(after, on.MuteRole, on.Ignores, caller.Title),
-                () => Eff<RT, DiagnosticsResult>.Pure(found)));
+            ? Eff<RT, Seq<PartFindings>>.Pure(found)
+            : Command<RT>.Progress(caller.Title, FixEmbeds.CheckingAgain)
+                .Bind(_ => DiagnosticsScan<RT>.Run(after, modules, caller.Title));
 
     /// <summary>The mod log line, when a write succeeded.</summary>
     private static Eff<RT, Unit> Logged(ModeratorCall call, FixCaller caller, FixOutcome outcome) =>

@@ -5,26 +5,34 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Discord;
 using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>Why <c>/Diagnostics Fix</c> changes an overwrite.</summary>
-public enum FixPurpose
+/// <summary>Why <c>/Diagnostics Fix</c> changes an overwrite, worded by the module that asks for it.</summary>
+/// <param name="Code">The counter's tag: <c>log_channel</c>, ….</param>
+/// <param name="Order">Where the reason comes in the reports and which audit log wording a write takes: lowest first.</param>
+/// <param name="Heading">The attached report's heading over the channels changed for it.</param>
+/// <param name="AuditReason">The audit log reason's end: "so I can post the logs here."</param>
+public sealed record FixReason(string Code, int Order, string Heading, string AuditReason) : IComparable<FixReason>
 {
-    /// <summary>The mute role's overwrite, denying what a muted member mustn't do in the channel.</summary>
-    MuteRoleDeny,
+    /// <summary>What a run whose every write is for this reason keeps working: "mutes and locks".</summary>
+    public Option<string> KeepsWorking { get; init; }
 
-    /// <summary>The bot's own member overwrite, allowing what it needs to lock and to reply.</summary>
-    BotOverwrite,
+    public int CompareTo(FixReason? other) => other is null ? 1 : Order.CompareTo(other.Order);
+}
 
+/// <summary>The reasons Fix's repairs change an overwrite, whatever modules are on.</summary>
+public static class FixReasons
+{
     /// <summary>The bot's own member overwrite, allowing what it needs to post a log there.</summary>
-    LogChannel,
+    public static FixReason LogChannel { get; } =
+        new("log_channel", 20, "Make sure I can post the logs", "so I can post the logs here.");
 
     /// <summary>The bot's own member overwrite, allowing what Discord refused it there.</summary>
-    RefusedPermission
+    public static FixReason RefusedPermission { get; } =
+        new("refused_permission", 30, "Give myself what Discord refused me", "so I can do what Discord refused here.");
 }
 
 /// <summary>
@@ -36,7 +44,7 @@ public sealed record ChannelChange(
     OverwriteTarget Target,
     DiscordPermissions Allow,
     DiscordPermissions Deny,
-    FixPurpose Purpose);
+    FixReason Purpose);
 
 /// <summary>One overwrite Fix would write: from what the channel has now to what it should have.</summary>
 /// <param name="FixedAt">Where the change is made: the channel, or the category it's synced with.</param>
@@ -47,7 +55,7 @@ public sealed record PlannedEdit(
     OverwriteTarget Target,
     Overwrite Before,
     Overwrite After,
-    Set<FixPurpose> Purposes);
+    Set<FixReason> Purposes);
 
 /// <summary>A channel Fix would change but can't, and what the moderators must grant first.</summary>
 public sealed record BlockedFix(ChannelSnapshot Channel, ChannelId FixedAt, Remedy Remedy);
@@ -62,7 +70,7 @@ public sealed record TrimmedBit(ChannelSnapshot Channel, ChannelId FixedAt, Disc
 /// </summary>
 public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
 {
-    /// <summary>The bits left out of the edits because the bot may not write them (<c>BotNeeds.CanWrite</c>).</summary>
+    /// <summary>The bits left out of the edits because the bot may not write them (<c>BotWrites.CanWrite</c>).</summary>
     public Seq<TrimmedBit> Trimmed { get; init; }
 
     /// <summary>Nothing to change.</summary>
@@ -77,7 +85,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     ///     to it, whose purposes are all of theirs. A change for a channel the layout doesn't hold is dropped. Groups
     ///     come in the layout's order, categories first, and the other channels are planned against the layout as the
     ///     category edits leave it. Each edit is trimmed to the bits the bot may write in its whole group
-    ///     (<c>BotNeeds.CanWriteAll</c>), the rest kept as they are and listed in <see cref="Trimmed" />; only edits
+    ///     (<c>BotWrites.CanWriteAll</c>), the rest kept as they are and listed in <see cref="Trimmed" />; only edits
     ///     that still change something. A group the bot can't edit all of (<c>Remedies.ForBot</c> isn't
     ///     <c>Automatic</c>) is <see cref="Blocked" /> instead.
     /// </summary>
@@ -130,34 +138,12 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
 
     /// <summary>The distinct channels where Fix would change the overwrite for <paramref name="purpose" />.</summary>
     [Pure]
-    public int ChannelsFor(FixPurpose purpose) => ChannelIdsFor(purpose).Count;
+    public int ChannelsFor(FixReason purpose) => ChannelIdsFor(purpose).Count;
 
     /// <summary>The channels <see cref="ChannelsFor" /> counts.</summary>
     [Pure]
-    public Seq<ChannelId> ChannelIdsFor(FixPurpose purpose) =>
+    public Seq<ChannelId> ChannelIdsFor(FixReason purpose) =>
         Edits.Filter(edit => edit.Purposes.Contains(purpose)).Map(edit => edit.Channel.Id).Distinct();
-
-    /// <summary>
-    ///     The mute role's deny on channels a muted member could post in but where nobody muted can post today, which
-    ///     Fix adds.
-    /// </summary>
-    [Pure]
-    public int Preventive(DiagnosticsResult result) => PreventiveChannels(result).Count;
-
-    /// <summary>The channels <see cref="Preventive" /> counts.</summary>
-    [Pure]
-    public Seq<ChannelId> PreventiveChannels(DiagnosticsResult result)
-    {
-        var leaking = toSet(result.Channels
-            .Filter(finding => finding is ChannelFinding.MuteRoleNotDenied)
-            .Map(finding => finding.Channel.Id));
-        return Edits
-            .Filter(edit => edit.Purposes.Contains(FixPurpose.MuteRoleDeny)
-                            && ModerationDiagnostics.IsMuteChecked(edit.Channel.Type)
-                            && !leaking.Contains(edit.Channel.Id))
-            .Map(edit => edit.Channel.Id)
-            .Distinct();
-    }
 
     /// <summary>
     ///     The group's edits: the changes merged per target, then each channel's overwrite for that target with the
@@ -183,10 +169,10 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
         if (remedy is not Remedy.Automatic)
             return ([], group.Map(channel => new BlockedFix(channel.Channel, head.Channel.Id, remedy)), []);
 
-        var writable = BotNeeds.CanWriteAll(layout, group);
-        var trimmed = edits.Bind(edit => toSeq(BotNeeds.Changed(edit.Before, edit.After) & ~writable)
+        var writable = BotWrites.CanWriteAll(layout, group);
+        var trimmed = edits.Bind(edit => toSeq(BotWrites.Changed(edit.Before, edit.After) & ~writable)
             .Map(bit => new TrimmedBit(edit.Channel, edit.FixedAt, bit)));
-        return (edits.Map(edit => edit with { After = BotNeeds.Trim(edit.Before, edit.After, writable) })
+        return (edits.Map(edit => edit with { After = BotWrites.Trim(edit.Before, edit.After, writable) })
                 .Filter(edit => edit.After != edit.Before),
             [], trimmed.Distinct());
     }
@@ -196,7 +182,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     ///     allowed and denied is allowed.
     /// </summary>
     [Pure]
-    private static (OverwriteTarget Target, DiscordPermissions Allow, DiscordPermissions Deny, Set<FixPurpose> Purposes)
+    private static (OverwriteTarget Target, DiscordPermissions Allow, DiscordPermissions Deny, Set<FixReason> Purposes)
         Merge(OverwriteTarget target, Seq<ChannelChange> changes)
     {
         var allow = changes.Fold(DiscordPermissions.None, (all, change) => all | change.Allow);
@@ -206,7 +192,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
 
     [Pure]
     private static PlannedEdit Edit(ChannelLayout channel, ChannelId fixedAt, OverwriteTarget target,
-        DiscordPermissions allow, DiscordPermissions deny, Set<FixPurpose> purposes)
+        DiscordPermissions allow, DiscordPermissions deny, Set<FixReason> purposes)
     {
         var before = channel.Overwrites.Find(entry => entry.Target == target).Map(entry => entry.Value)
             .IfNone(Overwrite.None);

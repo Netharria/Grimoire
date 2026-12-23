@@ -318,63 +318,6 @@ public sealed record GuildLayout(
                         : current.Overwrites.Add(new OverwriteSnapshot(write.Target, write.Value))
                 }))
         };
-
-    /// <summary>Which channels are synced with which category, worked out once for the whole layout.</summary>
-    [Pure]
-    public SyncGroups Groups() => SyncGroups.Of(this);
-
-    /// <summary>The channel's category, when the channel is synced with it (<see cref="SyncGroups" />).</summary>
-    [Pure]
-    public Option<ChannelLayout> SyncedCategory(ChannelLayout channel) => Groups().CategoryOf(channel);
-
-    /// <summary>Where a change to this channel's overwrites is made (<see cref="SyncGroups.For" />).</summary>
-    [Pure]
-    public Seq<ChannelLayout> FixedTogether(ChannelLayout channel) => Groups().For(channel);
-}
-
-/// <summary>
-///     The channels synced with each category: those that hold exactly the category's overwrites, in any order.
-///     Discord's API has no sync flag; its client shows a channel as synced by the same comparison.
-/// </summary>
-public sealed record SyncGroups(
-    HashMap<ChannelId, ChannelLayout> Categories,
-    HashMap<ChannelId, Seq<ChannelLayout>> Synced)
-{
-    [Pure]
-    public static SyncGroups Of(GuildLayout layout)
-    {
-        var categories = toHashMap(layout.Channels
-            .Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
-            .Map(category => (category.Channel.Id, category)));
-        var overwrites = categories.Map(category => toHashSet(category.Overwrites));
-        var synced = layout.Channels
-            .Filter(channel => channel.Channel.Parent.Bind(overwrites.Find)
-                .Exists(parent => parent.Equals(toHashSet(channel.Overwrites))))
-            .Fold(HashMap<ChannelId, Seq<ChannelLayout>>(), (groups, channel) =>
-            {
-                var category = channel.Channel.Parent.IfNone(default(ChannelId));
-                return groups.AddOrUpdate(category, groups.Find(category).IfNone([]).Add(channel));
-            });
-        return new SyncGroups(categories, synced);
-    }
-
-    /// <summary>The channel's category, when the channel is synced with it.</summary>
-    [Pure]
-    public Option<ChannelLayout> CategoryOf(ChannelLayout channel) =>
-        channel.Channel.Parent
-            .Filter(parent => Synced.Find(parent).Exists(members =>
-                members.Exists(member => member.Channel.Id == channel.Channel.Id)))
-            .Bind(Categories.Find);
-
-    /// <summary>
-    ///     Where a change to this channel's overwrites is made: the channel alone, or, for a category or a channel
-    ///     synced with one, the category and then every channel synced with it, so that they stay synced.
-    /// </summary>
-    [Pure]
-    public Seq<ChannelLayout> For(ChannelLayout channel) =>
-        channel.Channel.Type is DiscordChannelType.Category
-            ? channel.Cons(Synced.Find(channel.Channel.Id).IfNone([]))
-            : CategoryOf(channel).Match(For, () => [channel]);
 }
 
 /// <summary>One of a guild's invites as Discord listed it.</summary>

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Boundary;
@@ -112,7 +113,7 @@ public sealed class DiagnosticsEmbedsTests
                 new ChannelSnapshot(new ChannelId(1000 + (ulong)index), Some(TestGuild), $"c{index}",
                     DiscordChannelType.Text, None),
                 new ChannelId(1000 + (ulong)index), new OverwriteTarget.Member(BotUser), Overwrite.None,
-                Overwrite.None, [FixPurpose.BotOverwrite]))), []));
+                Overwrite.None, [ModerationFixReasons.BotOverwrite]))), []));
 
     [Fact]
     public void The_progress_wording()

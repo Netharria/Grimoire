@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Moderation.Diagnostics;
 using Grimoire.Functional.Discord;
 using LanguageExt;
 
@@ -18,7 +17,7 @@ public sealed record FixStep(
     ChannelId FixedAt,
     OverwriteTarget Target,
     Overwrite Value,
-    Set<FixPurpose> Purposes);
+    Set<FixReason> Purposes);
 
 /// <summary>
 ///     The writes where one fix is made: a channel alone, or a category then every channel synced with it, each
@@ -110,18 +109,29 @@ public static class FixSteps
 }
 
 /// <summary>A run of Fix: the server before, what was written, and the server after, as Fix worked it out.</summary>
-/// <param name="Found">What the checks found before the writes.</param>
-/// <param name="Left">What they find over <see cref="After" />, the layout with every write that succeeded.</param>
+/// <param name="Modules">The rules of the modules Fix ran for.</param>
+/// <param name="Found">What each module found before the writes.</param>
+/// <param name="Left">What each finds over <see cref="After" />, the layout with every write that succeeded.</param>
 /// <param name="Still">What a second Fix would still change: the failed and untried writes.</param>
 public sealed record FixOutcome(
     GuildLayout Before,
-    DiagnosticsResult Found,
+    Seq<ModuleRules> Modules,
+    Seq<PartFindings> Found,
     FixPlan Plan,
     Seq<StepResult> Results,
     GuildLayout After,
-    DiagnosticsResult Left,
+    Seq<PartFindings> Left,
     FixPlan Still)
 {
+    /// <summary>Every problem the modules found before the writes.</summary>
+    public int FoundProblems => Found.Sum(part => part.Problems);
+
+    /// <summary>Every problem they find after.</summary>
+    public int LeftProblems => Left.Sum(part => part.Problems);
+
+    /// <summary>The problems after that another Fix could resolve.</summary>
+    public int LeftAutomatic => Left.Sum(part => part.Automatic);
+
     /// <summary>A write failed for an outage, so the rest weren't tried.</summary>
     public bool StoppedByOutage => Results.Exists(result => result is StepResult.Failed { Error: Unavailable });
 
@@ -173,7 +183,13 @@ public sealed record FixOutcome(
     }
 
     /// <summary>The problems fixed: those found before and not after.</summary>
-    public int Fixed => Math.Max(0, Found.Problems - Left.Problems);
+    public int Fixed => Math.Max(0, FoundProblems - LeftProblems);
+
+    /// <summary>The distinct channels with a write for <paramref name="reason" /> that succeeded.</summary>
+    [Pure]
+    public Seq<ChannelId> DoneFor(FixReason reason) =>
+        Results.Filter(result => result is StepResult.Done && result.Step.Purposes.Contains(reason))
+            .Map(result => result.Step.Channel.Id).Distinct();
 
     /// <summary>The writes that succeeded, as <c>GuildLayout.Apply</c> takes them.</summary>
     [Pure]
