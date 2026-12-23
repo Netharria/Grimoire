@@ -20,7 +20,7 @@ public static class ItemRecords
         string state,
         DateTimeOffset? activatedAt,
         DateTimeOffset? endedAt,
-        long? removedBy,
+        Option<ModeratorId> removedBy,
         string? removeReason,
         string table
     ) =>
@@ -31,7 +31,7 @@ public static class ItemRecords
             nameof(ItemState.Expired) => new ItemState.Expired(Required(endedAt, table)),
             nameof(ItemState.Removed) => new ItemState.Removed(
                 Required(endedAt, table),
-                new ModeratorId(unchecked((ulong)Required(removedBy, table))),
+                removedBy.IfNone(() => throw Missing(table)),
                 Reason(removeReason)
             ),
             _ => throw new InvariantViolationException(
@@ -63,9 +63,8 @@ public static class ItemRecords
         ModerationReason.CreateIfNotBlank(stored).ToFin().IfFail(None);
 
     private static T Required<T>(T? value, string table)
-        where T : struct =>
-        value
-        ?? throw new InvariantViolationException(
-            $"A stored row of {table} is missing a field its state requires."
-        );
+        where T : struct => value ?? throw Missing(table);
+
+    private static InvariantViolationException Missing(string table) =>
+        new($"A stored row of {table} is missing a field its state requires.");
 }

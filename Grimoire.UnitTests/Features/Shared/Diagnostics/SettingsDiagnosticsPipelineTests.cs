@@ -58,7 +58,7 @@ internal static class LogGuild
 
     public static RecordedIssueRow Row(IssueCheck check, string code) =>
         new(
-            (long)Guild.Value,
+            Guild,
             code,
             $"Summary of {code}.",
             "Give my role **Manage Messages**.",

@@ -175,11 +175,11 @@ internal static class LockFixture
     /// <summary>The Dapper record of <paramref name="channelLock" />, for the fake database to return.</summary>
     public static LockSql.ChannelLockRecord RecordOf(ChannelLock channelLock) =>
         new(
-            (long)channelLock.Guild.Value,
-            (long)channelLock.Channel.Value,
+            channelLock.Guild,
+            channelLock.Channel,
             channelLock.SetAt,
             null,
-            (long)channelLock.SetBy.Value,
+            channelLock.SetBy,
             channelLock.EndTime,
             ItemRecords.StateName(channelLock.State),
             channelLock.State is ItemState.Active(var at) ? at : null,
@@ -189,7 +189,7 @@ internal static class LockFixture
                 ItemState.Removed(var removed, _, _) => removed,
                 _ => null,
             },
-            channelLock.State is ItemState.Removed(_, var by, _) ? (long)by.Value : null,
+            channelLock.State is ItemState.Removed(_, var by, _) ? Some(by) : None,
             null,
             channelLock.Retry.Attempts,
             null,
@@ -200,16 +200,16 @@ internal static class LockFixture
 
     public static LockSql.ThreadLockRecord RecordOf(ThreadLock threadLock) =>
         new(
-            (long)threadLock.Guild.Value,
-            (long)threadLock.Channel.Value,
+            threadLock.Guild,
+            threadLock.Channel,
             threadLock.SetAt,
             null,
-            (long)threadLock.SetBy.Value,
+            threadLock.SetBy,
             threadLock.EndTime,
             ItemRecords.StateName(threadLock.State),
             threadLock.State is ItemState.Active(var at) ? at : null,
             null,
-            null,
+            None,
             null,
             0,
             null,

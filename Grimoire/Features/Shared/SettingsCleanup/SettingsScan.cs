@@ -40,7 +40,7 @@ internal sealed class SettingsScanService(GrimoireEnv env)
         from due in Db<GrimoireRuntime>.Query<SettingsScanSql.DueGuild>(
             SettingsScanSql.Due(joined, now - Every, Limit)
         )
-        from _ in ScanEach(due.Map(row => row.Id))
+        from _ in ScanEach(due.Map(row => row.GuildId))
         select unit;
 
     /// <summary>The most guilds one tick scans.</summary>

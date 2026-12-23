@@ -346,7 +346,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
                 Token
             )
         ).ShouldSucceed();
-        activeOnes.ShouldHaveSingleItem().SinId.ShouldBe(active.Sin.Value);
+        activeOnes.ShouldHaveSingleItem().SinId.ShouldBe(active.Sin);
         (
             await this._env.Run(
                 Db<DatabaseRuntime>.Query<MuteSql.MuteRecord>(
@@ -387,7 +387,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
         )
             .ShouldSucceed()
-            .Map(row => row.Guild);
+            .Map(row => row.GuildId);
 
     [Fact]
     public async Task StrandedGuilds_OnlyServersNotJoined_WithAMuteInForcePastItsEnd()
@@ -417,13 +417,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
         ).ShouldSucceed();
 
-        expired.ShouldBe([
-            new MuteSql.StrandedMuteRecord(
-                stranded.Sin.Value,
-                (long)_user.Value,
-                _at.AddMinutes(10)
-            ),
-        ]);
+        expired.ShouldBe([new MuteSql.StrandedMuteRecord(stranded.Sin, _user, _at.AddMinutes(10))]);
         var all = await All();
         var after = all.Single(mute => mute.Sin == stranded.Sin);
         after.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
@@ -489,7 +483,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
                 Token
             )
         ).ShouldSucceed();
-        listed.Map(row => row.User).ShouldBe([_user]);
+        listed.Map(row => row.UserId).ShouldBe([_user]);
         (
             await this._env.Run(
                 Db<DatabaseRuntime>.Query<MuteSql.StrandedMuteRecord>(

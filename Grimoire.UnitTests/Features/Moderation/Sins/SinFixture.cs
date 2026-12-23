@@ -32,10 +32,10 @@ internal static class SinFixture
         string? pardonReason = null
     ) =>
         new(
-            id,
+            new SinId(id),
             (int)type,
-            (long)Target.Value,
-            (long)Guild.Value,
+            Target,
+            Guild,
             actor,
             at ?? At.AddDays(-1),
             MaybeReason(reason),

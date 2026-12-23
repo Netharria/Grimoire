@@ -61,8 +61,8 @@ public static class StrandedItemsRejoin<RT>
             GuildIssues<RT>.Report(
                 GuildIssueCatalog.ItemsEndedWhileAway(
                     guild,
-                    mutes.Map(mute => mute.User).Distinct(),
-                    locks.Map(locked => locked.Channel).Distinct()
+                    mutes.Map(mute => mute.UserId).Distinct(),
+                    locks.Map(locked => locked.ChannelId).Distinct()
                 )
             )
         )

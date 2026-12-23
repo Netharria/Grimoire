@@ -298,7 +298,8 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
         ).ShouldSucceed();
 
-        rows.ShouldHaveSingleItem().ShouldBe(new LockSql.LockedThreadRecord(1, _at.AddMinutes(10)));
+        rows.ShouldHaveSingleItem()
+            .ShouldBe(new LockSql.LockedThreadRecord(new ChannelId(1), _at.AddMinutes(10)));
     }
 
     [Fact]
@@ -480,7 +481,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
         )
             .ShouldSucceed()
-            .Map(row => row.Guild);
+            .Map(row => row.GuildId);
         stranded.OrderBy(guild => guild.Value).ShouldBe([_otherGuild, new GuildId(3UL)]);
     }
 
@@ -490,7 +491,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await RecordChannel(allowed: 1024, denied: 2048).ShouldSucceed();
 
         (await Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12)))).ShouldBe([
-            new LockSql.StrandedLockRecord((long)_channel.Value, _at.AddMinutes(10)),
+            new LockSql.StrandedLockRecord(_channel, _at.AddMinutes(10)),
         ]);
 
         var expired = (await AllChannelLocks()).ShouldHaveSingleItem();
@@ -529,7 +530,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
         )
             .ShouldSucceed()
-            .Map(row => row.Channel)
+            .Map(row => row.ChannelId)
             .ShouldBe([_channel]);
         (
             await this._env.Run(

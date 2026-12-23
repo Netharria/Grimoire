@@ -254,10 +254,10 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
             .ShouldSucceed();
 
         rows.Count.ShouldBe(1000);
-        rows.Find(row => row.User == _user)
+        rows.Find(row => row.Id == _user)
             .Map(row => row.ToStored())
             .ShouldBe(Some(StoredProfile.Of(Profile())));
-        rows.Find(row => row.User == new UserId(41))
+        rows.Find(row => row.Id == new UserId(41))
             .Map(row => row.ToStored().Username)
             .ShouldBe(Some(Option<Username>.None));
     }

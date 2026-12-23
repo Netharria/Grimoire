@@ -368,8 +368,8 @@ public sealed class SettingsScanServiceTests
         this._env.Discord.Guilds = Seq(Guild, other);
         this._env.Database.Returns(
             SettingsScanSql.DueName,
-            new SettingsScanSql.DueGuild(10),
-            new SettingsScanSql.DueGuild(11)
+            new SettingsScanSql.DueGuild(new GuildId(10)),
+            new SettingsScanSql.DueGuild(new GuildId(11))
         );
 
         await Tick();

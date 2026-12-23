@@ -100,10 +100,10 @@ public sealed class CatchSpamTests
 
     private static SinSql.SinRow MuteRow(long id, DateTimeOffset at, bool pardoned = false) =>
         new(
-            id,
+            new SinId(id),
             (int)SinType.Mute,
-            (long)Target.Value,
-            (long)Guild.Value,
+            Target,
+            Guild,
             null,
             at,
             None,

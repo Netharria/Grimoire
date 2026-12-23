@@ -260,10 +260,10 @@ public static class SinSql
 
     /// <summary>A row of <see cref="ForUser" />, as Dapper reads it.</summary>
     public sealed record SinRow(
-        long Id,
+        SinId Id,
         int Type,
-        long UserId,
-        long GuildId,
+        UserId UserId,
+        GuildId GuildId,
         long? ActorId,
         DateTimeOffset SinOn,
         Option<ModerationReason> Reason,
@@ -274,10 +274,10 @@ public static class SinSql
     {
         public Sin ToSin() =>
             new(
-                new SinId(Id),
+                Id,
                 (SinType)Type,
-                new UserId(unchecked((ulong)UserId)),
-                new GuildId(unchecked((ulong)GuildId)),
+                UserId,
+                GuildId,
                 DatabaseColumns.Actor(ActorId),
                 SinOn,
                 Reason,
@@ -289,10 +289,10 @@ public static class SinSql
 
     /// <summary>A row of <see cref="Find" />, as Dapper reads it.</summary>
     public sealed record FoundRow(
-        long Id,
+        SinId Id,
         int Type,
-        long UserId,
-        long GuildId,
+        UserId UserId,
+        GuildId GuildId,
         long? ActorId,
         DateTimeOffset SinOn,
         Option<ModerationReason> Reason,

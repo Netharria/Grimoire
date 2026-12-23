@@ -29,15 +29,15 @@ public sealed class StrandedItemsTests
     {
         this._env.Database.Returns(
                 MuteSql.ExpireStrandedName,
-                new MuteSql.StrandedMuteRecord(5, 40, Now.AddHours(-1))
+                new MuteSql.StrandedMuteRecord(new SinId(5), new UserId(40), Now.AddHours(-1))
             )
             .Returns(
                 LockSql.ExpireStrandedChannelsName,
-                new LockSql.StrandedLockRecord(70, Now.AddMinutes(-3))
+                new LockSql.StrandedLockRecord(new ChannelId(70), Now.AddMinutes(-3))
             )
             .Returns(
                 LockSql.ExpireStrandedThreadsName,
-                new LockSql.StrandedLockRecord(71, Now.AddMinutes(-2))
+                new LockSql.StrandedLockRecord(new ChannelId(71), Now.AddMinutes(-2))
             );
     }
 
@@ -147,8 +147,11 @@ public sealed class StrandedItemsServiceTests
     {
         var left = new GuildId(99);
         this._env.Discord.Guilds = Seq(Guild);
-        this._env.Database.Returns(MuteSql.StrandedGuildsName, new StrandedGuildRecord(99))
-            .Returns(LockSql.StrandedGuildsName, new StrandedGuildRecord(99))
+        this._env.Database.Returns(
+                MuteSql.StrandedGuildsName,
+                new StrandedGuildRecord(new GuildId(99))
+            )
+            .Returns(LockSql.StrandedGuildsName, new StrandedGuildRecord(new GuildId(99)))
             .Returns<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStrandedName)
             .Returns<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedChannelsName)
             .Returns<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedThreadsName);
@@ -174,10 +177,13 @@ public sealed class StrandedItemsRejoinTests
     {
         this._env.Database.Returns(
                 MuteSql.BotRemovedSinceName,
-                new MuteSql.StrandedMuteRecord(5, 40, At),
-                new MuteSql.StrandedMuteRecord(6, 40, At)
+                new MuteSql.StrandedMuteRecord(new SinId(5), new UserId(40), At),
+                new MuteSql.StrandedMuteRecord(new SinId(6), new UserId(40), At)
             )
-            .Returns(LockSql.ChannelsBotRemovedSinceName, new LockSql.StrandedLockRecord(70, At));
+            .Returns(
+                LockSql.ChannelsBotRemovedSinceName,
+                new LockSql.StrandedLockRecord(new ChannelId(70), At)
+            );
 
         await Rejoin().ShouldSucceed();
 

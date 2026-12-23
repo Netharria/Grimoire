@@ -798,7 +798,7 @@ public sealed class ThreadLockEnforcementTests
     {
         this._env.Database.Returns(
             LockSql.ThreadsInForceName,
-            new LockSql.LockedThreadRecord((long)ThreadId.Value, At.AddHours(1))
+            new LockSql.LockedThreadRecord(ThreadId, At.AddHours(1))
         );
 
         await Message(PosterOf(Target)).ShouldSucceed();

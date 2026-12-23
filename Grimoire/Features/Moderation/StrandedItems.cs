@@ -60,7 +60,7 @@ public static class StrandedItems<RT>
     public static Eff<RT, Seq<GuildId>> Guilds(Seq<GuildId> joined, DateTimeOffset now) =>
         from mutes in Db<RT>.Query<StrandedGuildRecord>(MuteSql.StrandedGuilds(joined, now))
         from locks in Db<RT>.Query<StrandedGuildRecord>(LockSql.StrandedGuilds(joined, now))
-        select (mutes + locks).Map(row => row.Guild).Distinct();
+        select (mutes + locks).Map(row => row.GuildId).Distinct();
 
     /// <summary>
     ///     Asks Discord for the server first: found, the bot is back and nothing changes; any failure but
@@ -106,7 +106,7 @@ public static class StrandedItems<RT>
         from _ in Log<RT>.Information(
             Category,
             "Expired mute {SinId} in guild {GuildId}, which the bot is no longer in, at its end {EndTime}",
-            mute.SinId,
+            mute.SinId.Value,
             guild.Value,
             mute.EndTime
         )
@@ -124,7 +124,7 @@ public static class StrandedItems<RT>
             Category,
             "Expired {Kind} lock on {ChannelId} in guild {GuildId}, which the bot is no longer in, at its end {EndTime}",
             kind,
-            locked.Channel.Value,
+            locked.ChannelId.Value,
             guild.Value,
             locked.EndTime
         )
@@ -133,7 +133,4 @@ public static class StrandedItems<RT>
 }
 
 /// <summary>A server, as the stranded queries read it.</summary>
-public sealed record StrandedGuildRecord(long GuildId)
-{
-    public GuildId Guild => new(unchecked((ulong)GuildId));
-}
+public sealed record StrandedGuildRecord(GuildId GuildId);

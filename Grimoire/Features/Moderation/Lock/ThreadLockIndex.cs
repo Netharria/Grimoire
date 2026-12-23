@@ -28,7 +28,7 @@ public static class ThreadLocks<RT>
                 LockSql.ThreadsInForce(guild, now)
             )
             from _ in Trait.Bind(index =>
-                index.Load(guild, rows.Map(row => (row.Channel, row.EndTime))).As()
+                index.Load(guild, rows.Map(row => (row.ChannelId, row.EndTime))).As()
             )
             from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())
             select loaded.IfNone(false)

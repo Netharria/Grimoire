@@ -371,12 +371,9 @@ public static class MuteSql
         );
 
     /// <summary>A mute expired while the bot was out of its server.</summary>
-    public sealed record StrandedMuteRecord(long SinId, long UserId, DateTimeOffset EndTime)
-    {
-        public UserId User => new(unchecked((ulong)UserId));
-    }
+    public sealed record StrandedMuteRecord(SinId SinId, UserId UserId, DateTimeOffset EndTime);
 
-    /// <summary>A row as Dapper reads it: ids as the stored <c>bigint</c>, states and failures as their names.</summary>
+    /// <summary>A row as Dapper reads it: states and failures as their names.</summary>
     /// <summary>One row of <see cref="InForceIn" />.</summary>
     public sealed record Listed(
         UserId User,
@@ -387,17 +384,17 @@ public static class MuteSql
     );
 
     public sealed record MuteRecord(
-        long SinId,
-        long GuildId,
-        long UserId,
-        long? MuteRoleId,
+        SinId SinId,
+        GuildId GuildId,
+        UserId UserId,
+        Option<RoleId> MuteRoleId,
         long? ModeratorId,
         DateTimeOffset SetAt,
         DateTimeOffset EndTime,
         string State,
         DateTimeOffset? ActivatedAt,
         DateTimeOffset? EndedAt,
-        long? RemovedBy,
+        Option<ModeratorId> RemovedBy,
         string? RemoveReason,
         int Attempts,
         DateTimeOffset? NextAttemptAt,
@@ -406,10 +403,10 @@ public static class MuteSql
     {
         public Mute ToMute() =>
             new(
-                new GuildId(unchecked((ulong)GuildId)),
-                new UserId(unchecked((ulong)UserId)),
-                new SinId(SinId),
-                Optional(MuteRoleId).Map(role => new RoleId(unchecked((ulong)role))),
+                GuildId,
+                UserId,
+                SinId,
+                MuteRoleId,
                 DatabaseColumns.Actor(ModeratorId),
                 SetAt,
                 EndTime,

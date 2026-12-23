@@ -360,14 +360,14 @@ public sealed class LiveSettingsIOTests : IDisposable
             new SettingsSql.HistoryRow<ModuleStates>(
                 2,
                 new Jsonb<ModuleStates>(new ModuleStates { Leveling = true }),
-                30,
+                new ModeratorId(30),
                 at,
                 2
             ),
             new SettingsSql.HistoryRow<ModuleStates>(
                 1,
                 new Jsonb<ModuleStates>(ModuleStates.Empty),
-                0,
+                new ModeratorId(0),
                 DateTimeOffset.MinValue,
                 2
             )

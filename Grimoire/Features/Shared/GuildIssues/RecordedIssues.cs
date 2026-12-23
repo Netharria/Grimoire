@@ -50,7 +50,7 @@ public sealed record RecordedIssue(
     [Pure]
     public static RecordedIssue From(RecordedIssueRow row) =>
         new(
-            new GuildId(unchecked((ulong)row.GuildId)),
+            row.GuildId,
             row.Code,
             row.Summary,
             row.SuggestedFix,
@@ -63,7 +63,7 @@ public sealed record RecordedIssue(
 
 /// <summary>A row as Dapper reads it: the check still JSON.</summary>
 public sealed record RecordedIssueRow(
-    long GuildId,
+    GuildId GuildId,
     string Code,
     string Summary,
     string SuggestedFix,

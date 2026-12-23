@@ -149,7 +149,7 @@ public static class SyncProfiles<RT>
         Db<RT>.Fold<UserLogSql.LatestOfRow, HashMap<UserId, StoredProfile>>(
             UserLogSql.LatestOf(guild.Guild, guild.Members.Map(member => member.User)),
             HashMap<UserId, StoredProfile>(),
-            (found, row) => found.AddOrUpdate(row.User, row.ToStored())
+            (found, row) => found.AddOrUpdate(row.Id, row.ToStored())
         );
 
     /// <summary>Each member whose stored values differ, with the values to record. Pure.</summary>

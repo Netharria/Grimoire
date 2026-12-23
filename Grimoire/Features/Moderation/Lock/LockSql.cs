@@ -506,34 +506,28 @@ public static class LockSql
         );
 
     /// <summary>A lock expired while the bot was out of its server.</summary>
-    public sealed record StrandedLockRecord(long ChannelId, DateTimeOffset EndTime)
-    {
-        public ChannelId Channel => new(unchecked((ulong)ChannelId));
-    }
+    public sealed record StrandedLockRecord(ChannelId ChannelId, DateTimeOffset EndTime);
 
     /// <summary>The replaced lock's captured overwrite.</summary>
     public sealed record CapturedRecord(long PreviouslyAllowed, long PreviouslyDenied);
 
     /// <summary>A locked thread and when its lock ends, for the index's load.</summary>
-    public sealed record LockedThreadRecord(long ChannelId, DateTimeOffset EndTime)
-    {
-        public ChannelId Channel => new(unchecked((ulong)ChannelId));
-    }
+    public sealed record LockedThreadRecord(ChannelId ChannelId, DateTimeOffset EndTime);
 
     /// <summary>
-    ///     A channel lock row as Dapper reads it: ids as the stored <c>bigint</c>, states as their names.
+    ///     A channel lock row as Dapper reads it: states and failures as their names.
     /// </summary>
     public sealed record ChannelLockRecord(
-        long GuildId,
-        long ChannelId,
+        GuildId GuildId,
+        ChannelId ChannelId,
         DateTimeOffset SetAt,
         string? Reason,
-        long ModeratorId,
+        ModeratorId ModeratorId,
         DateTimeOffset EndTime,
         string State,
         DateTimeOffset? ActivatedAt,
         DateTimeOffset? EndedAt,
-        long? RemovedBy,
+        Option<ModeratorId> RemovedBy,
         string? RemoveReason,
         int Attempts,
         DateTimeOffset? NextAttemptAt,
@@ -544,10 +538,10 @@ public static class LockSql
     {
         public ChannelLock ToLock() =>
             new(
-                new GuildId(unchecked((ulong)GuildId)),
-                new ChannelId(unchecked((ulong)ChannelId)),
+                GuildId,
+                ChannelId,
                 ItemRecords.Reason(Reason),
-                new ModeratorId(unchecked((ulong)ModeratorId)),
+                ModeratorId,
                 SetAt,
                 EndTime,
                 new PreviouslyAllowedPermissions(PreviouslyAllowed),
@@ -568,16 +562,16 @@ public static class LockSql
 
     /// <summary>A thread lock row as Dapper reads it.</summary>
     public sealed record ThreadLockRecord(
-        long GuildId,
-        long ChannelId,
+        GuildId GuildId,
+        ChannelId ChannelId,
         DateTimeOffset SetAt,
         string? Reason,
-        long ModeratorId,
+        ModeratorId ModeratorId,
         DateTimeOffset EndTime,
         string State,
         DateTimeOffset? ActivatedAt,
         DateTimeOffset? EndedAt,
-        long? RemovedBy,
+        Option<ModeratorId> RemovedBy,
         string? RemoveReason,
         int Attempts,
         DateTimeOffset? NextAttemptAt,
@@ -586,10 +580,10 @@ public static class LockSql
     {
         public ThreadLock ToLock() =>
             new(
-                new GuildId(unchecked((ulong)GuildId)),
-                new ChannelId(unchecked((ulong)ChannelId)),
+                GuildId,
+                ChannelId,
                 ItemRecords.Reason(Reason),
-                new ModeratorId(unchecked((ulong)ModeratorId)),
+                ModeratorId,
                 SetAt,
                 EndTime,
                 ItemRecords.State(

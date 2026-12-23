@@ -50,7 +50,7 @@ public sealed class SettingsScanSqlTests(GrimoireCoreFactory factory) : IAsyncLi
             )
         )
             .ShouldSucceed()
-            .Map(row => row.Id);
+            .Map(row => row.GuildId);
 
     [Fact]
     public async Task Due_NeverScannedFirst_ThenTheLongestAgo_AndNotTheRecentOnes()

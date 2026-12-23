@@ -129,16 +129,16 @@ public static class SettingsSql
         public StoredDocument<T> ToStored() => new(Version, Value.Value);
     }
 
-    /// <summary>A row of <see cref="History" />. <c>SetBy</c> is read as the stored <c>bigint</c>.</summary>
+    /// <summary>A row of <see cref="History" />.</summary>
     public sealed record HistoryRow<T>(
         int Version,
         Jsonb<T> Value,
-        long SetBy,
+        ModeratorId SetBy,
         DateTimeOffset SetAt,
         long Total
     )
     {
         public SettingsVersion<T> ToVersion() =>
-            new(Version, Value.Value, Provenance.FromDatabase(unchecked((ulong)SetBy), SetAt));
+            new(Version, Value.Value, Provenance.FromDatabase(SetBy.Value, SetAt));
     }
 }

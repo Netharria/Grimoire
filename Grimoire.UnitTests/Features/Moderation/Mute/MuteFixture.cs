@@ -89,10 +89,10 @@ internal static class MuteFixture
     /// <summary>The row Dapper would read for <paramref name="mute" />.</summary>
     public static MuteSql.MuteRecord Row(Mute mute) =>
         new(
-            mute.Sin.Value,
-            (long)mute.Guild.Value,
-            (long)mute.User.Value,
-            mute.MuteRole.Map(role => (long)role.Value).ToNullable(),
+            mute.Sin,
+            mute.Guild,
+            mute.User,
+            mute.MuteRole,
             DatabaseColumns.ActorColumn(mute.SetBy),
             mute.SetAt,
             mute.EndTime,
@@ -104,7 +104,7 @@ internal static class MuteFixture
                 ItemState.Removed(var at, _, _) => at,
                 _ => null,
             },
-            mute.State is ItemState.Removed(_, var by, _) ? (long)by.Value : null,
+            mute.State is ItemState.Removed(_, var by, _) ? Some(by) : None,
             null,
             mute.Retry.Attempts,
             mute.Retry.NextAttempt.ToNullable(),

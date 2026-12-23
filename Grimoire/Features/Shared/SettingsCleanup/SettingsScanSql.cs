@@ -53,8 +53,5 @@ public static class SettingsScanSql
         );
 
     /// <summary>A due guild, as <see cref="Due" /> reads it.</summary>
-    public sealed record DueGuild(long GuildId)
-    {
-        public GuildId Id => new(unchecked((ulong)GuildId));
-    }
+    public sealed record DueGuild(GuildId GuildId);
 }

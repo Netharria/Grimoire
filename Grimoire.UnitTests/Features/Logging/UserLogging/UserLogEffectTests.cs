@@ -284,7 +284,7 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
 
     private static UserLogSql.LatestOfRow OfRow(StoredProfile stored) =>
         new(
-            (long)TheMember.Value,
+            TheMember,
             stored.Username,
             stored.DisplayName is not StoredDisplayName.Missing,
             stored.DisplayName is StoredDisplayName.Name(var name) ? Some(name) : None,

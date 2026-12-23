@@ -257,15 +257,13 @@ public static class UserLogSql
 
     /// <summary>A row of <see cref="LatestOf" />.</summary>
     public sealed record LatestOfRow(
-        long Id,
+        UserId Id,
         Option<Username> Username,
         bool HasDisplayName,
         Option<DisplayName> DisplayName,
         Option<AvatarUrl> Avatar
     )
     {
-        public UserId User => new(unchecked((ulong)Id));
-
         public StoredProfile ToStored() => Stored(Username, HasDisplayName, DisplayName, Avatar);
     }
 

@@ -293,7 +293,9 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         DateTimeOffset? NextAttemptAt
     )> StateAsync(FakeUser user)
     {
-        var row = (await database.Rows.MuteRows()).Single(mute => mute.UserId == (long)user.Id);
+        var row = (await database.Rows.MuteRows()).Single(mute =>
+            mute.UserId == new UserId(user.Id)
+        );
         return (row.State, row.Attempts, row.LastFailure, row.NextAttemptAt);
     }
 
