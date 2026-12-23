@@ -63,6 +63,9 @@ public closed record ListTarget
     public sealed record Member(UserId Id) : ListTarget;
 
     public sealed record Role(RoleId Id) : ListTarget;
+
+    /// <summary>This case as a <see cref="ListTarget" />.</summary>
+    public ListTarget As() => this;
 }
 
 public static class ListEditorIds

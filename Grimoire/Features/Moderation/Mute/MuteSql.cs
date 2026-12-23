@@ -188,7 +188,7 @@ public static class MuteSql
                     from mute in NewMute.Create(order, id).ToFin().Match(IO.pure, IO.fail<NewMute>)
                     from inserted in session.Execute(InsertPendingUnlessInForce(mute))
                     from _ in inserted == 1 ? IO.pure(unit) : IO.fail<Unit>(InForceMeanwhile)
-                    select (MuteRecording)new MuteRecording.Recorded(Recorded(mute))
+                    select new MuteRecording.Recorded(Recorded(mute)).As()
             )
             select recorded;
 

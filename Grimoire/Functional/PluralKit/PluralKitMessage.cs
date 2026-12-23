@@ -46,16 +46,15 @@ public sealed record PluralKitMessage(
             var (system, member) => (
                 from systemId in PluralKitSystemId.Create(system).ToFin()
                 from memberId in PluralKitMemberId.Create(member).ToFin()
-                select (ProxyLookup)
-                    new ProxyLookup.ReplacedByProxy(
-                        new ProxiedMessageLink
-                        {
-                            ProxyMessageId = proxy,
-                            OriginalMessageId = original,
-                            SystemId = systemId,
-                            MemberId = memberId,
-                        }
-                    )
+                select new ProxyLookup.ReplacedByProxy(
+                    new ProxiedMessageLink
+                    {
+                        ProxyMessageId = proxy,
+                        OriginalMessageId = original,
+                        SystemId = systemId,
+                        MemberId = memberId,
+                    }
+                ).As()
             ).MapFail(_ => PluralKitErrors.Unreadable("a system or member id is blank")),
         };
 

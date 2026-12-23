@@ -276,6 +276,14 @@ requirements:
   constructor), and a switch over one names its cases: no `_` or catch-all `var` arm, `A or B` for cases that share an
   arm. An incomplete switch is a build error (`CS8509`). Switches over enums, strings and DSharpPlus types keep their
   `_` arm. Stryker 5.2.0, the pinned tool, compiles `closed` with no `LangVersion` setting; don't add one
+- Every union declares `public Union As() => this;` (the EF model in `Grimoire.Migrations` excepted), and a case is
+  widened to its union with `.As()`: never a cast (`(Union)new Union.Case()`), a typed lambda (`Union (x) => …`) or a
+  type argument given only to widen (`Match<Union>(…)`). Where branches of a `Match` or ternary return cases, each
+  branch calls `.As()`
+- A member nests at most 3 levels: lambdas, anonymous methods, local functions, switch arms and sections, and the
+  bodies of `if`, `else`, loops, `using`, `lock` and `try` each count one (`else if` counts once; a ternary doesn't
+  count). Deeper code moves into a named method, placed after its first caller. `CodeShapeTests`
+  (`Grimoire.UnitTests/CodeShape`) checks both rules in every project
 - Runtime async is on for every project (`Directory.Build.props`, spec 4.1 Part A2): async methods compile to
   runtime-suspended methods, not state machines. Nothing in the code may depend on state-machine types or frames
 - Class initializers and collection/object initializers preferred over imperative assignment

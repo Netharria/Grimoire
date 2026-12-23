@@ -118,6 +118,9 @@ public closed record StepResult
     public sealed record Failed(FixStep Step, Error Error) : StepResult;
 
     public sealed record NotTried(FixStep Step, NotTriedBecause Because) : StepResult;
+
+    /// <summary>This case as a <see cref="StepResult" />.</summary>
+    public StepResult As() => this;
 }
 
 /// <summary>Why a write wasn't tried.</summary>

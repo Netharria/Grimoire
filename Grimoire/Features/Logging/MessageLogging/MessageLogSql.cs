@@ -412,16 +412,16 @@ public static class MessageLogSql
         ) =>
             kind switch
             {
-                MessageHistoryKind.Created => content.Map(
-                    MessageHistoryRow (text) => new MessageHistoryRow.Created(at, text)
+                MessageHistoryKind.Created => content.Map(text =>
+                    new MessageHistoryRow.Created(at, text).As()
                 ),
-                MessageHistoryKind.Edited => content.Map(
-                    MessageHistoryRow (text) => new MessageHistoryRow.Edited(at, text)
+                MessageHistoryKind.Edited => content.Map(text =>
+                    new MessageHistoryRow.Edited(at, text).As()
                 ),
                 MessageHistoryKind.Deleted => new MessageHistoryRow.Deleted(at),
-                MessageHistoryKind.DeletedByModerator => moderator.Match<MessageHistoryRow>(
-                    by => new MessageHistoryRow.DeletedByModerator(at, by),
-                    () => new MessageHistoryRow.Deleted(at)
+                MessageHistoryKind.DeletedByModerator => moderator.Match(
+                    by => new MessageHistoryRow.DeletedByModerator(at, by).As(),
+                    () => new MessageHistoryRow.Deleted(at).As()
                 ),
                 _ => throw new InvariantViolationException(
                     $"A stored message history row has an unknown kind, {kind}."

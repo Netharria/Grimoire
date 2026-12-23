@@ -116,6 +116,9 @@ public closed record PurgeTarget
     {
         public override bool Matches(MessageSnapshot message) => message.Author == User.Id;
     }
+
+    /// <summary>This case as a <see cref="PurgeTarget" />.</summary>
+    public PurgeTarget As() => this;
 }
 
 /// <summary>Why a scan ended.</summary>
@@ -167,11 +170,10 @@ public static class PurgeBatches
         toSeq(
             (commandMessage.ToSeq() + found)
                 .Chunk(BulkLimit)
-                .Select(
-                    PurgeBatch (chunk) =>
-                        chunk.Length == 1
-                            ? new PurgeBatch.Single(chunk[0])
-                            : new PurgeBatch.Bulk(toSeq(chunk))
+                .Select(chunk =>
+                    chunk.Length == 1
+                        ? new PurgeBatch.Single(chunk[0]).As()
+                        : new PurgeBatch.Bulk(toSeq(chunk)).As()
                 )
         );
 
@@ -201,4 +203,7 @@ public closed record PurgeBatch
     {
         public override Seq<MessageId> Messages => Ids;
     }
+
+    /// <summary>This case as a <see cref="PurgeBatch" />.</summary>
+    public PurgeBatch As() => this;
 }

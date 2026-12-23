@@ -188,20 +188,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                             Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
                         } slash,
                         _
-                    ) => Retried(
-                            Call(
-                                "Discord.DeleteResponse",
-                                "replace this command's response",
-                                async () => await slash.DeleteResponseAsync()
-                            )
-                        )
-                        .Catch(error => error is NotFound, _ => IO.pure(unit))
-                        .As()
-                        .Bind(_ =>
-                            Call("Discord.Refuse", "reply to this command", async () =>
-                                await slash.FollowupAsync(embed, true)
-                            )
-                        ),
+                    ) => RefuseDeferred(slash, embed),
                     _ => FirstResponse(
                         "Discord.Refuse",
                         () => new DiscordMessageBuilder().AddEmbed(embed),
@@ -210,6 +197,21 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 }
             )
             .Bind(refusal => refusal);
+
+    /// <summary>The deferred response deleted, a gone one counting as deleted, then the refusal as an ephemeral follow-up.</summary>
+    private IO<Unit> RefuseDeferred(SlashCommandContext slash, DiscordEmbed embed) =>
+        Retried(
+                Call("Discord.DeleteResponse", "replace this command's response", async () =>
+                    await slash.DeleteResponseAsync()
+                )
+            )
+            .Catch(error => error is NotFound, _ => IO.pure(unit))
+            .As()
+            .Bind(_ =>
+                Call("Discord.Refuse", "reply to this command", async () =>
+                    await slash.FollowupAsync(embed, true)
+                )
+            );
 
     public IO<Unit> Progress(DiscordEmbed embed, long at) =>
         IO.lift(() => this._lastProgress.Swap(_ => Some(at)))

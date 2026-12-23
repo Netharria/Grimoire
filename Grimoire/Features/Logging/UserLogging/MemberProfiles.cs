@@ -39,6 +39,9 @@ public closed record StoredDisplayName
     public sealed record LegacyNoNickname : StoredDisplayName;
 
     public sealed record Name(DisplayName Value) : StoredDisplayName;
+
+    /// <summary>This case as a <see cref="StoredDisplayName" />.</summary>
+    public StoredDisplayName As() => this;
 }
 
 /// <summary>A member as Discord shows them now, copied from DSharpPlus's member.</summary>

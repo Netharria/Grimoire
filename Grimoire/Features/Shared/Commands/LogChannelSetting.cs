@@ -239,6 +239,9 @@ public closed record ChannelChoice
     public sealed record Named(ChannelId Channel) : ChannelChoice;
 
     public sealed record Picked(ChannelSnapshot Channel) : ChannelChoice;
+
+    /// <summary>This case as a <see cref="ChannelChoice" />.</summary>
+    public ChannelChoice As() => this;
 }
 
 /// <summary>

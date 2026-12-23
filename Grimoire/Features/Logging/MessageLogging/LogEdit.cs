@@ -162,4 +162,7 @@ public closed record EditDecision
     public sealed record Ignore(MessageLogged Why) : EditDecision;
 
     public sealed record Record(Option<MessageContent> Before, MessageContent After) : EditDecision;
+
+    /// <summary>This case as a <see cref="EditDecision" />.</summary>
+    public EditDecision As() => this;
 }

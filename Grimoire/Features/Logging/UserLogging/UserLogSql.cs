@@ -237,9 +237,9 @@ public static class UserLogSql
             username,
             !hasDisplayName
                 ? new StoredDisplayName.Missing()
-                : displayName.Match<StoredDisplayName>(
-                    name => new StoredDisplayName.Name(name),
-                    () => new StoredDisplayName.LegacyNoNickname()
+                : displayName.Match(
+                    name => new StoredDisplayName.Name(name).As(),
+                    () => new StoredDisplayName.LegacyNoNickname().As()
                 ),
             avatar
         );

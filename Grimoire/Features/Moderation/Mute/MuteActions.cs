@@ -129,6 +129,9 @@ public closed record MuteApplication
     {
         public static Queued Of(Error error) => new(error, ItemFailures.Of(error));
     }
+
+    /// <summary>This case as a <see cref="MuteApplication" />.</summary>
+    public MuteApplication As() => this;
 }
 
 /// <summary>
@@ -160,18 +163,20 @@ public static class MuteActions<RT>
             .Bind(result =>
                 result.Match(Eff<RT, MuteRecording>.Pure, error =>
                     error == MuteSql.InForceMeanwhile
-                        ? Db<RT>
-                            .Query<MuteSql.MuteRecord>(MuteSql.InForce(order.Guild, order.User))
-                            .Bind(rows =>
-                                rows.Head.Match(
-                                    row =>
-                                        Eff<RT, MuteRecording>.Pure(
-                                            new MuteRecording.AlreadyMuted(row.ToMute())
-                                        ),
-                                    () => Eff<RT, MuteRecording>.Fail(error)
-                                )
-                            )
+                        ? AlreadyMuted(order, error)
                         : Eff<RT, MuteRecording>.Fail(error)
+                )
+            );
+
+    /// <summary>The mute that came into force meanwhile; the transaction's error when there's none after all.</summary>
+    private static Eff<RT, MuteRecording> AlreadyMuted(MuteOrder order, Error error) =>
+        Db<RT>
+            .Query<MuteSql.MuteRecord>(MuteSql.InForce(order.Guild, order.User))
+            .Bind(rows =>
+                rows.Head.Match(
+                    row =>
+                        Eff<RT, MuteRecording>.Pure(new MuteRecording.AlreadyMuted(row.ToMute())),
+                    () => Eff<RT, MuteRecording>.Fail(error)
                 )
             );
 
@@ -225,13 +230,15 @@ public static class MuteActions<RT>
             .Candidates(recorded, configured)
             .Fold(Eff<RT, Option<RoleId>>.Pure(None), (found, candidate) =>
                 found.Bind(role =>
-                    role.IsSome
-                        ? Eff<RT, Option<RoleId>>.Pure(role)
-                        : Effect
-                            .OrNone(Discord<RT>.GetRole(guild, candidate))
-                            .Map(lookup => lookup.Map(_ => candidate))
+                    role.IsSome ? Eff<RT, Option<RoleId>>.Pure(role) : Existing(guild, candidate)
                 )
             );
+
+    /// <summary>The role when it still exists; None when it was deleted.</summary>
+    private static Eff<RT, Option<RoleId>> Existing(GuildId guild, RoleId candidate) =>
+        Effect
+            .OrNone(Discord<RT>.GetRole(guild, candidate))
+            .Map(lookup => lookup.Map(_ => candidate));
 
     /// <summary>
     ///     Gives <paramref name="member" /> the role and, for a Pending mute, makes it Active. For callers that already
@@ -255,7 +262,7 @@ public static class MuteActions<RT>
             )
             from at in Clock<RT>.UtcNow
             from activated in ActivateIfPending(mute, at)
-            select (MuteApplication)new MuteApplication.Applied(at, activated)
+            select new MuteApplication.Applied(at, activated).As()
         );
 
     /// <summary>
@@ -273,25 +280,25 @@ public static class MuteActions<RT>
         Boundary<RT>
             .Attempt(Db<RT>.Execute(MuteSql.Activate(mute.Sin, at)))
             .Bind(result =>
-                result.Match(
-                    _ => Eff<RT, bool>.Pure(true),
-                    error =>
-                        Rethrow<bool>(error)
-                            .Bind(_ =>
-                                Log<RT>
-                                    .Warning(
-                                        Category,
-                                        Boundary<RT>.ExceptionOf(error),
-                                        "Gave the mute role to user {UserId} in guild {GuildId}, but could not mark mute {SinId} "
-                                            + "Active: {Reason}",
-                                        mute.User.Value,
-                                        mute.Guild.Value,
-                                        mute.Sin.Value,
-                                        error.Message
-                                    )
-                                    .Map(_ => false)
-                            )
-                )
+                result.Match(_ => Eff<RT, bool>.Pure(true), error => ActivateFailed(mute, error))
+            );
+
+    /// <summary>A mute left Pending: logged, and not activated; at shutdown it fails.</summary>
+    private static Eff<RT, bool> ActivateFailed(Mute mute, Error error) =>
+        Rethrow<bool>(error)
+            .Bind(_ =>
+                Log<RT>
+                    .Warning(
+                        Category,
+                        Boundary<RT>.ExceptionOf(error),
+                        "Gave the mute role to user {UserId} in guild {GuildId}, but could not mark mute {SinId} "
+                            + "Active: {Reason}",
+                        mute.User.Value,
+                        mute.Guild.Value,
+                        mute.Sin.Value,
+                        error.Message
+                    )
+                    .Map(_ => false)
             );
 
     /// <summary>Fails with <paramref name="error" /> at shutdown; succeeds otherwise.</summary>
@@ -323,7 +330,7 @@ public static class MuteActions<RT>
                             MuteRoles.Holds(present, found)
                                 ? Discord<RT>
                                     .RevokeRole(mute.Guild, mute.User, found, Some("Mute expired"))
-                                    .Map(_ => (LiftOutcome)new LiftOutcome.Lifted(present))
+                                    .Map(_ => new LiftOutcome.Lifted(present).As())
                                 : Eff<RT, LiftOutcome>.Pure(new LiftOutcome.Lifted(present))
                     )
                     select lifted
@@ -341,6 +348,9 @@ public closed record MuteRecording
 
     /// <summary>The member already has a mute in force; nothing was written.</summary>
     public sealed record AlreadyMuted(Mute InForce) : MuteRecording;
+
+    /// <summary>This case as a <see cref="MuteRecording" />.</summary>
+    public MuteRecording As() => this;
 }
 
 /// <summary>Which role a mute gives or takes, and whether the bot can. Pure.</summary>
@@ -389,6 +399,9 @@ public closed record LiftOutcome
 
     /// <summary>Discord refused or failed; the caller decides whether to retry.</summary>
     public sealed record Failed(Error Error) : LiftOutcome;
+
+    /// <summary>This case as a <see cref="LiftOutcome" />.</summary>
+    public LiftOutcome As() => this;
 }
 
 public static class MuteActions

@@ -147,4 +147,7 @@ public closed record IssueClaim
     public sealed record Post(int Repeats) : IssueClaim;
 
     public sealed record Hold : IssueClaim;
+
+    /// <summary>This case as a <see cref="IssueClaim" />.</summary>
+    public IssueClaim As() => this;
 }

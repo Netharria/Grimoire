@@ -160,8 +160,8 @@ public static class SettingsDiagnostics
                         return None;
 
                     var remedy = LogChannelRules.Lacks(afterFix, channel, needs).IsEmpty
-                        ? new Remedy.Automatic()
-                        : (Remedy)new Remedy.GrantIn(Where(now, channel), missing);
+                        ? new Remedy.Automatic().As()
+                        : new Remedy.GrantIn(Where(now, channel), missing).As();
                     return new SettingFinding.LogChannelCannotPost(log, channel, missing, remedy);
                 },
                 () =>
@@ -292,6 +292,9 @@ public closed record SettingFinding
     /// <summary>The reward's role is at or above the bot's highest role.</summary>
     public sealed record RewardRoleAboveBot(SettingReference.Reward Reward, RoleSnapshot Role)
         : SettingFinding(Reward, new Remedy.MoveBotAbove(Reward.Role));
+
+    /// <summary>This case as a <see cref="SettingFinding" />.</summary>
+    public SettingFinding As() => this;
 }
 
 /// <summary>A kind of setting finding, for the counter.</summary>
@@ -316,6 +319,9 @@ public closed record ChannelLookup
 
     /// <summary>The bot can't see it.</summary>
     public sealed record Hidden : ChannelLookup;
+
+    /// <summary>This case as a <see cref="ChannelLookup" />.</summary>
+    public ChannelLookup As() => this;
 }
 
 /// <summary>The lookups the settings check needs: Discord asked about each configured channel the layout lacks.</summary>
@@ -363,16 +369,16 @@ public static class SettingsDiagnostics<RT>
             .GetChannel(channel)
             .Match(
                 found =>
-                    Fin.Succ<ChannelLookup>(
+                    Fin.Succ(
                         found.Guild == Some(guild)
-                            ? new ChannelLookup.Found(found)
-                            : new ChannelLookup.Gone()
+                            ? new ChannelLookup.Found(found).As()
+                            : new ChannelLookup.Gone().As()
                     ),
                 error =>
                     error switch
                     {
-                        NotFound => Fin.Succ<ChannelLookup>(new ChannelLookup.Gone()),
-                        Forbidden => Fin.Succ<ChannelLookup>(new ChannelLookup.Hidden()),
+                        NotFound => Fin.Succ(new ChannelLookup.Gone().As()),
+                        Forbidden => Fin.Succ(new ChannelLookup.Hidden().As()),
                         _ => Fin.Fail<ChannelLookup>(error),
                     }
             )

@@ -18,24 +18,28 @@ public closed record InviteUsed
     /// </summary>
     [Pure]
     public static InviteUsed Of(Fin<InviteMatch> matched, bool hasVanityUrl) =>
-        matched.Match<InviteUsed>(
-            match =>
-                match switch
-                {
-                    InviteMatch.Found found => new Invite(
-                        found.Invite.Url,
-                        found.Uses,
-                        found.Invite.Inviter
-                    ),
-                    InviteMatch.Several several => new Several(
-                        several.Invites.Take(SeveralShown).Map(invite => invite.Url),
-                        several.Invites.Count
-                    ),
-                    InviteMatch.NoneFound when hasVanityUrl => new Vanity(),
-                    InviteMatch.Untracked or InviteMatch.NoneFound => new Unknown(),
-                },
-            error => error is Forbidden ? new CannotSee() : new Unknown()
+        matched.Match(
+            match => Of(match, hasVanityUrl),
+            error => error is Forbidden ? new CannotSee().As() : new Unknown().As()
         );
+
+    /// <summary>The invite a listed match names.</summary>
+    [Pure]
+    private static InviteUsed Of(InviteMatch match, bool hasVanityUrl) =>
+        match switch
+        {
+            InviteMatch.Found found => new Invite(
+                found.Invite.Url,
+                found.Uses,
+                found.Invite.Inviter
+            ),
+            InviteMatch.Several several => new Several(
+                several.Invites.Take(SeveralShown).Map(invite => invite.Url),
+                several.Invites.Count
+            ),
+            InviteMatch.NoneFound when hasVanityUrl => new Vanity(),
+            InviteMatch.Untracked or InviteMatch.NoneFound => new Unknown(),
+        };
 
     /// <summary>The <c>grimoire.join.invite</c> tag.</summary>
     public abstract string Tag { get; }
@@ -73,4 +77,7 @@ public closed record InviteUsed
     {
         public override string Tag => "unknown";
     }
+
+    /// <summary>This case as a <see cref="InviteUsed" />.</summary>
+    public InviteUsed As() => this;
 }

@@ -24,12 +24,8 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
     [JsonIgnore]
     public IReadOnlySet<DiagnosticsTarget> Targets =>
         Enumerable
-            .Select(Roles, DiagnosticsTarget (id) => new DiagnosticsTarget.Role(id))
-            .Concat(
-                Enumerable.Select(Members, DiagnosticsTarget (id) =>
-                    new DiagnosticsTarget.Member(id)
-                )
-            )
+            .Select(Roles, id => new DiagnosticsTarget.Role(id).As())
+            .Concat(Enumerable.Select(Members, id => new DiagnosticsTarget.Member(id).As()))
             .ToFrozenSet();
 
     public static SettingsDocument Kind => SettingsDocument.DiagnosticsIgnores;
@@ -84,4 +80,7 @@ public closed record DiagnosticsTarget
     public sealed record Role(RoleId Id) : DiagnosticsTarget;
 
     public sealed record Member(UserId Id) : DiagnosticsTarget;
+
+    /// <summary>This case as a <see cref="DiagnosticsTarget" />.</summary>
+    public DiagnosticsTarget As() => this;
 }

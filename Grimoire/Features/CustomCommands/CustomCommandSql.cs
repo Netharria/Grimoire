@@ -467,6 +467,9 @@ public closed record SaveBasis
 
     /// <summary>Saves only if the newest version is still the one at this time; None means there must be none.</summary>
     public sealed record Newest(Option<DateTimeOffset> At) : SaveBasis;
+
+    /// <summary>This case as a <see cref="SaveBasis" />.</summary>
+    public SaveBasis As() => this;
 }
 
 /// <summary>One server's command and member: the key of a usage row, apart from its time.</summary>

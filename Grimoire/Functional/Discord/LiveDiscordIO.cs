@@ -615,22 +615,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                             {
                                 var target = await value.GetMessageAsync(message.Value);
                                 var reactor = await Client.GetUserAsync(user.Value);
-                                await (
-                                    emoji switch
-                                    {
-                                        ReactionEmoji.Custom custom => target.DeleteReactionAsync(
-                                            custom.Id.Value,
-                                            reactor,
-                                            reason
-                                        ),
-                                        ReactionEmoji.Standard standard =>
-                                            target.DeleteReactionAsync(
-                                                DiscordEmoji.FromUnicode(standard.Value),
-                                                reactor,
-                                                reason
-                                            ),
-                                    }
-                                );
+                                await DeleteReactionAsync(target, emoji, reactor, reason);
                                 return unit;
                             }
                         )
@@ -638,13 +623,34 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 )
             );
 
+    /// <summary>Removes the member's reaction: a custom emoji by its id, a standard one by its text.</summary>
+    private static Task DeleteReactionAsync(
+        DiscordMessage target,
+        ReactionEmoji emoji,
+        DiscordUser reactor,
+        string reason
+    ) =>
+        emoji switch
+        {
+            ReactionEmoji.Custom custom => target.DeleteReactionAsync(
+                custom.Id.Value,
+                reactor,
+                reason
+            ),
+            ReactionEmoji.Standard standard => target.DeleteReactionAsync(
+                DiscordEmoji.FromUnicode(standard.Value),
+                reactor,
+                reason
+            ),
+        };
+
     private async Task<Fin<TargetExistence>> RoleExistence(GuildId guild, RoleId role)
     {
         var found = await Client.GetGuildAsync(guild.Value);
         if (found.IsUnavailable)
             return Fin.Fail<TargetExistence>(DiscordErrors.GuildUnavailable(guild));
         await found.GetRoleAsync(role.Value);
-        return Fin.Succ<TargetExistence>(new TargetExistence.Present());
+        return Fin.Succ(new TargetExistence.Present().As());
     }
 
     /// <summary>

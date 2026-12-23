@@ -22,9 +22,9 @@ public closed record AvatarKey
         var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return segments switch
         {
-            ["avatars", _, var file] => Stem(file).Map(hash => (AvatarKey)new User(hash)),
+            ["avatars", _, var file] => Stem(file).Map(hash => new User(hash).As()),
             ["guilds", _, "users", _, "avatars", var file] => Stem(file)
-                .Map(hash => (AvatarKey)new Guild(hash)),
+                .Map(hash => new Guild(hash).As()),
             ["embed", "avatars", var file] => Stem(file)
                 .Bind(stem =>
                     int.TryParse(
@@ -33,7 +33,7 @@ public closed record AvatarKey
                         CultureInfo.InvariantCulture,
                         out var number
                     )
-                        ? Some((AvatarKey)new Default(number))
+                        ? Some(new Default(number).As())
                         : None
                 ),
             _ => None,
@@ -52,6 +52,9 @@ public closed record AvatarKey
 
     /// <summary>Discord's default avatar: <c>embed/avatars/{number}.png</c>.</summary>
     public sealed record Default(int Number) : AvatarKey;
+
+    /// <summary>This case as a <see cref="AvatarKey" />.</summary>
+    public AvatarKey As() => this;
 }
 
 public readonly record struct AvatarUrl

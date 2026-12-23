@@ -75,9 +75,7 @@ public sealed class ListEditorTests
     {
         Text(ListEditorView.Of(Set, [], 0, "", At), 1).ShouldBe(Set.Empty);
         var many = toSeq(
-            Enumerable
-                .Range(1, 30)
-                .Select(ListTarget (id) => new ListTarget.Member(new UserId((ulong)id)))
+            Enumerable.Range(1, 30).Select(id => new ListTarget.Member(new UserId((ulong)id)).As())
         );
 
         var second = ListEditorView.Of(Set, many, 1, "", At);

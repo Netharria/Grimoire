@@ -56,6 +56,9 @@ public closed record LockApplication
 
     /// <summary>The channel was deleted: the lock ends at once, with <c>TargetGone</c>.</summary>
     public sealed record ChannelGone : LockApplication;
+
+    /// <summary>This case as a <see cref="LockApplication" />.</summary>
+    public LockApplication As() => this;
 }
 
 /// <summary>
@@ -130,7 +133,7 @@ public static class LockActions<RT>
             )
             from at in Clock<RT>.UtcNow
             from activated in ActivateIfPending(channelLock, at)
-            select (LockApplication)new LockApplication.Applied(at, activated),
+            select new LockApplication.Applied(at, activated).As(),
             Unapplied
         );
 
@@ -151,23 +154,26 @@ public static class LockActions<RT>
             .Bind(result =>
                 result.Match(
                     _ => Eff<RT, bool>.Pure(true),
-                    error =>
-                        OutboxSteps<RT>
-                            .RethrowAtShutdown(error)
-                            .Bind(_ =>
-                                Log<RT>
-                                    .Warning(
-                                        Category,
-                                        Boundary<RT>.ExceptionOf(error),
-                                        "Locked channel {ChannelId} in guild {GuildId}, but could not mark its lock Active: "
-                                            + "{Reason}",
-                                        channelLock.Channel.Value,
-                                        channelLock.Guild.Value,
-                                        error.Message
-                                    )
-                                    .Map(_ => false)
-                            )
+                    error => ActivateFailed(channelLock, error)
                 )
+            );
+
+    /// <summary>A lock left Pending: logged, and not activated; at shutdown it fails.</summary>
+    private static Eff<RT, bool> ActivateFailed(ChannelLock channelLock, Error error) =>
+        OutboxSteps<RT>
+            .RethrowAtShutdown(error)
+            .Bind(_ =>
+                Log<RT>
+                    .Warning(
+                        Category,
+                        Boundary<RT>.ExceptionOf(error),
+                        "Locked channel {ChannelId} in guild {GuildId}, but could not mark its lock Active: "
+                            + "{Reason}",
+                        channelLock.Channel.Value,
+                        channelLock.Guild.Value,
+                        error.Message
+                    )
+                    .Map(_ => false)
             );
 
     /// <summary>
@@ -207,7 +213,7 @@ public static class LockActions<RT>
         OutboxSteps<RT>.Settled(
             from channel in Discord<RT>.GetChannel(channelLock.Channel)
             from _ in Restore(channelLock, channel, ExpiredReason)
-            select (RestoreOutcome)new RestoreOutcome.Restored(channel),
+            select new RestoreOutcome.Restored(channel).As(),
             error =>
                 error is NotFound
                     ? new RestoreOutcome.ChannelGone()
@@ -229,4 +235,7 @@ public closed record RestoreOutcome
 
     /// <summary>Discord refused or failed; the caller decides whether to retry.</summary>
     public sealed record Failed(Error Error) : RestoreOutcome;
+
+    /// <summary>This case as a <see cref="RestoreOutcome" />.</summary>
+    public RestoreOutcome As() => this;
 }

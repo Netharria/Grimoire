@@ -18,9 +18,12 @@ public closed record SinStanding
     /// <summary>The one rule for a sin's standing. A pardon wins over a lapse.</summary>
     [Pure]
     public static SinStanding Of(Sin sin, AutoPardonWindow window, DateTimeOffset now) =>
-        sin.Pardon.Match<SinStanding>(
-            pardon => new Pardoned(pardon.By, pardon.At, pardon.Reason),
-            () => window.Covers(sin.At, now) ? new Active() : new Lapsed(window.LapsesAt(sin.At))
+        sin.Pardon.Match(
+            pardon => new Pardoned(pardon.By, pardon.At, pardon.Reason).As(),
+            () =>
+                window.Covers(sin.At, now)
+                    ? new Active().As()
+                    : new Lapsed(window.LapsesAt(sin.At)).As()
         );
 
     /// <summary>Counts: inside the window and not pardoned.</summary>
@@ -35,6 +38,9 @@ public closed record SinStanding
         DateTimeOffset At,
         Option<ModerationReason> Reason
     ) : SinStanding;
+
+    /// <summary>This case as a <see cref="SinStanding" />.</summary>
+    public SinStanding As() => this;
 }
 
 /// <summary>How long a sin counts. A guild with no setting gets <see cref="Default" />, about 30 years.</summary>

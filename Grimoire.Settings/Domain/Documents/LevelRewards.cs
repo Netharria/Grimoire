@@ -33,12 +33,12 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
         var reward = new Reward(entry.RewardLevel, entry.RewardMessage);
         var change = Roles
             .Find(entry.RoleId)
-            .Match<RewardChange>(
-                None: () => new RewardChange.Added(),
+            .Match(
+                None: () => new RewardChange.Added().As(),
                 Some: current =>
-                    current == reward ? new RewardChange.Unchanged()
-                    : current.Level != reward.Level ? new RewardChange.Moved(current.Level)
-                    : new RewardChange.MessageChanged()
+                    current == reward ? new RewardChange.Unchanged().As()
+                    : current.Level != reward.Level ? new RewardChange.Moved(current.Level).As()
+                    : new RewardChange.MessageChanged().As()
             );
         return (this with { Roles = Roles.AddOrUpdate(entry.RoleId, reward) }, change);
     }
@@ -69,4 +69,7 @@ public closed record RewardChange
 
     /// <summary>Exactly the reward already set: nothing is stored.</summary>
     public sealed record Unchanged : RewardChange;
+
+    /// <summary>This case as a <see cref="RewardChange" />.</summary>
+    public RewardChange As() => this;
 }

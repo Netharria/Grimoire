@@ -164,6 +164,9 @@ public closed record QuickRemoval
     public sealed record Quick(TimeSpan Up) : QuickRemoval;
 
     public sealed record Kept : QuickRemoval;
+
+    /// <summary>This case as a <see cref="QuickRemoval" />.</summary>
+    public QuickRemoval As() => this;
 }
 
 public static class RemoveReaction

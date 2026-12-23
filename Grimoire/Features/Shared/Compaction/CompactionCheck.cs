@@ -51,6 +51,9 @@ public closed record CompactionCheck
     /// <param name="Keys">How many keys' totals differ, or are missing from one read.</param>
     /// <param name="Difference">The sum of after minus before over those keys.</param>
     public sealed record Mismatched(int Keys, long Difference) : CompactionCheck;
+
+    /// <summary>This case as a <see cref="CompactionCheck" />.</summary>
+    public CompactionCheck As() => this;
 }
 
 /// <summary>Where a daily compaction stands between ticks: idle since its last run, or folding one batch per tick.</summary>
@@ -84,4 +87,7 @@ public closed record CompactionState
 
     /// <summary>A run under way since <see cref="Started" />, folding entries older than <see cref="Cutoff" />.</summary>
     public sealed record Running(DateTimeOffset Cutoff, DateTimeOffset Started) : CompactionState;
+
+    /// <summary>This case as a <see cref="CompactionState" />.</summary>
+    public CompactionState As() => this;
 }

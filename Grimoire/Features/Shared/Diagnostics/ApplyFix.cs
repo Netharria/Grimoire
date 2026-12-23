@@ -79,22 +79,33 @@ public static class ApplyFix<RT>
                     Eff<RT, (Seq<StepResult> Results, int Done)>.Pure(([], 0)),
                     (sofar, channel) =>
                         sofar.Bind(state =>
-                            Channel(call, caller, state.Results, channel.Group, channel.Steps)
-                                .Bind(results =>
-                                    Command<RT>
-                                        .Progress(
-                                            caller.Title,
-                                            ApplyFix.Updated(state.Done + 1, total),
-                                            state.Done + 1,
-                                            total
-                                        )
-                                        .Map(_ => (results, state.Done + 1))
-                                )
+                            Next(call, caller, total, state, channel.Group, channel.Steps)
                         )
                 )
             )
             .Map(state => state.Results);
     }
+
+    /// <summary>One channel's writes, then the counted update.</summary>
+    private static Eff<RT, (Seq<StepResult> Results, int Done)> Next(
+        ModeratorCall call,
+        FixCaller caller,
+        int total,
+        (Seq<StepResult> Results, int Done) state,
+        FixGroup group,
+        Seq<FixStep> steps
+    ) =>
+        Channel(call, caller, state.Results, group, steps)
+            .Bind(results =>
+                Command<RT>
+                    .Progress(
+                        caller.Title,
+                        ApplyFix.Updated(state.Done + 1, total),
+                        state.Done + 1,
+                        total
+                    )
+                    .Map(_ => (results, state.Done + 1))
+            );
 
     /// <summary>The channel's writes in order, each tried unless <c>FixSteps.Skip</c> says otherwise.</summary>
     private static Eff<RT, Seq<StepResult>> Channel(
@@ -124,7 +135,7 @@ public static class ApplyFix<RT>
     private static Eff<RT, StepResult> Step(GuildId guild, FixStep step, string reason) =>
         Discord<RT>
             .SetOverwrite(guild, step.Channel.Id, step.Target, step.Value, reason)
-            .Match(_ => Fin.Succ<StepResult>(new StepResult.Done(step)), Fin.Fail<StepResult>)
+            .Match(_ => Fin.Succ(new StepResult.Done(step).As()), Fin.Fail<StepResult>)
             .Bind(written =>
                 written.Match(Eff<RT, StepResult>.Pure, error =>
                     FixSteps.IsResult(error)

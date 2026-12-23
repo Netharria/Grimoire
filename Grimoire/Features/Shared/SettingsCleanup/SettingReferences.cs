@@ -73,7 +73,7 @@ public static class SettingReferences
         LogTypes<T>()
             .Choose(type =>
                 Optional(document.LogChannel(type))
-                    .Map(SettingReference (channel) => new SettingReference.Log(type, channel))
+                    .Map(channel => new SettingReference.Log(type, channel).As())
             );
 
     /// <summary>The log types a document holds the channels of, in <see cref="LogOrder" />.</summary>
@@ -89,9 +89,8 @@ public static class SettingReferences
         toSeq(
             channels
                 .Order()
-                .Select(
-                    SettingReference (channel) =>
-                        new SettingReference.Entry(collection, new EntryTarget.Channel(channel))
+                .Select(channel =>
+                    new SettingReference.Entry(collection, new EntryTarget.Channel(channel)).As()
                 )
         );
 
@@ -102,9 +101,8 @@ public static class SettingReferences
         toSeq(
             roles
                 .Order()
-                .Select(
-                    SettingReference (role) =>
-                        new SettingReference.Entry(collection, new EntryTarget.Role(role))
+                .Select(role =>
+                    new SettingReference.Entry(collection, new EntryTarget.Role(role)).As()
                 )
         );
 
@@ -113,10 +111,7 @@ public static class SettingReferences
             rewards
                 .Roles.Pairs.OrderBy(pair => pair.Value.Level)
                 .ThenBy(pair => pair.Key.Value)
-                .Select(
-                    SettingReference (pair) =>
-                        new SettingReference.Reward(pair.Key, pair.Value.Level.Value)
-                )
+                .Select(pair => new SettingReference.Reward(pair.Key, pair.Value.Level.Value).As())
         );
 }
 
@@ -166,6 +161,9 @@ public closed record SettingReference
     /// <summary>A collection entry. It does nothing once its channel or role is gone.</summary>
     public sealed record Entry(SettingsCollection Collection, EntryTarget Target)
         : SettingReference;
+
+    /// <summary>This case as a <see cref="SettingReference" />.</summary>
+    public SettingReference As() => this;
 }
 
 /// <summary>A channel or role a collection entry names. Members aren't here: a member who left can come back.</summary>
@@ -174,4 +172,7 @@ public closed record EntryTarget
     public sealed record Channel(ChannelId Id) : EntryTarget;
 
     public sealed record Role(RoleId Id) : EntryTarget;
+
+    /// <summary>This case as a <see cref="EntryTarget" />.</summary>
+    public EntryTarget As() => this;
 }

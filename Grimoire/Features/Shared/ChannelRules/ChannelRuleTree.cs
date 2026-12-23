@@ -40,15 +40,14 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
             .Choose(channel =>
                 rules
                     .Find(channel.Id)
-                    .Map(
-                        RuleLine (option) =>
-                            new RuleLine.Rule(
-                                channel.Id,
-                                false,
-                                0,
-                                option,
-                                option is ChannelRule.Always
-                            )
+                    .Map(option =>
+                        new RuleLine.Rule(
+                            channel.Id,
+                            false,
+                            0,
+                            option,
+                            option is ChannelRule.Always
+                        ).As()
                     )
             );
         var grouped = categories.Bind(category =>
@@ -58,7 +57,7 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
         var unlisted = rules
             .Pairs.ToSeq()
             .Filter(rule => !listed.Contains(rule.Key))
-            .Map(RuleLine (rule) => new RuleLine.Unlisted(rule.Key, rule.Value));
+            .Map(rule => new RuleLine.Unlisted(rule.Key, rule.Value).As());
         return new ChannelRuleTree(loose + grouped + unlisted);
     }
 
@@ -106,13 +105,12 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
             return [];
         var followed = own.IfNone(ChannelRule.Always);
         var head = own.Match(
-            RuleLine (option) =>
-                new RuleLine.Rule(category.Id, true, 0, option, option is ChannelRule.Always),
+            option =>
+                new RuleLine.Rule(category.Id, true, 0, option, option is ChannelRule.Always).As(),
             () => new RuleLine.Heading(category.Id)
         );
-        var lines = ruled.Map(
-            RuleLine (rule) =>
-                new RuleLine.Rule(rule.Id, false, 1, rule.option, rule.option == followed)
+        var lines = ruled.Map(rule =>
+            new RuleLine.Rule(rule.Id, false, 1, rule.option, rule.option == followed).As()
         );
         var rest = children.Count - ruled.Count;
         return head.Cons(lines)
@@ -147,4 +145,7 @@ public closed record RuleLine
 
     /// <summary>A rule on a channel the server's layout doesn't list: a thread, or a channel deleted since.</summary>
     public sealed record Unlisted(ChannelId Channel, ChannelRule Option) : RuleLine;
+
+    /// <summary>This case as a <see cref="RuleLine" />.</summary>
+    public RuleLine As() => this;
 }

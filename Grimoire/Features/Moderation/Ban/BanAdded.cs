@@ -89,27 +89,17 @@ public static class BanAdded<RT>
                 found.Match(
                     entry =>
                         entry.Match(
-                            value =>
-                                ReasonOf(guild, value.Reason)
-                                    .Map(reason =>
-                                        (BanAttribution)
-                                            new BanAttribution.FromAuditLog(
-                                                value.Responsible.Match(
-                                                    responsible =>
-                                                        (ModerationActor)
-                                                            new ModerationActor.Moderator(
-                                                                new ModeratorId(responsible.Value)
-                                                            ),
-                                                    () => new ModerationActor.System()
-                                                ),
-                                                reason
-                                            )
-                                    ),
+                            value => FromAuditLog(guild, value),
                             () => Unattributed(guild, user)
                         ),
                     error => AuditLogFailed(guild, error).Bind(_ => Unattributed(guild, user))
                 )
             );
+
+    /// <summary>A ban the audit log saw: the moderator it names and the ban's usable reason.</summary>
+    private static Eff<RT, BanAttribution> FromAuditLog(GuildId guild, AuditLogSnapshot entry) =>
+        ReasonOf(guild, entry.Reason)
+            .Map(reason => new BanAttribution.FromAuditLog(ActorOf(entry), reason).As());
 
     /// <summary>An unusable reason, such as one over 1000 characters, is left out: never a lost ban.</summary>
     private static Eff<RT, Option<ModerationReason>> ReasonOf(GuildId guild, Option<string> text) =>
@@ -125,6 +115,14 @@ public static class BanAdded<RT>
                     )
                     .Map(_ => Option<ModerationReason>.None)
             );
+
+    /// <summary>The moderator the audit log names, or System when it names nobody.</summary>
+    [Pure]
+    private static ModerationActor ActorOf(AuditLogSnapshot entry) =>
+        entry.Responsible.Match(
+            responsible => new ModerationActor.Moderator(new ModeratorId(responsible.Value)).As(),
+            () => new ModerationActor.System().As()
+        );
 
     public const string Handler = "BanAdded";
     private const string Category = "Grimoire.Moderation";
@@ -149,7 +147,7 @@ public static class BanAdded<RT>
                     _ => Eff<RT, Option<ModerationReason>>.Pure(None)
                 )
             )
-            .Map(reason => (BanAttribution)new BanAttribution.Unattributed(reason));
+            .Map(reason => new BanAttribution.Unattributed(reason).As());
 
     private static Eff<RT, Unit> AuditLogFailed(GuildId guild, Error error) =>
         Boundary<RT>.ShuttingDown.Bind(shuttingDown =>
@@ -234,6 +232,9 @@ public closed record BanAttribution
 
     /// <summary>The audit log couldn't say. The ban itself may still carry its reason.</summary>
     public sealed record Unattributed(Option<ModerationReason> Reason) : BanAttribution;
+
+    /// <summary>This case as a <see cref="BanAttribution" />.</summary>
+    public BanAttribution As() => this;
 }
 
 public static class BanAdded

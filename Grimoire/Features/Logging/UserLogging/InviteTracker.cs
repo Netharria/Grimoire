@@ -160,7 +160,7 @@ public static class InviteTracking
                         );
                     return (match, After(Some(stored), listing, FoundCode(match), leftover));
                 },
-                () => ((InviteMatch)new InviteMatch.Untracked(), After(None, listing, None, None))
+                () => (new InviteMatch.Untracked().As(), After(None, listing, None, None))
             );
 
     /// <summary>
@@ -326,19 +326,15 @@ public static class InviteTracking
         var live = listing.Invites.Map(invite =>
             (
                 invite.Code,
-                (TrackedInvite)
-                    new TrackedInvite.Live(
-                        invite with
-                        {
-                            Uses = Math.Max(
-                                invite.Uses,
-                                previous
-                                    .Find(invite.Code)
-                                    .Map(tracked => tracked.Invite.Uses)
-                                    .IfNone(0)
-                            ),
-                        }
-                    )
+                new TrackedInvite.Live(
+                    invite with
+                    {
+                        Uses = Math.Max(
+                            invite.Uses,
+                            previous.Find(invite.Code).Map(tracked => tracked.Invite.Uses).IfNone(0)
+                        ),
+                    }
+                ).As()
             )
         );
         var listed = toHashMap(live);
@@ -363,6 +359,9 @@ public closed record InviteMatch
 
     /// <summary>The guild had no state to compare with; the listing starts it.</summary>
     public sealed record Untracked : InviteMatch;
+
+    /// <summary>This case as a <see cref="InviteMatch" />.</summary>
+    public InviteMatch As() => this;
 }
 
 /// <summary>One invite as the bot last knew it.</summary>
@@ -380,6 +379,9 @@ public closed record TrackedInvite
     {
         public override InviteSnapshot Invite { get; } = Invite;
     }
+
+    /// <summary>This case as a <see cref="TrackedInvite" />.</summary>
+    public TrackedInvite As() => this;
 }
 
 /// <summary>Joins a listing showed beyond the one join that read it.</summary>

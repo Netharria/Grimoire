@@ -197,7 +197,7 @@ public sealed class SpamScoreTests
             Message(2, content: "")
         );
 
-        (state.Points, verdict).ShouldBe((60.0, (SpamVerdict)new SpamVerdict.Clean()));
+        (state.Points, verdict).ShouldBe((60.0, new SpamVerdict.Clean().As()));
     }
 
     [Fact]

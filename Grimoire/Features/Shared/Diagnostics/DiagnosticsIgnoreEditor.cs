@@ -73,13 +73,13 @@ public static class DiagnosticsIgnoreEditor
         toSeq(
             ignores
                 .Roles.OrderBy(role => role.Value)
-                .Select(ListTarget (role) => new ListTarget.Role(role))
+                .Select(role => new ListTarget.Role(role).As())
                 .ToArray()
         )
         + toSeq(
             ignores
                 .Members.OrderBy(member => member.Value)
-                .Select(ListTarget (member) => new ListTarget.Member(member))
+                .Select(member => new ListTarget.Member(member).As())
                 .ToArray()
         );
 

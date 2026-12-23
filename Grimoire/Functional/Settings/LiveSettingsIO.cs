@@ -70,41 +70,41 @@ internal sealed partial class LiveSettingsIO(
         Latest<T>(guild)
             .Bind(latest =>
                 Lift(DocumentWrite.Plan(latest, change))
-                    .Bind(plan =>
-                        plan switch
-                        {
-                            WritePlan<T, R>.Keep(var current) => Store(
-                                    guild,
-                                    new StoredDocument<T>(
-                                        latest.Map(stored => stored.Version).IfNone(0),
-                                        current
-                                    )
-                                )
-                                .Bind(_ =>
-                                    Written<R>(new Write<R>.Unchanged(), "unchanged", attempt)
-                                ),
-                            WritePlan<T, R>.Insert(var version, var document, var result) => Insert(
-                                    guild,
-                                    by,
-                                    at,
-                                    version,
-                                    document
-                                )
-                                .Bind(stored =>
-                                    stored
-                                        ? Store(guild, new StoredDocument<T>(version, document))
-                                            .Bind(_ =>
-                                                Written(
-                                                    new Write<R>.Saved(result),
-                                                    "saved",
-                                                    attempt
-                                                )
-                                            )
-                                        : LostRace(guild, by, at, change, attempt)
-                                ),
-                        }
-                    )
+                    .Bind(plan => Carry(guild, by, at, change, attempt, latest, plan))
             );
+
+    /// <summary>A plan carried out: a kept document is cached as it is; an insert is stored, or retried when it lost a race.</summary>
+    private IO<Write<R>> Carry<T, R>(
+        GuildId guild,
+        ModeratorId by,
+        DateTimeOffset at,
+        Func<T, Fin<(T Document, R Result)>> change,
+        int attempt,
+        Option<StoredDocument<T>> latest,
+        WritePlan<T, R> plan
+    )
+        where T : class, ISettingsDocument<T> =>
+        plan switch
+        {
+            WritePlan<T, R>.Keep(var current) => Store(
+                    guild,
+                    new StoredDocument<T>(latest.Map(stored => stored.Version).IfNone(0), current)
+                )
+                .Bind(_ => Written<R>(new Write<R>.Unchanged(), "unchanged", attempt)),
+            WritePlan<T, R>.Insert(var version, var document, var result) => Insert(
+                    guild,
+                    by,
+                    at,
+                    version,
+                    document
+                )
+                .Bind(stored =>
+                    stored
+                        ? Store(guild, new StoredDocument<T>(version, document))
+                            .Bind(_ => Written(new Write<R>.Saved(result), "saved", attempt))
+                        : LostRace(guild, by, at, change, attempt)
+                ),
+        };
 
     public IO<SettingsHistory<T>> History<T>(GuildId guild, int limit)
         where T : class, ISettingsDocument<T>

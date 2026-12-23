@@ -154,6 +154,9 @@ public closed record Poster
     {
         public override string Tag => "webhook";
     }
+
+    /// <summary>This case as a <see cref="Poster" />.</summary>
+    public Poster As() => this;
 }
 
 /// <summary>A message's kind, as the steps' gates see it.</summary>
@@ -383,4 +386,7 @@ public closed record MessageFate
     {
         public override string Tag => "spam";
     }
+
+    /// <summary>This case as a <see cref="MessageFate" />.</summary>
+    public MessageFate As() => this;
 }

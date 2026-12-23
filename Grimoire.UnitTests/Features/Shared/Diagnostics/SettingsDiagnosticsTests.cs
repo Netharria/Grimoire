@@ -125,7 +125,7 @@ public sealed class SettingsDiagnosticsTests
             .Checked(
                 SettingsData.Layout(SettingsData.PostsLogs),
                 [log],
-                HashMap((SettingsData.Deleted, (ChannelLookup)new ChannelLookup.Gone()))
+                HashMap((SettingsData.Deleted, new ChannelLookup.Gone().As()))
             )
             .Findings.ShouldHaveSingleItem()
             .ShouldBe(new SettingFinding.LogChannelGone(log));
@@ -192,7 +192,7 @@ public sealed class SettingsDiagnosticsTests
             .Checked(
                 SettingsData.Layout(SettingsData.PostsLogs),
                 [log],
-                HashMap((SettingsData.HiddenChannel, (ChannelLookup)new ChannelLookup.Hidden()))
+                HashMap((SettingsData.HiddenChannel, new ChannelLookup.Hidden().As()))
             )
             .Findings.ShouldHaveSingleItem()
             .ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
@@ -222,7 +222,7 @@ public sealed class SettingsDiagnosticsTests
             .Checked(
                 layout,
                 [log],
-                HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread)))
+                HashMap((SettingsData.Thread, new ChannelLookup.Found(thread).As()))
             )
             .Findings.ShouldHaveSingleItem()
             .ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
@@ -275,7 +275,7 @@ public sealed class SettingsDiagnosticsTests
     public void The_user_command_channel_only_has_to_exist()
     {
         var gone = new SettingReference.UserCommandChannel(SettingsData.Deleted);
-        var lookups = HashMap((SettingsData.Deleted, (ChannelLookup)new ChannelLookup.Gone()));
+        var lookups = HashMap((SettingsData.Deleted, new ChannelLookup.Gone().As()));
 
         SettingsData
             .Checked(SettingsData.Layout(DiscordPermissions.None), [gone], lookups)
@@ -376,7 +376,7 @@ public sealed class SettingsDiagnosticsTests
             [goneChannel, goneRole, present, hidden],
             HashMap(
                 (SettingsData.Deleted, new ChannelLookup.Gone()),
-                (SettingsData.HiddenChannel, (ChannelLookup)new ChannelLookup.Hidden())
+                (SettingsData.HiddenChannel, new ChannelLookup.Hidden().As())
             )
         );
 
@@ -484,7 +484,7 @@ public sealed class RepairsTests
                     SettingsData.PostsLogs & ~Only(DiscordPermission.SendThreadMessages)
                 ),
                 [SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread)],
-                HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread))),
+                HashMap((SettingsData.Thread, new ChannelLookup.Found(thread).As())),
                 []
             )
             .ShouldBe([
@@ -804,12 +804,11 @@ public sealed class FixPlanMergeTests
                     .Channels.Filter(channel =>
                         LogChannelRules.HoldsMessages(channel.Channel.Type) && random.Next(2) == 0
                     )
-                    .Map(
-                        SettingReference (channel) =>
-                            new SettingReference.Log(
-                                logs[random.Next(logs.Count)],
-                                channel.Channel.Id
-                            )
+                    .Map(channel =>
+                        new SettingReference.Log(
+                            logs[random.Next(logs.Count)],
+                            channel.Channel.Id
+                        ).As()
                     )
             );
             var repairs = Repairs.Of(layout, references, [], []);
@@ -1325,7 +1324,7 @@ public sealed class SettingsReportTests
                 SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs),
                 SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread),
             ],
-            HashMap((SettingsData.Thread, (ChannelLookup)new ChannelLookup.Found(thread))),
+            HashMap((SettingsData.Thread, new ChannelLookup.Found(thread).As())),
             []
         );
 

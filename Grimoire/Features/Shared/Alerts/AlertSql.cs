@@ -150,4 +150,7 @@ public closed record AlertState
     public sealed record Unreported : AlertState;
 
     public sealed record Reported(DateTimeOffset At) : AlertState;
+
+    /// <summary>This case as a <see cref="AlertState" />.</summary>
+    public AlertState As() => this;
 }

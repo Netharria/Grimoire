@@ -287,7 +287,7 @@ public static class PurgeMessages<RT>
             scan.Found.Count,
             error.Message
         )
-        select (PurgeResult)new PurgeResult.Stopped(deleted, scan.Found.Count, error);
+        select new PurgeResult.Stopped(deleted, scan.Found.Count, error).As();
 
     private const string Category = "Grimoire.Purge";
 
@@ -321,6 +321,9 @@ public closed record PurgeResult
 
     /// <summary>A later batch failed: <paramref name="Deleted" /> of the <paramref name="Asked" /> went.</summary>
     public sealed record Stopped(int Deleted, int Asked, Error Error) : PurgeResult;
+
+    /// <summary>This case as a <see cref="PurgeResult" />.</summary>
+    public PurgeResult As() => this;
 }
 
 public static class PurgeMessages

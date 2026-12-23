@@ -96,6 +96,9 @@ public closed record SettingTarget
     public sealed record Channel(ChannelId Id) : SettingTarget;
 
     public sealed record Role(RoleId Id) : SettingTarget;
+
+    /// <summary>This case as a <see cref="SettingTarget" />.</summary>
+    public SettingTarget As() => this;
 }
 
 /// <summary>What Discord says about a channel or role a setting names. Only <c>Deleted</c> means it's gone.</summary>
@@ -115,6 +118,9 @@ public closed record TargetExistence
 
     /// <summary>Unknown Guild, or a 404 that names neither: the bot may not be in the server.</summary>
     public sealed record GuildUnreachable : TargetExistence;
+
+    /// <summary>This case as a <see cref="TargetExistence" />.</summary>
+    public TargetExistence As() => this;
 }
 
 /// <summary>
@@ -294,6 +300,9 @@ public closed record OverwriteTarget
     public sealed record Role(RoleId Id) : OverwriteTarget;
 
     public sealed record Member(UserId Id) : OverwriteTarget;
+
+    /// <summary>This case as a <see cref="OverwriteTarget" />.</summary>
+    public OverwriteTarget As() => this;
 }
 
 /// <summary>An overwrite's allows and denies, without whom it's for. None/None when a channel has none.</summary>
@@ -435,6 +444,9 @@ public closed record InviteLimit
     {
         public override bool HasOneLeft(int uses) => uses + 1 == Max;
     }
+
+    /// <summary>This case as a <see cref="InviteLimit" />.</summary>
+    public InviteLimit As() => this;
 }
 
 /// <summary>When an invite stops working.</summary>
@@ -458,4 +470,7 @@ public closed record InviteExpiry
     {
         public override bool HasPassed(DateTimeOffset now) => now >= Time;
     }
+
+    /// <summary>This case as a <see cref="InviteExpiry" />.</summary>
+    public InviteExpiry As() => this;
 }

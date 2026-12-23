@@ -117,6 +117,9 @@ public closed record Answer
 
     /// <summary>A new ephemeral message, leaving the message the component sits on as it was.</summary>
     public sealed record Private(DiscordInteractionResponseBuilder Message) : Answer;
+
+    /// <summary>This case as a <see cref="Answer" />.</summary>
+    public Answer As() => this;
 }
 
 /// <summary>A slash command's first response when it opens something instead of replying.</summary>
@@ -127,4 +130,7 @@ public closed record Opening
 
     /// <summary>A message with components, always ephemeral.</summary>
     public sealed record Message(DiscordInteractionResponseBuilder Content) : Opening;
+
+    /// <summary>This case as a <see cref="Opening" />.</summary>
+    public Opening As() => this;
 }

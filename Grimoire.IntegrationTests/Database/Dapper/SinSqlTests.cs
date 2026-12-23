@@ -88,7 +88,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
                 SinType.Warn,
                 _user,
                 _guild,
-                (ModerationActor)new ModerationActor.Moderator(_moderator),
+                new ModerationActor.Moderator(_moderator).As(),
                 sin.At
             )
         );
@@ -96,7 +96,7 @@ public sealed class SinSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             await this._env.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons)
         ).ShouldHaveSingleItem();
         (reason.Reason, reason.Actor, reason.SetAt).ShouldBe(
-            ("be nice", (ModerationActor)new ModerationActor.Moderator(_moderator), sin.At)
+            ("be nice", new ModerationActor.Moderator(_moderator).As(), sin.At)
         );
     }
 

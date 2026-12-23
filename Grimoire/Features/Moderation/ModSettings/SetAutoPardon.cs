@@ -104,11 +104,14 @@ public closed record AutoPardonChange
             ? Fail<Error, AutoPardonChange>(new Invalid(AutoPardonWindow.TooLong))
         : AutoPardonWindow
             .Create(TimeSpan.FromDays(PardonDays.Of(unit, amount)))
-            .Map(AutoPardonChange (window) => new To(window));
+            .Map(window => new To(window).As());
 
     public sealed record Reset : AutoPardonChange;
 
     public sealed record To(AutoPardonWindow Window) : AutoPardonChange;
+
+    /// <summary>This case as a <see cref="AutoPardonChange" />.</summary>
+    public AutoPardonChange As() => this;
 }
 
 /// <summary>A length in days: a month is 30, a year 365.</summary>

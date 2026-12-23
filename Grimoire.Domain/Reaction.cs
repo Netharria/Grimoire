@@ -144,6 +144,9 @@ public closed partial record ReactionEmoji
 
         public override string ToString() => Value;
     }
+
+    /// <summary>This case as a <see cref="ReactionEmoji" />.</summary>
+    public ReactionEmoji As() => this;
 }
 
 /// <summary>A custom emoji's name: 2 to 32 letters, digits or underscores.</summary>
@@ -178,4 +181,7 @@ public closed record ReactionState
     public sealed record Present : ReactionState;
 
     public sealed record Removed(DateTimeOffset At) : ReactionState;
+
+    /// <summary>This case as a <see cref="ReactionState" />.</summary>
+    public ReactionState As() => this;
 }

@@ -92,6 +92,9 @@ public closed record MuteWork
 
     /// <summary>Not due: the query shouldn't have returned it.</summary>
     public sealed record Nothing : MuteWork;
+
+    /// <summary>This case as a <see cref="MuteWork" />.</summary>
+    public MuteWork As() => this;
 }
 
 /// <summary>

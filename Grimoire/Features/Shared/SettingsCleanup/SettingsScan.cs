@@ -106,21 +106,28 @@ public static class SettingsScan<RT>
             asked.Bind(soFar =>
                 soFar.Match(
                     None: () => Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>>.Pure(None),
-                    Some: answers =>
-                        Discord<RT>
-                            .Existence(guild, target)
-                            .Bind(answer =>
-                                SettingsCleanupTelemetry<RT>
-                                    .Existence(target, answer)
-                                    .Map(_ =>
-                                        answer is TargetExistence.GuildUnreachable
-                                            ? Option<Seq<(SettingTarget, TargetExistence)>>.None
-                                            : Some(answers.Add((target, answer)))
-                                    )
-                            )
+                    Some: answers => AskNext(guild, target, answers)
                 )
             )
         );
+
+    /// <summary>One more target's answer, or None when it says the guild is out of reach.</summary>
+    private static Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>> AskNext(
+        GuildId guild,
+        SettingTarget target,
+        Seq<(SettingTarget, TargetExistence)> answers
+    ) =>
+        Discord<RT>
+            .Existence(guild, target)
+            .Bind(answer =>
+                SettingsCleanupTelemetry<RT>
+                    .Existence(target, answer)
+                    .Map(_ =>
+                        answer is TargetExistence.GuildUnreachable
+                            ? Option<Seq<(SettingTarget, TargetExistence)>>.None
+                            : Some(answers.Add((target, answer)))
+                    )
+            );
 
     private static Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>> NoAnswers =>
         Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>>.Pure(
@@ -211,7 +218,7 @@ public static class ScanPlan
             SettingReferences.Of(settings).Map(TargetOf)
             + settings
                 .Moderation.Bind(config => Optional(config.MuteRole))
-                .Map(SettingTarget (role) => new SettingTarget.Role(role))
+                .Map(role => new SettingTarget.Role(role).As())
                 .ToSeq();
         var missing = named.Filter(target => !Holds(layout, target)).Distinct();
         return missing.Filter(target => target is SettingTarget.Channel)

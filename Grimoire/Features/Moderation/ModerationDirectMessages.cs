@@ -70,7 +70,7 @@ public static class ModerationDirectMessages<RT>
                         guild.Value,
                         error.Message
                     )
-                    .Map(_ => (DirectMessageOutcome)new DirectMessageOutcome.Refused()),
+                    .Map(_ => new DirectMessageOutcome.Refused().As()),
                 CommandOutcome.Defect => from _ in Log<RT>.Error(
                     Category,
                     Boundary<RT>.ExceptionOf(error),
@@ -91,7 +91,7 @@ public static class ModerationDirectMessages<RT>
                         Guild = guild,
                     }
                 )
-                select (DirectMessageOutcome)new DirectMessageOutcome.Failed(),
+                select new DirectMessageOutcome.Failed().As(),
                 var outcome => Log<RT>
                     .Warning(
                         Category,
@@ -102,7 +102,7 @@ public static class ModerationDirectMessages<RT>
                         outcome,
                         error.Message
                     )
-                    .Map(_ => (DirectMessageOutcome)new DirectMessageOutcome.Failed()),
+                    .Map(_ => new DirectMessageOutcome.Failed().As()),
             }
         );
 
@@ -128,4 +128,7 @@ public closed record DirectMessageOutcome
 
     /// <summary>Anything else: an outage or a defect. Logged; the action stands.</summary>
     public sealed record Failed : DirectMessageOutcome;
+
+    /// <summary>This case as a <see cref="DirectMessageOutcome" />.</summary>
+    public DirectMessageOutcome As() => this;
 }

@@ -25,9 +25,9 @@ public sealed record XpExclusions : IChannelRuleDocument<XpExclusions>
     [JsonIgnore]
     public IReadOnlySet<XpTarget> Targets =>
         NeverEarning()
-            .Select(XpTarget (id) => new XpTarget.Channel(id))
-            .Concat(Enumerable.Select(Members, XpTarget (id) => new XpTarget.Member(id)))
-            .Concat(Enumerable.Select(Roles, XpTarget (id) => new XpTarget.Role(id)))
+            .Select(id => new XpTarget.Channel(id).As())
+            .Concat(Enumerable.Select(Members, id => new XpTarget.Member(id).As()))
+            .Concat(Enumerable.Select(Roles, id => new XpTarget.Role(id).As()))
             .ToFrozenSet();
 
     public static SettingsDocument Kind => SettingsDocument.XpExclusions;
@@ -123,4 +123,7 @@ public closed record XpTarget
     public sealed record Member(UserId Id) : XpTarget;
 
     public sealed record Role(RoleId Id) : XpTarget;
+
+    /// <summary>This case as a <see cref="XpTarget" />.</summary>
+    public XpTarget As() => this;
 }

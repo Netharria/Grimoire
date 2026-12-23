@@ -338,10 +338,7 @@ public static class Cleanup
         return (
             without,
             toSeq(removed)
-                .Map(
-                    RemovedSetting (_) =>
-                        new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores)
-                )
+                .Map(_ => new RemovedSetting.Entry(SettingsCollection.DiagnosticsIgnores).As())
         );
     }
 
@@ -378,10 +375,7 @@ public static class Cleanup
         var (without, removed) = document.Remove([target]);
         return (
             without,
-            toSeq(removed)
-                .Map(
-                    RemovedSetting (_) => new RemovedSetting.Entry(SettingsCollection.XpExclusions)
-                )
+            toSeq(removed).Map(_ => new RemovedSetting.Entry(SettingsCollection.XpExclusions).As())
         );
     }
 
@@ -412,6 +406,9 @@ public closed record RemovedSetting
     public sealed record Reward(int Level) : RemovedSetting;
 
     public sealed record Entry(SettingsCollection Collection) : RemovedSetting;
+
+    /// <summary>This case as a <see cref="RemovedSetting" />.</summary>
+    public RemovedSetting As() => this;
 }
 
 /// <summary>Channels and roles confirmed deleted, whose settings are to be removed.</summary>

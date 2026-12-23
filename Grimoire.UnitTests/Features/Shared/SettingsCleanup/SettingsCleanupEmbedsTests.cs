@@ -21,7 +21,7 @@ public sealed class SettingsCleanupEmbedsTests
     private static DeletedRole Role(Option<string> name) => new(Guild, new RoleId(400), name, Bot);
 
     private static Seq<RemovedSetting> Entries(params SettingsCollection[] collections) =>
-        toSeq(collections).Map(RemovedSetting (collection) => new RemovedSetting.Entry(collection));
+        toSeq(collections).Map(collection => new RemovedSetting.Entry(collection).As());
 
     [Fact]
     public void One_log_is_the_subject_with_the_channels_name()

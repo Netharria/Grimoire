@@ -165,6 +165,9 @@ public closed record MentionTarget
 
     /// <summary>A role; the server's own id is its <c>@everyone</c> role.</summary>
     public sealed record Role(RoleId Id) : MentionTarget;
+
+    /// <summary>This case as a <see cref="MentionTarget" />.</summary>
+    public MentionTarget As() => this;
 }
 
 /// <summary>A command's message, ready to send.</summary>
@@ -182,6 +185,9 @@ public closed record BuiltMessage
 
     /// <summary>Nothing to send: the command was only placeholders, and the use gave none.</summary>
     public sealed record Empty : BuiltMessage;
+
+    /// <summary>This case as a <see cref="BuiltMessage" />.</summary>
+    public BuiltMessage As() => this;
 }
 
 /// <summary>What a use fills a command's placeholders with.</summary>

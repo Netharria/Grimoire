@@ -7,6 +7,13 @@ does history. Entries name code as `Type.Member` with the file path, never line 
 
 ## Domain, data and settings
 
+### Unions widen with `As()`
+
+A union's cases are nested records named for what they are, so a factory on the union can't take its case's name
+(`ModerationActor.Moderator` is the nested type). `As()` on the base, inherited by every case, widens without a cast and
+without renaming the cases. `CodeShapeTests` parses the sources with `Microsoft.CodeAnalysis.CSharp` 5.9.0, which
+reads `closed`.
+
 ### Times truncated to the microsecond
 
 `StoredTime.Of` truncates to the microsecond, in UTC; `NewSin.At`, `PardonReasonHistory.Create`, the mute and lock

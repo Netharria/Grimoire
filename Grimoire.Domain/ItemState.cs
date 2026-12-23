@@ -43,4 +43,7 @@ public closed record ItemState
     /// <summary>A moderator ended it, or a newer mute or lock of the same member or channel replaced it.</summary>
     public sealed record Removed(DateTimeOffset At, ModeratorId By, Option<ModerationReason> Reason)
         : ItemState;
+
+    /// <summary>This case as a <see cref="ItemState" />.</summary>
+    public ItemState As() => this;
 }

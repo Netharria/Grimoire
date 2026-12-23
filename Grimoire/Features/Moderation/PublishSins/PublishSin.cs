@@ -187,7 +187,7 @@ public static class PublishSin<RT>
     ) =>
         stored.Match(
             message => Edit(channel, message, embed),
-            () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Posted(id))
+            () => Send(channel, embed).Map(id => new PublishPost.Posted(id).As())
         );
 
     /// <summary>An edit; when the old post was deleted, a new one.</summary>
@@ -207,7 +207,7 @@ public static class PublishSin<RT>
             .Bind(edited =>
                 edited.Match(
                     _ => Eff<RT, PublishPost>.Pure(new PublishPost.Edited(message)),
-                    () => Send(channel, embed).Map(PublishPost (id) => new PublishPost.Reposted(id))
+                    () => Send(channel, embed).Map(id => new PublishPost.Reposted(id).As())
                 )
             );
 
@@ -294,4 +294,7 @@ public closed record PublishPost
     {
         public override string Tag => "reposted";
     }
+
+    /// <summary>This case as a <see cref="PublishPost" />.</summary>
+    public PublishPost As() => this;
 }

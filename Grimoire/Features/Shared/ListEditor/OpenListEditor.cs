@@ -21,7 +21,7 @@ public static class OpenListEditor<RT>
     /// <summary>A slash command's opening: the editor on its first page.</summary>
     public static Eff<RT, Opening> Run<TDoc>(ListEditorSet<TDoc> set, ModeratorCall call)
         where TDoc : class, ISettingsDocument<TDoc> =>
-        View(set, call, 0, string.Empty).Map(Opening (view) => new Opening.Message(view));
+        View(set, call, 0, string.Empty).Map(view => new Opening.Message(view).As());
 
     /// <summary>The editor on <paramref name="page" />, with <paramref name="status" /> under the list.</summary>
     public static Eff<RT, DiscordInteractionResponseBuilder> View<TDoc>(

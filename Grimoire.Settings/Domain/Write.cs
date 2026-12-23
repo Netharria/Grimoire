@@ -32,4 +32,7 @@ public closed record Write<T>
 
     /// <summary>The value was already set, so nothing was stored.</summary>
     public sealed record Unchanged : Write<T>;
+
+    /// <summary>This case as a <see cref="Write{T}" />.</summary>
+    public Write<T> As() => this;
 }

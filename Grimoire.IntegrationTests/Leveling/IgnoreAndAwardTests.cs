@@ -173,7 +173,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
             Enumerable
                 .Range(0, 300)
                 .Select(i =>
-                    (XpTarget)new XpTarget.Member(new UserId(1_100_000_000_000_100_000 + (ulong)i))
+                    new XpTarget.Member(new UserId(1_100_000_000_000_100_000 + (ulong)i)).As()
                 )
         );
 

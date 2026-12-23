@@ -103,7 +103,7 @@ public static class GuildIssueCatalog
         var (check, fix) = (refusal.Channel.Case, permission.Case) switch
         {
             (ChannelId channel, DiscordPermission bit) => (
-                (IssueCheck)new IssueCheck.PermissionsIn(channel, [bit]),
+                new IssueCheck.PermissionsIn(channel, [bit]).As(),
                 IssueFix.DiagnosticsFix
             ),
             (null, DiscordPermission bit) => (

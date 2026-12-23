@@ -21,9 +21,9 @@ public static class ChannelLine<RT>
             ? Effect
                 .OrNone(Discord<RT>.GetChannel(id))
                 .Map(found =>
-                    found.Match<ChannelLine>(
-                        _ => new ChannelLine.Found(id),
-                        () => new ChannelLine.Deleted(id)
+                    found.Match(
+                        _ => new ChannelLine.Found(id).As(),
+                        () => new ChannelLine.Deleted(id).As()
                     )
                 )
             : Eff<RT, ChannelLine>.Pure(new ChannelLine.Off());
@@ -47,4 +47,7 @@ public closed record ChannelLine
     public sealed record Found(ChannelId Channel) : ChannelLine;
 
     public sealed record Deleted(ChannelId Channel) : ChannelLine;
+
+    /// <summary>This case as a <see cref="ChannelLine" />.</summary>
+    public ChannelLine As() => this;
 }

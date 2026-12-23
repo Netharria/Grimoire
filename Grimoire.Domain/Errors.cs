@@ -25,7 +25,11 @@ public static class ErrorExtensions
 ///     and <see cref="Unavailable" />. Any other <see cref="Error" /> is a defect.
 /// </summary>
 public closed record GrimoireError(string Message, int Code, Option<Error> Inner)
-    : Expected(Message, Code, Inner);
+    : Expected(Message, Code, Inner)
+{
+    /// <summary>This case as a <see cref="GrimoireError" />.</summary>
+    public GrimoireError As() => this;
+}
 
 /// <summary>Bad input, or an action the rules don't allow. Red. The message is shown to the user.</summary>
 public sealed record Invalid(string Message) : GrimoireError(Message, ErrorCase.Invalid, None);

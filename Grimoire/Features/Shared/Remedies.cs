@@ -24,7 +24,7 @@ public static class Remedies
     /// </summary>
     [Pure]
     public static Remedy ForBot(Seq<(ChannelSnapshot Channel, DiscordPermissions BotIn)> edited) =>
-        edited.Choose(Lacks).Head.Match(Remedy (lacking) => lacking, () => new Remedy.Automatic());
+        edited.Choose(Lacks).Head.Match(lacking => lacking, () => new Remedy.Automatic().As());
 
     [Pure]
     private static Option<Remedy> Lacks(
@@ -32,7 +32,7 @@ public static class Remedies
     ) =>
         Needed(edited.Channel.Type)
             .Find(permission => !edited.BotIn.HasPermission(permission))
-            .Map(Remedy (permission) => new Remedy.GrantIn(edited.Channel.Id, [permission]));
+            .Map(permission => new Remedy.GrantIn(edited.Channel.Id, [permission]).As());
 
     [Pure]
     private static Seq<DiscordPermission> Needed(DiscordChannelType type) =>
@@ -151,6 +151,9 @@ public closed record Remedy
 
     /// <summary>Remove the reward with <c>/Rewards Remove</c>: nobody can give a managed role.</summary>
     public sealed record RemoveReward(RoleId Role) : Remedy;
+
+    /// <summary>This case as a <see cref="Remedy" />.</summary>
+    public Remedy As() => this;
 }
 
 /// <summary>Which kind of overwrite a leak is, for the wording of its fix.</summary>

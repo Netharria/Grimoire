@@ -49,6 +49,9 @@ public closed record LockTarget
 
     /// <summary>A public or private thread: locked by deleting what's posted.</summary>
     public sealed record Thread(ChannelSnapshot Snapshot) : LockTarget;
+
+    /// <summary>This case as a <see cref="LockTarget" />.</summary>
+    public LockTarget As() => this;
 }
 
 /// <summary>

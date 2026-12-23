@@ -32,4 +32,7 @@ public closed record Provenance
     public sealed record Copied : Provenance;
 
     public sealed record SetBy(ModeratorId Moderator, DateTimeOffset At) : Provenance;
+
+    /// <summary>This case as a <see cref="Provenance" />.</summary>
+    public Provenance As() => this;
 }

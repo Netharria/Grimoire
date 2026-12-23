@@ -100,13 +100,13 @@ public static class XpIgnoreEditors
         toSeq(
             exclusions
                 .Roles.OrderBy(role => role.Value)
-                .Select(ListTarget (role) => new ListTarget.Role(role))
+                .Select(role => new ListTarget.Role(role).As())
                 .ToArray()
         )
         + toSeq(
             exclusions
                 .Members.OrderBy(member => member.Value)
-                .Select(ListTarget (member) => new ListTarget.Member(member))
+                .Select(member => new ListTarget.Member(member).As())
                 .ToArray()
         );
 

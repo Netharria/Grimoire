@@ -46,10 +46,10 @@ public static class SettingsEditorRoutes<RT>
         action switch
         {
             SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
-                (_, call) => view(call, 0).Map(Answer (shown) => new Answer.Private(shown))
+                (_, call) => view(call, 0).Map(shown => new Answer.Private(shown).As())
             ),
             SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
-                (_, call) => view(call, page).Map(Answer (shown) => new Answer.Update(shown))
+                (_, call) => view(call, page).Map(shown => new Answer.Update(shown).As())
             ),
             _ => menus(action, page),
         };

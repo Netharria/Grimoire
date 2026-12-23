@@ -121,6 +121,9 @@ public closed record LockWork
 
     /// <summary>Not due: the query shouldn't have returned it.</summary>
     public sealed record Nothing : LockWork;
+
+    /// <summary>This case as a <see cref="LockWork" />.</summary>
+    public LockWork As() => this;
 }
 
 /// <summary>

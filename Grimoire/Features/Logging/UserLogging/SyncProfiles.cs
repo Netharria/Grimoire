@@ -114,21 +114,25 @@ public static class SyncProfiles<RT>
             .Attempt(Sync(guild))
             .Bind(result =>
                 result.Match(Eff<RT, UserLogSql.RecordedCounts>.Pure, error =>
-                    Boundary<RT>.ShuttingDown.Bind(shuttingDown =>
-                        shuttingDown
-                            ? Eff<RT, UserLogSql.RecordedCounts>.Fail(error)
-                            : Log<RT>
-                                .Warning(
-                                    Category,
-                                    Boundary<RT>.ExceptionOf(error),
-                                    "Could not sync the profiles of guild {GuildId}: {Reason}",
-                                    guild.Guild.Value,
-                                    error.Message
-                                )
-                                .Map(_ => Nothing)
-                    )
+                    SyncFailed(guild, error)
                 )
             );
+
+    /// <summary>A failed sync is logged and counts nothing; at shutdown it fails.</summary>
+    private static Eff<RT, UserLogSql.RecordedCounts> SyncFailed(GuildMembers guild, Error error) =>
+        Boundary<RT>.ShuttingDown.Bind(shuttingDown =>
+            shuttingDown
+                ? Eff<RT, UserLogSql.RecordedCounts>.Fail(error)
+                : Log<RT>
+                    .Warning(
+                        Category,
+                        Boundary<RT>.ExceptionOf(error),
+                        "Could not sync the profiles of guild {GuildId}: {Reason}",
+                        guild.Guild.Value,
+                        error.Message
+                    )
+                    .Map(_ => Nothing)
+        );
 
     /// <summary>
     ///     The guild's members, the newest stored value of each, the ones that differ, then one insert per table.

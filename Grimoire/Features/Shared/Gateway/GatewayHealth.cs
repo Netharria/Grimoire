@@ -128,12 +128,12 @@ public sealed record GatewayState(
                         new GatewayVerdict.Recovered(
                             gap,
                             NewSession ? Reconnection.NewSession : Reconnection.Resumed
-                        )
+                        ).As()
                     ),
                 () =>
                     now - LastSign >= DownAfter
-                        ? (this, new GatewayVerdict.Silent(LastSign, now - LastSign))
-                        : (this, (GatewayVerdict)new GatewayVerdict.Healthy())
+                        ? (this, new GatewayVerdict.Silent(LastSign, now - LastSign).As())
+                        : (this, new GatewayVerdict.Healthy().As())
             );
 
     /// <summary>The silence, once it's a gap; zero before.</summary>
@@ -156,6 +156,9 @@ public closed record GatewayVerdict
     public sealed record Silent(DateTimeOffset Since, TimeSpan For) : GatewayVerdict;
 
     public sealed record Recovered(GatewayGap Gap, Reconnection How) : GatewayVerdict;
+
+    /// <summary>This case as a <see cref="GatewayVerdict" />.</summary>
+    public GatewayVerdict As() => this;
 }
 
 /// <summary>How the gateway came back after a gap.</summary>

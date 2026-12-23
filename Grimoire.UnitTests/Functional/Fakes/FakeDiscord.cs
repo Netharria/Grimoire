@@ -271,17 +271,21 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             () =>
                 this
                     ._channels.Value.Find(channel)
-                    .Map(_ =>
-                        toSeq(
-                            this._messages.Value.Values.Where(message =>
-                                    message.Channel == channel
-                                    && before.ForAll(id => message.Id.Value < id.Value)
-                                )
-                                .OrderByDescending(message => message.Id.Value)
-                                .Take(limit)
-                        )
-                    ),
+                    .Map(_ => this.MessagesIn(channel, before, limit)),
             "That channel"
+        );
+
+    private Seq<MessageSnapshot> MessagesIn(
+        ChannelId channel,
+        Option<MessageId> before,
+        int limit
+    ) =>
+        toSeq(
+            this._messages.Value.Values.Where(message =>
+                    message.Channel == channel && before.ForAll(id => message.Id.Value < id.Value)
+                )
+                .OrderByDescending(message => message.Id.Value)
+                .Take(limit)
         );
 
     /// <summary>Removes the messages and records the request; refuses fewer than 2 or more than 100, as Discord.</summary>
@@ -289,24 +293,24 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         Call(
             "Discord.BulkDelete",
             () =>
-                this
-                    ._channels.Value.Find(channel)
-                    .Map(_ =>
-                    {
-                        if (messages.Count is < 2 or > 100)
-                            throw new InvalidOperationException(
-                                $"A bulk delete takes 2 to 100 messages, not {messages.Count}."
-                            );
-                        this._messages.Swap(held =>
-                            messages.Fold(held, (kept, message) => kept.Remove((channel, message)))
-                        );
-                        this._bulkDeletes.Swap(deletes =>
-                            deletes.Add(new FakeBulkDelete(channel, messages, reason))
-                        );
-                        return unit;
-                    }),
+                this._channels.Value.Find(channel).Map(_ => this.Remove(channel, messages, reason)),
             "That channel"
         );
+
+    private Unit Remove(ChannelId channel, Seq<MessageId> messages, string reason)
+    {
+        if (messages.Count is < 2 or > 100)
+            throw new InvalidOperationException(
+                $"A bulk delete takes 2 to 100 messages, not {messages.Count}."
+            );
+        this._messages.Swap(held =>
+            messages.Fold(held, (kept, message) => kept.Remove((channel, message)))
+        );
+        this._bulkDeletes.Swap(deletes =>
+            deletes.Add(new FakeBulkDelete(channel, messages, reason))
+        );
+        return unit;
+    }
 
     /// <summary>Like Discord: anyone can be banned, member or not; a banned member leaves the guild.</summary>
     public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
@@ -419,24 +423,31 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             () =>
                 this
                     ._channels.Value.Find(channel)
-                    .Map(_ =>
-                    {
-                        this._overwrites.Swap(all =>
-                            all.AddOrUpdate(
-                                channel,
-                                OverwritesOf(channel)
-                                    .Filter(entry => entry.Target != target)
-                                    .Add(new OverwriteSnapshot(target, overwrite))
-                            )
-                        );
-                        this._overwriteChanges.Swap(changes =>
-                            changes.Add(new FakeOverwriteChange(channel, overwrite, reason, target))
-                        );
-                        return unit;
-                    }),
+                    .Map(_ => this.Replace(channel, target, overwrite, reason)),
             "That channel",
             this._channelFailures.Value.Find(channel)
         );
+
+    private Unit Replace(
+        ChannelId channel,
+        OverwriteTarget target,
+        Overwrite overwrite,
+        string reason
+    )
+    {
+        this._overwrites.Swap(all =>
+            all.AddOrUpdate(
+                channel,
+                OverwritesOf(channel)
+                    .Filter(entry => entry.Target != target)
+                    .Add(new OverwriteSnapshot(target, overwrite))
+            )
+        );
+        this._overwriteChanges.Swap(changes =>
+            changes.Add(new FakeOverwriteChange(channel, overwrite, reason, target))
+        );
+        return unit;
+    }
 
     /// <summary>A new role at position 1, with the next id; it's held, as Discord's answer would be.</summary>
     public IO<RoleSnapshot> CreateRole(
@@ -555,34 +566,26 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public IO<TargetExistence> Existence(GuildId guild, SettingTarget target) =>
         Call(
             "Discord.Existence",
-            () =>
-                Some(
-                    this._existence.Value.Find(target)
-                        .IfNone(() =>
-                            target switch
-                            {
-                                SettingTarget.Channel channel => this
-                                    ._channels.Value.Find(channel.Id)
-                                    .Match(
-                                        TargetExistence (found) =>
-                                            found.Guild == Some(guild)
-                                                ? new TargetExistence.Present()
-                                                : new TargetExistence.OtherGuild(),
-                                        () => new TargetExistence.Deleted()
-                                    ),
-                                SettingTarget.Role role => this
-                                    ._roles.Value.Find((guild, role.Id))
-                                    .IsSome
-                                    ? new TargetExistence.Present()
-                                    : new TargetExistence.Deleted(),
-                                _ => throw new UnreachableException(
-                                    $"Unhandled setting target {target}."
-                                ),
-                            }
-                        )
-                ),
+            () => Some(this._existence.Value.Find(target).IfNone(() => this.Held(guild, target))),
             "That channel or role"
         );
+
+    private TargetExistence Held(GuildId guild, SettingTarget target) =>
+        target switch
+        {
+            SettingTarget.Channel channel => this
+                ._channels.Value.Find(channel.Id)
+                .Match(
+                    found =>
+                        found.Guild == Some(guild)
+                            ? new TargetExistence.Present().As()
+                            : new TargetExistence.OtherGuild().As(),
+                    () => new TargetExistence.Deleted().As()
+                ),
+            SettingTarget.Role role => this._roles.Value.Find((guild, role.Id)).IsSome
+                ? new TargetExistence.Present()
+                : new TargetExistence.Deleted(),
+        };
 
     /// <summary>True unless <see cref="NotJoined" /> named the guild.</summary>
     public IO<bool> ConfirmJoined(GuildId guild) =>

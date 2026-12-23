@@ -105,7 +105,7 @@ public sealed record ReclaimRequest
     public static Validation<Error, ReclaimAmount> AmountOf(XpOption option, long amount) =>
         option == XpOption.All ? Success<Error, ReclaimAmount>(new ReclaimAmount.All())
         : amount <= 0 ? Fail<Error, ReclaimAmount>(new Invalid(AmountMissing))
-        : PositiveXpAmount.Create(amount).Map(ReclaimAmount (xp) => new ReclaimAmount.UpTo(xp));
+        : PositiveXpAmount.Create(amount).Map(xp => new ReclaimAmount.UpTo(xp).As());
 }
 
 /// <summary>How much <c>/Reclaim</c> takes: everything, or up to an amount.</summary>
@@ -122,6 +122,9 @@ public closed record ReclaimAmount
     public sealed record All : ReclaimAmount;
 
     public sealed record UpTo(PositiveXpAmount Amount) : ReclaimAmount;
+
+    /// <summary>This case as a <see cref="ReclaimAmount" />.</summary>
+    public ReclaimAmount As() => this;
 }
 
 /// <summary>

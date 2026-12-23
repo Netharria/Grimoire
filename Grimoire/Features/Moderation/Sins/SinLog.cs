@@ -193,6 +193,9 @@ public closed record SinLogQuery
     {
         public override string Tag => "mod";
     }
+
+    /// <summary>This case as a <see cref="SinLogQuery" />.</summary>
+    public SinLogQuery As() => this;
 }
 
 public static class ShowSinLog<RT>

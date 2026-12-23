@@ -291,20 +291,31 @@ public static class CommandBoundary<RT>
                                 )
                             )
                         ),
-                    Some: guild =>
-                        Boundary<RT>
-                            .Attempt(Settings<RT>.IsEnabled(guild, module))
-                            .Bind(gateRead =>
-                                gateRead.Match(
-                                    Fail: error => Failed(invocation, delivery, error),
-                                    Succ: enabled =>
-                                        enabled
-                                            ? Read(invocation, delivery, read, input, finish)
-                                            : Failed(invocation, delivery, ModuleDisabled)
-                                )
-                            )
+                    Some: guild => GateIn(invocation, delivery, guild, module, read, input, finish)
                 )
         );
+
+    /// <summary>The module's switch in the guild: on, the command's reads run; off, it's refused.</summary>
+    private static Eff<RT, CommandOutcome> GateIn<TRead, TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        GuildId guild,
+        Module module,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish
+    ) =>
+        Boundary<RT>
+            .Attempt(Settings<RT>.IsEnabled(guild, module))
+            .Bind(gateRead =>
+                gateRead.Match(
+                    Fail: error => Failed(invocation, delivery, error),
+                    Succ: enabled =>
+                        enabled
+                            ? Read(invocation, delivery, read, input, finish)
+                            : Failed(invocation, delivery, ModuleDisabled)
+                )
+            );
 
     /// <summary>
     ///     The command's reads, after the gate and before validation, so a refusal is still the initial response. A
@@ -407,15 +418,23 @@ public static class CommandBoundary<RT>
             .Bind(deferred =>
                 deferred.Match(
                     Fail: error => DeferFailed(invocation, delivery, error),
-                    Succ: _ =>
-                        Boundary<RT>
-                            .Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => act(value)))
-                            .Bind(acted =>
-                                acted.Match(
-                                    Fail: error => Failed(invocation, delivery, error),
-                                    Succ: reply => Render(invocation, delivery, reply)
-                                )
-                            )
+                    Succ: _ => Act(invocation, delivery, value, act)
+                )
+            );
+
+    /// <summary>The act after the defer, and its reply; a failed act is answered as any failure.</summary>
+    private static Eff<RT, CommandOutcome> Act<TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        TIn value,
+        Func<TIn, Eff<RT, Reply>> act
+    ) =>
+        Boundary<RT>
+            .Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => act(value)))
+            .Bind(acted =>
+                acted.Match(
+                    Fail: error => Failed(invocation, delivery, error),
+                    Succ: reply => Render(invocation, delivery, reply)
                 )
             );
 
@@ -519,17 +538,20 @@ public static class CommandBoundary<RT>
             .Bind(acted =>
                 acted.Match(
                     Fail: error => Failed(invocation, delivery, error),
-                    Succ: opening =>
-                        Boundary<RT>
-                            .Attempt(Command<RT>.Open(opening))
-                            .Bind(sent =>
-                                sent.Match(
-                                    Fail: error =>
-                                        ReportReplyFailure(invocation, "opening", error)
-                                            .Map(_ => CommandOutcome.Success),
-                                    Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
-                                )
-                            )
+                    Succ: opening => SendOpening(invocation, opening)
+                )
+            );
+
+    /// <summary>The opening as the first response. A failed opening is reported; the command still succeeded.</summary>
+    private static Eff<RT, CommandOutcome> SendOpening(Invocation invocation, Opening opening) =>
+        Boundary<RT>
+            .Attempt(Command<RT>.Open(opening))
+            .Bind(sent =>
+                sent.Match(
+                    Fail: error =>
+                        ReportReplyFailure(invocation, "opening", error)
+                            .Map(_ => CommandOutcome.Success),
+                    Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
                 )
             );
 }

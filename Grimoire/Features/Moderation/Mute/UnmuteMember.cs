@@ -227,4 +227,7 @@ public closed record UnmuteCase
 
     /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
     public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
+
+    /// <summary>This case as a <see cref="UnmuteCase" />.</summary>
+    public UnmuteCase As() => this;
 }

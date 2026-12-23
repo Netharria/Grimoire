@@ -79,6 +79,9 @@ public closed record CachedAuthor
 
     /// <summary>A webhook's message: a PluralKit proxy, or an integration's.</summary>
     public sealed record Webhook : CachedAuthor;
+
+    /// <summary>This case as a <see cref="CachedAuthor" />.</summary>
+    public CachedAuthor As() => this;
 }
 
 public static class LogDelete<RT>

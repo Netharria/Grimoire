@@ -182,7 +182,7 @@ public sealed class ChannelRulesTests
                 Enumerable
                     .Range(1, 45)
                     .Select(id =>
-                        (RuleLine)new RuleLine.Unlisted(new ChannelId((ulong)id), ChannelRule.Never)
+                        new RuleLine.Unlisted(new ChannelId((ulong)id), ChannelRule.Never).As()
                     )
             )
         );

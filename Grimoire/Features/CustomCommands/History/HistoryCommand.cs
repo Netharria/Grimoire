@@ -77,7 +77,7 @@ namespace Grimoire.Features.CustomCommands.History
             from token in CommandDrafts<RT>.NewToken
             let pick = VersionPick.New(token, request.Call, version, page)
             from _ in CommandDrafts<RT>.Put(new EditorSession.Browsing(pick), request.Call.At)
-            select (Opening)new Opening.Message(VersionPicker.Of(pick));
+            select new Opening.Message(VersionPicker.Of(pick)).As();
 
         /// <summary>The public reply of text <c>!commands history name</c>: its button opens the version picker.</summary>
         [Pure]

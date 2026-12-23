@@ -23,10 +23,10 @@ public static class DocumentWrite
         var current = latest.Map(stored => stored.Document).IfNone(T.Empty);
         var version = latest.Map(stored => stored.Version).IfNone(0);
         return change(current)
-            .Map<WritePlan<T, R>>(changed =>
+            .Map(changed =>
                 EqualityComparer<T>.Default.Equals(changed.Document, current)
-                    ? new WritePlan<T, R>.Keep(current)
-                    : new WritePlan<T, R>.Insert(version + 1, changed.Document, changed.Result)
+                    ? new WritePlan<T, R>.Keep(current).As()
+                    : new WritePlan<T, R>.Insert(version + 1, changed.Document, changed.Result).As()
             );
     }
 }
@@ -41,6 +41,9 @@ public closed record WritePlan<T, R>
 
     /// <summary>Store <paramref name="Document" /> as <paramref name="Version" />, if that is still the next one.</summary>
     public sealed record Insert(int Version, T Document, R Result) : WritePlan<T, R>;
+
+    /// <summary>This case as a <see cref="WritePlan{T, R}" />.</summary>
+    public WritePlan<T, R> As() => this;
 }
 
 /// <summary>The latest stored version of a document.</summary>

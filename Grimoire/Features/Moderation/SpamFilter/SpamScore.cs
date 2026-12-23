@@ -87,6 +87,9 @@ public closed record SpamVerdict
 
     /// <summary>Over the threshold. <paramref name="Points" /> are the total before the reset, for the span tag.</summary>
     public sealed record Spam(double Points) : SpamVerdict;
+
+    /// <summary>This case as a <see cref="SpamVerdict" />.</summary>
+    public SpamVerdict As() => this;
 }
 
 /// <summary>One member's points in one guild. Immutable: <see cref="SpamScore.Next" /> makes the next one.</summary>

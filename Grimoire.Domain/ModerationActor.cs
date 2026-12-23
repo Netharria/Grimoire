@@ -14,4 +14,7 @@ public closed record ModerationActor
 
     /// <summary>The system performed the action (automated or no moderator context available).</summary>
     public sealed record System : ModerationActor;
+
+    /// <summary>This case as a <see cref="ModerationActor" />.</summary>
+    public ModerationActor As() => this;
 }

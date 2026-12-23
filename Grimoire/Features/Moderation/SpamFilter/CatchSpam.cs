@@ -60,7 +60,7 @@ public static class CatchSpam<RT>
             message.Facts
         )
         from _ in SpamTelemetry<RT>.Scored(verdict)
-        select (SpamCheck)new SpamCheck.Scored(verdict);
+        select new SpamCheck.Scored(verdict).As();
 
     /// <summary>
     ///     Catches spam: act, tell the mod log, then delete. Nothing after the record fails the step before the delete:
@@ -156,7 +156,7 @@ public static class CatchSpam<RT>
                 "Could not report guild issue {Code}",
                 issue.Code
             )
-            .Map(_ => (SpamOutcome)new SpamOutcome.NotMuted(why));
+            .Map(_ => new SpamOutcome.NotMuted(why).As());
 
     private const string Category = "Grimoire.Moderation.SpamFilter";
 
@@ -234,7 +234,7 @@ public static class CatchSpam<RT>
         )
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
         from __ in MuteTelemetry<RT>.Applied(application, MuteTelemetry.ViaSpam)
-        select (SpamOutcome)new SpamOutcome.Muted(notice, dm, application);
+        select new SpamOutcome.Muted(notice, dm, application).As();
 
     /// <summary>The moderation action's name, as <c>/Mute</c>'s, for the DM's log line and the action counter.</summary>
     public const string Action = "mute";
@@ -309,6 +309,9 @@ public closed record SpamCheck
     public sealed record NotChecked : SpamCheck;
 
     public sealed record Scored(SpamVerdict Verdict) : SpamCheck;
+
+    /// <summary>This case as a <see cref="SpamCheck" />.</summary>
+    public SpamCheck As() => this;
 }
 
 public enum NotMutedBecause
@@ -341,6 +344,9 @@ public closed record SpamOutcome
 
     /// <summary>Deleted only.</summary>
     public sealed record NotMuted(NotMutedBecause Why) : SpamOutcome;
+
+    /// <summary>This case as a <see cref="SpamOutcome" />.</summary>
+    public SpamOutcome As() => this;
 }
 
 public static class CatchSpam

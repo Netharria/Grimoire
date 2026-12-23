@@ -37,7 +37,7 @@ public static class DeleteAttribution<RT>
             DeleteAuditKind.Message,
             (entries, now) =>
                 (DeleteClaims.ForAuthor(entries, channel, author, now), ClaimRule.Newest),
-            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, None))
+            entry => entry.Responsible.Map(id => new Deleter.Moderator(id, None).As())
         );
 
     private static Eff<RT, Deleter> Attributed(
@@ -75,7 +75,7 @@ public static class DeleteAttribution<RT>
         Boundary<RT>.ShuttingDown.Bind(shuttingDown =>
             shuttingDown
                 ? Eff<RT, Deleter>.Fail(error)
-                : Reported(guild, error).Map(_ => (Deleter)new Deleter.Unknown())
+                : Reported(guild, error).Map(_ => new Deleter.Unknown().As())
         );
 
     private static Eff<RT, Unit> Reported(GuildId guild, Error error) =>
@@ -136,7 +136,7 @@ public static class DeleteAttribution<RT>
             guild,
             DeleteAuditKind.Bulk,
             (entries, now) => (DeleteClaims.ForBulk(entries, channel, count, now), ClaimRule.Whole),
-            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, entry.Reason))
+            entry => entry.Responsible.Map(id => new Deleter.Moderator(id, entry.Reason).As())
         );
 }
 
@@ -163,4 +163,7 @@ public closed record Deleter
     {
         public override string Tag => "unknown";
     }
+
+    /// <summary>This case as a <see cref="Deleter" />.</summary>
+    public Deleter As() => this;
 }

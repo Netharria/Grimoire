@@ -34,8 +34,8 @@ public closed record MuteRoleState
             id =>
                 layout
                     .Roles.Find(role => role.Id == id)
-                    .Match(MuteRoleState (role) => new Present(role), () => new Missing(id)),
-            () => new NotConfigured()
+                    .Match(role => new Present(role).As(), () => new Missing(id).As()),
+            () => new NotConfigured().As()
         );
 
     /// <summary>No mute role is set.</summary>
@@ -45,6 +45,9 @@ public closed record MuteRoleState
     public sealed record Missing(RoleId Id) : MuteRoleState;
 
     public sealed record Present(RoleSnapshot Role) : MuteRoleState;
+
+    /// <summary>This case as a <see cref="MuteRoleState" />.</summary>
+    public MuteRoleState As() => this;
 }
 
 public static class MuteRoleLookup

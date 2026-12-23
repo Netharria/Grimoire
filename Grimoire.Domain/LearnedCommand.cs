@@ -28,4 +28,7 @@ public closed record CommandFormat
 
     /// <summary>As the description of one embed, in its colour or Discord's default.</summary>
     public sealed record Embed(Option<CustomCommandEmbedColor> Colour) : CommandFormat;
+
+    /// <summary>This case as a <see cref="CommandFormat" />.</summary>
+    public CommandFormat As() => this;
 }

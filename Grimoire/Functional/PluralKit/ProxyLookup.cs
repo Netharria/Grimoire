@@ -26,6 +26,9 @@ public closed record ProxyLookup
 
     /// <summary>The deleted message is the proxy itself. Logged as usual; the stored link names the author.</summary>
     public sealed record IsTheProxy : ProxyLookup;
+
+    /// <summary>This case as a <see cref="ProxyLookup" />.</summary>
+    public ProxyLookup As() => this;
 }
 
 /// <summary>Which deletes are worth asking PluralKit about.</summary>

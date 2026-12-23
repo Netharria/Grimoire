@@ -509,9 +509,7 @@ public sealed class FixEmbedsTests
                     [],
                     [],
                     [],
-                    toSeq(
-                        Enumerable.Repeat<GuildFinding>(new GuildFinding.MuteRoleMissing(), setup)
-                    ),
+                    toSeq(Enumerable.Repeat(new GuildFinding.MuteRoleMissing().As(), setup)),
                     []
                 )
             ),
@@ -556,14 +554,13 @@ public sealed class FixEmbedsTests
             + toSeq(
                 channels
                     .Skip(done)
-                    .Select(
-                        StepResult (channel) =>
-                            new StepResult.Failed(
-                                Step(channel, ModerationFixReasons.BotOverwrite),
-                                outage
-                                    ? FakeDiscord.Outage()
-                                    : FakeDiscord.MissingPermission(Guild, "Manage Roles")
-                            )
+                    .Select(channel =>
+                        new StepResult.Failed(
+                            Step(channel, ModerationFixReasons.BotOverwrite),
+                            outage
+                                ? FakeDiscord.Outage()
+                                : FakeDiscord.MissingPermission(Guild, "Manage Roles")
+                        ).As()
                     )
             );
         return new FixOutcome(

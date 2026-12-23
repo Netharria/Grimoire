@@ -170,6 +170,9 @@ public closed record EditorSession
         public override UserId Editor => Pick.Editor;
         public override DateTimeOffset TouchedAt => Pick.TouchedAt;
     }
+
+    /// <summary>This case as a <see cref="EditorSession" />.</summary>
+    public EditorSession As() => this;
 }
 
 /// <summary>What the editor and the version picker answer alike: Cancel, and closing the message.</summary>
@@ -206,5 +209,5 @@ public static class SessionAnswers<RT>
     public static Eff<RT, Answer> Redraw(CommandDraft draft, ModeratorCall call) =>
         CommandDrafts<RT>
             .Put(new EditorSession.Editing(draft), call.At)
-            .Map(Answer (_) => new Answer.Update(EditorView.Of(draft)));
+            .Map(_ => new Answer.Update(EditorView.Of(draft)).As());
 }

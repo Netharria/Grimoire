@@ -179,7 +179,7 @@ public static class LockChannel<RT>
     private static Eff<RT, LockApplication> LockTheThread(LockRequest request, LockTarget target) =>
         LockActions<RT>
             .Record(new NewThreadLock(Order(request, target)))
-            .Map<LockApplication>(threadLock => new LockApplication.Applied(threadLock.SetAt));
+            .Map(threadLock => new LockApplication.Applied(threadLock.SetAt).As());
 
     /// <summary>
     ///     Captures @everyone's lock bits, records the lock, then sets the overwrite. A lock on a locked channel keeps

@@ -78,11 +78,10 @@ public static class ApplyListChange
                     : None
             )
             .Filter(id => id != guild.Value)
-            .Map(
-                ListTarget (id) =>
-                    interaction.ResolvedRoles.Contains(id)
-                        ? new ListTarget.Role(new RoleId(id))
-                        : new ListTarget.Member(new UserId(id))
+            .Map(id =>
+                interaction.ResolvedRoles.Contains(id)
+                    ? new ListTarget.Role(new RoleId(id)).As()
+                    : new ListTarget.Member(new UserId(id)).As()
             )
             .Distinct();
 

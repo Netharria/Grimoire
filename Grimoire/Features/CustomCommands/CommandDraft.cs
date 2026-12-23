@@ -285,6 +285,9 @@ public closed record DraftChange
 
     /// <summary>The roles that may never use it, as chosen.</summary>
     public sealed record Deny(Seq<RoleId> Roles) : DraftChange;
+
+    /// <summary>This case as a <see cref="DraftChange" />.</summary>
+    public DraftChange As() => this;
 }
 
 /// <summary>What a refused save found: the newest version now, or None when the command was forgotten.</summary>

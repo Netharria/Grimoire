@@ -438,33 +438,30 @@ public static class ModerationDiagnostics
                 : None;
 
         return cannotLock
-                .Map(
-                    ChannelFinding (missing) =>
-                        new ChannelFinding.BotCannotLock(
-                            channel.Channel,
-                            missing,
-                            LockRemedy(scope, channel, missing)
-                        )
+                .Map(missing =>
+                    new ChannelFinding.BotCannotLock(
+                        channel.Channel,
+                        missing,
+                        LockRemedy(scope, channel, missing)
+                    ).As()
                 )
                 .ToSeq()
             + threads
-                .Map(
-                    ChannelFinding (missing) =>
-                        new ChannelFinding.BotCannotLockThreads(
-                            channel.Channel,
-                            missing,
-                            BotRemedy(scope, channel, new DiscordPermissions(missing))
-                        )
+                .Map(missing =>
+                    new ChannelFinding.BotCannotLockThreads(
+                        channel.Channel,
+                        missing,
+                        BotRemedy(scope, channel, new DiscordPermissions(missing))
+                    ).As()
                 )
                 .ToSeq()
             + reply
-                .Map(
-                    ChannelFinding (missing) =>
-                        new ChannelFinding.CannotReplyWhenLocked(
-                            channel.Channel,
-                            missing,
-                            BotRemedy(scope, channel, new DiscordPermissions(missing))
-                        )
+                .Map(missing =>
+                    new ChannelFinding.CannotReplyWhenLocked(
+                        channel.Channel,
+                        missing,
+                        BotRemedy(scope, channel, new DiscordPermissions(missing))
+                    ).As()
                 )
                 .ToSeq();
     }
@@ -492,7 +489,7 @@ public static class ModerationDiagnostics
         return toSeq(needed)
             .Find(bit => !writable.HasPermission(bit))
             .Match(
-                Remedy (bit) => new Remedy.GrantInServer(FixedAt(scope, channel), bit),
+                bit => new Remedy.GrantInServer(FixedAt(scope, channel), bit).As(),
                 () => remedy
             );
     }

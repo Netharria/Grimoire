@@ -19,4 +19,7 @@ public closed record TargetInput
 
     /// <summary>A text mention, link or id: not looked up yet.</summary>
     public sealed record ById(ChannelId Channel) : TargetInput;
+
+    /// <summary>This case as a <see cref="TargetInput" />.</summary>
+    public TargetInput As() => this;
 }

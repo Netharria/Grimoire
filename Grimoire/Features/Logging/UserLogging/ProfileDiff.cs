@@ -126,6 +126,9 @@ public closed record ProfileChange
     {
         public override ProfileField Field => Recorded;
     }
+
+    /// <summary>This case as a <see cref="ProfileChange" />.</summary>
+    public ProfileChange As() => this;
 }
 
 /// <summary>Whether changes are logged: a member update logs them; a join or the startup sync stores them quietly.</summary>

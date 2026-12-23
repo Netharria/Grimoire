@@ -33,19 +33,23 @@ public static class PickVersion<RT>
             interaction
                 .Values.Head.Bind(CustomCommandVersion.Parse)
                 .Bind(pick.Page.Find)
-                .Match(
-                    entry =>
-                        Versions<RT>
-                            .Find(call.Guild, pick.Name, entry)
-                            .Bind(found =>
-                                found.Match(
-                                    version => Keep(pick.WithPicked(version, call.At), call),
-                                    () => Gone(pick)
-                                )
-                            ),
+                .Match(entry => Picked(call, pick, entry), () => Gone(pick))
+        );
+
+    /// <summary>The listed version read whole and kept as the picked one; gone when it was forgotten meanwhile.</summary>
+    private static Eff<RT, Answer> Picked(
+        ModeratorCall call,
+        VersionPick pick,
+        VersionEntry entry
+    ) =>
+        Versions<RT>
+            .Find(call.Guild, pick.Name, entry)
+            .Bind(found =>
+                found.Match(
+                    version => Keep(pick.WithPicked(version, call.At), call),
                     () => Gone(pick)
                 )
-        );
+            );
 
     private static Eff<RT, Answer> Picking(
         Interaction interaction,
@@ -73,7 +77,7 @@ public static class PickVersion<RT>
     private static Eff<RT, Answer> Keep(VersionPick pick, ModeratorCall call) =>
         CommandDrafts<RT>
             .Put(new EditorSession.Browsing(pick), call.At)
-            .Map(Answer (_) => new Answer.Update(VersionPicker.Of(pick)));
+            .Map(_ => new Answer.Update(VersionPicker.Of(pick)).As());
 
     /// <summary>The picked version isn't there: forgotten meanwhile, or a value no menu holds. The picker closes.</summary>
     private static Eff<RT, Answer> Gone(VersionPick pick) =>

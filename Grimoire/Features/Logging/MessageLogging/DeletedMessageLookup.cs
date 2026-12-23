@@ -91,7 +91,7 @@ public static class DeletedMessageLookup<RT>
                     }
                 )
             )
-            select (ProxyLookup)new ProxyLookup.NotProxied();
+            select new ProxyLookup.NotProxied().As();
     }
 
     private static string ReasonOf(Error error, Option<Exception> exception) =>

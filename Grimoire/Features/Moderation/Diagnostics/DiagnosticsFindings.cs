@@ -76,6 +76,9 @@ public closed record GuildFinding
     ///     with the channels where mutes or locks fall short for want of it.
     /// </summary>
     public sealed record BotMissingServerPermissions(Seq<MissingPermission> Missing) : GuildFinding;
+
+    /// <summary>This case as a <see cref="GuildFinding" />.</summary>
+    public GuildFinding As() => this;
 }
 
 /// <summary>A kind of setup problem, for the counter.</summary>
@@ -160,6 +163,9 @@ public closed record ChannelFinding
         DiscordPermission Missing,
         Remedy Remedy
     ) : ChannelFinding(Channel, Affects.Locks, Remedy);
+
+    /// <summary>This case as a <see cref="ChannelFinding" />.</summary>
+    public ChannelFinding As() => this;
 }
 
 /// <summary>A kind of channel finding, in the order the summary lists them: mutes, then locks.</summary>

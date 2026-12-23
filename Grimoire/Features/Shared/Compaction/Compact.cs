@@ -112,9 +112,7 @@ public static class Compact<RT>
     )
         where TKey : notnull =>
         keys.IsEmpty
-            ? IO.pure(
-                (new CompactionSql.Folded(0, 0), (CompactionCheck)new CompactionCheck.Matched(0))
-            )
+            ? IO.pure((new CompactionSql.Folded(0, 0), new CompactionCheck.Matched(0).As()))
             : Folded(ledger, session, keys, cutoff);
 
     private static IO<(CompactionSql.Folded Folded, CompactionCheck Check)> Folded<

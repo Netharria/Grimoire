@@ -77,17 +77,23 @@ public static class ReplyLogs<RT>
         Func<Error, Eff<RT, Unit>> report
     ) =>
         log.Match(
-            message =>
-                Boundary<RT>
-                    .Attempt(GuildLogs<RT>.Post(message))
-                    .Bind(posted =>
-                        posted.Match(
-                            Fail: error => report(error).Map(_ => CommandOutcome.Success),
-                            Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
-                        )
-                    ),
+            message => PostMessage(message, report),
             () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
         );
+
+    /// <summary>Posts the log; a failed post goes to the report.</summary>
+    private static Eff<RT, CommandOutcome> PostMessage(
+        GuildLogMessage message,
+        Func<Error, Eff<RT, Unit>> report
+    ) =>
+        Boundary<RT>
+            .Attempt(GuildLogs<RT>.Post(message))
+            .Bind(posted =>
+                posted.Match(
+                    Fail: error => report(error).Map(_ => CommandOutcome.Success),
+                    Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
+                )
+            );
 }
 
 /// <summary>Helpers the three boundaries share.</summary>

@@ -121,4 +121,7 @@ public closed record XpEntry
         DateTimeOffset At,
         PositiveXpAmount Amount
     ) : XpEntry(Guild, User, At);
+
+    /// <summary>This case as a <see cref="XpEntry" />.</summary>
+    public XpEntry As() => this;
 }

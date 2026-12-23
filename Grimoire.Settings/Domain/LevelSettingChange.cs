@@ -22,16 +22,12 @@ public closed record LevelSettingChange
         {
             LevelSettings.XpTimeoutPeriod => XpTimeoutPeriod
                 .Create(value)
-                .Map(LevelSettingChange (x) => new Cooldown(x)),
-            LevelSettings.Base => LevelScalingBase
-                .Create(value)
-                .Map(LevelSettingChange (x) => new Base(x)),
+                .Map(x => new Cooldown(x).As()),
+            LevelSettings.Base => LevelScalingBase.Create(value).Map(x => new Base(x).As()),
             LevelSettings.Modifier => LevelScalingModifier
                 .Create(value)
-                .Map(LevelSettingChange (x) => new Modifier(x)),
-            LevelSettings.Amount => XpGainAmount
-                .Create(value)
-                .Map(LevelSettingChange (x) => new Amount(x)),
+                .Map(x => new Modifier(x).As()),
+            LevelSettings.Amount => XpGainAmount.Create(value).Map(x => new Amount(x).As()),
             _ => throw new InvariantViolationException($"Unknown level setting {setting}."),
         };
 
@@ -78,4 +74,7 @@ public closed record LevelSettingChange
                 XpGainAmount = Value,
             };
     }
+
+    /// <summary>This case as a <see cref="LevelSettingChange" />.</summary>
+    public LevelSettingChange As() => this;
 }

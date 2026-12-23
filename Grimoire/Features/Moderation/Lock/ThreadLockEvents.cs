@@ -182,8 +182,8 @@ public static class ThreadLockEnforcement<RT>
             ? PermissionsOf(guild, thread, poster)
                 .Map(inThread =>
                     ThreadLockRules.Exempt(poster, inThread)
-                        ? (ThreadLockVerdict)new ThreadLockVerdict.Exempt()
-                        : new ThreadLockVerdict.Remove()
+                        ? new ThreadLockVerdict.Exempt().As()
+                        : new ThreadLockVerdict.Remove().As()
                 )
             : Eff<RT, ThreadLockVerdict>.Pure(new ThreadLockVerdict.NotLocked());
 
@@ -211,4 +211,7 @@ public closed record ThreadLockVerdict
 
     /// <summary>Locked, and the post goes.</summary>
     public sealed record Remove : ThreadLockVerdict;
+
+    /// <summary>This case as a <see cref="ThreadLockVerdict" />.</summary>
+    public ThreadLockVerdict As() => this;
 }

@@ -215,9 +215,9 @@ public static class RewardPlan
                         RewardRefusals.Of(layout.Bot, role)
                             is var reason
                                 and not RewardRefusal.Unknown
-                            ? new RewardStep.Refused(reward, reason)
-                            : (RewardStep)new RewardStep.Grant(reward, role),
-                    () => new RewardStep.Missing(reward)
+                            ? new RewardStep.Refused(reward, reason).As()
+                            : new RewardStep.Grant(reward, role).As(),
+                    () => new RewardStep.Missing(reward).As()
                 )
         );
 }
@@ -240,6 +240,9 @@ public closed record RewardStep
 
     /// <summary>The role is gone; the role delete event or the weekly scan removes the reward.</summary>
     public sealed record Missing(RewardEntry Reward) : RewardStep(Reward);
+
+    /// <summary>This case as a <see cref="RewardStep" />.</summary>
+    public RewardStep As() => this;
 }
 
 /// <summary>What came of one reward.</summary>
@@ -259,13 +262,13 @@ public closed record RewardGiven
     [Pure]
     public static RewardGiven Of(RewardStep.Grant grant, Fin<Unit> answer, MemberSnapshot bot) =>
         answer.Match(
-            _ => new Granted(grant.Reward, grant.Role),
+            _ => new Granted(grant.Reward, grant.Role).As(),
             error =>
                 error switch
                 {
-                    Forbidden => new Refused(grant.Reward, RewardRefusals.Of(bot, grant.Role)),
-                    NotFound => new Missing(grant.Reward),
-                    _ => (RewardGiven)new Failed(grant.Reward, error),
+                    Forbidden => new Refused(grant.Reward, RewardRefusals.Of(bot, grant.Role)).As(),
+                    NotFound => new Missing(grant.Reward).As(),
+                    _ => new Failed(grant.Reward, error).As(),
                 }
         );
 
@@ -286,6 +289,9 @@ public closed record RewardGiven
     public sealed record Missing(RewardEntry Reward) : RewardGiven;
 
     public sealed record Failed(RewardEntry Reward, Error Error) : RewardGiven;
+
+    /// <summary>This case as a <see cref="RewardGiven" />.</summary>
+    public RewardGiven As() => this;
 }
 
 public static class GrantRewards

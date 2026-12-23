@@ -545,7 +545,7 @@ public sealed class MuteMemberDetailTests
             .ShouldSucceed();
 
         (mute.State, mute.Retry).ShouldBe(
-            ((ItemState)new ItemState.Pending(), new OutboxRetry(0, Some(At.AddSeconds(30)), None))
+            (new ItemState.Pending().As(), new OutboxRetry(0, Some(At.AddSeconds(30)), None))
         );
     }
 }

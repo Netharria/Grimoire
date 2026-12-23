@@ -228,10 +228,10 @@ public static partial class TextTrigger
         return match.Groups["role"].Success
             ? mentions
                 .Roles.Find(role => role.Value == id)
-                .Map(MentionTarget (role) => new MentionTarget.Role(role))
+                .Map(role => new MentionTarget.Role(role).As())
             : mentions
                 .Users.Find(user => user.Value == id)
-                .Map(MentionTarget (user) => new MentionTarget.User(user));
+                .Map(user => new MentionTarget.User(user).As());
     }
 }
 

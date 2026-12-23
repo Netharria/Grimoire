@@ -239,7 +239,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         var stored = (await All()).Single();
         (stored.State, stored.Retry).ShouldBe(
-            ((ItemState)new ItemState.Active(_at.AddMinutes(1)), OutboxRetry.None)
+            (new ItemState.Active(_at.AddMinutes(1)).As(), OutboxRetry.None)
         );
     }
 
@@ -277,7 +277,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         var stored = (await All()).Single();
         (stored.State, stored.Retry.LastFailure).ShouldBe(
-            ((ItemState)new ItemState.Expired(_at.AddMinutes(25)), Some(ItemFailure.Refused))
+            (new ItemState.Expired(_at.AddMinutes(25)).As(), Some(ItemFailure.Refused))
         );
     }
 

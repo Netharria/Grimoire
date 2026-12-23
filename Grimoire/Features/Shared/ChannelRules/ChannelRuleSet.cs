@@ -115,4 +115,7 @@ public closed record ChannelRuleChange
 
     /// <summary>Removes each channel's rule.</summary>
     public sealed record Clear(Seq<ChannelId> Channels) : ChannelRuleChange;
+
+    /// <summary>This case as a <see cref="ChannelRuleChange" />.</summary>
+    public ChannelRuleChange As() => this;
 }

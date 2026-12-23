@@ -132,4 +132,7 @@ public closed record BotDeletion
 
     /// <summary>Deleted by <c>/Purge</c>, run by <paramref name="By" />.</summary>
     public sealed record Purged(UserId By) : BotDeletion;
+
+    /// <summary>This case as a <see cref="BotDeletion" />.</summary>
+    public BotDeletion As() => this;
 }

@@ -61,9 +61,8 @@ public sealed class IgnoreTests
             .Empty.Add(
                 Enumerable
                     .Range(1, 400)
-                    .Select(
-                        XpTarget (id) =>
-                            new XpTarget.Member(new UserId(100_000_000_000_000_000UL + (ulong)id))
+                    .Select(id =>
+                        new XpTarget.Member(new UserId(100_000_000_000_000_000UL + (ulong)id)).As()
                     )
             )
             .Document;

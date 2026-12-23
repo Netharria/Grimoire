@@ -85,12 +85,12 @@ public static class LockArguments
         string? reason
     ) =>
         (
-            channel.Picked.Match<TargetInput>(
-                picked => new TargetInput.Known(picked),
+            channel.Picked.Match(
+                picked => new TargetInput.Known(picked).As(),
                 () =>
-                    (channel.Named.IsSome ? channel.Named : leadTarget).Match<TargetInput>(
-                        id => new TargetInput.ById(id),
-                        () => new TargetInput.Known(current)
+                    (channel.Named.IsSome ? channel.Named : leadTarget).Match(
+                        id => new TargetInput.ById(id).As(),
+                        () => new TargetInput.Known(current).As()
                     )
             ),
             channel.Rest.Match(rest => rest, () => reason)

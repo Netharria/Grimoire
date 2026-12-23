@@ -18,7 +18,7 @@ public closed record MessageState
     /// </summary>
     [Pure]
     public static MessageState Of(Seq<MessageHistoryRow> history) =>
-        history.OrderBy(row => row.At).Aggregate((MessageState)new Live(None), Next);
+        history.OrderBy(row => row.At).Aggregate(new Live(None).As(), Next);
 
     private static MessageState Next(MessageState state, MessageHistoryRow row) =>
         (state, row) switch
@@ -50,6 +50,9 @@ public closed record MessageState
 
     /// <summary>Deleted. <paramref name="By" /> is the moderator or bot recorded as the deleter, if any.</summary>
     public sealed record Deleted(DateTimeOffset At, Option<ModeratorId> By) : MessageState;
+
+    /// <summary>This case as a <see cref="MessageState" />.</summary>
+    public MessageState As() => this;
 }
 
 /// <summary>One row of a message's history, as read: each kind with exactly the fields it has.</summary>
@@ -67,4 +70,7 @@ public closed record MessageHistoryRow(DateTimeOffset At)
     /// <summary>A delete by a moderator or the bot.</summary>
     public sealed record DeletedByModerator(DateTimeOffset At, ModeratorId By)
         : MessageHistoryRow(At);
+
+    /// <summary>This case as a <see cref="MessageHistoryRow" />.</summary>
+    public MessageHistoryRow As() => this;
 }

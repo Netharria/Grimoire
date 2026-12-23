@@ -229,6 +229,9 @@ public closed record IssueCheck
 
     /// <summary>Can't be checked from the server's layout; it ages out.</summary>
     public sealed record None : IssueCheck;
+
+    /// <summary>This case as a <see cref="IssueCheck" />.</summary>
+    public IssueCheck As() => this;
 }
 
 /// <summary>Whether a recorded issue still holds.</summary>

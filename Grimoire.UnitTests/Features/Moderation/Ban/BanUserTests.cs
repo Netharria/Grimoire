@@ -98,11 +98,7 @@ public sealed class BanUserTests
             .ShouldBeSome()
             .Claim;
         (claim.Moderator, claim.At, claim.Dm).ShouldBe(
-            (
-                new ModeratorId(Moderator.Value),
-                At,
-                (DirectMessageOutcome)new DirectMessageOutcome.Sent()
-            )
+            (new ModeratorId(Moderator.Value), At, new DirectMessageOutcome.Sent().As())
         );
         claim.Reason.ShouldBeSome().Value.ShouldBe("spam");
     }

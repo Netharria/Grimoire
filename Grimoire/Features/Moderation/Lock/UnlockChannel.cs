@@ -269,26 +269,27 @@ public closed record UnlockCase
     ) =>
         target switch
         {
-            LockTarget.Thread => threadInForce.Match<UnlockCase>(
-                found => new Thread(found),
-                () => new NotLocked()
+            LockTarget.Thread => threadInForce.Match(
+                found => new Thread(found).As(),
+                () => new NotLocked().As()
             ),
-            LockTarget.Channel => channelInForce.Match<UnlockCase>(
-                found => new Channel(found),
-                () =>
-                    latest
-                        .Filter(found =>
-                            found.State is ItemState.Expired
-                            && found.Retry.LastFailure.Exists(failure =>
-                                failure
-                                    is ItemFailure.Refused
-                                        or ItemFailure.Defect
-                                        or ItemFailure.BotRemoved
-                            )
-                        )
-                        .Match<UnlockCase>(found => new GaveUp(found), () => new NotLocked())
+            LockTarget.Channel => channelInForce.Match(
+                found => new Channel(found).As(),
+                () => GaveUpOrNotLocked(latest)
             ),
         };
+
+    /// <summary>A channel lock not in force: given up when the newest one expired on a failure, else not locked.</summary>
+    [Pure]
+    private static UnlockCase GaveUpOrNotLocked(Option<ChannelLock> latest) =>
+        latest
+            .Filter(found =>
+                found.State is ItemState.Expired
+                && found.Retry.LastFailure.Exists(failure =>
+                    failure is ItemFailure.Refused or ItemFailure.Defect or ItemFailure.BotRemoved
+                )
+            )
+            .Match(found => new GaveUp(found).As(), () => new NotLocked().As());
 
     public sealed record NotLocked : UnlockCase;
 
@@ -303,4 +304,7 @@ public closed record UnlockCase
     ///     restore only; the lock did end.
     /// </summary>
     public sealed record GaveUp(ChannelLock Lock) : UnlockCase;
+
+    /// <summary>This case as a <see cref="UnlockCase" />.</summary>
+    public UnlockCase As() => this;
 }

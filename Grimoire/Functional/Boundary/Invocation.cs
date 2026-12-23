@@ -72,4 +72,7 @@ public closed record Privacy
 
     /// <summary>Text: the command runs, and every reply, refusals included, goes to the invoker's DMs.</summary>
     public sealed record PrivateReplyByDirectMessage : Privacy;
+
+    /// <summary>This case as a <see cref="Privacy" />.</summary>
+    public Privacy As() => this;
 }

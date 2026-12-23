@@ -80,12 +80,12 @@ public sealed record UrgentCooldown(HashMap<AlertKey, CooldownEntry> Entries)
     public UrgentDecision Decide(AlertKey key, DateTimeOffset now) =>
         Entries
             .Find(key)
-            .Match<UrgentDecision>(
+            .Match(
                 entry =>
                     now - entry.LastPosted < Window
-                        ? new UrgentDecision.Hold()
-                        : new UrgentDecision.Post(entry.Repeats),
-                () => new UrgentDecision.Post(0)
+                        ? new UrgentDecision.Hold().As()
+                        : new UrgentDecision.Post(entry.Repeats).As(),
+                () => new UrgentDecision.Post(0).As()
             );
 
     /// <summary>One more repeat that wasn't posted: held, or a post that failed. The window doesn't move.</summary>
@@ -117,6 +117,9 @@ public closed record UrgentDecision
     public sealed record Post(int Repeats) : UrgentDecision;
 
     public sealed record Hold : UrgentDecision;
+
+    /// <summary>This case as a <see cref="UrgentDecision" />.</summary>
+    public UrgentDecision As() => this;
 }
 
 /// <summary>When a problem was last posted, and how many of its repeats weren't.</summary>

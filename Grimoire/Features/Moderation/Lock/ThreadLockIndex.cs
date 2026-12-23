@@ -171,4 +171,7 @@ public closed record GuildThreadLocks
         public static Loading Empty { get; } =
             new(HashMap<ChannelId, DateTimeOffset>(), LanguageExt.HashSet<ChannelId>.Empty);
     }
+
+    /// <summary>This case as a <see cref="GuildThreadLocks" />.</summary>
+    public GuildThreadLocks As() => this;
 }

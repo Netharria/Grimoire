@@ -35,6 +35,9 @@ public closed record AttachmentDownload
     {
         public override string Name { get; } = Name;
     }
+
+    /// <summary>This case as a <see cref="AttachmentDownload" />.</summary>
+    public AttachmentDownload As() => this;
 }
 
 /// <summary>Downloads stored attachments for the logs that re-upload them.</summary>
@@ -96,7 +99,7 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
             StringComparer.OrdinalIgnoreCase
         )
             ? DownloadImage(file, token)
-            : Task.FromResult<AttachmentDownload>(new AttachmentDownload.NotAnImage(file.Name));
+            : Task.FromResult(new AttachmentDownload.NotAnImage(file.Name).As());
 
     /// <summary>
     ///     The whole image, read into memory now, while its signed URL is fresh. A file over <see cref="MaxFileSize" />
